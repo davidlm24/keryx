@@ -121,7 +121,7 @@ export const plannedTimes = (service, items) => plan(service, items).rows.map((r
 // autoplay (the Setlist automática, Rodada N2): { on, pending, cancel,
 // endsAlone(item) } — the mark on the row on air, the countdown on the next
 // one, and each item's "Ao terminar" in its menu.
-export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], askText = null, onOpenMedia = null }) {
+export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], askText = null, onOpenMedia = null, coveredBy = "" }) {
     // A YouTube link the player refused (or the check found blocked) says so
     // on its row, with Baixar para a Mídia in its menu (owner 2026-10-27).
     const mediaById = useMemo(() => new Map((media || []).map((m) => [m.id, m])), [media]);
@@ -264,7 +264,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         </div>
                     );
                 }
-                // Red only while it is on air (dimmed when covered); after Esc the
+                // Green only while it is on air (grey stripes when covered, with
+                // "coberto · Tela preta" for its type: owner 2026-11-30); after Esc the
                 // session's item is the "último", a quiet mark (C-08).
                 const last = it.id === airItemId && !airNow;
                 const state = it.id === airItemId && airNow ? "is-air" : [it.id === prevItemId && "is-prev", last && "is-last"].filter(Boolean).join(" ") || (airIdx >= 0 && i < airIdx ? "is-done" : "");
@@ -281,7 +282,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         className={chip ? "has-cd" : ""}
                         icon={typeIcon(it.type)}
                         title={it.title || typeLabel(it.type)}
-                        meta={ytWarn || [last && "último", typeLabel(it.type), it.notes].filter(Boolean).join(" · ")}
+                        meta={ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : typeLabel(it.type), it.notes].filter(Boolean).join(" · ")}
                         metaClass={ytWarn ? "kx-warn" : ""}
                         state={`${state} ${ms.has(it.id) ? "is-marked" : ""}`}
                         lead={ms.picking ? <RowMark /> : null}

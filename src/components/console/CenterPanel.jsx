@@ -8,7 +8,7 @@ import { applyOp, emptyState } from "@shared/live-state.mjs";
 import { stageOp } from "@/lib/console/stage";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
-import { captionParts, airInPlayer, refusedNow } from "@/lib/console/caption";
+import { captionParts, pillState } from "@/lib/console/caption";
 import { OUTPUT_VIEWS } from "@/lib/network/views";
 import { prefState, prefVars, outputsNotShowing, alertOf } from "@/lib/outputPrefs";
 import { useOutputPref, useOutputPrefRows } from "@/hooks/useOutputPref";
@@ -78,9 +78,10 @@ const btn = ({ className = "", ...props }, icon) => <button type="button" classN
 
 // The Programa has no header (owner 2026-10-16, Rodada E1): its caption and
 // controls are one pill in the screen's bottom-right corner, so the screen's
-// top lines up with the panels beside it. A dot in the colour of the state
-// (red on air, blue locked with the "Travado" word, amber when an output
-// failed, grey with nothing on air), the title — only when the player does
+// top lines up with the panels beside it. The state as a word in its colour
+// (owner 2026-11-30, quadro 4 = B; `pillState` in caption.js: green No ar,
+// amber Nenhuma tela, blue Travado, grey Nada no ar, Tela preta / Logo with
+// the item under it), the title — only when the player does
 // not name it already (owner's pick A, Rodada F1: a video or a sound playing
 // there has its name in the player; `airInPlayer`) —, the slide (2/6), on
 // how many screens (`where`: outputHealth's onAir), then Voltar ao anterior,
@@ -94,29 +95,22 @@ const btn = ({ className = "", ...props }, icon) => <button type="button" classN
 // screen, so it rides the Multiview too.
 export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked } = c;
-    const { title, pos } = captionParts(cur);
-    const inPlayer = airInPlayer(cur);
-    const idle = title === "nada" && !inPlayer;
-    // An output just took a refused YouTube link off (live.refused): amber.
-    const refused = refusedNow(cur);
-    const shown = refused || (idle ? "Nada no ar" : title);
-    // An output whose rule leaves the item out (where.filtered): amber too,
-    // "em 1 de 2 telas" says it (owner 2026-10-27, P2 = A).
-    const tone = projectorDown || refused || where?.filtered ? "warn" : locked ? "rh" : idle ? "idle" : "air";
-    const said = refused ? refused.toLowerCase() : inPlayer ? "no ar, no player" : idle ? "nada no ar" : title;
+    // An output that leaves the item out (where.filtered), one failing or none
+    // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
+    const st = pillState({ doc: cur, locked, projectorDown, where });
     return (
-        <div className={`prog-pill kx-pill is-${tone}`} role="group" aria-label="Programa">
-            <span className={`kx-prog-cap prog-cap is-${tone}`} aria-label={`Programa · ${said}${locked ? " · travado" : ""}`}>
-                <i className="pp-dot kx-pill-dot" aria-hidden="true" />
-                {!inPlayer && <span className="kx-mon-t pp-title kx-pill-title" title={shown}><ClipTitle text={shown} /></span>}
-                {locked && <span className="prog-locked">Travado</span>}
-                {pos && <span className="kx-meta pp-pos">{pos}</span>}
+        <div className={`prog-pill kx-pill is-${st.state}`} role="group" aria-label="Programa">
+            <span className={`kx-prog-cap prog-cap is-${st.state}`} aria-label={`Programa · ${st.said}`}>
+                {/* Nothing on air: the word is the caption (the smoke reads it as one). */}
+                <span className={`pp-word is-${st.state}${st.idle ? " kx-mon-t" : ""}`}>{st.word}</span>
+                {st.title && <span className="kx-mon-t pp-title kx-pill-title" title={st.title}><ClipTitle text={st.title} /></span>}
+                {st.pos && <span className="kx-meta pp-pos">{st.pos}</span>}
             </span>
             {/* An Aviso rápido on air (owner 2026-11-09, A5 = A): Esc and Limpar
                 leave it, so it stays in sight here, and a click takes it off
                 (it works locked). Never folded into the "…". */}
             {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}” · clique para tirar`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
-            {where && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
+            {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
             <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
             <span className="pp-btns kx-pill-btns pp-full">
                 {btn({ className: `pp-hist ${histOpen ? "is-on" : ""}`, onClick: onHist, "aria-label": "Voltar ao anterior", "aria-expanded": histOpen, title: "Voltar ao anterior · o que esteve no ar há pouco" }, "undo")}

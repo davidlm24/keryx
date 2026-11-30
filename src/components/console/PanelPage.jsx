@@ -205,7 +205,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
                 actions={<>{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, texto, timer" small onClick={addMenu} /></>}>
-                <Rundown service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
+                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? () => openPlanner(serviceId) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
