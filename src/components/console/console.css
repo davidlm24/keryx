@@ -1732,6 +1732,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pl-adder-list { flex: 1; min-height: 0; overflow: auto; }
 .console .pl-add { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }
 .console .pl-add-k { align-self: center; margin-right: var(--space-1); }
+/* Adicionar rápido (2026-11-30): one field over the setlist, Enter adds; a
+   pasted lyric grows it up to four lines. */
+.console .pl-quick { flex: none; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2); }
+.console .pl-quick-in { flex: 1; min-width: 0; resize: none; field-sizing: content; min-height: var(--row); max-height: 88px; line-height: 18px; padding: 4px var(--space-2); box-sizing: border-box; font: inherit; }
+.console .pl-quick > .kx-btn { flex: none; }
+.console .pl-where { margin-left: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .console .rund-sec { gap: 0; cursor: grab; }
 .console .rund-plan { display: flex; justify-content: center; padding: var(--space-2); }
 
