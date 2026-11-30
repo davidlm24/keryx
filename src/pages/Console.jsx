@@ -113,6 +113,8 @@ import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
 import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { focusKind } from "@/lib/console/liveKeys";
+import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
@@ -610,9 +612,26 @@ export default function Console() {
         try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { /* callOp said why */ }
     }, [c, data.themes]);
 
+    // After a click prepares or sends, the focus leaves what the mouse
+    // pressed, so Enter and the arrows are the console's again; never after
+    // the keyboard (focusHandoff.js; owner 2026-11-30, the audit's card).
+    const inputAt = useRef({ pointerAt: 0, keyAt: 0 });
+    useEffect(() => {
+        const pointer = () => { inputAt.current.pointerAt = performance.now(); };
+        const key = () => { inputAt.current.keyAt = performance.now(); };
+        window.addEventListener("pointerdown", pointer, true);
+        window.addEventListener("keydown", key, true);
+        return () => { window.removeEventListener("pointerdown", pointer, true); window.removeEventListener("keydown", key, true); };
+    }, []);
+    const handoffToLiveKeys = useCallback(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || !document.querySelector(".console")?.contains(active)) return;
+        if (mayHandOffFocus({ ...inputAt.current, now: performance.now(), kind: focusKind(active) })) active.blur?.();
+    }, []);
+
     const prepareItem = useCallback(async (item, index) => {
-        try { c.setPrev(await buildStage(item, index)); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
-    }, [buildStage, c]);
+        try { c.setPrev(await buildStage(item, index)); handoffToLiveKeys(); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
+    }, [buildStage, c, handoffToLiveKeys]);
 
     // Sending records when the item went on air (for the timeline), in live mode only.
     // With no stage given: the Bible selection in the Bible environment, else the Prévia.
@@ -637,6 +656,8 @@ export default function Console() {
         }
         const went = await c.send(stage, opts);
         if (!went) return false;
+        // A send from the console's own hand (not the phone's, keepPrev).
+        if (!opts?.keepPrev) handoffToLiveKeys();
         // A song on air counts for Histórico, Estatísticas and the CCLI report.
         const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
@@ -656,7 +677,7 @@ export default function Console() {
             return next;
         });
         return true;
-    }, [c, serviceId, env, projector, data.songs, service]);
+    }, [c, serviceId, env, projector, data.songs, service, handoffToLiveKeys]);
     const goItem = useCallback(async (item, index) => {
         try { const stage = await buildStage(item, index); c.setPrev(stage); await sendStage(stage); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, c, sendStage]);
@@ -1478,7 +1499,7 @@ export default function Console() {
             // the field, the mensagens prontas and Tirar while one is on air.
             quickAlert: () => setOpen("quickalert"),
             stageCue: () => setOpen("stagecue"),
-            timer: (minutes) => { c.setPrev(stageFromTool("timer", { minutes })); c.say(`Timer de ${minutesLabel(minutes)} na Prévia · Enter envia.`); },
+            timer: (minutes) => { c.setPrev(stageFromTool("timer", { minutes })); handoffToLiveKeys(); c.say(`Timer de ${minutesLabel(minutes)} na Prévia · Enter envia.`); },
             school: () => openSchool(),
             reports: () => openReports(),
             firstSteps: () => setOpen("passos"),

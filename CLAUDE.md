@@ -1855,7 +1855,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   start with a sign of life under 20 min old, `createLive({ afterCrash })` →
   `restoreState(…, { afterCrash: true })` keeps `screen` and `locked`
   (playback stays paused), `openAtLaunch(crash.outputs)` reopens what was
-  open, the bell says so. The installed app also runs a watchdog
+  open, the bell says so. **The outputs open first** (owner 2026-11-30, the
+  audit's card = Trazer; after a crash and at every start): as soon as the
+  live state and every IPC they read are ready (after `registerDataIpc`),
+  before the opening backup and the console window — never before the
+  store answers, so they never draw factory settings. They are placed by
+  the monitor the console will open on (`consoleBounds` → the manager's
+  `operatorDisplayId` while the console does not exist yet), so Automático
+  never takes it and nothing goes full screen over it. The opening backup
+  comes right after, still before the Bíblias' downloads and the sync can
+  write. **After a click prepares or sends, the focus leaves what was
+  pressed** (`handoffToLiveKeys` in Console.jsx, `mayHandOffFocus` in
+  focusHandoff.js, tested): only after the mouse (never after the keyboard,
+  never out of a text field, never on a phone's send), so Enter and the
+  arrows are the console's again. The installed app also runs a watchdog
   (`electron/watchdog.cjs`, tested; never in desktop:dev or the smoke) that
   starts KERYX again when main dies, at most 3 times in 5 minutes. An
   import/restore restart (`importOutcome`) is not a crash. The console's
@@ -3017,7 +3030,12 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     lista e "Por cima de tudo" dobrados em "Escolher por tipo" — aberto
     quando a regra é Personalizado —, "Sem item da lista", Cifra e Nome da
     parte da letra; no Palco e no Pastor, as partes do desenho),
-    **Aparência** (Escala, Margens, Tema, o Aviso rápido dobrado com seu
+    **Aparência** (Escala, Margens, Tema, **"Por que está assim?"** dobrado
+    — de onde vêm agora o tema, o fundo, o tamanho do texto, o que mostra
+    sem nada no ar, o que recebe e as margens, lido do mesmo `prefState`
+    que a tela desenha (`explainLook` em src/lib/console/lookExplain.js,
+    testado; owner 2026-11-30, o cartão da auditoria = Trazer) —, o Aviso
+    rápido dobrado com seu
     resumo, a faixa da Transmissão; a linha Tema só onde há o que
     escolher) e **Diagnóstico** (fechado, só leitura: Estado, Na rede,
     Ajustes, Mostrando agora e "Já faz sozinho", a linha que sobrou do
