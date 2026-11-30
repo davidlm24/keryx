@@ -3030,7 +3030,12 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     lista e "Por cima de tudo" dobrados em "Escolher por tipo" — aberto
     quando a regra é Personalizado —, "Sem item da lista", Cifra e Nome da
     parte da letra; no Palco e no Pastor, as partes do desenho),
-    **Aparência** (Escala, Margens, Tema, o Aviso rápido dobrado com seu
+    **Aparência** (Escala, Margens, Tema, **"Por que está assim?"** dobrado
+    — de onde vêm agora o tema, o fundo, o tamanho do texto, o que mostra
+    sem nada no ar, o que recebe e as margens, lido do mesmo `prefState`
+    que a tela desenha (`explainLook` em src/lib/console/lookExplain.js,
+    testado; owner 2026-11-30, o cartão da auditoria = Trazer) —, o Aviso
+    rápido dobrado com seu
     resumo, a faixa da Transmissão; a linha Tema só onde há o que
     escolher) e **Diagnóstico** (fechado, só leitura: Estado, Na rede,
     Ajustes, Mostrando agora e "Já faz sozinho", a linha que sobrou do
