@@ -41,6 +41,19 @@ async function addSongTo(row, serviceId, h) {
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr a música no culto."); }
 }
 
+// A Mídia row brought in from the planner's quick add (a YouTube link,
+// checked in the Mídia's dialog): an item at that culto's end.
+async function addMediaTo(row, serviceId, h) {
+    if (!row?.id || !serviceId) return;
+    const kind = row.type || row.kind;
+    const type = kind === "video" || kind === "youtube" ? "VIDEO" : kind === "audio" ? "AUDIO" : kind === "pdf" ? "PDF" : "IMAGE";
+    try {
+        const have = await keryx.entities.ServiceItem.filter({ serviceId });
+        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: row.duration || 180 });
+        h.c.say(`${row.title || "Vídeo"} no culto.`);
+    } catch (err) { h.c.say(err?.message || "Não foi possível pôr o vídeo no culto."); }
+}
+
 // The pages of THE window (Rodada C, src/lib/console/nav.js), one switch for
 // both of its hosts: the console's floating window (Console.jsx) and a
 // detached page's own window (/Janela, src/pages/Janela.jsx; Rodada F5,
@@ -76,15 +89,16 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 active={active} onFront={(id) => { if ((id || null) !== (p.serviceId || null)) h.replaceTop(id ? { serviceId: id } : {}, { keep: true }); }}
                 onClose={onClose} escRef={escRef}
                 onEditSong={(id) => h.push({ page: "song", props: { id } }, "Planejar o culto")}
-                onNewSong={(serviceId) => h.push({ page: "song", props: { id: "new", addTo: { serviceId } } }, "Planejar o culto")}
+                onNewSong={(serviceId, draft) => h.push({ page: "song", props: { id: "new", addTo: { serviceId }, ...(draft ? { draft } : {}) } }, "Planejar o culto")}
+                onOpenYoutube={(url, serviceId) => h.push({ page: "media", props: { intent: `youtube:${encodeURIComponent(url)}`, addTo: { serviceId } } }, "Planejar o culto")}
                 onNewNotice={(serviceId) => h.push({ page: "notice", props: { id: "new", addTo: { serviceId } } }, "Planejar o culto")} />;
         case "media":
-            return <MediaView c={c} intent={p.intent || null} media={data.media} onSend={h.sendNow} onAddToSetlist={h.addMediaToSetlist} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
+            return <MediaView c={c} intent={p.intent || null} media={data.media} onSend={h.sendNow} onAddToSetlist={h.addMediaToSetlist} onAddToCulto={p.addTo?.serviceId ? (row) => addMediaTo(row, p.addTo.serviceId, h) : null} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
                 songs={data.songs} onMarkTimes={(id) => h.push({ page: "song", props: { id, sync: true } }, "Mídia")} />;
         case "notice":
             return <NoticeEditor c={c} noticeId={p.id} logoUrl={h.logoUrl} media={data.media} onClose={onClose} onSaved={(row) => { if (p.id === "new" && row?.id) { if (p.addTo) addNoticeTo(row, p.addTo, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active} />;
         case "song":
-            return <SongEditor c={c} songId={p.id} autoSync={Boolean(p.sync)} themes={data.themes} onClose={onClose} onSaved={(row) => { h.songSaved(row); if (p.id === "new" && row?.id) { if (p.addTo) addSongTo(row, p.addTo.serviceId, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active}
+            return <SongEditor c={c} songId={p.id} draft={p.draft || null} autoSync={Boolean(p.sync)} themes={data.themes} onClose={onClose} onSaved={(row) => { h.songSaved(row); if (p.id === "new" && row?.id) { if (p.addTo) addSongTo(row, p.addTo.serviceId, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active}
                 onSync={(props) => h.push({ page: "sync", props }, "Editor de música")} />;
         case "sync":
             return <SyncView {...p} say={c.say} onClose={onClose} escRef={escRef} active={active} />;

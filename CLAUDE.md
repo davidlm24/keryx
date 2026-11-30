@@ -2228,7 +2228,16 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   is cut at 30, has Trocar música… (row menu and details: the item keeps its
   slot, singer, notes and Ao terminar; every way the adder closes forgets the
   pending swap) and Nova música (the song, once saved, enters that culto); a
-  template or a copy asks before appending to a setlist that has items. The
+  template or a copy asks before appending to a setlist that has items.
+  **Adicionar rápido** (owner 2026-11-30, the audit's card = Trazer;
+  `quickAddKind` in src/lib/console/plannerAdd.js, tested): one field over
+  the setlist reads a song's own title first (so "Salmo 91" the song is a
+  song), then a YouTube link (the Mídia's checked dialog, prefilled, the row
+  then put in that culto), a pasted lyric (Nova música with it as the draft,
+  never a text item), a reference, a duration (a timer) and else searches
+  the songs. **A new item lands after the item opened** (`insertionIndex`),
+  then after the one just added, so adds in a row keep their order; nothing
+  open = the end; the adder says "depois de …". The
   Mídia's row menu and side panel have "Adicionar à setlist". Closing
   Novidades by Esc or the scrim counts as seen.
 - **Network screens** (`electron/lan.cjs`) see only the pages in
