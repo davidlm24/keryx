@@ -32,7 +32,7 @@ function createReloadLimiter({ max = 3, windowMs = 60000, now = Date.now } = {})
 // loaded only when one is not given: in plain Node, with the binary skipped
 // (CI), require("electron") tries to download it and fails when GitHub does.
 function createOutputManager({
-    screen, settings, getOrigin, openWindow = null, operatorWindow = () => null, log = console.warn,
+    screen, settings, getOrigin, openWindow = null, operatorWindow = () => null, consoleBounds = () => null, log = console.warn,
     BrowserWindow: Win = require("electron").BrowserWindow, powerSaveBlocker: blocker = require("electron").powerSaveBlocker,
 }) {
     const windows = new Map(); // output key -> BrowserWindow
@@ -76,12 +76,15 @@ function createOutputManager({
     };
 
     // The monitor the console is on (the operator's): an output full screen
-    // anywhere else stays on top (staysOnTop). Before the console exists,
-    // the primary monitor, where it opens.
+    // anywhere else stays on top (staysOnTop), and Automático never takes it.
+    // Before the console exists (the outputs open first), the monitor its
+    // saved place is on; with none, the primary, where it opens.
     const operatorDisplayId = () => {
         const w = operatorWindow();
         try {
             if (w && !w.isDestroyed() && screen.getDisplayMatching) return screen.getDisplayMatching(w.getBounds()).id;
+            const b = consoleBounds();
+            if (b && Number.isFinite(b.x) && Number.isFinite(b.y) && screen.getDisplayMatching) return screen.getDisplayMatching({ width: 800, height: 600, ...b }).id;
         } catch { /* the primary below */ }
         return screen.getPrimaryDisplay().id;
     };

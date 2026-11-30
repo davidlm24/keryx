@@ -1855,7 +1855,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   start with a sign of life under 20 min old, `createLive({ afterCrash })` →
   `restoreState(…, { afterCrash: true })` keeps `screen` and `locked`
   (playback stays paused), `openAtLaunch(crash.outputs)` reopens what was
-  open, the bell says so. The installed app also runs a watchdog
+  open, the bell says so. **The outputs open first** (owner 2026-11-30, the
+  audit's card = Trazer; after a crash and at every start): as soon as the
+  live state and every IPC they read are ready (after `registerDataIpc`),
+  before the opening backup and the console window — never before the
+  store answers, so they never draw factory settings. They are placed by
+  the monitor the console will open on (`consoleBounds` → the manager's
+  `operatorDisplayId` while the console does not exist yet), so Automático
+  never takes it and nothing goes full screen over it. The opening backup
+  comes right after, still before the Bíblias' downloads and the sync can
+  write. **After a click prepares or sends, the focus leaves what was
+  pressed** (`handoffToLiveKeys` in Console.jsx, `mayHandOffFocus` in
+  focusHandoff.js, tested): only after the mouse (never after the keyboard,
+  never out of a text field, never on a phone's send), so Enter and the
+  arrows are the console's again. The installed app also runs a watchdog
   (`electron/watchdog.cjs`, tested; never in desktop:dev or the smoke) that
   starts KERYX again when main dies, at most 3 times in 5 minutes. An
   import/restore restart (`importOutcome`) is not a crash. The console's

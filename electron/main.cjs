@@ -626,6 +626,9 @@ app.whenReady().then(async () => {
         getOrigin: () => appOrigin,
         openWindow: openOutputWindow,
         operatorWindow: () => mainWindow,
+        // Before the console exists (the outputs open first, 2026-11-30): the
+        // monitor it will open on, so an output never goes full screen there.
+        consoleBounds: () => consolePlacement(settings).bounds,
         log: (m) => console.warn(m),
     });
 
@@ -671,10 +674,6 @@ app.whenReady().then(async () => {
         settings.set("pendingNotes", null);
     }
     system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null) });
-    if (splash) await splash.step("backup");
-    try {
-        system.backupNow("ao abrir");
-    } catch { /* logged; the app still opens */ }
     // Relatar um problema: the reports a computer offline kept go now, every
     // 10 min while any waits, and when the PC wakes (electron/reportQueue.cjs).
     if (!SMOKE) {
@@ -695,10 +694,6 @@ app.whenReady().then(async () => {
         logger,
     });
     if (SMOKE) settings.set("bibleSetup", { asked: new Date().toISOString(), wanted: [] });
-    else {
-        bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
-        powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
-    }
 
     // Did the last run end normally? A crash a few minutes ago brings the
     // screens back as the audience saw them and reopens the outputs that were
@@ -1008,6 +1003,25 @@ app.whenReady().then(async () => {
         engine: () => (soundEngine ? soundEngine.window() : null),
     });
 
+    // The congregation's screens first (owner 2026-11-30, the audit's card =
+    // Trazer): the outputs set to "Abrir ao iniciar" — after a recent crash,
+    // also the ones that were open then — open as soon as the live state and
+    // every IPC they read are ready, before the backup and the console window
+    // (it waited for the console's ready-to-show). They are placed by the
+    // monitor the console will open on (consoleBounds above).
+    outputs.openAtLaunch(crash && crash.lit ? crash.outputs : []);
+    // The opening backup, then what may write to the store by itself (the
+    // Bíblias downloading, the sync below), so the backup is still taken
+    // before anything of this session changes the data.
+    if (splash) await splash.step("backup");
+    try {
+        system.backupNow("ao abrir");
+    } catch { /* logged; the app still opens */ }
+    if (!SMOKE) {
+        bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
+        powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
+    }
+
     // A backup restored, or an export imported, on a computer that syncs:
     // what the operator chose before the restart (system.cjs syncQuestion),
     // now that the swapped-in database is open.
@@ -1029,9 +1043,6 @@ app.whenReady().then(async () => {
 
     if (splash) await splash.step("console");
     const win = createMainWindow(settings);
-    // Outputs set to "Abrir ao iniciar" in Telas e saídas.
-    // After a recent crash, also the ones that were open then.
-    win.once("ready-to-show", () => outputs.openAtLaunch(crash && crash.lit ? crash.outputs : []));
     // Every sound of this computer plays in one hidden window, the sound
     // engine; the outputs are muted (owner 2026-11-08).
     soundEngine = createSoundEngine({ BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger });
