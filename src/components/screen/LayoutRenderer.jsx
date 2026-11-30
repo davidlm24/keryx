@@ -14,7 +14,11 @@ import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
 import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, TEXT_TYPES, typeOf } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
+import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
+
+// The Mensagem ao palco's strip, in cqw like the Aviso rápido's M.
+const STAGE_H = 5.4;
 import "./layout.css";
 
 const isUrl = (v) => typeof v === "string" && (v.startsWith("http") || v.startsWith("data:") || v.startsWith("/"));
@@ -40,7 +44,7 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 // `motion`: an embedded drawing plays its Projeção element (a video Fundo, a
 // moving generator, the transitions) only when asked — the Multiview's
 // moving tile; every other preview is a still frame (owner 2026-11-09).
-export default function LayoutRenderer({ layout, live, screenState, alert, nowMs: givenNow, logoUrl = "", upcoming = [], hasService = false, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
+export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService = false, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
     const ownNow = useLiveNow(1000, givenNow === undefined);
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
@@ -71,6 +75,13 @@ export default function LayoutRenderer({ layout, live, screenState, alert, nowMs
     const cut = new Set(dock?.cut || []);
     const cutSide = look.position === "bottom" ? "bottom" : "top";
     const kaH = { s: 4.6, m: 6, l: 7.8 }[look.size] || 6;
+    // The Mensagem ao palco (`stage`: the Palco and the Pastor pass the live
+    // state's; owner 2026-11-30): a strip under the top band, the lyrics
+    // making room as for the Aviso rápido, only while there is one — any
+    // design, the church's saved ones included.
+    const cue = stage === undefined ? null : stageCue(stage, nowMs);
+    const cueDock = cue ? alertDock(layout.elements, "top", isShown) : null;
+    const cueCut = new Set(cueDock?.cut || []);
     return (
         <div className={`kl ${embed ? "kl-box" : "kl-fill"} ${ghost ? "is-ghost" : ""}`} style={style}>
             {image && <div className="kl-bg" style={{ backgroundImage: `url(${image})`, "--kl-dim": bg.dim }} />}
@@ -82,11 +93,19 @@ export default function LayoutRenderer({ layout, live, screenState, alert, nowMs
                 if (state !== "shown" && !ghost) return null;
                 // "Ocupa o lugar vazio": on the screen only (the editor keeps the rect it edits).
                 const rect = el.grow && !ghost ? grownRect(el, layout.elements, isShown) : el;
-                return <Element key={el.id} el={el} rect={rect} cut={cut.has(el.id) ? cutSide : ""} kaH={kaH} ctx={ctx} state={state} ghost={ghost} logoUrl={logoUrl} embed={embed} motion={motion} transpose={transpose} setTranspose={setTranspose} screen={screen} audio={audio} />;
+                const byCue = cueCut.has(el.id);
+                return <Element key={el.id} el={el} rect={rect} cut={byCue ? "top" : cut.has(el.id) ? cutSide : ""} kaH={byCue ? STAGE_H : kaH} ctx={ctx} state={state} ghost={ghost} logoUrl={logoUrl} embed={embed} motion={motion} transpose={transpose} setTranspose={setTranspose} screen={screen} audio={audio} />;
             })}
             {alert && (dock && (dock.top || dock.bottom)
                 ? <div className="kl-alert" style={{ top: `${dock.top}%`, bottom: `${dock.bottom}%` }}><AlertBar alert={alert} /></div>
                 : <AlertBar alert={alert} />)}
+            {cue && (
+                <div className="kl-alert" style={{ top: `${cueDock?.top || 0}%` }}>
+                    <div className={`kl-stage ${cue.over ? "is-over" : ""} ${cue.flash ? "is-flash" : ""}`} role="status">
+                        <b>Palco</b><span className="kl-stage-t">{cue.text}</span>{cue.clock && <span className="kl-stage-c">{cue.clock}</span>}
+                    </div>
+                </div>
+            )}
             {children}
         </div>
     );

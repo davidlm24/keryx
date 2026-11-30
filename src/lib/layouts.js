@@ -19,7 +19,7 @@ export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["pu
 // is on air (an idle clock, "Aguardando projeção").
 // "Com vídeo no ar" (owner 2026-11-15, mockup "Palco com vídeo"): while a
 // video is what the congregation sees (videoOnAir).
-export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool", "Com relógio ou timer no ar"], ["idle", "Sem nada no ar"], ["video", "Com vídeo no ar"]];
+export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool", "Com relógio ou timer no ar"], ["idle", "Sem letra nem timer"], ["blank", "Com a tela vazia"], ["video", "Com vídeo no ar"]];
 // The same families every theme offers (FONT_MAP in deviceStyles); the
 // screens' designs knew only three until the Rodada C (fase d2).
 export const FONTS = [["sans", "Sem serifa"], ["serif", "Serifa"], ["georgia", "Georgia"], ["times", "Times"], ["arial", "Arial"], ["verdana", "Verdana"], ["mono", "Monoespaçada"], ["cursive", "Cursiva"]];
@@ -230,7 +230,11 @@ export const FACTORY_LAYOUTS = [
             { id: "palco_progress", type: "progress", x: 0, y: 89, w: 100, h: 11, props: { line: true } },
             { id: "palco_next", type: "next", x: 3, y: 90, w: 80, h: 9, size: 4.2, weight: "bold", align: "left", valign: "middle", inline: true, label: "Próximo", props: { show: "text" } },
             el("clock", 20, 30, 60, 24, { size: 16, align: "center", valign: "middle", when: "idle" }),
-            el("text", 20, 56, 60, 8, { size: 3, align: "center", when: "idle", props: { text: "Aguardando projeção" } }),
+            // "Aguardando projeção" only with the screen empty; with a picture,
+            // an aviso or Tela preta on air the big clock says what is (owner
+            // 2026-11-30, the audit's card = Trazer).
+            el("text", 20, 56, 60, 8, { size: 3, align: "center", when: "blank", props: { text: "Aguardando projeção" } }),
+            el("air_title", 20, 56, 60, 8, { size: 3, align: "center", valign: "middle", when: "idle", label: "No ar" }),
         ],
     }),
     normalizeLayout({
@@ -279,7 +283,7 @@ export const FACTORY_LAYOUTS = [
 // timer in the corner, every other output its view full screen.
 // A screen's saved design, as the row keeps it: `v` says which Palco it
 // was drawn against (upgradeDesign). 2 = with the video and the line.
-export const DESIGN_V = 2;
+export const DESIGN_V = 3;
 export const designRow = (d) => { const n = normalizeLayout(d); return { elements: n.elements, background: n.background, v: DESIGN_V }; };
 
 // A Palco design of its own saved before the video and the line (owner
@@ -297,13 +301,25 @@ export function upgradeDesign(path, design, v) {
     if (!design.elements.some((e) => String(e.id || "").startsWith("palco_"))) return design;
     const factory = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
     const fab = (id) => factory.find((e) => e.id === id);
-    let elements = design.elements.map((e) => (e.id === "palco_progress" && !e.props?.line && Object.keys(OLD_PROGRESS).every((k) => e[k] === OLD_PROGRESS[k]) ? fab("palco_progress") : e));
-    if (!elements.some((e) => e.when === "video") && elements.length < MAX_ELEMENTS) {
-        const at = elements.findIndex((e) => e.id === "palco_bar");
-        const video = fab("palco_video");
-        elements = at < 0 ? [...elements, video] : [...elements.slice(0, at), video, ...elements.slice(at)];
+    let elements = design.elements;
+    // v 2: the video and the line, for a design saved before them.
+    if (!(Number(v) >= 2)) {
+        elements = elements.map((e) => (e.id === "palco_progress" && !e.props?.line && Object.keys(OLD_PROGRESS).every((k) => e[k] === OLD_PROGRESS[k]) ? fab("palco_progress") : e));
+        if (!elements.some((e) => e.when === "video") && elements.length < MAX_ELEMENTS) {
+            const at = elements.findIndex((e) => e.id === "palco_bar");
+            const video = fab("palco_video");
+            elements = at < 0 ? [...elements, video] : [...elements.slice(0, at), video, ...elements.slice(at)];
+        }
     }
-    return { ...design, elements };
+    // v 3 (2026-11-30): the factory's "Aguardando projeção" only with the
+    // screen empty, and what is on air in its place otherwise.
+    const waiting = (e) => e.id === "f_text_20_56" && e.when === "idle" && e.props?.text === "Aguardando projeção";
+    if (elements.some(waiting)) {
+        const air = fab("f_air_title_20_56");
+        const has = elements.some((e) => e.id === air.id) || elements.length >= MAX_ELEMENTS;
+        elements = elements.flatMap((e) => (waiting(e) ? [{ ...e, when: "blank" }, ...(has ? [] : [air])] : [e]));
+    }
+    return elements === design.elements ? design : { ...design, elements };
 }
 
 const SEEDS = { "/StageView": "factory:palco", "/PastorView": "factory:pastor", "/Projection": "factory:projecao" };
@@ -423,6 +439,7 @@ export function elementVisible(el, ctx) {
     if (el.when === "content") return Boolean(ctx.content);
     if (el.when === "tool") return Boolean(ctx.tool);
     if (el.when === "idle") return !ctx.content && !ctx.tool;
+    if (el.when === "blank") return mainLayer(ctx.live) === "none" && !ctx.live?.video;
     if (el.when === "video") return Boolean(ctx.video);
     return true;
 }
@@ -593,7 +610,7 @@ export function elementState(el, ctx, extra) {
 // The rule as the editor's list says it, "" for Sempre (the Aparece select's words).
 export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
 // The editor's "Mostrar com" state where a rule shows its element.
-export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", video: "Vídeo" };
+export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
 // Why the editor draws an element faint, and what to do about it; "" when
 // it is drawn (the canvas's tooltip and the line under it).
 export function ghostReason(el, state) {

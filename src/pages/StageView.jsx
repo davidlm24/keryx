@@ -38,5 +38,5 @@ export default function StageView() {
     // (Rodada E3: the same bar as every screen), docked beside the Próximo
     // bar (LayoutRenderer, alertDock).
     const alert = live?.content ? alertOf(live, pref, "/StageView") : null;
-    return <LayoutRenderer layout={layout} live={live} alert={alert} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    return <LayoutRenderer layout={layout} live={live} alert={alert} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }

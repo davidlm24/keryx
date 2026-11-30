@@ -51,7 +51,7 @@ const linesMarkedOf = (lineStarts, slides) => {
     return out.some((v) => Number.isFinite(v)) ? out : [];
 };
 
-export default function SongEditor({ c, songId, themes = [], onClose, onSaved, escRef, active = true, onSync = null, autoSync = false }) {
+export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onSync = null, autoSync = false }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
     const [song, setSong] = useState(null);
@@ -116,7 +116,9 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
         let alive = true;
         setCifraKept(false);
         if (songId === "new") {
-            setSong({ ...NEW_SONG });
+            // A lyric pasted in Planejar o culto's quick add comes in as the draft.
+            setSong({ ...NEW_SONG, ...(draft ? { title: String(draft.title || ""), lyrics: unCR(draft.lyrics || "") } : {}) });
+            if (draft?.lyrics) setDirty(true);
             setResplit(true);
             setDurationText("");
             return undefined;
@@ -131,7 +133,7 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
             setResplit(!(row.slides || []).length);
         }).catch((err) => { if (alive) setError(err?.message || "Música não encontrada."); });
         return () => { alive = false; };
-    }, [songId]);
+    }, [songId]); // eslint-disable-line react-hooks/exhaustive-deps -- the draft is read once, when the new song opens
 
     // The lyrics as they are now (a Desfazer made renders ago reads them here).
     const lyricsNow = useRef("");

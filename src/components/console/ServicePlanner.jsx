@@ -37,6 +37,7 @@ import { useServices } from "./useConsoleData";
 import { useActiveService } from "./useActiveService";
 import { cultosOf } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
+import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
 const ADD = [
@@ -63,7 +64,7 @@ const saveTabs = (tabs) => { try { window.localStorage.setItem(PLANNER_TABS_KEY,
 // opens or brings forward that culto's tab (the console's Planejar, a deep
 // link ?planner=<id>); `onFront` tells the window which tab is in front, so
 // "Destacar em janela" opens on it (nav.js detachSpec).
-export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewSong = null, onNewNotice = null }) {
+export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null }) {
     // The planned cultos: the console's shared Setlist is never one of them
     // (consoleSetlist.js). Which one is active is the church's, the same on
     // every computer (useActiveService).
@@ -187,7 +188,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onNewSong={onNewSong} onNewNotice={onNewNotice} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -222,7 +223,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
     const church = useChurch();
@@ -251,6 +252,12 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // can never replace an item silently.
     const [replacingId, setReplacingId] = useState(null);
     const closeAdder = () => { setAdding(null); setReplacingId(null); setPick(""); };
+    // Where the next item lands (owner 2026-11-30, the audit's card = Trazer):
+    // after the item opened, then after the one just added, so two adds in a
+    // row keep their order; nothing open = the end (plannerAdd.js).
+    const [anchor, setAnchor] = useState(focusId);
+    useEffect(() => { setAnchor(sel); }, [sel]);
+    const [quickAdd, setQuickAdd] = useState("");
     const [pop, setPop] = useState(null); // "tpl" | "saveTpl"
     const [tplName, setTplName] = useState("");
     const ask = useConfirm();
@@ -277,16 +284,22 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         closeAdder();
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
-        await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), `${row.title} na setlist.`);
+        const over = insertionIndex(items, anchor);
+        const created = over < items.length
+            ? await addAt(row, over)
+            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), `${row.title} na setlist.`);
+        if (anchor && created?.id) setAnchor(created.id);
+        return created;
     };
     // A row of the Adicionar list dropped at a slot of the setlist (owner
     // 2026-11-17): it goes there, closed; the list stays open for the next.
     const addAt = async (row, over) => {
         const list = items.slice();
         const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), `${row.title} na setlist.`);
-        if (!created?.id) return;
+        if (!created?.id) return null;
         list.splice(over, 0, created);
         await run(renumber(list));
+        return created;
     };
     // What a row of the Adicionar list carries while it is dragged (never a
     // stage: the console's Prévia and Programa must not take it).
@@ -472,6 +485,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         </>
     );
 
+    const anchorItem = anchor ? items.find((it) => it.id === anchor) : null;
     const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
     const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
     const pickList = !adding ? [] : adding === "SONG"
@@ -483,6 +497,30 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             : MEDIA_FOR[adding]
                 ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).map((m) => ({ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: m.duration || (m.type === "video" || m.type === "audio" ? 180 : 30) } }))
                 : [];
+    // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
+    const submitQuickAdd = () => {
+        const k = quickAddKind(quickAdd, data.songs);
+        if (k.kind === "empty") return;
+        setQuickAdd("");
+        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: k.song.duration || defaultDuration("SONG", getPrefs()) });
+        if (k.kind === "bible") return addBible(k.reference);
+        if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
+        if (k.kind === "youtube") {
+            if (onOpenYoutube) return onOpenYoutube(k.url, serviceId);
+            c.say("Use Mídia › Link do YouTube… para trazer este vídeo.");
+            return null;
+        }
+        if (k.kind === "lyrics") {
+            if (onNewSong) return onNewSong(serviceId, { title: k.title, lyrics: k.lyrics });
+            c.say("Crie a música na Biblioteca › Letras.");
+            return null;
+        }
+        // Anything else searches the songs, the list open with it.
+        setReplacingId(null);
+        setAdding("SONG");
+        setPick(k.query);
+        return null;
+    };
     const submitFree = () => {
         const t = pick.trim();
         if (adding === "BIBLE") return addBible(t);
@@ -550,6 +588,14 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             {colCulto.split}
             <div className="col center">
                 <Panel className="pl-setlist" title={<>Setlist <span className="kx-count">· {p.count} {p.count === 1 ? "item" : "itens"} · {total(p.seconds)} · termina às {clockAt(p.ends)}</span></>} actions={<SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />} bodyStyle={{ display: "flex", flexDirection: "column" }}>
+                    {/* Adicionar rápido: a song, a reference, a duration, a YouTube link or a pasted lyric. */}
+                    <div className="pl-quick">
+                        <textarea id={`pl-quick-${serviceId}`} className="pl-input pl-quick-in" rows={1} value={quickAdd} aria-label="Adicionar rápido à setlist"
+                            placeholder="Música, Jo 3:16, 5 min, link do YouTube ou uma letra colada · Enter"
+                            onChange={(e) => setQuickAdd(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitQuickAdd(); } }} />
+                        <Btn small disabled={!quickAdd.trim() || Boolean(busy)} onClick={submitQuickAdd} title="Reconhece a música, a passagem, o timer, o link ou a letra">Adicionar</Btn>
+                    </div>
                     <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
                         {!items.length && <Empty icon="list" title="Setlist vazia">Use os botões abaixo, um modelo, ou duplique o culto anterior.</Empty>}
                         {p.rows.map(({ item: it, at }, i) => {
@@ -637,6 +683,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                         <div className="pl-adder">
                             <div className="pl-adder-h">
                                 <span className="kx-section">{replacingId ? "Trocar música" : `Adicionar · ${ADD.find(([t]) => t === adding)?.[2]}`}</span>
+                                {!replacingId && anchorItem && <span className="kx-meta pl-where" title="O item entra logo depois do item aberto (ou do último que entrou); feche os detalhes para pôr no fim">depois de {anchorItem.title || typeLabel(anchorItem.type)}</span>}
                                 <span style={{ flex: 1 }} />
                                 <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
                             </div>

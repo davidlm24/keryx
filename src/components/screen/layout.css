@@ -33,6 +33,15 @@
 .kl-alert { position: absolute; left: 0; right: 0; z-index: 1; /* after the elements: above them */ pointer-events: none; }
 .kl-el.is-cut-bottom { padding-bottom: var(--ka-h); }
 .kl-el.is-cut-top { padding-top: var(--ka-h); }
+/* The Mensagem ao palco (2026-11-30): a light strip, never the Aviso
+   rápido's amber; past its time it turns red, and it pulses its first 3 s. */
+.kl-stage { box-sizing: border-box; min-height: 5.4cqw; display: flex; align-items: center; gap: 1.6cqw; padding: .6cqw 3cqw; background: #f4f1ea; color: #000; font-size: 2.6cqw; line-height: 1.2; font-weight: 700; }
+.kl-stage > b { flex: none; font-size: .62em; letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+.kl-stage-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kl-stage-c { flex: none; font-variant-numeric: tabular-nums; }
+.kl-stage.is-over { background: #ff6b70; }
+@media (prefers-reduced-motion: no-preference) { .kl-stage.is-flash { animation: kl-stage-flash .5s ease-in-out 6 alternate; } }
+@keyframes kl-stage-flash { to { opacity: .35; } }
 .kl-lab { flex: none; max-width: 100%; font-size: max(9px, 1.5cqmin); line-height: 1.3; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kl-v { flex: 1; min-height: 0; white-space: pre-line; overflow: hidden; }
 .kl-al-left { text-align: left; align-items: flex-start; }

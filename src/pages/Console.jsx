@@ -8,6 +8,7 @@ import { useBuildStage } from "@/components/console/useBuildStage";
 import { mediaPreviewReady } from "@/lib/console/mediaPreview";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
+import { StageCueBox } from "@/components/console/AvisosTab";
 import { camadasAddItems } from "@/components/console/camadasMenu";
 import { canDetach, isDetached, detachedList, detachModule, attachModule, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
 import "@ds/tokens.css";
@@ -1497,6 +1498,7 @@ export default function Console() {
             // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
             // the field, the mensagens prontas and Tirar while one is on air.
             quickAlert: () => setOpen("quickalert"),
+            stageCue: () => setOpen("stagecue"),
             timer: (minutes) => { c.setPrev(stageFromTool("timer", { minutes })); handoffToLiveKeys(); c.say(`Timer de ${minutesLabel(minutes)} na Prévia · Enter envia.`); },
             school: () => openSchool(),
             reports: () => openReports(),
@@ -1740,6 +1742,12 @@ export default function Console() {
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
                     <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
                     <QuickAlert c={c} data={data} autoFocus />
+                </div>
+            )}
+            {open === "stagecue" && (
+                <div className="kx-pop qa-pop" role="dialog" aria-label="Mensagem ao palco">
+                    <div className="listhead"><span className="kx-section">Mensagem ao palco <span className="kx-count">· só o Palco e o Pastor veem</span></span></div>
+                    <StageCueBox c={c} autoFocus />
                 </div>
             )}
             {open === "verificar" && (

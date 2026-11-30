@@ -2241,9 +2241,35 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   is cut at 30, has Trocar música… (row menu and details: the item keeps its
   slot, singer, notes and Ao terminar; every way the adder closes forgets the
   pending swap) and Nova música (the song, once saved, enters that culto); a
-  template or a copy asks before appending to a setlist that has items. The
+  template or a copy asks before appending to a setlist that has items.
+  **Adicionar rápido** (owner 2026-11-30, the audit's card = Trazer;
+  `quickAddKind` in src/lib/console/plannerAdd.js, tested): one field over
+  the setlist reads a song's own title first (so "Salmo 91" the song is a
+  song), then a YouTube link (the Mídia's checked dialog, prefilled, the row
+  then put in that culto), a pasted lyric (Nova música with it as the draft,
+  never a text item), a reference, a duration (a timer) and else searches
+  the songs. **A new item lands after the item opened** (`insertionIndex`),
+  then after the one just added, so adds in a row keep their order; nothing
+  open = the end; the adder says "depois de …". The
   Mídia's row menu and side panel have "Adicionar à setlist". Closing
   Novidades by Esc or the scrim counts as seen.
+- **Mensagem ao palco** (owner 2026-11-30, the audit's card = Trazer): the
+  live state's `stage` (`stage.set { text ≤ 80, minutes? 1–120, flash? }`,
+  `stage.clear`; both in WHILE_LOCKED: not the audience's; Esc and Limpar
+  leave it; a restart drops it). Only the Palco and the Pastor draw it
+  (LayoutRenderer's `stage`, StageView/PastorView pass it): a light strip
+  under the top band that the lyrics make room for, as the Aviso rápido's
+  `alertDock` — any design, the church's saved ones included —, the
+  countdown and then "+0:12" in red (`stageCue` in shared/live-state.mjs,
+  tested), pulsing its first 3 s. Sent from Painel › Avisos › Para o palco,
+  Ferramentas › Mensagem ao palco… and the phone's Mais › Palco (remote
+  actions `stageCue`/`stageClear`, cap `stage`, T; never the Equipe). It
+  rides the live state the network screens read, so a Palco TV on the
+  network shows it too. **The Palco's "Aguardando projeção"** shows only
+  with the screen empty (`when: "blank"`, "Com a tela vazia"; `idle` is now
+  called "Sem letra nem timer"); with a picture, an aviso or Tela preta on
+  air the big clock has what is on air under it (`air_title`); a saved Palco
+  design gets it on read (`upgradeDesign`, DESIGN_V 3).
 - **Network screens** (`electron/lan.cjs`) see only the pages in
   `NETWORK_SCREENS` and only read the database. A page added there must
   work from the database and the live state alone. They load their pages
