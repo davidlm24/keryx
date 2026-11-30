@@ -11,7 +11,8 @@ import { parseReference, formatReference } from "@/lib/bibleBooks";
 import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
 import BgChip from "./library/BgChip";
-import { useConfirm, deleteQuestion } from "./ConfirmDialog";
+import { useConfirm } from "./ConfirmDialog";
+import { deleteSeveral } from "./bulkActions";
 
 const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
@@ -88,8 +89,11 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         setBusy(false);
     };
     const remove = async () => {
-        if (!(await ask(deleteQuestion("o material", draft.title || "Novo material")))) return;
-        try { await keryx.entities.BibleMaterial.delete(draft.id); client.invalidateQueries({ queryKey: MATERIALS }); c.say("Material excluído."); onClose(); } catch (err) { c.say(err?.message || "Não foi possível."); }
+        const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "BibleMaterial", kind: "material", rows: [{ ...draft, id: draft.id || materialId }] });
+        if (gone.length) {
+            client.invalidateQueries({ queryKey: MATERIALS });
+            onClose();
+        }
     };
     const leave = async (all = false) => {
         if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;

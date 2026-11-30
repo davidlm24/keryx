@@ -38,7 +38,9 @@ export function linkActions(check) {
     if (!state) return [];
     if (state === "missing") return [];
     if (state === "blocked") return ["download"];
-    return ["add", "download"];
+    // Prefer a local, reliable video for Enter and the primary button. Adding
+    // an online link stays available as an explicit choice after its warning.
+    return ["download", "add"];
 }
 
 // The Media row's youtube_state for a check (unchanged when it says nothing).

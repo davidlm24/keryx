@@ -2159,6 +2159,55 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Anything that deletes user data moves it aside instead. Tables nothing
   writes any more (ProjectionDevice, ProjectionScene, AlertMessage,
   BibleProjectionSync, BannerTemplate, ChatMessage) are kept: user data.
+- **Backups carry their computer** (audit 2026-11-28, FLOW-001, the one P0:
+  a new computer pointed at the pen drive wrote its empty database over the
+  day's real backup). A backup is `keryx-YYYY-MM-DD-<pc_id>.db`
+  (`runBackup({ owner: store.pcId })`, backup.cjs) and prunes only its own
+  files; an old unnamed one (`keryx-YYYY-MM-DD.db`) is never pruned. Choosing
+  a backup folder never writes into it: when it already holds another
+  computer's backups (or old unnamed ones) it asks first — "Restaurar um
+  backup…" / "Usar para meus backups" / Cancelar, Cancelar the default.
+  "Restaurar de um arquivo…" (Configurações › Dados) takes any `.db`
+  through `archive.stageRestore` like the list does, the media copy beside
+  it (`<folder>/media`), the day from its name, never a file inside the data
+  folder. The panel's count and "último" are this computer's (and the old
+  unnamed ones); the restore list says "de outro computador". A failed
+  backup is a bell warning until a backup works (`backup-failed`), and the
+  fallback note ("Backup salvo na pasta padrão") comes back unread on every
+  fallback and goes when the folder is back.
+- **The audit's Round 0 rules** (2026-11-28): a held key never repeats B, L,
+  C, Esc, Enter or Space — ←/→ repeat one step per 250 ms, ↑/↓ freely
+  (`allowsLiveActionRepeat` in liveKeys.js; the console, /Janela and every
+  output window). A click that only prepares a Setlist row never scrolls the
+  list (it moved another row under the second click of a double click): the
+  list follows the air, and with nothing on air the prepared row, never
+  within 400 ms of a press in it (`mayKeepInViewAfterPointer`). The Bíblia's
+  quick jump starts from a Tab-focused tab, button or cell too (L and C there
+  start Lucas and Colossenses, never the Logo or Limpar), never over a menu,
+  a question or a dialog; a select keeps C-03. A picture on the projector
+  fills the screen, contained, with no caption (LiveMediaView; the legacy
+  `show_item_title` shrank it to 85 % and titled it). Only a progress segment
+  fills green (`.kl-seg > .kl-fill`: the page root is `.kl-fill` too, and the
+  unscoped rule painted the whole Palco and Pastor). A Setlist item is built
+  from the library's decorated rows (`useBuildStage` with `songs`/`media`),
+  so a Mídia file that is gone is refused there as in the Biblioteca (a song
+  is never refused for its playback). An output whose renderer restarted 3
+  times in a minute is "Falhou" (`outputs.markFailed`, state "failed": the
+  card's Reabrir opens a new window). A YouTube player that never starts is
+  refused after 15 s by ONE window, `watchStart` (the sound engine; the
+  Projeção in the browser preview): every window has its own iframe, and a
+  slow one never takes the video off the others; a stall after it started is
+  never refused. The phone's "Telas travadas" banner unlocks where it is
+  (held), and its Travado chip opens Telas. The editors' Excluir… (song,
+  aviso, material) is `deleteSeveral`, the Biblioteca's question: it says
+  which Setlists use the row and takes those items out, always with the
+  row's own id. Planejar o culto searches without accents, says when the list
+  is cut at 30, has Trocar música… (row menu and details: the item keeps its
+  slot, singer, notes and Ao terminar; every way the adder closes forgets the
+  pending swap) and Nova música (the song, once saved, enters that culto); a
+  template or a copy asks before appending to a setlist that has items. The
+  Mídia's row menu and side panel have "Adicionar à setlist". Closing
+  Novidades by Esc or the scrim counts as seen.
 - **Network screens** (`electron/lan.cjs`) see only the pages in
   `NETWORK_SCREENS` and only read the database. A page added there must
   work from the database and the live state alone. They load their pages

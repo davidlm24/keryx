@@ -117,6 +117,7 @@ export default function RemoteView() {
                 <div className={`rm-ban is-${banner.tone}`} role="status">
                     <span>{banner.text}</span>
                     {banner.refresh && <button type="button" className="rm-ban-b" onClick={() => (stale ? window.location.reload() : again())}>Atualizar</button>}
+                    {banner.unlock && <HoldButton ms={UNLOCK_HOLD_MS} label="Segure para destravar" icon="unlock" className="rm-ban-b" onDone={() => cmd.run("lock", "lock", { locked: false })} />}
                 </div>
             )}
             <div className="rm-body">
@@ -187,7 +188,9 @@ function Header({ live, stale, c, church, onTelas }) {
                             <Cmd c={c} k={`off-${ch.key}`} action={ch.action} args={ch.args} className="rm-lchip-x" label={`Tirar ${ch.label}`}><Icon name="x" size={14} /></Cmd>
                         </span>
                     ))}
-                    {h.locked && <span className="rm-lchip is-lock"><Icon name="lock" size={14} />Travado</span>}
+                    {h.locked && (onTelas
+                        ? <button type="button" className="rm-lchip rm-lchip-lock is-lock" onClick={onTelas} aria-label="Telas travadas: abrir Telas para destravar"><Icon name="lock" size={14} />Travado</button>
+                        : <span className="rm-lchip is-lock"><Icon name="lock" size={14} />Travado</span>)}
                 </div>
             )}
         </header>

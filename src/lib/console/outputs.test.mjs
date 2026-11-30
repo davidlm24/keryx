@@ -140,6 +140,17 @@ test("an output window that closes is Fechada with Reabrir; it clears when reope
     assert.equal(h.banner, null);
 });
 
+test("a renderer that died repeatedly is failed, not counted as an open output", () => {
+    const failed = { ...proj(true), failure: { at: at(19, 30), reason: "crashed" } };
+    const h = outputHealth({ outputs: [failed], seen: remember({}, { outputs: [failed] }, at(19, 0)) });
+    assert.equal(h.rows[0].state, "failed");
+    assert.equal(h.rows[0].shows, null);
+    assert.equal(h.connected, 0);
+    assert.equal(h.banner.kind, "failed");
+    assert.equal(h.banner.title, "Projeção parou de responder");
+    assert.equal(rowStatus(h.rows[0]).text, "Falhou");
+});
+
 test("closed on purpose: forgotten, no warning", () => {
     let seen = remember({}, { outputs: [proj(true)] }, at(19, 0));
     seen = forget(seen, localId("/Projection"));

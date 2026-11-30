@@ -36,6 +36,10 @@ function createOutputManager({
     BrowserWindow: Win = require("electron").BrowserWindow, powerSaveBlocker: blocker = require("electron").powerSaveBlocker,
 }) {
     const windows = new Map(); // output key -> BrowserWindow
+    // A renderer that exhausted its automatic restart budget stays visibly
+    // failed until the operator opens it again. A live BrowserWindow alone is
+    // not proof that its renderer can still draw.
+    const failures = new Map(); // output key -> { at, reason }
     // What present (or track) last made of each window: "fullscreen",
     // "window" or "hidden". One that went full screen on a monitor waits for
     // it when the monitor leaves (resolvePlacement's waiting).
@@ -211,6 +215,7 @@ function createOutputManager({
     function track(win, url) {
         const key = outputKeyForUrl(url, getOrigin());
         if (!key) return null;
+        failures.delete(key);
         // The new one first, so the old one closing never leaves the output
         // without a window (nor the displays without their blocker).
         const previous = windows.get(key);
@@ -304,6 +309,7 @@ function createOutputManager({
                     removed: assignment.removed,
                     placement: { mode: placement.mode, displayId: placement.display ? placement.display.id : null, missing: Boolean(placement.missing) },
                     open: Boolean(win && !win.isDestroyed()),
+                    failure: failures.get(o.key) || null,
                 };
             }),
         };
@@ -330,6 +336,14 @@ function createOutputManager({
         if (!outputForKey(key)) throw new Error(`Saída desconhecida: ${key}`);
         if (assignmentFor(key).removed) throw new Error("Saída removida. Adicione-a de novo em Telas e saídas.");
         let existing = windows.get(key);
+        // A renderer that stopped after its retry budget gets a genuinely new
+        // window when the operator chooses Abrir/Reabrir.
+        if (failures.has(key)) {
+            failures.delete(key);
+            windows.delete(key);
+            if (existing && !existing.isDestroyed()) existing.close();
+            existing = null;
+        }
         // A crashed renderer is a dead window: focusing it changes nothing.
         // Drop it and open a fresh one (ARCH-001).
         if (existing && !existing.isDestroyed() && existing.webContents.isCrashed && existing.webContents.isCrashed()) {
@@ -376,6 +390,12 @@ function createOutputManager({
         if (win && !win.isDestroyed()) win.close();
     }
 
+    function markFailed(key, reason = "") {
+        if (!outputForKey(key)) return list();
+        failures.set(key, { at: Date.now(), reason: String(reason || "").slice(0, 240) });
+        return list();
+    }
+
     // Identificar telas (one for all, owner 2026-11-09; identifyPlan in
     // outputs.cjs): every monitor its number and the outputs full screen on
     // it, every windowed output "Janela" and its name over its own box.
@@ -418,6 +438,7 @@ function createOutputManager({
         open,
         openAtLaunch,
         close,
+        markFailed,
         identify,
         // For tests and the smoke run.
         keepsAwake: () => awakeId !== null && (!blocker.isStarted || blocker.isStarted(awakeId)),

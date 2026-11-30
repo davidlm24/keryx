@@ -18,7 +18,7 @@
 // liveAction and the focus rules it reads live in liveKeys.js (the outputs
 // load that one alone); everything is exported from here as before.
 import { isSelect, isAltGr, focusKind, letterKeys, LETTER } from "./liveKeys.js";
-export { focusKind, liveAction, LETTER_KEYS, letterKeys } from "./liveKeys.js";
+export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat, HELD_STEP_MS } from "./liveKeys.js";
 
 const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
 
@@ -75,10 +75,10 @@ export function shortcutsFor(letters = "on") {
 const SHORTCUTS_HEAD = [
     { keys: "Ctrl+Enter", label: "Enviar a Prévia ao ar (de qualquer lugar)", action: "send", probe: { key: "Enter", ctrlKey: true } },
     { keys: "Enter", label: "Enviar ao ar (depois de clicar numa música ou versículo)", action: "send", probe: { key: "Enter" } },
-    { keys: "2 cliques", label: "Enviar o item ao ar na hora (biblioteca, setlist, slides, versículos)", action: null, probe: null },
+    { keys: "Duplo clique", label: "Enviar o item ao ar na hora (biblioteca, setlist, slides, versículos)", action: null, probe: null },
     { keys: "← →", label: "Slide ou versículo anterior / próximo no ar", action: "prev", probe: { key: "ArrowLeft" }, also: [["next", { key: "ArrowRight" }]] },
     { keys: "PageUp PageDown", label: "Passador de slides: anterior / próximo no ar (como ← →)", action: "prev", probe: { key: "PageUp" }, also: [["next", { key: "PageDown" }]] },
-    { keys: "↑ ↓", label: "Mover a seleção (verde) sem mudar o que está no ar", action: "selUp", probe: { key: "ArrowUp" }, also: [["selDown", { key: "ArrowDown" }]] },
+    { keys: "↑ ↓", label: "Mover a seleção (destacada) sem mudar o que está no ar", action: "selUp", probe: { key: "ArrowUp" }, also: [["selDown", { key: "ArrowDown" }]] },
     { keys: "Espaço", label: "Tocar / pausar", action: "play", probe: { key: " " } },
 ];
 const SHORTCUTS_MID = [
@@ -132,7 +132,10 @@ export const escEndsAir = (leftFieldAt, now) => !(Number.isFinite(leftFieldAt) &
 // focused select does not keep them (its type-ahead switched the edition, C-03).
 // -> the character to start with, or null.
 export function quickJumpKey(e, letters = "on") {
-    if (focusKind(e.target) !== "none" && !isSelect(e.target)) return null;
+    // A Tab-focused tab, button or verse cell has no letter input of its own:
+    // a reference still starts the quick jump there, never L/C on the screens
+    // (audit 2026-11-28, A11Y-001). A select keeps the C-03 rule: the jump wins.
+    if (focusKind(e.target) === "text") return null;
     if ((e.ctrlKey || e.metaKey || e.altKey) && !isAltGr(e)) return null;
     if (typeof e.key !== "string" || e.key.length !== 1) return null;
     if (e.key === "b" || e.key === "B") return null;

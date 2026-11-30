@@ -60,7 +60,7 @@ const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().inc
 // take rows out (the files stay in the media folder). A click selects
 // (Ctrl/Shift for more), a double click or Enter sends to air, "Tocar
 // todos" plays the selection (or everything shown) one after the other.
-export default function MediaView({ c, media, onSend, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null }) {
+export default function MediaView({ c, media, onSend, onAddToSetlist = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null }) {
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
     const markTimes = useMarkTimes({ songs, openSong: (id) => onMarkTimes?.(id), say: c.say });
     const [cat, setCat] = useState("todas");
@@ -256,6 +256,7 @@ export default function MediaView({ c, media, onSend, onClose, escRef, active = 
         isYouTubeRow(m) && !jobActive(jobs.get(m.id)) && menuItem("baixarParaMidia", { onSelect: () => download(m) }),
         isYouTubeRow(m) && jobActive(jobs.get(m.id)) && { label: "Cancelar o download", icon: "x", onSelect: () => cancelDownload(m) },
         (isYouTubeRow(m) || m.source_url) && menuItem("abrirNoYouTube", { onSelect: () => openYouTube(m) }),
+        onAddToSetlist && !m.missing && !m.syncing && m.type !== "powerpoint" && menuItem("adicionarSetlist", { onSelect: () => onAddToSetlist(m) }),
         !m.missing && menuItem("exportar", { onSelect: () => exportRows([m]) }),
         menuItem("excluir", { kbd: keyHint("delete"), onSelect: () => remove([m]) }),
         !m.missing && !m.syncing && menuItem("enviarAoAr", { air: true, onSelect: () => send(m) }),
@@ -434,7 +435,7 @@ export default function MediaView({ c, media, onSend, onClose, escRef, active = 
                 onPrev={(m) => c.setPrev(stageFromMedia(m))} onSend={send} onLocate={locate}
                 onCategory={recategorise} onInfo={saveInfo} onUnlink={unlink} onExport={exportRows} onRemove={remove} onPlay={sequence} onClear={ms.clear} onAll={ms.all} total={shown.length}
                 job={picked.length === 1 ? jobs.get(picked[0].id) : null} onDownload={download} onCancelDownload={cancelDownload} onOpenYouTube={openYouTube}
-                onMarkTimes={onMarkTimes ? markTimes.open : null} />
+                onMarkTimes={onMarkTimes ? markTimes.open : null} onAddToSetlist={onAddToSetlist} />
         </div>
         {markTimes.dialog}
         </>
@@ -445,7 +446,7 @@ export default function MediaView({ c, media, onSend, onClose, escRef, active = 
 // B3-2 = C): the file chosen — its picture, what it is, its length and size,
 // its category, and what can be done with it —; with several marked, how
 // many and what can be done with them all; with none, where to start.
-function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onMarkTimes = null }) {
+function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onMarkTimes = null, onAddToSetlist = null }) {
     const catSelect = (value, rows) => (
         <select className="pl-pick" value={value} onChange={(e) => e.target.value && onCategory(e.target.value, rows)} aria-label="Categoria">
             {!value && <option value="">Mudar para…</option>}
@@ -493,6 +494,7 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 {yt && busy && <Btn small onClick={() => onCancelDownload(m)}><Icon name="x" />Cancelar o download</Btn>}
                 {yt && <Btn small onClick={() => onOpenYouTube(m)}><Icon name="youtube" />Abrir no YouTube</Btn>}
                 {ok && <Btn small onClick={() => onPrev(m)} title="Pôr na Prévia do console">Pôr na prévia</Btn>}
+                {ok && onAddToSetlist && m.type !== "powerpoint" && <Btn small onClick={() => onAddToSetlist(m)}><Icon name="plus" />Adicionar à setlist</Btn>}
                 {ok && <Btn small onClick={() => onSend(m)} title={sendTip(false)}>{SEND_LABEL}</Btn>}
                 {onMarkTimes && marksWith(m) && <Btn small onClick={() => onMarkTimes(m)} title="Escolher a música e marcar os tempos da letra com este arquivo"><Icon name="synced" />Marcar os tempos…</Btn>}
                 {m.missing && !m.syncing && <Btn small kind="outline" onClick={() => onLocate(m)}><Icon name="folder" />Localizar…</Btn>}

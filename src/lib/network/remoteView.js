@@ -93,7 +93,8 @@ export function airHeader(live, { stale = false, now = Date.now() } = {}) {
 export function bannerOf({ stale = false, unknown = false, locked = false, canUnlock = true } = {}) {
     if (stale) return { tone: "grey", text: "Sem sinal do computador. Os envios ficam desligados até voltar; Tela preta, Logo e Limpar continuam.", refresh: true };
     if (unknown) return { tone: "amber", text: messages.unknownOutcome, refresh: true };
-    if (locked) return { tone: "amber", text: `Telas travadas: nada novo vai ao ar. Tela preta, Logo e Limpar continuam. ${canUnlock ? "Destrave em Mais (segure)." : "Destrave em Saídas, no computador."}`, refresh: false };
+    // The banner itself unlocks (held), where it says so (audit 2026-11-28, HEUR-012).
+    if (locked) return { tone: "amber", text: `Telas travadas: nada novo vai ao ar. Tela preta, Logo e Limpar continuam. ${canUnlock ? "Segure para destravar." : "Destrave em Saídas, no computador."}`, unlock: canUnlock, refresh: false };
     return null;
 }
 
@@ -434,6 +435,9 @@ export function tapVerse(ref, verse) {
     if (s === e) return { ...ref, verseStart: Math.min(s, verse), verseEnd: Math.max(s, verse) };
     return { ...ref, verseStart: verse, verseEnd: verse };
 }
+// Once a selected passage was sent, the chapter's next taps are navigation
+// again; leaving the old range marked made a tap extend it (HEUR-077).
+export const clearBibleSelection = (ref) => ref ? { ...ref, verseStart: null, verseEnd: null } : ref;
 // What the field says for a picked reference ("João 3:16-18", "João 3").
 export const refLabel = (ref) => (!ref ? "" : ref.chapter ? formatReference(ref) : ref.book);
 // bibleFind / bibleSend args (the structured group of the contract's oneOf).

@@ -31,6 +31,8 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     const [open, setOpen] = useState(null); // slideToEdit's answer
     const [text, setText] = useState("");
     const [busy, setBusy] = useState(false);
+    const [confirmLeave, setConfirmLeave] = useState(false);
+    const [leaveToEditor, setLeaveToEditor] = useState(false);
     usePlaced(pop, anchorRef, { open: true, align: "start" });
 
     useEffect(() => {
@@ -43,12 +45,21 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
         return () => { alive = false; };
     }, [songId, index]);
 
-    // A press outside closes it (a press on another slide opens that one).
+    const dirty = Boolean(open && !open.refused && text !== open.text);
+    // A press outside used to throw the draft away (a press on another slide
+    // could do the same). Keep the editor open until the draft is saved or
+    // explicitly discarded.
     useEffect(() => {
-        const out = (e) => { if (e.target instanceof Node && !pop.current?.contains(e.target)) onClose(); };
+        const out = (e) => {
+            if (!(e.target instanceof Node) || pop.current?.contains(e.target)) return;
+            if (!dirty) { onClose(); return; }
+            e.preventDefault();
+            e.stopPropagation();
+            setConfirmLeave(true);
+        };
         document.addEventListener("pointerdown", out, true);
         return () => document.removeEventListener("pointerdown", out, true);
-    }, [onClose]);
+    }, [dirty, onClose]);
 
     const empty = !text.trim();
     const save = async () => {
@@ -62,12 +73,14 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
             c.say("Slide salvo na letra da música.");
             onSongSaved?.(row);
             onClose();
+            if (leaveToEditor) onOpenSong?.(songId);
         } catch (err) {
             c.say(err?.message || "Não foi possível salvar.");
             setBusy(false);
         }
     };
-    const toEditor = () => { onClose(); onOpenSong?.(songId); };
+    const toEditor = () => { if (dirty) { setLeaveToEditor(true); setConfirmLeave(true); return; } onClose(); onOpenSong?.(songId); };
+    const discard = () => { onClose(); if (leaveToEditor) onOpenSong?.(songId); };
 
     const onAirNow = songOnAir(c.cur?.content) === songId;
     const refused = open?.refused;
@@ -90,12 +103,20 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
                     ? <p className="sedit-note"><span className="sedit-dot is-locked" aria-hidden="true" />Telas travadas · a letra é salva e a tela muda quando a música for enviada de novo.</p>
                     : <p className="sedit-note"><span className="sedit-dot" aria-hidden="true" />A música está no ar · muda nas telas ao salvar</p>)}
             </>}
-            <div className="sedit-f">
+            {confirmLeave && <>
+                <p className="sedit-err" role="alert">Há alterações neste slide. Salve ou descarte antes de sair.</p>
+                <div className="sedit-f">
+                    <Btn small kind="brand" disabled={!open || empty || busy} onClick={save}>Salvar e sair</Btn>
+                    <Btn small onClick={discard}>Descartar</Btn>
+                    <Btn small kind="outline" onClick={() => setConfirmLeave(false)}>Continuar editando</Btn>
+                </div>
+            </>}
+            {!confirmLeave && <div className="sedit-f">
                 {refused
                     ? <><span className="sedit-sp" /><Btn small kind="brand" onClick={toEditor}>Abrir no editor</Btn></>
                     : <><button type="button" className="sedit-link" onClick={toEditor}>Abrir no editor</button><Btn small kind="brand" disabled={!open || empty || busy} onClick={save} title="Ctrl+Enter">Salvar</Btn></>}
                 <Btn small onClick={onClose} title="Esc">Cancelar</Btn>
-            </div>
+            </div>}
         </div>
     );
 }

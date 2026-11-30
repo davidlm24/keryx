@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { keepInView } from "@/lib/console/keepInView";
+import { keepInView, mayKeepInViewAfterPointer } from "@/lib/console/keepInView";
 
 // The box that actually scrolls: the list itself, else the nearest
 // ancestor that scrolls (the Setlist scrolls in its panel's body).
@@ -18,8 +18,12 @@ function scrollerOf(el) {
 // at the next-to-last card. Several matches (verses on air together) count
 // as one span. Sets the scroller's own offset, never scrollIntoView (which
 // also scrolls the boxes around it).
-export default function useKeepInView(ref, selector, deps) {
+// enabled: false keeps it still; pointerAt (a ref holding the time of the
+// list's last pointer press) skips a move right after a press there.
+export default function useKeepInView(ref, selector, deps, { pointerAt = null, enabled = true } = {}) {
     useEffect(() => {
+        if (!enabled) return;
+        if (pointerAt && !mayKeepInViewAfterPointer(pointerAt.current, performance.now())) return;
         const root = ref.current;
         if (!root) return;
         const els = [...root.querySelectorAll(selector)];

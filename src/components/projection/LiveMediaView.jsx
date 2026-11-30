@@ -19,10 +19,12 @@ import { mediaType } from "@/lib/contentKinds";
  */
 const NET = keryx.isNetworkScreen;
 const box = NET ? "h-full" : "min-h-screen";
-export default function LiveMediaView({ media, fadeOut = null, muted = false }) {
-    // An image's name over it only when the church wants titles (the legacy pref; the item title is the theme's since the Rodada B 2026-10-14).
+// watchStart: this window refuses a YouTube that never starts (LiveVideo):
+// the sound engine on the desktop, the Projeção in the browser preview.
+export default function LiveMediaView({ media, fadeOut = null, muted = false, watchStart = keryx.isPreview && !NET }) {
+    // A picture fills the screen, contained, with no caption: the item title
+    // is the theme's, and the old pref shrank and captioned it (HEUR-010).
     const prefs = usePrefs();
-    const showTitle = prefs.show_item_title;
     const inPlaylist = Boolean(media.playlist);
     const index = media.playlistIndex;
     // A playlist moves on; a single video that ends leaves the screen (the
@@ -69,23 +71,20 @@ export default function LiveMediaView({ media, fadeOut = null, muted = false }) 
             <div className={`${box} bg-black flex items-center justify-center relative`}>
                 {counter}
                 {/* Ends -> the playlist moves on, a single video leaves the screen. */}
-                <LiveVideo item={media} muted={muted} onEnded={advance} onRefused={refuse} meter={fadeOut ? null : "media"} fadeOut={fadeOut} className={NET ? "w-full h-full" : "w-full h-screen"} />
+                <LiveVideo item={media} muted={muted} watchStart={watchStart && !fadeOut} onEnded={advance} onRefused={refuse} meter={fadeOut ? null : "media"} fadeOut={fadeOut} className={NET ? "w-full h-full" : "w-full h-screen"} />
             </div>
         );
     }
 
     if (media.kind === "image" || media.kind === "gif") {
         return (
-            <div className={`${box} bg-black flex flex-col items-center justify-center p-8 relative`}>
+            <div className={`${NET ? "h-full" : "h-screen"} w-full bg-black relative`}>
                 {counter}
-                {showTitle && media.title && !inPlaylist && media.kind === "image" && (
-                    <h2 className="text-3xl font-semibold text-white mb-4">{media.title}</h2>
-                )}
                 <img
                     key={media.url}
                     src={media.url}
                     alt={media.title}
-                    className={`max-w-full object-contain ${inPlaylist || media.kind === "gif" ? (NET ? "max-h-full" : "max-h-screen") : (NET ? "max-h-[85%]" : "max-h-[85vh]")}`}
+                    className="absolute inset-0 w-full h-full object-contain"
                 />
             </div>
         );

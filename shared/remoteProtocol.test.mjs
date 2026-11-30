@@ -86,7 +86,7 @@ test("every refusal code has a status, and the messages the phone shows are ther
     assert.deepEqual(Object.keys(PROTOCOL.codes).sort(), ["blocked", "busy", "forbidden", "locked", "missing", "not_found", "nothing", "rate", "syncing"]);
     for (const status of Object.values(PROTOCOL.codes)) assert.ok(Number.isInteger(status) && status >= 400 && status < 600);
     for (const message of Object.values(PROTOCOL.messages)) assert.ok(message.length > 0 && message.length <= PROTOCOL.limits.message);
-    assert.equal(PROTOCOL.messages.locked, "Telas travadas: nada vai ao ar. Destrave em Saídas.");
+    assert.equal(PROTOCOL.messages.locked, "Telas travadas. Destrave no botão Telas, no alto.", "the phone unlocks there (HEUR-012)");
     assert.equal(PROTOCOL.messages.updateApp, "Atualize o KERYX no computador");
     for (const action of PROTOCOL.limits.slowActions) assert.ok(actions[action], action);
 });

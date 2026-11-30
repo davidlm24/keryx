@@ -15,7 +15,8 @@ import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration,
 import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, FOLLOW_MODES, SLIDE_SECONDS_RANGE, followModeOf, slideSeconds, timedLength, remapMarks } from "@/lib/console/lyricSync";
 import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { printSong } from "@/lib/printSong";
-import { useConfirm, deleteQuestion } from "./ConfirmDialog";
+import { useConfirm } from "./ConfirmDialog";
+import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
 import { styleMetrics } from "@/lib/console/fontMetrics";
@@ -445,8 +446,10 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
     }, [song, slides, lineStarts, durationText, songId, split, c, onSaved]);
 
     const remove = async () => {
-        if (!(await ask(deleteQuestion("a música", song.title)))) return;
-        try { await keryx.entities.Song.delete(songId); c.say("Música excluída."); onClose(); } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
+        // The same question as the Biblioteca's: it says which Setlists use
+        // the song and takes those items out with it (audit 2026-11-28, HEUR-005).
+        const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "Song", kind: "song", rows: [{ ...song, id: songId }] });
+        if (gone.length) onClose();
     };
     // Leaving with changes asks (Rodada C: the one guard; Esc answers
     // "continuar").

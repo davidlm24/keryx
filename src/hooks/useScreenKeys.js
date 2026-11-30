@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
 import { screenKeyOp } from "@/lib/screenKeys";
+import { liveAction, allowsLiveActionRepeat } from "@/lib/console/liveKeys";
 
 // The console's screen keys on an output window of this computer (every
 // output page calls it): the operator who clicked the projector, the Palco
@@ -10,11 +11,16 @@ import { screenKeyOp } from "@/lib/screenKeys";
 export function useScreenKeys(live) {
     const prefs = usePrefs();
     const state = useRef({ live, prefs });
+    const heldStepAt = useRef(-Infinity);
     state.current = { live, prefs };
     useEffect(() => {
         if (!keryx.isDesktop || keryx.isNetworkScreen) return undefined;
         const onKey = (e) => {
-            if (e.defaultPrevented || (e.repeat && !/^(Arrow|Page)/.test(e.key))) return; // a held B never flickers
+            if (e.defaultPrevented) return;
+            const action = liveAction(e, state.current.prefs?.letter_keys);
+            const keyAt = performance.now();
+            if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
+            if (action === "next" || action === "prev") heldStepAt.current = keyAt;
             const call = screenKeyOp(e, state.current.live, state.current.prefs);
             if (!call) return;
             e.preventDefault();

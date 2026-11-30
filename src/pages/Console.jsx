@@ -5,6 +5,7 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
+import { mediaPreviewReady } from "@/lib/console/mediaPreview";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
 import { camadasAddItems } from "@/components/console/camadasMenu";
@@ -97,6 +98,7 @@ import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab, showTab } from "@/lib/console/panelTabs";
 import { useUpdates } from "@/components/console/useUpdates";
 import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
+import { onPopoverDismiss } from "@/lib/console/whatsNew";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
@@ -109,7 +111,7 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint } from "@/lib/console/keys";
+import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat } from "@/lib/console/keys";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
@@ -174,14 +176,17 @@ export default function Console() {
     // A PDF put in the Prévia before its pages were ready (stage.blocked):
     // when they arrive the Prévia becomes the presentation, so Enter sends it
     // without picking it again (a setlist item keeps its ref).
-    const { prev: cPrev, setPrev: cSetPrev } = c;
+    // A file still coming by the sync is rebuilt the same way once it arrives
+    // (audit 2026-11-28, HEUR-017).
+    const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        if (!cPrev?.blocked || !cPrev.args?.id) return;
+        if (!cPrev?.args?.id) return;
         const row = data.media.find((m) => m.id === cPrev.args.id);
-        if (!row || presentationBlock(row)) return;
+        if (!mediaPreviewReady(cPrev, row, presentationBlock(row || {}))) return;
         const s = stageFromMedia(row);
         cSetPrev(cPrev.args.ref ? { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...cPrev.args.ref } } } : s);
-    }, [cPrev, cSetPrev, data.media]);
+        cSay(`${row.title || "Arquivo"} chegou e está pronto na Prévia.`);
+    }, [cPrev, cSetPrev, cSay, data.media]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
@@ -579,7 +584,9 @@ export default function Console() {
     const setPlan = useMemo(() => plan(service, items), [service, items]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
-    const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor });
+    // The library's rows, decorated with missing/syncing, so a Setlist item
+    // whose file is gone is refused like the Biblioteca's (FLOW-003).
+    const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
@@ -752,6 +759,8 @@ export default function Console() {
         if (whatsNew && !whatsNew.seen) sysRef.current?.call("whatsNewSeen").catch(() => {});
         setWhatsNew((w) => (w ? { from: null, to: w.to, all: true, seen: true } : w));
     };
+    // Closing Novidades by Esc or the scrim counts as seen, as Entendi does (HEUR-013).
+    const dismissPopover = () => { onPopoverDismiss(open, whatsNewSeen); setOpen(null); };
     const noteAction = (action) => {
         if (action === "update") updateNow();
         else if (action === "whatsnew") openWhatsNew();
@@ -901,6 +910,8 @@ export default function Console() {
     openRef.current = open;
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
+    // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
+    const heldStepAt = useRef(-Infinity);
     // Keys (src/lib/console/keys.js). A mouse click never leaves focus on a
     // control (see onMouseClick), so after clicking a song Enter sends it, as
     // in Holyrics; a control focused with Tab keeps its own Enter/Space.
@@ -911,12 +922,17 @@ export default function Console() {
     useEffect(() => {
         const onKey = (e) => {
             const isOpen = openRef.current;
-            if (env === "biblia" && !isOpen && quick === null && !winOpen) {
+            // Never over a menu, a question or a dialog: the letter belongs to it.
+            const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
+            if (env === "biblia" && !isOpen && quick === null && !winOpen && !modal) {
                 const ch = quickJumpKey(e, letters);
                 if (ch) { e.preventDefault(); setQuick(ch); return; }
             }
             const action = liveAction(e, letters);
             if (!action) return;
+            const keyAt = performance.now();
+            if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
+            if (action === "next" || action === "prev") heldStepAt.current = keyAt;
             if (action === "blur") { if (e.key === "Escape") leftFieldAt.current = performance.now(); e.target.blur?.(); return; }
             // Esc closes the topmost thing open (src/lib/console/keys.js,
             // escapeTarget); only with nothing open does it end the projection.
@@ -930,7 +946,7 @@ export default function Console() {
                     if (top === "menu") setCtxMenu(null);
                     else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (importReq) closeImport(); else if (pkg.open) pkg.close(); else if (bibleAsk) setBibleAsk(false); else setReporting(false); }
                     else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
-                    else if (top === "popover") setOpen(null);
+                    else if (top === "popover") dismissPopover();
                     else if (top === "window") winEsc("esc");
                     else if (top === "countdown") autoplay.cancel();
                     else if (top === "drawer") setDrawer(false);
@@ -990,7 +1006,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, autoplay, bibleAsk]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, autoplay, bibleAsk, ask]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1476,6 +1492,15 @@ export default function Console() {
     // The palette's commands (owner 2026-11-09, P4 = A): the screen actions,
     // everything the menu bar holds (its model, so nothing is left out) and
     // Configurações' sections. Only built while the palette is open.
+    // The player's ±10 s from the keyboard (HEUR-109): the palette's commands.
+    const skipPlayer = (direction) => {
+        const item = barLayer ? c.cur?.[barLayer] : null;
+        if (!item?.playback) return;
+        const pb = item.playback;
+        const pos = pb.paused ? pb.position : pb.position + Math.max(0, Date.now() - pb.at) / 1000;
+        const op = playerOp(c.cur, barLayer, direction, { pos, duration: item.duration });
+        if (op) c.callOp(op[0], op[1]).catch(() => {});
+    };
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
@@ -1486,6 +1511,11 @@ export default function Console() {
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
             { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
             { label: "Saídas", icon: "monitor", onSelect: () => setOpen("outs") },
+            ...(barLayer ? [
+                { label: "Voltar 10 segundos", icon: "skip-back", onSelect: () => skipPlayer("back") },
+                { label: "Avançar 10 segundos", icon: "skip-fwd", onSelect: () => skipPlayer("forward") },
+            ] : []),
+            ...(c.cur?.alert ? [{ label: "Tirar o Aviso rápido", icon: "x", onSelect: () => c.callOp("alert.clear").catch(() => {}) }] : []),
         ],
         sections: SECTIONS, onSection: (id) => openSettings(id),
     }) : [];
@@ -1499,6 +1529,7 @@ export default function Console() {
         sendNow: (s) => { c.setPrev(s); sendStage(s); },
         sendStage: (s) => sendStage(s),
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
+        addMediaToSetlist: (row) => addStageToSetlist(stageFromMedia(row)),
         cfg, setCfg, uiLayout, setUiLayout, restoreLayout, openScreen, openWhatsNew,
         plannerFocus,
     };
@@ -1681,7 +1712,7 @@ export default function Console() {
             )}
             {libReq && <BackgroundLibrary c={c} request={libReq} onDone={closeLibrary} escRef={libEsc} />}
             {confirmReq && <ConfirmDialog request={confirmReq} onAnswer={answerConfirm} />}
-            {open && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={() => setOpen(null)} />}
+            {open && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
             {open === "lyrics" && <LyricsSearch c={c} initial={lyricsQ} onClose={() => setOpen(null)} onImported={(song) => { c.setPrev(stageFromSong(song, {}, data.themes)); openSong(song.id); }} />}
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">

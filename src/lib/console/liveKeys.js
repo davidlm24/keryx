@@ -94,3 +94,14 @@ export function letterAction(e, letters) {
 // that uses them keeps them, as it keeps ↑/↓.
 export const ARROWS = { ArrowRight: "next", ArrowLeft: "prev", ArrowUp: "selUp", ArrowDown: "selDown", PageDown: "next", PageUp: "prev" };
 export const VERTICAL = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown"]);
+
+// A held key is easy to do when operating a service. Repeating B, Esc,
+// Enter or Space must never turn one action into a strobe or a chain of
+// destructive actions (audit 2026-11-28). The slide directions repeat at a
+// measured pace; ↑/↓ only move the selection, so they repeat freely.
+export const HELD_STEP_MS = 250;
+export function allowsLiveActionRepeat(e, action, lastStepAt = -Infinity, now = 0) {
+    if (!e.repeat) return true;
+    if (action === "selUp" || action === "selDown") return true;
+    return (action === "next" || action === "prev") && now - lastStepAt >= HELD_STEP_MS;
+}

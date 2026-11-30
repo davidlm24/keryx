@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepInView } from "./keepInView.js";
+import { keepInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS } from "./keepInView.js";
 
 // Cards 50 px tall, back to back: card k spans k*50 .. k*50+50.
 const card = (k) => ({ start: k * 50, end: k * 50 + 50 });
@@ -32,4 +32,10 @@ test("a span of several verses, a short list, the edges", () => {
     // Never past the top.
     assert.equal(keepInView({ scroll: 30, size: 300 }, card(0), { next: card(1), pad: 4 }), 0);
     assert.equal(keepInView({ scroll: 0, size: 0 }, card(0)), null);
+});
+
+test("a pointer press holds the list still long enough for its double click", () => {
+    assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS - 1), false);
+    assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS), true);
+    assert.equal(mayKeepInViewAfterPointer(null, 100), true, "keyboard and live changes still follow");
 });

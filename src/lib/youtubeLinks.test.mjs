@@ -16,8 +16,8 @@ test("the check: words and the dialog's buttons", () => {
     assert.match(checkWords({ state: "blocked" }).text, /não deixa tocar fora do YouTube/);
     assert.equal(checkWords({ state: "offline" }).tone, "warn");
     assert.equal(checkWords(null), null);
-    assert.deepEqual(linkActions({ state: "ok" }), ["add", "download"]);
-    assert.deepEqual(linkActions({ state: "offline" }), ["add", "download"], "unchecked: the link still goes in");
+    assert.deepEqual(linkActions({ state: "ok" }), ["download", "add"], "the local video is the safer primary action");
+    assert.deepEqual(linkActions({ state: "offline" }), ["download", "add"], "unchecked: the local video stays primary, the warned link remains explicit");
     assert.deepEqual(linkActions({ state: "blocked" }), ["download"]);
     assert.deepEqual(linkActions({ state: "missing" }), []);
     assert.deepEqual(linkActions(null), []);

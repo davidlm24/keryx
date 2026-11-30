@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
-import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
+import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
 import { Cmd, SendBar, Sheet } from "./parts";
 
 // Bíblia (owner 2026-10-28, M4 = A): the chapter's text takes the screen,
@@ -146,7 +146,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
             {sending && (
                 <SendBar active={active}>
                             <div className="rm-sendrow">
-                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={found ? !found.ok : false}>Enviar {label} · {sendVersion}</Cmd>
+                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={found ? !found.ok : false} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
                                 {plan && (added === `${label}|${version}`
                                     ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
                                     : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={found ? !found.ok : false} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}

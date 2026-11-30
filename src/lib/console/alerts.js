@@ -25,15 +25,15 @@ export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () =
             menu: [{ label: "Tela preta", act: "black" }, { label: "Mostrar logo", act: "logo" }],
         });
     } else if (banner) {
-        const closed = banner.kind === "closed";
+        const reopen = banner.kind === "closed" || banner.kind === "failed";
         out.push({
             id: `out:${banner.row.id}:${banner.row.droppedAt || 0}`, state: "warn", role: "alert", icon: "warn",
             title: `${banner.title}${banner.more ? ` · e mais ${banner.more}` : ""}`,
             tip: banner.sub,
             chip: telas(Math.max(1, problems)),
-            main: closed ? { label: "Reabrir", act: "reopen" } : { label: "Ver saídas", act: "outs" },
+            main: reopen ? { label: "Reabrir", act: "reopen" } : { label: "Ver saídas", act: "outs" },
             menu: [
-                closed ? { label: "Ver saídas", act: "outs" } : null,
+                reopen ? { label: "Ver saídas", act: "outs" } : null,
                 { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
             ].filter(Boolean),
         });

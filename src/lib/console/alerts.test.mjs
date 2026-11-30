@@ -43,6 +43,13 @@ test("disconnected: Ver saídas is the main action (there is nothing to reopen h
     assert.deepEqual(card.menu.map((m) => m.label), ["Esquecer"]);
 });
 
+test("failed: Reabrir is offered when a renderer exhausted automatic recovery", () => {
+    const banner = { kind: "failed", row: { id: "p1", droppedAt: 5 }, title: "Projeção parou de responder", sub: "Abra de novo para tentar recuperar a saída", more: 0 };
+    const [card] = alertCards({ banner, problems: 1 });
+    assert.equal(card.main.label, "Reabrir");
+    assert.deepEqual(card.menu.map((m) => m.label), ["Ver saídas", "Esquecer"]);
+});
+
 test("locked: a status card with Destravar, the word Travadas as its chip", () => {
     const [card] = alertCards({ locked: true });
     assert.equal(card.role, "status");

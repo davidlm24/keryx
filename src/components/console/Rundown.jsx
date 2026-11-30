@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { Row, Btn, IconBtn, Empty, SelBar, RowMark, SingerTag } from "./kx";
@@ -206,11 +206,16 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
             if (stages?.length) onAddStage?.(stages, over);
         },
     });
-    // The list follows the service: when the item on air (or in the Prévia)
-    // changes, it is scrolled into view, so the next rows stay in sight.
+    // The list follows the service when what is on air changes, the row
+    // counting down (the Setlist automática) with it. A click that only
+    // prepares a row never moves the list (audit 2026-11-28, HEUR-008): it
+    // scrolled the on-air row back under the pointer, so the second click of
+    // a double click landed on another row. With nothing on air the prepared
+    // row is the anchor, never within a press of the list.
     const listRef = sort.listProps.ref;
-    // The row counting down (the Setlist automática) stays in sight with it.
-    useKeepInView(listRef, airItemId ? ".is-air, .is-last, .has-cd" : ".is-prev", [airItemId, prevItemId, autoplay?.pending?.nextId]);
+    const listPointerAt = useRef(null);
+    useKeepInView(listRef, ".is-air, .is-last, .has-cd", [airItemId, airNow, autoplay?.pending?.nextId], { enabled: Boolean(airItemId) });
+    useKeepInView(listRef, ".is-prev", [airItemId, prevItemId], { enabled: !airItemId, pointerAt: listPointerAt });
     const step = useRowStep({ ids: items.map((it) => it.id), listRef, onMove: reorder, disabled: !canReorder });
     // Ao terminar (the item's end_action): Ir para o próximo · Repetir · Parar.
     const setEnd = async (it, action) => {
@@ -237,7 +242,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
 
     return (
         <div className="rund-scroll">
-        <div className={`rund kx-acts-list ${sort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Setlist" {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
+        <div className={`rund kx-acts-list ${sort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Setlist" {...sort.listProps} onPointerDownCapture={() => { listPointerAt.current = performance.now(); }} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
             {!items.length && loaded && (
                 <Empty icon="list" title="Setlist vazia">
                     Arraste da Biblioteca, busque (/) ou use +. A mesma setlist aparece em todos os computadores.
@@ -304,7 +309,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         onKey={step.onKey(i)}
                         dragProps={dragProps}
                         time={chip ? null : timeCell}
-                        actions={<><Btn onClick={(e) => { e.stopPropagation(); onGo(it, i); }} title="Enviar ao ar · 2 cliques" aria-label={`Ir para ${it.title || typeLabel(it.type)}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Ir</span></Btn>{onPlan && <IconBtn name="edit" title="Editar no planejador" aria-label={`Editar ${it.title || typeLabel(it.type)} no planejador`} onClick={(e) => { e.stopPropagation(); onPlan(it); }} />}</>}
+                        actions={<><Btn onClick={(e) => { e.stopPropagation(); onGo(it, i); }} title="Enviar ao ar" aria-label={`Ir para ${it.title || typeLabel(it.type)}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Ir</span></Btn>{onPlan && <IconBtn name="edit" title="Editar no planejador" aria-label={`Editar ${it.title || typeLabel(it.type)} no planejador`} onClick={(e) => { e.stopPropagation(); onPlan(it); }} />}</>}
                     >
                         <SingerTag name={singerOf(it)} />
                         {end && <span className="rund-end" title={END_TIP[end]} aria-label={END_TIP[end]}><Icon name={END_ICON[end]} /></span>}

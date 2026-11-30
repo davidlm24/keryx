@@ -83,6 +83,28 @@ test("a failed backup leaves the previous one intact", () => {
     store.close();
 });
 
+test("a shared backup folder keeps each computer's daily file and only prunes its own", () => {
+    const data = tmp();
+    const a = openAt(data);
+    const otherData = tmp();
+    const b = openAt(otherData);
+    const dir = path.join(data, "shared-usb");
+    const sameDay = new Date(2026, 9, 6, 10, 0);
+
+    runBackup({ store: a, dir, now: sameDay, owner: a.pcId, keep: 3 });
+    runBackup({ store: b, dir, now: sameDay, owner: b.pcId, keep: 3 });
+    const both = listBackups(dir);
+    assert.equal(both.length, 2);
+    assert.equal(new Set(both.map((x) => x.owner)).size, 2, "both computers keep the same day's backup");
+
+    for (let d = 7; d <= 10; d += 1) runBackup({ store: a, dir, now: new Date(2026, 9, d, 10), owner: a.pcId, keep: 3 });
+    const after = listBackups(dir);
+    assert.equal(after.filter((x) => x.owner === a.pcId).length, 3, "this computer prunes only itself");
+    assert.equal(after.filter((x) => x.owner === b.pcId).length, 1, "the other computer's backup survives");
+    a.close();
+    b.close();
+});
+
 test("dayStamp uses the local date", () => {
     assert.equal(dayStamp(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 });

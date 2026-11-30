@@ -46,7 +46,7 @@
     "forbidden": 403
   },
   "messages": {
-    "locked": "Telas travadas: nada vai ao ar. Destrave em Saídas.",
+    "locked": "Telas travadas. Destrave no botão Telas, no alto.",
     "noSlides": "Nada com slides no ar.",
     "notInSetlist": "Esse item não está mais na setlist.",
     "notFound": "Não achei esse item.",

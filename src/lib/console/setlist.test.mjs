@@ -1,10 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plan, templateItems, itemsFor, playableItems, statusOf, parseMember, clockAt, span, startOf, total, itemOnAir, stageItem, addedSay, neighbours, noticeItem } from "./setlist.js";
+import { plan, templateItems, itemsFor, playableItems, statusOf, parseMember, clockAt, span, startOf, total, itemOnAir, stageItem, addedSay, neighbours, noticeItem, songReplacement } from "./setlist.js";
 
 test("an aviso as a Setlist item", () => {
     assert.deepEqual(noticeItem({ id: "n1", title: "Retiro", duration: 20 }), { type: "ANNOUNCEMENT", title: "Retiro", contentId: "n1", duration: 20 });
     assert.deepEqual(noticeItem({ id: "n2", text: "Atenção", duration: 0 }), { type: "ANNOUNCEMENT", title: "Atenção", contentId: "n2", duration: 60 }, "no duration: a minute");
+});
+
+test("replacing a planned song changes its content and duration only", () => {
+    const original = { id: "planned", order: 4, requested_by: "Ana", notes: "intro", end_action: "stop", enabled: false };
+    const patch = songReplacement({ type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
+    assert.deepEqual(patch, { type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
+    assert.deepEqual({ ...original, ...patch }, { id: "planned", order: 4, requested_by: "Ana", notes: "intro", end_action: "stop", enabled: false, type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
 });
 
 const items = [
@@ -39,6 +46,17 @@ test("templates keep contentId; copies land after the existing items", () => {
     assert.deepEqual(rows[0], { serviceId: "svc2", order: 4, type: "SECTION", title: "Pré-culto", contentId: "", duration: null, notes: "", enabled: true });
     assert.equal(rows[3].contentId, "song1");
     assert.deepEqual(playableItems(items).map((i) => i.id), ["a", "b", "d"]);
+});
+
+test("templates and copied services preserve singer and end action", () => {
+    const source = [{ id: "song", type: "SONG", title: "Boas-vindas", contentId: "m1", duration: 240, requested_by: "Ana", end_action: "loop", notes: "intro longa" }];
+    const saved = templateItems(source);
+    assert.equal(saved[0].requested_by, "Ana");
+    assert.equal(saved[0].end_action, "loop");
+    const copied = itemsFor("svc-new", saved)[0];
+    assert.equal(copied.requested_by, "Ana");
+    assert.equal(copied.end_action, "loop");
+    assert.equal(copied.notes, "intro longa");
 });
 
 test("status and team members", () => {
