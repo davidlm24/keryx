@@ -8,6 +8,7 @@ import { useOutputPref } from "@/hooks/useOutputPref";
 import { aparenciaSummary, alertSummary } from "@/lib/console/ajustesSummaries";
 import { openEditor } from "@/lib/editorWindow";
 import { themeName } from "@/lib/console/themes";
+import { explainLook } from "@/lib/console/lookExplain";
 
 const SCALES = [["80", "80%"], ["90", "90%"], ["100", "100%"], ["110", "110%"], ["125", "125%"], ["140", "140%"]];
 const MARGINS = [["0", "Sem"], ["2", "2%"], ["5", "5%"], ["10", "10%"]];
@@ -47,6 +48,12 @@ export default function AparenciaBlock({ ctx }) {
                     </select>
                     {pref.themeId && !themeGone && <Btn small onClick={() => { const r = openEditor({ theme: pref.themeId, from: "Editor da tela" }); if (r?.error) c.say(r.error); }} title="Abrir este tema no Editor"><Icon name="edit" />Editar tema…</Btn>}
                 </FormRow>}
+                {/* Por que está assim? (2026-11-30): where this look comes from, now (lookExplain.js). */}
+                {renderer && <CfgDisc k="Por que está assim?" summary="de onde vêm o tema, o fundo e o tamanho">
+                    <div className="frm cfg-why" aria-label={`De onde vem o visual de ${label}`}>
+                        {explainLook({ page: path, live: c?.live || c?.cur, pref, rule, themes, themeInUse: c?.themeId || "" }).map(([k, v]) => <React.Fragment key={k}><span className="k">{k}</span><span>{v}</span></React.Fragment>)}
+                    </div>
+                </CfgDisc>}
                 {isStream && <>
                     <FormRow k="Faixa">
                         <input type="color" className="ed-color" value={stream.band} onChange={(e) => saveOpt("band", e.target.value)} aria-label="Cor da faixa" title="Cor da faixa" />
