@@ -31,14 +31,15 @@ function SyncCloud({ open, onToggle }) {
 // own tick, so each second re-renders these two and nothing else of the
 // console. `svcAt(now)` is the service clock at that time (Console.jsx,
 // serviceClock), null with nothing to say.
-function Clocks({ svcAt, onPlanner }) {
+function Clocks({ svcAt, onPlanner, readyProblems = 0 }) {
     const now = useLiveNow(1000);
     const svc = svcAt ? svcAt(now) : null;
     const clock = new Date(now).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     return (
         <>
             {svc && (
-                <button type="button" className={`kx-btn kx-t tb-svc ${svc.muted ? "is-muted" : ""}`} onClick={onPlanner} title={svc.title} aria-label={`${svc.label || `${svc.text}${svc.more ? ` · ${svc.more}` : ""}`} · Planejar o culto`}>
+                <button type="button" className={`kx-btn kx-t tb-svc ${svc.muted ? "is-muted" : ""}`} onClick={onPlanner} title={`${svc.title}\nPronto para o culto${readyProblems ? ` · ${readyProblems === 1 ? "1 pendência" : `${readyProblems} pendências`}` : ""}`} aria-label={`${svc.label || `${svc.text}${svc.more ? ` · ${svc.more}` : ""}`} · Pronto para o culto${readyProblems ? ` · ${readyProblems} pendências` : ""}`}>
+                    {readyProblems > 0 && <i className="tb-ready-dot" aria-hidden="true" />}
                     <Icon name="clock" /><span className="tb-svc-t">{svc.text}</span>
                     {svc.more && <span className={`tb-svc-more ${svc.warn ? "kx-warn" : ""}`}> · {svc.more}</span>}
                 </button>
@@ -63,7 +64,7 @@ function Clocks({ svcAt, onPlanner }) {
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, svcAt, onPlanner, menuKeysOff = false, inert = false }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
     const envTab = (value, label, title) => (
@@ -95,7 +96,7 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                 </button>
             </div>
             <div className="tb-r">
-                <Clocks svcAt={svcAt} onPlanner={onPlanner} />
+                <Clocks svcAt={svcAt} onPlanner={onPlanner} readyProblems={readyProblems} />
                 <button type="button" className={`kx-status kx-t ${outsState ? `is-${outsState}` : ""}`} onClick={() => toggle("outs")} title={`Telas e saídas · ${outsLabel}`} aria-label={`Telas e saídas · ${outsLabel}`} aria-expanded={open === "outs"}>
                     <i className="kx-dot" /><span className="tb-outs-l">{outsCompact}</span>
                 </button>
