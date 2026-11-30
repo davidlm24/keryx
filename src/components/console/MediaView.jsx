@@ -60,7 +60,7 @@ const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().inc
 // take rows out (the files stay in the media folder). A click selects
 // (Ctrl/Shift for more), a double click or Enter sends to air, "Tocar
 // todos" plays the selection (or everything shown) one after the other.
-export default function MediaView({ c, media, onSend, onAddToSetlist = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null }) {
+export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null }) {
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
     const markTimes = useMarkTimes({ songs, openSong: (id) => onMarkTimes?.(id), say: c.say });
     const [cat, setCat] = useState("todas");
@@ -173,6 +173,12 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onC
         didIntent.current = true;
         if (intent === "upload") fileRef.current?.click();
         else if (intent === "youtube") addLink();
+        // A link typed in Planejar o culto's quick add: the dialog opens with it.
+        else if (intent.startsWith("youtube:")) {
+            let initial = "";
+            try { initial = decodeURIComponent(intent.slice("youtube:".length)); } catch { /* an empty dialog */ }
+            addLink(initial);
+        }
         // From the bell (a YouTube download): that file chosen, in view.
         else if (intent.startsWith("select:")) {
             const id = intent.slice("select:".length);
@@ -183,8 +189,9 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onC
     });
     // The link is checked in the dialog (may it play outside YouTube?), which
     // offers Adicionar o link and/or Baixar para a Mídia (owner 2026-10-27).
-    const addLink = async () => {
-        const answer = await askText?.({ kind: "youtube" });
+    // `onAddToCulto` (from the planner): the row, new or already here, enters that culto too.
+    const addLink = async (initial = "") => {
+        const answer = await askText?.({ kind: "youtube", initial });
         if (!answer?.url) return;
         try {
             const title = answer.check?.title || undefined;
@@ -196,10 +203,13 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onC
             if (copy && !(await confirm(repeatQuestion([there.title], { link: true })))) {
                 ms.set([there.id]);
                 c.say(`Esse vídeo já está na Mídia: "${there.title}".`);
+                await onAddToCulto?.(there);
                 return;
             }
             const row = await mediaFromYouTube(answer.url, { category: into, title, state: stateOfCheck(answer.check), force: Boolean(copy) });
             ms.set([row.id]);
+            // From the planner: in the culto at once (a download makes this same row the file, Y1).
+            await onAddToCulto?.(row);
             if (answer.action === "download") { await download(row); return; }
             if (title) c.say(`Link adicionado: "${row.title}".`);
             else {
