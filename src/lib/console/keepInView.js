@@ -27,3 +27,11 @@ export function keepInView(view, item, { next = null, prev = null, pad = 4 } = {
     target = Math.max(0, Math.round(target));
     return Math.abs(target - view.scroll) < 1 ? null : target;
 }
+
+// A pointer press may become the first half of a double click. Let that
+// gesture finish on the row it started on instead of moving rows underneath
+// it during React's following commit (audit 2026-11-28, HEUR-008).
+export const POINTER_SCROLL_GUARD_MS = 400;
+export function mayKeepInViewAfterPointer(pointerAt = null, now = 0) {
+    return !Number.isFinite(pointerAt) || now - pointerAt >= POINTER_SCROLL_GUARD_MS;
+}

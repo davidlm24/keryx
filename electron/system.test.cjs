@@ -10,11 +10,13 @@ const { cachedSize, createSystem, loginItemArgs, syncQuestion, syncingFrom } = r
 // A system over a temp data folder, with settings in memory.
 function sys(initial = {}, extra = {}) {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-sys-"));
-    const store = createStore({ file: path.join(dataDir, "keryx.db"), schema, log: () => {} });
+    const store = extra.store || createStore({ file: path.join(dataDir, "keryx.db"), schema, log: () => {} });
+    const systemExtra = { ...extra };
+    delete systemExtra.store;
     const saved = { ...initial };
     const settings = { get: (k, d) => (k in saved ? saved[k] : d), set: (k, v) => { saved[k] = v; } };
     const quiet = { info() {}, warn() {}, error() {} };
-    const system = createSystem({ app: { getVersion: () => "0.0.0", isPackaged: false }, dialog: {}, shell: {}, BrowserWindow: {}, store, dataDir, mediaDir: path.join(dataDir, "media"), settings, outputs: null, updater: { state: () => ({ status: "disabled" }), enabled: () => false }, logger: quiet, screen: {}, ...extra });
+    const system = createSystem({ app: { getVersion: () => "0.0.0", isPackaged: false }, dialog: {}, shell: {}, BrowserWindow: {}, store, dataDir, mediaDir: path.join(dataDir, "media"), settings, outputs: null, updater: { state: () => ({ status: "disabled" }), enabled: () => false }, logger: quiet, screen: {}, ...systemExtra });
     return { system, saved, store, dataDir };
 }
 
@@ -51,6 +53,21 @@ test("automatic backups can be turned off; the manual one still runs", async () 
     store.close();
 });
 
+test("a failed database backup stays visible until a later backup succeeds", () => {
+    const notes = [];
+    const notifications = {
+        add: (note) => notes.push(note),
+        remove: (predicate) => { for (let i = notes.length - 1; i >= 0; i -= 1) if (predicate(notes[i])) notes.splice(i, 1); },
+    };
+    let attempts = 0;
+    const brokenStore = { pcId: "teste", backupTo: (file) => { if (!attempts++) throw new Error("sem espaço"); fs.writeFileSync(file, "backup recuperado"); } };
+    const { system } = sys({}, { store: brokenStore, notifications });
+    assert.throws(() => system.backupNow("manual"), /sem espaço/);
+    assert.deepEqual(notes, [{ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: "sem espaço. Confira a pasta de backup e o espaço disponível.", action: "settings:backup" }]);
+    assert.ok(system.backupNow("manual").file);
+    assert.deepEqual(notes, []);
+});
+
 test("backup settings are merged, never wiped by another change", async () => {
     const { system, saved, store } = sys({ backup: { dir: "", enabled: true, keep: 14 } });
     await system.ops.backupSet(null, { keep: 30 });
@@ -61,6 +78,91 @@ test("backup settings are merged, never wiped by another change", async () => {
     assert.equal(saved.backup.enabled, false);
     assert.equal(info.backup.keep, 30);
     assert.equal(info.backup.enabled, false);
+    store.close();
+});
+
+test("choosing a folder with backups never writes into it; restore is offered before use", async () => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-shared-backup-"));
+    fs.writeFileSync(path.join(shared, "keryx-2026-11-28.db"), "an existing backup");
+    const prompts = [];
+    const dialog = {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [shared] }),
+        showMessageBox: async (_parent, options) => { prompts.push(options); return { response: 0 }; },
+    };
+    const BrowserWindow = { getFocusedWindow: () => null };
+    const { system, saved, store } = sys({}, { dialog, BrowserWindow });
+    const before = fs.readFileSync(path.join(shared, "keryx-2026-11-28.db"), "utf8");
+    const picked = await system.ops.chooseBackupDir(null);
+    assert.equal(saved.backup.dir, shared);
+    assert.equal(fs.readFileSync(path.join(shared, "keryx-2026-11-28.db"), "utf8"), before, "choosing does not overwrite");
+    assert.equal(picked.restore, true);
+    assert.equal(picked.restoreList.backups.length, 1);
+    assert.deepEqual(prompts[0].buttons, ["Restaurar um backup…", "Usar para meus backups", "Cancelar"]);
+    assert.equal(prompts[0].defaultId, 2);
+    store.close();
+});
+
+test("using a shared folder writes a separate owned daily backup and keeps the older file", async () => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-shared-backup-"));
+    const legacy = path.join(shared, "keryx-2026-11-28.db");
+    fs.writeFileSync(legacy, "the other computer");
+    const dialog = {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [shared] }),
+        showMessageBox: async () => ({ response: 1 }),
+    };
+    const { system, store } = sys({}, { dialog, BrowserWindow: { getFocusedWindow: () => null } });
+    await system.ops.chooseBackupDir(null);
+    const result = system.backupNow("manual");
+    assert.equal(fs.readFileSync(legacy, "utf8"), "the other computer");
+    assert.match(path.basename(result.file), /^keryx-\d{4}-\d{2}-\d{2}-[A-Za-z0-9_-]+\.db$/);
+    store.close();
+});
+
+test("choosing a folder that holds only this computer's backups asks nothing", async () => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-own-backup-"));
+    const prompts = [];
+    const dialog = {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [shared] }),
+        showMessageBox: async (_parent, options) => { prompts.push(options); return { response: 2 }; },
+    };
+    const { system, saved, store } = sys({}, { dialog, BrowserWindow: { getFocusedWindow: () => null } });
+    fs.writeFileSync(path.join(shared, `keryx-2026-11-28-${store.pcId}.db`), "mine");
+    await system.ops.chooseBackupDir(null);
+    assert.equal(prompts.length, 0);
+    assert.equal(saved.backup.dir, shared);
+    store.close();
+});
+
+test("the panel counts this computer's backups; the restore list says whose each one is", async () => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-mixed-backup-"));
+    const { system, store } = sys({ backup: { dir: shared } });
+    fs.writeFileSync(path.join(shared, "keryx-2026-11-26.db"), "old");
+    fs.writeFileSync(path.join(shared, "keryx-2026-11-27-outro.db"), "other");
+    fs.writeFileSync(path.join(shared, `keryx-2026-11-28-${store.pcId}.db`), "mine");
+    const info = await system.ops.info();
+    assert.equal(info.backup.count, 2, "this computer's and the old unnamed one");
+    assert.equal(info.backup.last.name, `keryx-2026-11-28-${store.pcId}.db`);
+    const list = await system.ops.backupList();
+    assert.deepEqual(list.backups.map((b) => b.owner), ["mine", "other", "old"]);
+    store.close();
+});
+
+test("a fallback backup tells it again every time, and the note goes once the folder is back", () => {
+    const notes = [];
+    const notifications = {
+        add: (note) => notes.push(note),
+        remove: (predicate) => { for (let i = notes.length - 1; i >= 0; i -= 1) if (predicate(notes[i])) notes.splice(i, 1); },
+    };
+    // A folder that cannot be made: its parent is a file (a pen drive that is not there).
+    const blocker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-pendrive-")), "arquivo");
+    fs.writeFileSync(blocker, "");
+    const { system, saved, store, dataDir } = sys({ backup: { dir: path.join(blocker, "backup") } }, { notifications });
+    system.backupNow("manual");
+    system.backupNow("manual");
+    assert.equal(notes.filter((n) => n.key === "backup-fallback").length, 1, "one note, added again (unread) each time");
+    saved.backup = { dir: path.join(dataDir, "pendrive") };
+    system.backupNow("manual");
+    assert.equal(notes.filter((n) => n.key === "backup-fallback").length, 0);
     store.close();
 });
 

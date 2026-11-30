@@ -340,6 +340,9 @@ export function Field({ icon = "search", value, onChange, placeholder, label, id
 export const rowKeyDown = (onClick, onKey) => (e) => {
     onKey?.(e);
     if (e.defaultPrevented) return;
+    // A modified Enter is the console's (Ctrl+Enter sends the Prévia): it
+    // never also toggles or prepares the focused row (A11Y-009).
+    if ((e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) && (e.key === "Enter" || e.key === " ")) return;
     if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && onClick) { e.preventDefault(); onClick(e); }
 };
 export function Row({ icon, lead, title, tip, meta, metaClass = "", time, state = "", actions, item, onClick, onDoubleClick, onContextMenu, onMouseEnter, onMouseLeave, onKey, expanded, dragProps, single, className = "", current, children }) {

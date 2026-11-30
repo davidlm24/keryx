@@ -405,6 +405,17 @@ test("Abrir ao iniciar with its monitor off: made hidden and frameless, reported
     assert.deepEqual(win.bounds, tv.bounds);
 });
 
+test("a renderer that exhausted recovery is failed until the operator opens a fresh output", () => {
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true)] });
+    outputs.open("/Projection");
+    outputs.markFailed("/Projection", "crashed");
+    assert.equal(row(outputs, "/Projection").open, true, "the native window can still exist");
+    assert.equal(row(outputs, "/Projection").failure.reason, "crashed", "but it is no longer reported healthy");
+    outputs.open("/Projection");
+    assert.equal(opened.length, 2, "Abrir replaces the dead renderer");
+    assert.equal(row(outputs, "/Projection").failure, null);
+});
+
 test("a monitor change elsewhere leaves a full-screen output alone; its own monitor changing moves it (WIN-16)", () => {
     const console1 = display(1, 0, true);
     const projector = display(2, 1920, false);

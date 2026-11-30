@@ -29,13 +29,14 @@ import { CfgGroup, Switch } from "./settings/parts";
 import { END_ACTIONS, END_LABEL, endChoice, GAPS, gapLabel } from "@/lib/console/autoplay";
 import ThemeChip from "./library/ThemeChip";
 import { lookOf, lookFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
-import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem } from "@/lib/console/setlist";
+import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
 import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
 import { usePlaced } from "./Menu";
 import { useServices } from "./useConsoleData";
 import { useActiveService } from "./useActiveService";
 import { cultosOf } from "@/lib/console/consoleSetlist";
+import { includesSearch } from "@/lib/searchText";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
 const ADD = [
@@ -44,7 +45,8 @@ const ADD = [
 ];
 const MEDIA_FOR = { VIDEO: ["video"], AUDIO: ["audio"], IMAGE: ["image", "gif", "pdf", "powerpoint"] };
 const MEDIA_TYPE = { video: "VIDEO", audio: "AUDIO", image: "IMAGE", gif: "IMAGE", pdf: "PDF", powerpoint: "POWERPOINT" };
-const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().includes(q));
+// No case, no accents: "louvor" finds "Louvôr" (audit 2026-11-28, FLOW-041).
+const match = includesSearch;
 const today = () => localDate(new Date());
 
 // The tabs open on this computer (plannerTabs.js); storage may refuse.
@@ -61,7 +63,7 @@ const saveTabs = (tabs) => { try { window.localStorage.setItem(PLANNER_TABS_KEY,
 // opens or brings forward that culto's tab (the console's Planejar, a deep
 // link ?planner=<id>); `onFront` tells the window which tab is in front, so
 // "Destacar em janela" opens on it (nav.js detachSpec).
-export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewNotice = null }) {
+export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewSong = null, onNewNotice = null }) {
     // The planned cultos: the console's shared Setlist is never one of them
     // (consoleSetlist.js). Which one is active is the church's, the same on
     // every computer (useActiveService).
@@ -185,7 +187,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onNewNotice={onNewNotice} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onNewSong={onNewSong} onNewNotice={onNewNotice} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -220,7 +222,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewNotice = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onDeleted }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
     const church = useChurch();
@@ -244,6 +246,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const [sel, setSel] = useState(focusId);
     const [adding, setAdding] = useState(null); // an ADD type
     const [pick, setPick] = useState("");
+    // Trocar música…: the item the adder's pick replaces in place (FLOW-023).
+    // Every way the adder closes forgets it (closeAdder), so a later pick
+    // can never replace an item silently.
+    const [replacingId, setReplacingId] = useState(null);
+    const closeAdder = () => { setAdding(null); setReplacingId(null); setPick(""); };
     const [pop, setPop] = useState(null); // "tpl" | "saveTpl"
     const [tplName, setTplName] = useState("");
     const ask = useConfirm();
@@ -267,8 +274,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
 
     // -- Items ------------------------------------------------------------------
     const add = async (row) => {
-        setAdding(null);
-        setPick("");
+        closeAdder();
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
         await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), `${row.title} na setlist.`);
@@ -340,6 +346,16 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         await run(takeOut(it), isSection(it) ? "Seção tirada da setlist." : "Item tirado da setlist.");
     };
 
+    // A pick from the adder: added at the end, or, after Trocar música…, it
+    // takes the place of that song (its singer, notes and Ao terminar stay).
+    const chooseAddRow = (row) => {
+        if (!replacingId) return add(row);
+        const id = replacingId;
+        closeAdder();
+        return run(keryx.entities.ServiceItem.update(id, songReplacement(row)), `${row.title} substituída no mesmo lugar.`);
+    };
+    const replaceSong = (it) => { setAdding("SONG"); setReplacingId(it.id); setPick(""); };
+
     // The Bible button: a reference ("Jo 3:16-21") becomes a passage item.
     const addBible = async (text) => {
         const r = parseReference(text);
@@ -360,9 +376,21 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     };
 
     // -- The whole service --------------------------------------------------------
+    // A template or a copy goes after what the setlist already has: say so
+    // first when it is not empty (it never replaces anything).
+    const confirmAppend = async (source, count) => {
+        if (!count || !items.length) return true;
+        return ask({
+            title: "Adicionar itens à setlist atual?",
+            text: `A setlist já tem ${items.length} ${items.length === 1 ? "item" : "itens"}. ${count} ${count === 1 ? "item será adicionado" : "itens serão adicionados"} depois deles, de ${source}.`,
+            ok: "Adicionar depois",
+        });
+    };
     const fromTemplate = async (t) => {
+        const fromIt = t.items || [];
+        if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, t.items || [], items.length)), `Modelo "${t.name}" aplicado.`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -377,6 +405,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (!previous) { c.say("Não há culto anterior para duplicar."); return; }
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
+        if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
         await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
@@ -404,7 +433,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const escOwner = useRef(null);
     if (escRef) {
         const handler = () => {
-            if (adding) setAdding(null);
+            if (adding) closeAdder();
             else if (pop) setPop(null);
             else if (ms.count || ms.picking) ms.clear();
             else return false;
@@ -444,8 +473,9 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     );
 
     const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
+    const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
     const pickList = !adding ? [] : adding === "SONG"
-        ? data.songs.filter((s) => match(pick.toLowerCase(), s.title, s.artist)).slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: s.duration || defaultDuration("SONG", getPrefs()) } }))
+        ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: s.duration || defaultDuration("SONG", getPrefs()) } }))
         : adding === "MATERIAL"
             ? (data.materials || []).filter((m) => match(pick.toLowerCase(), m.title, m.subject, m.class_name)).slice(0, 30).map((m) => ({ key: m.id, icon: "book", title: m.title, meta: [m.subject, m.class_name].filter(Boolean).join(" · ") || "Escola bíblica", row: { type: "MATERIAL", title: m.title, contentId: m.id, duration: 300 } }))
         : adding === "ANNOUNCEMENT"
@@ -569,6 +599,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             { label: "Duplicar", icon: "copy", onSelect: () => duplicate(it) },
                                             { label: "Tirar da setlist…", icon: "x", onSelect: () => removeItem(it) },
                                             ...step.menuItems(i),
+                                            ...(it.type === "SONG" ? [{ label: "Trocar música…", icon: "music", onSelect: () => replaceSong(it) }] : []),
                                         ] }))}>
                                         <SingerTag name={singerOf(it)} />
                                         <span className="kx-row-time">{at != null ? clockAt(at) : ""}<br />{it.duration ? span(it.duration) : ""}</span>
@@ -585,6 +616,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                                 <textarea className="ed-text" style={{ height: 64 }} defaultValue={it.notes || ""} onBlur={(e) => { if (e.target.value !== (it.notes || "")) updateItem(it.id, { notes: e.target.value }); }} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />
                                             </div>
                                             <div className="pl-detail-acts">
+                                                {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
                                                 {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música…</Btn>}
                                                 <Btn small onClick={() => updateItem(it.id, { enabled: it.enabled === false })}>{it.enabled === false ? "Ativar" : "Desativar"}</Btn>
                                                 <Btn small onClick={() => duplicate(it)}>Duplicar</Btn>
@@ -604,18 +636,20 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     {adding && (
                         <div className="pl-adder">
                             <div className="pl-adder-h">
-                                <span className="kx-section">Adicionar · {ADD.find(([t]) => t === adding)?.[2]}</span>
+                                <span className="kx-section">{replacingId ? "Trocar música" : `Adicionar · ${ADD.find(([t]) => t === adding)?.[2]}`}</span>
                                 <span style={{ flex: 1 }} />
-                                <IconBtn name="x" small title="Fechar" onClick={() => setAdding(null)} />
+                                <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
                             </div>
                             <div className="pl-pad">
-                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) add(pickList[0].row); else submitFree(); } }} />
+                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) chooseAddRow(pickList[0].row); else submitFree(); } }} />
                                 {busy === "bible" && <span className="kx-meta">Buscando a passagem…</span>}
+                                {songMatches.length > 30 && <span className="kx-meta">Mais de 30 músicas · escreva mais do nome para achar a sua.</span>}
                             </div>
                             <div className="pl-adder-list">
                                 {/* Novo aviso (2026-11-09): the editor of avisos, the new one added to this culto when saved. */}
-                                {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { setAdding(null); onNewNotice(serviceId); }} />}
-                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => add(r.row)}
+                                {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { closeAdder(); onNewNotice(serviceId); }} />}
+                                {adding === "SONG" && !replacingId && onNewSong && <Row icon="plus" title="Nova música" meta="abre o editor; salva, entra neste culto" onClick={() => { closeAdder(); onNewSong(serviceId); }} />}
+                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
                                     dragProps={{
                                         draggable: true,
                                         title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
@@ -627,13 +661,13 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         },
                                         onDragEnd: () => { pickDrag.current = null; },
                                     }} />)}
-                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? "Cadastre a música na Biblioteca › Letras." : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
+                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
                             </div>
                         </div>
                     )}
                     <div className="pl-add" role="group" aria-label="Adicionar à setlist">
                         <span className="kx-meta pl-add-k">Adicionar:</span>
-                        {ADD.map(([t, icon, label]) => <Btn key={t} on={adding === t} onClick={() => { setAdding(adding === t ? null : t); setPick(""); }}><Icon name={icon} />{label}</Btn>)}
+                        {ADD.map(([t, icon, label]) => <Btn key={t} on={adding === t && !replacingId} onClick={() => { const next = adding === t && !replacingId ? null : t; closeAdder(); setAdding(next); }}><Icon name={icon} />{label}</Btn>)}
                     </div>
                 </Panel>
             </div>

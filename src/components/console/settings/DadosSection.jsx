@@ -14,6 +14,7 @@ const KEEPS = [["7", "7"], ["14", "14"], ["30", "30"], ["60", "60"]];
 const RESTARTS = {
     updateInstall: "Instalar e reiniciar fecha o KERYX e apaga as telas",
     restoreBackup: "Restaurar reinicia o KERYX e apaga as telas",
+    chooseRestoreBackupFile: "Restaurar reinicia o KERYX e apaga as telas",
     importAll: "Importar reinicia o KERYX e apaga as telas",
 };
 
@@ -109,13 +110,17 @@ export default function DadosSection({ c }) {
                 {backup.media.error && <FormRow k=""><span className="kx-warn">Mídias: {backup.media.error} · veja o registro em Salvar diagnóstico</span></FormRow>}
                 <FormRow k="Pasta de backup">
                     <span className="kx-content cfg-path" title={backup.dir}>{backup.dir}</span>
-                    <Btn disabled={any} onClick={() => run("chooseBackupDir", "Pasta de backup", () => "Pasta alterada e backup feito.")}>Escolher…</Btn>
+                    <Btn disabled={any} onClick={() => run("chooseBackupDir", "Pasta de backup", (r) => {
+                        if (r?.restoreList) setRestoreList(r.restoreList);
+                        return r?.restore ? "Escolha o backup que quer restaurar." : "Pasta alterada. O próximo backup será salvo aqui.";
+                    })}>Escolher…</Btn>
                     {backup.custom && <Btn disabled={any} onClick={() => run("resetBackupDir", "Pasta de backup")}>Usar a padrão</Btn>}
                     <Btn disabled={any} onClick={() => run("openBackupDir", "Abrir pasta")}>Abrir</Btn>
                 </FormRow>
                 {backup.fallback && <FormRow k=""><span className="kx-warn">A pasta escolhida não está disponível · usando a pasta padrão</span></FormRow>}
                 <FormRow k="Restaurar">
                     <Btn disabled={any} on={Boolean(restoreList)} onClick={toggleRestore}>{restoreList ? "Fechar a lista" : "Restaurar um backup…"}</Btn>
+                    <Btn disabled={any} kind={confirm === "chooseRestoreBackupFile" ? "air" : "outline"} onClick={() => run("chooseRestoreBackupFile", "Restaurar arquivo", () => "", undefined, "chooseRestoreBackupFile")}>{busy === "chooseRestoreBackupFile" ? "Preparando…" : confirm === "chooseRestoreBackupFile" ? "Restaurar mesmo" : "Restaurar de um arquivo…"}</Btn>
                     <span className="kx-meta">volta músicas, setlists, avisos e anotações a como estavam num dia · os dados de hoje ficam salvos à parte</span>
                 </FormRow>
                 {restoreList && (
@@ -125,7 +130,7 @@ export default function DadosSection({ c }) {
                             {restoreList.backups.map((b) => (
                                 <div key={b.name} className="cfg-restore-row">
                                     <span className="kx-content">{b.day.split("-").reverse().join("/")}</span>
-                                    <span className="kx-meta">salvo {formatWhen(b.modified)} · {formatBytes(b.size)}</span>
+                                    <span className="kx-meta">salvo {formatWhen(b.modified)} · {formatBytes(b.size)}{b.owner === "other" ? " · de outro computador" : ""}</span>
                                     <Btn small kind={confirm === `restore:${b.name}` ? "air" : "outline"} disabled={any} onClick={() => run("restoreBackup", "Restaurar", () => "", { name: b.name }, `restore:${b.name}`)}>{busy === `restore:${b.name}` ? "Preparando…" : confirm === `restore:${b.name}` ? "Restaurar mesmo" : "Restaurar"}</Btn>
                                 </div>
                             ))}

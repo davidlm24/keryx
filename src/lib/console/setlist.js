@@ -24,6 +24,9 @@ export const typeIcon = (t) => TYPE_INFO[String(t || "").toUpperCase()]?.icon ||
 // An aviso (CommunicationVideo row) as a Setlist item: the Setlist's + ›
 // Aviso, the planner, and Novo aviso… started from either (2026-11-09).
 export const noticeItem = (p) => ({ type: "ANNOUNCEMENT", title: p?.title || p?.text || "Aviso", contentId: p?.id, duration: Number(p?.duration) || 60 });
+// Replace only the song identity and duration; the planned slot and the
+// operator's singer, notes, end action and enabled state belong to the item.
+export const songReplacement = (song) => ({ type: "SONG", title: song.title, contentId: song.contentId, duration: song.duration });
 export const isSection = (item) => String(item?.type || "").toUpperCase() === "SECTION";
 // What the console can put on air (sections and disabled items cannot).
 export const playableItems = (items) => (items || []).filter((i) => !isSection(i) && i.enabled !== false);
@@ -124,16 +127,18 @@ export function plan(service, items) {
     return { rows, sections, count, seconds: t - start, ends: t };
 }
 
-// A template keeps each item's kind, title, duration, notes and what it
-// points at (contentId): items made from it play, unlike the old ones.
+// Templates and copied services keep the per-item behaviour and singer too,
+// not just the content reference.
 export const templateItems = (items) => (items || []).map((it, order) => ({
     type: it.type, title: it.title || "", order, duration: it.duration || null, notes: it.notes || "", contentId: it.contentId || "",
+    ...(it.end_action ? { end_action: it.end_action } : {}), ...(it.requested_by ? { requested_by: it.requested_by } : {}),
 }));
 
 // Rows to create in a service from a template's or another service's items,
 // after the ones it already has.
 export const itemsFor = (serviceId, source, from = 0) => (source || []).map((it, k) => ({
     serviceId, order: from + k, type: it.type, title: it.title || "", contentId: it.contentId || "", duration: it.duration || null, notes: it.notes || "", enabled: it.enabled !== false,
+    ...(it.end_action ? { end_action: it.end_action } : {}), ...(it.requested_by ? { requested_by: it.requested_by } : {}),
 }));
 
 // Status: the three the planner shows; legacy values map onto them.

@@ -17,6 +17,13 @@ const YT_CROP = "calc(-1 * max(64px, 7%))";
 import { useDurationReport } from "@/hooks/useDurationReport";
 
 const SYNC_MS = 2000;
+// A YouTube player that never starts playing (audit 2026-11-28, FLOW-004):
+// past this, the window that watches the start (watchStart: the sound
+// engine, or the browser preview's Projeção) refuses it as unreachable.
+// Only one window watches: every window has its own iframe and network,
+// and a slow one must never take the video off the screens that play it.
+// A stall after it started is never refused: slow Wi-Fi comes back.
+const YT_START_MS = 15000;
 
 // This window's <video> elements, by url (src/lib/mediaPool.js): a player
 // that unmounts lets its element go and one that mounts in the same commit
@@ -93,7 +100,7 @@ function videoStill(el, poster) {
  * (clipRate, src/lib/network/screenStage.js). Nothing changes elsewhere.
  */
 const NET = keryx.isNetworkScreen;
-export default function LiveVideo({ item, loop = false, muted: mutedProp = false, className = "", onEnded, onDuration, onRefused, meter = null, fadeOut = null }) {
+export default function LiveVideo({ item, loop = false, muted: mutedProp = false, className = "", onEnded, onDuration, onRefused, meter = null, fadeOut = null, watchStart = false }) {
     const muted = mutedProp || NET;
     const isYouTube = item?.kind === "youtube";
     const hideYtTitle = usePrefs().youtube_hide_title;
@@ -106,8 +113,8 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
     // A YouTube player is shown once it plays: until then (and after an
     // error) it is black, so YouTube's own error page never reaches a screen.
     const [ytPlaying, setYtPlaying] = useState(false);
-    const callbacks = useRef({ onEnded, onDuration, onRefused, loop, muted, poster: item?.poster });
-    callbacks.current = { onEnded, onDuration, onRefused, loop, muted, poster: item?.poster };
+    const callbacks = useRef({ onEnded, onDuration, onRefused, loop, muted, poster: item?.poster, watchStart });
+    callbacks.current = { onEnded, onDuration, onRefused, loop, muted, poster: item?.poster, watchStart };
     const playback = item?.playback;
     const playbackRef = useRef(playback);
     playbackRef.current = playback;
@@ -289,6 +296,15 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
     useEffect(() => {
         if (!isYouTube || !item?.url) return undefined;
         let cancelled = false;
+        let refused = false;
+        let startTimer = null;
+        const refuse = (code) => {
+            if (cancelled || refused) return;
+            refused = true;
+            clearTimeout(startTimer);
+            setYtPlaying(false);
+            callbacks.current.onRefused?.(code);
+        };
         // The API replaces its element with an iframe: give it one React does not own.
         const host = document.createElement("div");
         host.style.width = "100%";
@@ -297,6 +313,7 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
         setYtPlaying(false);
         loadYouTubeApi().then((YT) => {
             if (cancelled) return;
+            if (callbacks.current.watchStart) startTimer = setTimeout(() => refuse(YT_UNREACHABLE), YT_START_MS);
             ytRef.current = new YT.Player(host, {
                 width: "100%",
                 height: "100%",
@@ -306,30 +323,29 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
                     onReady: (e) => {
                         callbacks.current.onDuration?.(e.target.getDuration());
                         syncRef.current();
+                        // Sent paused on purpose: it will not play, and that is no failure.
+                        if (playbackRef.current?.paused) clearTimeout(startTimer);
                     },
                     onStateChange: (e) => {
+                        // Playing, or paused on purpose: it started, nothing to watch.
+                        if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) clearTimeout(startTimer);
                         if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING || e.data === YT.PlayerState.PAUSED) setYtPlaying(true);
                         if (e.data === YT.PlayerState.ENDED) {
                             if (callbacks.current.loop) syncRef.current();
                             else callbacks.current.onEnded?.();
                         }
                     },
-                    onError: (e) => {
-                        if (cancelled) return;
-                        setYtPlaying(false);
-                        callbacks.current.onRefused?.(Number(e.data) || 0);
-                    },
+                    onError: (e) => { refuse(Number(e.data) || 0); },
                 },
             });
         }).catch(() => {
             // Offline, or YouTube's script never came: the item leaves as a
             // refused link does, and the console says why (FUNC-002).
-            if (cancelled) return;
-            setYtPlaying(false);
-            callbacks.current.onRefused?.(YT_UNREACHABLE);
+            refuse(YT_UNREACHABLE);
         });
         return () => {
             cancelled = true;
+            clearTimeout(startTimer);
             try { ytRef.current?.destroy(); } catch { /* already gone */ }
             ytRef.current = null;
             host.remove();

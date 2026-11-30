@@ -50,7 +50,7 @@ import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
-import { liveAction, escapeTarget, escEndsAir } from "@/lib/console/keys";
+import { liveAction, escapeTarget, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
@@ -248,12 +248,16 @@ export default function Janela() {
     // — and so is a dock panel in a window of its own (Painéis em janela).
     const letters = usePrefs().letter_keys;
     const keysRef = useRef(null);
+    const heldStepAt = useRef(-Infinity);
     // When Esc last only left a text field: a dock panel's next Esc within a
     // second never ends the air (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     keysRef.current = (e) => {
         const action = liveAction(e, letters);
         if (!action) return;
+        const keyAt = performance.now();
+        if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
+        if (action === "next" || action === "prev") heldStepAt.current = keyAt;
         if (action === "blur") { if (e.key === "Escape") leftFieldAt.current = performance.now(); e.target.blur?.(); return; }
         if (action === "end") {
             const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, window: stack.length > 0 });

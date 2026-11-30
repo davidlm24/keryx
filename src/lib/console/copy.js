@@ -8,6 +8,6 @@ export const LOCKED_TIP = "Telas travadas · destrave em Saídas";
 // The tooltip of every button that sends the Prévia (or the Bíblia's
 // selection): Enter works once nothing is focused, Ctrl+Enter from anywhere
 // except a text field.
-export const SEND_TIP = `${SEND_LABEL} · Enter (Ctrl+Enter de qualquer lugar)`;
+export const SEND_TIP = `${SEND_LABEL} · Enter (Ctrl+Enter fora de campos de texto)`;
 
 export const sendTip = (locked) => (locked ? LOCKED_TIP : SEND_TIP);

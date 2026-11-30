@@ -151,6 +151,7 @@ export function rowStatus(row, { locked = false } = {}) {
     }
     if (row.state === "reconnecting") return { switchOn: true, text: "Tela desligada", tone: "warn", hint: "volta sozinha quando ela ligar" };
     if (row.state === "connected") return { switchOn: true, text: locked ? "Aberta · travada" : "Aberta", tone: locked ? "rh" : "ok", hint: null };
+    if (row.state === "failed") return { switchOn: false, text: "Falhou", tone: "warn", hint: "Abra de novo para tentar recuperar a saída." };
     if (row.state === "closed") return { switchOn: false, text: "Fechada", tone: "off", hint: `caiu às ${hhmm(row.droppedAt)}` };
     return { switchOn: false, text: "Fechada", tone: "off", hint: null };
 }
@@ -191,16 +192,19 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
         const id = localId(o.key);
         const mem = seen[id];
         let state;
-        if (o.open && o.placement?.missing) state = "reconnecting";
+        if (o.failure) state = "failed";
+        else if (o.open && o.placement?.missing) state = "reconnecting";
         else if (o.open) state = "connected";
         else if (mem?.droppedAt) state = "closed";
         else state = "unused";
         rows.push({
             id, local: true, key: o.key, name: o.label || o.key, state, group: groupOf(o.key),
-            problem: state === "reconnecting" || state === "closed",
-            droppedAt: mem?.droppedAt || null,
+            problem: state === "reconnecting" || state === "closed" || state === "failed",
+            droppedAt: state === "failed" ? o.failure.at : (mem?.droppedAt || null),
+            failure: o.failure || null,
             shows: state === "connected" || state === "reconnecting" ? showsOn(o.key, air) : null,
-            meta: state === "reconnecting" ? "A tela está desligada · a saída volta quando ela ligar"
+            meta: state === "failed" ? "O renderizador parou · abra de novo para tentar recuperar"
+                : state === "reconnecting" ? "A tela está desligada · a saída volta quando ela ligar"
                 : o.placement?.mode === "fullscreen" ? (screenNo(o.placement.displayId) ? `Tela ${screenNo(o.placement.displayId)}` : "Tela cheia") : "Janela",
         });
     }
@@ -259,7 +263,9 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
         const row = [...problems].sort((a, b) => (b.droppedAt || 0) - (a.droppedAt || 0))[0];
         const others = connected ? ` · ${connected === 1 ? "a outra tela continua" : `as outras ${connected} telas continuam`} no ar` : "";
         banner = row.local
-            ? { kind: "closed", row, title: `${row.name} fechada às ${hhmm(row.droppedAt)}`, sub: `Reabrir mostra de novo o que está no ar${others}`, more: problems.length - 1 }
+            ? row.state === "failed"
+                ? { kind: "failed", row, title: `${row.name} parou de responder`, sub: `Abra de novo para tentar recuperar a saída${others}`, more: problems.length - 1 }
+                : { kind: "closed", row, title: `${row.name} fechada às ${hhmm(row.droppedAt)}`, sub: `Reabrir mostra de novo o que está no ar${others}`, more: problems.length - 1 }
             : { kind: "disconnected", row, title: `${row.name} desconectada às ${hhmm(row.droppedAt)}`, sub: `Rede · ${row.ip}${others}`, more: problems.length - 1 };
     }
 

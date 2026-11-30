@@ -16,7 +16,9 @@ function normalizeKeep(value) {
 // The backup settings (settings.json "backup"): the folder, automatic on or
 // off (on unless turned off), how many to keep.
 const backupPrefs = (raw) => ({ dir: raw?.dir || "", enabled: raw?.enabled !== false, keep: normalizeKeep(raw?.keep) });
-const NAME = /^keryx-(\d{4}-\d{2}-\d{2})\.db$/;
+// Older backups have no owner. New ones carry the local store's pc_id, so a
+// second computer using the same USB folder can never replace or prune them.
+const NAME = /^keryx-(\d{4}-\d{2}-\d{2})(?:-([A-Za-z0-9_-]+))?\.db$/;
 
 const pad = (n) => String(n).padStart(2, "0");
 const dayStamp = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -29,21 +31,29 @@ function listBackups(dir) {
         return [];
     }
     return names
-        .filter((n) => NAME.test(n))
-        .sort()
-        .reverse()
-        .map((name) => {
+        .map((name) => ({ name, match: NAME.exec(name) }))
+        .filter(({ match }) => match)
+        .sort((a, b) => b.name.localeCompare(a.name))
+        .map(({ name, match }) => {
             const stat = fs.statSync(path.join(dir, name));
-            return { name, file: path.join(dir, name), day: NAME.exec(name)[1], size: stat.size, modified: stat.mtime.toISOString() };
+            return { name, file: path.join(dir, name), day: match[1], owner: match[2] || null, size: stat.size, modified: stat.mtime.toISOString() };
         });
 }
 
-// Writes keryx-YYYY-MM-DD.db (replacing today's earlier one) and prunes.
+function ownerPart(owner) {
+    const safe = String(owner || "").replace(/[^A-Za-z0-9_-]/g, "");
+    return safe || "";
+}
+
+// Writes keryx-YYYY-MM-DD[-computer].db (replacing only this computer's
+// earlier copy) and prunes only its own dated files. A legacy file without an
+// owner is deliberately treated as another computer's file.
 // The copy lands under a temporary name first, so a crash or a full disk
 // never leaves a half-written file where a good backup used to be.
-function runBackup({ store, dir, now = new Date(), keep = KEEP }) {
+function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "" }) {
     fs.mkdirSync(dir, { recursive: true });
-    const final = path.join(dir, `keryx-${dayStamp(now)}.db`);
+    const mine = ownerPart(owner);
+    const final = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db`);
     const temp = `${final}.partial`;
     fs.rmSync(temp, { force: true });
     try {
@@ -54,7 +64,8 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP }) {
         throw err;
     }
     const removed = [];
-    for (const old of listBackups(dir).slice(keep)) {
+    const candidates = mine ? listBackups(dir).filter((b) => b.owner === mine) : listBackups(dir);
+    for (const old of candidates.slice(keep)) {
         fs.rmSync(old.file, { force: true });
         removed.push(old.name);
     }

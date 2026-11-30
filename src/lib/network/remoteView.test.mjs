@@ -5,7 +5,7 @@ import {
     capsOf, isV1, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
     followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
-    fieldRef, fieldBook, tapVerse, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
+    fieldRef, fieldBook, tapVerse, clearBibleSelection, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
     nowBarInfo, addToSetlistArgs, biblePlanArgs,
     onAirNow, presentRows, dockModes, endState, verseRows, chapterArgs, UNDO_MS,
 } from "./remoteView.js";
@@ -76,7 +76,9 @@ test("one banner at a time: no link, then an unknown outcome, then locked", () =
     const u = bannerOf({ unknown: true, locked: true });
     assert.equal(u.text, "Não sei se foi — confira a tela");
     assert.equal(u.refresh, true);
-    assert.match(bannerOf({ locked: true }).text, /Destrave em Mais/);
+    const locked = bannerOf({ locked: true });
+    assert.match(locked.text, /Segure para destravar/);
+    assert.equal(locked.unlock, true);
     assert.match(bannerOf({ locked: true, canUnlock: false }).text, /Saídas/);
 });
 
@@ -539,4 +541,10 @@ test("N7: the passage on air controls itself from the Bíblia; the arrows name i
     assert.deepEqual(arrowLabels(content), { prev: "v. 13", next: "v. 16" });
     assert.deepEqual(arrowLabels({ ...content, index: 0 }), { prev: "Anterior", next: "v. 14" });
     assert.deepEqual(arrowLabels({ kind: "song", slides: [{ label: "Refrão" }, {}], index: 0 }), { prev: "Anterior", next: "Próximo" });
+});
+
+test("sending a marked passage clears the phone's selection for on-air verse navigation", () => {
+    const marked = { book: "Mateus", chapter: 5, verseStart: 13, verseEnd: 16 };
+    assert.deepEqual(clearBibleSelection(marked), { book: "Mateus", chapter: 5, verseStart: null, verseEnd: null });
+    assert.equal(clearBibleSelection(null), null);
 });

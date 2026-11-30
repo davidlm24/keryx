@@ -10,7 +10,8 @@ import { parseDuration, formatDuration } from "@/lib/songImport";
 import BgChip from "./library/BgChip";
 import { stageFromPiece } from "@/lib/console/stage";
 import { FontSelect } from "../editor/FontPicker";
-import { useConfirm, deleteQuestion } from "./ConfirmDialog";
+import { useConfirm } from "./ConfirmDialog";
+import { deleteSeveral } from "./bulkActions";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
 import { noticeTextSummary, noticeBackgroundSummary } from "@/lib/console/pageGroups";
@@ -88,8 +89,9 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
         setBusy(false);
     };
     const remove = async () => {
-        if (!(await ask(deleteQuestion("o aviso", draft.title)))) return;
-        try { await keryx.entities.CommunicationVideo.delete(noticeId); c.say("Aviso excluído."); onClose(); } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
+        // The draft has no id of its own: the row's is noticeId (HEUR-005).
+        const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "CommunicationVideo", kind: "notice", rows: [{ ...draft, id: noticeId }] });
+        if (gone.length) onClose();
     };
     // Leaving with changes asks (Rodada C: the one guard, through the
     // Excluir question's own dialog; Esc answers "continuar").

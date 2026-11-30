@@ -8,6 +8,7 @@ import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
 import { presentationBlock } from "@/lib/presentation";
+import { verifyMediaState } from "@/lib/console/verifyMedia";
 
 // Verificar: the readiness check before the service. Every line is a real
 // check, never a promise: output windows and network screens, every media
@@ -61,7 +62,7 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
             if (MEDIA_TYPES.includes(type)) {
                 const m = data.media.find((x) => x.id === it.contentId);
                 if (m && !m.missing && presentationBlock(m)) docs.push(line(it.title || m.title || "Apresentação", m.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-                files.push({ title: it.title || m?.title || "Mídia", what: m ? "Arquivo" : "Item sem mídia na biblioteca", url: m?.file_url || "" });
+                files.push({ title: it.title || m?.title || "Mídia", what: "Arquivo", url: m?.file_url || "", media: true, row: m });
             } else if (type === "SONG") {
                 const s = data.songs.find((x) => x.id === it.contentId);
                 if (s?.audio_url) files.push({ title: s.title, what: "Playback", url: s.audio_url });
@@ -73,7 +74,12 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
         await Promise.all(files.map(async (f) => {
             const st = await fileState(f.url);
             if (st === "net") net.push(line(f.title, `${f.what} · ${isYouTube(f.url) ? "YouTube" : "na internet"} · precisa de internet durante o culto`, navigator.onLine ? "ok" : "warn", null, "external"));
-            else media.push(line(f.title, st === "ok" ? `${f.what} · encontrado` : `${f.what} · Arquivo não encontrado`, st === "ok" ? "ok" : "miss", st === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
+            // A Mídia row says whether its file is still coming by the sync
+            // or is gone (HEUR-018); a song's playback or picture is a file alone.
+            else if (f.media) {
+                const result = verifyMediaState(f.row, st);
+                media.push(line(f.title, result.meta, result.state, result.state === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
+            } else media.push(line(f.title, st === "ok" ? `${f.what} · encontrado` : `${f.what} · Arquivo não encontrado`, st === "ok" ? "ok" : "miss", st === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
         }));
         media.push(...docs);
         out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", "Músicas, leituras e avisos não dependem de arquivos", "info", null, "film")] });

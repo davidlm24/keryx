@@ -193,14 +193,23 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             return null;
         }
         const { dir, fallback } = backupDir();
-        if (fallback) notify({ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${configuredDir()}) não estava disponível, então o backup foi para ${dir}. Conecte o pen drive ou escolha outra pasta.`, action: "settings:backup" });
+        // The fallback note comes back unread on every backup that falls back
+        // (a pen drive forgotten for weeks), and goes once the folder is back.
+        if (fallback) {
+            notifications?.remove?.((n) => n.key === "backup-fallback");
+            notify({ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${configuredDir()}) não estava disponível, então o backup foi para ${dir}. Conecte o pen drive ou escolha outra pasta.`, action: "settings:backup" });
+        }
         try {
-            const result = backup.runBackup({ store, dir, keep: prefs().keep });
+            const result = backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId });
             logger.info(`[keryx-backup] ${reason}: ${result.file}${result.removed.length ? ` (removidos ${result.removed.length} antigos)` : ""}`);
+            // A later successful backup resolves the persistent warning from
+            // an unplugged drive, full disk, or another transient failure.
+            notifications?.remove?.((n) => n.key === "backup-failed" || (!fallback && n.key === "backup-fallback"));
             if (reason !== "ao fechar") backupMedia(reason);
             return result;
         } catch (err) {
             logger.error(`[keryx-backup] ${reason} falhou: ${err.stack || err.message}`);
+            notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.s]*$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
             throw err;
         }
     }
@@ -219,7 +228,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 
     function info() {
         const { dir, fallback } = backupDir();
-        const list = backup.listBackups(dir);
+        const list = backup.listBackups(dir).filter((b) => mineOrOld(b));
         return {
             version: app.getVersion(),
             packaged: app.isPackaged,
@@ -291,11 +300,16 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     }
 
     // The daily backups in the backup folder, newest first, for "Restaurar".
+    // A backup's owner as the restore list says it: this computer's, another
+    // computer's (a shared pen drive), or one from before the names carried
+    // the computer (KERYX 0.2.34 and older).
+    const mineOrOld = (b) => !b.owner || b.owner === store.pcId;
+    const ownerOf = (b) => (!b.owner ? "old" : b.owner === store.pcId ? "mine" : "other");
     function backupList() {
         const { dir } = backupDir();
         return {
             dir,
-            backups: backup.listBackups(dir).map(({ name, day, size, modified }) => ({ name, day, size, modified })),
+            backups: backup.listBackups(dir).map(({ name, day, size, modified, ...b }) => ({ name, day, size, modified, owner: ownerOf(b) })),
             mirror: backup.mirrorStats(dir),
         };
     }
@@ -303,13 +317,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // "Restaurar um backup": staged like an import (archive.stageRestore), then
     // asked once more, then a restart applies it before the database opens.
     // Today's data is moved to before-import-<time>/, never deleted.
-    async function restoreBackup(event, name) {
-        const { dir } = backupDir();
-        const found = backup.listBackups(dir).find((b) => b.name === name);
-        if (!found) throw new Error("Esse backup não está mais na pasta de backup.");
-        const mirrorDir = path.join(dir, "media");
-        const staged = await archive.stageRestore({ dataDir, dbFile: found.file, mediaDir, mirrorDir: fs.existsSync(mirrorDir) ? mirrorDir : null });
-        const day = found.day.split("-").reverse().join("/");
+    async function restoreBackupFile(event, file, day, mirrorDir = null) {
+        const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
         const synced = await askSync(event, "restore", day, staged.fromBackup ? `${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.\n\n` : "");
         if (synced === false) {
             archive.discardPendingImport(dataDir);
@@ -330,10 +339,35 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             archive.discardPendingImport(dataDir);
             return { cancelled: true };
         }
-        logger.info(`[keryx-restore] ${found.file} preparado (${staged.media} mídias, ${staged.fromBackup} do backup); reiniciando para aplicar`);
+        logger.info(`[keryx-restore] ${file} preparado (${staged.media} mídias, ${staged.fromBackup} do backup); reiniciando para aplicar`);
         app.relaunch();
         app.exit(0);
         return { restarting: true };
+    }
+
+    async function restoreBackup(event, name) {
+        const { dir } = backupDir();
+        const found = backup.listBackups(dir).find((b) => b.name === name);
+        if (!found) throw new Error("Esse backup não está mais na pasta de backup.");
+        return restoreBackupFile(event, found.file, found.day.split("-").reverse().join("/"), path.join(dir, "media"));
+    }
+
+    async function chooseRestoreBackupFile(event) {
+        const { canceled, filePaths } = await dialog.showOpenDialog(parentWindow(event), {
+            title: "Restaurar um arquivo de backup",
+            filters: [{ name: "Backup do KERYX (.db)", extensions: ["db"] }],
+            properties: ["openFile"],
+        });
+        if (canceled || !filePaths[0]) return { cancelled: true };
+        const file = filePaths[0];
+        // The live database (and anything beside it) is being written while
+        // KERYX runs: a copy of it can miss its latest pages.
+        const inside = path.relative(dataDir, file);
+        if (!inside.startsWith("..") && !path.isAbsolute(inside)) throw new Error("Esse arquivo é o banco de dados em uso. Escolha um backup de uma pasta de backup ou do pen drive.");
+        // The day from the name (a copy changes the file's date), else the file's date.
+        const named = /^keryx-(d{4})-(d{2})-(d{2})/.exec(path.basename(file));
+        const day = named ? `${named[3]}/${named[2]}/${named[1]}` : fs.statSync(file).mtime.toLocaleDateString("pt-BR");
+        return restoreBackupFile(event, file, day, path.join(path.dirname(file), "media"));
     }
 
     async function chooseBackupDir(event) {
@@ -343,9 +377,26 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         });
         // Closing the picker changes nothing (and says nothing).
         if (canceled || !filePaths[0]) return { ...info(), canceled: true };
+        const existing = backup.listBackups(filePaths[0]).filter((b) => b.owner !== store.pcId);
+        let restore = false;
+        if (existing.length) {
+            const answer = await message(event, {
+                type: "warning",
+                title: "Esta pasta já tem backups",
+                message: `Há ${existing.length} ${existing.length === 1 ? "backup" : "backups"} nesta pasta.`,
+                detail: "Escolha Restaurar um backup se estes dados são os que você quer trazer para este computador. Usar a pasta para este computador não altera os backups que já estão nela.",
+                buttons: ["Restaurar um backup…", "Usar para meus backups", "Cancelar"],
+                defaultId: 2,
+                cancelId: 2,
+            });
+            if (answer.response === 2) return { ...info(), canceled: true };
+            restore = answer.response === 0;
+        }
         setPrefs({ dir: filePaths[0] });
-        backupNow("pasta alterada");
-        return info();
+        // Never back up while choosing a folder: that was able to replace the
+        // only good copy on a new computer. The next scheduled/manual backup
+        // uses the pc_id suffix and cannot overwrite a pre-existing file.
+        return { ...info(), restore, restoreList: restore ? backupList() : null };
     }
 
     function resetBackupDir() {
@@ -546,6 +597,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             importAll: async (event) => importAll(event),
             backupList: async () => backupList(),
             restoreBackup: async (event, { name }) => restoreBackup(event, name),
+            chooseRestoreBackupFile: async (event) => chooseRestoreBackupFile(event),
             diagnostics: async (event) => diagnostics(event),
             report: async (_event, args) => report(args),
             reportMail: async (_event, args) => reportMail(args),

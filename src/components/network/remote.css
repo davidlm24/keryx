@@ -25,6 +25,8 @@
 .rm-lchip { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 2px 0 12px; border-radius: 999px; background: var(--bg-3); color: var(--fg-1); font-size: 13px; }
 .rm-lchip.is-amber { box-shadow: inset 0 0 0 1px var(--warn); color: var(--warn-fg); }
 .rm-lchip.is-lock { gap: 6px; padding: 0 12px; color: var(--rh-fg); box-shadow: inset 0 0 0 1px var(--rh); }
+.rm-lchip-lock { border: 0; font-family: inherit; cursor: pointer; }
+.rm-lchip-lock:active { background: var(--bg-2); }
 /* Tirar: a 32 px circle, a 48 px target. */
 .rm-b.rm-lchip-x { position: relative; flex: none; min-height: 0; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--fg-1) 9%, transparent); }
 .rm-b.rm-lchip-x::before { content: ""; position: absolute; inset: -8px; }

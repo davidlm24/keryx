@@ -56,12 +56,12 @@ export default function SoundEngine() {
             )}
             {fading.map((e) => <LiveVideo key={`${e.at}:${e.item.url}`} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.video && (
-                <LiveVideo item={plan.video} meter="video" className="w-full h-full"
+                <LiveVideo item={plan.video} meter="video" className="w-full h-full" watchStart
                     onEnded={() => { projection.clearVideo({ ended: true }).catch(() => {}); }}
                     onRefused={(code) => { projection.clearVideo({ refused: code, url: plan.video.url }).catch(() => {}); }} />
             )}
             {leavingVideo && <LiveVideo key={vghost.key} item={leavingVideo} fadeOut={{ at: vghost.at, until: vghost.until }} className="w-full h-full" />}
-            {plan.media && <LiveMediaView media={plan.media} />}
+            {plan.media && <LiveMediaView media={plan.media} watchStart />}
             {leavingMedia && <LiveMediaView key={ghost.key} media={leavingMedia} fadeOut={{ at: ghost.at, until: ghost.until }} />}
             {plan.track && <audio key={plan.track.key} ref={applySink} src={plan.track.src} autoPlay />}
             {plan.notice && <audio key={plan.notice.key} ref={applySink} src={plan.notice.src} autoPlay loop />}

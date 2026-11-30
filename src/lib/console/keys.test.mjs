@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT } from "./keys.js";
+import { liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -56,6 +56,18 @@ test("other live keys", () => {
     assert.equal(focusKind(input), "text");
 });
 
+test("a held live key only repeats the slide directions at a measured pace", () => {
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "black", 0, HELD_STEP_MS), false, "B never strobes the screen");
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "end", 0, HELD_STEP_MS), false, "Esc cannot close then end");
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "send", 0, HELD_STEP_MS), false, "Enter only sends once");
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "next", 0, HELD_STEP_MS - 1), false);
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "next", 0, HELD_STEP_MS), true);
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "prev", 0, HELD_STEP_MS), true);
+    assert.equal(allowsLiveActionRepeat({ repeat: false }, "next", 0, 1), true, "the first press is immediate");
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "selDown", 0, 1), true, "a held ↓ walks the selection: it never changes the air");
+    assert.equal(allowsLiveActionRepeat({ repeat: true }, "selUp", 0, 1), true);
+});
+
 test("Ctrl+Z is Desfazer, except in a text field (design audit C-13)", () => {
     assert.equal(key("z", nothing, { ctrlKey: true }), "undo");
     assert.equal(key("Z", button, { ctrlKey: true }), "undo", "Caps Lock, or a button focused with Tab");
@@ -104,7 +116,7 @@ test("a focused select is a control: it keeps ↑/↓, the console the live keys
     assert.equal(key("Escape", select), "end", "as from a button: it is not a field to leave");
     assert.equal(key("/", select), "search");
     assert.equal(key("ArrowDown", option), null, "an option is its select");
-    assert.equal(jump("a", select), "a", "the Bíblia's quick jump, never the type-ahead");
+    assert.equal(jump("a", select), "a", "the Bíblia's quick jump, never the type-ahead (C-03)");
     assert.equal(jump("j", select), "j");
     assert.equal(jump("b", select), null, "B stays Tela preta");
     assert.equal(jump("j", select, { ctrlKey: true }), null);
@@ -144,13 +156,15 @@ test("AltGr (Ctrl+Alt with a character) is typing, not a shortcut", () => {
     assert.equal(key("ArrowRight", nothing, { ctrlKey: true, altKey: true }), null, "Ctrl+Alt+arrow is not AltGr");
 });
 
-test("Bible quick jump: a letter or digit with nothing focused", () => {
+test("Bible quick jump works from a keyboard-focused control without firing L/C", () => {
     assert.equal(jump("j", nothing), "j");
     assert.equal(jump("1", nothing), "1");
     assert.equal(jump("l", nothing), "l", "L starts Lucas/Levítico here");
     assert.equal(jump("b", nothing), null, "B stays Tela preta");
     assert.equal(jump("j", input), null, "typing in a field");
-    assert.equal(jump("j", button), null, "a keyboard-focused control");
+    assert.equal(jump("j", button), "j", "a Tab-focused button has no letter input");
+    assert.equal(jump("l", tab), "l", "L starts Lucas instead of showing the logo");
+    assert.equal(jump("c", row), "c", "C starts Colossenses instead of clearing the screens");
     assert.equal(jump("j", nothing, { ctrlKey: true }), null);
     assert.equal(jump("ArrowRight", nothing), null);
     assert.equal(jump("/", nothing), null);
