@@ -64,7 +64,7 @@ function fakeBlocker() {
 
 // monitors may change while the manager runs: plug and unplug them, then
 // say so as Electron's screen does (screen.emit).
-function manager({ monitors, settings = {} }) {
+function manager({ monitors, settings = {}, consoleBounds = undefined }) {
     const opened = [];
     const store = { ...settings };
     const handlers = {};
@@ -72,6 +72,7 @@ function manager({ monitors, settings = {} }) {
         monitors,
         getPrimaryDisplay: () => screen.monitors.find((d) => d.primary),
         getAllDisplays: () => screen.monitors,
+        getDisplayMatching: (r) => screen.monitors.find((d) => r.x >= d.bounds.x && r.x < d.bounds.x + d.bounds.width) || screen.monitors[0],
         on: (event, fn) => { (handlers[event] ||= []).push(fn); },
         emit: (event) => (handlers[event] || []).forEach((fn) => fn()),
     };
@@ -83,9 +84,22 @@ function manager({ monitors, settings = {} }) {
         openWindow: (url, options) => { const win = fakeWindow(options); opened.push({ url, options, win }); return win; },
         BrowserWindow: { getFocusedWindow: () => null },
         powerSaveBlocker: blocker,
+        ...(consoleBounds ? { consoleBounds } : {}),
     });
     return { outputs, opened, screen, blocker };
 }
+
+test("before the console window exists, its saved place says which monitor is the console's (2026-11-30)", () => {
+    // The console saved on the second monitor: Automático takes the primary,
+    // never the console's, though the outputs now open before the console.
+    const m = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], consoleBounds: () => ({ x: 2000, y: 40, width: 1280, height: 800 }) });
+    m.outputs.open("/Projection");
+    assert.equal(row(m.outputs, "/Projection").placement.displayId, 1);
+    // No saved place: the primary is the console's, as before.
+    const fresh = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], consoleBounds: () => ({ width: 1280, height: 800 }) });
+    fresh.outputs.open("/Projection");
+    assert.equal(row(fresh.outputs, "/Projection").placement.displayId, 2);
+});
 
 const ref = (d) => ({ id: d.id, label: d.label, width: d.bounds.width, height: d.bounds.height });
 const row = (outputs, key) => outputs.list().outputs.find((o) => o.key === key);
