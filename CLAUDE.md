@@ -1412,9 +1412,14 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   it, and its caption and controls are **one pill inside the screen,
   bottom-right** (`ProgramaPill` in CenterPanel.jsx, the Pill component
   `kx-pill` of bundle.css beside the old `.prog-pill`, Monitor
-  children so it rides the Multiview too): a dot in the state's colour
-  (green on air, blue locked with the "Travado" word, amber when an output
-  failed, grey "Nada no ar"), the title (in that colour, **no "Programa"
+  children so it rides the Multiview too): **the state as a word** in its
+  colour (owner 2026-11-30, mockup "Console ao vivo", quadro 4 = B; it was
+  a dot; `pillState` in caption.js, tested): No ar (green, only while some
+  screen shows the item), Nenhuma tela / No ar / Projetor fechado / YouTube
+  recusou (orange: none open, a screen leaving it out, an output failing),
+  Travado (blue), Tela preta / Logo (the covered look, the item under it as
+  the title), Nada no ar (grey) — the Barra do ar was weighed and not
+  built —, the title (fg-1, **no "Programa"
   word**, owner 2026-10-14) **only when the player does not name the item**
   (owner's pick A, Rodada F1, `airInPlayer` in caption.js, tested: a video
   or audio playing in the player — the video channel, the projector's
@@ -1577,7 +1582,18 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   tools, not cards),
   **red only alerts and Encerrar** (`danger`, `air-fill` for the red
   buttons), green "OK/connected/done" is `ok` (never the on-air tokens);
-  marked (several) and Travado stay blue. **No left bars anywhere**: the
+  marked (several) and Travado stay blue. **Gold has two jobs only**
+  (owner 2026-11-30, mockup "Console ao vivo", quadro 5 = C): selecionado
+  and "algo novo" (the dots of Ver, the Painel's tabs, the menu items); the
+  operator's chat bubble, the "anotado por você" card and quem canta are
+  neutral with a `line-strong` ring, and **a warning is orange**
+  (`warn` #f08a24, `warn-fg` #ff9f4d; it was an amber beside the gold) —
+  the audience's Aviso rápido keeps its amber. **Tela preta or the Logo
+  over the air** (quadro 3 = B): the on-air row of the Slides, No ar and
+  the Setlist turns to the covered look (grey stripes, a `line-strong`
+  ring, never green nor Travado's blue), the Setlist row says "coberto ·
+  Tela preta" under its title, the header keeps its tag. The No ar · Prévia
+  tabs of the Slides column stay (quadro 1 = A). **No left bars anywhere**: the
   state is a light wash plus a 1px ring of its colour (`--live-ring`,
   `--prev-ring`) — the green wash 16 %, the gold one 34 % so they differ
   in lightness too (`stateColors.test.mjs` holds ≥ 1.4:1 and the
@@ -2293,7 +2309,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `src/lib/console/pedidos.js`, tested): the culto's rows
   (`useServiceMessages`) oldest first, the newest at the bottom, each tab
   its own kind (`pedidosOf`, `chatOf`). **The Chat** is a conversation
-  both ways: the operator's bubbles on the right in gold (`--brand`), the
+  both ways: the operator's bubbles on the right, neutral with a ring
+  (owner 2026-11-30, quadro 5 = C: gold only for selecionado and "algo
+  novo"; they were gold), the
   Equipe's on the left, "who · hh:mm" over each (`chatHead`), the composer
   fixed at the bottom (Enter sends). **What the operator writes goes through
   the store, never a network action**: Console.jsx's `writeMessage`
@@ -2327,7 +2345,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`pedidoMediaWarn`); Pôr na prévia is `stageFromMedia` and Setlist the
   Biblioteca's own add (`addStageToSetlist(…, { extra })`, who sings
   kept). Its card says "Anotado por você"
-  with an "operador" badge and a gold ring (`pedidoBy`), the same actions,
+  with an "operador" badge and a ring (`pedidoBy`; neutral since 2026-11-30), the same actions,
   and the Equipe sees it as "Anotado pelo operador". **A card is two lines**
   (owner 2026-10-28, C1 = A; a video wears its still or YouTube cover at
   the left, as tall as the two lines, never taller: `pedidoThumb`, owner
@@ -2339,7 +2357,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`mediaOfPedido` first, then `songOfPedido`: its songId, else the title folded) — **the Setlist item
   keeps who sings** (S13 = A, `pedidoItem`: `ServiceItem.requested_by`
   and the note as its `notes`; the Setlist and the planner rows wear a
-  gold tag with the `user` glyph, `SingerTag` in kx.jsx, **always whole**
+  neutral tag (gold until 2026-11-30, quadro 5 = C) with the `user` glyph, `SingerTag` in kx.jsx, **always whole**
   (owner 2026-10-28: it never compacts; the title gives way with its "…"); Planejar o culto edits it as "Quem canta" (the tag's tooltip too);
   the culto's PDF prints "· pedido de <nome>" after the title; the Equipe's
   Setlist shows it, `teamState` items' `singer`) —, else "não está na

@@ -236,7 +236,6 @@
 .console .prog-pill .pp-alert { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: 999px; border: 1px solid var(--warn); color: var(--warn-fg); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
 .console .prog-pill .pp-alert:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
-.console .prog-pill .prog-locked { height: 18px; padding: 0 6px; font-size: var(--fs-ui); }
 .console .prog-pill .pp-more { display: none; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
@@ -265,11 +264,17 @@
 @container prev-screen (max-width: 200px) { .console .prev-pill .pv-send { width: 24px; padding: 0; } .console .prev-pill .pv-send-l { display: none; } }
 /* The Bíblia's No ar monitor: the screen actions alone, in the same pill. */
 .console .scr-pill { padding: 0 4px; }
-/* The Programa's title carries the state (no "Programa" word, owner 2026-10-14). */
-.prog-cap.is-air .kx-mon-t { color: var(--air-fg); }
-.prog-cap.is-warn .kx-mon-t { color: var(--warn-fg); }
-.prog-cap.is-rh .kx-mon-t { color: var(--rh-fg); }
-.prog-cap .prog-locked { flex: none; height: 20px; display: inline-flex; align-items: center; padding: 0 var(--space-2); border-radius: var(--radius-round); background: var(--rh-tint); color: var(--rh-fg); font: 600 var(--fs-meta)/16px var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; }
+/* The Programa's state is a word in its colour before the title (owner
+   2026-11-30, quadro 4 = B; no "Programa" word, 2026-10-14): green No ar,
+   amber Nenhuma tela, blue Travado, grey Nada no ar, Tela preta / Logo on
+   the covered look; the title stays fg-1 (fg-2 under Tela preta). */
+.prog-cap .pp-word { flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: var(--radius-round); font: 700 var(--fs-meta)/16px var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+.prog-cap .pp-word.is-air { background: var(--air-tint); color: var(--air-fg); }
+.prog-cap .pp-word.is-warn { background: var(--warn-tint); color: var(--warn-fg); }
+.prog-cap .pp-word.is-rh { background: var(--rh-tint); color: var(--rh-fg); }
+.prog-cap .pp-word.is-idle { background: var(--bg-3); color: var(--fg-2); }
+.prog-cap .pp-word.is-cov { background: var(--bg-4); color: var(--fg-1); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.prog-cap.is-cov .kx-mon-t { color: var(--fg-2); }
 /* Dragging a library row over the Programa: what a drop does, on the screen. */
 /* A drop over the Programa or the Prévia (owner 2026-10-15, Rodada D: never
    a border): the screen dims and one pill says what letting go does. */
@@ -364,20 +369,22 @@
 /* Pedidos and Chat (Rodada Q, PedidosTab.jsx and ChatTab.jsx; the owner's
    mockups, S6 = A, S12 = B, S14 = A): the song requests as cards and the
    chat as bubbles both ways, the newest at the bottom; a card's actions
-   always on screen; a done one dims; what the operator noted wears a gold
-   ring and badge, what the operator wrote is a gold bubble on the right. */
+   always on screen; a done one dims; what the operator noted wears a ring
+   and badge, what the operator wrote is a bubble on the right — neutral, a
+   strong-line ring, never gold (owner 2026-11-30, quadro 5 = C: gold is
+   selecionado and "algo novo" only). */
 .console .ped-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .console .ped-band { flex: none; display: flex; align-items: center; justify-content: flex-end; height: var(--band); padding: 0 var(--space-1); }
 .console .ped-band .kx-btn svg, .console .ped-form-acts .kx-btn svg { width: 14px; height: 14px; }
 .console .ped-list { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1) 0 var(--space-2); box-sizing: border-box; }
 .console .ped-list > :first-child { margin-top: auto; }
 .console .ped-view > .kx-empty { flex: 1; min-height: 0; }
-.console .ped-card.is-op { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent); }
-.console .ped-badge.is-op { background: var(--brand-tint); color: var(--brand); }
+.console .ped-card.is-op { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.console .ped-badge.is-op { background: var(--bg-4); color: var(--fg-1); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .ped-msg { align-self: flex-start; display: flex; flex-direction: column; gap: 2px; max-width: 80%; margin: 2px var(--space-3); padding: 6px 10px; border-radius: 12px 12px 12px 3px; background: var(--bg-3); }
-.console .ped-msg.is-op { align-self: flex-end; border-radius: 12px 12px 3px 12px; background: var(--brand); }
-.console .ped-msg.is-op :is(.ped-h, .ped-t, .ped-x .kx-btn) { color: var(--on-brand); }
-.console .ped-msg.is-op .ped-h { opacity: .75; }
+.console .ped-msg.is-op { align-self: flex-end; border-radius: 12px 12px 3px 12px; background: var(--bg-4); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.console .ped-msg.is-op :is(.ped-h, .ped-t, .ped-x .kx-btn) { color: var(--fg-1); }
+.console .ped-msg.is-op .ped-h { color: var(--fg-2); }
 .console .ped-msg .ped-row { gap: var(--space-1); min-height: 18px; }
 .console .ped-x { display: inline-flex; margin: -3px -6px -3px 0; opacity: 0; }
 .console .ped-msg:is(:hover, :focus-within) .ped-x, .console .ped-msg:has(.ped-link) .ped-x { opacity: 1; }
@@ -443,7 +450,7 @@
 .console .ped-badge.is-off { background: var(--bg-4); color: var(--fg-3); }
 /* Under an operator's reply that goes to the GERAR (wave 3, D7 = A): sent, or waiting. */
 .console .ped-up { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-end; font-size: var(--fs-meta); }
-.console .ped-msg.is-op .ped-up { color: var(--on-brand); opacity: .8; }
+.console .ped-msg.is-op .ped-up { color: var(--fg-2); }
 .console .ped-card.is-cancelled .ped-c-l1 b { text-decoration: line-through; }
 .console .ped-link { display: flex; align-items: center; gap: var(--space-2); margin-top: 2px; }
 /* A trimmable tab row's dot (Pedidos' "novos"): after the name, the brand's gold. */
@@ -1139,7 +1146,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Who sings, when the item came from a pedido (Rodada Q, S13 = A): a gold
    tag on the row's one line, always whole (owner 2026-10-28: it never
    compacts); the title is what gives way, with its "…". */
-.console .rund-who { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 7px; border-radius: var(--radius-round); background: color-mix(in srgb, var(--brand) 20%, transparent); color: var(--brand); font-size: var(--fs-meta); font-weight: 500; }
+.console .rund-who { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 7px; border-radius: var(--radius-round); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-1); font-size: var(--fs-meta); font-weight: 500; } /* neutral, never gold (owner 2026-11-30, quadro 5 = C) */
 .console .rund-who > svg { flex: none; width: 11px; height: 11px; }
 .console .rund-who > span { white-space: nowrap; }
 .console .rund-end { flex: none; display: inline-grid; place-items: center; width: 16px; color: var(--fg-3); }
@@ -2714,18 +2721,21 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .kx-layer.is-empty .kx-layer-name, .console .kx-layer .kx-layer-vazio { color: var(--fg-3); }
 .console .kx-layer .kx-btn.is-empty { color: var(--fg-3); opacity: .45; }
 /* Tela preta or the Logo cover the screens: the working lists (Slides, No ar,
-   the Setlist) keep their on-air row but dimmed, and the header says
-   "coberto · Tela preta" (Console.jsx coverTag), never cut by the title. */
+   the Setlist) keep their on-air row, but it stops being green — green says
+   "the church sees this", and it does not (owner 2026-11-30, mockup "Console
+   ao vivo", quadro 3 = B). A covered look of its own: grey stripes and a
+   strong-line ring, never the air's green nor the lock's blue; the header
+   says "coberto · Tela preta" (Console.jsx coverTag), never cut by the
+   title, and the Setlist's row says it under its title (Rundown coveredBy). */
 .console .kx-panel-h > .kx-covered { flex: none; font-size: var(--fs-meta); line-height: 16px; color: var(--fg-2); white-space: nowrap; }
-/* Dimmed only outside a Windows contrast theme: there the fill below
-   (forced colours) keeps the row on air, and the header's tag tells. */
+/* Outside a Windows contrast theme only: there the fill below (forced
+   colours) keeps the row on air, and the header's tag tells. */
 @media (forced-colors: none) {
-  .console .is-covered :is(.kx-slide, .onair-card).is-air:not(.is-prev) { background: color-mix(in srgb, var(--live) 7%, var(--bg-2)); }
-  .console .is-covered :is(.kx-slide, .onair-card).is-air { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live) 40%, transparent); }
+  .console .is-covered :is(.kx-slide, .onair-card, .kx-row).is-air:not(.is-prev) { background: repeating-linear-gradient(135deg, var(--bg-2) 0 6px, var(--bg-3) 6px 12px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .console .is-covered :is(.kx-slide, .onair-card).is-air.is-prev { box-shadow: var(--prev-ring); }
   .console .is-covered :is(.kx-slide, .onair-card).is-air :is(.kx-slide-n, .kx-slide-lab),
   .console .is-covered .kx-row.is-air .kx-row-title { color: var(--fg-2); }
-  .console .is-covered :is(.kx-slide, .onair-card).is-air .kx-slide-body { opacity: .7; }
-  .console .is-covered .kx-row.is-air { background: var(--bg-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--air) 35%, transparent); }
+  .console .is-covered :is(.kx-slide, .onair-card).is-air .kx-slide-body { opacity: .75; }
 }
 
 /* Glass (owner 2026-11-09, G1 = A, G2 = A): the console's side of
@@ -2756,6 +2766,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    bundle.css, the outputs in screen.css) and the colour swatches. */
 .console :is(.cfg-prev, .le-screen, .swatches button, .lib-swatch, .bgchip-t, .lyr-gen i, .lyr-dot, .cp-swatch, .cp-cell, .cp-big) { forced-color-adjust: none; }
 @media (forced-colors: active) {
+  /* The Programa pill's state word: its tint is a background, so an edge. */
+  .console .prog-cap .pp-word { outline: 1px solid CanvasText; outline-offset: -1px; }
   /* A generator's colourway dots: the one chosen is a solid ring. */
   .console .lyr-dot { outline: 1px solid CanvasText; }
   .console .lyr-dot.is-on { outline: 2px solid Highlight; outline-offset: 2px; }
