@@ -14,7 +14,8 @@ import { buildOutputsFile, readOutputsFile, prefWrites, fileName } from "@/lib/o
 import { useLayoutRows } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { outputsSummary } from "@/lib/console/outputs";
-import { pixelSize } from "@/lib/console/placement";
+import { pixelSize, placementTarget } from "@/lib/console/placement";
+import { monitorMap, changeWords, undoPatch, LOOSE_WORD } from "@/lib/console/monitorMap";
 import { soundDevices, soundOutOptions } from "@/lib/console/soundOut";
 import { CHIME_VOLUMES, somSummary, avisosSummary, ARQUIVO_SUMMARY } from "@/lib/console/cfgSummaries";
 import { churchAlertLook, sentAlertLook, ALERT_DEFAULTS } from "@/lib/outputPrefs";
@@ -203,6 +204,85 @@ function YouTubeToolsRow({ c }) {
 // Transições, Som e YouTube and the settings file, the last three closed.
 // The Tela ociosa moved to Temas e fundos. The placement rules live in
 // electron/outputs.cjs.
+// O mapa de monitores (owner 2026-11-30, quadro 3 = B; monitorMap.js): each
+// monitor with the outputs on it and whether each opens at start. A chip
+// dragged to another monitor (or its right click › Mover para) changes where
+// that output opens; its "abre ao iniciar" toggles with a click; the last
+// change has Desfazer — the stage TV that "went dark by itself".
+const KEY_TYPE = "text/keryx-output";
+function MonitorMap({ list, outs, widest, displays, apply, say, menu, onOpenScreen, onIdentify }) {
+    const [change, setChange] = useState(null);
+    const [over, setOver] = useState(null);
+    const { mons, loose } = monitorMap(list, outs);
+    const byKey = (key) => outs.find((o) => o.key === key);
+    const set = (o, patch, ch) => { apply(displays.set(o.key, patch)); setChange({ ...ch, key: o.key, label: o.label, at: Date.now() }); };
+    const moveTo = (key, where) => {
+        const o = byKey(key);
+        if (!o) return;
+        const target = where === "auto" || where === "window" ? where : placementTarget(`d:${where.id}`, list);
+        if (!target) return;
+        set(o, { target }, { kind: "target", from: o.assignment?.target ?? "auto", to: target, toName: where === "auto" ? "Automático" : where === "window" ? "uma janela" : `Tela ${where.n}` });
+    };
+    const toggleLaunch = (e) => { const o = byKey(e.key); if (o) set(o, { openAtLaunch: !e.launch }, { kind: "launch", from: e.launch, to: !e.launch }); };
+    const undo = () => { apply(displays.set(change.key, undoPatch(change))); setChange(null); say("Desfeito."); };
+    const drop = (where) => ({
+        onDragOver: (ev) => { if (ev.dataTransfer.types.includes(KEY_TYPE)) { ev.preventDefault(); setOver(where === "loose" ? "loose" : where.id); } },
+        onDragLeave: () => setOver(null),
+        onDrop: (ev) => { const key = ev.dataTransfer.getData(KEY_TYPE); setOver(null); if (key) moveTo(key, where === "loose" ? "auto" : where); },
+    });
+    const chip = (e) => (
+        <span key={e.key} className={`mmap-out ${e.open ? "is-open" : ""}`} draggable
+            onDragStart={(ev) => { ev.dataTransfer.setData(KEY_TYPE, e.key); ev.dataTransfer.effectAllowed = "move"; }}
+            title={`${e.label} · ${e.open ? "aberta" : "fechada"} · arraste para outra tela, ou clique direito`}
+            onContextMenu={(ev) => menu(ev, { title: e.label, items: [
+                ...mons.map((m) => ({ label: `Abrir na Tela ${m.n}${m.primary ? " (Operador)" : ""}`, icon: "monitor", disabled: m.outs.some((x) => x.key === e.key), onSelect: () => moveTo(e.key, m) })),
+                { label: "Automático", onSelect: () => moveTo(e.key, "auto") },
+                { label: "Sempre numa janela", onSelect: () => moveTo(e.key, "window") },
+                "sep",
+                { label: e.launch ? "Não abrir ao iniciar" : "Abrir ao iniciar", onSelect: () => toggleLaunch(e) },
+                { label: "Editar a tela…", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
+            ] })}>
+            <i className="mmap-dot" aria-hidden="true" />
+            <span className="mmap-n">{e.label}{e.how ? ` · ${LOOSE_WORD[e.how]}` : ""}</span>
+            <button type="button" className={`kx-t mmap-launch ${e.launch ? "is-on" : ""}`} aria-pressed={e.launch} onClick={() => toggleLaunch(e)}
+                title={e.launch ? "Abre sozinha quando o KERYX abre · clique para desligar" : "Não abre sozinha · clique para abrir ao iniciar"}>
+                {e.launch ? "abre ao iniciar" : "não abre sozinha"}
+            </button>
+        </span>
+    );
+    return (
+        <>
+            <CfgKey k="Identificar telas" className="diagram mmap">
+                {mons.map((m) => {
+                    const d = list.find((x) => x.id === m.id);
+                    const w = Math.round(120 + 140 * ((d?.bounds?.width || 1920) / widest));
+                    return (
+                        <div key={m.id} className={`dmon ${m.outs.some((o) => o.open) ? "is-live" : ""}`}>
+                            <div className={`box mmap-box ${over === m.id ? "is-over" : ""}`} style={{ width: w, minHeight: Math.round(w * 9 / 16) }} {...drop(m)}>
+                                <span className="mmap-h">Tela {m.n}{m.primary ? " · Operador" : ""}</span>
+                                {m.outs.length ? m.outs.map(chip) : <span className="kx-meta">livre</span>}
+                            </div>
+                            <span className="kx-meta">{d ? pixelSize(d) : ""}</span>
+                        </div>
+                    );
+                })}
+                <div className={`dmon mmap-loose ${over === "loose" ? "is-over" : ""}`} {...drop("loose")}>
+                    <span className="mmap-h">Sem tela fixa</span>
+                    {loose.length ? loose.map(chip) : <span className="kx-meta">nenhuma</span>}
+                </div>
+                <span style={{ flex: 1 }} />
+                <Btn onClick={onIdentify} title="Mostra em cada tela ligada o seu número e as saídas que estão nela">Identificar telas</Btn>
+            </CfgKey>
+            {change && (
+                <div className="mmap-undo" role="status">
+                    <Icon name="undo" size={14} /><span>{changeWords(change)}</span>
+                    <Btn small onClick={undo}>Desfazer</Btn>
+                </div>
+            )}
+        </>
+    );
+}
+
 export default function TelasSection({ c, onOpenScreen }) {
     const { displays, state, setState, readError, list, outputs, apply, statusOf: status } = useDisplays(c.say);
     const { themes } = useLibrary();
@@ -227,7 +307,6 @@ export default function TelasSection({ c, onOpenScreen }) {
             .catch(() => c.say("Não foi possível mostrar os números nas telas."));
     };
     const widest = Math.max(1, ...list.map((d) => d.bounds?.width || d.width || 1));
-    const onDisplay = (d) => outputs.filter((o) => o.open && o.placement?.mode === "fullscreen" && o.placement.displayId === d.id).map((o) => o.label);
     // Exportar / Importar ajustes das saídas (src/lib/outputsFile.js): every
     // output's screen and "Abrir ao iniciar", and every page's Ajustes.
     const exportPrefs = async () => {
@@ -287,23 +366,7 @@ export default function TelasSection({ c, onOpenScreen }) {
             {/* The monitors stay on top, never folded (owner 2026-10-19: "telas
                 1 e 2, e outras que forem ligadas, sempre no topo"). */}
             <CfgGroup id="telas.telas" k="Telas" fold={false}>
-                <CfgKey k="Identificar telas" className="diagram">
-                    {list.map((d, i) => {
-                        const w = Math.round(80 + 160 * ((d.bounds?.width || 1920) / widest));
-                        const shows = onDisplay(d);
-                        return (
-                            <div key={d.id} className={`dmon ${shows.length ? "is-live" : ""}`}>
-                                <div className="box" style={{ width: w, height: Math.round(w * 9 / 16) }}>
-                                    <span>Tela {i + 1}{d.primary ? " · Operador" : ""}</span>
-                                    {shows.length > 0 && <span className="kx-meta">{shows.join(", ")}</span>}
-                                </div>
-                                <span className="kx-meta">{pixelSize(d)}</span>
-                            </div>
-                        );
-                    })}
-                    <span style={{ flex: 1 }} />
-                    <Btn onClick={identify} title="Mostra em cada tela ligada o seu número e as saídas que estão nela">Identificar telas</Btn>
-                </CfgKey>
+                <MonitorMap list={list} outs={active} widest={widest} displays={displays} apply={apply} say={c.say} menu={menu} onOpenScreen={onOpenScreen} onIdentify={identify} />
             </CfgGroup>
             <CfgGroup id="telas.saidas" k="Saídas" summary={outputsSummary(outs)}>
             <div className="cfg-grid" role="list" aria-label="Saídas">
