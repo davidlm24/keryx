@@ -47,18 +47,20 @@ export function SendLaunchers({ live, state, caps, c, slides = true, top = false
     const s = slideInfo(content);
     const can = (a) => canRun(caps, a);
     const withSlides = slides && can("goto");
-    if (!withSlides && !can("alert") && !can("tool")) return null;
+    if (!withSlides && !can("alert") && !can("tool") && !can("stageCue")) return null;
     return (
         <>
             <h2 className={`rm-sec ${top ? "is-top" : ""}`}>Enviar</h2>
-            <div className={withSlides ? "rm-trio" : "rm-pair"}>
+            <div className={[withSlides, can("alert"), can("tool"), can("stageCue")].filter(Boolean).length >= 3 ? "rm-trio" : "rm-pair"}>
                 {withSlides && <button type="button" className="rm-b" disabled={!s.has || s.count < 2 || !allowed("goto", {}, c.flags)} onClick={() => setSheet("slides")}><Icon name="list" size={22} />Slides</button>}
                 {can("alert") && <button type="button" className="rm-b" disabled={!allowed("alert", {}, c.flags) && !live?.alert} onClick={() => setSheet("alert")}><Icon name="bell" size={22} />Aviso rápido</button>}
                 {can("tool") && <button type="button" className="rm-b" disabled={!allowed("tool", {}, c.flags)} onClick={() => setSheet("timer")}><Icon name="clock" size={22} />Timer</button>}
+                {can("stageCue") && <button type="button" className="rm-b" onClick={() => setSheet("stage")}><Icon name="edit" size={22} />Palco</button>}
             </div>
             {sheet === "slides" && <SlidesSheet content={content} c={c} onClose={() => setSheet(null)} />}
             {sheet === "alert" && <AlertSheet live={live} state={state} c={c} onClose={() => setSheet(null)} />}
             {sheet === "timer" && <TimerSheet state={state} c={c} onClose={() => setSheet(null)} />}
+            {sheet === "stage" && <StageSheet live={live} c={c} onClose={() => setSheet(null)} />}
         </>
     );
 }
@@ -131,6 +133,32 @@ export function AlertSheet({ live, state, c, onClose }) {
                 <Cmd c={c} action="alert" args={args} className="is-go" disabled={!text.trim()} then={onClose}>Mostrar na tela</Cmd>
                 {live?.alert
                     ? <Cmd c={c} action="alertClear" then={onClose}>Tirar o aviso rápido</Cmd>
+                    : <button type="button" className="rm-b" onClick={onClose}>Cancelar</button>}
+            </div>
+        </Sheet>
+    );
+}
+
+// Mensagem ao palco (2026-11-30): a note only the Palco and the Pastor show,
+// with an optional countdown; Tirar while one is there.
+const CUE_MINUTES = [0, 2, 5, 10, 15];
+export function StageSheet({ live, c, onClose }) {
+    const [text, setText] = useState("");
+    const [minutes, setMinutes] = useState(0);
+    const cue = live?.stage;
+    return (
+        <Sheet title="Mensagem ao palco" onClose={onClose}>
+            <label className="rm-field">
+                <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="Só o Palco e o Pastor veem" aria-label="Mensagem ao palco" enterKeyHint="send" />
+            </label>
+            <div className="rm-chips is-wrap" role="group" aria-label="Contar o tempo">
+                {CUE_MINUTES.map((m) => <button key={m} type="button" className="rm-chip" aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m ? `${m} min` : "Sem tempo"}</button>)}
+            </div>
+            {cue && <p className="rm-hint">No palco agora: {cue.text}</p>}
+            <div className="rm-pair">
+                <Cmd c={c} action="stageCue" args={{ text: text.trim(), ...(minutes ? { minutes } : {}) }} className="is-go" disabled={!text.trim()} then={onClose}>Enviar ao palco</Cmd>
+                {cue
+                    ? <Cmd c={c} action="stageClear" then={onClose}>Tirar do palco</Cmd>
                     : <button type="button" className="rm-b" onClick={onClose}>Cancelar</button>}
             </div>
         </Sheet>

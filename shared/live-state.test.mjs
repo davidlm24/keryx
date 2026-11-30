@@ -2,8 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     applyOp, emptyState, restoreState, mainLayer, livePosition, currentSlide, nextSlide, toolTime, playbackPlan, playbackGain, LiveError, OP_NAMES, WHILE_LOCKED, layerLocked, followPosition, followIndex, slideAtTime, slideProgress, FOLLOW_SOURCES,
-    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf,
+    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf, stageCue,
 } from "./live-state.mjs";
+
+test("stage.set / stage.clear: the Mensagem ao palco, with the screens locked too", () => {
+    let s = applyOp(emptyState(1), "screens.lock", { locked: true }, 1);
+    s = applyOp(s, "stage.set", { text: "  Repete o refrão  ", minutes: 2, flash: true }, 1000);
+    assert.deepEqual(s.stage, { text: "Repete o refrão", at: 1000, until: 121000, flashUntil: 4000 });
+    assert.throws(() => applyOp(s, "stage.set", { text: "x".repeat(81) }, 1100));
+    assert.throws(() => applyOp(s, "stage.set", { text: "   " }, 1100));
+    assert.deepEqual(stageCue(s.stage, 2000), { text: "Repete o refrão", clock: "1:59", over: false, flash: true });
+    assert.deepEqual(stageCue(s.stage, 130000), { text: "Repete o refrão", clock: "+0:09", over: true, flash: false }, "past the time: how far over");
+    assert.equal(stageCue({ text: "Sem tempo", at: 1 }, 5).clock, "");
+    assert.equal(stageCue(null, 5), null);
+    const esc = applyOp(s, "clear", {}, 3000);
+    assert.equal(esc.stage.text, "Repete o refrão", "Esc leaves it");
+    const cleared = applyOp(esc, "stage.clear", {}, 3100);
+    assert.equal(cleared.stage, null);
+    assert.equal(applyOp(cleared, "stage.clear", {}, 3200), cleared, "nothing to clear");
+    assert.equal(restoreState({ ...s, version: s.version }, 5000).stage, null, "a restart drops it");
+});
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);

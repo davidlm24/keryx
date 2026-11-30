@@ -5,8 +5,32 @@ import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
     findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
+import { upgradeDesign, DESIGN_V } from "./layouts.js";
 
 const T0 = Date.UTC(2026, 9, 12, 19, 30, 0);
+
+test("the Palco's waiting line only with the screen empty; what is on air in its place (2026-11-30)", () => {
+    const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco");
+    const waiting = palco.elements.find((e) => e.props?.text === "Aguardando projeção");
+    const air = palco.elements.find((e) => e.type === "air_title");
+    const ctx = (live) => layoutContext({ live, now: T0 });
+    const empty = emptyState(T0);
+    const picture = applyOp(empty, "media.show", { kind: "image", url: "keryx-media://a.jpg", title: "Boletim" }, T0);
+    const black = applyOp(empty, "screen.set", { mode: "black" }, T0);
+    assert.equal(elementVisible(waiting, ctx(empty)), true);
+    assert.equal(elementVisible(waiting, ctx(picture)), false, "a picture on air is not 'aguardando'");
+    assert.equal(elementVisible(waiting, ctx(black)), false);
+    assert.equal(elementText(air, ctx(picture)), "Boletim");
+    assert.equal(elementText(air, ctx(black)), "Tela preta");
+    assert.equal(elementText(air, ctx(empty)), "", "nothing to say with the screen empty");
+    // A Palco design saved before (v 2) gets the rule; one saved after is left alone.
+    const saved = { elements: [{ id: "palco_strip", type: "band", x: 0, y: 0, w: 100, h: 10 }, { ...waiting, when: "idle" }] };
+    const up = upgradeDesign("/StageView", saved, 2);
+    assert.equal(up.elements.find((e) => e.id === waiting.id).when, "blank");
+    assert.ok(up.elements.some((e) => e.id === air.id));
+    assert.equal(upgradeDesign("/StageView", saved, DESIGN_V), saved);
+    assert.equal(up.elements.some((e) => e.when === "video"), false, "v 2's video is not brought back");
+});
 const song = (now = T0) => applyOp(emptyState(now), "content.show", {
     kind: "lyrics", title: "Grande é o Senhor", artist: "Adhemar", slides: [{ text: "Grande é o Senhor" }, { text: "e mui digno" }],
     stage: { song_key: "G", bpm: 72, chords: "G D Em C", musician_notes: "Intro 2x" },
@@ -186,9 +210,9 @@ test("elementState tells the editor's three ghosts apart (Rodada G2)", () => {
     // The Palco's big Hora and "Aguardando projeção": ghosts by their rule
     // with a song on air, drawn with nothing on air.
     const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco");
-    const idle = palco.elements.filter((e) => e.when === "idle");
-    assert.equal(idle.length, 2);
-    for (const e of idle) { assert.equal(elementState(e, on), "rule"); assert.equal(elementState(e, off), "shown"); assert.equal(elementState(e, tool), "rule"); }
+    const idle = palco.elements.filter((e) => e.when === "idle" || e.when === "blank");
+    assert.equal(idle.length, 3, "the Hora, Aguardando projeção and what is on air in its place");
+    for (const e of idle) { assert.equal(elementState(e, on), "rule"); assert.equal(elementState(e, off), e.type === "air_title" ? "empty" : "shown"); assert.equal(elementState(e, tool), "rule"); }
     // The eye wins over everything.
     assert.equal(st({ type: "clock", hidden: true }, off), "off");
     assert.equal(st({ type: "clock", when: "idle", hidden: true }, on), "off");
@@ -203,12 +227,13 @@ test("elementState tells the editor's three ghosts apart (Rodada G2)", () => {
     assert.equal(elementState(normalizeElement({ type: "logo" }), off, { logoUrl: "x" }), "shown");
     // The list's chip: the Aparece select's words, none for Sempre.
     assert.equal(whenLabel("always"), "");
-    assert.equal(whenLabel("idle"), "Sem nada no ar");
+    assert.equal(whenLabel("idle"), "Sem letra nem timer");
+    assert.equal(whenLabel("blank"), "Com a tela vazia");
     assert.equal(whenLabel("tool"), "Com relógio ou timer no ar");
     assert.equal(whenLabel("content"), "Com algo no ar");
     // The tooltip says the cause and the way out.
     const hora = idle.find((e) => e.type === "clock");
-    assert.equal(ghostReason(hora, "rule"), "Esmaecido: aparece só sem nada no ar. Veja em “Sem nada no ar” ou troque Aparece para Sempre.");
+    assert.equal(ghostReason(hora, "rule"), "Esmaecido: aparece só sem letra nem timer. Veja em “Sem nada no ar” ou troque Aparece para Sempre.");
     assert.match(ghostReason({ when: "tool" }, "rule"), /com relógio ou timer no ar\. Veja em “Timer”/);
     assert.match(ghostReason({ when: "content" }, "rule"), /Veja em “Exemplo \(letra\)”/);
     assert.match(ghostReason(hora, "off"), /olho/);
