@@ -1018,8 +1018,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   content goes in the page — Configurações' search at the top of its nav,
   the Editor da tela's Mostrar com in the canvas header, the Editor de
   temas' theme select and Excluir… in the form's header, the Mídia's search
-  and list buttons in its chips row, the song editor's ☆, Dados/Letra,
-  Excluir… and Imprimir in the Música panel, Relatórios' Período and search
+  and list buttons in its chips row, the song editor's ☆, Excluir… and
+  Imprimir… on its "Dados da música" heading (**the song editor is two tabs
+  in the bar**, owner 2026-11-30, the audit's card = Trazer: **Letra** — the
+  folding Dados da música, Notas, Cifra separada and Tamanho na tela over
+  the lyrics, open on a new song and closed on one that exists, the Slides
+  beside — and **Som e tempos** — Vídeo e tempos the whole width, Por
+  tempo's slide picked from a list; both stay mounted, one draft, so the
+  media still gives its length; "Trocar a letra pela cifra?" asks before an
+  import replaces lyrics), Relatórios' Período and search
   at the top of the page, Sincronizar's Velocidade in the media's header
   (Planejar o culto's bar is the tabs' own). **The library windows**
   (owner 2026-10-22, "Bibliotecas" B3; the background library and the
@@ -1066,8 +1073,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `dragRect`/`clampWin` in `src/lib/console/winLayout.js`, tested): min
   760 × 480, never past the console, one size per kind kept on this computer
   (localStorage `keryx.console.win`); a double click on the bar's empty area
-  restores the default. **Inside a page, content columns (and the song editor's
-  Slides/Vídeo) are resized by splitters as in the console** (never a side
+  restores the default. **Inside a page, content columns (the song editor's
+  Letra beside its Slides) are resized by splitters as in the console** (never a side
   menu; a `kx-gap` stands beside one) (`useWinCol`,
   size per page per computer; double click restores), and the spacing is the
   Editor da tela's: 6 px between panels, side by side or stacked — `.win-body`

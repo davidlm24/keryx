@@ -53,9 +53,7 @@ const linesMarkedOf = (lineStarts, slides) => {
 
 export default function SongEditor({ c, songId, themes = [], onClose, onSaved, escRef, active = true, onSync = null, autoSync = false }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
-    const colDados = useWinCol("song.dados", { name: "Dados", def: 340, min: 280, max: 560 });
-    const colLetra = useWinCol("song.letra", { name: "Letra", def: 480, min: 300, max: 900 });
-    const rowSlides = useWinCol("song.slides", { name: "Slides", def: 380, min: 140, max: 1200, horizontal: true });
+    const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
     const [song, setSong] = useState(null);
     const [error, setError] = useState("");
     const [split, setSplit] = useState(0); // lines per slide, 0 = Estrofe
@@ -86,16 +84,18 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
     const ask = useConfirm();
-    // The notebook fold (Rodada C, owner's pick A): with the window too
-    // narrow for the three columns, Dados becomes a tab beside Letra (the
-    // Seg in the bar); Slides e Vídeo keep their column.
+    // Two tabs in the bar (owner 2026-11-30, the audit's editor card =
+    // Trazer; it had 47 controls on one screen and a third column that did not
+    // fit 1366): Letra (the song's data folded over the lyrics, beside the
+    // slides) and Som e tempos (the media, Avançar sozinha, the marks). One
+    // draft: both stay mounted, so the media keeps telling its length.
     const bodyRef = useRef(null);
     const [narrow, setNarrow] = useState(false);
-    const [fold, setFold] = useState("letra");
+    const [tab, setTab] = useState("letra");
     useEffect(() => {
         const el = bodyRef.current;
         if (!el || typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 1000));
+        const ro = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 900));
         ro.observe(el);
         return () => ro.disconnect();
     }, [Boolean(song)]); // the body only exists once the song loaded
@@ -305,9 +305,15 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
             { label: "Dividir em dois", icon: "minus", disabled: !span || rows.length < 2, onSelect: splitInTwo },
         ] });
     };
-    const importCifra = () => {
+    // Importing a cifra replaces the lyrics: with lyrics already there, ask.
+    const confirmCifraReplace = async () => {
+        if (!String(song?.lyrics || "").trim()) return true;
+        return ask({ title: "Trocar a letra pela cifra?", text: "A letra que está no editor será substituída pelo texto importado. Os outros dados da música ficam como estão.", ok: "Trocar a letra", danger: true });
+    };
+    const importCifra = async () => {
         const raw = cifraText.trim();
         if (!raw) return;
+        if (!(await confirmCifraReplace())) return;
         const sections = parseChords(raw);
         const lyrics = sections.map((s) => (s.section && !/^Parte \d+$/.test(s.section) ? `[${s.section}]\n${s.text}` : s.text)).join("\n\n");
         set({ chords: raw, lyrics });
@@ -318,11 +324,12 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
     };
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
-    const importCifraInline = () => {
+    const importCifraInline = async () => {
         const raw = cifraText.trim();
         if (!raw) return;
         const inline = chordLinesToInline(raw);
         if (!hasInlineChords(inline)) { c.say("Nenhum acorde sobre a letra encontrado; use Só a letra."); return; }
+        if (!(await confirmCifraReplace())) return;
         set({ lyrics: inline, chords: "" });
         setResplit(true);
         setCifraOpen(false);
@@ -510,29 +517,30 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
     const at = Math.min(sel, Math.max(0, slides.length - 1));
     const setSec = (i, n) => { setSecs((list) => { const out = fitMarks(list, slides.length); out[i] = n; return out; }); setDirty(true); };
     const exceptions = slides.flatMap((s, i) => (s.duration > 0 ? [`${s.label ? s.label : `Slide ${i + 1}`} ${s.duration} s`] : []));
-    // Narrow, one column shows Dados or Letra: the switch rides in the
-    // header of whichever is on screen.
-    const foldSeg = narrow && <Seg small value={fold} onChange={setFold} label="O que a coluna mostra" options={[["dados", "Dados"], ["letra", "Letra"]]} />;
+    // The song's own commands ride on its data's heading (Rodada O, O7: the
+    // bar keeps Cancelar and Salvar, apart — audit C-40).
+    const songActs = <>
+        <IconBtn name="star" small on={song.is_favorite} title={song.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label="Favorita" onClick={() => set({ is_favorite: !song.is_favorite })} />
+        {songId !== "new" && <Btn small onClick={remove} title="Excluir esta música · pergunta antes">Excluir…</Btn>}
+        <Btn small onClick={() => printSong({ ...song, duration: parseDuration(durationText) }, slides)} disabled={!slides.length}>Imprimir…</Btn>
+    </>;
+    const tabs = { label: "Partes do editor de música", options: [["letra", "Letra"], ["som", "Som e tempos"]], value: tab, onChange: setTab };
+    // The tab not shown stays mounted (the media's length, the lyrics' caret).
+    const shown = (t) => (tab === t ? undefined : { display: "none" });
 
     return (
         <>
-            <WinBar title="Editor de música" sub={`${songId === "new" ? "Nova música" : song.title || "Música"}${dirty ? " · não salvo" : ""}`}
+            <WinBar title="Editor de música" sub={`${songId === "new" ? "Nova música" : song.title || "Música"}${dirty ? " · não salvo" : ""}`} tabs={tabs}
                 actions={<>
                     <Btn small onClick={() => close()}>Cancelar</Btn>
                     <Btn small kind="brand" disabled={busy === "save"} onClick={save} title="Salvar · Ctrl+S">{busy === "save" ? "Salvando…" : "Salvar"}</Btn>
                 </>} />
             <div className="win-body" ref={bodyRef}>
-            {(!narrow || fold === "dados") && (
-            <div className="col song-ed-l" style={narrow ? { flex: 1, minWidth: 0 } : colDados.style}>
-                <Panel title="Música" actions={<>
-                    {/* The song's own commands, with the song (Rodada O, O7:
-                        the bar keeps Cancelar and Salvar, apart — audit C-40). */}
-                    <IconBtn name="star" small on={song.is_favorite} title={song.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label="Favorita" onClick={() => set({ is_favorite: !song.is_favorite })} />
-                    {foldSeg}
-                    {songId !== "new" && <Btn small onClick={remove} title="Excluir esta música · pergunta antes">Excluir…</Btn>}
-                    <Btn small onClick={() => printSong({ ...song, duration: parseDuration(durationText) }, slides)} disabled={!slides.length}>Imprimir…</Btn>
-                </>} bodyStyle={{ overflow: "auto" }}>
-                    <CfgGroup id="song.dados" title="Dados" fold={false}>
+            {/* Letra: the song's data (folding) over the lyrics, the slides beside. */}
+            <div className="col song-ed-l" style={{ ...(narrow ? { flex: 1, minWidth: 0 } : colLetra.style), ...shown("letra") }}>
+                <Panel title={<>Letra <span className="kx-count">· uma linha vazia separa estrofes</span></>} actions={<LinesPicker value={split} onChange={pickSplit} titles={{ stanza: "Uma estrofe por slide · a letra volta às estrofes de antes, se não foi editada depois" }} />} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "auto" }}>
+                    {/* Open on a new song; a song that exists opens on its lyrics. */}
+                    <CfgGroup id="song.dados" title="Dados da música" summary={[song.artist, song.song_key].filter(Boolean).join(" · ") || "título, artista, tom e licença"} actions={songActs} defaultOpen={songId === "new"}>
                     <div className="frm">
                         <span className="k">Título</span><Field label="Título" icon={null} value={song.title} onChange={(v) => set({ title: v })} placeholder="Título da música" />
                         <span className="k">Artista</span><Field label="Artista" icon={null} value={song.artist || ""} onChange={(v) => set({ artist: v })} placeholder="Artista ou ministério" />
@@ -564,7 +572,7 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
                         use, else the standard one. Only its size is its own: a step
                         from the theme's (Rodada P, P8-2 = B), and beside it the size it
                         goes on air with (the stamped preview). */}
-                    <CfgGroup id="song.tamanho" title="Tamanho na tela" summary={songStep(song) ? `${songStep(song) > 0 ? "+" : ""}${songStep(song)} em relação ao tema` : "do tema"}>
+                    <CfgGroup id="song.tamanho" title="Tamanho na tela" defaultOpen={false} summary={songStep(song) ? `${songStep(song) > 0 ? "+" : ""}${songStep(song)} em relação ao tema` : "do tema"}>
                     <div className="frm">
                         <span className="k">Tamanho</span>
                         <span className="nv-inline">
@@ -574,13 +582,6 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
                     </div>
                     <div className="ed-pad"><span className="kx-meta">A letra vai ao ar com o tema em uso (o que se escolhe em Temas) ou, sem nenhum, com o tema padrão de Configurações › Temas e fundos › Temas padrão.</span></div>
                     </CfgGroup>
-                </Panel>
-            </div>
-            )}
-            {(!narrow || fold === "letra") && <>
-            {!narrow && colDados.split}
-            <div className="col" style={narrow ? { flex: 1, minWidth: 0 } : colLetra.style}>
-                <Panel title={<>Letra <span className="kx-count">· uma linha vazia separa estrofes</span></>} actions={<>{foldSeg}<LinesPicker value={split} onChange={pickSplit} titles={{ stanza: "Uma estrofe por slide · a letra volta às estrofes de antes, se não foi editada depois" }} /></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="ed-tools">
                         <Btn small kind="outline" onClick={() => addMarker("Verso")}>[Verso]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
@@ -611,10 +612,9 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
                     <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Verso 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
                 </Panel>
             </div>
-            </>}
-            {narrow ? <div className="kx-gap" /> : colLetra.split}
-            <div className="col center song-ed-r">
-                <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={rowSlides.style} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
+            {tab === "letra" && (narrow ? <div className="kx-gap" /> : colLetra.split)}
+            <div className="col center song-ed-r" style={shown("letra")}>
+                <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
                     <div className={"ed-thumbs is-" + thumbs}>
                         {doc && slides.map((s, i) => {
@@ -636,8 +636,10 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
                         })}
                     </div>
                 </Panel>
-                {rowSlides.split}
-                <Panel className="ed-video" title="Vídeo e tempos" style={{ flex: 1, minHeight: 120 }} actions={<>
+            </div>
+            {/* Som e tempos: the media, Avançar sozinha and the marks, the whole width. */}
+            <div className="col center song-ed-r song-ed-som" style={shown("som")}>
+                <Panel className="ed-video" title="Vídeo e tempos" style={{ flex: 1, minHeight: 0 }} actions={<>
                     {onSync && <Btn small kind="outline" disabled={!slides.length} onClick={openSync} title="Marcar onde cada slide entra: com o vídeo, o playback ou, sem mídia, um relógio (para os músicos ao vivo)">Marcar os tempos</Btn>}
                     {(() => { const draft = { ...song, slides, line_starts: lineStarts, duration: parseDuration(durationText) || song.duration }; const why = exportVideo.block(draft); return <Btn small disabled={Boolean(why)} onClick={() => exportVideo.open(draft)} title={why || "Um MP4 com a letra nos tempos marcados e o som do playback"}>Exportar vídeo…</Btn>; })()}
                     <span className="pl-popwrap" ref={pickAnchor}>
@@ -685,12 +687,14 @@ export default function SongEditor({ c, songId, themes = [], onClose, onSaved, e
                             </div>
                             {slides.length > 0 && (
                                 <div className="ed-adv">
-                                    <span className="k" title="O slide escolhido nas prévias acima">{slides[at]?.label || `Slide ${at + 1}`}</span>
+                                    <select className="cfg-select ed-slidepick" value={at} onChange={(e) => setSel(Number(e.target.value))} aria-label="Slide com tempo próprio">
+                                        {slides.map((sl, i) => <option key={i} value={i}>{`${i + 1} · ${sl.label || `Slide ${i + 1}`}`}</option>)}
+                                    </select>
                                     <NumBox label={`Segundos do slide ${at + 1}`} value={slides[at]?.duration > 0 ? slides[at].duration : each} min={SLIDE_SECONDS_RANGE[0]} max={SLIDE_SECONDS_RANGE[1]} unit="s" onChange={(n) => setSec(at, n === each ? null : n)} />
                                     {slides[at]?.duration > 0 && <Btn small onClick={() => setSec(at, null)} title={`Volta aos ${each} s da música`}>Igual aos outros</Btn>}
                                 </div>
                             )}
-                            <span className="kx-meta">{exceptions.length ? `Exceções: ${exceptions.join(" · ")}` : "Sem exceções: escolha um slide acima para dar a ele um tempo seu."}</span>
+                            <span className="kx-meta">{exceptions.length ? `Exceções: ${exceptions.join(" · ")}` : "Sem exceções: escolha um slide para dar a ele um tempo seu."}</span>
                             <span className="kx-meta">No ar: Iniciar letra por tempo no player, quando a banda começar. ← → continuam valendo, e o tempo segue do slide escolhido.</span>
                         </>}
                         {advance === "marks" && <>
