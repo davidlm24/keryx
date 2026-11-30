@@ -1507,6 +1507,21 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .cfg .dmon { display: flex; flex-direction: column; gap: var(--space-1); align-items: center; }
 .console .cfg .dmon .box { border-radius: var(--radius-control); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-strong); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: var(--fs-meta); color: var(--fg-2); text-align: center; padding: 4px; }
 .console .cfg .dmon.is-live .box { box-shadow: inset 0 0 0 1px var(--air); color: var(--air-fg); }
+/* O mapa de monitores (2026-11-30): each monitor's box holds its outputs as
+   chips (dragged to another monitor, or the right click's Mover para); the
+   box lit while a chip hovers it; "Sem tela fixa" for Automático and the rest. */
+.console .cfg .mmap { align-items: flex-start; }
+.console .cfg .dmon .box.mmap-box { justify-content: flex-start; align-items: stretch; gap: 4px; padding: 6px; box-sizing: border-box; }
+.console .cfg .mmap-box.is-over, .console .cfg .mmap-loose.is-over { box-shadow: inset 0 0 0 2px var(--fg-1); }
+.console .cfg .mmap-h { font-size: var(--fs-meta); color: var(--fg-3); text-align: left; }
+.console .cfg .mmap-loose { align-items: stretch; min-width: 160px; padding: 6px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); }
+.console .cfg .mmap-out { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); cursor: grab; text-align: left; }
+.console .cfg .mmap-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
+.console .cfg .mmap-out.is-open .mmap-dot { background: var(--air-fg); }
+.console .cfg .mmap-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .cfg .mmap-launch { flex: none; border: 0; padding: 0 6px; border-radius: var(--radius-round); background: var(--bg-4); color: var(--fg-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
+.console .cfg .mmap-launch.is-on { background: color-mix(in srgb, var(--air) 28%, transparent); color: var(--air-fg); }
+.console .cfg .mmap-undo { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: 4px var(--space-2); border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); }
 .console .cfg .cfg-out { gap: var(--space-1) var(--space-2); flex: none; flex-wrap: wrap; height: auto; min-height: 40px; padding-block: 4px; }
 .console .cfg .cfg-out > .kx-row-main { flex: 1 1 170px; min-width: 150px; }
 .console .cfg .cfg-tune { flex: none; width: 84px; display: flex; justify-content: flex-end; }
@@ -2795,6 +2810,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 @media (forced-colors: active) {
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
+  /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */
+  .console .cfg :is(.mmap-out, .mmap-launch) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .cfg .mmap-launch.is-on { outline: 2px solid Highlight; }
   /* The Programa pill's state word: its tint is a background, so an edge. */
   .console .prog-cap .pp-word { outline: 1px solid CanvasText; outline-offset: -1px; }
   /* A generator's colourway dots: the one chosen is a solid ring. */
