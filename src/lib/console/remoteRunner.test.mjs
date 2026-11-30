@@ -337,6 +337,17 @@ test("alert: a message or a ready one; alertClear needs one on air and works loc
     assert.equal((await run(l, "alertClear")).message, "Celular: tirou o aviso rápido.");
 });
 
+test("stageCue and stageClear: the Mensagem ao palco, locked too", async () => {
+    const l = lock(fakeConsole());
+    await run(l, "stageCue", { text: "Faltam 5 min", minutes: 5 });
+    assert.deepEqual(l.calls.at(-1), ["callOp", "stage.set", { text: "Faltam 5 min", minutes: 5, flash: true }]);
+    await run(l, "stageCue", { text: "Sem tempo" });
+    assert.deepEqual(l.calls.at(-1), ["callOp", "stage.set", { text: "Sem tempo", flash: true }]);
+    assert.equal((await run(l, "stageClear")).code, "nothing");
+    l.cur = { ...l.cur, stage: { text: "x", at: 1 } };
+    assert.equal((await run(l, "stageClear")).message, "Celular: tirou a mensagem ao palco.");
+});
+
 test("tool and timerAdjust", async () => {
     const d = fakeConsole();
     assert.deepEqual(await run(d, "tool", { mode: "timer", minutes: 10 }), { ok: true, message: "Celular: enviou o timer de 10 min.", data: { title: "Timer 10 min" } });

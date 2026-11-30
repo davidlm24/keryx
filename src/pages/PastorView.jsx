@@ -22,5 +22,5 @@ export default function PastorView() {
     const { pref, theme } = useOutputPref("/PastorView");
     const { layout } = useScreenDesign("/PastorView", pref);
     if (pref.content) return <OutputScreen page="/PastorView" live={live} prefs={{ pref, theme }} now={nowMs} logoUrl={church.logo} audio={false} />;
-    return <LayoutRenderer layout={layout} live={live} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    return <LayoutRenderer layout={layout} live={live} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }

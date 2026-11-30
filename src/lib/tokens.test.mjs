@@ -139,7 +139,7 @@ const OTHER_SHEETS = {
         sizes: [], z: ["20", "30", "90", "9999", "80", "70"],
     },
     "src/components/screen/activity.css": { why: "the audience renderer's activities (quiz cards, the right answer)", colours: ["#4fd08a", "rgba(48, 164, 108, .38)", "rgba(79, 208, 138, .35)", "#06210f", "#ff6b70"], sizes: [], z: [] },
-    "src/components/screen/layout.css": { why: "the audience renderer's designs (LayoutRenderer)", colours: ["#000000b3", "#000"], sizes: ["max(9px, 1.5cqmin)"], z: ["0", "1"] },
+    "src/components/screen/layout.css": { why: "the audience renderer's designs (LayoutRenderer) and the Mensagem ao palco's strip", colours: ["#000000b3", "#000", "#f4f1ea", "#ff6b70"], sizes: ["max(9px, 1.5cqmin)"], z: ["0", "1"] },
     "src/components/screen/output-prefs.css": { why: "an output's own settings over the renderer", colours: [], sizes: [], z: [] },
     "src/components/network/net.css": {
         why: "the screens on the network: their start page, sized in cqmin/vmin with a px floor",

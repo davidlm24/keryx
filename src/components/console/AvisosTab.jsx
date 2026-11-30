@@ -26,6 +26,40 @@ const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 // double click sends it, a drag takes it to the Prévia, the Programa or the
 // Setlist, Editar opens the editor of avisos, Novo aviso makes one, Tocar
 // todos plays them in a loop. The Biblioteca no longer lists them.
+// The Mensagem ao palco (owner 2026-11-30, the audit's card = Trazer): up to
+// 80 letters for the Palco and the Pastor, never the audience; an optional
+// countdown ("faltam 5 min", then how far past it); it flashes as it arrives.
+// It works with the screens locked; Esc and Limpar leave it (its own Tirar).
+const CUE_MINUTES = [["", "Sem tempo"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"], ["30", "30 min"]];
+export function StageCueBox({ c, autoFocus = false }) {
+    const [text, setText] = useState("");
+    const [minutes, setMinutes] = useState("");
+    const cue = c.cur?.stage;
+    const send = () => {
+        const t = text.trim();
+        if (!t) return;
+        c.callOp("stage.set", { text: t, ...(minutes ? { minutes: Number(minutes) } : {}), flash: true }).then(() => setText("")).catch(() => {});
+    };
+    return (
+        <>
+            <div className="qt-row">
+                <Field icon={null} value={text} onChange={setText} placeholder="Mensagem para o palco" style={{ flex: 1 }} inputProps={{ spellCheck: true, maxLength: 80, autoFocus, "aria-label": "Mensagem ao palco" }} onKeyDown={(e) => { if (e.key === "Enter") send(); }} />
+                <select className="cfg-select qt-cue-min" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Contar o tempo" title="Contar o tempo: o Palco mostra quanto falta e, depois, quanto passou">
+                    {CUE_MINUTES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <Btn onClick={send} disabled={!text.trim()} title="Enviar ao Palco e ao Pastor · Enter">Enviar</Btn>
+            </div>
+            {cue && (
+                <div className="kx-alert is-stage">
+                    <Icon name="edit" className="kx-banner-i" />
+                    <span className="kx-alert-t">{cue.text}{cue.until ? ` · até ${new Date(cue.until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>
+                    <Btn onClick={() => c.callOp("stage.clear").catch(() => {})}>Tirar</Btn>
+                </div>
+            )}
+        </>
+    );
+}
+
 export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
     const [q, setQ] = useState("");
     const [picking, setPicking] = useState(false);
@@ -75,6 +109,8 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
         <div className="avisos-tab">
             <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
             <QuickAlert c={c} data={data} />
+            <div className="listhead"><span className="kx-section">Para o palco <span className="kx-count">· só o Palco e o Pastor veem</span></span></div>
+            <StageCueBox c={c} />
             <div className="listhead">
                 <span className="kx-section">Avisos <span className="kx-count">· {pieces.length}</span></span>
                 <span style={{ flex: 1 }} />

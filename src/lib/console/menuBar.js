@@ -154,6 +154,8 @@ export function buildMenus(ctx) {
         { label: "Avisos", icon: "megaphone", onSelect: call("notices") },
         mi("novoAviso", { onSelect: call("newNotice") }),
         mi("avisoRapido", { title: "Uma mensagem direto às telas", onSelect: call("quickAlert") }),
+        // The Mensagem ao palco (2026-11-30): only the Palco and the Pastor see it.
+        { label: "Mensagem ao palco…", icon: "edit", title: "Uma mensagem que só o Palco e o Pastor veem", onSelect: call("stageCue") },
         mi("timers", { sub: timers.length ? timers : [{ label: "Nenhum timer", disabled: true }] }),
         sep,
         { label: "Escola bíblica", icon: "book", onSelect: call("school") },

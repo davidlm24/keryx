@@ -160,6 +160,11 @@ export function emptyState(now = Date.now()) {
         communication: null,
         overlays: [],
         alert: null,
+        // Mensagem ao palco (owner 2026-11-30, the audit's card = Trazer):
+        // { text, at, until?, flashUntil? } — a short note only the Palco and
+        // the Pastor draw (LayoutRenderer's `stage`), never an audience
+        // screen; `until` counts down to a time, then shows how far past it.
+        stage: null,
         // The church logo as a corner mark over the content (the idle logo
         // and screen "logo" are separate). Off until a theme turns it on.
         logo: { visible: false, corner: "bottom-right", size: "medium" },
@@ -225,6 +230,7 @@ export function emptyState(now = Date.now()) {
 export const WHILE_LOCKED = new Set([
     "screens.lock", "screen.set", "idle.set", "idle.look", "session.end", "layers.hide", "layers.lock", "background.default",
     "clear", "content.clear", "media.clear", "video.clear", "audio.clear", "tool.clear", "communication.clear", "text.clear", "alert.clear", "background.clear",
+    "stage.set", "stage.clear",
     "media.advance", "audio.advance", "communication.advance", "media.toAudio", "audio.ended",
 ]);
 
@@ -1171,6 +1177,17 @@ const OPS = {
     },
     "alert.clear": (s) => (s.alert ? { alert: null } : null),
 
+    // Mensagem ao palco: up to 80 letters, an optional countdown (1–120 min)
+    // and a 3 s flash to catch the eye. Not the audience's, so it works with
+    // the screens locked; Esc and Limpar leave it (its own ×).
+    "stage.set": (_s, a, now) => {
+        const message = text(a.text, "Mensagem ao palco", { max: 80, required: true }).trim();
+        if (!message) throw new LiveError("Escreva a mensagem ao palco.");
+        const minutes = a.minutes == null || a.minutes === "" ? null : Math.round(ranged(a.minutes, [1, 120], "Minutos"));
+        return { stage: { text: message, at: now, ...(minutes ? { until: now + minutes * 60000 } : {}), ...(a.flash ? { flashUntil: now + 3000 } : {}) } };
+    },
+    "stage.clear": (s) => (s.stage ? { stage: null } : null),
+
     // Stop: what Esc / "Encerrar" means. Logo, Escola bíblica, overlays and
     // alerts stay; they have their own controls. The Fundo goes back to the
     // Fundo padrão (owner's decision 2026-10-12: with nothing on air the
@@ -1385,6 +1402,17 @@ export function playbackPlan(el, playback, now, { loop = false, tolerance = 1.5 
 }
 
 // In the introduction no slide is on screen and the first one is next.
+// The Mensagem ao palco as the Palco and the Pastor draw it at `now`: its
+// text, the countdown ("4:59", "+0:12" once past) and whether it flashes or
+// is overdue; null with none.
+export function stageCue(stage, now) {
+    if (!stage?.text) return null;
+    const left = stage.until ? Math.ceil((stage.until - now) / 1000) : null;
+    const abs = Math.abs(left ?? 0);
+    const clock = left === null ? "" : `${left < 0 ? "+" : ""}${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
+    return { text: stage.text, clock, over: left !== null && left < 0, flash: Boolean(stage.flashUntil && now < stage.flashUntil) };
+}
+
 export const currentSlide = (content) => (content && !content.intro && content.slides[content.index]) || null;
 export const nextSlide = (content) => (content && content.slides[content.intro ? content.index : content.index + 1]) || null;
 
