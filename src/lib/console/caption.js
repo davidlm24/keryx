@@ -90,3 +90,33 @@ export function airAnnouncement(doc) {
     if (!title) return "Nada no ar";
     return `No ar: ${title}${pos ? ` · ${pos}` : ""}`;
 }
+
+// The Programa's pill says its state in a word (owner 2026-11-30, mockup
+// "Console ao vivo", quadro 4 = B; it was a 7 px dot): No ar, Nenhuma tela,
+// Nada no ar, Travado, Tela preta / Logo. A green "No ar" only while some
+// screen shows the item: with none, a screen that leaves it out, an output
+// failing or the projector gone it is amber. The title follows Rodada F1
+// (none while the player names the item); covered, it is the item under
+// Tela preta or the Logo. `where` is outputHealth's onAir.
+export function pillState({ doc, locked = false, projectorDown = false, where = null } = {}) {
+    const layer = mainLayer(doc);
+    const covered = layer === "black" || layer === "logo";
+    const { title, pos } = captionParts(covered ? { ...doc, screen: null } : doc);
+    const inPlayer = airInPlayer(doc);
+    const nothing = !title || title === "nada";
+    const idle = !covered && nothing && !inPlayer;
+    const refused = refusedNow(doc);
+    const noScreen = /^nenhuma\b/.test(where?.short || "");
+    const warn = Boolean(projectorDown || refused || where?.filtered || (!idle && !covered && where?.warn));
+    const state = warn ? "warn" : locked ? "rh" : covered ? "cov" : idle ? "idle" : "air";
+    const word = refused ? "YouTube recusou"
+        : warn ? (noScreen ? "Nenhuma tela" : projectorDown ? "Projetor fechado" : "No ar")
+        : locked ? "Travado"
+        : covered ? (layer === "black" ? "Tela preta" : "Logo")
+        : idle ? "Nada no ar" : "No ar";
+    const shown = idle || inPlayer || nothing ? "" : title;
+    const said = [word, shown, inPlayer && "no player"].filter(Boolean).join(" · ").toLowerCase();
+    // The count would repeat the word ("Nenhuma tela … nenhuma tela").
+    const saysWhere = Boolean(where) && !(warn && noScreen);
+    return { state, word, title: shown, pos: covered || idle ? "" : pos, inPlayer, idle, said, saysWhere };
+}

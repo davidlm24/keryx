@@ -775,3 +775,10 @@ Kept so old commits and the canvas make sense; none of this is a rule.
 - **2026-11-09 — Glass, round 3** (the owner, after desktop:dev: "stronger
   blur and darker"): bg-0 at 76 % over a backdrop blurred 36 px and darkened
   to 50 %.
+- **2026-11-30 — Console ao vivo** (the owner's marks on the mockup, after
+  the UX audit of 28/11: quadro 3 = B, 4 = B, 5 = C): `warn` went from amber
+  #f5a524 / #ffc24d to orange #f08a24 / #ff9f4d, so a warning never reads as
+  the gold of selecionado; the operator's chat bubble, the "anotado por você"
+  card and the quem canta tag left the gold for a neutral ring; the
+  Programa's pill says its state as a word instead of a dot; a covered
+  on-air row (Tela preta, Logo) is grey stripes instead of a faint green.

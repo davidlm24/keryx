@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow } from "./caption.js";
+import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState } from "./caption.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 const song = { content: { title: "Hino", slides: [{ text: "a" }], index: 0, startedAt: 10_000 } };
@@ -82,4 +82,42 @@ test("refusedNow: the pill says the YouTube refusal until anything else happens"
     assert.equal(refusedNow(applyOp(off, "screen.set", { mode: "black" }, 30)), null, "something else happened since");
     assert.equal(refusedNow(applyOp(on, "media.clear", {}, 20)), null, "Parar");
     assert.equal(refusedNow(null), null);
+});
+
+test("pillState: the Programa's pill says its state in a word (owner 2026-11-30, quadro 4 = B)", () => {
+    const two = { short: "2 telas", text: "em 2 telas", warn: false, filtered: false };
+    const none = { short: "nenhuma tela", text: "em nenhuma tela", warn: true, filtered: false };
+    const hino = applyOp(emptyState(1), "content.show", { title: "Hino", slides: [{ text: "a" }, { text: "b" }] }, 10);
+
+    const air = pillState({ doc: hino, where: two });
+    assert.deepEqual([air.state, air.word, air.title, air.pos], ["air", "No ar", "Hino", "1/2"]);
+
+    const noScreen = pillState({ doc: hino, where: none });
+    assert.deepEqual([noScreen.state, noScreen.word, noScreen.title], ["warn", "Nenhuma tela", "Hino"], "never a green No ar with no screen showing");
+    assert.equal(noScreen.saysWhere, false, "the count would repeat the word");
+    assert.equal(air.saysWhere, true);
+    const partial = pillState({ doc: hino, where: { short: "1 de 2 telas", warn: true, filtered: true } });
+    assert.deepEqual([partial.state, partial.word], ["warn", "No ar"], "a screen leaving it out: amber, the count says how many");
+
+    const idle = pillState({ doc: emptyState(1), where: none });
+    assert.deepEqual([idle.state, idle.word, idle.title, idle.pos], ["idle", "Nada no ar", "", ""], "nothing on air never warns");
+
+    const locked = pillState({ doc: hino, locked: true, where: two });
+    assert.deepEqual([locked.state, locked.word, locked.title], ["rh", "Travado", "Hino"]);
+
+    const black = pillState({ doc: applyOp(hino, "screen.set", { mode: "black" }, 20), where: none });
+    assert.deepEqual([black.state, black.word, black.title, black.pos], ["cov", "Tela preta", "Hino", ""], "covered: the item under it, no amber");
+    const logo = pillState({ doc: applyOp(emptyState(1), "screen.set", { mode: "logo" }, 20), where: two });
+    assert.deepEqual([logo.word, logo.title], ["Logo", ""]);
+
+    const down = pillState({ doc: hino, projectorDown: true, where: two });
+    assert.deepEqual([down.state, down.word], ["warn", "Projetor fechado"]);
+
+    const yt = { kind: "youtube", url: "https://youtu.be/aBcDeFgHiJk", title: "Clipe" };
+    const refused = pillState({ doc: applyOp(applyOp(emptyState(1), "media.show", yt, 10), "media.clear", { refused: 150, url: yt.url }, 20), where: two });
+    assert.deepEqual([refused.state, refused.word, refused.title], ["warn", "YouTube recusou", ""]);
+
+    const clip = pillState({ doc: applyOp(emptyState(1), "media.show", { kind: "video", url: "keryx-media://a.mp4", title: "Clipe" }, 10), where: two });
+    assert.deepEqual([clip.state, clip.word, clip.title, clip.inPlayer], ["air", "No ar", "", true], "the player names it (Rodada F1)");
+    assert.equal(clip.said, "no ar · no player");
 });
