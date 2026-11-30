@@ -267,6 +267,20 @@ export const REMOTE_HANDLERS = {
             return ok(remoteSay(action));
         },
     },
+    stageCue: {
+        run: async ({ d, args }) => {
+            await d.callOp("stage.set", { text: args.text, ...(args.minutes ? { minutes: args.minutes } : {}), flash: true });
+            return ok(remoteSay("stageCue", "mensagem ao palco"));
+        },
+    },
+    stageClear: {
+        quiet: true,
+        run: async ({ d, live, action }) => {
+            if (!live?.stage) return fail("nothing", "Nenhuma mensagem ao palco.");
+            await d.callOp("stage.clear", {});
+            return ok(remoteSay(action));
+        },
+    },
     tool: {
         run: async ({ d, args, send }) => {
             const minutes = args.minutes || 5;

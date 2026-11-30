@@ -1855,7 +1855,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   start with a sign of life under 20 min old, `createLive({ afterCrash })` →
   `restoreState(…, { afterCrash: true })` keeps `screen` and `locked`
   (playback stays paused), `openAtLaunch(crash.outputs)` reopens what was
-  open, the bell says so. The installed app also runs a watchdog
+  open, the bell says so. **The outputs open first** (owner 2026-11-30, the
+  audit's card = Trazer; after a crash and at every start): as soon as the
+  live state and every IPC they read are ready (after `registerDataIpc`),
+  before the opening backup and the console window — never before the
+  store answers, so they never draw factory settings. They are placed by
+  the monitor the console will open on (`consoleBounds` → the manager's
+  `operatorDisplayId` while the console does not exist yet), so Automático
+  never takes it and nothing goes full screen over it. The opening backup
+  comes right after, still before the Bíblias' downloads and the sync can
+  write. **After a click prepares or sends, the focus leaves what was
+  pressed** (`handoffToLiveKeys` in Console.jsx, `mayHandOffFocus` in
+  focusHandoff.js, tested): only after the mouse (never after the keyboard,
+  never out of a text field, never on a phone's send), so Enter and the
+  arrows are the console's again. The installed app also runs a watchdog
   (`electron/watchdog.cjs`, tested; never in desktop:dev or the smoke) that
   starts KERYX again when main dies, at most 3 times in 5 minutes. An
   import/restore restart (`importOutcome`) is not a crash. The console's
@@ -2228,9 +2241,35 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   is cut at 30, has Trocar música… (row menu and details: the item keeps its
   slot, singer, notes and Ao terminar; every way the adder closes forgets the
   pending swap) and Nova música (the song, once saved, enters that culto); a
-  template or a copy asks before appending to a setlist that has items. The
+  template or a copy asks before appending to a setlist that has items.
+  **Adicionar rápido** (owner 2026-11-30, the audit's card = Trazer;
+  `quickAddKind` in src/lib/console/plannerAdd.js, tested): one field over
+  the setlist reads a song's own title first (so "Salmo 91" the song is a
+  song), then a YouTube link (the Mídia's checked dialog, prefilled, the row
+  then put in that culto), a pasted lyric (Nova música with it as the draft,
+  never a text item), a reference, a duration (a timer) and else searches
+  the songs. **A new item lands after the item opened** (`insertionIndex`),
+  then after the one just added, so adds in a row keep their order; nothing
+  open = the end; the adder says "depois de …". The
   Mídia's row menu and side panel have "Adicionar à setlist". Closing
   Novidades by Esc or the scrim counts as seen.
+- **Mensagem ao palco** (owner 2026-11-30, the audit's card = Trazer): the
+  live state's `stage` (`stage.set { text ≤ 80, minutes? 1–120, flash? }`,
+  `stage.clear`; both in WHILE_LOCKED: not the audience's; Esc and Limpar
+  leave it; a restart drops it). Only the Palco and the Pastor draw it
+  (LayoutRenderer's `stage`, StageView/PastorView pass it): a light strip
+  under the top band that the lyrics make room for, as the Aviso rápido's
+  `alertDock` — any design, the church's saved ones included —, the
+  countdown and then "+0:12" in red (`stageCue` in shared/live-state.mjs,
+  tested), pulsing its first 3 s. Sent from Painel › Avisos › Para o palco,
+  Ferramentas › Mensagem ao palco… and the phone's Mais › Palco (remote
+  actions `stageCue`/`stageClear`, cap `stage`, T; never the Equipe). It
+  rides the live state the network screens read, so a Palco TV on the
+  network shows it too. **The Palco's "Aguardando projeção"** shows only
+  with the screen empty (`when: "blank"`, "Com a tela vazia"; `idle` is now
+  called "Sem letra nem timer"); with a picture, an aviso or Tela preta on
+  air the big clock has what is on air under it (`air_title`); a saved Palco
+  design gets it on read (`upgradeDesign`, DESIGN_V 3).
 - **Network screens** (`electron/lan.cjs`) see only the pages in
   `NETWORK_SCREENS` and only read the database. A page added there must
   work from the database and the live state alone. They load their pages
