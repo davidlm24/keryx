@@ -60,6 +60,7 @@
     "rate": "Muitos toques seguidos: espere um instante.",
     "busy": "O computador está ocupado: tente de novo.",
     "unknownOutcome": "Não sei se foi — confira a tela",
+    "training": "O console está em modo treino: nada muda as telas até sair do treino no computador.",
     "updateApp": "Atualize o KERYX no computador",
     "forbidden": "Este código não faz isso no KERYX.",
     "notYouTube": "Só links do YouTube.",

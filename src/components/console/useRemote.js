@@ -22,7 +22,10 @@ export function useRemote({ c, data, service, items, rows, airItemId, airNow, ne
     const app = useRef("");
     const deps = useRef(null);
     deps.current = {
-        live: () => keryx.live.current() || c.cur,
+        // What main holds (in training the console shows its copy): the phones
+        // read the real air, and nothing they send is run while training.
+        live: () => keryx.live.real?.() || keryx.live.current() || c.cur,
+        training: () => Boolean(keryx.live.training?.()),
         now: () => keryx.live.now(),
         lockedSay: LOCKED_SAY,
         service, items, rows, airItemId, airNow, nextItem, prefs, playerPick,

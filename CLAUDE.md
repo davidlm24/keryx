@@ -1660,7 +1660,24 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Ensaio: rehearsing is **"Travar telas"** (Saídas), the live state's
   `locked` flag, enforced in `applyOp` (status 423) so every sender
   obeys: while locked nothing new goes on air, anything can come off (Tela
-  preta, Logo, Limpar, Esc, the outputs' `*.advance`). The top bar's
+  preta, Logo, Limpar, Esc, the outputs' `*.advance`). **O modo treino**
+  (owner 2026-11-30, mockup "Ensaiar, checklist, monitores…", quadro 1 = C)
+  is the console practising for real: Culto › Treinar o culto gives THIS
+  window a copy of the air (`keryx.live.train(applyOp)` in
+  src/api/liveClient.js, tested: the ops run on the copy with the same
+  rules and never reach main; `current()` and the subscribers see it,
+  `real()` what main holds; `untrain()` drops it), so Enviar, Esc,
+  Desfazer, B, L, C, the Setlist and the Autoplay all work while the
+  outputs, the sound engine and the phones keep the real air. The console
+  says so in an orange banner in the flow ("TREINO · as telas da igreja e
+  os celulares não recebem nada", Sair do treino) and the Programa's pill
+  word "Treino" (`pillState` `training`). In training no output opens on a
+  send and nothing counts (no SongHistory, play_count or the culto's item
+  times); the phones read the real air (`useRemote` `live` = `real()`) and
+  every command that changes something is refused with
+  `messages.training` (`remoteRunner` exec). Only in memory: a reload ends
+  it; leaving leaves nothing on any screen. Detached windows still show the
+  real air. The top bar's
   service clock counts from the service's scheduled time (`serviceClock`
   in `src/lib/console/timeline.js`; never a default hour). Keys follow Holyrics: ←/→ move what is on air, ↑/↓ move the
   selection (green), Enter or a double click projects it; one Bible verse

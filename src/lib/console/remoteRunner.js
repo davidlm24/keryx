@@ -468,6 +468,9 @@ export function createRemoteRunner(deps) {
         if (!handler) return refuse("Comando desconhecido.", 400);
         // What the code that signed the phone in may run (lan.cjs checked it too).
         if (!remoteRoleAllows(action, args || {}, role)) return fail("forbidden", M.forbidden);
+        // O modo treino: the console works on a copy, so a phone may read but
+        // never change anything (the screens stay as they are, quadro 1 = C).
+        if (d.training?.() && remoteKind(action, args || {}) !== "R") return fail("blocked", M.training);
         const live = d.live();
         const locked = d.locked ?? Boolean(live?.locked);
         const ctx = { d, live, args: args || {}, v, action, role, recent };

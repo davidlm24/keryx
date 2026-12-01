@@ -67,3 +67,39 @@ test("it gives up after the last pause, quietly for the page", async () => {
         console.error = original;
     }
 });
+
+// O modo treino (quadro 1 = C): the console's copy, main never hears it.
+test("train: ops run on this window's copy; main and the real document stay as they were", async () => {
+    const { applyOp, emptyState } = await import("../../shared/live-state.mjs");
+    let calls = 0;
+    let listener = null;
+    const real = { ...emptyState(0), rev: 5, locked: true };
+    const bridge = { get: async () => ({ data: real }), call: async () => { calls += 1; return { data: real }; }, onChange: (l) => { listener = l; } };
+    // The stored form and the pages' form differ (the media URLs), as on the desktop.
+    const client = createLiveClient(bridge, { toStore: (v) => JSON.parse(JSON.stringify(v).replaceAll("http://m/", "keryx-media://")), fromStore: (v) => JSON.parse(JSON.stringify(v).replaceAll("keryx-media://", "http://m/")) });
+    await client.load();
+    const seen = [];
+    client.subscribe((d) => seen.push(d));
+    assert.equal(client.train(applyOp), true);
+    assert.equal(client.training(), true);
+    assert.equal(client.current().locked, false, "practice is never locked");
+    await client.call("content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "Um", image_url: "http://m/a.png" }] });
+    assert.equal(calls, 0, "main never hears it");
+    assert.equal(client.current().content.title, "Hino");
+    assert.equal(client.current().content.slides[0].image_url, "http://m/a.png", "the pages' form");
+    assert.equal(client.real().content, null, "the real document is untouched");
+    await assert.rejects(client.call("nope"), (err) => err.status === 400);
+    // A change from main arrives underneath and is kept, not shown.
+    const before = seen.length;
+    listener({ ...real, rev: 6 });
+    assert.equal(seen.length, before, "not shown while training");
+    assert.equal(client.real().rev, 6);
+    // Leaving: the real document again, nothing of the practice anywhere.
+    client.untrain();
+    assert.equal(client.training(), false);
+    assert.equal(client.current().rev, 6);
+    assert.equal(client.current().content, null);
+    assert.equal(seen.at(-1).rev, 6, "the subscribers see the real one again");
+    await client.call("clear");
+    assert.equal(calls, 1, "out of training the ops go to main again");
+});

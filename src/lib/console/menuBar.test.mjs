@@ -237,3 +237,18 @@ test("flattenMenus: the services are capped, then Todos os cultos…", () => {
     assert.ok(!flattenMenus(buildMenus({ services: services.slice(0, 5) })).some((it) => it.label === "Todos os cultos…"));
     assert.equal(flattenMenus(buildMenus({ services }), { maxServices: 2 }).filter((it) => /^Culto \d$/.test(it.label || "")).length, 2);
 });
+
+// O modo treino (quadro 1 = C): Culto › Treinar o culto, then Sair do treino.
+test("Culto: Treinar o culto, and Sair do treino while training", async () => {
+    const { buildMenus } = await import("./menuBar.js");
+    const calls = [];
+    const act = { training: (on) => calls.push(on) };
+    const item = (ctx) => buildMenus({ act, ...ctx }).find((m) => m.id === "culto").items.find((i) => /treino|Treinar/.test(i.label || ""));
+    const off = item({});
+    assert.equal(off.label, "Treinar o culto");
+    off.onSelect();
+    const on = item({ training: true });
+    assert.equal(on.label, "Sair do treino");
+    on.onSelect();
+    assert.deepEqual(calls, [true, false]);
+});

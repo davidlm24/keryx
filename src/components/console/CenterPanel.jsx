@@ -94,10 +94,11 @@ const btn = ({ className = "", ...props }, icon) => <button type="button" classN
 // right click), which holds every action the pill dropped. Inside the
 // screen, so it rides the Multiview too.
 export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
-    const { cur, locked } = c;
+    const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
-    const st = pillState({ doc: cur, locked, projectorDown, where });
+    // In training it says Treino (nothing reaches a screen).
+    const st = pillState({ doc: cur, locked, projectorDown, where, training });
     return (
         <div className={`prog-pill kx-pill is-${st.state}`} role="group" aria-label="Programa">
             <span className={`kx-prog-cap prog-cap is-${st.state}`} aria-label={`Programa · ${st.said}`}>

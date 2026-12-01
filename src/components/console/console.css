@@ -733,6 +733,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .dock-preset-btn { gap: var(--space-1); }
 .console .dock-preset-btn .kx-i { color: var(--fg-3); }
 /* One tighter line (A4 = A, 2026-11-14): 32 px with 24 px controls, the hint only in the title's tooltip, Divisão a menu; it still wraps only when it must. */
+/* O modo treino (quadro 1 = C): one line, as the edit banner. */
+.console .train-banner { min-height: 32px; gap: var(--space-2); }
+.console .train-banner .train-tag { letter-spacing: 0.06em; }
 .console .arr-banner { height: auto; min-height: 32px; flex-wrap: wrap; gap: var(--space-2); row-gap: var(--space-1); padding-block: 2px; }
 /* A dragged module (Dock.jsx useDockDrag; on <body>, moved by transform in
    requestAnimationFrame): a card under the pointer, held where it was
