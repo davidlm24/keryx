@@ -37,7 +37,9 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     else body = <div className="kx-screen-empty">Nada no ar nesta saída</div>;
     return (
         <div className={`mx-tile ${vars ? "kp-out" : ""}`} style={vars || undefined} data-page={page}>
-            {body}
+            {/* Each output keeps its 16:9 inside its quadrant, black bars where the
+                quadrant is another shape (2 and 6 outputs): never cut at the sides. */}
+            <div className="mx-fit">{body}</div>
             {left && <div className="mx-left" role="status" title={`${look.name} não recebe ${left.label} · mostra ${left.instead}`}><Icon name="warn" size={12} /><span>Não recebe {left.label} · {left.instead.replace(/^(o|a) /, "")}</span></div>}
             <div className={`mx-lbl ${status.state ? `is-${status.state}` : ""}`}>
                 <button type="button" className="mx-pick kx-t" onClick={(e) => onPick(e, index)} title="Escolher a saída deste quadro" aria-label={`Quadro ${index + 1}: ${look.name} · escolher a saída`}>
