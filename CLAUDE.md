@@ -365,7 +365,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Próximo, `playlist.goTo`, take `transition` and fade only the track they
   stop), the Fundo's video is muted. **Esc stops the player's music**
   (owner 2026-10-17, Rodada G3 — reverses 2026-10-07, when the audio
-  channel survived Esc; no switch keeps it): `clear` and Parar
+  channel survived Esc; no switch keeps it) — **except a fundo musical**
+  (owner 2026-12-01, after a Saturday when every Esc that took a verse off
+  took the music under the sermon too): a video's or an audio's right click
+  › "Tocar como fundo musical" (MENU_LABELS `fundoMusical`, the Biblioteca
+  and the Mídia; `stageAsBed` in stage.js, never a YouTube link) plays it
+  in the audio channel, sound only, marked `bed` (`audioItem`); `clear`
+  (Esc, Encerrar, a song's Fim) leaves a `bed` playing, Parar or any new
+  sound stops it as always, Desfazer never puts it back (it never
+  stopped: `undoEndOps`), it never passes by the Prévia (`prepareAndSend`),
+  the player wears "fundo musical" and Esc's toast says it plays on. A
+  plain sound still stops on Esc. `clear` and Parar
   (`audio.clear`, `media.clear`, `video.clear`, all in `EXIT_OPS`) take
   the music off, paused or not, and what can be heard leaves on the same
   `fade` as the screens (`leave`, `live.leaving`; Ao tirar do ar). The

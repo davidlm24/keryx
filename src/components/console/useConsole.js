@@ -466,7 +466,8 @@ export function useConsole() {
         if (locked) { say(LOCKED_SAY); return; }
         try {
             for (const [op, args] of undoEndOps(before, endedAt)) await liveOp(op, args);
-            say(before?.audio ? "Projeção e música de volta." : "Projeção de volta.");
+            // A fundo musical never stopped: only what left came back.
+            say(before?.audio && !before.audio.bed ? "Projeção e música de volta." : "Projeção de volta.");
         } catch { /* liveOp said why */ }
     }, [locked, liveOp, say]);
 
@@ -483,7 +484,8 @@ export function useConsole() {
         let after;
         try { after = await callOp("clear", ended ? endArgs(before) : undefined); } catch (err) { if (by) throw err; return; }
         keepLast(before, after);
-        const what = before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
+        // A fundo musical plays on through Esc (owner 2026-12-01): the toast says so.
+        const what = before?.audio?.bed ? "projeção encerrada; o fundo musical continua." : before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
         const undo = undoEndOps(before, endedAt).length > 0;

@@ -28,7 +28,7 @@ import { marksWith } from "@/lib/console/songPick";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
-import { stageFromSong, stageFromMedia, stageFromYouTube, stageFromAudioList, liveStageId } from "@/lib/console/stage";
+import { stageFromSong, stageFromMedia, stageFromYouTube, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
 import { TabRow } from "./TabsPanel";
 import { menuItem } from "@/lib/console/menuLabels";
 import { stageDragProps as dragProps } from "./dragGhost";
@@ -385,6 +385,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         onContextMenu={rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m)) }),
                             m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },
+                            // Só o som, and Esc leaves it playing (owner 2026-12-01).
+                            onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
                             onEditSong && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
                             onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
                             // The Mídia with this file chosen and in view: there it is renamed (vistoria 31/10).

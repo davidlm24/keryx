@@ -129,3 +129,15 @@ test("a song put back keeps its Início; its own video starts there again (2026-
     const other = applyOp(emptyState(T), "video.show", { kind: "video", url: "keryx-media://outro.mp4" }, T);
     assert.equal(undoEndOps({ ...other, content: { kind: "lyrics", starts, slides: [], index: 0 } }).find(([op]) => op === "video.show")[1].position, undefined);
 });
+
+// O fundo musical (owner 2026-12-01): Esc leaves it playing, so its Desfazer
+// puts back what left (the verse) and never restarts the fundo.
+test("undoEndOps: a fundo musical is never put back (it never stopped)", () => {
+    let s = applyOp(emptyState(1), "audio.show", { kind: "audio", url: "http://m/fundo.mp3", title: "Fundo", bed: true }, 1000);
+    s = applyOp(s, "content.show", { kind: "bible", title: "João 3", slides: [{ text: "16" }] }, 2000);
+    const ops = undoEndOps(s, 3000);
+    assert.deepEqual(ops.map(([op]) => op), ["content.show"]);
+    // A plain sound comes back as before.
+    const plain = applyOp(emptyState(1), "audio.show", { kind: "audio", url: "http://m/a.mp3", title: "A" }, 1000);
+    assert.deepEqual(undoEndOps(plain, 2000).map(([op]) => op), ["audio.show"]);
+});

@@ -15,7 +15,7 @@ import { codecFields } from "@/lib/videoCodec";
 import { playsInSequence } from "@/lib/presentation";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
-import { stageFromMedia, stageFromMediaList, stageFromAudioList, liveStageId } from "@/lib/console/stage";
+import { stageFromMedia, stageFromMediaList, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { setDragStage, clearDragStage, STAGE_MIME } from "@/lib/console/dragStage";
 import { useConfirm } from "./ConfirmDialog";
@@ -260,6 +260,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     ] }) : menu(e, { title: m.title, items: [
         !m.missing && !m.syncing && menuItem("porNaPrevia", { onSelect: () => c.setPrev(stageFromMedia(m)) }),
         !m.missing && !m.syncing && m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => c.setPrev(stageFromMedia(m, { toVideo: true })) },
+        // Só o som, and Esc leaves it playing (owner 2026-12-01).
+        !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onSend(stageAsBed(m)) }),
         onMarkTimes && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
         menuItem("renomear", { onSelect: () => { ms.set([m.id]); setRenaming(m.id); } }),
         m.missing && !m.syncing && { label: "Localizar…", icon: "folder", onSelect: () => locate(m) },
