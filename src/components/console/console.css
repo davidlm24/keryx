@@ -317,13 +317,18 @@
    a click on it picks the output. */
 .console .mx-grid { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 2px; background: var(--line); }
 /* Quantas telas (owner 2026-11-12, P4 = A): 1 · 2 · 4 · 6; at 2 and 6 each
-   tile letterboxes its 16:9. The count Seg shows while the mouse is over. */
+   tile letterboxes its 16:9 (`.mx-fit` below; it never did until 2026-12-01 and
+   the sides were cut). The count Seg shows while the mouse is over. */
 .console .mx-grid.is-n1 { grid-template: 1fr / 1fr; }
 .console .mx-grid.is-n2 { grid-template: 1fr / 1fr 1fr; }
 .console .mx-grid.is-n6 { grid-template: 1fr 1fr / 1fr 1fr 1fr; }
 .console .mx-count { position: absolute; top: var(--space-1); right: var(--space-1); z-index: var(--z-badge); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
 .console .mx:hover .mx-count, .console .mx:focus-within .mx-count { opacity: 1; pointer-events: auto; }
-.console .mx-tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--screen-bg); container-type: inline-size; }
+.console .mx-tile { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; background: var(--screen-bg); container-type: size; }
+/* The output's own 16:9, as large as fits the quadrant, centred (owner
+   2026-12-01: two outputs showed "PROPÓSIT" with the sides cut). The sizes
+   inside it are its own container units. */
+.console .mx-fit { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; isolation: isolate; }
 .console .mx-lbl { position: absolute; left: var(--space-1); bottom: var(--space-1); z-index: var(--z-badge); display: flex; align-items: center; gap: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); padding-right: var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--bg-0) 82%, transparent); color: var(--fg-1); font: 500 var(--fs-meta)/1 var(--font-sans); }
 .console .mx-pick { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; height: 20px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; }
 .console .mx-pick:hover { background: var(--bg-3); }
