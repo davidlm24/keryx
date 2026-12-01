@@ -1795,7 +1795,7 @@ export default function Console() {
             )}
             {open === "stagecue" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Mensagem ao palco">
-                    <div className="listhead"><span className="kx-section">Mensagem ao palco <span className="kx-count">· só o Palco e o Pastor veem</span></span></div>
+                    <div className="listhead"><span className="kx-section">Mensagem ao palco <span className="kx-count">· só o Palco, o Pastor e o Púlpito veem</span></span></div>
                     <StageCueBox c={c} autoFocus />
                 </div>
             )}

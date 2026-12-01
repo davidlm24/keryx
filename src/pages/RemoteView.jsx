@@ -20,6 +20,8 @@ const MoreTab = lazy(() => import("@/components/network/remote/MoreTab"));
 const TelasSheet = lazy(() => import("@/components/network/remote/TelasSheet"));
 // The Equipe (Rodada Q PR4): a phone signed in with the Equipe's code.
 const EquipeView = lazy(() => import("@/components/network/remote/EquipeView"));
+// The Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired as the preacher's.
+const PulpitView = lazy(() => import("@/components/network/remote/PulpitView"));
 
 // Controle remoto (/Remote): a phone on the church Wi-Fi conducts the
 // service. Only on the network, only while the operator turned it on, only
@@ -45,7 +47,7 @@ const EquipeView = lazy(() => import("@/components/network/remote/EquipeView"));
 // draws the Controle (a reload never waits: the role kept answers).
 const ROLE_KEY = "keryx.remote.role";
 const ROLE_WAIT_MS = 1500;
-const storedRole = () => { try { const r = localStorage.getItem(ROLE_KEY); return r === "team" || r === "control" ? r : null; } catch { return null; } };
+const storedRole = () => { try { const r = localStorage.getItem(ROLE_KEY); return r === "team" || r === "control" || r === "pulpit" ? r : null; } catch { return null; } };
 
 export default function RemoteView() {
     const live = useLiveState();
@@ -98,6 +100,13 @@ export default function RemoteView() {
     }
 
     if (!role) return <div className="net rm"><p className="rm-gate" aria-busy="true">Conectando ao KERYX…</p></div>;
+    if (role === "pulpit") {
+        return (
+            <Suspense fallback={<div className="net rm" aria-busy="true" />}>
+                <PulpitView live={live} state={roleOf(state) === "pulpit" ? state : null} stale={stale} cmd={cmd} />
+            </Suspense>
+        );
+    }
     if (role === "team") {
         return (
             <Suspense fallback={<div className="net rm" aria-busy="true" />}>

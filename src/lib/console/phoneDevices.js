@@ -8,10 +8,13 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 const roleOf = (cl) => cl.role || "control";
+// The door a paired phone belongs to: the Púlpito (owner 2026-11-30, quadro
+// 4 = C) has no code of its own and lives in the Controle's card.
+export const doorOf = (role) => (role === "pulpit" ? "control" : role);
 
 // The paired phones of one door, connected first, then the most recent.
 export function devicesOf(info, role) {
-    return (info?.devices || []).filter((d) => d.role === role)
+    return (info?.devices || []).filter((d) => doorOf(d.role) === role)
         .sort((a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || String(b.lastSeen).localeCompare(String(a.lastSeen)));
 }
 
@@ -54,7 +57,7 @@ export function inviteText({ role, link, expires }) {
     const d = new Date(expires);
     const two = (n) => String(n).padStart(2, "0");
     const when = Number.isNaN(d.getTime()) ? "" : `${two(d.getDate())}/${two(d.getMonth() + 1)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
-    const side = role === "team" ? "Equipe (pedidos, chat e letras)" : "Controle (o controle remoto das telas)";
+    const side = role === "team" ? "Equipe (pedidos, chat e letras)" : role === "pulpit" ? "Púlpito (o slide no ar e o próximo, para quem prega)" : "Controle (o controle remoto das telas)";
     return `Entre no KERYX como ${side}. Abra no Wi-Fi da igreja:\n${link}\nO link vale${when ? ` até ${when}` : " 24 horas"} e serve para um celular.`;
 }
 // WhatsApp's share link with the message (it opens in the system's browser).

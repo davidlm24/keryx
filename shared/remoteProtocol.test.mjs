@@ -91,6 +91,15 @@ test("every refusal code has a status, and the messages the phone shows are ther
     for (const action of PROTOCOL.limits.slowActions) assert.ok(actions[action], action);
 });
 
+// The Púlpito (owner 2026-11-30, quadro 4 = C): its state and the slides of
+// the item on air, nothing more; its caps are caps.
+test("the Púlpito's actions are its state and the slides of the item on air", () => {
+    assert.ok(PROTOCOL.pulpitCaps.every((cap) => PROTOCOL.caps.includes(cap)), "pulpitCaps are caps");
+    const pulpit = Object.entries(actions).filter(([, a]) => a.pulpit === true).map(([name]) => name).sort();
+    assert.deepEqual(pulpit, ["next", "prev", "state"]);
+    for (const [name, a] of Object.entries(actions)) if (a.pulpit !== undefined) assert.equal(a.pulpit, true, `${name}: pulpit is true or absent`);
+});
+
 // The Equipe (Rodada Q): what its code may run never changes the air or the
 // plan — only reads and its own messages (cap requests), and its caps are
 // its own few. lan.cjs and the console both read team / teamArgs.

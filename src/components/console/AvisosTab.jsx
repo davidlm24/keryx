@@ -109,7 +109,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
         <div className="avisos-tab">
             <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
             <QuickAlert c={c} data={data} />
-            <div className="listhead"><span className="kx-section">Para o palco <span className="kx-count">· só o Palco e o Pastor veem</span></span></div>
+            <div className="listhead"><span className="kx-section">Para o palco <span className="kx-count">· só o Palco, o Pastor e o Púlpito veem</span></span></div>
             <StageCueBox c={c} />
             <div className="listhead">
                 <span className="kx-section">Avisos <span className="kx-count">· {pieces.length}</span></span>

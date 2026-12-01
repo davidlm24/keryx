@@ -55,11 +55,13 @@ export const EMERGENCY = new Set(["black", "logo", "clear", "off", "end", "alert
 // every one but the Equipe's chat; the Equipe its own few (Rodada Q).
 export const REMOTE_CAPS = PROTOCOL.caps.filter((cap) => cap !== "requests");
 export const TEAM_CAPS = [...PROTOCOL.teamCaps];
+export const PULPIT_CAPS = [...PROTOCOL.pulpitCaps];
 // What a role may run, as electron/lan.cjs checks it (roleAllows there):
 // the console checks again, so a sender that skipped the server is refused.
 export function remoteRoleAllows(action, args = {}, role = "control") {
     const spec = Object.hasOwn(PROTOCOL.actions, action) ? PROTOCOL.actions[action] : null;
     if (!spec) return false;
+    if (role === "pulpit") return spec.pulpit === true;
     if (role !== "team") return spec.cap !== "requests";
     if (spec.team !== true) return false;
     const given = (key) => args?.[key] !== undefined;
@@ -248,6 +250,16 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
     }
     const from = Math.max(0, skip || 0);
     return { tab, total: all.length, skip: from, ready, rows: all.slice(from, from + n) };
+}
+
+// -- The Púlpito (owner 2026-11-30, quadro 4 = C) ----------------------------
+
+// What a Púlpito phone gets from state: its role and caps, nothing of the
+// Setlist, the library or the Bíblia. What it shows (the slide on air, the
+// next, the stage message) comes from the live state over its event stream;
+// lan.cjs adds its own name (device). No rev: a rename shows at the next read.
+export function pulpitState({ app = "" } = {}) {
+    return { v: PROTOCOL.version, app: String(app || ""), caps: [...PULPIT_CAPS], role: "pulpit" };
 }
 
 // -- The Equipe (Rodada Q): its reduced state, its messages, the lyrics -----

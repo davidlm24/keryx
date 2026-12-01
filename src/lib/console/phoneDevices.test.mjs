@@ -21,6 +21,10 @@ test("a door's paired phones, connected first; its phones by code, not the paire
     assert.deepEqual(devicesOf(info, "control").map((d) => d.name), ["Celular do Davi", "iPhone da Ana"]);
     assert.deepEqual(devicesOf(info, "team").map((d) => d.id), ["c"]);
     assert.deepEqual(devicesOf({}, "team"), []);
+    // The Púlpito is listed in the Controle's card (no code of its own).
+    const withPulpit = { devices: [{ id: "p", role: "pulpit", name: "Pr. João", lastSeen: "2026-11-30T10:00:00Z" }] };
+    assert.deepEqual(devicesOf(withPulpit, "control").map((d) => d.id), ["p"]);
+    assert.deepEqual(devicesOf(withPulpit, "team"), []);
     assert.deepEqual(codePhonesOf(info, "control").map((p) => p.ip), ["192.168.0.23", "192.168.0.31"]);
     assert.equal(codeLine(codePhonesOf(info, "control")), "Pelo código · 2 · 192.168.0.23, 192.168.0.31");
     assert.equal(codeLine([]), "Pelo código · nenhum agora");
@@ -49,5 +53,6 @@ test("the invite's message: the side, the Wi-Fi, until when, one phone (N9)", as
     const t = inviteText({ role: "team", link: "http://192.168.0.15:7701/lan/pair?t=abc", expires: at });
     assert.equal(t, "Entre no KERYX como Equipe (pedidos, chat e letras). Abra no Wi-Fi da igreja:\nhttp://192.168.0.15:7701/lan/pair?t=abc\nO link vale até 09/11, 19:40 e serve para um celular.");
     assert.match(inviteText({ role: "control", link: "x", expires: NaN }), /Controle .* vale 24 horas/s);
+    assert.match(inviteText({ role: "pulpit", link: "x", expires: NaN }), /como Púlpito \(o slide no ar e o próximo/);
     assert.equal(whatsappUrl("a b\nc"), "https://wa.me/?text=a%20b%0Ac");
 });
