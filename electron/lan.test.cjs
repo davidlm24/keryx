@@ -774,7 +774,8 @@ async function paired(f, role = "control", name = "Celular do João") {
     assert.match(set, /keryx_dev=[a-f0-9]{16}\.[A-Za-z0-9_-]{43}; Max-Age=34560000; Path=\/; HttpOnly; SameSite=Lax/);
     assert.match(set, /keryx_remote=; Max-Age=0/);
     assert.match(set, /keryx_team=; Max-Age=0/);
-    assert.match(set, new RegExp(`keryx_side=${role}`));
+    // A Púlpito has no side of its own: the sign-in page starts on the Controle.
+    assert.match(set, new RegExp(`keryx_side=${role === "pulpit" ? "control" : role}`));
     return { ticket, cookie: set.split(";")[0] };
 }
 
@@ -911,4 +912,57 @@ test("screens by their own id: the console sends one to a page, and it goes back
     assert.ok(!lan.clients().some((cl) => cl.screen === "/Remote" && cl.screenId));
     d.abort();
     await new Promise((r) => setTimeout(r, 100));
+});
+
+// O Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired from the
+// Controle's card, no code; it runs only state and the slides of the item on
+// air, under the Controle's door.
+test("púlpito: only the slides of the item on air, under the Controle's door", async (t) => {
+    const calls = [];
+    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async (action, _args, meta) => { calls.push([action, meta.role]); return { ok: true, data: action === "state" ? { v: 2, role: "pulpit" } : undefined }; } });
+    t.after(() => f.lan.stop());
+    // Its QR's page says Púlpito.
+    const peek = f.devices.ticket("pulpit").ticket;
+    assert.match(await (await page(f.base, `/lan/pair?t=${peek}`)).text(), /Púlpito/);
+    const { cookie } = await paired(f, "pulpit", "Celular do Pr. João");
+    assert.equal(f.devices.list()[0].role, "pulpit");
+    const state = await (await send(f, { v: 2, action: "state" }, { cookie })).json();
+    assert.deepEqual(state.data.result.device, { name: "Celular do Pr. João" });
+    for (const action of ["next", "prev"]) assert.equal((await send(f, { v: 2, action }, { cookie })).status, 200, action);
+    assert.deepEqual(calls.map(([, role]) => role), ["pulpit", "pulpit", "pulpit"], "the console hears who asked");
+    // Nothing else: not a slide by number, the screens, the Setlist, the library, the chat.
+    for (const body of [
+        { action: "goto", args: { index: 2 } }, { action: "black", args: { on: true } }, { action: "end" }, { action: "clear" },
+        { action: "sendNext" }, { action: "library", args: { tab: "songs" } }, { action: "bibleFind", args: { ref: "jo 3 16" } },
+        { action: "lock", args: { locked: false } }, { action: "stageCue", args: { text: "Oi" } }, { action: "chat.send", args: { from: "x", text: "Oi" } },
+    ]) {
+        // The tap gate (8 a second) comes first: one at its pace.
+        await new Promise((r) => setTimeout(r, 140));
+        assert.equal((await send(f, { v: 2, ...body }, { cookie })).status, 403, body.action);
+    }
+    assert.equal(calls.length, 3, "a refused command never reaches the console");
+    assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie } })).status, 401, "only what its page reads");
+    assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200, "the live state: the slide, the next, the stage message");
+    // Listed as Púlpito.
+    const events = new AbortController();
+    t.after(() => events.abort());
+    fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(f.lan.clients().some((cl) => cl.role === "pulpit" && cl.label === "Púlpito"));
+    // The Controle's door off: the Púlpito is out too, and its QR; the Equipe's door does not hold it.
+    f.cfg.remote = { ...f.cfg.remote, enabled: false };
+    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 401);
+    assert.equal((await page(f.base, `/lan/pair?t=${f.devices.ticket("pulpit").ticket}`)).status, 410);
+    f.cfg.remote = { ...f.cfg.remote, enabled: true };
+    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 200);
+});
+
+test("púlpito: roleAllows and remoteCommand", () => {
+    for (const action of ["state", "next", "prev"]) assert.equal(roleAllows(action, {}, "pulpit"), true, action);
+    for (const action of REMOTE_ACTIONS) {
+        if (["state", "next", "prev"].includes(action)) continue;
+        assert.equal(roleAllows(action, {}, "pulpit"), false, action);
+    }
+    assert.throws(() => remoteCommand({ v: 2, action: "goto", args: { index: 1 } }, "pulpit"), (err) => err.status === 403 && err.code === "forbidden");
+    assert.deepEqual(remoteCommand({ v: 2, action: "next" }, "pulpit").args, {});
 });

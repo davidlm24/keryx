@@ -112,6 +112,11 @@ test("an invite link (N9): 24 hours, one phone, kept as a hash so it outlives a 
     const clock = { t: Date.parse("2026-11-08T12:00:00Z") };
     const make = () => createDevices({ load: () => saved, save: (r) => { saved = r; }, loadInvites: () => invites, saveInvites: (r) => { invites = r; }, now: () => clock.t });
     const d = make();
+    // The Púlpito is a role of its own (no code, quadro 4 = C).
+    const pul = d.redeem(d.ticket("pulpit").ticket, { name: "Pr. João" });
+    assert.equal(pul.device.role, "pulpit");
+    assert.equal(d.check(pul.cookie).role, "pulpit");
+    assert.throws(() => d.ticket("admin"), (err) => err.status === 400);
     const inv = d.ticket("team", { invite: true });
     assert.equal(inv.invite, true);
     assert.equal(inv.expires - clock.t, INVITE_MS);

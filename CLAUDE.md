@@ -2263,8 +2263,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
 - **Mensagem ao palco** (owner 2026-11-30, the audit's card = Trazer): the
   live state's `stage` (`stage.set { text ≤ 80, minutes? 1–120, flash? }`,
   `stage.clear`; both in WHILE_LOCKED: not the audience's; Esc and Limpar
-  leave it; a restart drops it). Only the Palco and the Pastor draw it
-  (LayoutRenderer's `stage`, StageView/PastorView pass it): a light strip
+  leave it; a restart drops it). Only the Palco, the Pastor and the Púlpito phone draw it
+  (LayoutRenderer's `stage`, StageView/PastorView pass it; PulpitView on top): a light strip
   under the top band that the lyrics make room for, as the Aviso rápido's
   `alertDock` — any design, the church's saved ones included —, the
   countdown and then "+0:12" in red (`stageCue` in shared/live-state.mjs,
@@ -2615,7 +2615,25 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `removeDevice`; `info().devices` (never a hash). A paired phone's `state`
   carries `device: { name }` (M5), shown in Mais. Typing the code stays (M3).
   The browser preview fakes it with localStorage `keryx.preview.phones` = "1"
-  (`src/api/backends/previewPhones.js`). An address that changes (another IP)
+  (`src/api/backends/previewPhones.js`).
+  **The Púlpito** (owner 2026-11-30, mockup "Ensaiar, checklist, monitores,
+  Púlpito e Bíblia", quadro 4 = C): the preacher's phone, with NO code of its
+  own — the Controle card's Conectar um aparelho… asks Controle | Púlpito
+  (`PairDialog.jsx`), and the QR pairs a device of role `pulpit`
+  (`phoneDevices.cjs` ROLES), listed in the Controle's Aparelhos as
+  "Púlpito · …" (`doorOf` in src/lib/console/phoneDevices.js) and gone with
+  its Desconectar todos. It lives under the Controle's door (`roleOn` in
+  lan.cjs: the Controle off = the Púlpito out). Its role runs only the
+  actions the contract marks `pulpit: true` — `state` (`pulpitState`: role
+  and `pulpitCaps`, nothing of the Setlist, library or Bíblia) and `next` /
+  `prev`, the slides of the item on air — checked by `roleAllows` in lan.cjs
+  and again by the runner (`remoteRoleAllows`); every other action is 403.
+  Its page (`remote/PulpitView.jsx`, a lazy chunk; `roleOf` "pulpit") draws
+  from the live state: the slide on air big, its place, "Próximo: …", the
+  stage message on top (`stageCue`), Tela preta / Logo said, Anterior |
+  Próximo at the thumb (a Bluetooth clicker's ←/→ PageUp/PageDown too),
+  Manter a tela ligada (`pulpitView` in remoteView.js, tested). In the
+  preview a cookie `keryx_role=pulpit` makes the /Remote tab the Púlpito's. An address that changes (another IP)
   means scanning again: the card says to reserve the PC's IP in the router.
   **Each side has a way to the other** (C = A, `SWAP_TO` in remoteView.js):
   Controle › Mais "Entrar como Equipe…", the Equipe's strip "Controle…",

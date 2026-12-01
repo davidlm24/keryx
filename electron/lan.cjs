@@ -34,6 +34,11 @@
 //     (cookie keryx_dev), listed on the console and disconnected alone. A
 //     code cookie still wins over it (Entrar como Equipe… keeps the pairing
 //     underneath), and a paired phone is the same role with the same limits
+//   - the Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired by QR
+//     from the Controle's card, with no code of its own, open while the
+//     Controle's door is. Its role "pulpit" runs only the actions the
+//     contract marks pulpit: true (the slide on air and the next, Anterior /
+//     Próximo inside the item on air), checked here, never only hidden
 //   - every event stream gets a heartbeat ("hb", every 10 s) and is dropped
 //     when it stops reading (MAX_BACKLOG)
 //
@@ -138,6 +143,8 @@ function argValue(schema, value) {
 function roleAllows(action, args = {}, role = "control") {
     const spec = Object.hasOwn(PROTOCOL.actions, action) ? PROTOCOL.actions[action] : null;
     if (!spec) return false;
+    // The Púlpito: only what the contract marks for it (no args to narrow).
+    if (role === "pulpit") return spec.pulpit === true;
     if (role !== "team") return spec.cap !== "requests";
     if (spec.team !== true) return false;
     for (const [key, values] of Object.entries(spec.teamArgs || {})) {
@@ -366,7 +373,9 @@ const pairCss = `main{text-align:left}h1{line-height:1.25}.chip{display:inline-b
 label{display:block;font-size:14px;color:#b9b6b1;margin:0 0 6px}.nm{font-size:17px;letter-spacing:0;text-align:left;padding:13px 14px}
 .hint{font-size:13px;color:#989590;margin:8px 0 0}.after{font-size:13px;margin:18px 0 0}.after+.after{margin-top:8px}
 a.btn{display:block;margin-top:12px;padding:14px;border-radius:8px;box-shadow:inset 0 0 0 1px #494844;color:#f3f1ee;text-decoration:none;text-align:center;font-weight:600}`;
-const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este aparelho ao KERYX</h1><span class="chip">${role === "team" ? "Equipe" : "Controle"}</span>
+const ROLE_NAMES = { control: "Controle", team: "Equipe", pulpit: "Púlpito" };
+const roleName = (role) => ROLE_NAMES[role] || "Controle";
+const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este aparelho ao KERYX</h1><span class="chip">${roleName(role)}</span>
 <form method="post" action="${PAIR_PATH}"><input type="hidden" name="t" value="${esc(ticket)}">
 <label for="nm">Nome deste aparelho</label><input class="nm" id="nm" name="name" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off">
 <p class="hint">Troque pelo nome de quem usa (Celular do João): assim ele aparece no computador.</p>
@@ -436,7 +445,8 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const teamOn = () => doorOn(getConfig(), "team");
     const isTeam = (req) => teamOn() && safeEqual(parseCookies(req.headers.cookie)[TEAM_COOKIE] || "", teamToken(getConfig().team));
     const phonesOn = () => remoteOn() || teamOn();
-    const roleOn = (role) => (role === "team" ? teamOn() : remoteOn());
+    // The Púlpito has no door of its own: it lives under the Controle's.
+    const roleOn = (role) => (role === "team" ? teamOn() : role === "control" || role === "pulpit" ? remoteOn() : false);
     // The phone's role: the Controle's code wins (signing in with one code
     // clears the other's cookie), else the Equipe's, else the phone paired
     // by QR (its door open), else none. device: the paired phone, if that.
@@ -516,12 +526,14 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         attempts.delete(key);
         const role = made.device.role;
         const base = "Path=/; HttpOnly; SameSite=Lax";
-        log(`[keryx-lan] aparelho conectado por QR: ${made.device.name} (${role === "team" ? "Equipe" : "Controle"})`);
+        log(`[keryx-lan] aparelho conectado por QR: ${made.device.name} (${roleName(role)})`);
+        // The side cookie only picks the sign-in page's start: a Púlpito has none.
+        const side = role === "pulpit" ? "control" : role;
         return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [
             `${DEVICE_COOKIE}=${made.cookie}; Max-Age=${DEVICE_MAX_AGE}; ${base}`,
             `${REMOTE_COOKIE}=; Max-Age=0; ${base}`,
             `${TEAM_COOKIE}=; Max-Age=0; ${base}`,
-            `${SIDE_COOKIE}=${role}; Max-Age=31536000; ${base}`,
+            `${SIDE_COOKIE}=${side}; Max-Age=31536000; ${base}`,
         ] }).end();
     }
 
@@ -806,7 +818,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 ip: ip.replace(/^::ffff:/, ""), agent, since, screen, ...(role ? { role } : {}), ...(deviceId ? { deviceId } : {}),
                 // A screen's own id and the name the operator gave it (R2).
                 ...(screenId ? { screenId, name: kept[screenId]?.name || "" } : {}),
-                label: screen === REMOTE_PATH ? (role === "team" ? "Equipe" : "Controle") : names[screen] || NETWORK_SCREENS.find((s) => s.path === screen)?.label || "",
+                label: screen === REMOTE_PATH ? roleName(role) : names[screen] || NETWORK_SCREENS.find((s) => s.path === screen)?.label || "",
             }));
         },
         // "Mostra ▾" (R1): the screen with this id goes to `to` ("/" = its

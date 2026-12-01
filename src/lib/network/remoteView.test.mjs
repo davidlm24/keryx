@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState, applyOp } from "../../../shared/live-state.mjs";
 import {
+    pulpitView,
     capsOf, isV1, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
     followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
@@ -547,4 +548,34 @@ test("sending a marked passage clears the phone's selection for on-air verse nav
     const marked = { book: "Mateus", chapter: 5, verseStart: 13, verseEnd: 16 };
     assert.deepEqual(clearBibleSelection(marked), { book: "Mateus", chapter: 5, verseStart: null, verseEnd: null });
     assert.equal(clearBibleSelection(null), null);
+});
+
+// O Púlpito (quadro 4 = C): the slide on air, its place, the next.
+test("pulpitView: the slide on air, the next, and why the arrows are off", () => {
+    const content = { title: "João 3", index: 0, slides: [{ text: "Porque Deus amou o mundo", label: "v. 16" }, { text: "Porque Deus enviou", label: "v. 17" }] };
+    const v = pulpitView({ screen: "show", content });
+    assert.equal(v.tone, "air");
+    assert.equal(v.title, "João 3 · v. 16");
+    assert.equal(v.pos, "1/2");
+    assert.equal(v.text, "Porque Deus amou o mundo");
+    assert.equal(v.next, "Próximo: Porque Deus enviou");
+    assert.equal(v.arrows, true);
+    assert.equal(v.banner, null);
+    assert.equal(pulpitView({ screen: "show", content: { ...content, index: 1 } }).next, "Último slide");
+    // Tela preta over it: still the slide, said so.
+    const black = pulpitView({ screen: "black", content });
+    assert.equal(black.tone, "covered");
+    assert.equal(black.covered, "Tela preta nas telas");
+    // A song's introduction: no text yet, slide 1 is next.
+    const intro = pulpitView({ screen: "show", content: { ...content, intro: true } });
+    assert.equal(intro.text, "");
+    assert.equal(intro.next, "Próximo: Porque Deus amou o mundo");
+    // Nothing on air, or no slides: no arrows.
+    const none = pulpitView({ screen: "show" });
+    assert.equal(none.title, "Nada no ar");
+    assert.equal(none.arrows, false);
+    // Locked, stale, an unknown answer: the line on top.
+    assert.match(pulpitView({ locked: true, content }).banner.text, /travadas/);
+    assert.match(pulpitView({ content }, { stale: true }).banner.text, /Sem sinal/);
+    assert.equal(pulpitView({ content }, { unknown: true }).banner.tone, "amber");
 });

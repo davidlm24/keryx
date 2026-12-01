@@ -149,7 +149,7 @@ export function StageSheet({ live, c, onClose }) {
     return (
         <Sheet title="Mensagem ao palco" onClose={onClose}>
             <label className="rm-field">
-                <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="Só o Palco e o Pastor veem" aria-label="Mensagem ao palco" enterKeyHint="send" />
+                <input value={text} onChange={(e) => setText(e.target.value)} maxLength={80} placeholder="Só o Palco, o Pastor e o Púlpito veem" aria-label="Mensagem ao palco" enterKeyHint="send" />
             </label>
             <div className="rm-chips is-wrap" role="group" aria-label="Contar o tempo">
                 {CUE_MINUTES.map((m) => <button key={m} type="button" className="rm-chip" aria-pressed={minutes === m} onClick={() => setMinutes(m)}>{m ? `${m} min` : "Sem tempo"}</button>)}

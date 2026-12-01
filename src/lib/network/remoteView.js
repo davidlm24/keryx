@@ -478,7 +478,45 @@ export function bibleVersions(bible) {
 // Which environment the page is: the role the console's `state` answers
 // (the code that signed the phone in). Before the first answer the page
 // waits a moment for it (RemoteView), then draws the Controle.
-export const roleOf = (state) => (!state ? null : state.role === "team" ? "team" : "control");
+export const roleOf = (state) => (!state ? null : state.role === "team" || state.role === "pulpit" ? state.role : "control");
+
+// O Púlpito (owner 2026-11-30, quadro 4 = C): what the preacher's phone shows
+// from the live state — the slide on air big, its place, the next, and the
+// line that says why the arrows are off.
+//   -> { tone: "air" | "covered" | "idle", title, pos, text, empty, next,
+//        arrows, covered, banner }
+export function pulpitView(live, { stale = false, unknown = false } = {}) {
+    const locked = Boolean(live?.locked);
+    const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a ligação voltar." }
+        : unknown ? { tone: "amber", text: messages.unknownOutcome }
+        : locked ? { tone: "amber", text: "Telas travadas: os slides não mudam agora." } : null;
+    const screen = live?.screen || "show";
+    const covered = screen === "black" ? "Tela preta nas telas" : screen === "logo" ? "Logo nas telas" : "";
+    const content = live?.content;
+    const s = slideInfo(content);
+    if (s.has) {
+        const label = String(content.slides[s.index]?.label || "").trim();
+        const intro = Boolean(content.intro);
+        return {
+            tone: covered ? "covered" : "air",
+            title: [content.title || "Texto", intro ? "Introdução" : label].filter(Boolean).join(" · "),
+            pos: s.count > 1 ? `${s.index + 1}/${s.count}` : "",
+            text: intro ? "" : s.now,
+            empty: intro ? "Introdução: a letra entra no próximo." : "",
+            next: s.reveal ? "Próximo: revelar a resposta" : intro ? `Próximo: ${oneLine(s.now)}` : s.next ? `Próximo: ${oneLine(s.next)}` : "Último slide",
+            arrows: true, covered, banner,
+        };
+    }
+    const { title } = captionParts(live);
+    const something = Boolean(title) && title !== "nada";
+    return {
+        tone: covered ? "covered" : "idle",
+        title: something ? title : "Nada no ar",
+        pos: "", text: "",
+        empty: something ? "Sem slides para passar." : "Quando um slide for ao ar, ele aparece aqui.",
+        next: "", arrows: false, covered, banner,
+    };
+}
 
 // The tabs of each environment: [key, label, icon, cap], a bar at the bottom
 // for both (owner 2026-11-08, "mais simples" N1 = A; replaced the ☰ of the
