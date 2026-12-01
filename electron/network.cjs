@@ -121,7 +121,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             setPhones: async (_event, enabled) => {
                 savePhones(Boolean(enabled));
                 if (enabled && !remote().enabled && !team().enabled) { openRemote(); openTeam(); }
-                if (!enabled) { lan.dropRemotes("control"); lan.dropRemotes("team"); }
+                if (!enabled) { lan.dropRemotes("control"); lan.dropRemotes("pulpit"); lan.dropRemotes("team"); }
                 logger.info(`[keryx-lan] KERYX no celular ${enabled ? "ligado" : "desligado"}`);
                 return info();
             },
@@ -130,7 +130,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // phones out but turning it on. On turns the main switch on too.
             setRemote: async (_event, enabled) => {
                 if (enabled) { openRemote(); savePhones(true); }
-                else { saveRemote({ enabled: false }); lan.dropRemotes("control"); }
+                else { saveRemote({ enabled: false }); lan.dropRemotes("control"); lan.dropRemotes("pulpit"); }
                 logger.info(`[keryx-lan] controle remoto ${enabled ? "ligado" : "desligado"}`);
                 return info();
             },
@@ -138,7 +138,8 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // phones paired by QR stay (M1 = A: the code is for newcomers).
             newRemoteCode: async () => { saveRemote({ code: codeOtherThan(team().code), secret: newRemoteSecret() }); lan.dropRemotes("control"); return info(); },
             // Desconectar todos: the paired phones go too (the panic button).
-            disconnectRemotes: async () => { saveRemote({ secret: newRemoteSecret() }); devices.removeRole("control"); lan.dropRemotes("control"); return info(); },
+            // The Púlpitos are the Controle's card's too: they go with it.
+            disconnectRemotes: async () => { saveRemote({ secret: newRemoteSecret() }); devices.removeRole("control"); devices.removeRole("pulpit"); lan.dropRemotes("control"); lan.dropRemotes("pulpit"); return info(); },
             revealRemoteCode: async () => ({ code: remote().code || "" }),
             // The Equipe (Rodada Q): the same four, on its own code and key;
             // changing one never signs the other's phones out.
@@ -154,7 +155,8 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // its link for the QR (the console puts the address in front),
             // what became of it, and the paired phones' Renomear/Desconectar.
             pairStart: async (_event, { role, invite = false } = {}) => {
-                const door = role === "team" ? "team" : role === "control" ? "remote" : "";
+                // The Púlpito pairs from the Controle's card (no code of its own).
+                const door = role === "team" ? "team" : role === "control" || role === "pulpit" ? "remote" : "";
                 if (!door) throw Object.assign(new Error("Porta desconhecida."), { status: 400 });
                 if (!(config().phones?.enabled !== false && (door === "team" ? team() : remote()).enabled)) {
                     throw Object.assign(new Error(door === "team" ? "Ligue a Equipe primeiro." : "Ligue o Controle primeiro."), { status: 409 });

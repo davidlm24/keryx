@@ -588,3 +588,35 @@ button.rm-vrow:active { background: var(--bg-2); }
     .rm-b.rm-act.is-end:not(.is-off) { border: 2px solid ButtonText; }
     .rm-b.rm-act.is-end .rm-hold-fill { background: Highlight; }
 }
+
+/* ---- O Púlpito (owner 2026-11-30, quadro 4 = C): the preacher's phone ----
+   The slide on air as big as the phone allows, the next under it, the stage
+   message on top, Anterior | Próximo at the thumb (96 px, as the Presenter's). */
+.rm-pul { gap: 8px; padding: 0 max(12px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: var(--bg-0); }
+.rm-pul-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: calc(10px + env(safe-area-inset-top)); font-size: 13px; color: var(--fg-3); }
+.rm-pul-who { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-pul-who b { color: var(--fg-1); font-weight: 600; }
+.rm-pul-clock { flex: none; font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.rm-pul .rm-ban { margin: 0; border-radius: 10px; }
+.rm-pul-cue { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--prev) 22%, var(--bg-2)); color: var(--fg-1); font-size: 16px; font-weight: 600; }
+.rm-pul-cue-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rm-pul-cue-c { flex: none; font-variant-numeric: tabular-nums; }
+.rm-pul-cue.is-over .rm-pul-cue-c { color: var(--danger-fg); }
+.rm-pul-cue.is-flash { animation: rm-pul-flash .5s ease-in-out 6 alternate; }
+@keyframes rm-pul-flash { to { background: color-mix(in srgb, var(--prev) 45%, var(--bg-2)); } }
+@media (prefers-reduced-motion: reduce) { .rm-pul-cue.is-flash { animation: none; } }
+.rm-pul-now { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); overflow: auto; }
+.rm-pul-now.is-air { background: var(--live-bg); box-shadow: var(--live-ring); }
+.rm-pul-now.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.rm-pul-meta { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--fg-2); }
+.rm-pul-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-pul-pos { flex: none; font-variant-numeric: tabular-nums; }
+.rm-pul-covered { align-self: flex-start; padding: 2px 10px; border-radius: 999px; background: var(--bg-4); color: var(--fg-1); font-size: 12px; }
+.rm-pul-text { margin: auto 0; color: var(--fg-1); font-size: 28px; font-weight: 600; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; text-align: center; }
+.rm-pul-text.is-empty { color: var(--fg-3); font-size: 16px; font-weight: 500; }
+.rm-pul-next { flex: none; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-2); color: var(--fg-2); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-pul-btns { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rm-b.rm-pul-b { min-height: 96px; font-size: 17px; border-radius: 18px; }
+.rm-b.rm-pul-b.is-go { background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-0); }
+.rm-b.rm-pul-b.is-go:active:not(:disabled) { background: var(--fg-2); }
+.rm-pul-foot { flex: none; display: flex; justify-content: center; }

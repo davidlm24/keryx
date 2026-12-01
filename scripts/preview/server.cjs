@@ -36,7 +36,7 @@
 //   POST /api/remote           the controle remoto's command (the /Remote tab),
 //                              checked as electron/lan.cjs checks it, run by
 //                              the console tab listening on (a cookie
-//                              keryx_role=team makes the tab the Equipe's
+//                              keryx_role=team makes the tab the Equipe's (pulpit: the Púlpito's)
 //                              phone, Rodada Q: the preview has no codes):
 //   GET  /__keryx/remote-events  Server-Sent Events: "remote" commands, to the
 //                              console tab that connected last
@@ -153,7 +153,8 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
     const pending = new Map();
     let seq = 0;
     async function handleRemote(req, res) {
-        const role = /(?:^|;\s*)keryx_role=team(?:;|$)/.test(String(req.headers.cookie || "")) ? "team" : "control";
+        const asked = /(?:^|;\s*)keryx_role=(team|pulpit)(?:;|$)/.exec(String(req.headers.cookie || ""));
+        const role = asked ? asked[1] : "control";
         let command;
         try {
             command = remoteCommand(JSON.parse((await readBody(req, PROTOCOL.limits.bodyBytes)).toString("utf8") || "{}"), role);

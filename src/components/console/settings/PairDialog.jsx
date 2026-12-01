@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "react-qr-code";
-import { Btn } from "../kx";
+import { Btn, Seg } from "../kx";
 import Icon from "../Icon";
 import { useDialogFocus } from "../useDialogFocus";
 import { countdown, inviteText, whatsappUrl } from "@/lib/console/phoneDevices";
@@ -13,9 +13,18 @@ import { countdown, inviteText, whatsappUrl } from "@/lib/console/phoneDevices";
 // became of it: waiting, done ("Celular do João conectado"), expired. Closing
 // while it waits cancels it. Esc closes it first (a capture listener: the
 // window under it would close too); Windows order, the action then Fechar.
-const DOOR_NAME = { control: "Controle", team: "Equipe" };
+// The Controle's card also pairs a Púlpito (owner 2026-11-30, quadro 4 = C):
+// the preacher's phone, no code of its own — it sees the slide on air and the
+// next and passes the slides of that item, nothing else (lan.cjs, the
+// contract's pulpit: true). Picking it makes a new QR for that role.
+const DOOR_NAME = { control: "Controle", team: "Equipe", pulpit: "Púlpito" };
+const KIND_WORDS = {
+    control: "Muda o que está no ar: slides, Tela preta, Logo e a setlist.",
+    pulpit: "Para quem prega: vê o slide no ar e o próximo, e passa os slides. Não envia nada.",
+};
 
-export default function PairDialog({ role, url, network, onClose, onPaired, say }) {
+export default function PairDialog({ role: door, url, network, onClose, onPaired, say }) {
+    const [role, setRole] = useState(door);
     const [ticket, setTicket] = useState(null); // { ticket, path, expires }
     const [status, setStatus] = useState({ state: "starting" });
     const [now, setNow] = useState(Date.now());
@@ -39,6 +48,15 @@ export default function PairDialog({ role, url, network, onClose, onPaired, say 
     // Once, when the dialog opens (Gerar outro / Conectar outro call start again).
     const started = useRef(false);
     useEffect(() => { if (started.current) return; started.current = true; start(); }, [start]);
+    // Controle | Púlpito: the QR waiting is cancelled and one for the other made.
+    const asked = useRef(role);
+    useEffect(() => { if (asked.current === role) return; asked.current = role; start(); }, [role, start]);
+    const pick = (next) => {
+        if (next === role) return;
+        if (status.state === "waiting" && ticket) network.call("pairCancel", { ticket: ticket.ticket }).catch(() => {});
+        setTicket(null);
+        setRole(next);
+    };
 
     // What became of the QR, every second, while it waits.
     const waiting = status.state === "waiting" && ticket;
@@ -75,7 +93,7 @@ export default function PairDialog({ role, url, network, onClose, onPaired, say 
     }, [close]);
     useEffect(() => { setTimeout(() => boxRef.current?.querySelector(".pair-acts .kx-btn")?.focus(), 0); }, [status.state]);
 
-    const door = DOOR_NAME[role] || "Controle";
+    const name = DOOR_NAME[role] || "Controle";
     const link = ticket && url ? `${url}${ticket.path}` : "";
     // A new invite for each click (one per person): its message to WhatsApp
     // (the system's browser) or to the clipboard. Main keeps only its hash.
@@ -102,13 +120,19 @@ export default function PairDialog({ role, url, network, onClose, onPaired, say 
     const dialog = (
         <>
             <div className="scrim is-dim confirm-scrim" onClick={close} />
-            <div ref={boxRef} className="dialog confirm-dialog pair-dialog" role="dialog" aria-modal="true" aria-label={`Conectar um aparelho · ${door}`}>
-                <div className="rp-head"><Icon name="qr" /><span>Conectar um aparelho · {door}</span></div>
+            <div ref={boxRef} className="dialog confirm-dialog pair-dialog" role="dialog" aria-modal="true" aria-label={`Conectar um aparelho · ${name}`}>
+                <div className="rp-head"><Icon name="qr" /><span>Conectar um aparelho · {name}</span></div>
+                {door === "control" && !done && (
+                    <div className="pair-kind">
+                        <Seg value={role} label="Este aparelho é" onChange={pick} options={[["control", "Controle"], ["pulpit", "Púlpito"]]} />
+                        <span className="kx-meta">{KIND_WORDS[role]}</span>
+                    </div>
+                )}
                 {done ? (
                     <div className="pair-done" role="status">
                         <span className="pair-ok"><Icon name="check" /></span>
                         <b>{status.device?.name || "Aparelho"} conectado</b>
-                        <span className="kx-meta">{door} · aparece em Aparelhos</span>
+                        <span className="kx-meta">{name} · aparece em Aparelhos</span>
                     </div>
                 ) : (
                     <div className="pair-body">

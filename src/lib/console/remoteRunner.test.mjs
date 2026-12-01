@@ -453,6 +453,19 @@ function planConsole(over = {}) {
 }
 const asTeam = (d, action, args) => createRemoteRunner(d).run({ action, args, v: 2, role: "team" });
 
+// O Púlpito (quadro 4 = C): state is its role alone; the slides of the item
+// on air; anything else is forbidden, even when a sender skips the server.
+test("púlpito: its state, the slides, nothing else", async () => {
+    const d = planConsole();
+    const asPulpit = (action, args = {}) => createRemoteRunner(d).run({ action, args, v: 2, role: "pulpit" });
+    const s = await asPulpit("state");
+    assert.equal(s.ok, true);
+    assert.deepEqual(s.data, { v: 2, app: s.data.app, caps: ["live"], role: "pulpit" });
+    for (const action of ["goto", "black", "end", "sendNext", "library", "setlist.add", "chat.send"]) {
+        assert.equal((await asPulpit(action, action === "goto" ? { index: 1 } : {})).code, "forbidden", action);
+    }
+});
+
 test("setlist.add: a song, a media or a material at the end of the Setlist, locked too", async () => {
     const d = lock(planConsole());
     const r = await createRemoteRunner(d).answer({ action: "setlist.add", args: { kind: "song", id: "s1" }, v: 2 });

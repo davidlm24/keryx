@@ -28,7 +28,9 @@
 
 const crypto = require("node:crypto");
 
-const ROLES = new Set(["control", "team"]);
+// The Púlpito (owner 2026-11-30, quadro 4 = C) is a paired phone only: no
+// code of its own, under the Controle's door (lan.cjs roleOn).
+const ROLES = new Set(["control", "team", "pulpit"]);
 const TICKET_MS = 5 * 60 * 1000;
 const INVITE_MS = 24 * 60 * 60 * 1000;
 const MAX_INVITES = 20;

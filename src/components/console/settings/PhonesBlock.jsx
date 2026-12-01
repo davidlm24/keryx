@@ -111,7 +111,8 @@ function DeviceRow({ device, onMenu }) {
             <span className={`cfg-dev-dot ${device.online ? "is-on" : ""}`} aria-hidden="true" />
             <span className="cfg-dev-t">
                 <span className="cfg-dev-n">{device.name}</span>
-                <span className="kx-meta">{seenWords(device)}</span>
+                {/* A Púlpito says so (quadro 4 = C): it lives in the Controle's card. */}
+                <span className="kx-meta">{device.role === "pulpit" ? `Púlpito · ${seenWords(device)}` : seenWords(device)}</span>
             </span>
             <button type="button" className="kx-btn kx-t kx-btn-icon" aria-label={`Opções de ${device.name}`} onClick={onMenu}><Icon name="more" /></button>
         </div>

@@ -13,7 +13,7 @@
 // resolve `@/`), read once per command so it sees the latest state. Tested
 // (remoteRunner.test.mjs).
 import { pedidoMediaKind } from "./pedidos.js";
-import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, teamState, messageRow, sameMessage, requestsPage, songTextOf } from "./remote.js";
+import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, teamState, pulpitState, messageRow, sameMessage, requestsPage, songTextOf } from "./remote.js";
 import { isSection, neighbours } from "./setlist.js";
 import { playerLayer, playerLayers, playerOp, videoSwap, followsItem, clockFollow } from "./player.js";
 import { followAction } from "./followWords.js";
@@ -106,6 +106,8 @@ export const REMOTE_HANDLERS = {
     state: {
         run: async ({ d, live, v, role }) => {
             const { items, airItemId, airNow } = d;
+            // The Púlpito: its role alone; the rest comes from the live state.
+            if (role === "pulpit") return ok("", pulpitState({ app: d.app?.() || "" }));
             // The Equipe's phone: what is on air and the Setlist to read (Rodada Q).
             if (role === "team") return ok("", teamState({ app: d.app?.() || "", service: d.service, items, airItemId: airNow ? airItemId : null, live }));
             return ok("", remoteState({
