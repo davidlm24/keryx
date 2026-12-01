@@ -19,7 +19,7 @@ const { createCheckSchedule } = require("./updateSchedule.cjs");
 const { createNotifications } = require("./notifications.cjs");
 const { createSystem } = require("./system.cjs");
 const { createNetwork } = require("./network.cjs");
-const { remoteReads } = require("./lan.cjs");
+const { remoteReads, relayRole } = require("./lan.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createRunMarker } = require("./runMarker.cjs");
 const { startWatchdog } = require("./watchdog.cjs");
@@ -774,10 +774,10 @@ app.whenReady().then(async () => {
         // Past the longest wait lan.cjs gives (8 s for the Bíblia).
         setTimeout(() => remotePending.delete(id), 10000).unref();
         // Reads (state every few seconds, the library) are not logged.
-        if (!remoteReads(action)) logger.info(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${meta.role === "team" ? " (equipe)" : ""}`);
+        if (!remoteReads(action)) logger.info(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${meta.role === "team" ? " (equipe)" : meta.role === "pulpit" ? " (púlpito)" : ""}`);
         // v: the phone's protocol version (1 = an old page; state answers it in its shape).
         // role: the code that signed it in (lan.cjs checked it may run this).
-        mainWindow.webContents.send("keryx:remote", { id, action, args, v: meta.v || 1, role: meta.role === "team" ? "team" : "control" });
+        mainWindow.webContents.send("keryx:remote", { id, action, args, v: meta.v || 1, role: relayRole(meta.role) });
     });
 
     // Destacar em janela (Rodada F5): a page in a window of its own (/Janela;

@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, REMOTE_ACTIONS } = require("./lan.cjs");
+const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, REMOTE_ACTIONS } = require("./lan.cjs");
 const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createDevices } = require("./phoneDevices.cjs");
@@ -965,4 +965,13 @@ test("púlpito: roleAllows and remoteCommand", () => {
     }
     assert.throws(() => remoteCommand({ v: 2, action: "goto", args: { index: 1 } }, "pulpit"), (err) => err.status === 403 && err.code === "forbidden");
     assert.deepEqual(remoteCommand({ v: 2, action: "next" }, "pulpit").args, {});
+});
+
+// What main hands the console: the role lan.cjs found, the Púlpito included
+// (it arrived as the Controle and drew the Controle's page, 2026-12-01).
+test("relayRole: control, team and pulpit go as they are; anything else is the Controle", () => {
+    assert.equal(relayRole("pulpit"), "pulpit");
+    assert.equal(relayRole("team"), "team");
+    assert.equal(relayRole("control"), "control");
+    for (const odd of [undefined, null, "", "admin", "toString"]) assert.equal(relayRole(odd), "control", String(odd));
 });
