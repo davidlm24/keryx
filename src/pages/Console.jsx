@@ -85,6 +85,9 @@ import { useGerar } from "@/hooks/useGerar";
 import { useGerarImport } from "@/components/console/useGerarImport";
 import { syncsHere, cloudView, googlePage } from "@/lib/console/syncView";
 import SyncPop from "@/components/console/SyncPop";
+import ReadyPop from "@/components/console/ReadyPop";
+import { readiness, opensByItself } from "@/lib/console/readiness";
+import { installedVersions } from "@/lib/bibleText";
 import { duplicateSongs } from "@shared/syncDuplicates.mjs";
 import { newServiceDefaults, defaultDuration } from "@/lib/console/serviceDefaults";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
@@ -1428,6 +1431,38 @@ export default function Console() {
     const svcTimes = service ? plannedTimes(service, playable) : null;
     const svcStart = playAirIdx >= 0 ? log[airItemId]?.start : null;
     const showForecast = useShowForecast();
+    // Pronto para o culto (owner 2026-11-30, quadro 2 = C; readiness.js): the
+    // list under the service clock that checks itself; it opens by itself
+    // once, from 30 min before the culto's time, when something needs fixing.
+    const [bibles, setBibles] = useState([]);
+    useEffect(() => {
+        let alive = true;
+        installedVersions({ refresh: true }).then((v) => { if (alive) setBibles(Object.keys(v || {}).filter((k) => v[k] > 0)); }).catch(() => {});
+        return () => { alive = false; };
+    }, [bibleSetup.state, open === "pronto"]); // eslint-disable-line react-hooks/exhaustive-deps
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, bibles }), [outputs, service, view.active, items, data.media, bibles]);
+    const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
+    useEffect(() => {
+        if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
+        const key = `keryx.ready.shown.${service?.id}.${service?.date}`;
+        const check = () => {
+            let shown = false;
+            try { shown = sessionStorage.getItem(key) === "1"; } catch { /* asked once per page */ }
+            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown })) return;
+            try { sessionStorage.setItem(key, "1"); } catch { /* the page's own flag */ }
+            setOpen((o) => o || "pronto");
+        };
+        check();
+        const id = setInterval(check, 30_000);
+        return () => clearInterval(id);
+    }, [readyAt, ready.problems, service?.id, service?.date]);
+    const readyAction = (a) => {
+        setOpen(null);
+        if (a.kind === "open") openOutput(a.key);
+        else if (a.kind === "planner") openPlanner(serviceId);
+        else if (a.kind === "media") openMedia(`select:${a.id}`);
+        else if (a.kind === "bibles") setBibleAsk("menu");
+    };
     const svcAt = (now) => {
         const late = service ? serviceTiming({ items: playable, times: svcTimes, airIdx: playAirIdx, startedAt: svcStart, now }).late : 0;
         return serviceClock({ service, seconds: setPlan.seconds, late, now, forecast: showForecast, compact: true });
@@ -1672,7 +1707,7 @@ export default function Console() {
         <PackageContext.Provider value={pkg.value}>
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
-            <TopBar inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} onPlanner={() => openPlanner(serviceId)}
+            <TopBar inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
                 menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)} />
 
             {/* A failing output and Travar telas float at the top right, never in the flow (owner 2026-11-14, mockup "Avisos flutuantes": the in-flow banners pushed the dock down). One output card at a time (outputHealth picks it). */}
@@ -1767,6 +1802,7 @@ export default function Console() {
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(serviceId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
+            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(serviceId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />

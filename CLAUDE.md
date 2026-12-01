@@ -70,7 +70,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`kbd: "F2"` fails the test). "Enviar ao ar" shows Enter in every row menu;
   "Encerrar…" shows Esc (which ends at once, the menu item asks first).
   "Planejar o culto" lives in the bar's Culto, the Setlist's button and the
-  service clock — not in the Setlist's (+); "Atalhos" only in Ajuda (not Ver).
+  service clock's Pronto para o culto — not in the Setlist's (+); "Atalhos" only in Ajuda (not Ver).
   **Every new feature reviews the menu bar** (owner 2026-11-09, "conexões do
   app mobile por exemplo"): a feature with a command the operator may look
   for (open, connect, import, choose) gets its item in `buildMenus`
@@ -942,7 +942,14 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   that popover. **The right side is compact**
   (owner 2026-10-16, Rodada E1): the service clock "◷ 19:00 · 9h46"
   (`serviceClock` with `compact`, timeline.js, tested; the whole sentence
-  is its tooltip and `label`; a running service keeps "Culto 0:42:10"),
+  is its tooltip and `label`; a running service keeps "Culto 0:42:10";
+  **a click opens Pronto para o culto**, owner 2026-11-30, quadro 2 = C:
+  `ReadyPop.jsx`, rows from `readiness` in src/lib/console/readiness.js,
+  tested — the screens, the culto and its Setlist, the files the Setlist
+  needs, a Bíblia installed —, each pendência with the button that fixes
+  it, Planejar o culto and Verificar tudo at the foot; an orange dot on the
+  clock while something needs fixing; it opens by itself once, from 30 min
+  before the culto's time, only with something to fix, `opensByItself`),
   the clock, the Saídas status "2 telas" (`outputHealth`'s
   `status.compact`, outputs.js, tested; the full label in its tooltip),
   Ver and the bell; the search is at most 320 px. **The search itself, the
