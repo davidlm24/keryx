@@ -156,6 +156,13 @@ function roleAllows(action, args = {}, role = "control") {
     }
     return true;
 }
+// The role main hands the console with each command (keryx:remote): the
+// one lan.cjs found, never widened. Anything it does not know is the
+// Controle's, as a version 1 page was. The Púlpito must arrive as itself, or
+// the console answers it the Controle's state and skips its own check
+// (desktop:dev 2026-12-01: a paired Púlpito drew the Controle's page).
+const RELAY_ROLES = new Set(["control", "team", "pulpit"]);
+const relayRole = (role) => (RELAY_ROLES.has(role) ? role : "control");
 const forbidden = () => Object.assign(new Error(PROTOCOL.messages.forbidden), { status: 403, code: "forbidden" });
 
 // A phone's command, checked against the contract: { action, args, v } with
@@ -845,4 +852,4 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     };
 }
 
-module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
+module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };

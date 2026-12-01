@@ -615,7 +615,7 @@ button.rm-vrow:active { background: var(--bg-2); }
 .rm-pul-text { margin: auto 0; color: var(--fg-1); font-size: 28px; font-weight: 600; line-height: 1.3; white-space: pre-line; overflow-wrap: anywhere; text-align: center; }
 .rm-pul-text.is-empty { color: var(--fg-3); font-size: 16px; font-weight: 500; }
 .rm-pul-next { flex: none; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-2); color: var(--fg-2); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rm-pul-btns { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rm-pul-btns { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rm-b.rm-pul-b { min-height: 96px; font-size: 17px; border-radius: 18px; }
 .rm-b.rm-pul-b.is-go { background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-0); }
 .rm-b.rm-pul-b.is-go:active:not(:disabled) { background: var(--fg-2); }

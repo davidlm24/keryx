@@ -2644,7 +2644,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   actions the contract marks `pulpit: true` — `state` (`pulpitState`: role
   and `pulpitCaps`, nothing of the Setlist, library or Bíblia) and `next` /
   `prev`, the slides of the item on air — checked by `roleAllows` in lan.cjs
-  and again by the runner (`remoteRoleAllows`); every other action is 403.
+  and again by the runner (`remoteRoleAllows`; main hands the console the role as lan.cjs found it, `relayRole` — never narrowed to team | control, or the Púlpito drew the Controle's page); every other action is 403.
   Its page (`remote/PulpitView.jsx`, a lazy chunk; `roleOf` "pulpit") draws
   from the live state: the slide on air big, its place, "Próximo: …", the
   stage message on top (`stageCue`), Tela preta / Logo said, Anterior |
