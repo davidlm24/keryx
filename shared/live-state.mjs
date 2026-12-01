@@ -485,10 +485,13 @@ function mediaItem(value) {
 }
 
 // What the audio channel plays: an audio file, or a video file for its sound.
+// `bed`: a fundo musical (owner 2026-12-01), which Esc leaves playing.
 function audioItem(value) {
     const kind = isPlainObject(value) && value.kind !== undefined ? value.kind : "audio";
     oneOf(kind, ["audio", "video"], "Tipo de áudio");
-    return mediaItem({ ...value, kind });
+    const out = mediaItem({ ...value, kind });
+    if (value.bed === true) out.bed = true;
+    return out;
 }
 
 // The `ended` mark (emptyState) of an item that reached its end now.
@@ -1202,12 +1205,16 @@ const OPS = {
         const fundo = s.defaultBackground && !layerLocked(s, "background") ? { background: { ...s.defaultBackground }, ...without(s, "background") } : {};
         const fade = exitFade(a.fade, now);
         const sound = a.soundFade == null ? fade?.ms : ranged(a.soundFade, [0, 1e4], "Fim");
+        // A fundo musical (owner 2026-12-01: the verses went with Esc and the
+        // music with them) plays on; Parar or a new sound stops it.
+        const bed = s.audio?.bed ? s.audio : null;
         const url = a.ended && (s.content?.ends?.url || s.content?.follow?.url);
-        const layer = url && ["audio", "video", "media"].find((k) => s[k]?.url === url);
+        const layer = url && ["audio", "video", "media"].find((k) => s[k]?.url === url && !(k === "audio" && bed));
         // The song's own fade (soundFade, the Fim) takes the video channel and
         // the media layer too when one of them plays it (owner 2026-11-14: a
         // song played from a video cut or took Tirar's fade instead).
-        return { ...remember(s, now), ...without(s, "content"), ...fundo, ...leave(s, a.soundFade == null ? ["audio"] : ["audio", "video", "media"], sound, now), ...(layer ? endedMark(layer, s[layer], now) : {}), screen: "show", content: null, media: null, video: null, audio: null, tool: null, communication: null, fade };
+        const going = (a.soundFade == null ? ["audio"] : ["audio", "video", "media"]).filter((k) => !(k === "audio" && bed));
+        return { ...remember(s, now), ...without(s, "content"), ...fundo, ...leave(s, going, sound, now), ...(layer ? endedMark(layer, s[layer], now) : {}), screen: "show", content: null, media: null, video: null, audio: bed, tool: null, communication: null, fade };
     },
 };
 

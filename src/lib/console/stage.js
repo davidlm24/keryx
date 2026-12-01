@@ -91,6 +91,16 @@ export function stageFromMedia(media, { toVideo = false } = {}) {
     return { kind: toVideo ? "video" : "media", id: `media:${media.id}`, title: media.title || "", meta: KIND_LABEL[kind] || media.type, slides: [], index: 0, op: toVideo ? "video.show" : "media.show", args: item, missing: Boolean(media.missing), ...(blocked ? { blocked } : {}) };
 }
 
+// "Tocar como fundo musical" (owner 2026-12-01): a video or an audio file of
+// the computer played for its sound alone, no picture on air, marked `bed` so
+// Esc leaves it playing (shared/live-state.mjs clear). null for a YouTube link
+// (it never plays hidden) or anything that is not a video or an audio.
+export function stageAsBed(media) {
+    if (!media || !["audio", "video"].includes(media.type) || String(media.file_url || "").includes("youtu")) return null;
+    const args = { kind: media.type, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, bed: true };
+    return { kind: "audio", id: `bed:${media.id}`, title: media.title || "", meta: "Fundo musical", slides: [], index: 0, op: "audio.show", args, missing: Boolean(media.missing) };
+}
+
 // Several audio files played one after the other (music before the service,
 // during the offering): the player's Anterior / Próximo move through them.
 export function stageFromAudioList(list) {

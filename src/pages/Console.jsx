@@ -1322,7 +1322,9 @@ export default function Console() {
     const panelTabsShown = shownTabs("panel", tabLists.panel).map((t) => (teamUnread[t.id] ? { ...t, dot: "novos" } : t));
     const panelOnScreen = onScreen("abas");
     const prepare = (s) => c.setPrev(s);
-    const prepareAndSend = (s) => { c.setPrev(s); sendStage(s); };
+    // A fundo musical goes on air without passing by the Prévia (its Enter
+    // would start the music over).
+    const prepareAndSend = (s) => { if (!s?.args?.bed) c.setPrev(s); sendStage(s); };
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
             items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={prepareAndSend}
@@ -1589,7 +1591,7 @@ export default function Console() {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
         replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
-        sendNow: (s) => { c.setPrev(s); sendStage(s); },
+        sendNow: prepareAndSend,
         sendStage: (s) => sendStage(s),
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist(stageFromMedia(row)),
@@ -1638,7 +1640,7 @@ export default function Console() {
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
-            case "stage.send": if (!m.keepPrev) c.setPrev(m.stage); sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
+            case "stage.send": if (!m.keepPrev && !m.stage?.args?.bed) c.setPrev(m.stage); sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;

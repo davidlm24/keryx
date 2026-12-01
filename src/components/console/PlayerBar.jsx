@@ -319,6 +319,8 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
                 <span className="pl-what" title={item ? `${name} · ${kindWord}${listPos ? ` · ${listPos}` : ""}` : undefined}>
                     <Icon name={item?.kind === "clock" ? "clock" : item?.kind === "audio" ? "volume" : item?.kind === "youtube" ? "youtube" : "film"} />
                     {item && <span className="t">{name}</span>}
+                    {/* Tocar como fundo musical (owner 2026-12-01): Esc leaves it playing. */}
+                    {item?.bed && <span className="pl-bed" title="Fundo musical: continua no Esc; Parar tira">fundo musical</span>}
                     {listPos && <span className="pl-n">{listPos}</span>}
                 </span>
                 <span className="kx-time pl-time">{clock(shownPos)}</span>
@@ -334,7 +336,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("forward")} title="Avançar 10 segundos">+10</button>
                     <IconBtn name="skip-fwd" title="Próximo da lista" disabled={off || !list || at >= list.length - 1} onClick={() => run("next")} />
                     {swap && <IconBtn name={soundOnly ? "eye-off" : "eye"} className={`pl-eye ${soundOnly ? "is-sound" : ""}`} title={swap.title} aria-label="Só o som" aria-pressed={soundOnly} disabled={swap.disabled} onClick={() => run(swap.action)} />}
-                    <IconBtn name="stop" title="Parar e tirar do ar" disabled={off || clockOnly} onClick={() => run("stop")} />
+                    <IconBtn name="stop" title={item?.bed ? "Parar o fundo musical" : "Parar e tirar do ar"} disabled={off || clockOnly} onClick={() => run("stop")} />
                 </span>
                 {layers.length > 1 && (
                     <Seg small value={layer} onChange={setPicked} label="Controlar" options={layers.map((l) => [l, LAYER_LABEL[l], { title: `Controlar: ${LAYER_LABEL[l]}` }])} />

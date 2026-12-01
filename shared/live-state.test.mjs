@@ -1512,3 +1512,36 @@ test("the song's Início: kept like the Fim, the introduction counts from it, a 
     assert.equal(playbackPlan({ ...fresh, currentTime: 4.2 }, pb, T0 + 300).seek, undefined, "the element already there (the eye, a resume)");
     assert.equal(playbackPlan(fresh, { ...pb, position: 1 }, T0 + 100, { loop: true }).seek, undefined, "never a loop");
 });
+
+// O fundo musical (owner 2026-12-01): the verses went with Esc and the music
+// with them. A sound played as a fundo (bed) stays through Esc; Parar or a new
+// sound stops it; every other sound still stops on Esc (Rodada G3).
+test("bed: a fundo musical plays on through Esc; Parar or a new sound stops it", () => {
+    const bed = { kind: "audio", url: "http://m/fundo.mp3", title: "Fundo", id: "a1", bed: true };
+    const verse = { kind: "bible", title: "João 3", slides: [{ text: "16 Porque Deus…" }] };
+    let s = applyOp(emptyState(1), "audio.show", bed, 1000);
+    assert.equal(s.audio.bed, true);
+    s = applyOp(s, "content.show", verse, 2000);
+    assert.equal(s.audio.url, bed.url, "a verse never stops it");
+    const esc = applyOp(s, "clear", { fade: 400 }, 3000);
+    assert.equal(esc.content, null, "Esc takes the verse");
+    assert.equal(esc.audio, s.audio, "the fundo plays on, untouched");
+    assert.ok(!(esc.leaving || []).some((e) => e.layer === "audio"), "nothing of it leaves");
+    // A song's Fim (soundFade) never takes the fundo either.
+    const fim = applyOp(s, "clear", { ended: true, soundFade: 3000 }, 3000);
+    assert.equal(fim.audio, s.audio);
+    // Parar stops it.
+    assert.equal(applyOp(esc, "audio.clear", {}, 4000).audio, null);
+    // A song with its playback replaces it (one sound at a time).
+    const song = applyOp(esc, "audio.show", { kind: "audio", url: "http://m/playback.mp3", title: "Playback" }, 4000);
+    assert.equal(song.audio.url, "http://m/playback.mp3");
+    assert.equal(song.audio.bed, undefined, "a plain sound is not a fundo");
+    // Without bed, Esc stops the music as before.
+    const plain = applyOp(applyOp(emptyState(1), "audio.show", { ...bed, bed: undefined }, 1000), "clear", {}, 2000);
+    assert.equal(plain.audio, null);
+    // A video for its sound, and a list that moves on, keep the mark.
+    assert.equal(applyOp(emptyState(1), "audio.show", { ...bed, kind: "video", url: "http://m/v.mp4" }, 1000).audio.bed, true);
+    let list = applyOp(emptyState(1), "audio.playlist", { items: [{ kind: "audio", url: "http://m/1.mp3", bed: true }, { kind: "audio", url: "http://m/2.mp3", bed: true }], index: 0 }, 1000);
+    list = applyOp(list, "audio.advance", { fromIndex: 0 }, 2000);
+    assert.equal(list.audio.bed, true);
+});
