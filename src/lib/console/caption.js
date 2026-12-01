@@ -98,7 +98,7 @@ export function airAnnouncement(doc) {
 // failing or the projector gone it is amber. The title follows Rodada F1
 // (none while the player names the item); covered, it is the item under
 // Tela preta or the Logo. `where` is outputHealth's onAir.
-export function pillState({ doc, locked = false, projectorDown = false, where = null } = {}) {
+export function pillState({ doc, locked = false, projectorDown = false, where = null, training = false } = {}) {
     const layer = mainLayer(doc);
     const covered = layer === "black" || layer === "logo";
     const { title, pos } = captionParts(covered ? { ...doc, screen: null } : doc);
@@ -108,6 +108,12 @@ export function pillState({ doc, locked = false, projectorDown = false, where = 
     const refused = refusedNow(doc);
     const noScreen = /^nenhuma\b/.test(where?.short || "");
     const warn = Boolean(projectorDown || refused || where?.filtered || (!idle && !covered && where?.warn));
+    // O modo treino: nothing here reaches a screen, so the word says so and
+    // no count of screens follows (orange, as a warning: quadro 1 = C).
+    if (training) {
+        const shown = idle || inPlayer || nothing ? "" : title;
+        return { state: "warn", word: "Treino", title: shown, pos: covered || idle ? "" : pos, inPlayer, idle, said: ["Treino", shown].filter(Boolean).join(" · ").toLowerCase(), saysWhere: false };
+    }
     const state = warn ? "warn" : locked ? "rh" : covered ? "cov" : idle ? "idle" : "air";
     const word = refused ? "YouTube recusou"
         : warn ? (noScreen ? "Nenhuma tela" : projectorDown ? "Projetor fechado" : "No ar")

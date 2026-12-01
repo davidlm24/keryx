@@ -87,6 +87,10 @@ export function buildMenus(ctx) {
         mi("planejar", { onSelect: call("planner", activeId || null) }),
         mi("novoCulto", { onSelect: call("planner", "new") }),
         { label: "Modelos de culto", icon: "copy", title: "Configurações › Culto", onSelect: call("settings", "culto") },
+        // O modo treino (owner 2026-11-30, quadro 1 = C): the console on a copy of the air.
+        ctx.training
+            ? { label: "Sair do treino", icon: "x", title: "O console volta a mudar as telas; nada do treino fica no ar", onSelect: call("training", false) }
+            : { label: "Treinar o culto", icon: "play", title: "Use o console à vontade: as telas da igreja e os celulares não recebem nada", onSelect: call("training", true) },
         { label: "Exportar a setlist em PDF", icon: "download", disabled: !ctx.serviceId || !ctx.itemsCount, title: ctx.serviceId ? undefined : "Escolha um culto primeiro", onSelect: call("exportPdf") },
         // The culto's team (owner 2026-11-09, Equipe = A): its tab in the
         // Painel, a gold dot while something came that was not seen there.

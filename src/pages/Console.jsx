@@ -649,8 +649,9 @@ export default function Console() {
         // never waits for it).
         // (The browser preview opens outputs as tabs only when asked, from
         // Saídas: a send must not take the tab away from the console.)
+        // In training nothing reaches a screen: no window opens for it.
         const displays = window.keryxDesktop?.displays;
-        if (!c.locked && projector && displays && !keryx.isPreview) {
+        if (!c.locked && !c.training && projector && displays && !keryx.isPreview) {
             displays.list().then((r) => {
                 const p = r?.data?.outputs?.find((o) => o.key === "/Projection") || projector;
                 if (!p.open) return displays.open("/Projection");
@@ -661,6 +662,8 @@ export default function Console() {
         if (!went) return false;
         // A send from the console's own hand (not the phone's, keepPrev).
         if (!opts?.keepPrev) handoffToLiveKeys();
+        // What is practised never counts: no Histórico, no times of the culto.
+        if (c.training) return true;
         // A song on air counts for Histórico, Estatísticas and the CCLI report.
         const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
@@ -1498,7 +1501,7 @@ export default function Console() {
     const gerar = useGerar().status;
     const menus = buildMenus({
         desktop: desktopApp, helpKey: keyHint("help", letters), update: upd.update,
-        services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked,
+        services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked, training: c.training,
         songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && Boolean(c.cur.content.ref?.songId),
         playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused),
         timers: timerChoices(data.timerPresets).map((t) => ({ minutes: t.minutes, label: minutesLabel(t.minutes) })),
@@ -1534,6 +1537,7 @@ export default function Console() {
             // the field, the mensagens prontas and Tirar while one is on air.
             quickAlert: () => setOpen("quickalert"),
             stageCue: () => setOpen("stagecue"),
+            training: (on) => (on ? c.startTraining() : c.stopTraining()),
             timer: (minutes) => { c.setPrev(stageFromTool("timer", { minutes })); handoffToLiveKeys(); c.say(`Timer de ${minutesLabel(minutes)} na Prévia · Enter envia.`); },
             school: () => openSchool(),
             reports: () => openReports(),
@@ -1719,6 +1723,16 @@ export default function Console() {
                     else if (act === "forget" && health.banner) forgetOutput(health.banner.row.id);
                     else if (act === "unlock") c.setLocked(false);
                 }} />
+            {/* O modo treino (quadro 1 = C): a mode, in the flow like Editar painéis. */}
+            {c.training && (
+                <div className="kx-banner is-warn train-banner" role="status">
+                    <Icon name="play" className="kx-banner-i" />
+                    <b className="train-tag">TREINO</b>
+                    <span className="kx-sub">as telas da igreja e os celulares não recebem nada</span>
+                    <span className="kx-spacer" />
+                    <button type="button" className="kx-btn kx-banner-main kx-t" onClick={c.stopTraining}>Sair do treino</button>
+                </div>
+            )}
             {editing && (
                 <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}

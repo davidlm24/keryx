@@ -663,3 +663,17 @@ test("player: the phone never seeks before the song's Início (2026-11-28)", asy
     await run(d, "player", { do: "seek", to: 40 });
     assert.equal(d.calls.at(-1)[2].time, 40, "after it: as asked (the phone's bar is in the file's time)");
 });
+
+// O modo treino (quadro 1 = C): a phone reads, never changes anything.
+test("training: the phones read, every change is refused", async () => {
+    const d = planConsole();
+    d.training = () => true;
+    assert.equal((await run(d, "state")).ok, true, "reads go on");
+    for (const [action, args] of [["next", {}], ["black", { on: true }], ["end", {}], ["setlist.add", { kind: "song", id: "s1" }]]) {
+        const r = await run(d, action, args);
+        assert.equal(r.ok, false, action);
+        assert.equal(r.code, "blocked", action);
+        assert.match(r.message, /modo treino/, action);
+    }
+    assert.deepEqual(d.calls.filter((c) => c[0] !== "say"), [], "nothing ran");
+});

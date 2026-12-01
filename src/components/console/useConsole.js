@@ -11,7 +11,7 @@ import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/li
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
-import { layerLocked, followIndex } from "@shared/live-state.mjs";
+import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
@@ -519,6 +519,25 @@ export function useConsole() {
         return () => clearInterval(id);
     }, [endKey]);
 
+    // O modo treino (owner 2026-11-30, quadro 1 = C): the whole console works
+    // on a copy of the air (keryx.live.train, liveClient.js) that never
+    // reaches the screens or the phones; leaving drops it. Only in this
+    // window, only in memory: a reload ends it too. Desfazer of what was on
+    // the other side never crosses over.
+    const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
+    const startTraining = useCallback(() => {
+        if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return; }
+        forgetAirUndo();
+        setTraining(true);
+        say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
+    }, [say, forgetAirUndo]);
+    const stopTraining = useCallback(() => {
+        keryx.live.untrain?.();
+        forgetAirUndo();
+        setTraining(false);
+        say("Treino encerrado: nada dele ficou nas telas.");
+    }, [say, forgetAirUndo]);
+
     // Travar telas / Destravar (Saídas, the banner).
     const setLocked = useCallback((on) => {
         liveOp("screens.lock", { locked: Boolean(on) })
@@ -526,5 +545,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

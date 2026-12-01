@@ -121,3 +121,14 @@ test("pillState: the Programa's pill says its state in a word (owner 2026-11-30,
     assert.deepEqual([clip.state, clip.word, clip.title, clip.inPlayer], ["air", "No ar", "", true], "the player names it (Rodada F1)");
     assert.equal(clip.said, "no ar · no player");
 });
+
+// O modo treino (quadro 1 = C): the pill says Treino, never a count of screens.
+test("pillState: in training the word is Treino and no screens are counted", () => {
+    const doc = { screen: "show", content: { kind: "lyrics", title: "Hino", index: 0, slides: [{ text: "Um" }, { text: "Dois" }] } };
+    const st = pillState({ doc, training: true, where: { short: "nenhuma tela", warn: true } });
+    assert.equal(st.word, "Treino");
+    assert.equal(st.state, "warn");
+    assert.equal(st.title, "Hino");
+    assert.equal(st.saysWhere, false);
+    assert.equal(pillState({ doc: { screen: "show" }, training: true }).word, "Treino", "with nothing on the copy too");
+});

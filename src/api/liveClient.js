@@ -9,6 +9,16 @@
 //
 // Snapshots only move forward: one with an older rev than the one shown is
 // ignored, so a late event can't undo a newer reply.
+//
+// O modo treino (owner 2026-11-30, mockup "Ensaiar, checklist, monitores…",
+// quadro 1 = C): train(applyOp) gives THIS window a copy of the document to
+// practise on. While it lasts, call() runs the op on the copy with the same
+// rules (shared/live-state.mjs, passed in so this module stays small for the
+// outputs) and never reaches main; current() and the subscribers see the
+// copy; the real document still arrives underneath (real()). Every other
+// window — the outputs, the sound engine, the phones — reads main's, so
+// nothing practised reaches a screen. untrain() drops the copy: nothing of
+// it stays anywhere.
 
 import { ClientError } from "./errors.js";
 
@@ -24,6 +34,18 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
     let offset = 0;
     let started = false;
     const subscribers = new Set();
+    // The practice copy: { apply, raw (as main stores it), doc (as pages read it) }.
+    let training = null;
+
+    function tell(doc) {
+        for (const callback of [...subscribers]) {
+            try {
+                callback(doc);
+            } catch (err) {
+                console.error("[keryx] erro num ouvinte da projeção:", err);
+            }
+        }
+    }
 
     function adopt(raw) {
         if (!raw || typeof raw.rev !== "number") return current;
@@ -31,13 +53,8 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
         const { serverNow, ...doc } = raw;
         if (typeof serverNow === "number") offset = serverNow - Date.now();
         current = fromStore(doc);
-        for (const callback of [...subscribers]) {
-            try {
-                callback(current);
-            } catch (err) {
-                console.error("[keryx] erro num ouvinte da projeção:", err);
-            }
-        }
+        // In training the real document is kept, never shown.
+        if (!training) tell(current);
         return current;
     }
 
@@ -77,10 +94,31 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
     }
 
     return {
-        // The document, or null until the first read arrives.
+        // The document, or null until the first read arrives (in training, the copy).
         current() {
             start();
+            return training ? training.doc : current;
+        },
+        // What main holds, training or not (the phones' answers read it).
+        real() {
+            start();
             return current;
+        },
+        training: () => Boolean(training),
+        // Start practising from what is on air now, the screens unlocked
+        // (nothing reaches them anyway). false while nothing was read yet.
+        train(apply) {
+            if (training) return true;
+            if (!current || typeof apply !== "function") return false;
+            const raw = { ...toStore(current), locked: false };
+            training = { apply, raw, doc: fromStore(raw) };
+            tell(training.doc);
+            return true;
+        },
+        untrain() {
+            if (!training) return;
+            training = null;
+            tell(current);
         },
         subscribe(callback) {
             start();
@@ -92,6 +130,19 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
         // delivered to subscribers). Throws ClientError with a pt-BR message.
         async call(op, args = {}) {
             start();
+            if (training) {
+                let next;
+                try {
+                    next = training.apply(training.raw, op, toStore(args), Date.now() + offset);
+                } catch (err) {
+                    throw new ClientError(err?.message || "Falha na projeção.", err?.status || 400, err);
+                }
+                if (next !== training.raw) {
+                    training = { ...training, raw: next, doc: fromStore(next) };
+                    tell(training.doc);
+                }
+                return training.doc;
+            }
             return adopt(await unwrap(bridge.call(op, toStore(args)))) ?? current;
         },
         // "Now" on the clock the document's times use (timers, video position).
