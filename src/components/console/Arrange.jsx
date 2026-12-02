@@ -4,7 +4,7 @@ import Icon from "./Icon";
 // Ver › Editar painéis: the banner under the top bar while editing, never
 // over a monitor. It stays in the flow — a mode, not an alert: floating it
 // would cover the panel headers you drag (A4 = A, 2026-11-14, mockup
-// "Avisos flutuantes"; the state alerts float as cards, Alerts.jsx). Where
+// "Avisos flutuantes"; the state alerts are the top bar's, TopBar.jsx). Where
 // the modules go is the dock's (Dock.jsx, src/lib/console/dock.js);
 // `children`: the tray and the compact controls (Tamanhos, Divisão as a
 // menu, No ar, Travar, Painéis). One tighter line where it fits (32 px;

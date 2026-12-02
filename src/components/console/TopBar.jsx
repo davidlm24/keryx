@@ -49,6 +49,27 @@ function Clocks({ svcAt, onPlanner, readyProblems = 0 }) {
     );
 }
 
+// The screens' alert in the top bar (owner 2026-12-02, mockup "Alertas das
+// telas · onde mostrar", A; src/lib/console/alerts.js): it takes the outputs
+// status's place, coloured by its state, with the filled main action. The
+// title opens Saídas, its right click holds the rest (`card.menu`), and a
+// new alert (a new id, so a new element) pulses its ring 3 times.
+function TopAlert({ card, onAct, onOuts, openMenu }) {
+    const menu = card.menu && ((e) => {
+        e.preventDefault();
+        openMenu(e, { items: card.menu.map((m) => ({ label: m.label, title: m.title, onSelect: () => onAct(m.act) })) });
+    });
+    return (
+        <span className={`tb-alert is-${card.state}`} role={card.role} onContextMenu={menu || undefined}>
+            <button type="button" className="tb-alert-n kx-t" title={`${card.title} · ${card.tip}`} aria-label={`${card.title} · ${card.tip} · abrir Saídas`} onClick={onOuts}>
+                <Icon name={card.icon} /><span className="tb-alert-t">{card.title}</span>
+            </button>
+            <button type="button" className="tb-alert-act kx-t" onClick={() => onAct(card.main.act)}>{card.main.label}</button>
+            <i className="tb-alert-wave" aria-hidden="true" /><i className="tb-alert-wave is-2" aria-hidden="true" />
+        </span>
+    );
+}
+
 // The top bar, a menu bar: the KERYX menu (the mark), the environments
 // CONSOLE | BÍBLIA left of the search (bold caps, the gold underline: places, not
 // commands — "O topo", owner's pick B 2026-10-15; no icons), then the menu bar (Culto,
@@ -57,14 +78,15 @@ function Clocks({ svcAt, onPlanner, readyProblems = 0 }) {
 // is the app's: Configurações, Saídas, Verificar tudo, Ajuda), the search, the service clock in its compact
 // form ("◷ 19:00 · 9h46", the whole sentence in its tooltip: serviceClock in
 // src/lib/console/timeline.js; a click opens Planejar o culto), the clock,
-// the outputs status ("2 telas", the full label in its tooltip), the sync's
+// the outputs status ("2 telas", the full label in its tooltip; with a
+// screens' alert — Travadas, an output failing — the alerts in its place), the sync's
 // cloud (always, G5 = A: its dot green em dia, amber esperando or sem
 // internet, red precisa de você, grey without an account; a click drops its
 // summary), Ver (the panels glyph) and the bell. The screen actions (Tela preta, Logo, Limpar,
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
     const envTab = (value, label, title) => (
@@ -97,9 +119,11 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
             </div>
             <div className="tb-r">
                 <Clocks svcAt={svcAt} onPlanner={onPlanner} readyProblems={readyProblems} />
-                <button type="button" className={`kx-status kx-t ${outsState ? `is-${outsState}` : ""}`} onClick={() => toggle("outs")} title={`Telas e saídas · ${outsLabel}`} aria-label={`Telas e saídas · ${outsLabel}`} aria-expanded={open === "outs"}>
-                    <i className="kx-dot" /><span className="tb-outs-l">{outsCompact}</span>
-                </button>
+                {alerts.length ? alerts.map((card) => <TopAlert key={card.id} card={card} onAct={onAlert} openMenu={openMenu} onOuts={() => setOpen("outs")} />) : (
+                    <button type="button" className={`kx-status kx-t ${outsState ? `is-${outsState}` : ""}`} onClick={() => toggle("outs")} title={`Telas e saídas · ${outsLabel}`} aria-label={`Telas e saídas · ${outsLabel}`} aria-expanded={open === "outs"}>
+                        <i className="kx-dot" /><span className="tb-outs-l">{outsCompact}</span>
+                    </button>
+                )}
                 <SyncCloud open={open === "sync"} onToggle={() => toggle("sync")} />
                 {/* Ver: the modules, the density and the arrangements; beside the bell.
                     Its gold dot: pedidos not seen while the Painel is in the tray (Rodada Q, S9 = B). */}
