@@ -2766,7 +2766,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // at once; the cross deletes it. Wide, the Aviso rápido is a tab of
         // the panel beside the Prévia (and leaves Biblioteca › Avisos).
         const quickTab = (label) => js(`(() => { const t = [...document.querySelectorAll(".tabs-panel [role=tab]")].find((x) => x.textContent === ${JSON.stringify(label)}); if (t) t.click(); return Boolean(t); })()`);
-        await quickTab("Aviso rápido");
+        await quickTab("Avisos");
         result.quickAlertOnce = await waitFor(() => js(`document.querySelectorAll('.console input[placeholder="Aviso para as telas"]').length === 1 && Boolean(document.querySelector('.tabs-panel input[placeholder="Aviso para as telas"]'))`), 3000);
         const presetRows = async () => ((await js(`window.keryxDesktop.db.call("AlertPreset", "list", [])`)).data || []);
         const presetChips = () => js(`[...document.querySelectorAll(".kx-preset-t")].map((b) => b.textContent)`);
