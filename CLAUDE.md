@@ -3246,22 +3246,20 @@ the Banner of docs/design-system.md): the edit banner, the state cards
 and the Aviso rápido on air wear a 1 px border all round in their state's
 colour and its glyph first; the main way out is filled in that colour, the
 others ringed with `fg-1` text, and a Seg or switch inside sits in a darker
-well. **The state alerts float, nothing pushes the dock down** (owner
-2026-11-14, mockup "Avisos flutuantes", A1–A4 = A; in the flow every
-banner moved the whole console): Telas travadas and the failing-output
-alert are compact cards stacked at the console's top right (`Alerts.jsx`,
-`.kx-acard` over glass + `.kx-alerts`; the words and rules in
-`src/lib/console/alerts.js`, tested) — one line each: the state's glyph, a
-short title, the filled main action (Destravar / Reabrir / Ver saídas) and
-a "⋯" menu with the rest (Ver saídas, Esquecer, Tela preta, Mostrar logo);
-the old explanation is the card's tooltip. After `CHIP_MS` (10 s) a card
-shrinks to a chip of one word ("Travadas", "1 tela"); pointing or focusing
-opens it back, a click pins it, and a new state (a new id) enters full
-again; Reconectando never shrinks (a live alert). The cards sit at
-`--pop-top` right (the toast keeps the centre), `--z-alerts`: over the
-panels, under every scrim and THE window (they still go `inert` while it
-is open). `.main` no longer shrinks for them: its ResizeObserver simply
-stops seeing banners. Only the edit mode is still a banner in the flow
+well. **The state alerts live in the top bar, nothing floats and nothing pushes
+the dock down** (owner 2026-12-02, mockup "Alertas das telas · onde
+mostrar", A; in the flow every banner moved the whole console, and the
+floating cards of 2026-11-14 covered the Setlist's header and the
+Programa): Telas travadas and the failing-output alert take the outputs
+status's place ("2 telas") in the top bar, one pill each (`TopAlert` in
+TopBar.jsx, `.tb-alert` in console.css; the words and rules in
+`src/lib/console/alerts.js`, tested) — the state's tint and ring, its
+glyph and a short title (a click opens Saídas, the old explanation is its
+tooltip, its right click the rest: Esquecer, Tela preta, Mostrar logo)
+and the filled main action (Destravar / Reabrir / Ver saídas); the output
+first, Travadas beside it. A new one (a new id) pulses its ring 3 times
+as the important toast; under 1080 px the title goes, the glyph and the
+button stay. The Saídas popover anchors to it (`useAnchor`). Only the edit mode is still a banner in the flow
 (below).
 **Panel headers are the name and the buttons** (H1): no fixed subtitles
 (Camadas, Slides' "—", Temas' "em uso" is its tooltip), the Setlist's count

@@ -90,6 +90,25 @@
    widens and fades (owner 2026-10-27); still with reduced motion. */
 .console .topbar .tb-sync-dot.is-busy::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: tb-sync-pulse 1.2s var(--ease-out) infinite; }
 @keyframes tb-sync-pulse { from { transform: scale(1); opacity: .8; } to { transform: scale(2.6); opacity: 0; } }
+/* The screens' alerts (owner 2026-12-02, mockup "Alertas das telas · onde
+   mostrar", A; TopBar.jsx TopAlert, src/lib/console/alerts.js): Travadas and a
+   failing output take the outputs status's place in the bar — never floating
+   over a panel, never pushing the dock. The state's tint and 1 px ring, the
+   glyph and title (a click opens Saídas), the filled main action; a new one
+   pulses its ring 3 times as the important toast does (kx-toast-wave). */
+.console .topbar .tb-alert { position: relative; flex: none; height: 26px; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 3px 0 0; border-radius: var(--radius-round); font-size: var(--fs-ui); font-weight: 500; white-space: nowrap; }
+.console .topbar .tb-alert.is-warn { --st: var(--warn); --st-on: var(--on-brand); background: var(--warn-tint); color: var(--warn-fg); box-shadow: var(--warn-ring); }
+.console .topbar .tb-alert.is-rh { --st: var(--rh-fill); --st-on: var(--on-state); background: var(--rh-tint); color: var(--rh-fg); box-shadow: var(--rh-ring); }
+.console .topbar .tb-alert-n { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--radius-round); color: inherit; font-weight: 500; }
+.console .topbar .tb-alert-n:hover { color: var(--fg-1); }
+.console .topbar .tb-alert-act { height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-round); background: var(--st); color: var(--st-on); font-weight: 600; }
+.console .topbar .tb-alert-act:hover { background: color-mix(in srgb, var(--st) 85%, var(--fg-1)); }
+.console .topbar .tb-alert-act:active { background: color-mix(in srgb, var(--st) 85%, var(--bg-0)); }
+.console .topbar .tb-alert-wave { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--st); opacity: 0; pointer-events: none; animation: kx-toast-wave calc(var(--dur-fold) * 9) linear 3 both; }
+.console .topbar .tb-alert-wave.is-2 { animation-delay: calc(var(--dur-fold) * 2); }
+@media (prefers-reduced-motion: reduce) { .console .topbar .tb-alert-wave { display: none; } }
+/* Narrow: the glyph and the button stay, the title goes to the tooltip. */
+@container topbar (max-width: 1080px) { .console .topbar .tb-alert-t { display: none; } }
 @media (prefers-reduced-motion: reduce) { .console .topbar .tb-sync-dot.is-busy::after { display: none; } }
 /* The cloud's summary (SyncPop.jsx, board 6 of the Drive direto mockup). */
 .console .sync-pop { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
@@ -163,10 +182,6 @@
 }
 /* Popovers from the top bar open just under it (the Windows title strip included). */
 .console { --pop-top: calc(env(titlebar-area-height, 0px) + var(--gutter) + var(--topbar) + 4px); }
-/* The floating state cards (Alerts.jsx, kx-acard in bundle.css): a stack at the
-   console's top right, never in the flow — the toast keeps the centre. Over the
-   panels and the pills, under every scrim and THE window (z-alerts). */
-.console .kx-alerts { position: absolute; z-index: var(--z-alerts); top: var(--pop-top); right: var(--gutter); display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); max-width: min(560px, calc(100% - 2 * var(--gutter))); }
 .console .pop { position: absolute; z-index: var(--z-pop); }
 /* The right-click menu (ContextMenu.jsx): over everything, its own clear
    backdrop; fixed, so it is placed in window coordinates (the pointer's)
@@ -2820,6 +2835,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    bundle.css, the outputs in screen.css) and the colour swatches. */
 .console :is(.cfg-prev, .le-screen, .swatches button, .lib-swatch, .bgchip-t, .lyr-gen i, .lyr-dot, .cp-swatch, .cp-cell, .cp-big) { forced-color-adjust: none; }
 @media (forced-colors: active) {
+  /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
+  .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .console .topbar .tb-alert-wave { display: none; }
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
   /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */

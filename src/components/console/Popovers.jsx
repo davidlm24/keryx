@@ -166,7 +166,7 @@ export function NetShow({ row, screens, onShow }) {
 
 export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose, onForget, removed = [], onRestore, onIdentify = null, onSettings, ruleOf = null, onRule = null, displays = [], outputs = [], onPlace = null, netScreens = [], onNetShow = null }) {
     const look = useOutputLooks();
-    const anchor = useAnchor(".topbar .kx-status", 440, open === "outs");
+    const anchor = useAnchor(".topbar :is(.kx-status, .tb-alert)", 440, open === "outs");
     const box = useFocusFirst(open === "outs");
     // The switch moves on the click; the row's state catches up when the
     // window is there (onOpen/onClose read the outputs again when done).

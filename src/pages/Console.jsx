@@ -53,7 +53,6 @@ import OnAirPanel, { onAirCount } from "@/components/console/OnAirPanel";
 import CenterPanel, { PreviaPanel, PlayerSlot, captionOf, ProgramaPill } from "@/components/console/CenterPanel";
 import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
-import Alerts from "@/components/console/Alerts";
 import Rundown, { plannedTimes, SetlistFooter } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
@@ -1714,11 +1713,10 @@ export default function Console() {
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
             <TopBar inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
-                menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)} />
-
-            {/* A failing output and Travar telas float at the top right, never in the flow (owner 2026-11-14, mockup "Avisos flutuantes": the in-flow banners pushed the dock down). One output card at a time (outputHealth picks it). */}
-            <Alerts cards={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, problems: health.problems, locked: c.locked })} openMenu={openMenu} inert={winOpen ? "" : undefined}
-                onAct={(act) => {
+                menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)}
+                // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
+                alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked })} openMenu={openMenu}
+                onAlert={(act) => {
                     if (act === "black" || act === "logo") c.toggleScreen(act);
                     else if (act === "outs") setOpen("outs");
                     else if (act === "reopen" && health.banner) openOutput(health.banner.row.key);
