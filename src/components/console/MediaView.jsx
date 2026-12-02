@@ -339,7 +339,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             tabs={{ label: "Tipo de mídia", options: kinds, value: cat, onChange: setCat }}
             actions={<>
                 <Btn small onClick={() => fileRef.current?.click()} title="Vídeos, áudios, imagens, PDF"><Icon name="download" />Do computador…</Btn>
-                <Btn small onClick={addLink}><Icon name="youtube" />Link do YouTube…</Btn>
+                <Btn small onClick={() => addLink()}><Icon name="youtube" />Link do YouTube…</Btn>
             </>} />
         <div className="win-body mv">
             <input ref={fileRef} type="file" multiple hidden accept="video/*,audio/*,image/*,.gif,.pdf,.ppt,.pptx" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />

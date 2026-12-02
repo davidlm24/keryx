@@ -964,14 +964,16 @@ async function checkConsole(webContents, { live, outputs }) {
         // loaded from the app, never from the internet.
         result.progTitle13 = (await capTitle(PROG)) === "Canto do console" && await js(`getComputedStyle(document.querySelector("${capSel(PROG)}")).fontSize === "13px"`).catch(() => false);
         // No "Programa" word (owner 2026-10-14): the title itself wears the
-        // on-air colour (green since Rodada P, P1 = B: the --air-fg token), and
+        // on-air colour (green since Rodada P, P1 = B: the --air-fg token; since 2026-11-30
+        // the state is a word, `.pp-word`, that wears it, and the title is plain), and
         // no permanent frame of the alert red on the monitor.
         result.progOneTitle = await js(`(() => {
             const caps = [...document.querySelectorAll(".console .dock .kx-live-cap")].filter((e) => /^programa/i.test(e.textContent.trim()));
             const title = document.querySelector(".prog-pill:not(.prev-pill) .prog-cap .kx-mon-t");
+            const word = document.querySelector(".prog-pill:not(.prev-pill) .prog-cap .pp-word");
             const tone = (v) => { const p = document.createElement("i"); p.style.color = "var(" + v + ")"; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
             const frame = getComputedStyle(document.querySelector(".prog .kx-mon-screen"), "::after").borderTopColor;
-            return caps.length === 0 && Boolean(title) && getComputedStyle(title).color === tone("--air-fg") && frame !== tone("--danger") && !document.querySelector(".prog .kx-mon-cap");
+            return caps.length === 0 && Boolean(title) && Boolean(word) && getComputedStyle(word).color === tone("--air-fg") && frame !== tone("--danger") && !document.querySelector(".prog .kx-mon-cap");
         })()`).catch(() => false);
         result.projectorFont = Boolean(main) && await main.webContents.executeJavaScript(`(async () => {
             const faces = await document.fonts.load("40px Geist");
@@ -2766,7 +2768,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // at once; the cross deletes it. Wide, the Aviso rápido is a tab of
         // the panel beside the Prévia (and leaves Biblioteca › Avisos).
         const quickTab = (label) => js(`(() => { const t = [...document.querySelectorAll(".tabs-panel [role=tab]")].find((x) => x.textContent === ${JSON.stringify(label)}); if (t) t.click(); return Boolean(t); })()`);
-        await quickTab("Aviso rápido");
+        await quickTab("Avisos");
         result.quickAlertOnce = await waitFor(() => js(`document.querySelectorAll('.console input[placeholder="Aviso para as telas"]').length === 1 && Boolean(document.querySelector('.tabs-panel input[placeholder="Aviso para as telas"]'))`), 3000);
         const presetRows = async () => ((await js(`window.keryxDesktop.db.call("AlertPreset", "list", [])`)).data || []);
         const presetChips = () => js(`[...document.querySelectorAll(".kx-preset-t")].map((b) => b.textContent)`);
@@ -3390,7 +3392,7 @@ async function checkSystem(webContents, { dataDir, system, settings }) {
     // Restaurar lists the daily backups of the folder (restoring itself asks in a
     // native dialog and restarts; archive.stageRestore is unit tested).
     const listed = (await webContents.executeJavaScript(`window.keryxDesktop.system.call("backupList")`)).data;
-    result.restoreListed = Boolean(listed && listed.backups.length >= 1 && /^keryx-\d{4}-\d{2}-\d{2}\.db$/.test(listed.backups[0].name));
+    result.restoreListed = Boolean(listed && listed.backups.length >= 1 && /^keryx-\d{4}-\d{2}-\d{2}(-[\w-]+)?\.db$/.test(listed.backups[0].name));
     result.mediaOffByDefault = made.backup.media && made.backup.media.enabled === false;
     const usb = path.join(dataDir, "smoke-usb");
     const sample = path.join(dataDir, "media", "smoke-backup-media.txt");
