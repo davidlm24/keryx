@@ -1201,7 +1201,9 @@ async function checkConsole(webContents, { live, outputs }) {
         outputs.close("/Projection");
         await waitFor(() => !windowFor("/Projection"), 5000);
         // Closed by something other than the operator: a banner says so (outputs.js).
-        result.closedBanner = await waitText(webContents, "Projeção fechada", true, 8000);
+        // The top bar's alert (2026-12-02): its title hides under 1080 px (the
+        // glyph and the button stay), so read the alert itself, not the page's text.
+        result.closedBanner = await waitFor(() => js(`[...document.querySelectorAll(".topbar .tb-alert")].some((e) => e.textContent.includes("Projeção fechada"))`), 8000);
         await press("Escape");
         await waitFor(() => !live.get().content);
         await dblclick(".kx-row", "Canto do console");
@@ -3337,13 +3339,16 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
             // missed it (DROP_GRACE_MS: its stream's retry is no drop), so
             // up to one 5 s poll + 10 s + a poll's slack.
             const end = Date.now() + 24000;
-            while (Date.now() < end && !(await consoleText()).includes(dropped)) await sleep(300);
-            const text = await consoleText();
+            // The top bar's alert carries the words even when its title is hidden (2026-12-02).
+            const alertText = () => webContents.executeJavaScript(`[...document.querySelectorAll(".topbar .tb-alert")].map((e) => e.textContent).join(" ")`).catch(() => "");
+            const seen = async () => `${await consoleText()} ${await alertText()}`;
+            while (Date.now() < end && !(await seen()).includes(dropped)) await sleep(300);
+            const text = await seen();
             result.dropBanner = text.includes(dropped);
-            // The status button shows the compact "1 com problema" (Rodada E1);
-            // its title carries the whole label, so read the title too.
-            result.dropLabel = await webContents.executeJavaScript("(() => { const b = document.querySelector('.kx-status'); const t = document.querySelector('.topbar'); return { title: b ? b.title : null, shown: b ? b.innerText : null, bar: t ? Math.round(t.getBoundingClientRect().width) : null, hidden: document.hidden }; })()").catch(() => null);
-            result.dropStatus = /Saídas · \d+ com problema/.test(text) || /Saídas · \d+ com problema/.test((result.dropLabel && result.dropLabel.title) || "");
+            // What the top bar shows in the outputs status's place: the alert.
+            result.dropLabel = await webContents.executeJavaScript("(() => { const b = document.querySelector('.topbar :is(.kx-status, .tb-alert-n)'); const t = document.querySelector('.topbar'); return { title: b ? b.title : null, shown: b ? b.innerText : null, bar: t ? Math.round(t.getBoundingClientRect().width) : null, hidden: document.hidden }; })()").catch(() => null);
+            // With an output alert the top bar shows it in the status's place (2026-12-02).
+            result.dropStatus = await webContents.executeJavaScript(`Boolean(document.querySelector(".topbar .tb-alert.is-warn"))`).catch(() => false);
         }
     } finally {
         if (!lyrics.isDestroyed()) lyrics.close();
