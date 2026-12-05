@@ -947,6 +947,12 @@
         "source_url": {
           "type": "text"
         },
+        "end_at": {
+          "type": "text"
+        },
+        "end_fade": {
+          "type": "real"
+        },
         "youtube_state": {
           "type": "text"
         },

@@ -1073,7 +1073,24 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   each field saves on blur or Enter, only what changed (`mediaInfoPatch`,
   `cleanSourceUrl` in src/lib/console/mediaInfo.js, tested: never an empty
   name or a link that is not http(s)). F2 and a double click still rename
-  in the list. **A window's side menu is
+  in the list. **Termina em** (owner 2026-12-05: "cortar o final de um vídeo
+  sem precisar sincronizar com uma letra"): under Informações a video or an
+  audio of the computer (never a YouTube link) has its own end,
+  `Media.end_at` (s, stored as text) and `Media.end_fade` ("" = 3, 0 =
+  Corte), typed as 3:42 or 3:42,5, or "Aqui" = where it plays on air now
+  (`airPosition`), ✕ takes it off (`MediaEndRow`; rules and words in
+  `src/lib/console/mediaEnd.js`, tested). **Console only, the live state
+  knows nothing of it** (the outputs' bundle stays as it was):
+  `useMediaEnds` (Console.jsx, never /Janela) watches every 150 ms each
+  layer playing a file with an end (`layerEnds`: the media layer, the video
+  channel, the audio channel, a fundo musical included) and when it CROSSES
+  the point (seen before it, then past it, playing; once per item) sends
+  `endOps`: a single file `media.clear`/`video.clear` with `fade` and
+  `ended`, the audio channel `audio.ended` then `audio.clear` with `fade`, a
+  list its `*.advance` — so the Setlist automática goes on; the toast says
+  it ended at its mark. A song's own Fim on the same url wins
+  (`content.ends`). The player's bar ends there too (`endLengthOf` beside
+  `endLength`, PlayerBar.jsx). **A window's side menu is
   always `WinNav`** (kx.jsx; owner 2026-10-22, "Bibliotecas" B2 = A,
   "standard for all windows"): docked on the window's surface, never a
   card or a Panel, a `line-soft` rule on its right, 240 px down to 180 as

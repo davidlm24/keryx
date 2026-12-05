@@ -31,6 +31,17 @@
       "type": "string",
       "description": "O link do YouTube de onde o arquivo foi baixado (Baixar para a Mídia, 2026-10-27); vazio = veio do computador"
     },
+    "end_at": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Termina em (2026-12-05): onde um vídeo ou áudio do computador sai do ar sozinho, com fade, em segundos, sem precisar de uma letra; vazio = toca até o arquivo acabar (src/lib/console/mediaEnd.js)"
+    },
+    "end_fade": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Termina em: duração do fade em segundos (vazio = 3)"
+    },
     "youtube_state": {
       "type": "string",
       "enum": ["ok", "blocked", "missing"],
