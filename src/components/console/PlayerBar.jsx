@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icon";
 import { IconBtn, Seg } from "./kx";
 import { livePosition } from "@shared/live-state.mjs";
@@ -9,6 +9,8 @@ import { useFramePreview } from "./useFramePreview";
 import { slideNameAt, tipLeft, tipPicture, FRAME_W, FRAME_H } from "@/lib/console/seekPreview";
 import { followLabel, followAction } from "@/lib/console/followWords";
 import { endLength, startFrom, fromOp } from "@/lib/console/songEnd";
+import { endLookup, endLengthOf } from "@/lib/console/mediaEnd";
+import { useLibrary } from "./useConsoleData";
 import { followStart } from "@/lib/console/lyricSync";
 
 const HOT = 0.95; // about -3 dBFS
@@ -229,6 +231,8 @@ function Seek({ value, duration, from = 0, can, scrubbing, ticks, frames, cover,
 // (only its icon, the controls dimmed). Acts on the document the console
 // drives (the live state; while the screens are locked its controls are refused).
 export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
+    const library = useLibrary();
+    const mediaEndOf = useMemo(() => endLookup(library.media), [library.media]);
     const { cur } = c;
     const layers = playerLayers(cur);
     const layer = playerLayer(cur, picked);
@@ -243,7 +247,8 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const fileLength = clockOnly ? clockLength(cur.content.slides, follow) : media?.duration || reported || (followsItem(follow, media) ? follow.length || null : null);
     // The song's Fim is its end on the bar (owner 2026-11-12): the total, the
     // remaining time, the seek and the marks stop there (within the file).
-    const fim = clockOnly ? null : endLength(cur, media);
+    // A Mídia file's own "Termina em" (owner 2026-12-05, mediaEnd.js) when no song's Fim is on it.
+    const fim = clockOnly ? null : endLength(cur, media) || endLengthOf(media, mediaEndOf);
     const fileEnd = fim ? (fileLength ? Math.min(fim, fileLength) : fim) : fileLength;
     // The song's Início (owner 2026-11-28, C3 A): the bar counts from it, 0:00
     // there, and nothing seeks before it; the ops stay in the file's time.

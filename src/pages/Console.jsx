@@ -28,6 +28,7 @@ import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
 import { useConsole } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
+import { useMediaEnds } from "@/components/console/useMediaEnds";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
@@ -169,6 +170,8 @@ export default function Console() {
     useAudioFeed(c.live);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
+    // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
+    useMediaEnds(c, data.media);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
