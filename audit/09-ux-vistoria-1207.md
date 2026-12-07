@@ -25,8 +25,8 @@ Gravidade: **Alta** = pode pôr a coisa errada na tela ou deixar o operador sem 
 | D6 | O duplo clique envia ao ar e não havia como desligar; o aviso disso era um tooltip | 16 listas [código] | Média | **Feito** (Onda 2): `User.double_click` |
 | D7 | Na Bíblia nada dizia onde digitar a referência | `BibleEnv.jsx` [código] | Média | **Feito** (Onda 4, PR 511) [prévia] |
 | D8 | Editar vídeo: "Aqui" não dizia o que marca; o Fim dizia "Sai do ar aqui" (é onde o som começa a descer); tudo com o mesmo peso | `SyncView.jsx` [código] | Média | **Feito** (Ondas 1 e 3, PRs 508 e 510) [prévia] |
-| D9 | Adicionar à setlist cai em lugares diferentes conforme a porta: música vai ao fim, seção e aviso vão para baixo do item da prévia, o arrasto cai onde soltar | `useSetlistWrites.js` (`addSong`, `addRowToSetlist`, `addStageToSetlist`) [código] | Média | **Aberto** → Fase B. Os avisos já dizem a mesma frase (Onda 1) |
-| D10 | O aviso de adicionar diz só "na setlist": não diz se é a Setlist compartilhada ou um culto. A Mídia aberta pelo Planejar o culto adiciona à Setlist do console, não ao culto que está sendo planejado | `useSetlistWrites.js` `ensureService`, `MediaView.jsx` [código] | Média | **Aberto** → Fase B |
+| D9 | Adicionar à setlist cai em lugares diferentes conforme a porta: música vai ao fim, seção e aviso vão para baixo do item da prévia, o arrasto cai onde soltar | `useSetlistWrites.js` (`addSong`, `addRowToSetlist`, `addStageToSetlist`) [código] | Média | **Feito** (Fase B, escolha A do dono): toda porta põe o item depois do item da setlist que está na prévia, senão no fim [prévia] |
+| D10 | O aviso de adicionar diz só "na setlist": não diz se é a Setlist compartilhada ou um culto. A Mídia aberta pelo Planejar o culto adiciona à Setlist do console, não ao culto que está sendo planejado | `useSetlistWrites.js` `ensureService`, `MediaView.jsx` [código] | Média | **Feito** (Fase B): o aviso diz onde entrou e em qual lista; a Mídia vinda do planejador adiciona ao culto dele |
 | D11 | A pergunta de mudanças não salvas só oferece Descartar ou Cancelar; quem quer salvar tem de cancelar e procurar o Salvar | `ConfirmDialog.jsx` e os editores [código] | Média | **Aberto** → Fase C |
 | D12 | Na Bíblia, o modo Buscar deixa o seletor Ler / Comparar sem nada marcado | `BibleEnv.jsx` (`MODES` não tem "buscar") [código] | Baixa | **Aberto** → Fase D |
 | D13 | Vídeos e imagens da Biblioteca só entravam na setlist arrastando | `Library.jsx` [código] | Média | **Feito** (Onda 1) |
@@ -126,7 +126,9 @@ Marca do dono F1 = A: uma linha sob a tela, "Antes: Hino de exemplo · 2/6", com
 - **Aceite:** com uma música no ar, enviar um versículo pela Bíblia e voltar à música sem trocar de ambiente; travado, recusa com a mensagem de sempre.
 - **Testes:** os de `restore.js` já cobrem o que volta; conferir na prévia. Mockup pequeno antes (a pílula ganha um botão).
 
-### Fase B — Uma regra para onde o item entra na setlist (D9, D10)
+### Fase B — Uma regra para onde o item entra na setlist (D9, D10) · feita
+
+Escolha do dono: A (depois do item da setlist que está na prévia; sem ele, no fim). Regra em `addSlot` (`src/lib/console/setlistAdd.js`). O texto abaixo é o plano original.
 
 - **O que:** decidir uma regra (proposta: sempre depois do item na prévia, se ele é da setlist; senão no fim) e dizer no aviso para onde foi ("na Setlist" ou "em <culto>"). A Mídia aberta pelo planejador adiciona ao culto do planejador.
 - **Arquivos:** `src/components/console/useSetlistWrites.js`, `src/lib/console/setlist.js` (`addedSay`), `src/components/console/WinPages.jsx` (a Mídia vinda do planejador).

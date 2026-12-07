@@ -69,7 +69,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const { services, view, items, loaded } = useRundown(activeSvc.activeId);
     const service = view.service;
     const serviceId = service?.id || null;
-    const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary });
+    const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId: c.prev?.args?.ref?.serviceItemId || null });
     const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor });
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
