@@ -1355,7 +1355,16 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   text panel's Buscar mode; Ler goes back). The text panel's header is the
   chapter, two icons (Selecionar todos, Limpar seleção) and Ler | Comparar;
   under it Recentes, Favoritos and Anotações are dropdowns on the left,
-  their counts inside the list. **No ar has no header** (owner
+  their counts inside the list. **Back to what the passage covered** (vistoria de UX
+  2026-12-07, Fase A, owner's mark F1 = A): while a passage is on air over
+  something else, a line under the No ar screen says "Antes: Hino de exemplo
+  · 2/6" with Voltar, which puts that item back on air where it stopped, in
+  one click, without leaving the Bíblia (`backFromBible`/`backLabel` in
+  src/lib/console/bibleBack.js, tested: the `live.history` entry the passage,
+  or the run of passages, took the place of; nothing covered, or an Esc in
+  between, = no line; sent through `stageFromHistory` + `restoreArgs`, off
+  while the screens are locked). Voltar ao anterior's list stays in the
+  Programa's pill. **No ar has no header** (owner
   2026-10-16): its screen on top and the Programa's pill with icons only
   (the state's dot, Tela preta, Logo, Limpar, Encerrar). It starts as its three columns
   (`fromBibleArrangement`); BibleEnv builds the modules, Console.jsx keeps

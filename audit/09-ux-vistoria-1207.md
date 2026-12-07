@@ -21,7 +21,7 @@ Gravidade: **Alta** = pode pôr a coisa errada na tela ou deixar o operador sem 
 | D2 | Tela preta, Logo, Limpar e Parar não diziam o que deixam no lugar; só a pergunta do Encerrar dizia | `CenterPanel.jsx`, `PlayerBar.jsx` [código] | Alta | **Feito** (Onda 1, PR 508): `airActions.js`, testado contra `applyOp` |
 | D3 | O Esc encerra na hora e o botão pergunta; sem escolha para quem prefere outra coisa | `Console.jsx`, `liveKeys.js` [código] | Alta | **Feito** (Onda 2): `User.esc_key`. O padrão não mudou. Teclado real **[desktop]** |
 | D4 | Autoplay ligado só aparecia no interruptor do rodapé, com a mesma palavra ligado ou desligado | `Rundown.jsx` [código] | Alta | **Feito** (Onda 2): etiqueta no cabeçalho e frase no rodapé [prévia] |
-| D5 | Da Bíblia não há como voltar ao que estava no ar antes: o "Voltar ao anterior" só existe na pílula do Programa, no outro ambiente | `BibleEnv.jsx` (a pílula do No ar só tem Tela preta, Logo, Limpar, Encerrar) [código] | Alta | **Aberto** → Fase A |
+| D5 | Da Bíblia não há como voltar ao que estava no ar antes: o "Voltar ao anterior" só existe na pílula do Programa, no outro ambiente | `BibleEnv.jsx` (a pílula do No ar só tem Tela preta, Logo, Limpar, Encerrar) [código] | Alta | **Feito** (Fase A): a linha "Antes: … · Voltar" sob a tela do No ar [prévia] |
 | D6 | O duplo clique envia ao ar e não havia como desligar; o aviso disso era um tooltip | 16 listas [código] | Média | **Feito** (Onda 2): `User.double_click` |
 | D7 | Na Bíblia nada dizia onde digitar a referência | `BibleEnv.jsx` [código] | Média | **Feito** (Onda 4, PR 511) [prévia] |
 | D8 | Editar vídeo: "Aqui" não dizia o que marca; o Fim dizia "Sai do ar aqui" (é onde o som começa a descer); tudo com o mesmo peso | `SyncView.jsx` [código] | Média | **Feito** (Ondas 1 e 3, PRs 508 e 510) [prévia] |
@@ -117,7 +117,9 @@ Cada fase é um PR independente. As que mudam a tela pedem mockup e a marca do d
 | 3 | davidlm24/keryx#510 | O Corte do Editar vídeo enxuto |
 | 4 | davidlm24/keryx#511 | A linha da referência na Bíblia |
 
-### Fase A — Voltar ao anterior na Bíblia (D5)
+### Fase A — Voltar ao anterior na Bíblia (D5) · feita
+
+Marca do dono F1 = A: uma linha sob a tela, "Antes: Hino de exemplo · 2/6", com o botão Voltar (um clique). Regra em `src/lib/console/bibleBack.js`. O texto abaixo é o plano original.
 
 - **O que:** o botão "Voltar ao anterior" na pílula do No ar da Bíblia, com o mesmo popover do Programa.
 - **Arquivos:** `src/components/console/BibleEnv.jsx` (a pílula), `CenterPanel.jsx` (`ScreenActions` ou um botão ao lado), `src/pages/Console.jsx` (o popover `hist` hoje ancora no Programa).
