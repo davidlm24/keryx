@@ -20,7 +20,9 @@ import { lookDefaults } from "@/lib/console/lookDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
 import { useBibleEditions } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
-import { stageFromVerses, stageRebuiltOnAir } from "@/lib/console/stage";
+import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
+import { restoreArgs } from "@/lib/console/restore";
+import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
 import { verseNumbers } from "@/lib/verseMarks";
@@ -605,6 +607,8 @@ export default function BibleEnv({ onQuickRef = null, c, logoUrl, request, stage
     // chosen text in the middle, what is on air on the right). Where they go
     // is the Bíblia's dock (Ver › Editar painéis; src/lib/console/dock.js,
     // Console.jsx keeps it): each is built here apart from its place.
+    // What the passage on air covered (bibleBack.js), to go back to.
+    const back = backFromBible(c.cur);
     const modules = {
         books: (
             <Panel className="bpick-books" title="Livros" actions={<>
@@ -761,6 +765,16 @@ export default function BibleEnv({ onQuickRef = null, c, logoUrl, request, stage
                         <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions c={c} onEnd={onEnd} /></div>
                     </div></div>
                 </div>
+                {/* Back to what the passage covered (vistoria 2026-12-07, Fase A, F1 = A;
+                    bibleBack.js): the song where it stopped, in one click, without
+                    leaving the Bíblia. Only while a passage is over something else. */}
+                {back && (
+                    <div className="bback" role="group" aria-label="Voltar ao que estava no ar antes">
+                        <Icon name="undo" />
+                        <span className="bback-t" title={backLabel(back)}><span className="k">Antes:</span> {backLabel(back)}</span>
+                        <Btn small kind="outline" disabled={c.locked} onClick={() => onSend(stageFromHistory(back, restoreArgs))} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
+                    </div>
+                )}
                 <div className="kx-panel-h" style={{ borderTop: "1px solid var(--line)" }}>
                     <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
 
