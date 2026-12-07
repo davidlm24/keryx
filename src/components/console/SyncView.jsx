@@ -70,7 +70,13 @@ function TimeField({ value, onCommit, sug = false, label = "Tempo do slide" }) {
 // first sound. The page keeps the FILE's time (the marks never move); the
 // raw value is kept and the one used is clamped (clampStart) to the first
 // marked slide and the Fim at every render.
-export default function SyncView({ title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", canInsert = false, onApply, onClose, escRef, active = true, say }) {
+// `mediaOnly` (owner 2026-12-07: "a marcação deve ser uma das funções do
+// editor de vídeos / música com o timeline"): a Mídia file with no song —
+// "Início e fim…" opens this page on it, only the Início and the Fim with
+// its fade; nothing of lyrics, marks or the playback picker. Aplicar gives
+// back { start_at, end_at, end_fade } (the host saves the Media row). A
+// song with media and no slides gets the Início and Fim rows too.
+export default function SyncView({ mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", canInsert = false, onApply, onClose, escRef, active = true, say }) {
     const col = useWinCol("sync.slides", { name: "Slides", def: 440, min: 340, max: 760, sign: -1 });
     const ask = useConfirm();
     // The lines and their slides as they are now: a part with no lyrics
@@ -364,7 +370,9 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
     };
 
     const leave = async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as marcas?", text: `As marcas de "${title}" mudaram e não foram aplicadas.`, ok: "Descartar" }))) return;
+        if (dirty && !(await ask(mediaOnly
+            ? { title: "Descartar as mudanças?", text: `O início e o fim de "${title}" mudaram e não foram aplicados.`, ok: "Descartar" }
+            : { title: "Descartar as marcas?", text: `As marcas de "${title}" mudaram e não foram aplicadas.`, ok: "Descartar" }))) return;
         onClose(all);
     };
     const apply = () => {
@@ -535,7 +543,7 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
         ? (slideNow >= 0 ? slides.slice(slideOf[slideNow].first, slideOf[slideNow].end).map((l) => l.text).join("\n") : "")
         : playingIdx >= 0 ? slides[playingIdx]?.text : "";
     const slideStartLines = new Set(slideOf.map((g) => { for (let i = g.first; i < g.end; i++) if (isMark(starts[i])) return i; return -1; }));
-    const sourceWord = live ? "Ao vivo · relógio, sem mídia" : video ? "Vídeo · com a letra como sai na tela" : "Playback";
+    const sourceWord = live ? "Ao vivo · relógio, sem mídia" : mediaOnly ? (video ? "Vídeo" : "Áudio") : video ? "Vídeo · com a letra como sai na tela" : "Playback";
     const anchor = sug ? anchorIndex(starts) : -1;
     // A slide the recording did not have, still unmarked: said under the list.
     const missing = !(sug || done) ? [] : byLine ? slideOf.map((g, k) => (isMark(g.start) ? -1 : k)).filter((k) => k >= 0) : (sug || done).missing.filter((i) => !isMark(starts[i]));
@@ -617,26 +625,28 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
 
     return (
         <>
-            <WinBar title="Marcar os tempos" sub={`${title || "Música"} · ${sug ? `${marked} marcas da internet` : `${byLine ? slidesMarked : marked}/${byLine ? slideOf.length : n} ${byLine ? "slides marcados" : "marcados"}${dirty || split ? " · não aplicado" : ""}`}`}
+            <WinBar title={mediaOnly ? "Início e fim" : "Marcar os tempos"} sub={mediaOnly ? `${title || "Arquivo"}${dirty ? " · não aplicado" : ""}` : `${title || "Música"} · ${sug ? `${marked} marcas da internet` : `${byLine ? slidesMarked : marked}/${byLine ? slideOf.length : n} ${byLine ? "slides marcados" : "marcados"}${dirty || split ? " · não aplicado" : ""}`}`}
                 actions={<>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!dirty || Boolean(sug)} onClick={apply} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : "Leva as marcas (e o vídeo ou playback escolhido) para o Editor de música; o Salvar de lá grava"}>Aplicar</Btn>
+                    <Btn small kind="brand" disabled={!dirty || Boolean(sug)} onClick={apply} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : mediaOnly ? "Grava o início e o fim neste arquivo da Mídia" : "Leva as marcas (e o vídeo ou playback escolhido) para o Editor de música; o Salvar de lá grava"}>Aplicar</Btn>
                 </>} />
             <div className="win-body sync">
                 <div className="col center">
                     <Panel className="is-head-wrap" title={sourceWord} actions={<>
                         {/* How fast the media plays: the media's (Rodada O, O7). */}
-                        <span className="pl-popwrap" ref={pickAnchor}>
+                        {!mediaOnly && <span className="pl-popwrap" ref={pickAnchor}>
                             <Btn small className={picking ? "is-on" : ""} onClick={() => setPicking(!picking)} title="O vídeo ou o playback para marcar: da Mídia, ou do computador" aria-haspopup="dialog" aria-expanded={picking}>{media ? "Trocar…" : "Vídeo ou playback…"}</Btn>
-                        </span>
+                        </span>}
                         {picking && <PlaybackPicker anchorRef={pickAnchor} media={libMedia} current={media} onPick={chooseMedia} onClose={() => setPicking(false)} onComputer={() => { setPicking(false); fileRef.current?.click(); }} />}
                         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; fromComputer(f); }} />
                         <Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} />
+                        {!mediaOnly && <>
                         <Btn small disabled={!n} onClick={openFind} title="As marcas de uma gravação da música no LRCLIB; depois você acerta o 1º slide no seu playback"><Icon name="globe" />Buscar marcas…</Btn>
                         {rec === null
                             ? <Btn small kind="outline" disabled={!n} onClick={startRecording} title={byLine ? "Toca e, a cada Espaço, marca o começo de um slide e pula para o próximo · as outras marcas ficam" : "Toca e, a cada Espaço, marca o próximo slide a partir do escolhido · as outras marcas ficam"}>{byLine ? `Gravar a partir do slide ${slideAt(sel) + 1}` : `Gravar a partir do slide ${Math.min(sel + 1, n)}`}</Btn>
                             : <Btn small kind="rh" onClick={stopRecording} title="Parar de gravar · Esc">Gravando · Espaço marca o slide {byLine ? slideAt(rec) + 1 : rec + 1}</Btn>}
                         <Btn small disabled={!duration || !n} onClick={spread} title={duration ? `Espalha as ${byLine ? "linhas" : "marcas"} igualmente pela duração da música · depois ajuste as que destoarem` : "Preencha a duração da música no editor"}>Distribuir pelo tempo…</Btn>
+                        </>}
                     </>} bodyStyle={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)" }}>
                         {sug && (
                             <div className="sync-note is-ask" role="status">
@@ -689,8 +699,10 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
                         <div className={`sync-stage ${video ? "is-video" : ""}`}>
                             {video && <video ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} />}
                             {!video && !live && <audio ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} />}
-                            {!video && <span className="sync-src"><Icon name={live ? "clock" : "music"} />{live ? "Relógio ao vivo" : "Playback"}</span>}
-                            {sug
+                            {!video && <span className="sync-src"><Icon name={live ? "clock" : mediaOnly ? "volume" : "music"} />{live ? "Relógio ao vivo" : mediaOnly ? "Áudio" : "Playback"}</span>}
+                            {mediaOnly
+                                ? (!video && <div className="sync-lyric"><span>{title}</span></div>)
+                                : sug
                                 ? <div className="sync-lyric"><span className="kx-meta">Espere o canto começar com</span>{String(slides[anchor]?.text || "").split("\n").map((l, k) => <span key={k}>{l}</span>)}</div>
                                 : !marked && rec === null
                                     ? (
@@ -737,19 +749,21 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
                             onSeekStart={seekFromRuler} onSeekMove={seekFromRuler} onSeekEnd={() => {}}
                             onLaneClick={seekFromRuler} onCenter={(at) => { viewFollows.current = false; setFrom(clampFrom(at - span / 2, span, duration)); }} onWheel={onWheel} />
                         {sug && <span className="kx-meta">Tracejadas: as marcas da internet, ainda nos tempos da gravação original.</span>}
-                        <span className="kx-meta">A régua de cima leva o tempo (clique ou arraste) · arraste uma marca para ajustar (encaixa em {String(STEP).replace(".", ",")} s), um clique nela vai até o tempo dela · roda do mouse desliza, Ctrl + roda aproxima. Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → 2 s · [ ] velocidade.</span>
+                        {mediaOnly
+                            ? <span className="kx-meta">A régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · roda do mouse desliza, Ctrl + roda aproxima · Espaço toca · ← → 2 s.</span>
+                            : <span className="kx-meta">A régua de cima leva o tempo (clique ou arraste) · arraste uma marca para ajustar (encaixa em {String(STEP).replace(".", ",")} s), um clique nela vai até o tempo dela · roda do mouse desliza, Ctrl + roda aproxima. Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → 2 s · [ ] velocidade.</span>}
                     </Panel>
                 </div>
                 {col.split}
                 <div className="col" style={col.style}>
-                    <Panel title={<>Slides <span className="kx-count">· {rows.length}</span></>} bodyStyle={{ overflow: "auto" }}>
-                        {!n && <Empty icon="list" title="Nenhum slide">Escreva a letra no editor primeiro.</Empty>}
+                    <Panel title={mediaOnly ? "Início e fim" : <>Slides <span className="kx-count">· {rows.length}</span></>} bodyStyle={{ overflow: "auto" }}>
+                        {!n && !mediaOnly && <Empty icon="list" title="Nenhum slide">{live ? "Escreva a letra no editor primeiro." : "Escreva a letra no editor para marcar os slides. O início e o fim já dá para marcar."}</Empty>}
                         <div className="sync-list">
-                            {!live && n > 0 && (
+                            {!live && (
                                 <div className={`sync-row sync-start ${isMark(inicio) ? "is-set" : ""}`} title="De onde o som começa no ar · o arquivo não muda e as marcas ficam no tempo dele">
                                     <span className="n">Início</span>
                                     <span className="sync-txt">{isMark(inicio) ? "Começa aqui no ar" : "Do começo do arquivo"}</span>
-                                    <TimeField label="Início da música" value={inicio} onCommit={(v) => changeStart(v)} />
+                                    <TimeField label={mediaOnly ? "Início do arquivo" : "Início da música"} value={inicio} onCommit={(v) => changeStart(v)} />
                                     <span className="sync-acts">
                                         <IconBtn small name="minus" title="−0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(inicio)} onClick={(e) => changeStart(inicio - endStep(e))} />
                                         <IconBtn small name="plus" title="+0,1 s · Shift 1 s · Alt 0,01 s" onClick={(e) => changeStart(zero + endStep(e))} />
@@ -760,7 +774,7 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
                                     </span>
                                 </div>
                             )}
-                            {!live && n > 0 && (
+                            {!live && n > 0 && !mediaOnly && (
                                 <div className="sync-row sync-intro" title="O que as telas mostram antes do 1º slide entrar">
                                     <span className="n">Intro</span>
                                     <span className="sync-txt sync-lines"><span>Antes do 1º slide{isMark(rows[0]?.value) ? ` · ${fmtTime(zero).slice(0, -3)}–${fmtTime(rows[0].value).slice(0, -3)}` : ""}</span></span>
@@ -791,18 +805,18 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
                                 );
                             })}
                         </div>
-                        {!live && n > 0 && (
+                        {!live && (
                             <div className="sync-list sync-endlist">
                                 <div className={`sync-row sync-end ${isMark(end) ? "is-set" : ""}`} title="Onde o som começa a descer e a música sai do ar">
                                     <span className="n">Fim</span>
-                                    <span className="sync-txt">Fim da música</span>
-                                    <TimeField label="Fim da música" value={end} onCommit={(v) => changeEnd(v)} />
+                                    <span className="sync-txt">{mediaOnly ? "Fim do arquivo" : "Fim da música"}</span>
+                                    <TimeField label={mediaOnly ? "Fim do arquivo" : "Fim da música"} value={end} onCommit={(v) => changeEnd(v)} />
                                     <span className="sync-acts">
                                         <IconBtn small name="minus" title="−0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(end)} onClick={(e) => changeEnd(end - endStep(e))} />
                                         <IconBtn small name="plus" title="+0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(end)} onClick={(e) => changeEnd(end + endStep(e))} />
                                         <Btn small onClick={() => changeEnd(now())} title="O fim no tempo de agora">Aqui</Btn>
                                         <Btn small disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho no fim"><Icon name="play" size={12} />Ouvir o fim</Btn>
-                                        <IconBtn small name="x" title="Tirar o fim · a música toca até o arquivo acabar" disabled={!isMark(end)} onClick={() => changeEnd(null)} />
+                                        <IconBtn small name="x" title={mediaOnly ? "Tirar o fim · toca até o arquivo acabar" : "Tirar o fim · a música toca até o arquivo acabar"} disabled={!isMark(end)} onClick={() => changeEnd(null)} />
                                     </span>
                                 </div>
                                 {isMark(end) && (
@@ -812,12 +826,13 @@ export default function SyncView({ title = "", artist = "", slides: slideRows = 
                                         <NumBox label="Segundos do fade" value={endFade} min={0} max={10} step={0.1} unit="s" onChange={(v) => { snapshot(); setEndFade(Math.round(v * 10) / 10); }} />
                                     </div>
                                 )}
-                                {!isMark(end) && <span className="kx-meta sync-endnote">Sem fim marcado, a música toca até o arquivo acabar.</span>}
+                                {!isMark(end) && <span className="kx-meta sync-endnote">{mediaOnly ? "Sem fim marcado, o arquivo toca até acabar." : "Sem fim marcado, a música toca até o arquivo acabar."}</span>}
+                                {mediaOnly && <span className="kx-meta sync-endnote">No ar, o arquivo começa no Início e sai no Fim descendo no fade; a Setlist automática segue. O arquivo não muda.</span>}
                             </div>
                         )}
                         {picked.size > 0 && <div className="listhead sync-picked" role="status"><span className="kx-meta">{picked.size} {picked.size === 1 ? "selecionado" : "selecionados"} · arraste uma marca deles ou use − / +: todos andam juntos · Esc limpa</span></div>}
                         {missing.length > 0 && <div className="listhead"><span className="kx-meta">{missing.length === 1 ? `${missing[0] + 1} · "${firstLine(byLine ? rowText(missing[0]) : slides[missing[0]]?.text)}" não está nessa gravação: marque com Aqui.` : `${missing.map((i) => i + 1).join(", ")} não estão nessa gravação: marque com Aqui.`}</span></div>}
-                        <div className="listhead"><span className="kx-meta">Verde: o slide tocando agora · dourado: o que o Espaço marca · um clique, o ✕ ou o Backspace trazem o dourado para o slide · clique num slide para ir ao tempo dele.</span></div>
+                        {!mediaOnly && <div className="listhead"><span className="kx-meta">Verde: o slide tocando agora · dourado: o que o Espaço marca · um clique, o ✕ ou o Backspace trazem o dourado para o slide · clique num slide para ir ao tempo dele.</span></div>}
                     </Panel>
                 </div>
             </div>

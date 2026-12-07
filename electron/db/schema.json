@@ -947,6 +947,9 @@
         "source_url": {
           "type": "text"
         },
+        "start_at": {
+          "type": "text"
+        },
         "end_at": {
           "type": "text"
         },

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, endOps, endLengthOf, parseEndTime, endTimeText, endPatch, airPosition, DEFAULT_END_FADE } from "./mediaEnd.js";
+import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, endOps, endLengthOf, endTimeText, rowStart, startLookup, trimSummary, trimPatch, DEFAULT_END_FADE } from "./mediaEnd.js";
 
 const T0 = 1_000_000;
 const pb = (position, { paused = false, at = T0 } = {}) => ({ position, paused, at, rate: 1, volume: 1 });
@@ -63,26 +63,28 @@ test("the player's bar ends at the file's end", () => {
     assert.equal(endLengthOf({ id: "zz" }, endOf), null);
 });
 
-test("Aqui: where the row plays on air now, by id or url; null off air", () => {
-    const live = { media: null, video: { id: "m1", url: "u", playback: pb(10) }, audio: null };
-    assert.equal(airPosition(live, { id: "m1" }, T0 + 2500), 12.5);
-    assert.equal(airPosition(live, { id: "zz", file_url: "u" }, T0), 10);
-    assert.equal(airPosition(live, { id: "zz", file_url: "other" }, T0), null);
+test("a row's start: a video or audio file, over 0 and a tenth before its end", () => {
+    assert.equal(rowStart({ ...clip, start_at: 3 }), 3);
+    assert.equal(rowStart({ ...clip, start_at: "3.5" }), 3.5, "the store keeps it as text");
+    assert.equal(rowStart({ ...clip, start_at: null }), null);
+    assert.equal(rowStart({ ...clip, start_at: 0 }), null);
+    assert.equal(rowStart({ ...clip, start_at: 199.95 }), null, "never at or past the end");
+    assert.equal(rowStart({ ...clip, start_at: 3, type: "image" }), null);
+    assert.equal(rowStart({ ...clip, start_at: 3, file_url: "https://youtu.be/aBcDeFgHiJk" }), null);
+    const startOf = startLookup([{ ...clip, start_at: 3 }]);
+    assert.equal(startOf({ id: "m1" }), 3);
+    assert.equal(startOf({ url: clip.file_url }), 3);
+    assert.equal(startOf({ id: "zz", url: "zz" }), 0);
 });
 
-test("typing the time: 3:42, 3:42,5, 222.5; empty clears; nonsense refused", () => {
-    assert.equal(parseEndTime("3:42"), 222);
-    assert.equal(parseEndTime("3:42,5"), 222.5);
-    assert.equal(parseEndTime("222.5"), 222.5);
-    assert.equal(parseEndTime(" "), null);
-    assert.ok(Number.isNaN(parseEndTime("3:75")));
-    assert.ok(Number.isNaN(parseEndTime("abc")));
+test("the Mídia's line and the patch Aplicar gives back", () => {
+    assert.equal(trimSummary({ ...clip, end_at: null }), "Toca o arquivo inteiro");
+    assert.equal(trimSummary({ ...clip, start_at: 3 }), "Começa em 0:03 · termina em 3:20 · fade 2 s");
+    assert.equal(trimSummary({ ...clip, end_fade: 0 }), "Termina em 3:20 · corte");
+    assert.equal(trimSummary({ ...clip, end_at: null, start_at: 12.5 }), "Começa em 0:12,5");
     assert.equal(endTimeText(222.5), "3:42,5");
-    assert.equal(endTimeText(222), "3:42");
-    assert.equal(endTimeText(59.96), "1:00");
-    assert.deepEqual(endPatch(clip, ""), { patch: { end_at: null } });
-    assert.deepEqual(endPatch(clip, "3:00", 240), { patch: { end_at: 180 } });
-    assert.match(endPatch(clip, "5:00", 240).why, /4:00/);
-    assert.match(endPatch(clip, "x").why, /3:42/);
-    assert.match(endPatch(clip, "0").why, /depois do começo/);
+    assert.deepEqual(trimPatch({ start_at: 3, end_at: 8, end_fade: 2, audio_url: "x", intro_mode: "title" }), { start_at: 3, end_at: 8, end_fade: 2 });
+    assert.deepEqual(trimPatch({ start_at: null }), { start_at: null });
+    assert.deepEqual(trimPatch(undefined), {});
 });
+

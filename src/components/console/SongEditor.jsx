@@ -379,7 +379,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // with Marcar os tempos on top of it, once the song is read.
     const didAutoSync = useRef(false);
     useEffect(() => {
-        if (!autoSync || didAutoSync.current || !song || !slides.length) return;
+        if (!autoSync || didAutoSync.current || !song || (!slides.length && !media)) return;
         didAutoSync.current = true;
         openSync();
     });
@@ -642,7 +642,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             {/* Som e tempos: the media, Avançar sozinha and the marks, the whole width. */}
             <div className="col center song-ed-r song-ed-som" style={shown("som")}>
                 <Panel className="ed-video" title="Vídeo e tempos" style={{ flex: 1, minHeight: 0 }} actions={<>
-                    {onSync && <Btn small kind="outline" disabled={!slides.length} onClick={openSync} title="Marcar onde cada slide entra: com o vídeo, o playback ou, sem mídia, um relógio (para os músicos ao vivo)">Marcar os tempos</Btn>}
+                    {onSync && <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync} title="Marcar onde cada slide entra: com o vídeo, o playback ou, sem mídia, um relógio (para os músicos ao vivo)">Marcar os tempos</Btn>}
                     {(() => { const draft = { ...song, slides, line_starts: lineStarts, duration: parseDuration(durationText) || song.duration }; const why = exportVideo.block(draft); return <Btn small disabled={Boolean(why)} onClick={() => exportVideo.open(draft)} title={why || "Um MP4 com a letra nos tempos marcados e o som do playback"}>Exportar vídeo…</Btn>; })()}
                     <span className="pl-popwrap" ref={pickAnchor}>
                         <Btn small className={picking ? "is-on" : ""} disabled={busy === "audio_url"} onClick={() => setPicking(!picking)} title="Um vídeo ou um playback da Mídia, ou do computador" aria-haspopup="dialog" aria-expanded={picking}>{busy === "audio_url" ? "Enviando…" : media ? "Trocar…" : "Vídeo ou playback…"}</Btn>

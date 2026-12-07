@@ -1,13 +1,17 @@
-// "Termina em" for a Mídia file (owner 2026-12-05: "cortar o final de um
-// vídeo sem precisar sincronizar com uma letra"): a video or an audio file of
-// the computer may carry its own end (Media.end_at, the fade Media.end_fade).
-// Wherever it plays — the projector's media layer, the video channel, the
-// audio channel (a fundo musical included) — the console takes it off when
-// it CROSSES that point, fading over its fade, and marks the end so the
-// Setlist automática goes on. The song's own Fim (songEnd.js) wins over the
-// file's: a song playing that url ends where the song says.
-// Pure and console only: the live state and the outputs know nothing of it
-// (the outputs' bundle stays as it was); the watcher is useMediaEnds.
+// The Início and the Fim of a Mídia file (owner 2026-12-05 then 2026-12-07:
+// "cortar o final de um vídeo sem precisar sincronizar com uma letra", marked
+// in the editor with the timeline — SyncView's `mediaOnly`, "Início e fim…"):
+// a video or an audio file of the computer may carry where it starts on air
+// (Media.start_at) and its own end (Media.end_at, the fade Media.end_fade).
+// The Início rides the show op as `position` + `fadeIn` (stage.js
+// stageFromMedia / stageAsBed), as the song's does. Wherever it plays — the
+// projector's media layer, the video channel, the audio channel (a fundo
+// musical included) — the console takes it off when it CROSSES its end,
+// fading over its fade, and marks the end so the Setlist automática goes on.
+// The song's own Fim (songEnd.js) wins over the file's: a song playing that
+// url ends where the song says. Pure and console only: the live state and the
+// outputs know nothing of it (the outputs' bundle stays as it was); the
+// watcher is useMediaEnds.
 import { livePosition } from "../../../shared/live-state.mjs";
 
 export const DEFAULT_END_FADE = 3;
@@ -83,19 +87,7 @@ export function endOps(e) {
 // The file's length on the player's bar: its end, when it has one.
 export const endLengthOf = (item, endOf) => endOf?.(item)?.at || null;
 
-// "3:42.5" / "3:42" / "222.5" / "222,5" → seconds; "" → null; anything else NaN.
-export function parseEndTime(text) {
-    const s = String(text ?? "").trim().replace(",", ".");
-    if (!s) return null;
-    const m = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(s);
-    if (!m) return NaN;
-    const min = m[1] ? Number(m[1]) : 0;
-    const sec = Number(m[2]);
-    if (m[1] && sec >= 60) return NaN;
-    return Math.round((min * 60 + sec) * 100) / 100;
-}
-
-// Seconds → "3:42.5" (tenths only when there are some).
+// Seconds → "3:42,5" (tenths only when there are some).
 export function endTimeText(sec) {
     const n = Number(sec);
     if (!(n >= 0)) return "";
@@ -107,30 +99,54 @@ export function endTimeText(sec) {
     return `${m}:${String(whole).padStart(2, "0")}${tenth ? `,${tenth}` : ""}`;
 }
 
-// The row patch for an end typed in, or why it is refused (pt-BR).
-export function endPatch(row, text, length = null) {
-    const at = parseEndTime(text);
-    if (at === null) return { patch: { end_at: null } };
-    if (Number.isNaN(at)) return { why: "Escreva o tempo como 3:42 ou 3:42,5." };
-    if (!(at > 0)) return { why: "O fim precisa ser depois do começo." };
-    const len = Number(length) || Number(row?.duration) || 0;
-    if (len > 0 && at >= len) return { why: `O arquivo tem ${endTimeText(len)}: escolha um tempo antes disso.` };
-    return { patch: { end_at: at } };
+// Where a Media row starts on air (seconds), or null: a video or an audio
+// file, never a YouTube link, a time over 0 and a tenth before its end.
+export function rowStart(row) {
+    if (!row || (row.type !== "video" && row.type !== "audio")) return null;
+    if (YOUTUBE.test(String(row.file_url || ""))) return null;
+    const at = Number(row.start_at);
+    if (row.start_at === null || row.start_at === undefined || row.start_at === "" || !(at > 0)) return null;
+    const end = rowEnd(row);
+    if (end && at >= end.at - 0.1) return null;
+    return at;
 }
 
-export const END_FADES = [0, 1, 2, 3, 5];
-export const fadeWord = (f) => (Number(f) > 0 ? `${String(f).replace(".", ",")} s` : "Corte");
-
-// Where this Media row is playing on air now (seconds), for "Aqui": the
-// first layer whose item is it (by id, else by url); null when it is not on air.
-export function airPosition(live, row, now) {
-    if (!live || !row) return null;
-    for (const layer of LAYERS) {
-        const item = live[layer];
-        if (!item?.playback) continue;
-        if ((item.id && String(item.id) === String(row.id)) || (item.url && item.url === row.file_url)) return Math.round(livePosition(item.playback, now) * 10) / 10;
+// A lookup from a live item to where its row starts, as endLookup.
+export function startLookup(rows) {
+    const byId = new Map();
+    const byUrl = new Map();
+    for (const r of rows || []) {
+        const at = rowStart(r);
+        if (at === null) continue;
+        if (r.id) byId.set(String(r.id), at);
+        if (r.file_url) byUrl.set(r.file_url, at);
     }
-    return null;
+    return (item) => {
+        if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return 0;
+        return (item.id && byId.get(String(item.id))) || (item.url && byUrl.get(item.url)) || 0;
+    };
+}
+
+// The line under the Mídia's "Início e fim…" button.
+export function trimSummary(row) {
+    const start = rowStart(row);
+    const end = rowEnd(row);
+    if (start === null && !end) return "Toca o arquivo inteiro";
+    const parts = [];
+    if (start !== null) parts.push(`começa em ${endTimeText(start)}`);
+    if (end) parts.push(`termina em ${endTimeText(end.at)}`, end.fade > 0 ? `fade ${String(end.fade).replace(".", ",")} s` : "corte");
+    const text = parts.join(" · ");
+    return text[0].toUpperCase() + text.slice(1);
+}
+
+// The row patch Aplicar gives back (SyncView's extra): only these fields.
+export function trimPatch(extra) {
+    const out = {};
+    if (!extra) return out;
+    if ("start_at" in extra) out.start_at = extra.start_at ?? null;
+    if ("end_at" in extra) out.end_at = extra.end_at ?? null;
+    if ("end_fade" in extra && extra.end_fade !== undefined) out.end_fade = extra.end_fade;
+    return out;
 }
 
 // The toast when a file ends at its mark.

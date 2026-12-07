@@ -35,6 +35,9 @@ export const MENU_LABELS = {
     // A video or an audio of the Mídia: the song whose lyric times are
     // marked with it (owner 2026-11-10; it asks which song first).
     marcarTempos: { label: "Marcar os tempos com uma letra…", icon: "synced" },
+    // A video or an audio of the computer: where it starts and ends on air,
+    // in the editor with the timeline, no lyrics (owner 2026-12-07; mediaEnd.js).
+    inicioFim: { label: "Cortar início e fim", icon: "scissors" },
     // A video or an audio played for its sound alone, a fundo musical that Esc
     // leaves playing (owner 2026-12-01; stageAsBed in stage.js).
     fundoMusical: { label: "Tocar como fundo musical", icon: "volume" },
