@@ -1347,7 +1347,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   **The reading has no max width** (Rodada R, R3, owner 2026-10-29): the
   verse cards fill the Texto panel and wrap as it narrows.
   The Bíblia has **no search field
-  of its own** (owner 2026-10-16): the console's search (the palette, `/`)
+  of its own** (owner 2026-10-16; since the vistoria of 2026-12-07, V4 = A,
+  a discreet line on top of Livros, "Digite a referência: jo 3 16",
+  `.bref-line`, says where to type and opens the same quick jump —
+  `BibleQuickJump`, no new search; Livros' locked height counts it, `REF_H`): the console's search (the palette, `/`)
   opens a reference there and searches a word (`request.search` → the
   text panel's Buscar mode; Ler goes back). The text panel's header is the
   chapter, two icons (Selecionar todos, Limpar seleção) and Ler | Comparar;
