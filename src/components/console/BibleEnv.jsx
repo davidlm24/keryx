@@ -93,6 +93,9 @@ function ListMenu({ icon, label, unit, empty, rows }) {
 // The version band's height on top of Livros (--band, console.css): added to
 // the measured books, so Livros' locked height holds both.
 const VBAND_H = 36;
+// The reference line on top of Livros (vistoria de UX 2026-12-07, V4 = A):
+// 28 px and its 4 px above.
+const REF_H = 32;
 function VersionSelect({ value, groups, onChange, label, shown, tip, dot, none }) {
     return (
         <span className={`bver ${none && !value ? "is-none" : ""}`} title={tip}>
@@ -137,7 +140,7 @@ function PageCell({ cell, what, onGo, label = (n) => n }) {
     );
 }
 
-export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
+export default function BibleEnv({ onQuickRef = null, c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
     const [mem, setMem] = useState(load);
     const [version, setVersion] = useState(null);
     const [book, setBook] = useState(mem.book || "João");
@@ -562,7 +565,7 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
     // leaves them (`booksRoom`), else the box they are given.
     const [warnH, setWarnH] = useState(0);
     const booksBox = useBox();
-    const booksExtra = (versionsHome === "books" ? VBAND_H : 0) + (ver && ver !== wanted ? warnH : 0);
+    const booksExtra = (onQuickRef ? REF_H : 0) + (versionsHome === "books" ? VBAND_H : 0) + (ver && ver !== wanted ? warnH : 0);
     const booksSize = booksFit({ width: booksBox.w, height: booksRoom > 0 ? booksRoom - booksExtra : booksBox.h, pref: grid });
     const booksReport = booksBox.w ? (booksRoom > 0 ? booksSize.height : booksHeight(BOOK_SIZES.find((s) => s.id === grid) || BOOK_SIZES[1], booksBox.w)) + booksExtra : 0;
     useEffect(() => { onBooksH?.(booksReport); }, [booksReport, onBooksH]);
@@ -612,6 +615,14 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                     { label: "Células grandes", icon: grid === "large" ? "check" : undefined, onSelect: () => setGrid?.("large") },
                 ] })} />
             </>}>
+                {/* Where to type a reference (V4 = A): the Bíblia has no search field of its own
+                    (owner 2026-10-16) — typing anywhere opens the quick jump —, and nothing on
+                    screen said so. This line says it and opens the same quick jump. */}
+                {onQuickRef && (
+                    <button type="button" className="bref-line kx-t" onClick={onQuickRef} title="Digite a referência com a Bíblia aberta, em qualquer lugar, ou clique aqui · ex.: jo 3 16 · 1co 13 4-7">
+                        <Icon name="search" size={12} /><span>Digite a referência: jo 3 16</span>
+                    </button>
+                )}
                 {versionsHome === "books" && <div className="bver-band" role="group" aria-label="Versão da Bíblia nas telas">{versionControls}</div>}
                 {ver && ver !== wanted && (
                     <Measure onHeight={setWarnH}><div className="warnline"><Icon name="warn" /><span>{fellBack ? `${wanted} sem internet · ${book} ${chapter} na ${ver}` : `${wanted} não instalada · mostrando ${ver}`}</span>
