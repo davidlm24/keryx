@@ -1102,6 +1102,12 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Categoria, Descrição, the Link de origem of a downloaded file), **Corte**
   (Início, Fim, fade: `Media.start_at`, `Media.end_at`, s stored as text, and
   `Media.end_fade`, "" = 3, 0 = Corte; Achar o som, Ouvir o início / o fim)
+  — **lean** (vistoria de UX 2026-12-07, V3 = A; `hostCut` in SyncView.jsx):
+  each row is the time, "Início aqui" / "Fim aqui" (the time playing now)
+  and Ouvir; one line says "O som começa a descer em 3:42 e sai do ar em
+  3:45" (the Fim is where the fade STARTS) beside the Fade; − / + and Achar
+  o som wait under "Ajuste fino" (`CfgDisc`); the timeline's instructions are
+  the "?" beside the controls, never a fixed paragraph —
   and **Letra** — none ("Sem letra: o vídeo toca como está", Sincronizar com
   uma letra… → `SongPickDialog.jsx`), or a song of the Biblioteca whose
   slides are marked right there (Gravar, Buscar marcas…, Distribuir, the

@@ -11,7 +11,7 @@ import SyncMarks from "./SyncMarks";
 import PlaybackPicker, { useMediaFromComputer } from "./PlaybackPicker";
 import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
-import { CfgGroup } from "./settings/parts";
+import { CfgGroup, CfgDisc } from "./settings/parts";
 import { cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
@@ -746,6 +746,62 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                         {!mediaOnly && <div className="listhead"><span className="kx-meta">Verde: o slide tocando agora · dourado: o que o Espaço marca · um clique, o ✕ ou o Backspace trazem o dourado para o slide · clique num slide para ir ao tempo dele.</span></div>}
         </>
     );
+    // Editar vídeo's Corte (vistoria de UX 2026-12-07, V3 = A): each row is the
+    // time, the button that marks it at the time playing now and Ouvir; − / +
+    // and Achar o som wait under "Ajuste fino"; one line says when the sound
+    // starts to come down and when it is gone (the Fim is where the fade
+    // STARTS). The page's own panel (Marcar os tempos) keeps its rows.
+    const secs = (v) => fmtTime(v).slice(0, -3);
+    const hostCut = host && !live ? (
+        <>
+            <div className="sync-list sync-cut">
+                <div className={`sync-row sync-start ${isMark(inicio) ? "is-set" : ""}`} title="De onde o arquivo começa no ar · o arquivo não muda">
+                    <span className="n">Início</span>
+                    <TimeField label="Início do arquivo" value={inicio} onCommit={(v) => changeStart(v)} />
+                    <span className="sync-acts">
+                        <Btn small kind="outline" onClick={() => changeStart(now())} title="Marca o Início no tempo que está tocando agora">Início aqui</Btn>
+                        <Btn small disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
+                        <IconBtn small name="x" title="Tirar o início · começa no começo do arquivo" disabled={!isMark(inicio)} onClick={() => changeStart(null)} />
+                    </span>
+                </div>
+                <div className={`sync-row sync-end ${isMark(end) ? "is-set" : ""}`} title="Onde o som começa a descer; sai do ar quando o fade acaba">
+                    <span className="n">Fim</span>
+                    <TimeField label="Fim do arquivo" value={end} onCommit={(v) => changeEnd(v)} />
+                    <span className="sync-acts">
+                        <Btn small kind="outline" onClick={() => changeEnd(now())} title="Marca o Fim no tempo que está tocando agora">Fim aqui</Btn>
+                        <Btn small disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>
+                        <IconBtn small name="x" title="Tirar o fim · toca até o arquivo acabar" disabled={!isMark(end)} onClick={() => changeEnd(null)} />
+                    </span>
+                </div>
+                <div className="sync-row sync-cutline">
+                    <span className="sync-txt sync-cutline-t">{isMark(end) ? `O som começa a descer em ${secs(end)} e sai do ar em ${secs(end + endFade)}.` : "Sem fim marcado, o arquivo toca até acabar."}</span>
+                    {isMark(end) && <><span className="kx-meta">Fade</span><NumBox label="Segundos do fade" value={endFade} min={0} max={10} step={0.1} unit="s" onChange={(v) => { snapshot(); setEndFade(Math.round(v * 10) / 10); }} /></>}
+                </div>
+            </div>
+            <div className="cfg sync-fine">
+                <CfgDisc title="Ajuste fino" summary="− e + de 0,1 s · Achar o som">
+                    <div className="sync-list">
+                        <div className="sync-row">
+                            <span className="n">Início</span>
+                            <span className="sync-acts">
+                                <IconBtn small name="minus" title="−0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(inicio)} onClick={(e) => changeStart(inicio - endStep(e))} />
+                                <IconBtn small name="plus" title="+0,1 s · Shift 1 s · Alt 0,01 s" onClick={(e) => changeStart(zero + endStep(e))} />
+                                <Btn small disabled={Boolean(findWhy)} onClick={findSound} title={findWhy || "Põe o Início um pouco antes do primeiro som do arquivo"}>Achar o som</Btn>
+                            </span>
+                        </div>
+                        <div className="sync-row">
+                            <span className="n">Fim</span>
+                            <span className="sync-acts">
+                                <IconBtn small name="minus" title="−0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(end)} onClick={(e) => changeEnd(end - endStep(e))} />
+                                <IconBtn small name="plus" title="+0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(end)} onClick={(e) => changeEnd(end + endStep(e))} />
+                            </span>
+                        </div>
+                    </div>
+                    <span className="kx-meta sync-endnote">Cada toque move 0,1 s (Shift 1 s, Alt 0,01 s). As bandeiras da linha do tempo também arrastam, e as setas ← → movem a bandeira em foco.</span>
+                </CfgDisc>
+            </div>
+        </>
+    ) : null;
     // Buscar marcas, Gravar and Distribuir: the stage's header, or (hosted) the Letra group.
     const markActs = (
         <>
@@ -861,6 +917,9 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                                 <IconBtn name="plus" title="Afastar: mais segundos na tela · Ctrl + roda do mouse" disabled={span >= duration} onClick={() => zoom(1)} />
                                 <Btn small on={span >= duration} disabled={span >= duration} onClick={() => { setSpanStep(Infinity); setFrom(0); }} title="Ver a música inteira na linha do tempo">Música inteira</Btn>
                             </>}
+                            {host && <IconBtn name="help" title={mediaOnly
+                                ? "Como usar: a régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · a roda do mouse desliza e Ctrl + roda aproxima · Espaço toca · ← → andam 2 s"
+                                : `Como usar: a régua de cima leva o tempo · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · a roda do mouse desliza e Ctrl + roda aproxima · Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · [ ] mudam a velocidade`} />}
                             <IconBtn name="undo" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
                         </div>
                         <SyncTimeline duration={duration} t={t} from={from} span={span} laneRef={laneRef} media={live ? "" : media} tip={dragTip}
@@ -877,7 +936,7 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                             onSeekStart={seekFromRuler} onSeekMove={seekFromRuler} onSeekEnd={() => {}}
                             onLaneClick={seekFromRuler} onCenter={(at) => { viewFollows.current = false; setFrom(clampFrom(at - span / 2, span, duration)); }} onWheel={onWheel} />
                         {sug && <span className="kx-meta">Tracejadas: as marcas da internet, ainda nos tempos da gravação original.</span>}
-                        {mediaOnly
+                        {host ? null : mediaOnly
                             ? <span className="kx-meta">A régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · roda do mouse desliza, Ctrl + roda aproxima · Espaço toca · ← → 2 s.</span>
                             : <span className="kx-meta">A régua de cima leva o tempo (clique ou arraste) · arraste uma marca para ajustar (encaixa em {String(STEP).replace(".", ",")} s), um clique nela vai até o tempo dela · roda do mouse desliza, Ctrl + roda aproxima. Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → 2 s · [ ] velocidade.</span>}
                     </Panel>
@@ -890,8 +949,7 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                                 {host.info}
                                 {!live && (
                                     <CfgGroup id="mediaedit.corte" title={<><Icon name="scissors" size={12} />Corte</>} summary={cutSummary({ start: inicio, end, endFade }, (v) => fmtTime(v).slice(0, -3))}>
-                                        <div className="sync-list">{startRow}</div>
-                                        {endRows}
+                                        {hostCut}
                                     </CfgGroup>
                                 )}
                                 <CfgGroup id="mediaedit.letra" title="Letra" summary={mediaOnly ? "sem letra" : `${title} · ${byLine ? slidesMarked : marked}/${byLine ? slideOf.length : n} slides marcados`} actions={host.letraHead}>
