@@ -1827,9 +1827,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-info .kx-input { width: 100%; }
 .console .mv-info textarea.kx-input { min-height: 56px; }
 .console .mv-info .kx-input.is-bad { box-shadow: var(--warn-ring); }
-/* Termina em (2026-12-05, mediaEnd.js): the time, Aqui and ✕ on one line. */
-.console .mv-end-row { display: flex; align-items: center; gap: var(--space-1); }
-.console .mv-end-row .kx-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .console .mv-info .pl-pick { width: 100%; }
 .console .mv-info .mv-side-acts { margin-top: var(--space-1); }
 .console .mv-info-hint { margin-top: var(--space-1); }

@@ -14,6 +14,7 @@ import PanelPage from "./PanelPage";
 import { keryx } from "@/api/keryxClient";
 import { noticeItem } from "@/lib/console/setlist";
 import { defaultDuration } from "@/lib/console/serviceDefaults";
+import { trimPatch } from "@/lib/console/mediaEnd";
 
 // Novo aviso… from the Setlist's + or the planner (2026-11-09): the aviso,
 // once saved, becomes an item there. addTo "setlist" = the Setlist on screen,
@@ -52,6 +53,25 @@ async function addMediaTo(row, serviceId, h) {
         await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: row.duration || 180 });
         h.c.say(`${row.title || "Vídeo"} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr o vídeo no culto."); }
+}
+
+// "Início e fim…" of a Mídia file (owner 2026-12-07): the editor with the
+// timeline (SyncView) in its file mode; Aplicar saves the row's start_at,
+// end_at and end_fade (mediaEnd.js trimPatch). Used by the Mídia (a level of
+// the window) and the console's Biblioteca (a window of its own).
+export function trimSpec(m, say) {
+    return {
+        page: "sync",
+        props: {
+            mediaOnly: true, title: m.title || "Arquivo", media: m.file_url, duration: m.duration || null,
+            start: m.start_at ?? null, end: m.end_at ?? null, endFade: m.end_fade ?? null,
+            onApply: (_, extra) => {
+                const patch = trimPatch(extra);
+                if (!Object.keys(patch).length) return;
+                keryx.entities.Media.update(m.id, patch).then(() => say?.("Início e fim salvos.")).catch((err) => say?.(err?.message || "Não foi possível salvar o início e o fim."));
+            },
+        },
+    };
 }
 
 // The pages of THE window (Rodada C, src/lib/console/nav.js), one switch for
@@ -94,7 +114,8 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 onNewNotice={(serviceId) => h.push({ page: "notice", props: { id: "new", addTo: { serviceId } } }, "Planejar o culto")} />;
         case "media":
             return <MediaView c={c} intent={p.intent || null} media={data.media} onSend={h.sendNow} onAddToSetlist={h.addMediaToSetlist} onAddToCulto={p.addTo?.serviceId ? (row) => addMediaTo(row, p.addTo.serviceId, h) : null} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
-                songs={data.songs} onMarkTimes={(id) => h.push({ page: "song", props: { id, sync: true } }, "Mídia")} />;
+                songs={data.songs} onMarkTimes={(id) => h.push({ page: "song", props: { id, sync: true } }, "Mídia")}
+                onTrim={(m) => { const spec = trimSpec(m, c.say); h.push(spec, "Mídia"); }} />;
         case "notice":
             return <NoticeEditor c={c} noticeId={p.id} logoUrl={h.logoUrl} media={data.media} onClose={onClose} onSaved={(row) => { if (p.id === "new" && row?.id) { if (p.addTo) addNoticeTo(row, p.addTo, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active} />;
         case "song":

@@ -143,7 +143,7 @@ const NONE = [];
 const NO_OPEN = {};
 // The Biblioteca is songs and media only (owner 2026-11-09): the avisos and
 // the Aviso rápido live in Painel › Avisos (AvisosTab.jsx).
-export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, onAddSong, onLyricsWeb, onEditSong, onOpenMedia, dupIds = null, onDuplicates, songLine = {}, picking, setPicking, askText = null, addSlot = null, folders: fold = null }) {
+export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, onAddSong, onLyricsWeb, onEditSong, onTrimMedia = null, onOpenMedia, dupIds = null, onDuplicates, songLine = {}, picking, setPicking, askText = null, addSlot = null, folders: fold = null }) {
     const [q, setQ] = useState("");
     const [favOnly, setFavOnly] = useState(false);
     const [yt, setYt] = useState("");
@@ -388,6 +388,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                             // Só o som, and Esc leaves it playing (owner 2026-12-01).
                             onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
                             onEditSong && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
+                            onTrimMedia && marksWith(m) && menuItem("inicioFim", { onSelect: () => onTrimMedia(m) }),
                             onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
                             // The Mídia with this file chosen and in view: there it is renamed (vistoria 31/10).
                             onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${m.id}`) }),

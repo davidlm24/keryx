@@ -34,7 +34,7 @@ import { MediaCategories } from "./library/FundoCategories";
 import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouTubeJobs";
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
 import { cleanSourceUrl, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
-import { endPatch, endTimeText, airPosition, END_FADES, fadeWord, DEFAULT_END_FADE } from "@/lib/console/mediaEnd";
+import { trimSummary } from "@/lib/console/mediaEnd";
 import { getYouTubeId } from "@/utils/youtube";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
@@ -61,7 +61,7 @@ const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().inc
 // take rows out (the files stay in the media folder). A click selects
 // (Ctrl/Shift for more), a double click or Enter sends to air, "Tocar
 // todos" plays the selection (or everything shown) one after the other.
-export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null }) {
+export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null, onTrim = null }) {
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
     const markTimes = useMarkTimes({ songs, openSong: (id) => onMarkTimes?.(id), say: c.say });
     const [cat, setCat] = useState("todas");
@@ -264,6 +264,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         // Só o som, and Esc leaves it playing (owner 2026-12-01).
         !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onSend(stageAsBed(m)) }),
         onMarkTimes && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
+        onTrim && marksWith(m) && menuItem("inicioFim", { onSelect: () => onTrim(m) }),
         menuItem("renomear", { onSelect: () => { ms.set([m.id]); setRenaming(m.id); } }),
         m.missing && !m.syncing && { label: "Localizar…", icon: "folder", onSelect: () => locate(m) },
         isYouTubeRow(m) && !jobActive(jobs.get(m.id)) && menuItem("baixarParaMidia", { onSelect: () => download(m) }),
@@ -449,8 +450,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                 onCategory={recategorise} onInfo={saveInfo} onUnlink={unlink} onExport={exportRows} onRemove={remove} onPlay={sequence} onClear={ms.clear} onAll={ms.all} total={shown.length}
                 job={picked.length === 1 ? jobs.get(picked[0].id) : null} onDownload={download} onCancelDownload={cancelDownload} onOpenYouTube={openYouTube}
                 onMarkTimes={onMarkTimes ? markTimes.open : null} onAddToSetlist={onAddToSetlist}
-                onEnd={(m, patch) => keryx.entities.Media.update(m.id, patch).then(() => c.say(patch.end_at === null ? "Fim tirado: toca até acabar." : patch.end_at > 0 ? `Termina em ${endTimeText(patch.end_at)}.` : "Fade salvo.")).catch(fail)}
-                hereNow={(m) => airPosition(keryx.live.current?.(), m, keryx.live.now())} />
+                onTrim={onTrim} />
         </div>
         {markTimes.dialog}
         </>
@@ -461,7 +461,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
 // B3-2 = C): the file chosen — its picture, what it is, its length and size,
 // its category, and what can be done with it —; with several marked, how
 // many and what can be done with them all; with none, where to start.
-function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onMarkTimes = null, onAddToSetlist = null, onEnd = null, hereNow = () => null }) {
+function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onMarkTimes = null, onAddToSetlist = null, onTrim = null }) {
     const catSelect = (value, rows) => (
         <select className="pl-pick" value={value} onChange={(e) => e.target.value && onCategory(e.target.value, rows)} aria-label="Categoria">
             {!value && <option value="">Mudar para…</option>}
@@ -516,7 +516,15 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 <Btn small onClick={() => onRemove([m])} title="Excluir da Mídia · Delete"><Icon name="trash" />Excluir…</Btn>
             </div>
             <MediaInfo key={m.id} m={m} downloaded={Boolean(m.source_url) && !yt} category={catSelect(mediaCategoryOf(m), [m])} onInfo={onInfo} onUnlink={onUnlink} onOpenYouTube={onOpenYouTube} />
-            {onEnd && !yt && (m.type === "video" || m.type === "audio") && <MediaEndRow key={`end-${m.id}`} m={m} onSave={onEnd} hereNow={hereNow} />}
+            {onTrim && marksWith(m) && (
+                <section className="mv-info mv-trim" aria-label="Início e fim">
+                    <div className="mv-info-t">Início e fim</div>
+                    <span className="kx-meta">{trimSummary(m)}</span>
+                    <div className="mv-side-acts">
+                        <Btn small onClick={() => onTrim(m)} title="Marcar no editor com a linha do tempo onde o arquivo começa e onde sai do ar, com fade"><Icon name="scissors" />Cortar início e fim</Btn>
+                    </div>
+                </section>
+            )}
         </aside>
     );
 }
@@ -563,46 +571,6 @@ function MediaInfo({ m, downloaded, category, onInfo, onUnlink, onOpenYouTube })
                 </>
             )}
             <span className="kx-meta mv-info-hint">Salva ao sair do campo ou com Enter.</span>
-        </section>
-    );
-}
-
-// "Termina em" (owner 2026-12-05: "cortar o final de um vídeo sem precisar
-// sincronizar com uma letra"; rules in mediaEnd.js): a video or an audio of
-// the computer leaves the air there by itself, fading over its fade, and the
-// Setlist automática goes on. Typed as 3:42 or 3:42,5, or "Aqui" takes where
-// it plays on air now; ✕ takes it off. Saved on blur or Enter, as Informações.
-function MediaEndRow({ m, onSave, hereNow }) {
-    const [text, setText] = useState(m.end_at > 0 ? endTimeText(m.end_at) : "");
-    const [why, setWhy] = useState("");
-    useEffect(() => { setText(m.end_at > 0 ? endTimeText(m.end_at) : ""); setWhy(""); }, [m.end_at]);
-    const save = (value) => {
-        const r = endPatch(m, value, m.duration);
-        if (r.why) { setWhy(r.why); return; }
-        setWhy("");
-        // The store keeps the number as text ("8"): compare numbers.
-        if ((r.patch.end_at ?? null) !== (Number(m.end_at) > 0 ? Number(m.end_at) : null)) onSave(m, r.patch);
-    };
-    const here = hereNow(m);
-    const fade = m.end_fade === null || m.end_fade === undefined || m.end_fade === "" ? DEFAULT_END_FADE : Number(m.end_fade);
-    return (
-        <section className="mv-info mv-end" aria-label="Termina em">
-            <div className="mv-info-t">Termina em</div>
-            <label className="k" htmlFor={`me-t-${m.id}`}>Tempo</label>
-            <div className="mv-end-row">
-                <input id={`me-t-${m.id}`} className={`kx-input ${why ? "is-bad" : ""}`} value={text} placeholder="até o fim" inputMode="decimal" spellCheck={false}
-                    onChange={(e) => setText(e.target.value)} onBlur={() => save(text)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                    aria-invalid={why ? true : undefined} title="Minutos e segundos: 3:42 ou 3:42,5. Vazio = toca até o fim do arquivo." />
-                <Btn small disabled={here === null} onClick={() => { const now = hereNow(m); if (now === null) return; const t = endTimeText(now); setText(t); save(t); }}
-                    title={here === null ? "Toque este arquivo no ar para marcar onde ele está" : "Marcar onde ele toca no ar agora"}>Aqui</Btn>
-                {m.end_at > 0 && <IconBtn name="x" title="Tirar o fim: toca até acabar" onClick={() => { setText(""); save(""); }} />}
-            </div>
-            <label className="k" htmlFor={`me-f-${m.id}`}>Fade</label>
-            <select id={`me-f-${m.id}`} className="pl-pick" value={String(END_FADES.includes(fade) ? fade : DEFAULT_END_FADE)} onChange={(e) => onSave(m, { end_fade: Number(e.target.value) })} disabled={!(m.end_at > 0)}>
-                {END_FADES.map((f) => <option key={f} value={String(f)}>{fadeWord(f)}</option>)}
-            </select>
-            {why ? <span className="kx-meta kx-warn">{why} Nada foi salvo.</span>
-                : <span className="kx-meta mv-info-hint">{m.end_at > 0 ? `No ar, sai em ${endTimeText(m.end_at)}${fade > 0 ? ` descendo em ${fadeWord(fade)}` : ""}; a Setlist automática segue.` : "Vazio: toca até o fim do arquivo."}</span>}
         </section>
     );
 }

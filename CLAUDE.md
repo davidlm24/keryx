@@ -1073,24 +1073,37 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   each field saves on blur or Enter, only what changed (`mediaInfoPatch`,
   `cleanSourceUrl` in src/lib/console/mediaInfo.js, tested: never an empty
   name or a link that is not http(s)). F2 and a double click still rename
-  in the list. **Termina em** (owner 2026-12-05: "cortar o final de um vídeo
-  sem precisar sincronizar com uma letra"): under Informações a video or an
-  audio of the computer (never a YouTube link) has its own end,
-  `Media.end_at` (s, stored as text) and `Media.end_fade` ("" = 3, 0 =
-  Corte), typed as 3:42 or 3:42,5, or "Aqui" = where it plays on air now
-  (`airPosition`), ✕ takes it off (`MediaEndRow`; rules and words in
-  `src/lib/console/mediaEnd.js`, tested). **Console only, the live state
-  knows nothing of it** (the outputs' bundle stays as it was):
-  `useMediaEnds` (Console.jsx, never /Janela) watches every 150 ms each
-  layer playing a file with an end (`layerEnds`: the media layer, the video
-  channel, the audio channel, a fundo musical included) and when it CROSSES
-  the point (seen before it, then past it, playing; once per item) sends
-  `endOps`: a single file `media.clear`/`video.clear` with `fade` and
-  `ended`, the audio channel `audio.ended` then `audio.clear` with `fade`, a
-  list its `*.advance` — so the Setlist automática goes on; the toast says
-  it ended at its mark. A song's own Fim on the same url wins
-  (`content.ends`). The player's bar ends there too (`endLengthOf` beside
-  `endLength`, PlayerBar.jsx). **A window's side menu is
+  in the list. **Cortar início e fim** (owner 2026-12-05 then 2026-12-07:
+  "cortar o final de um vídeo sem precisar sincronizar com uma letra", marked
+  "no editor de marcações, onde tem a timeline"): a video or an audio of the
+  computer (never a YouTube link) has its own Início and Fim,
+  `Media.start_at`, `Media.end_at` (s, stored as text) and `Media.end_fade`
+  ("" = 3, 0 = Corte). They are marked in Marcar os tempos' page in its file
+  mode — `SyncView` with `mediaOnly`: only the Início and Fim rows, the
+  timeline, the wave, Achar o som, Ouvir o início / o fim and the fade,
+  nothing of lyrics, marks or the playback picker; Aplicar saves the Media
+  row (`trimSpec` in WinPages.jsx, `trimPatch`) — opened by MENU_LABELS
+  `inicioFim` "Cortar início e fim" (`scissors`; the Mídia's and the
+  Biblioteca's right click on a video or audio, `marksWith`) and the Mídia
+  side panel's "Início e fim" section with its one-line `trimSummary`. A
+  song with media and no lyrics gets the same Início and Fim rows in Marcar
+  os tempos (its button is on with media alone). Rules and words in
+  `src/lib/console/mediaEnd.js` (tested). **The live state knows nothing
+  new** (the outputs' bundle stays as it was): the Início rides the show op
+  as `position` + `fadeIn` (`rowStart` in stageFromMedia/stageAsBed, as a
+  song's `startArgs`), and the Fim is console only: `useMediaEnds`
+  (Console.jsx, never /Janela) watches every 150 ms each layer playing a
+  file with an end (`layerEnds`: the media layer, the video channel, the
+  audio channel, a fundo musical included) and when it CROSSES the point
+  (seen before it, then past it, playing; once per item) sends `endOps`: a
+  single file `media.clear`/`video.clear` with `fade` and `ended`, the audio
+  channel `audio.ended` then `audio.clear` with `fade`, a list its
+  `*.advance` — so the Setlist automática goes on; the toast says it ended
+  at its mark. A song's own Fim on the same url wins (`content.ends`). The
+  player's bar counts from the Início and ends at the Fim (`startLookup`,
+  `endLengthOf` beside the song's `startFrom`/`endLength`, PlayerBar.jsx).
+  Not covered: a list (Tocar todos) starts each item at 0, and Esc's
+  Desfazer puts a file back where it stopped. **A window's side menu is
   always `WinNav`** (kx.jsx; owner 2026-10-22, "Bibliotecas" B2 = A,
   "standard for all windows"): docked on the window's surface, never a
   card or a Panel, a `line-soft` rule on its right, 240 px down to 180 as
