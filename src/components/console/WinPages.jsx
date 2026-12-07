@@ -86,7 +86,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
         case "planner":
             // The tab in front rides in the entry's props (keep: no remount),
             // so Destacar opens the detached window on it (nav.js detachSpec).
-            return <ServicePlanner c={c} data={data} openId={p.serviceId || null} focusId={h.plannerFocus}
+            return <ServicePlanner c={c} data={data} openId={p.serviceId || null} focusId={p.focus || h.plannerFocus}
                 active={active} onFront={(id) => { if ((id || null) !== (p.serviceId || null)) h.replaceTop(id ? { serviceId: id } : {}, { keep: true }); }}
                 onClose={onClose} escRef={escRef}
                 onEditSong={(id) => h.push({ page: "song", props: { id } }, "Planejar o culto")}

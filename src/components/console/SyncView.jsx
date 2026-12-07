@@ -716,7 +716,7 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                             <div className="sync-list sync-endlist">
                                 <div className={`sync-row sync-end ${isMark(end) ? "is-set" : ""}`} title="Onde o som começa a descer e a música sai do ar">
                                     <span className="n">Fim</span>
-                                    <span className="sync-txt">{host ? (isMark(end) ? "Sai do ar aqui" : "Até o fim do arquivo") : fileCut ? "Fim do arquivo" : "Fim da música"}</span>
+                                    <span className="sync-txt">{host ? (isMark(end) ? `O som desce daqui · sai em ${fmtTime(end + endFade).slice(0, -3)}` : "Até o fim do arquivo") : fileCut ? "Fim do arquivo" : "Fim da música"}</span>
                                     <TimeField label={fileCut ? "Fim do arquivo" : "Fim da música"} value={end} onCommit={(v) => changeEnd(v)} />
                                     <span className="sync-acts">
                                         <IconBtn small name="minus" title="−0,1 s · Shift 1 s · Alt 0,01 s" disabled={!isMark(end)} onClick={(e) => changeEnd(end - endStep(e))} />

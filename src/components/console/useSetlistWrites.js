@@ -132,7 +132,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         try {
             const sid = await ensureService();
             await keryx.entities.ServiceItem.create({ serviceId: sid, type: "MATERIAL", title: m.title, contentId: m.id, order: items.length, duration: 300 });
-            say(`${m.title} adicionado ao fim da setlist.`);
+            say(addedSay([m.title]));
         } catch (err) { say(err?.message || "Não foi possível adicionar."); }
     }, [ensureService, items, say]);
 
@@ -141,7 +141,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         try {
             const sid = await ensureService();
             await keryx.entities.ServiceItem.create({ serviceId: sid, type: "SONG", title: song.title, contentId: song.id, order: items.length, duration: song.duration || defaultDuration("SONG", getPrefs()), ...extra });
-            say(`${song.title} adicionada ao fim da setlist.`);
+            say(addedSay([song.title]));
         } catch (err) { say(err?.message || "Não foi possível adicionar."); }
     }, [ensureService, items, say]);
 
@@ -161,7 +161,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
             const at = sel >= 0 ? sel + 1 : items.length;
             for (let i = items.length - 1; i >= at; i--) await keryx.entities.ServiceItem.update(items[i].id, { order: i + 1 });
             await keryx.entities.ServiceItem.create({ serviceId: sid, order: at, enabled: true, ...row });
-            say(`${row.title} na setlist.`);
+            say(addedSay([row.title]));
         } catch (err) { say(err?.message || "Não foi possível adicionar."); }
     }, [ensureService, items, say]);
 

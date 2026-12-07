@@ -2689,7 +2689,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // pictures in the media folder, the first one the thumbnail); a double
         // click in Biblioteca › Imagens sends it as a presentation, page 1 on
         // air, drawn full screen; PageDown (what a clicker sends) turns to page 2.
-        await click(".console .lib-panel [aria-label], .console [aria-label]", "Abrir a Biblioteca de mídia");
+        await click(".console .lib-panel [aria-label], .console [aria-label]", "Abrir a Mídia");
         const pdfLibraryOpened = await waitFor(() => js("Boolean(document.querySelector('.console .mv .mv-grid'))"));
         const { jsPDF } = require("jspdf");
         const pdfDoc = new jsPDF({ orientation: "landscape", unit: "pt", format: [960, 540] });
