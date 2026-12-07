@@ -28,7 +28,7 @@ Gravidade: **Alta** = pode pôr a coisa errada na tela ou deixar o operador sem 
 | D9 | Adicionar à setlist cai em lugares diferentes conforme a porta: música vai ao fim, seção e aviso vão para baixo do item da prévia, o arrasto cai onde soltar | `useSetlistWrites.js` (`addSong`, `addRowToSetlist`, `addStageToSetlist`) [código] | Média | **Feito** (Fase B, escolha A do dono): toda porta põe o item depois do item da setlist que está na prévia, senão no fim [prévia] |
 | D10 | O aviso de adicionar diz só "na setlist": não diz se é a Setlist compartilhada ou um culto. A Mídia aberta pelo Planejar o culto adiciona à Setlist do console, não ao culto que está sendo planejado | `useSetlistWrites.js` `ensureService`, `MediaView.jsx` [código] | Média | **Feito** (Fase B): o aviso diz onde entrou e em qual lista; a Mídia vinda do planejador adiciona ao culto dele |
 | D11 | A pergunta de mudanças não salvas só oferece Descartar ou Cancelar; quem quer salvar tem de cancelar e procurar o Salvar | `ConfirmDialog.jsx` e os editores [código] | Média | **Feito** (Fase C): Salvar, Descartar e Continuar editando, o Enter em Continuar [prévia] |
-| D12 | Na Bíblia, o modo Buscar deixa o seletor Ler / Comparar sem nada marcado | `BibleEnv.jsx` (`MODES` não tem "buscar") [código] | Baixa | **Aberto** → Fase D |
+| D12 | Na Bíblia, o modo Buscar deixa o seletor Ler / Comparar sem nada marcado | `BibleEnv.jsx` (`MODES` não tem "buscar") [código] | Baixa | **Feito** (Fase D): o seletor mostra Busca enquanto a busca está aberta [prévia] |
 | D13 | Vídeos e imagens da Biblioteca só entravam na setlist arrastando | `Library.jsx` [código] | Média | **Feito** (Onda 1) |
 | D14 | O Ver listava os painéis do console com a Bíblia na tela | `Popovers.jsx`, `layoutChoices.js` [código] | Baixa | **Feito** (Onda 1) [prévia] |
 | D15 | Textos velhos (relógio do culto, (+) da Setlist, Primeiros passos, "Biblioteca de mídia") e dois erros pequenos | vários [código] | Baixa | **Feito** (Onda 1) |
@@ -144,7 +144,9 @@ Marcas do dono C1 = A (três botões: Salvar, Descartar, Continuar editando) e C
 - **Aceite:** Esc responde "continuar"; Enter não descarta; Salvar grava e segue o caminho pedido (fechar, voltar, destacar).
 - **Testes:** `confirm.test.mjs`. Mockup antes (três botões na ordem do Windows).
 
-### Fase D — Acabamentos sem desenho (D12 e sobras do inventário)
+### Fase D — Acabamentos sem desenho (D12 e sobras do inventário) · feita
+
+Feitos: o seletor Ler / Comparar / Busca; todas as portas do Planejar o culto abrem o culto ativo (ou nenhum, na Setlist compartilhada); o ícone da Mídia diz a diferença para as abas da Biblioteca. O texto abaixo é o plano original.
 
 - **O que:** o estado Buscar no seletor Ler / Comparar; todas as portas do Planejar o culto com o mesmo argumento; o tooltip do ícone da Mídia dizendo a diferença para as abas.
 - **Arquivos:** `BibleEnv.jsx`, `src/pages/Console.jsx`, `ReadyPop.jsx`.

@@ -72,6 +72,7 @@ import BibleQuickJump from "@/components/console/BibleQuickJump";
 import VerifyView from "@/components/console/VerifyView";
 import LyricsSearch from "@/components/console/LyricsSearch";
 import { winPage } from "@/components/console/WinPages";
+import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { airDoes } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
@@ -1360,7 +1361,7 @@ export default function Console() {
                 its own actions, +, eye, fold (owner 2026-10-28, I2 = A).
                 "Selecionar vários" shows only while it is on (I3 = A). */}
             {libPicking && <SelectManyBtn on onToggle={setLibPicking} />}
-            <IconBtn name="media" small title="Abrir a Mídia" aria-label="Abrir a Mídia" onClick={() => openMedia()} />
+            <IconBtn name="media" small title={MEDIA_DOOR_TIP} aria-label="Abrir a Mídia" onClick={() => openMedia()} />
             <span className="lib-add-slot" ref={setLibAddSlot} />
             <TabsPlus row="lib" onMenu={() => setOpen(open === "tabs:lib" ? null : "tabs:lib")} menuOpen={open === "tabs:lib"} />
         </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -1465,6 +1466,10 @@ export default function Console() {
         installedVersions({ refresh: true }).then((v) => { if (alive) setBibles(Object.keys(v || {}).filter((k) => v[k] > 0)); }).catch(() => {});
         return () => { alive = false; };
     }, [bibleSetup.state, open === "pronto"]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The culto every door of Planejar o culto opens (vistoria 2026-12-07,
+    // Fase D): the active one; on the shared Setlist, none (the planner's
+    // chooser), as the Setlist's own button always did.
+    const planId = view.active ? serviceId : null;
     const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, bibles }), [outputs, service, view.active, items, data.media, bibles]);
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
@@ -1484,7 +1489,7 @@ export default function Console() {
     const readyAction = (a) => {
         setOpen(null);
         if (a.kind === "open") openOutput(a.key);
-        else if (a.kind === "planner") openPlanner(serviceId);
+        else if (a.kind === "planner") openPlanner(planId);
         else if (a.kind === "media") openMedia(`select:${a.id}`);
         else if (a.kind === "bibles") setBibleAsk("menu");
     };
@@ -1828,16 +1833,16 @@ export default function Console() {
                 </div>
             )}
             <MenuBarPop menus={menus} open={open} setOpen={setOpen} />
-            <MenusPop menus={menus} open={open} setOpen={setOpen} onAllServices={() => openPlanner(serviceId)} />
+            <MenusPop menus={menus} open={open} setOpen={setOpen} onAllServices={() => openPlanner(planId)} />
             <input ref={filesRef} type="file" multiple hidden accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) openImport(files); }} />
             <input ref={folderRef} type="file" multiple hidden webkitdirectory="" accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])].filter((f) => SONG_FILE.test(f.name)); e.target.value = ""; if (files.length) openImport(files); else c.say("Nenhum arquivo de letra nessa pasta."); }} />
             <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={() => { setEditing((v) => !v); setOpen(null); }} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
-            <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(serviceId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
+            <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
-            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(serviceId); }} onVerify={() => setOpen("verificar")} />
+            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />

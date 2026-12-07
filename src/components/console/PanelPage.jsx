@@ -17,6 +17,7 @@
 // closes the window (the × does, and the panel goes back to the console,
 // where it was: D5 = A).
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { Panel, IconBtn, SelectManyBtn, WinBar } from "./kx";
 import Library from "./Library";
 import Rundown, { SetlistFooter, AutoplayTag } from "./Rundown";
@@ -223,7 +224,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             <ImportSongsContext.Provider value={openImport}>
                 <Panel title="Biblioteca" actions={<>
                     {picking && <SelectManyBtn on onToggle={setPicking} />}
-                    <IconBtn name="media" small title="Abrir a Mídia" aria-label="Abrir a Mídia" onClick={() => openMedia()} />
+                    <IconBtn name="media" small title={MEDIA_DOOR_TIP} aria-label="Abrir a Mídia" onClick={() => openMedia()} />
                     <span className="lib-add-slot" ref={setAddSlot} />
                     <TabsPlus row="lib" onMenu={() => setMenu(menu === "tabs:lib" ? null : "tabs:lib")} menuOpen={menu === "tabs:lib"} />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
