@@ -117,6 +117,16 @@
       "enum": ["on", "shift", "off"],
       "description": "Teclas de uma letra do console (B, L, C, / e ?; Configurações › Console): on = sozinhas, shift = só com Shift, off = desligadas. Nulo = on"
     },
+    "esc_key": {
+      "type": "string",
+      "enum": ["end", "ask", "off"],
+      "description": "O Esc com algo no ar e nada aberto (Configurações › Console › Atalhos): end = encerra na hora, com Desfazer; ask = pergunta antes, como o botão Encerrar; off = não encerra. Nulo = end"
+    },
+    "double_click": {
+      "type": "string",
+      "enum": ["send", "prepare"],
+      "description": "O duplo clique numa linha das listas do console (Configurações › Console › Atalhos): send = envia ao ar; prepare = só prepara, como um clique. Nulo = send"
+    },
     "console_hidden_modules": {
       "type": "array",
       "items": { "type": "string" },

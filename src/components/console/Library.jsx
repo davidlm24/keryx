@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dblSends } from "./dblSend";
 import { createPortal } from "react-dom";
 import { tileUrl } from "@/lib/mediaPoster";
 import { libMediaKinds } from "@/lib/console/panelTabs";
@@ -318,7 +319,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                                 state={`${state(`song:${s.id}`)} ${marked(s.id)}`}
                                 lead={mark}
                                 onClick={rowClick(s.id, () => onPrepare(stageFromSong(s, {}, data.themes)))}
-                                onDoubleClick={rowGo(() => onGo(stageFromSong(s, {}, data.themes)))}
+                                onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromSong(s, {}, data.themes)))}
                                 onContextMenu={rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
                                     menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromSong(s, {}, data.themes)) }),
                                     onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
@@ -381,7 +382,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         state={`${m.type === "audio" ? (c.cur?.audio?.id === m.id ? "is-air" : c.prev?.id === `media:${m.id}` ? "is-prev" : "") : state(`media:${m.id}`)} ${marked(m.id)}`}
                         lead={mark}
                         onClick={rowClick(m.id, () => onPrepare(stageFromMedia(m)))}
-                        onDoubleClick={rowGo(() => onGo(stageFromMedia(m)))}
+                        onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromMedia(m)))}
                         onContextMenu={rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m)) }),
                             m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },

@@ -56,8 +56,12 @@ export const airDoes = (id) => { const d = AIR_ACTIONS[id]?.does || ""; return d
 export const END_GOES = "Texto, mídia, avisos, timer e a música do player saem agora.";
 export const END_STAYS = "O fundo, o logo no canto, as sobreposições, o Aviso rápido e um fundo musical ficam.";
 
-// Encerrar's own tooltip: the button asks, Esc does not.
-export const END_TIP = `${AIR_ACTIONS.end.label} (pergunta antes) · Esc encerra na hora, com Desfazer`;
+// Encerrar's own tooltip: the button asks; what Esc does is the church's
+// choice (User.esc_key: end | ask | off).
+export function endTip(esc = "end") {
+    const tail = esc === "ask" ? "Esc pergunta também" : esc === "off" ? "Esc não encerra" : "Esc encerra na hora, com Desfazer";
+    return `${AIR_ACTIONS.end.label} (pergunta antes) · ${tail}`;
+}
 
 // The shortcut list's line for a letter key.
 export const airShortcut = (id) => { const a = AIR_ACTIONS[id]; return a ? `${a.label}: ${a.short}` : ""; };

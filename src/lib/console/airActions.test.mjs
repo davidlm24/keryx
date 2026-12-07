@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, END_TIP } from "./airActions.js";
+import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 const T0 = 1_000_000;
@@ -67,6 +67,8 @@ test("the words: a tooltip with the key, a menu's line, the shortcut list", () =
     assert.equal(airShortcut("black"), "Tela preta: cobre as telas; o que está no ar continua por baixo");
     assert.match(END_GOES, /saem agora/);
     assert.match(END_STAYS, /ficam/);
-    assert.match(END_TIP, /pergunta antes/);
+    assert.match(endTip(), /Esc encerra na hora, com Desfazer/);
+    assert.match(endTip("ask"), /Esc pergunta também/);
+    assert.match(endTip("off"), /Esc não encerra/);
     for (const a of Object.values(AIR_ACTIONS)) assert.ok(a.does.length <= 90, `${a.label}: a tooltip is one line`);
 });

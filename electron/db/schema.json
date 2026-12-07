@@ -2084,6 +2084,12 @@
         "letter_keys": {
           "type": "text"
         },
+        "esc_key": {
+          "type": "text"
+        },
+        "double_click": {
+          "type": "text"
+        },
         "console_hidden_modules": {
           "type": "json"
         },

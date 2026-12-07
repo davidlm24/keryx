@@ -214,6 +214,15 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 .kx-row.kx-row-1 .kx-row-main { padding: 0; } .kx-row.kx-row-1 .kx-row-title { font-size: var(--fs-ui); line-height: 16px; }
 .kx-row .kx-row-time { font-size: var(--fs-meta); color: var(--fg-3); flex: none; min-width: 36px; text-align: right; }
 .kx-row .kx-row-acts { display: none; gap: 2px; flex: none; }
+/* State tag (vistoria 2026-12-07, V1 = A): "No ar" / "Prévia" as a word at the end of a row or a slide, in the
+   state's own colour; the hover actions take its place. Under a covered air (Tela preta, Logo) it goes grey. */
+.kx .kx-state { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--on-state); }
+.kx .kx-state.is-air { background: var(--live); }
+.kx .kx-state.is-prev { background: var(--prev); }
+.kx .is-covered .kx-state.is-air { background: var(--bg-4); color: var(--fg-1); }
+.kx-row:hover .kx-row-acts ~ .kx-state, .kx-row:focus-within .kx-row-acts ~ .kx-state, .kx-row:hover:has(.kx-row-acts) .kx-state, .kx-row:focus-within:has(.kx-row-acts) .kx-state { display: none; }
+.kx .kx-slide > .kx-state { position: absolute; top: 4px; right: 6px; }
+.kx .kx-slide:is(.is-air, .is-prev) > .kx-slide-body { padding-right: 56px; }
 .kx-row:hover .kx-row-acts, .kx-row:focus-within .kx-row-acts { display: inline-flex; }
 .kx-row:hover .kx-row-time.kx-hide-on-hover { display: none; }
 /* A row's hover actions must never cover the middle of the row (a click there prepares). In a list that

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
@@ -660,8 +661,8 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                                 return (
                                     <button type="button" key={v.number} className={`kx-t ${state}`}
                                         aria-current={airHere && airVerseNums.includes(v.number) ? "true" : undefined}
-                                        onClick={(e) => pickCell(v.number, e)} onDoubleClick={() => sendCell(v.number)}
-                                        title={`${book} ${chapter}:${v.number} · clique seleciona · 2 cliques projetam`}>{v.number}<SrState cls={state} /></button>
+                                        onClick={(e) => pickCell(v.number, e)} onDoubleClick={!dblSends() ? undefined : () => sendCell(v.number)}
+                                        title={`${book} ${chapter}:${v.number} · clique seleciona${dblWord(" · 2 cliques projetam")}`}>{v.number}<SrState cls={state} /></button>
                                 );
                             })}
                         </div>
@@ -713,13 +714,13 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                                         className={`kx-verse kx-t ${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""} ${marked.has(v.number) ? "has-note" : ""}`}
                                         aria-current={airHere && airVerseNums.includes(v.number) ? "true" : undefined}
                                         onClick={(e) => pick(v.number, e)}
-                                        onDoubleClick={() => { const st = verseStage(v.number); if (st) { setSel([v.number]); setAnchor(v.number); onSend(st); } }}
+                                        onDoubleClick={!dblSends() ? undefined : () => { const st = verseStage(v.number); if (st) { setSel([v.number]); setAnchor(v.number); onSend(st); } }}
                                         onContextMenu={(e) => menu(e, { title: `${book} ${chapter}:${v.number}`, items: [
                                             menuItem("porNaPrevia", { onSelect: () => pick(v.number) }),
                                             { label: "Copiar o texto", icon: "text", onSelect: () => copyVerse(v) },
                                             menuItem("enviarAoAr", { air: true, onSelect: () => sendCell(v.number) }),
                                         ] })}
-                                        title={marked.has(v.number) ? `Anotação: ${notesApi.noteOf(book, chapter, v.number)?.note_text || ""}` : "Clique seleciona · 2 cliques projetam a partir deste versículo"}>
+                                        title={marked.has(v.number) ? `Anotação: ${notesApi.noteOf(book, chapter, v.number)?.note_text || ""}` : `Clique seleciona${dblWord(" · 2 cliques projetam a partir deste versículo")}`}>
                                         <span className="kx-verse-n">{v.number}</span><SrState cls={`${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""}`} /><span>{v.text}{marked.has(v.number) && <span className="be-notemark" aria-label="tem anotação"><Icon name="text" size={12} /></span>}</span>
                                     </button>
                                 ))}

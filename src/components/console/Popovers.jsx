@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { dblSends } from "./dblSend";
 import { versionsBetween, parseNotes } from "@/lib/console/releaseNotes";
 import { RELEASE_NOTES, RELEASE_IMAGES } from "@/lib/console/releaseNotesData";
 import ShortcutList from "./ShortcutList";
@@ -582,7 +583,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
                             const on = i === at;
                             return (
                                 <div key={r.key} id={`${listId}-${i}`} data-pal-i={i} role="option" aria-selected={on} className={`kx-row kx-t pal-opt ${on ? "is-selected" : ""}`}
-                                    onMouseMove={() => { if (!on) setIdx(i); }} onClick={() => run(i)} onDoubleClick={() => run(i, "send")}>
+                                    onMouseMove={() => { if (!on) setIdx(i); }} onClick={() => run(i)} onDoubleClick={!dblSends() ? undefined : () => run(i, "send")}>
                                     <span className="kx-glyph"><Icon name={r.icon} /></span>
                                     <div className="kx-row-main">
                                         <div className="kx-row-title">{typed ? <Marked text={r.title} q={q} /> : r.title}</div>

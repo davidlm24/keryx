@@ -1,4 +1,5 @@
 import React, { useMemo, useRef } from "react";
+import { dblSends } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { Row, Btn, IconBtn, Empty, SelBar, RowMark, SingerTag } from "./kx";
@@ -71,6 +72,13 @@ export function AutoplayGap({ on, disabled, gap }) {
     );
 }
 
+// Autoplay on, in words: the footer's line and the header's tag (V2 = A).
+export const AUTOPLAY_ON = "o próximo entra sozinho";
+export function AutoplayTag({ on }) {
+    if (!on) return null;
+    return <span className="kx-auto-tag" title="Autoplay ligado: quando o item no ar termina, o próximo vai ao ar sozinho · desligue no rodapé da Setlist">Autoplay</span>;
+}
+
 // The Setlist's footer (Rodada Q, Q1; owner S1 = A): the culto's Autoplay
 // switch and two icon-only buttons, Item anterior / Próximo item, the words
 // in the tooltip and as screen-reader text. `prev`/`next` the neighbours of
@@ -88,7 +96,10 @@ export function SetlistFooter({ autoplay, prev, next, onStep, count = "" }) {
         <div className="rund-foot" role="group" aria-label="Setlist: avançar">
             <AutoplaySwitch {...autoplay} />
             <AutoplayGap on={autoplay?.on} disabled={autoplay?.disabled} gap={autoplay?.gap} />
-            {count && <span className="rund-foot-n kx-meta" title={count}>{count}</span>}
+            {/* Autoplay on (vistoria 2026-12-07, V2 = A): the footer says what will happen; the count goes to its tooltip. */}
+            {autoplay?.on
+                ? <span className="rund-foot-n rund-foot-auto" title={count ? `${AUTOPLAY_ON} · ${count}` : AUTOPLAY_ON}>{AUTOPLAY_ON}</span>
+                : count && <span className="rund-foot-n kx-meta" title={count}>{count}</span>}
             <span className="rund-foot-steps">
                 {btn(prev, "skip-back", "Item anterior", "Não há item anterior")}
                 {btn(next, "skip-fwd", "Próximo item", "Não há próximo item")}
@@ -288,7 +299,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         state={`${state} ${ms.has(it.id) ? "is-marked" : ""}`}
                         lead={ms.picking ? <RowMark /> : null}
                         onClick={(e) => { if (!ms.click(it.id, e)) onPrepare(it, i); }}
-                        onDoubleClick={() => { if (!ms.picking) onGo(it, i); }}
+                        onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) onGo(it, i); }}
                         onContextMenu={(e) => (picked.length > 1 && ms.has(it.id) ? menu(e, { title: selectionCount(picked.length), items: [
                             ...singerItems(picked),
                             "sep",

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -302,4 +302,18 @@ test("Esc right after leaving a field never ends the air (audit 2026-11-26, UX-0
     assert.equal(escEndsAir(1000, 1000 + ESC_GRACE_MS - 1), false);
     assert.equal(escEndsAir(1000, 1000 + ESC_GRACE_MS), true, "past the grace: Esc ends again");
     assert.equal(escEndsAir(9000, 1000), true, "a clock that went back never holds Esc");
+});
+
+test("the shortcut list follows the church's Esc and double click choices", () => {
+    const esc = (mode) => shortcutsFor("on", { esc: mode }).find((x) => x.keys === "Esc").label;
+    assert.match(esc("end"), /na hora/);
+    assert.match(esc("ask"), /perguntar/);
+    assert.match(esc("off"), /não encerra/);
+    assert.equal(esc("nope"), esc("end"), "an unknown choice is the default");
+    assert.ok(shortcutsFor("on").some((x) => x.keys === "Duplo clique"));
+    assert.ok(!shortcutsFor("on", { dbl: "prepare" }).some((x) => x.keys === "Duplo clique"), "a double click that only prepares is not a shortcut");
+    assert.deepEqual([escKey("ask"), escKey("off"), escKey(""), escKey(null)], ["ask", "off", "end", "end"]);
+    assert.deepEqual([doubleClick("prepare"), doubleClick(""), doubleClick("x")], ["prepare", "send", "send"]);
+    for (const [k] of ESC_KEYS) assert.ok(ESC_KEYS_HINT[k]);
+    for (const [k] of DOUBLE_CLICK) assert.ok(DOUBLE_CLICK_HINT[k]);
 });

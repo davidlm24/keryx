@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { dblSends, dblWord } from "./dblSend";
 import Icon from "./Icon";
-import { Btn, Empty, IconBtn, SrState, onTabsKey } from "./kx";
+import { Btn, Empty, IconBtn, SrState, StateTag, onTabsKey } from "./kx";
 import { useContextMenu } from "./ContextMenu";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import ClipTitle from "./ClipTitle";
@@ -102,15 +103,16 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
                     else cls = i === index ? airWord : i === index + 1 ? "is-next" : "";
                     const onAir = cls.includes(airWord);
                     return (
-                        <button type="button" key={i} className={`kx-slide kx-t ${cls}`} aria-current={onAir ? "true" : undefined} onClick={() => pick(i)} onDoubleClick={() => go(i)}
+                        <button type="button" key={i} className={`kx-slide kx-t ${cls}`} aria-current={onAir ? "true" : undefined} onClick={() => pick(i)} onDoubleClick={!dblSends() ? undefined : () => go(i)}
                             onKeyDown={(e) => { if (e.key === "F2" && songId && onSongSaved) { e.preventDefault(); editAt(i, e.currentTarget); } }}
                             onContextMenu={(e) => { const el = e.currentTarget; menu(e, { title: `Slide ${i + 1}`, items: [
                                 ...(songId && onSongSaved ? [menuItem("editarSlide", { disabled: !String(sl.text || "").trim(), onSelect: () => editAt(i, el) })] : []),
                                 menuItem("porNaPrevia", { disabled: !hand && !gone && i === index, onSelect: () => pick(i) }),
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
-                            ] }); }} title={`${onAir ? "No ar" : `${gone && i === index ? "Parou aqui · " : ""}Pôr na prévia · 2 cliques enviam`}\n\n${sl.text || sl.label || ""}`}>
+                            ] }); }} title={`${onAir ? "No ar" : `${gone && i === index ? "Parou aqui · " : ""}Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
                             <SlideText slide={sl} stopped={gone && i === index} />
+                            <StateTag cls={cls} />
                         </button>
                     );
                 })}

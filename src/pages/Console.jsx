@@ -54,7 +54,7 @@ import OnAirPanel, { onAirCount } from "@/components/console/OnAirPanel";
 import CenterPanel, { PreviaPanel, PlayerSlot, captionOf, ProgramaPill } from "@/components/console/CenterPanel";
 import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
-import Rundown, { plannedTimes, SetlistFooter } from "@/components/console/Rundown";
+import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
@@ -116,7 +116,9 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+// Something the audience sees or hears, or a cover over it (what Encerrar would take off).
+const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
 import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
@@ -936,6 +938,7 @@ export default function Console() {
     // The church's "Teclas de uma letra" (B, L, C, / and ?: ligadas, com
     // Shift or desligadas; keys.js LETTER_KEYS).
     const letters = prefs.letter_keys;
+    const escMode = escKey(prefs.esc_key);
     // What is open, as the key handler must see it at once (audit 2026-11-26,
     // UX-022): the handler below is the one of the last render, so after "/"
     // the keys typed before the search's render still saw nothing open and
@@ -1028,6 +1031,9 @@ export default function Console() {
                 e.preventDefault();
                 // Right after an Esc that only left a field: nothing ends (UX-004).
                 if (!escEndsAir(leftFieldAt.current, performance.now())) return;
+                // The church's choice (User.esc_key): at once, ask first, or never.
+                if (escMode === "off") return;
+                if (escMode === "ask") { if (airNowAny(c.cur)) setOpen("encerrar"); return; }
                 c.end(); // nothing open (escapeTarget above); its toast offers Desfazer
             }
             else if (action === "search") { e.preventDefault(); openRef.current = "palette"; setOpen("palette"); }
@@ -1040,7 +1046,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, autoplay, bibleAsk, ask]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1293,7 +1299,7 @@ export default function Console() {
         // The title is what every console shows (U2 = A): "Setlist", or the
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
-            actions={<>{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
+            actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
             <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
@@ -1401,7 +1407,7 @@ export default function Console() {
         { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
         layout.multiview && { label: "Saídas no Multiview", icon: "grid", sub: MV_COUNTS.map((n) => ({ label: n === 1 ? "1 saída" : `${n} saídas`, checked: layout.mvCount === n, onSelect: () => setLayout({ ...layout, mvCount: n }) })) },
         "sep",
-        menuItem("encerrar", { air: true, onSelect: () => setOpen("encerrar") }, letters),
+        menuItem("encerrar", { air: true, onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
     ] });
     // The Programa has no header (Rodada E1): the screen's top lines up with
     // the panels beside it, and its caption and controls are the pill inside
@@ -1584,7 +1590,7 @@ export default function Console() {
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
             { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
             { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
-            menuItem("encerrar", { onSelect: () => setOpen("encerrar") }, letters),
+            menuItem("encerrar", { onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
             { label: c.locked ? "Destravar telas" : "Travar telas", icon: c.locked ? "unlock" : "lock", onSelect: () => c.setLocked(!c.locked) },
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
             { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
