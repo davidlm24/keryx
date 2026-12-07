@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { dblSends } from "./dblSend";
 import { editsInWindow, editorTitle, editSummary } from "@/lib/console/mediaEdit";
 import { tileUrl } from "@/lib/mediaPoster";
 import { keryx } from "@/api/keryxClient";
@@ -385,7 +386,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                             ))}
                             {shown.map((m) => (
                                 <div key={m.id} className="mv-cell" data-media-id={m.id} onContextMenu={fileMenu(m)}>
-                                    <button type="button" className={`mv-th kx-t ${state(m)}`} title={m.title} onClick={(e) => pick(m, e)} onDoubleClick={() => { if (!ms.picking) send(m); }} {...drag(m)}>
+                                    <button type="button" className={`mv-th kx-t ${state(m)}`} title={m.title} onClick={(e) => pick(m, e)} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} {...drag(m)}>
                                         {(m.type === "image" || m.type === "gif") && !m.missing && <img src={tileUrl(m)} alt="" loading="lazy" decoding="async" />}
                                         {m.type === "video" && !isYouTube(m) && !m.missing && (m.thumbnail_url && m.duration > 0 && !m.posterSyncing
                                             ? <img src={m.thumbnail_url} alt="" loading="lazy" />
@@ -421,7 +422,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                         </div>
                     ))}
                     {view === "list" && shown.map((m) => (
-                        <div key={m.id} className={`kx-row kx-t mv-row ${state(m)}`} role="button" tabIndex={0} data-media-id={m.id} onClick={(e) => pick(m, e)} onDoubleClick={() => { if (!ms.picking) send(m); }} onContextMenu={fileMenu(m)} {...drag(m)}>
+                        <div key={m.id} className={`kx-row kx-t mv-row ${state(m)}`} role="button" tabIndex={0} data-media-id={m.id} onClick={(e) => pick(m, e)} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={fileMenu(m)} {...drag(m)}>
                             {ms.picking && <RowMark />}
                             <span className="kx-glyph"><Icon name={mediaIcon(m)} /></span>
                             <div className="kx-row-main">

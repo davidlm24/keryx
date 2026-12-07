@@ -2818,6 +2818,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    strong-line ring, never the air's green nor the lock's blue; the header
    says "coberto · Tela preta" (Console.jsx coverTag), never cut by the
    title, and the Setlist's row says it under its title (Rundown coveredBy). */
+/* Autoplay on (vistoria 2026-12-07, V2 = A): a tag in the Setlist's header, in view with the list scrolled,
+   and the footer saying what will happen. */
+.console .kx-panel-h > .kx-auto-tag { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; background: var(--fg-1); color: var(--bg-0); }
+.console .rund-foot-auto { font-size: var(--fs-ui); color: var(--fg-1); }
 .console .kx-panel-h > .kx-covered { flex: none; font-size: var(--fs-meta); line-height: 16px; color: var(--fg-2); white-space: nowrap; }
 /* Outside a Windows contrast theme only: there the fill below (forced
    colours) keeps the row on air, and the header's tag tells. */

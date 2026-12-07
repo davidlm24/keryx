@@ -19,7 +19,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Panel, IconBtn, SelectManyBtn, WinBar } from "./kx";
 import Library from "./Library";
-import Rundown, { SetlistFooter } from "./Rundown";
+import Rundown, { SetlistFooter, AutoplayTag } from "./Rundown";
 import TabsPanel, { TabsPlus } from "./TabsPanel";
 import { TabsMenu } from "./Popovers";
 import LyricsSearch from "./LyricsSearch";
@@ -36,7 +36,7 @@ import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "./setlistMenus";
-import { usePrefs } from "@/hooks/useUser";
+import { usePrefs, getPrefs } from "@/hooks/useUser";
 import { relayListen, relaySend } from "@/lib/janelaRelay";
 import { selections } from "@/lib/console/selectionStore";
 import { panelTitle } from "@/lib/console/detach";
@@ -135,6 +135,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (lyrics) { setLyrics(null); return; }
             if (menu) { setMenu(null); return; }
             if (selections.clearTop()) return;
+            // The church's choice for Esc (User.esc_key): only "end" ends from here.
+            if (getPrefs().esc_key !== "end") return;
             toConsole("air.end");
         };
         return () => { escRef.current = null; };
@@ -205,7 +207,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const on = Boolean(service?.autoplay);
         body = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
-                actions={<>{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
+                actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
                 <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />

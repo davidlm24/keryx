@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { dblSends, dblWord } from "./dblSend";
 import { Seg, Empty } from "./kx";
 import { bibleBooks } from "@/lib/bibleBooks";
 import { searchBible } from "@/lib/bibleText";
@@ -66,7 +67,7 @@ export default function BibleSearchPanel({ search, selected, onPick, onSend }) {
                 {result && !result.short && !result.total && !busy && <Empty icon="search" title="Nada encontrado">Tente outra palavra, tire uma delas ou mude para Toda a Bíblia.</Empty>}
                 {result?.verses.map((r) => (
                     <button type="button" key={`${r.book}${r.chapter}:${r.verse}`} className={`kx-verse kx-t bs-hit ${isSel(r) ? "is-prev" : ""}`}
-                        onClick={() => onPick(r)} onDoubleClick={() => onSend(r)} title="Clique seleciona · 2 cliques projetam a partir deste versículo">
+                        onClick={() => onPick(r)} onDoubleClick={!dblSends() ? undefined : () => onSend(r)} title={`Clique seleciona${dblWord(" · 2 cliques projetam a partir deste versículo")}`}>
                         <span className="bs-ref">{r.book} {r.chapter}:{r.verse}</span>
                         <span>{highlightParts(r.text, result.terms).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <React.Fragment key={i}>{p.text}</React.Fragment>))}</span>
                     </button>

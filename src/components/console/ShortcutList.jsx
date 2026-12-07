@@ -7,10 +7,11 @@ import { usePrefs } from "@/hooks/useUser";
 // keys are listed as the church's choice has them (ligadas, com Shift,
 // desligadas).
 export default function ShortcutList() {
-    const letters = usePrefs().letter_keys;
+    const prefs = usePrefs();
+    const letters = prefs.letter_keys;
     return (
         <div className="shortcuts">
-            {shortcutsFor(letters).map((s) => (
+            {shortcutsFor(letters, { esc: prefs.esc_key, dbl: prefs.double_click }).map((s) => (
                 <React.Fragment key={s.keys}>
                     <span className="kx-kbd">{s.keys}</span>
                     <span className="shortcuts-d">{s.label}</span>

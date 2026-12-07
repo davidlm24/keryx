@@ -1692,7 +1692,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   protan/deutan ΔE); on air and selected at once: the gold wash, the green
   ring and the number on a green chip; labels and numbers on a wash pass AA
   (`fg-2` on the green one, `fg-1` on the gold one); a done row dims only
-  its glyph; a note is a mark in the corner. The rings are inset
+  its glyph; a note is a mark in the corner. **The state is also a word**
+  (vistoria de UX 2026-12-07, V1 = A: on the rows it was colour only): a
+  small tag at the row's end, "No ar" in green or "Prévia" in gold
+  (`StateTag` in kx.jsx, `.kx-state` in bundle.css; on air wins when a row
+  is both; grey under a covered air; the hover actions take its place), on
+  every `Row` and on the Slides column's slides — never on the No ar strip
+  or the Bíblia's verses, whose panel is the state. The rings are inset
   box-shadows (a contrast theme drops them; its block draws the states),
   and the keyboard's ring over a gold wash is `fg-1`, gold elsewhere. **Switches** (`kx-switch` in bundle.css, beside the old
   `.sw2`; role=switch, every one: SwitchRow, the
@@ -1820,7 +1826,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
 
   (`User.letter_keys`: ligadas / com Shift / desligadas, Configurações ›
   Console; `liveAction(e, letters)`, `shortcutsFor`, `keyHint` for every
-  menu or tooltip that names one; Ctrl+F searches in every choice); tab
+  menu or tooltip that names one; Ctrl+F searches in every choice); **Esc and
+  the double click are the church's choice too** (vistoria 2026-12-07, V5 and
+  V6 = A; Configurações › Console › Atalhos, both travel in the backup):
+  `User.esc_key` — end (the default: at once, with Desfazer) | ask (the
+  button's own question, only with something on air) | off (Esc only closes
+  what is open) —, read by the console's key handler (`escMode`), a detached
+  panel (it only relays `air.end` on "end") and the outputs' `screenKeyOp`
+  (an output cannot ask: only "end" ends there); Encerrar's tooltip
+  (`endTip`), the Encerrar… menu items' key and the shortcut list follow.
+  `User.double_click` — send (the default) | prepare: every list's double
+  click that sends reads `dblSends()` (`src/components/console/dblSend.js`:
+  Biblioteca, Setlist, Slides, No ar, the Bíblia, the Mídia, the palette,
+  Avisos, Timers, the Escola), and the tooltips drop "2 cliques enviam"
+  (`dblWord`); a new list that sends on a double click uses it too; tab
   lists use `onTabsKey` + `tabStop` (kx.jsx, ARIA tabs: roving tabindex,
   ←/→ Home End). **The console's zoom** (Ctrl+= / Ctrl+− / Ctrl+0,
   Configurações › Console › Zoom, 90–150 %, settings.json per computer:
@@ -1886,7 +1905,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   else Configurações › Culto's `User.autoplay_gap`, 5 s — set beside the
   footer's switch as a short "5s", owner 2026-11-10: `AutoplayGap` in
   Rundown.jsx, a menu of 0s/3s/5s/10s and "Padrão", `pauseWord`, dimmed
-  while Autoplay is off; Planejar o culto keeps its select), counted down on its
+  while Autoplay is off; Planejar o culto keeps its select; **on, it says so**
+  (vistoria 2026-12-07, V2 = A): the footer reads "o próximo entra sozinho"
+  where the count was (the count in its tooltip) and the Setlist's header
+  wears the tag AUTOPLAY, `AutoplayTag`, in view with the list scrolled),
+  counted down on its
   row and in a toast with Cancelar. "Ended" is `itemEnded`
   (`src/lib/console/autoplay.js`, tested): a file's end as an output reports
   it (`live.ended`: `media.clear`/`video.clear` with `ended`, a list past its

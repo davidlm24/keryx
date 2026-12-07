@@ -28,7 +28,8 @@ export function screenKeyOp(e, live, prefs) {
         case "clear":
             return op("text.clear");
         case "end":
-            return op("clear");
+            // The church's choice (User.esc_key): an output window cannot ask.
+            return prefs?.esc_key && prefs.esc_key !== "end" ? null : op("clear");
         default:
             return null;
     }

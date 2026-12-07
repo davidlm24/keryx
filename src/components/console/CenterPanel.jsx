@@ -16,7 +16,7 @@ import "@/components/screen/output-prefs.css";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls } from "@/lib/pendingMedia";
 import { keyHint } from "@/lib/console/keys";
-import { airTip, END_TIP } from "@/lib/console/airActions";
+import { airTip, endTip } from "@/lib/console/airActions";
 import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
@@ -134,7 +134,7 @@ export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHis
 export function ScreenActions({ c, onEnd, className = "" }) {
     const { live } = c;
     // The keys as the church's "Teclas de uma letra" say (keys.js keyHint).
-    const letters = usePrefs().letter_keys;
+    const { letter_keys: letters, esc_key: esc } = usePrefs();
     // What each takes off and leaves: airActions.js (one source, tested).
     const tip = (id) => airTip(id, keyHint(id, letters));
     return (
@@ -143,7 +143,7 @@ export function ScreenActions({ c, onEnd, className = "" }) {
             {btn({ className: live?.screen === "logo" ? "is-on" : "", "aria-pressed": live?.screen === "logo", "aria-label": "Mostrar logo", title: tip("logo"), onClick: () => c.toggleScreen("logo") }, "logo")}
             {btn({ "aria-label": "Limpar texto", title: tip("clear"), onClick: c.clearText }, "eraser")}
             {onEnd && <span className="pp-sep kx-pill-sep" aria-hidden="true" />}
-            {onEnd && btn({ className: "pp-end kx-pill-end", "aria-label": "Encerrar a projeção", title: END_TIP, onClick: onEnd }, "stop")}
+            {onEnd && btn({ className: "pp-end kx-pill-end", "aria-label": "Encerrar a projeção", title: endTip(esc), onClick: onEnd }, "stop")}
         </span>
     );
 }

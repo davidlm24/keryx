@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { dblSends } from "./dblSend";
 import Icon from "./Icon";
 import { Row, Btn, IconBtn, Field, Empty, SelBar, RowMark } from "./kx";
 import { QuickAlert } from "./QuickTools";
@@ -125,7 +126,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
                     <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={[noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")}
                         state={`${state(`piece:${p.id}`)} ${marked(p.id)}`} lead={ms.picking ? <RowMark /> : null}
                         onClick={rowClick(p.id, () => onPrepare(stageFromPiece(p)))}
-                        onDoubleClick={onGo && (() => { if (!ms.picking) onGo(stageFromPiece(p)); })}
+                        onDoubleClick={!dblSends() ? undefined : onGo && (() => { if (!ms.picking) onGo(stageFromPiece(p)); })}
                         dragProps={dragOf(p)} item onContextMenu={rowMenu(p)}
                         actions={onEditNotice && <Btn onClick={(e) => { e.stopPropagation(); onEditNotice(p.id); }} title="Abrir no editor de aviso" aria-label={`Editar ${p.title || p.text}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>} />
                 ))}

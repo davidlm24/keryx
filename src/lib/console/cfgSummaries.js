@@ -99,7 +99,11 @@ export function teamSummary(team) {
 
 // Console.
 const LETTERS = { on: "ligadas", shift: "com Shift", off: "desligadas" };
-export const shortcutsSummary = (letters) => `Teclas de uma letra ${LETTERS[letters] || LETTERS.on}`;
+export const shortcutsSummary = (letters, { esc = "end", dbl = "send" } = {}) => [
+    `Teclas de uma letra ${LETTERS[letters] || LETTERS.on}`,
+    esc === "ask" ? "Esc pergunta antes" : esc === "off" ? "Esc não encerra" : "",
+    dbl === "prepare" ? "duplo clique só prepara" : "",
+].filter(Boolean).join(" · ");
 export function machineSummary(machine) {
     if (!machine) return "";
     const bits = [];

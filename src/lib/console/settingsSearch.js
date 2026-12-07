@@ -100,6 +100,8 @@ export const SETTINGS_INDEX = [
     e("console", "Densidade", "automática, confortável ou compacta · da igreja, viaja no backup", ["automática", "compacta", "confortável", "linhas", "altura", "notebook", "tela pequena"]),
     e("console", "Painéis", "restaurar os painéis, a densidade e as colunas · deste computador", ["escopo", "Restaurar", "restaurar painéis", "restaurar disposição", "disposição", "layout", "colunas", "tamanhos", "padrão"]),
     e("console", "Este computador", "zoom, ao fechar e iniciar com o Windows · deste computador", ["máquina", "zoom", "fechar", "iniciar", "windows"]),
+    e("console", "Esc com algo no ar", "Encerra na hora, pergunta antes ou não encerra · da igreja", ["esc", "encerrar", "perguntar", "confirmar", "desfazer", "sem querer", "acidente"]),
+    e("console", "Duplo clique numa linha", "Envia ao ar ou só prepara · da igreja", ["duplo clique", "dois cliques", "enviar", "preparar", "sem querer", "acidente"]),
     e("console", "Teclas de uma letra", "B, L, C, / e ?: ligadas, com Shift ou desligadas · da igreja", ["teclas", "letras", "shift", "atalho", "tela preta", "ditado", "voz", "acessibilidade", "desligar"]),
     e("console", "Zoom", "aumentar ou diminuir tudo no console (Ctrl+= Ctrl+− Ctrl+0) · deste computador", ["zoom", "tamanho", "texto", "letra maior", "aumentar", "diminuir", "ampliar", "acessibilidade", "escala"]),
     e("console", "Ao fechar", "perguntar antes de fechar o KERYX", ["fechar", "sair", "confirmar", "perguntar"]),
