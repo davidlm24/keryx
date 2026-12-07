@@ -128,7 +128,7 @@ import { playerLayer, playerOp } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
-import { plan, playableItems, neighbours, itemOnAir, noticeItem, addedSay } from "@/lib/console/setlist";
+import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
 import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
 import { lookDefaults } from "@/lib/console/lookDefaults";
@@ -718,7 +718,7 @@ export default function Console() {
     // Setlist, Painel or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
-    const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary });
+    const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, insertRow, saidAdded, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary, afterId: prevItemId });
 
     // A library row dropped on the Prévia prepares it, on the Programa sends
     // it. Several marked rows (Rodada O2, the mockup's words): only the first,
@@ -887,20 +887,21 @@ export default function Console() {
     // Or as a passage at the end of the Setlist (never the whole chapter).
     // The verses already read -> { title } | null (no such verses); the
     // controle remoto's setlist.add goes through here too.
-    const addPassage = async ({ ref, version, verses, pair }) => {
+    // The passage takes the slot every door uses (Fase B); `end`: at the end
+    // (the controle remoto). -> { title, at }
+    const addPassage = async ({ ref, version, verses, pair, end = false }) => {
         const passage = passageOf({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, pair, fit: c.fitFor("bible", pair ? lookDefaults(prefs).bible.pair || "side" : null) });
         if (!passage) return null;
-        const sid = await ensureService();
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
-        await keryx.entities.ServiceItem.create({ serviceId: sid, type: "BIBLE", title, contentId: row.id, order: items.length, duration: defaultDuration("BIBLE", getPrefs()) });
-        return { title };
+        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) }, { end, silent: true });
+        return { title, at };
     };
     const addReference = async (ref) => {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
             const added = await addPassage({ ref, version, verses, pair });
-            c.say(added ? addedSay([added.title]) : `${formatReference(ref)} não existe na ${version}.`);
+            c.say(added ? saidAdded(added.title, added.at) : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
     // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
@@ -909,7 +910,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true }) });
+    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1774,7 +1775,7 @@ export default function Console() {
             )}
             {/* Behind THE window nothing takes the focus (C-12); its keys still listen on window. */}
             <main className="main" ref={mainRef} inert={winOpen ? "" : undefined}>
-                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
+                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}

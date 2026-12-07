@@ -82,7 +82,16 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   hand. "Adicionar à setlist" is on every Biblioteca row that can go there
   (songs, and since this round videos, pictures and audios: the menu item and
   the hover +, through `addStageToSetlist`), and every way in says the same
-  toast (`addedSay`).
+  toast (`addedSay`). **One slot for every door** (vistoria 2026-12-07, Fase
+  B, owner's pick A): a new item enters right after the Setlist item in the
+  Prévia, else at the end (`addSlot` and the toast `addedAt` in setlistAdd.js, tested; the hook's
+  `afterId`, `insertRow` in useSetlistWrites.js) — the Biblioteca's + and
+  menu, the search, the Mídia, Pedidos, the Escola, the Bíblia and the
+  Setlist's own (+) alike; a drop keeps its own place; the controle remoto
+  adds at the end (`end`: its operator does not see the console's Prévia).
+  The toast says where and into which list: "X na setlist, depois de Y.",
+  "X no fim da setlist.", "X em “Culto de domingo”, depois de Y.". The Mídia
+  opened from Planejar o culto adds to that culto, not to the console's list.
   "Planejar o culto" lives in the bar's Culto, the Setlist's button and the
   service clock's Pronto para o culto — not in the Setlist's (+); "Atalhos" only in Ajuda (not Ver).
   **Every new feature reviews the menu bar** (owner 2026-11-09, "conexões do

@@ -142,7 +142,7 @@ function PageCell({ cell, what, onGo, label = (n) => n }) {
     );
 }
 
-export default function BibleEnv({ onQuickRef = null, c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
+export default function BibleEnv({ onQuickRef = null, onAddRow = null, c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
     const [mem, setMem] = useState(load);
     const [version, setVersion] = useState(null);
     const [book, setBook] = useState(mem.book || "João");
@@ -392,10 +392,13 @@ export default function BibleEnv({ onQuickRef = null, c, logoUrl, request, stage
         const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair, fit });
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
+            const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
+            // The slot every door uses, and its toast (Fase B; useSetlistWrites).
+            if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();
             if (!sid) return;
-            const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            await keryx.entities.ServiceItem.create({ serviceId: sid, type: "BIBLE", title: reference, contentId: row.id, order: itemsCount, duration: 120 });
+            await keryx.entities.ServiceItem.create({ serviceId: sid, order: itemsCount, ...item });
             c.say("Adicionado ao fim da setlist.");
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };

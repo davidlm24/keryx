@@ -170,7 +170,7 @@ export function stageItem(stage) {
 
 // The one toast after rows from the Biblioteca land in the Setlist (Rodada
 // O2: several marked rows dropped together say it once). `added` the titles
-// that went in, `left` how many could not.
+// that went in, `left` how many could not. Where it went: setlistAdd.js.
 export function addedSay(added, left = 0) {
     if (!added.length) return left > 1 ? "Esses itens ainda não entram na setlist; arraste para a Prévia ou o Programa." : "Esse item ainda não entra na setlist; arraste para a Prévia ou o Programa.";
     const head = added.length === 1 ? `${added[0]} na setlist` : `${added.length} itens na setlist`;
