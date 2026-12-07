@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useLibrary } from "./useConsoleData";
 import PlaybackPicker, { useMediaFromComputer } from "./PlaybackPicker";
@@ -410,9 +411,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     openSyncRef.current = openSync;
 
     const save = useCallback(async () => {
-        if (!song.title.trim()) { c.say("Dê um título à música."); return; }
-        if (!song.lyrics.trim()) { c.say("A letra está vazia."); return; }
-        if (saving.current) return;
+        if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
+        if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
+        if (saving.current) return false;
         saving.current = true;
         setBusy("save");
         const data = {
@@ -427,14 +428,17 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             slides: slidesToSave(slides),
         };
         for (const k of ["id", "created_date", "updated_date", "created_by_id"]) delete data[k];
+        let ok = false;
         try {
             const row = songId === "new" ? await keryx.entities.Song.create(data) : await keryx.entities.Song.update(songId, data);
             setDirty(false);
             c.say(songId === "new" ? `${data.title} criada.` : "Música salva.");
             onSaved?.(row);
+            ok = true;
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
         setBusy("");
+        return ok;
     }, [song, slides, lineStarts, durationText, songId, split, c, onSaved]);
 
     const remove = async () => {
@@ -446,9 +450,12 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Leaving with changes asks (Rodada C: the one guard; Esc answers
     // "continuar").
     const close = useCallback(async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `"${song?.title || "Nova música"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;
+        if (dirty) {
+            const a = await ask(unsavedQuestion(`"${song?.title || "Nova música"}" tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
-    }, [dirty, ask, song?.title, onClose]);
+    }, [dirty, ask, song?.title, onClose, save]);
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window", so
     // whatever is open over the editor closes first, and a field's Esc

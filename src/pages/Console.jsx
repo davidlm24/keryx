@@ -342,7 +342,7 @@ export default function Console() {
     const answerConfirm = useCallback((yes) => {
         // "Continuar" to an unsaved guard: a detach under way stays here.
         if (!yes) detaching.current = null;
-        setConfirmReq((prev) => { prev?.resolve(Boolean(yes)); return null; });
+        setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; });
     }, []);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);

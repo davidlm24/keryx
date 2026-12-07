@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
@@ -96,7 +97,12 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         }
     };
     const leave = async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;
+        if (dirty) {
+            const a = await ask(unsavedQuestion(`O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`));
+            if (!a) return;
+            // Salvar closes the page once it saved (and puts it in the Prévia).
+            if (a === "save") { await save(); return; }
+        }
         onClose(all);
     };
 

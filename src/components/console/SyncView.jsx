@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, NumBox, WinBar, useUnloadGuard, Empty } from "./kx";
 import SyncTimeline, { useWaveform } from "./SyncTimeline";
@@ -387,14 +388,23 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
     };
 
     const leave = async (all = false) => {
-        if (dirtyAll && !(await ask(host
-            ? { title: "Descartar as mudanças?", text: `"${host.sub || title}" tem mudanças não salvas.`, ok: "Descartar" }
-            : mediaOnly
-            ? { title: "Descartar as mudanças?", text: `O início e o fim de "${title}" mudaram e não foram aplicados.`, ok: "Descartar" }
-            : { title: "Descartar as marcas?", text: `As marcas de "${title}" mudaram e não foram aplicadas.`, ok: "Descartar" }))) return;
+        if (dirtyAll) {
+            const a = await ask(host
+                ? unsavedQuestion(`"${host.sub || title}" tem mudanças não salvas.`)
+                : mediaOnly
+                ? unsavedQuestion(`O início e o fim de "${title}" mudaram e não foram aplicados.`, { save: applyWord })
+                : unsavedQuestion(`As marcas de "${title}" mudaram e não foram aplicadas.`, { save: applyWord, title: "Marcas não aplicadas" }));
+            if (!a) return;
+            // Salvar / Aplicar: what the bar's button does, then on where it was going.
+            if (a === "save") {
+                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : host?.blocked || "Nada para salvar."); return; }
+                apply(all);
+                return;
+            }
+        }
         onClose(all);
     };
-    const apply = () => {
+    const apply = (all = false) => {
         const extra = {
             ...((media || "") !== (mediaIn || "") ? { audio_url: media } : {}), ...(split > 0 ? { split } : {}),
             ...(end !== endStart || (end !== null && endFade !== fadeStart) ? { end_at: end, end_fade: endFade } : {}),
@@ -405,9 +415,9 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
             ...(partsIn > 0 ? { parts: (lineRows || []).flatMap((r, i) => (r.part ? [{ before: lineRows.slice(0, i).filter((x) => !x.part).length, label: r.label }] : [])) } : {}),
         };
         // Hosted: the host saves (the file and the song) and closes.
-        if (host) { onApply?.(starts, extra, { start, end, endFade, marksDirty }); return; }
+        if (host) { onApply?.(starts, extra, { start, end, endFade, marksDirty }, all); return; }
         onApply?.(starts, Object.keys(extra).length ? extra : undefined);
-        onClose(false);
+        onClose(all);
     };
     const canApply = dirtyAll && !sug && !host?.blocked;
     if (escRef) escRef.current = (mode) => {
@@ -818,7 +828,7 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                 sub={host ? `${host.sub || title}${dirtyAll || split ? " · não salvo" : ""}` : mediaOnly ? `${title || "Arquivo"}${dirty ? " · não aplicado" : ""}` : `${title || "Música"} · ${sug ? `${marked} marcas da internet` : `${byLine ? slidesMarked : marked}/${byLine ? slideOf.length : n} ${byLine ? "slides marcados" : "marcados"}${dirty || split ? " · não aplicado" : ""}`}`}
                 actions={<>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!canApply} onClick={apply} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : host ? host.blocked || "Grava o nome, o corte e as marcas da letra · Ctrl+S" : mediaOnly ? "Grava o início e o fim neste arquivo da Mídia" : "Leva as marcas (e o vídeo ou playback escolhido) para o Editor de música; o Salvar de lá grava"}>{applyWord}</Btn>
+                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : host ? host.blocked || "Grava o nome, o corte e as marcas da letra · Ctrl+S" : mediaOnly ? "Grava o início e o fim neste arquivo da Mídia" : "Leva as marcas (e o vídeo ou playback escolhido) para o Editor de música; o Salvar de lá grava"}>{applyWord}</Btn>
                 </>} />
             <div className="win-body sync">
                 <div className="col center">
@@ -867,7 +877,7 @@ export default function SyncView({ host = null, mediaOnly = false, title = "", a
                                     <b>Todos os slides marcados</b>
                                     <span>{endRec ? "Toque e aperte Espaço onde a música acaba: ali entra o Fim, e o som desce em fade." : "Toque e confira. Uma fora do lugar: clique nela, ✕ e Espaço, ou − / +."}</span>
                                 </span>
-                                <Btn small kind="brand" disabled={Boolean(host?.blocked)} onClick={apply}>{applyWord}</Btn>
+                                <Btn small kind="brand" disabled={Boolean(host?.blocked)} onClick={() => apply()}>{applyWord}</Btn>
                             </div>
                         )}
                         {done && (

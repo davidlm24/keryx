@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, Seg, WinBar, Empty, useUnloadGuard } from "./kx";
@@ -174,7 +175,7 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
     ].filter(Boolean) });
 
     // Salvar: the file first, then the songs that left, then the lyric linked.
-    const save = async (marks, extra, cut) => {
+    const save = async (marks, extra, cut, all = false) => {
         if (saving.current) return;
         saving.current = true;
         try {
@@ -200,7 +201,7 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
                 if (Object.keys(patch).length) onSongSaved?.(await keryx.entities.Song.update(song.id, patch));
             }
             c.say(savedWord(row));
-            onClose(false);
+            onClose(all);
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
     };
@@ -253,12 +254,16 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
     const dirty = Object.keys(patch).length > 0;
     useUnloadGuard(dirty);
     const leave = async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `"${row.title || "Arquivo"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;
+        if (dirty) {
+            const a = await ask(unsavedQuestion(`"${row.title || "Arquivo"}" tem mudanças não salvas.`));
+            if (!a) return;
+            if (a === "save") { await save(all); return; }
+        }
         onClose(all);
     };
-    const save = async () => {
+    const save = async (all = false) => {
         if (!dirty) return;
-        try { await keryx.entities.Media.update(row.id, patch); c.say(savedWord(row)); onClose(false); } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
+        try { await keryx.entities.Media.update(row.id, patch); c.say(savedWord(row)); onClose(all); } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
     };
     if (escRef) escRef.current = (mode) => leave(mode === "all");
     const keys = useRef(null);
@@ -277,7 +282,7 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
             <WinBar title={editorTitle(row)} sub={`${info.title.trim() || row.title || "Link"}${dirty ? " · não salvo" : ""}`}
                 actions={<>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!dirty} onClick={save} title="Grava o nome e as informações · Ctrl+S">Salvar</Btn>
+                    <Btn small kind="brand" disabled={!dirty} onClick={() => save()} title="Grava o nome e as informações · Ctrl+S">Salvar</Btn>
                 </>} />
             <div className="win-body me-link">
                 <Panel noHead bodyStyle={{ display: "flex", flexDirection: "column", minHeight: 0 }}>

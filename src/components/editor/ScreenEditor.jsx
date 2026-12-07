@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "../console/Icon";
@@ -246,7 +247,10 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
-        if (askCtx && !(await askDiscard())) return;
+        if (askCtx && dirty) {
+            const a = await askCtx(unsavedQuestion(`O desenho de ${name} tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
     };
     // The vertical menu: another screen, the dirty guard asking first.
