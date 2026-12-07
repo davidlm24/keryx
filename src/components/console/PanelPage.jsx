@@ -157,6 +157,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const from = title;
     const openSong = (id, more = {}) => h.push({ page: "song", props: { id, ...more } }, from);
     const openMedia = (intent = null) => h.push({ page: "media", props: intent ? { intent } : {} }, from);
+    const openMediaEdit = (id) => h.push({ page: "mediaedit", props: { id } }, from);
     const openNotice = (id, addTo = null) => h.push({ page: "notice", props: { id: id || "new", ...(addTo ? { addTo } : {}) } }, from);
     const openPlanner = (id) => h.push({ page: "planner", props: id ? { serviceId: id } : {} }, from);
 
@@ -205,7 +206,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
                 actions={<>{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, texto, timer" small onClick={addMenu} /></>}>
-                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
+                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? () => openPlanner(serviceId) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
@@ -225,7 +226,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
                     <TabsPlus row="lib" onMenu={() => setMenu(menu === "tabs:lib" ? null : "tabs:lib")} menuOpen={menu === "tabs:lib"} />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
                     <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                        onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)} onAddSong={writes.addSong} onLyricsWeb={() => setLyrics({ q: "" })} onEditSong={openSong} onOpenMedia={openMedia}
+                        onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)} onAddSong={writes.addSong} onLyricsWeb={() => setLyrics({ q: "" })} onEditSong={openSong} onEditMedia={openMediaEdit} onOpenMedia={openMedia}
                         dupIds={null} onDuplicates={() => h.openSettings("sincronizacao")} songLine={songLine} picking={picking} setPicking={setPicking} addSlot={addSlot} folders={folders} />
                 </Panel>
             </ImportSongsContext.Provider>

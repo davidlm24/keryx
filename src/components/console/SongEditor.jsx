@@ -11,14 +11,15 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent, songStart, isVideoUrl } from "@/lib/console/content";
 import { soundModeFor, songSoundWhy, soundModeValue } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration, insertParts, sungLines } from "@/lib/songImport";
-import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, FOLLOW_MODES, SLIDE_SECONDS_RANGE, followModeOf, slideSeconds, timedLength, remapMarks } from "@/lib/console/lyricSync";
+import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration, insertParts } from "@/lib/songImport";
+import { fitMarks, startsFromLines, linesFromStarts, lineCount, FOLLOW_MODES, SLIDE_SECONDS_RANGE, followModeOf, slideSeconds, timedLength, remapMarks } from "@/lib/console/lyricSync";
 import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
+import { syncProps, linesMarkedOf } from "@/lib/console/songMarks";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
@@ -44,13 +45,6 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(
 // song's video or playback with lyric timing on the right. Nothing here
 // changes what is on air. Opening a song keeps its saved slides; editing the
 // lyrics (or the split) redoes them, keeping timings by position.
-// What Song.line_starts keeps: one entry per sung line of the slides saved,
-// or none when no line is marked.
-const linesMarkedOf = (lineStarts, slides) => {
-    const out = fitMarks(lineStarts, lineCount(slides));
-    return out.some((v) => Number.isFinite(v)) ? out : [];
-};
-
 export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onSync = null, autoSync = false }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
@@ -383,26 +377,15 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         didAutoSync.current = true;
         openSync();
     });
+    // The page's props are songMarks.js's (one rule with Editar vídeo): every
+    // sung line, the slides as groups of them, the Início, the Fim and the
+    // introduction, edited there too.
     const openSync = () => onSync?.({
-        title: song.title || "Música",
-        artist: song.artist || "",
-        slides: slides.map(({ text, label }) => ({ text, ...(label ? { label } : {}) })),
-        media,
-        duration: mediaRef.current?.duration || parseDuration(durationText) || song.duration || null,
-        // Marcar os tempos works line by line (2026-11-10): every sung line,
-        // the slides as groups of them (where each starts, its label).
-        lines: slides.flatMap((x) => String(x.text || "").split("\n").map((text) => ({ text, label: x.label || "" }))),
-        groups: slideFirstLines(slides).map((first, k) => ({ first, label: slides[k].label || "" })),
-        starts: fitMarks(lineStarts, lineCount(slides)),
-        // Inserting a Ministração there needs the slides to read the lyrics
-        // line for line (the saved slides of an old song may not).
-        canInsert: lineCount(slides) === sungLines(song.lyrics || "").length,
-        // The song's Fim and beginning (owner 2026-11-12), edited there too.
-        end: song.end_at ?? null,
-        endFade: song.end_fade ?? null,
-        // And its Início (2026-11-28): where the file starts on air.
-        start: song.start_at ?? null,
-        introMode: song.intro_mode || "",
+        ...syncProps({
+            title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics || "", media,
+            duration: mediaRef.current?.duration || parseDuration(durationText) || song.duration || null,
+            start: song.start_at ?? null, end: song.end_at ?? null, endFade: song.end_fade ?? null, introMode: song.intro_mode || "",
+        }),
         // Aplicar brings the marks, and the video or playback chosen there.
         onApply: (next, extra) => {
             // Parts with no lyrics inserted there (owner 2026-11-14): into the

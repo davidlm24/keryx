@@ -1,36 +1,13 @@
 import React, { useRef, useState } from "react";
-import { keryx } from "@/api/keryxClient";
 import { Btn, Field, Row } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
-import { useConfirm } from "./ConfirmDialog";
 import { songPick, songMediaNote } from "@/lib/console/songPick";
 
-// "Marcar os tempos com uma letra…" (owner 2026-11-10): a video or an audio
-// of the Mídia → the song whose lyric times are marked with it. The songs
-// already using the file first, then every song with a search; choosing one
-// makes the file that song's video or playback (asking first when it had
-// another) and opens the Editor de música with Marcar os tempos on top.
-// useMarkTimes gives the menus their `open(mediaRow)` and the dialog to draw.
-export function useMarkTimes({ songs = [], openSong, say }) {
-    const [media, setMedia] = useState(null);
-    const ask = useConfirm();
-    const pick = async (song) => {
-        const m = media;
-        setMedia(null);
-        if (!m || !song) return;
-        try {
-            if (song.audio_url !== m.file_url) {
-                if (song.audio_url && !(await ask({ title: `Trocar o vídeo ou playback de "${song.title || "Música"}"?`, text: `Ela passa a usar "${m.title || "este arquivo"}". As marcas ficam, para você conferir.`, ok: "Trocar" }))) return;
-                await keryx.entities.Song.update(song.id, { audio_url: m.file_url });
-            }
-            openSong(song.id);
-        } catch (err) { say?.(err?.message || "Não foi possível."); }
-    };
-    const dialog = media ? <SongPickDialog media={media} songs={songs} onPick={pick} onClose={() => setMedia(null)} /> : null;
-    return { open: setMedia, dialog };
-}
-
-export default function SongPickDialog({ media, songs, onPick, onClose }) {
+// The song a video or an audio of the Mídia is synced with (owner 2026-11-10;
+// since 2026-12-07 asked by Editar vídeo's "Sincronizar com uma letra…" and
+// "Trocar a letra…", MediaEditor.jsx): the songs already using the file
+// first, then every song with a search. The host decides what choosing does.
+export default function SongPickDialog({ media, songs, onPick, onClose, heading = "Sincronizar com uma letra", hint = "" }) {
     const [q, setQ] = useState("");
     const boxRef = useRef(null);
     const inputRef = useRef(null);
@@ -41,10 +18,10 @@ export default function SongPickDialog({ media, songs, onPick, onClose }) {
     return (
         <>
             <div className="scrim is-dim confirm-scrim" onClick={onClose} />
-            <div ref={boxRef} className="dialog confirm-dialog songpick" role="dialog" aria-modal="true" aria-label="Marcar os tempos com uma letra"
+            <div ref={boxRef} className="dialog confirm-dialog songpick" role="dialog" aria-modal="true" aria-label={heading}
                 onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-                <div className="kx-section" style={{ color: "var(--fg-1)" }}>Marcar os tempos com uma letra</div>
-                <span className="kx-meta">{media.title || "Este arquivo"} · escolha a música; ela abre em Marcar os tempos, tocando este arquivo.</span>
+                <div className="kx-section" style={{ color: "var(--fg-1)" }}>{heading}</div>
+                <span className="kx-meta">{hint || `${media.title || "Este arquivo"} · escolha a música.`}</span>
                 <Field icon="search" inputRef={inputRef} value={q} onChange={setQ} placeholder="Buscar música…" inputProps={{ autoFocus: true, "aria-label": "Buscar música" }}
                     onKeyDown={(e) => { if (e.key === "Enter" && first) { e.preventDefault(); onPick(first); } }} />
                 <div className="songpick-list">

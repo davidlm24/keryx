@@ -71,7 +71,7 @@ import BibleEnv, { bibleVersionWanted } from "@/components/console/BibleEnv";
 import BibleQuickJump from "@/components/console/BibleQuickJump";
 import VerifyView from "@/components/console/VerifyView";
 import LyricsSearch from "@/components/console/LyricsSearch";
-import { winPage, trimSpec } from "@/components/console/WinPages";
+import { winPage } from "@/components/console/WinPages";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
@@ -351,6 +351,8 @@ export default function Console() {
     }, [setCfg]);
     const openSong = useCallback((id, more = {}) => { setOpen(null); setWin(openStack({ page: "song", props: { id, ...more } })); }, []);
     const openMedia = useCallback((intent = null) => { setOpen(null); setWin(openStack({ page: "media", props: intent ? { intent } : {} })); }, []);
+    // Editar vídeo (owner 2026-12-07): a video or an audio of the Mídia, its one window.
+    const openMediaEdit = useCallback((id) => { setOpen(null); setWin(openStack({ page: "mediaedit", props: { id } })); }, []);
     const openPanelWindow = useCallback((id) => {
         const w = window.open(`${window.location.origin}/Janela?${panelQuery(id)}`, panelWindowName(id), PANEL_WINDOW_FEATURES);
         if (w) { try { w.focus(); } catch { /* another window may refuse focus */ } return true; }
@@ -1283,7 +1285,7 @@ export default function Console() {
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<>{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, texto, timer" small onClick={setlistMenu} /></>}>
-            <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
+            <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
@@ -1347,7 +1349,7 @@ export default function Console() {
             <TabsPlus row="lib" onMenu={() => setOpen(open === "tabs:lib" ? null : "tabs:lib")} menuOpen={open === "tabs:lib"} />
         </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onTrimMedia={(m) => { setOpen(null); setWin(openStack(trimSpec(m, c.say))); }} onOpenMedia={openMedia}
+                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onOpenMedia={openMedia}
                 dupIds={dupIds} onDuplicates={() => openSettings("sincronizacao")} songLine={songLine} picking={libPicking} setPicking={setLibPicking} addSlot={libAddSlot} folders={libFolders} />
         </Panel>
     );

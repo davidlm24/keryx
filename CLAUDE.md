@@ -1073,21 +1073,44 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   each field saves on blur or Enter, only what changed (`mediaInfoPatch`,
   `cleanSourceUrl` in src/lib/console/mediaInfo.js, tested: never an empty
   name or a link that is not http(s)). F2 and a double click still rename
-  in the list. **Cortar início e fim** (owner 2026-12-05 then 2026-12-07:
-  "cortar o final de um vídeo sem precisar sincronizar com uma letra", marked
-  "no editor de marcações, onde tem a timeline"): a video or an audio of the
-  computer (never a YouTube link) has its own Início and Fim,
-  `Media.start_at`, `Media.end_at` (s, stored as text) and `Media.end_fade`
-  ("" = 3, 0 = Corte). They are marked in Marcar os tempos' page in its file
-  mode — `SyncView` with `mediaOnly`: only the Início and Fim rows, the
-  timeline, the wave, Achar o som, Ouvir o início / o fim and the fade,
-  nothing of lyrics, marks or the playback picker; Aplicar saves the Media
-  row (`trimSpec` in WinPages.jsx, `trimPatch`) — opened by MENU_LABELS
-  `inicioFim` "Cortar início e fim" (`scissors`; the Mídia's and the
-  Biblioteca's right click on a video or audio, `marksWith`) and the Mídia
-  side panel's "Início e fim" section with its one-line `trimSummary`. A
-  song with media and no lyrics gets the same Início and Fim rows in Marcar
-  os tempos (its button is on with media alone). Rules and words in
+  in the list. **Editar vídeo** (owner 2026-12-07, mockup "Editar vídeo · uma
+  janela só", E1–E4 = A; it replaced the day's two doors, "Cortar início e
+  fim" and "Marcar os tempos com uma letra…" — don't bring either back):
+  ONE window for a video or an audio of the Mídia, the page `mediaedit`
+  (`MediaEditor.jsx`; `?mediaedit=<id>&song=<id>`, Editor size, it detaches).
+  **Editar** opens it — the right click of the Biblioteca (and the row's
+  hover pencil), of the Mídia (and the side panel's main button, with the
+  one-line `editSummary` under it), of a Setlist item, and "Editar o vídeo…"
+  in Planejar o culto; a picture or a PDF still goes to the Mídia
+  (`editsInWindow`, `src/lib/console/mediaEdit.js`, tested). It is Marcar os
+  tempos' page hosted (`SyncView` `host`): the timeline on the left, and on
+  the right three `CfgGroup`s (`mediaedit.*`) — **Informações** (Nome,
+  Categoria, Descrição, the Link de origem of a downloaded file), **Corte**
+  (Início, Fim, fade: `Media.start_at`, `Media.end_at`, s stored as text, and
+  `Media.end_fade`, "" = 3, 0 = Corte; Achar o som, Ouvir o início / o fim)
+  and **Letra** — none ("Sem letra: o vídeo toca como está", Sincronizar com
+  uma letra… → `SongPickDialog.jsx`), or a song of the Biblioteca whose
+  slides are marked right there (Gravar, Buscar marcas…, Distribuir, the
+  Intro row), its name a menu (the other songs that use the file, Trocar a
+  letra…, Tirar a letra deste vídeo, Abrir no Editor de música — refused
+  with unsaved changes) and, for a video, "No ar mostra: A letra (só o som)
+  | O vídeo" (`Song.playback_mode` through `soundModeValue`). **One Salvar**
+  (the bar, Ctrl+S; E2): the file's information and cut on the Media row
+  (`cutPatch`), then the lyric — the file as that song's `audio_url`, its
+  marks (`marksPatch` in `src/lib/console/songMarks.js`, tested: both
+  `line_starts` and `slides[].start`, the parts inserted and a split of
+  one-slide lyrics into the lyrics; written only when the marks changed,
+  on the song read fresh, asking first when it was saved elsewhere
+  meanwhile) and **the same cut** (E3: a video has ONE Início and Fim; the
+  song follows the file's, so its Fim takes the lyrics off too; a file with
+  no cut that gets a lyric which had its own takes the song's, `cutFor`);
+  the console's `songSaved` refreshes the Prévia and the air. Linking,
+  swapping or taking a lyric off is part of the draft: nothing is written
+  before Salvar; a song taken off only loses the file (its marks stay). A
+  YouTube link gets only Informações and "Baixar para a Mídia". The Editor
+  de música keeps its own "Marcar os tempos" (the same page on its draft,
+  Aplicar; one rule for both, `syncProps`); a song with media and no lyrics
+  gets the Início and Fim rows there. Rules and words of the cut in
   `src/lib/console/mediaEnd.js` (tested). **The live state knows nothing
   new** (the outputs' bundle stays as it was): the Início rides the show op
   as `position` + `fadeIn` (`rowStart` in stageFromMedia/stageAsBed, as a
@@ -1100,10 +1123,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   channel `audio.ended` then `audio.clear` with `fade`, a list its
   `*.advance` — so the Setlist automática goes on; the toast says it ended
   at its mark. A song's own Fim on the same url wins (`content.ends`). The
-  player's bar counts from the Início and ends at the Fim (`startLookup`,
-  `endLengthOf` beside the song's `startFrom`/`endLength`, PlayerBar.jsx).
-  Not covered: a list (Tocar todos) starts each item at 0, and Esc's
-  Desfazer puts a file back where it stopped. **A window's side menu is
+  player's bar counts from the Início and ends at the Fim (`startLookup` —
+  by the item's Media id only: a song's playback is the same file and
+  starts where the SONG says —, `endLengthOf` beside the song's
+  `startFrom`/`endLength`, PlayerBar.jsx). Not covered: a list (Tocar
+  todos) starts each item at 0, Esc's Desfazer puts a file back where it
+  stopped, and another song that uses the file and was not opened here
+  keeps the cut it had. **A window's side menu is
   always `WinNav`** (kx.jsx; owner 2026-10-22, "Bibliotecas" B2 = A,
   "standard for all windows"): docked on the window's surface, never a
   card or a Panel, a `line-soft` rule on its right, 240 px down to 180 as
@@ -3495,12 +3521,11 @@ draws the background then each slide as a still and has main
 folder; SOURCE.txt says so): one looped PNG per segment, xfade 0,4 s or
 concat, the playback's sound, H.264 + AAC 1080p30; progress over
 `keryx:lyricVideo`, Cancelar kills it, the temp folder always goes. Only
-`desktop:dev` confirms the capture and the encode. **"Marcar os tempos com uma letra…"** (MENU_LABELS
-`marcarTempos`) on a video or an audio of the computer (Biblioteca, the
-Mídia's menu and side panel): `SongPickDialog.jsx` (`useMarkTimes`; the
-songs using the file first, `songPick.js`, tested) makes the file the
-song's (asks before swapping another) and opens the editor with Marcar os
-tempos on top. **The song's video or playback is a
+`desktop:dev` confirms the capture and the encode. **A video or an audio of the Mídia gets its lyric
+in Editar vídeo** (owner 2026-12-07; MediaEditor.jsx, above: "Sincronizar
+com uma letra…" there took the place of the menus' "Marcar os tempos com uma
+letra…"; `songPick.js`, tested, still lists the songs using the file first).
+**The song's video or playback is a
 Mídia row** (owner 2026-11-10): the editor's "Vídeo ou playback…" opens
 `PlaybackPicker.jsx` (Vídeos · Áudios, a search, the Mídia's rows through
 `pickRows` of pedidos.js; a YouTube link listed but not chosen: it does

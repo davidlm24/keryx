@@ -73,7 +73,7 @@ test("a row's start: a video or audio file, over 0 and a tenth before its end", 
     assert.equal(rowStart({ ...clip, start_at: 3, file_url: "https://youtu.be/aBcDeFgHiJk" }), null);
     const startOf = startLookup([{ ...clip, start_at: 3 }]);
     assert.equal(startOf({ id: "m1" }), 3);
-    assert.equal(startOf({ url: clip.file_url }), 3);
+    assert.equal(startOf({ url: clip.file_url }), 0, "a song's playback is the same file: it starts where the song says");
     assert.equal(startOf({ id: "zz", url: "zz" }), 0);
 });
 
