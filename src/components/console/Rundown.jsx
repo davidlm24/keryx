@@ -25,6 +25,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { END_ACTIONS, END_LABEL, END_ICON, END_TIP, endChoice, NO_DURATION, gapOf, gapLabel, pauseWord, GAPS } from "@/lib/console/autoplay";
 import { isYouTubeRow, linkNote } from "@/lib/youtubeLinks";
 import { downloadToMedia } from "@/hooks/useYouTubeJobs";
+import { editsInWindow } from "@/lib/console/mediaEdit";
 
 // Setlist automática (owner 2026-10-20, Rodada N2): "Avançar sozinho" in the
 // Setlist's header, the culto's switch (Service.autoplay; it syncs with the
@@ -121,7 +122,7 @@ export const plannedTimes = (service, items) => plan(service, items).rows.map((r
 // autoplay (the Setlist automática, Rodada N2): { on, pending, cancel,
 // endsAlone(item) } — the mark on the row on air, the countdown on the next
 // one, and each item's "Ao terminar" in its menu.
-export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], askText = null, onOpenMedia = null, coveredBy = "" }) {
+export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], askText = null, onOpenMedia = null, onEditMedia = null, coveredBy = "" }) {
     // A YouTube link the player refused (or the check found blocked) says so
     // on its row, with Baixar para a Mídia in its menu (owner 2026-10-27).
     const mediaById = useMemo(() => new Map((media || []).map((m) => [m.id, m])), [media]);
@@ -296,8 +297,10 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         ] }) : menu(e, { title: it.title || typeLabel(it.type), items: [
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(it, i) }),
                             onPlan && menuItem("editarNoPlanejador", { onSelect: () => onPlan(it) }),
-                            // A file of the Mídia: Editar opens it chosen there (rename, category).
-                            linked && onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${linked.id}`) }),
+                            // A file of the Mídia: a video or an audio opens Editar vídeo (name, cut,
+                            // lyric; owner 2026-12-07); a picture or a PDF, the Mídia with it chosen.
+                            linked && onEditMedia && editsInWindow(linked) ? menuItem("editar", { onSelect: () => onEditMedia(linked.id) })
+                                : linked && onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${linked.id}`) }),
                             menuItem("enviarAoAr", { air: true, onSelect: () => onGo(it, i) }),
                             ...singerItems([it]),
                             isYouTubeRow(linked) && menuItem("baixarParaMidia", { onSelect: () => downloadToMedia(linked, { askText, say: onSay }) }),

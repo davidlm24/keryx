@@ -58,7 +58,7 @@ test("keys are distinct, so hidden pages keep their state apart", () => {
 
 test("every page has a title; only the editors (and Sincronizar) take the big window", () => {
     for (const page of Object.keys(PAGE_TITLES)) assert.ok(PAGE_TITLES[page].length > 2);
-    assert.deepEqual(Object.keys(PAGE_TITLES).filter(isEditorPage), ["sync", "theme", "screen"]);
+    assert.deepEqual(Object.keys(PAGE_TITLES).filter(isEditorPage), ["sync", "mediaedit", "theme", "screen"]);
     // Pushed from the song editor, the window grows to the Editor size.
     assert.equal(winSize(push(openStack({ page: "song", props: { id: "s1" } }), { page: "sync" })), "editor");
     assert.throws(() => openStack({ page: "visual" }), /unknown window page/);
@@ -102,6 +102,9 @@ test("detachSpec: every page of the window can leave for its own, and comes back
         [openStack({ page: "media", props: { intent: "upload" } }), {}, "media", {}],
         [openStack({ page: "notice", props: { id: "n1" } }), {}, "notice", { id: "n1" }],
         [openStack({ page: "song", props: { id: "s1" } }), {}, "song", { id: "s1" }],
+        // Editar vídeo: the file, and the lyric in front when there is one.
+        [openStack({ page: "mediaedit", props: { id: "m1" } }), {}, "mediaedit", { id: "m1" }],
+        [openStack({ page: "mediaedit", props: { id: "m1", song: "s1" } }), {}, "mediaedit", { id: "m1", song: "s1" }],
         [openStack({ page: "school" }), {}, "school", {}],
         [openStack({ page: "reports" }), {}, "reports", {}],
         [openStack({ page: "theme", props: { id: "t1" } }), {}, "theme", { id: "t1" }],

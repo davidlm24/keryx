@@ -29,6 +29,7 @@ import { CfgGroup, Switch } from "./settings/parts";
 import { END_ACTIONS, END_LABEL, endChoice, GAPS, gapLabel } from "@/lib/console/autoplay";
 import ThemeChip from "./library/ThemeChip";
 import { lookOf, lookFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
+import { editsInWindow } from "@/lib/console/mediaEdit";
 import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
 import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
@@ -64,7 +65,7 @@ const saveTabs = (tabs) => { try { window.localStorage.setItem(PLANNER_TABS_KEY,
 // opens or brings forward that culto's tab (the console's Planejar, a deep
 // link ?planner=<id>); `onFront` tells the window which tab is in front, so
 // "Destacar em janela" opens on it (nav.js detachSpec).
-export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null }) {
+export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null }) {
     // The planned cultos: the console's shared Setlist is never one of them
     // (consoleSetlist.js). Which one is active is the church's, the same on
     // every computer (useActiveService).
@@ -188,7 +189,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -223,7 +224,9 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+    // The Mídia row of a video or audio item (Editar o vídeo…).
+    const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
     const church = useChurch();
@@ -664,6 +667,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
                                                 {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música…</Btn>}
+                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio…" : "Editar o vídeo…"}</Btn>}
                                                 <Btn small onClick={() => updateItem(it.id, { enabled: it.enabled === false })}>{it.enabled === false ? "Ativar" : "Desativar"}</Btn>
                                                 <Btn small onClick={() => duplicate(it)}>Duplicar</Btn>
                                                 <Btn small onClick={() => removeItem(it)}>Tirar da setlist…</Btn>

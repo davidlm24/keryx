@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useMarkTimes } from "./SongPickDialog";
-import { marksWith } from "@/lib/console/songPick";
+import { editsInWindow, editorTitle, editSummary } from "@/lib/console/mediaEdit";
 import { tileUrl } from "@/lib/mediaPoster";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
@@ -34,7 +33,6 @@ import { MediaCategories } from "./library/FundoCategories";
 import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouTubeJobs";
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
 import { cleanSourceUrl, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
-import { trimSummary } from "@/lib/console/mediaEnd";
 import { getYouTubeId } from "@/utils/youtube";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
@@ -61,9 +59,8 @@ const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().inc
 // take rows out (the files stay in the media folder). A click selects
 // (Ctrl/Shift for more), a double click or Enter sends to air, "Tocar
 // todos" plays the selection (or everything shown) one after the other.
-export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onMarkTimes = null, onTrim = null }) {
+export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onEdit = null }) {
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
-    const markTimes = useMarkTimes({ songs, openSong: (id) => onMarkTimes?.(id), say: c.say });
     const [cat, setCat] = useState("todas");
     const [category, setCategory] = useState(ALL);
     const [editCats, setEditCats] = useState(false);
@@ -263,8 +260,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         !m.missing && !m.syncing && m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => c.setPrev(stageFromMedia(m, { toVideo: true })) },
         // Só o som, and Esc leaves it playing (owner 2026-12-01).
         !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onSend(stageAsBed(m)) }),
-        onMarkTimes && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
-        onTrim && marksWith(m) && menuItem("inicioFim", { onSelect: () => onTrim(m) }),
+        // Editar vídeo: the name, the cut and the lyric in one window (owner 2026-12-07).
+        onEdit && editsInWindow(m) && menuItem("editar", { onSelect: () => onEdit(m) }),
         menuItem("renomear", { onSelect: () => { ms.set([m.id]); setRenaming(m.id); } }),
         m.missing && !m.syncing && { label: "Localizar…", icon: "folder", onSelect: () => locate(m) },
         isYouTubeRow(m) && !jobActive(jobs.get(m.id)) && menuItem("baixarParaMidia", { onSelect: () => download(m) }),
@@ -304,7 +301,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // to a dialog over the page (its own scrim does not count) and sleep
     // while another page covers this one; the console's B and L still
     // reach the screens.
-    if (escRef) escRef.current = (mode) => { if (mode !== "esc") onClose(mode === "all"); else if (markTimes.dialog) markTimes.open(null); else if (editCats) setEditCats(false); else if (renaming) setRenaming(null); else if (ms.count || ms.picking) ms.clear(); else onClose(); };
+    if (escRef) escRef.current = (mode) => { if (mode !== "esc") onClose(mode === "all"); else if (editCats) setEditCats(false); else if (renaming) setRenaming(null); else if (ms.count || ms.picking) ms.clear(); else onClose(); };
     const keysRef = useRef(null);
     keysRef.current = (e) => {
         if (e.key === "Escape" || !active) return;
@@ -449,10 +446,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                 onPrev={(m) => c.setPrev(stageFromMedia(m))} onSend={send} onLocate={locate}
                 onCategory={recategorise} onInfo={saveInfo} onUnlink={unlink} onExport={exportRows} onRemove={remove} onPlay={sequence} onClear={ms.clear} onAll={ms.all} total={shown.length}
                 job={picked.length === 1 ? jobs.get(picked[0].id) : null} onDownload={download} onCancelDownload={cancelDownload} onOpenYouTube={openYouTube}
-                onMarkTimes={onMarkTimes ? markTimes.open : null} onAddToSetlist={onAddToSetlist}
-                onTrim={onTrim} />
+                onEdit={onEdit} songs={songs} onAddToSetlist={onAddToSetlist} />
         </div>
-        {markTimes.dialog}
         </>
     );
 }
@@ -461,7 +456,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
 // B3-2 = C): the file chosen — its picture, what it is, its length and size,
 // its category, and what can be done with it —; with several marked, how
 // many and what can be done with them all; with none, where to start.
-function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onMarkTimes = null, onAddToSetlist = null, onTrim = null }) {
+function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onEdit = null, songs = [], onAddToSetlist = null }) {
     const catSelect = (value, rows) => (
         <select className="pl-pick" value={value} onChange={(e) => e.target.value && onCategory(e.target.value, rows)} aria-label="Categoria">
             {!value && <option value="">Mudar para…</option>}
@@ -504,6 +499,12 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 {(m.type === "pdf" || m.type === "powerpoint") && !m.missing && <><span className="k">Páginas</span><span><PagesMeta row={m} /></span></>}
                 {yt && <><span className="k">Link</span><span className={(linkNote(m) && !job) || job?.phase === "failed" ? "kx-warn" : ""}>{jobMeta(job) || linkNote(m) || "toca pela internet"}</span></>}
             </div>
+            {onEdit && editsInWindow(m) && (
+                <div className="mv-edit">
+                    <Btn small kind={yt ? undefined : "brand"} onClick={() => onEdit(m)} title={yt ? "O nome e as informações do link" : "O nome e as informações, o corte do início e do fim e a letra, numa janela só"}><Icon name="edit" />{editorTitle(m)}</Btn>
+                    {!yt && <span className="kx-meta">{editSummary(m, songs)}</span>}
+                </div>
+            )}
             <div className="mv-side-acts">
                 {yt && !busy && <Btn small kind="brand" onClick={() => onDownload(m)} title="Vira um vídeo do computador: toca sem internet">Baixar para a Mídia</Btn>}
                 {yt && busy && <Btn small onClick={() => onCancelDownload(m)}><Icon name="x" />Cancelar o download</Btn>}
@@ -511,20 +512,10 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 {ok && <Btn small onClick={() => onPrev(m)} title="Pôr na Prévia do console">Pôr na prévia</Btn>}
                 {ok && onAddToSetlist && m.type !== "powerpoint" && <Btn small onClick={() => onAddToSetlist(m)}><Icon name="plus" />Adicionar à setlist</Btn>}
                 {ok && <Btn small onClick={() => onSend(m)} title={sendTip(false)}>{SEND_LABEL}</Btn>}
-                {onMarkTimes && marksWith(m) && <Btn small onClick={() => onMarkTimes(m)} title="Escolher a música e marcar os tempos da letra com este arquivo"><Icon name="synced" />Marcar os tempos…</Btn>}
                 {m.missing && !m.syncing && <Btn small kind="outline" onClick={() => onLocate(m)}><Icon name="folder" />Localizar…</Btn>}
                 <Btn small onClick={() => onRemove([m])} title="Excluir da Mídia · Delete"><Icon name="trash" />Excluir…</Btn>
             </div>
             <MediaInfo key={m.id} m={m} downloaded={Boolean(m.source_url) && !yt} category={catSelect(mediaCategoryOf(m), [m])} onInfo={onInfo} onUnlink={onUnlink} onOpenYouTube={onOpenYouTube} />
-            {onTrim && marksWith(m) && (
-                <section className="mv-info mv-trim" aria-label="Início e fim">
-                    <div className="mv-info-t">Início e fim</div>
-                    <span className="kx-meta">{trimSummary(m)}</span>
-                    <div className="mv-side-acts">
-                        <Btn small onClick={() => onTrim(m)} title="Marcar no editor com a linha do tempo onde o arquivo começa e onde sai do ar, com fade"><Icon name="scissors" />Cortar início e fim</Btn>
-                    </div>
-                </section>
-            )}
         </aside>
     );
 }

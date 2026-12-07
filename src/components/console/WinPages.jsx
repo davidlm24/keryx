@@ -1,6 +1,7 @@
 import React from "react";
 import SongEditor from "./SongEditor";
 import SyncView from "./SyncView";
+import MediaEditor from "./MediaEditor";
 import ServicePlanner from "./ServicePlanner";
 import MediaView from "./MediaView";
 import NoticeEditor from "./NoticeEditor";
@@ -14,7 +15,6 @@ import PanelPage from "./PanelPage";
 import { keryx } from "@/api/keryxClient";
 import { noticeItem } from "@/lib/console/setlist";
 import { defaultDuration } from "@/lib/console/serviceDefaults";
-import { trimPatch } from "@/lib/console/mediaEnd";
 
 // Novo aviso… from the Setlist's + or the planner (2026-11-09): the aviso,
 // once saved, becomes an item there. addTo "setlist" = the Setlist on screen,
@@ -55,25 +55,6 @@ async function addMediaTo(row, serviceId, h) {
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr o vídeo no culto."); }
 }
 
-// "Início e fim…" of a Mídia file (owner 2026-12-07): the editor with the
-// timeline (SyncView) in its file mode; Aplicar saves the row's start_at,
-// end_at and end_fade (mediaEnd.js trimPatch). Used by the Mídia (a level of
-// the window) and the console's Biblioteca (a window of its own).
-export function trimSpec(m, say) {
-    return {
-        page: "sync",
-        props: {
-            mediaOnly: true, title: m.title || "Arquivo", media: m.file_url, duration: m.duration || null,
-            start: m.start_at ?? null, end: m.end_at ?? null, endFade: m.end_fade ?? null,
-            onApply: (_, extra) => {
-                const patch = trimPatch(extra);
-                if (!Object.keys(patch).length) return;
-                keryx.entities.Media.update(m.id, patch).then(() => say?.("Início e fim salvos.")).catch((err) => say?.(err?.message || "Não foi possível salvar o início e o fim."));
-            },
-        },
-    };
-}
-
 // The pages of THE window (Rodada C, src/lib/console/nav.js), one switch for
 // both of its hosts: the console's floating window (Console.jsx) and a
 // detached page's own window (/Janela, src/pages/Janela.jsx; Rodada F5,
@@ -109,13 +90,13 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 active={active} onFront={(id) => { if ((id || null) !== (p.serviceId || null)) h.replaceTop(id ? { serviceId: id } : {}, { keep: true }); }}
                 onClose={onClose} escRef={escRef}
                 onEditSong={(id) => h.push({ page: "song", props: { id } }, "Planejar o culto")}
+                onEditMedia={(id) => h.push({ page: "mediaedit", props: { id } }, "Planejar o culto")}
                 onNewSong={(serviceId, draft) => h.push({ page: "song", props: { id: "new", addTo: { serviceId }, ...(draft ? { draft } : {}) } }, "Planejar o culto")}
                 onOpenYoutube={(url, serviceId) => h.push({ page: "media", props: { intent: `youtube:${encodeURIComponent(url)}`, addTo: { serviceId } } }, "Planejar o culto")}
                 onNewNotice={(serviceId) => h.push({ page: "notice", props: { id: "new", addTo: { serviceId } } }, "Planejar o culto")} />;
         case "media":
             return <MediaView c={c} intent={p.intent || null} media={data.media} onSend={h.sendNow} onAddToSetlist={h.addMediaToSetlist} onAddToCulto={p.addTo?.serviceId ? (row) => addMediaTo(row, p.addTo.serviceId, h) : null} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
-                songs={data.songs} onMarkTimes={(id) => h.push({ page: "song", props: { id, sync: true } }, "Mídia")}
-                onTrim={(m) => { const spec = trimSpec(m, c.say); h.push(spec, "Mídia"); }} />;
+                songs={data.songs} onEdit={(m) => h.push({ page: "mediaedit", props: { id: m.id } }, "Mídia")} />;
         case "notice":
             return <NoticeEditor c={c} noticeId={p.id} logoUrl={h.logoUrl} media={data.media} onClose={onClose} onSaved={(row) => { if (p.id === "new" && row?.id) { if (p.addTo) addNoticeTo(row, p.addTo, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active} />;
         case "song":
@@ -123,6 +104,13 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 onSync={(props) => h.push({ page: "sync", props }, "Editor de música")} />;
         case "sync":
             return <SyncView {...p} say={c.say} onClose={onClose} escRef={escRef} active={active} />;
+        // Editar vídeo (owner 2026-12-07): a Mídia file's one window. The lyric
+        // in front rides in the entry's props (keep: no remount), so Destacar
+        // opens on it; Abrir no Editor de música is a level over it.
+        case "mediaedit":
+            return <MediaEditor c={c} id={p.id} songId={p.song || null} media={data.media} songs={data.songs} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
+                onSongSaved={h.songSaved} onFront={(sid) => { if ((sid || null) !== (p.song || null)) h.replaceTop(sid ? { id: p.id, song: sid } : { id: p.id }, { keep: true }); }}
+                onOpenSong={(sid) => h.push({ page: "song", props: { id: sid } }, "Editar vídeo")} />;
         case "school":
             return <SchoolView c={c} logoUrl={h.logoUrl} media={data.media} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
                 onEditMaterial={(id, kid) => h.push({ page: "material", props: { id: id || null, classId: kid || "" } }, "Escola bíblica")} />;

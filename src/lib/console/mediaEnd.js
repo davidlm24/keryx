@@ -111,19 +111,19 @@ export function rowStart(row) {
     return at;
 }
 
-// A lookup from a live item to where its row starts, as endLookup.
+// A lookup from a live item to where its row starts: by the Media id the
+// item carries, never by its url (owner 2026-12-07: a song's playback is the
+// same file and starts where the SONG says; by url the player's bar counted
+// from the file's Início while the sound started at 0).
 export function startLookup(rows) {
     const byId = new Map();
-    const byUrl = new Map();
     for (const r of rows || []) {
         const at = rowStart(r);
-        if (at === null) continue;
-        if (r.id) byId.set(String(r.id), at);
-        if (r.file_url) byUrl.set(r.file_url, at);
+        if (at !== null && r.id) byId.set(String(r.id), at);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return 0;
-        return (item.id && byId.get(String(item.id))) || (item.url && byUrl.get(item.url)) || 0;
+        return (item.id && byId.get(String(item.id))) || 0;
     };
 }
 
