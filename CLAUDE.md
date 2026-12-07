@@ -1370,7 +1370,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `.bref-line`, says where to type and opens the same quick jump —
   `BibleQuickJump`, no new search; Livros' locked height counts it, `REF_H`): the console's search (the palette, `/`)
   opens a reference there and searches a word (`request.search` → the
-  text panel's Buscar mode; Ler goes back). The text panel's header is the
+  text panel's Buscar mode, which the Ler | Comparar control shows as a third choice, Busca, while it is open — vistoria 2026-12-07, Fase D; Ler goes back). The text panel's header is the
   chapter, two icons (Selecionar todos, Limpar seleção) and Ler | Comparar;
   under it Recentes, Favoritos and Anotações are dropdowns on the left,
   their counts inside the list. **Back to what the passage covered** (vistoria de UX

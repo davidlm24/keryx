@@ -53,6 +53,9 @@ const save = (v) => {
 // Ler and Comparar are the text panel's modes; Buscar is its header field
 // (owner 2026-10-14): a word searches, a reference opens the chapter.
 const MODES = [["ler", "Ler"], ["comparar", "Comparar"]];
+// While a search is open the control says so (vistoria 2026-12-07, Fase D: it
+// had nothing chosen); Ler or Comparar leave it, as before.
+const MODES_SEARCH = [...MODES, ["buscar", "Busca"]];
 // The version the operator chose (here or in Configurações › Bíblia e músicas, one
 // preference in the database); the palette prepares references in it.
 export const bibleVersionWanted = () => getPrefs().bible_version;
@@ -698,7 +701,7 @@ export default function BibleEnv({ onQuickRef = null, onAddRow = null, c, logoUr
                         <button type="button" className={`kx-t ${readNow === READ_DEFAULT ? "is-on" : ""}`} aria-pressed={readNow === READ_DEFAULT} onClick={() => setReadSize?.(READ_DEFAULT)} title={`Letra da leitura: ${readLabel(readNow)} · A volta ao M · não muda as telas`}>A</button>
                         <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · não muda as telas · Ctrl + roda do mouse">A+</button>
                     </div>
-                    <Seg small label="Modo do texto" value={mode} onChange={setMode} options={MODES} />
+                    <Seg small label="Modo do texto" value={mode} onChange={setMode} options={mode === "buscar" ? MODES_SEARCH : MODES} />
                 </>}>
                 <div className="bband-lists">
                     <ListMenu icon="history" label="Recentes" unit={["capítulo", "capítulos"]} empty="Os capítulos que você abrir aparecem aqui."
