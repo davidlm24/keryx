@@ -8,6 +8,7 @@
 // text_position / text_max_width / text_nudge, "" = factory), with the 3×3
 // zones as guides while dragging.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import { Panel, Btn, Seg, Empty, WinBar } from "../console/kx";
@@ -165,7 +166,10 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
-        if (askCtx && !(await askDiscard())) return;
+        if (askCtx && dirty) {
+            const a = await askCtx(unsavedQuestion(`O tema "${(draft?.name || "").trim() || "sem nome"}" tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
     };
     const switchTo = async (id) => {

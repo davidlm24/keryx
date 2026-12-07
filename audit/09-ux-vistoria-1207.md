@@ -27,7 +27,7 @@ Gravidade: **Alta** = pode pôr a coisa errada na tela ou deixar o operador sem 
 | D8 | Editar vídeo: "Aqui" não dizia o que marca; o Fim dizia "Sai do ar aqui" (é onde o som começa a descer); tudo com o mesmo peso | `SyncView.jsx` [código] | Média | **Feito** (Ondas 1 e 3, PRs 508 e 510) [prévia] |
 | D9 | Adicionar à setlist cai em lugares diferentes conforme a porta: música vai ao fim, seção e aviso vão para baixo do item da prévia, o arrasto cai onde soltar | `useSetlistWrites.js` (`addSong`, `addRowToSetlist`, `addStageToSetlist`) [código] | Média | **Feito** (Fase B, escolha A do dono): toda porta põe o item depois do item da setlist que está na prévia, senão no fim [prévia] |
 | D10 | O aviso de adicionar diz só "na setlist": não diz se é a Setlist compartilhada ou um culto. A Mídia aberta pelo Planejar o culto adiciona à Setlist do console, não ao culto que está sendo planejado | `useSetlistWrites.js` `ensureService`, `MediaView.jsx` [código] | Média | **Feito** (Fase B): o aviso diz onde entrou e em qual lista; a Mídia vinda do planejador adiciona ao culto dele |
-| D11 | A pergunta de mudanças não salvas só oferece Descartar ou Cancelar; quem quer salvar tem de cancelar e procurar o Salvar | `ConfirmDialog.jsx` e os editores [código] | Média | **Aberto** → Fase C |
+| D11 | A pergunta de mudanças não salvas só oferece Descartar ou Cancelar; quem quer salvar tem de cancelar e procurar o Salvar | `ConfirmDialog.jsx` e os editores [código] | Média | **Feito** (Fase C): Salvar, Descartar e Continuar editando, o Enter em Continuar [prévia] |
 | D12 | Na Bíblia, o modo Buscar deixa o seletor Ler / Comparar sem nada marcado | `BibleEnv.jsx` (`MODES` não tem "buscar") [código] | Baixa | **Aberto** → Fase D |
 | D13 | Vídeos e imagens da Biblioteca só entravam na setlist arrastando | `Library.jsx` [código] | Média | **Feito** (Onda 1) |
 | D14 | O Ver listava os painéis do console com a Bíblia na tela | `Popovers.jsx`, `layoutChoices.js` [código] | Baixa | **Feito** (Onda 1) [prévia] |
@@ -135,7 +135,9 @@ Escolha do dono: A (depois do item da setlist que está na prévia; sem ele, no 
 - **Aceite:** as cinco portas (linha, clique direito, busca, Mídia, Pedidos) põem o item no mesmo lugar; o aviso nomeia a lista.
 - **Testes:** `setlist.test.mjs` (a posição e a frase). É decisão do dono: muda um hábito (música ia ao fim).
 
-### Fase C — Salvar na pergunta de mudanças não salvas (D11)
+### Fase C — Salvar na pergunta de mudanças não salvas (D11) · feita
+
+Marcas do dono C1 = A (três botões: Salvar, Descartar, Continuar editando) e C2 = A (o Enter aperta Continuar editando). A pergunta é `unsavedQuestion` (`src/lib/console/confirm.js`). O texto abaixo é o plano original.
 
 - **O que:** a pergunta ganha "Salvar" ao lado de "Descartar" e "Continuar editando", nos editores que têm Salvar.
 - **Arquivos:** `src/components/console/ConfirmDialog.jsx` (um terceiro botão opcional), `SongEditor.jsx`, `SyncView.jsx`, `MediaEditor.jsx`, `NoticeEditor.jsx`, `src/components/editor/ThemeEditor.jsx`, `ScreenEditor.jsx`; `src/lib/console/confirm.js` (o foco inicial continua no botão seguro).

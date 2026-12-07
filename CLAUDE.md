@@ -1186,8 +1186,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   chip / the scrim pop ONE level (the first closes), the (x) closes the
   whole stack, and every exit goes through the top page's `escRef`
   (modes "esc" | "back" | "all" | "detach"), so the one unsaved guard asks —
-  **"Descartar as mudanças?" via `useConfirm`** (owner's pick, Rodada C;
-  Esc answers "continuar"), never the old two-step toast. Pages under
+  **"Mudanças não salvas" via `useConfirm`** (owner's pick, Rodada C;
+  Esc answers "continuar"), never the old two-step toast — **with three
+  answers** (vistoria de UX 2026-12-07, Fase C, owner's marks C1 = A, C2 =
+  A; `unsavedQuestion` in src/lib/console/confirm.js, tested): Salvar (the
+  page's own save, then on where it was going: close, back or detach; a
+  save that cannot happen — a song with no title — keeps the page open and
+  says why), Descartar, and Continuar editando, which is the one focused
+  (Enter never throws work away nor leaves). ConfirmDialog's `save` adds the
+  first button and answers "save"; every editor's guard reads it (song,
+  aviso, material, Editar vídeo, Marcar os tempos — "Aplicar" there —, the
+  theme and the screen editors). Pages under
   the top stay mounted and hidden (Voltar finds them as they were); a
   page's own keys (Ctrl+S, Mídia's Enter/Delete) sleep while covered
   (prop `active`) and defer to `.scrim:not(.win-scrim)`. Pickers that
