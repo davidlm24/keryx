@@ -16,6 +16,7 @@ import "@/components/screen/output-prefs.css";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls } from "@/lib/pendingMedia";
 import { keyHint } from "@/lib/console/keys";
+import { airTip, END_TIP } from "@/lib/console/airActions";
 import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
@@ -134,14 +135,15 @@ export function ScreenActions({ c, onEnd, className = "" }) {
     const { live } = c;
     // The keys as the church's "Teclas de uma letra" say (keys.js keyHint).
     const letters = usePrefs().letter_keys;
-    const k = (action) => { const h = keyHint(action, letters); return h ? ` · ${h}` : ""; };
+    // What each takes off and leaves: airActions.js (one source, tested).
+    const tip = (id) => airTip(id, keyHint(id, letters));
     return (
         <span className={`pp-screens kx-pill-btns ${className}`} role="group" aria-label="Telas: ações que mudam o que o público vê">
-            {btn({ className: live?.screen === "black" ? "is-on" : "", "aria-pressed": live?.screen === "black", "aria-label": "Tela preta", title: `Tela preta${k("black")} · nas telas, na hora`, onClick: () => c.toggleScreen("black") }, "black")}
-            {btn({ className: live?.screen === "logo" ? "is-on" : "", "aria-pressed": live?.screen === "logo", "aria-label": "Mostrar logo", title: `Mostrar logo${k("logo")} · nas telas`, onClick: () => c.toggleScreen("logo") }, "logo")}
-            {btn({ "aria-label": "Limpar texto", title: `Limpar texto${k("clear")}`, onClick: c.clearText }, "eraser")}
+            {btn({ className: live?.screen === "black" ? "is-on" : "", "aria-pressed": live?.screen === "black", "aria-label": "Tela preta", title: tip("black"), onClick: () => c.toggleScreen("black") }, "black")}
+            {btn({ className: live?.screen === "logo" ? "is-on" : "", "aria-pressed": live?.screen === "logo", "aria-label": "Mostrar logo", title: tip("logo"), onClick: () => c.toggleScreen("logo") }, "logo")}
+            {btn({ "aria-label": "Limpar texto", title: tip("clear"), onClick: c.clearText }, "eraser")}
             {onEnd && <span className="pp-sep kx-pill-sep" aria-hidden="true" />}
-            {onEnd && btn({ className: "pp-end kx-pill-end", "aria-label": "Encerrar a projeção", title: "Encerrar a projeção (pergunta antes) · Esc encerra na hora", onClick: onEnd }, "stop")}
+            {onEnd && btn({ className: "pp-end kx-pill-end", "aria-label": "Encerrar a projeção", title: END_TIP, onClick: onEnd }, "stop")}
         </span>
     );
 }

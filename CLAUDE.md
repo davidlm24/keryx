@@ -69,6 +69,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   today —, the letter keys by the church's choice), never typed by hand
   (`kbd: "F2"` fails the test). "Enviar ao ar" shows Enter in every row menu;
   "Encerrar…" shows Esc (which ends at once, the menu item asks first).
+  **What each screen command takes off and leaves is `src/lib/console/airActions.js`**
+  (vistoria de UX 2026-12-07, Onda 1; tested against `applyOp`): Tela preta
+  and Logo only cover the screens (the item and the sound go on under them),
+  Limpar texto takes the lyrics, the timer and the aviso (Fundo, media and
+  sound stay), the player's Parar takes the video or audio and its sound
+  (the lyrics stay), Encerrar takes text, media, avisos and the player's
+  music (Fundo, logo no canto, overlays, Aviso rápido and a fundo musical
+  stay). The pill's tooltips (`airTip`), the Programa menu (`airDoes`), the
+  player's Parar, Encerrar's question (`END_GOES`, `END_STAYS`), the shortcut
+  list and the Primeiros passos read their words there: never type them by
+  hand. "Adicionar à setlist" is on every Biblioteca row that can go there
+  (songs, and since this round videos, pictures and audios: the menu item and
+  the hover +, through `addStageToSetlist`), and every way in says the same
+  toast (`addedSay`).
   "Planejar o culto" lives in the bar's Culto, the Setlist's button and the
   service clock's Pronto para o culto — not in the Setlist's (+); "Atalhos" only in Ajuda (not Ver).
   **Every new feature reviews the menu bar** (owner 2026-11-09, "conexões do
@@ -1258,9 +1272,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Livre) — never place a column by hand in `Console.jsx` or `BibleEnv.jsx`.
   The Bíblia's dock (`layout.bibleDock`, `env: "biblia"`; modules Livros, Capítulos, Versículos, Texto, No ar — the text and
   No ar never leave; the old "Versão e busca" module is gone, 2026-10-14:
-  the install + and a view menu (Tema da Bíblia…, Células
-  pequenas/médias/grandes — `layout.bibleGrid`, per computer) are Livros'
-  header. **Every book cell shows both names** (Rodada R, owner 2026-10-29,
+  the install + and the cells' menu (Células
+  pequenas/médias/grandes — `layout.bibleGrid`, per computer; "Tema da
+  Bíblia…" left it on 2026-12-07: it is on the line above No ar and in the
+  menu bar) are Livros' header. **Every book cell shows both names** (Rodada R, owner 2026-10-29,
   R2a = A): the abbreviation on top (600, 13 px) and the whole name under
   it (meta, `fg-3`, one line, "…"), left-aligned by the group's colour bar;
   Células pequenas/médias/grandes are densities of that cell, the largest the
@@ -1382,7 +1397,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Programa until it is placed (× sends it home). The tray is this
   computer's (owner 2026-10-13): Ver's and Configurações › Console's module
   switches move a module in or out of it (`uiLayout`/`setUiLayout` in
-  Console.jsx); **a module comes back where it was** (owner 2026-11-17: the
+  Console.jsx); **Ver lists the panels of the environment on screen**
+  (vistoria 2026-12-07): in the Bíblia, Livros, Capítulos and Versículos
+  (`BIBLE_MODULES` in layout.js, `bibleUiLayout` over the Bíblia's
+  dock; Texto and No ar never leave), its head "Ver · Bíblia", and the last
+  rows under the head "Organizar"; **a module comes back where it was** (owner 2026-11-17: the
   Slides came back over the Prévia): going to the tray it leaves `was[id]`
   on the dock (the modules of the sibling node it sat beside, the side, its
   size, or the tabs it sat with; `placeOf`), and `returnModule` puts it

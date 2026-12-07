@@ -18,6 +18,7 @@
 // liveAction and the focus rules it reads live in liveKeys.js (the outputs
 // load that one alone); everything is exported from here as before.
 import { isSelect, isAltGr, focusKind, letterKeys, LETTER } from "./liveKeys.js";
+import { airShortcut } from "./airActions.js";
 export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat, HELD_STEP_MS } from "./liveKeys.js";
 
 const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
@@ -59,9 +60,9 @@ export function shortcutsFor(letters = "on") {
     const letter = (k, label, action) => (mode === "off" ? [] : [{ keys: shift ? `Shift+${k}` : k, label, action, probe: { key: shift ? k : k.toLowerCase(), shiftKey: shift } }]);
     return [
         ...SHORTCUTS_HEAD,
-        ...letter("B", "Tela preta (na hora)", "black"),
-        ...letter("L", "Mostrar logo", "logo"),
-        ...letter("C", "Limpar texto", "clear"),
+        ...letter("B", airShortcut("black"), "black"),
+        ...letter("L", airShortcut("logo"), "logo"),
+        ...letter("C", airShortcut("clear"), "clear"),
         ...SHORTCUTS_MID,
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }

@@ -14,6 +14,15 @@ import { normalizeDetached } from "./detach.js";
 // Ver's module switches and the densities (layoutChoices.js: plain data the
 // church's preferences read without loading the dock).
 import { MODULES, DENSITIES } from "./layoutChoices.js";
+// The Bíblia's own switches (vistoria 2026-12-07: Ver listed the console's
+// panels even with the Bíblia on screen): the three pickers. The text and No
+// ar never leave (dock.js `required`). Here, not in layoutChoices.js: that
+// file rides in every output's chunk.
+export const BIBLE_MODULES = [
+    ["books", "Livros"],
+    ["chapters", "Capítulos"],
+    ["verses", "Versículos"],
+];
 
 export { MODULES, DENSITIES };
 

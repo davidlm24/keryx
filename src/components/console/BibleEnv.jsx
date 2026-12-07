@@ -605,9 +605,7 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
         books: (
             <Panel className="bpick-books" title="Livros" actions={<>
                 <AddMenu title="Instalar uma versão da Bíblia" items={installItems} />
-                <IconBtn name="more" small title="Mais: tema da Bíblia, tamanho das células" onClick={(e) => menu(e, { title: "Bíblia", items: [
-                    { label: `Tema da Bíblia… · ${themeLabel}${prefs.bible_theme_id ? "" : " (o mesmo das músicas)"}`, icon: "star", onSelect: chooseTheme },
-                    "sep",
+                <IconBtn name="more" small title="Tamanho das células dos livros" onClick={(e) => menu(e, { title: "Células", items: [
                     { label: "Células pequenas", icon: grid === "small" ? "check" : undefined, onSelect: () => setGrid?.("small") },
                     { label: "Células médias", icon: grid === "medium" ? "check" : undefined, onSelect: () => setGrid?.("medium") },
                     { label: "Células grandes", icon: grid === "large" ? "check" : undefined, onSelect: () => setGrid?.("large") },
@@ -676,10 +674,10 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
             <Panel className="bread bible-center" title={mode === "buscar" ? "Buscar na Bíblia" : `${book} ${chapter}`}
                 actions={<>
                     {mode === "ler" && <><IconBtn small name="checks" className="bread-sel" title="Selecionar todos" onClick={() => setSel(verses.map((v) => v.number))} /><IconBtn small name="x" className="bread-sel" title="Limpar a seleção" onClick={() => setSel([])} /></>}
-                    <div className="kx-seg is-small bread-size" role="group" aria-label={`Tamanho do texto da leitura · ${readLabel(readNow)}`}>
-                        <button type="button" className="kx-t" disabled={readNow === 0} onClick={() => zoomRead.current(-1)} title="Letra menor na leitura · Ctrl + roda do mouse">A−</button>
+                    <div className="kx-seg is-small bread-size" role="group" aria-label={`Tamanho do texto da leitura, só no console · ${readLabel(readNow)}`}>
+                        <button type="button" className="kx-t" disabled={readNow === 0} onClick={() => zoomRead.current(-1)} title="Letra menor na leitura · não muda as telas · Ctrl + roda do mouse">A−</button>
                         <button type="button" className={`kx-t ${readNow === READ_DEFAULT ? "is-on" : ""}`} aria-pressed={readNow === READ_DEFAULT} onClick={() => setReadSize?.(READ_DEFAULT)} title={`Letra da leitura: ${readLabel(readNow)} · A volta ao M · não muda as telas`}>A</button>
-                        <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · Ctrl + roda do mouse">A+</button>
+                        <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · não muda as telas · Ctrl + roda do mouse">A+</button>
                     </div>
                     <Seg small label="Modo do texto" value={mode} onChange={setMode} options={MODES} />
                 </>}>

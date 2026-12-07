@@ -31,7 +31,7 @@ export function firstSteps(hint = () => null) {
         },
         {
             title: "Envie ao ar",
-            text: "Enter ou um duplo clique envia o que está na Prévia. ← e → passam os slides no ar; ↑ e ↓ escolhem o próximo, em verde.",
+            text: "Enter ou um duplo clique envia o que está na Prévia. ← e → passam os slides no ar; ↑ e ↓ escolhem o próximo, em dourado (verde é o que está no ar).",
         },
         {
             title: "Busque qualquer coisa",
@@ -40,11 +40,11 @@ export function firstSteps(hint = () => null) {
         },
         {
             title: "Se algo der errado",
-            text: `${key("black", "Tela preta")}, ${key("logo", "Logo")} e ${key("clear", "Limpar")} ficam no Programa. Esc tira tudo do ar, e Desfazer (Ctrl+Z) volta o que estava.`,
+            text: `${key("black", "Tela preta")}, ${key("logo", "Logo")} e ${key("clear", "Limpar")} ficam no Programa: a Tela preta e o Logo só cobrem as telas, o Limpar tira a letra. Esc tira tudo do ar, e Desfazer (Ctrl+Z) volta o que estava.`,
         },
         {
             title: "Antes do culto",
-            text: "Verificar tudo confere as telas, as mídias e as Bíblias. Para ensaiar sem mexer nas telas, use Travar telas, em Saídas.",
+            text: "Verificar tudo confere as telas, as mídias e as Bíblias. Para ensaiar sem mexer nas telas, use Culto › Treinar o culto.",
             go: { id: "verify", label: "Verificar tudo" },
         },
     ];

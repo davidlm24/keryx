@@ -3,6 +3,7 @@ import { versionsBetween, parseNotes } from "@/lib/console/releaseNotes";
 import { RELEASE_NOTES, RELEASE_IMAGES } from "@/lib/console/releaseNotesData";
 import ShortcutList from "./ShortcutList";
 import { keyHint } from "@/lib/console/keys";
+import { END_GOES, END_STAYS } from "@/lib/console/airActions";
 import { firstSteps } from "@/lib/console/firstSteps";
 import { usePrefs } from "@/hooks/useUser";
 import Icon from "./Icon";
@@ -36,7 +37,7 @@ const DEVICE_ICON = { projector: "projector", tv: "tv", tablet: "tablet", pc: "m
 // bar's and, where it folds away, the Menu button's (MenuBar.jsx); Ajuda keeps
 // Sobre and Atualizar too, so either habit finds them. Ver is the panels
 // glyph beside the bell.
-export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets = [], presetId = null, presetDirty = false, onPickPreset, editing, onEditLayout, dockLocked = false, onDockLock, onSettings, update, onUpdateNow, newIn = null }) {
+export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets = [], presetId = null, presetDirty = false, onPickPreset, editing, onEditLayout, dockLocked = false, onDockLock, onSettings, update, onUpdateNow, newIn = null, modules = MODULES, envName = "" }) {
     if (open !== "menu" && open !== "ver") return null;
     // Every list here is the console's one menu (Menu.jsx MenuList): it takes
     // the focus, the arrows walk it, Esc and Tab close it (C-14, C-15).
@@ -44,10 +45,11 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
     const go = (fn) => () => { setOpen(null); fn?.(); };
     if (open === "ver") {
         const items = [
-            { head: "Ver" },
+            // The panels of the environment on screen (the Culto's, or the Bíblia's).
+            { head: envName ? `Ver · ${envName}` : "Ver" },
             // `newIn`: the module with something new in it (the Painel's
             // pedidos, Rodada Q S9 = B) wears the gold dot.
-            ...MODULES.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: !layout.hidden[key], kbd: newIn === key ? <><i className="ver-new-dot" aria-hidden="true" /><span className="kx-sr">pedidos novos</span></> : layout.detached?.[key] ? <><Icon name="external" /><span className="kx-sr">em janela</span></> : undefined, title: layout.detached?.[key] ? "Numa janela própria · desmarque para tirar para a bandeja" : undefined, onSelect: () => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !layout.hidden[key] } }) })),
+            ...modules.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: !layout.hidden[key], kbd: newIn === key ? <><i className="ver-new-dot" aria-hidden="true" /><span className="kx-sr">pedidos novos</span></> : layout.detached?.[key] ? <><Icon name="external" /><span className="kx-sr">em janela</span></> : undefined, title: layout.detached?.[key] ? "Numa janela própria · desmarque para tirar para a bandeja" : undefined, onSelect: () => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !layout.hidden[key] } }) })),
             "sep",
             { head: "Densidade" },
             ...DENSITIES.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: densityOf(layout) === key, onSelect: () => setLayout({ ...layout, density: key }), title: key === "auto" ? "Compacta numa tela baixa (notebook), Confortável nas outras" : key === "comfortable" ? "Linhas de 32 px, títulos em até duas linhas" : "Linhas de 28 px, uma linha por item" })),
@@ -59,6 +61,7 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
                 title: p.id ? `Trocar para os painéis “${p.name}”` : "Os painéis de fábrica do console",
             })),
             "sep",
+            { head: "Organizar" },
             { label: editing ? "Concluir a edição" : "Editar painéis", icon: "grip", checked: editing, onSelect: onEditLayout, title: "Mudar os painéis de lugar, destacar um numa janela, salvar painéis com nome · Esc conclui" },
             // Travar fora da edição (Rodada P4-1): the environment on screen's.
             ...(onDockLock ? [{ label: "Travar fora da edição", role: "menuitemcheckbox", checked: dockLocked, onSelect: () => onDockLock(!dockLocked), title: "Os divisores só mudam em Editar painéis (vale para o ambiente na tela: o Culto ou a Bíblia)" }] : []),
@@ -390,7 +393,7 @@ export function EndDialog({ open, setOpen, onEnd }) {
     return (
         <div ref={boxRef} className="dialog" role="alertdialog" aria-modal="true" aria-label="Encerrar a projeção" aria-describedby="end-dialog-text">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Encerrar a projeção?</div>
-            <div id="end-dialog-text">Texto, mídia, avisos e a música do player saem agora. Fundo, logo e sobreposições ficam.</div>
+            <div id="end-dialog-text">{END_GOES} {END_STAYS}</div>
             <div style={{ color: "var(--fg-2)" }}>Para esconder tudo na hora sem encerrar, use Tela preta{blackKey ? ` (${blackKey})` : ""}.</div>
             <div className="acts">
                 <button ref={goRef} type="button" className="kx-btn kx-btn-air kx-t" onClick={() => { onEnd(); setOpen(null); }}>Encerrar</button>

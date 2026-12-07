@@ -69,7 +69,7 @@ export function serviceClock({ service, seconds = 0, late = 0, now, forecast = f
     if (mins == null) return say({ text: "Culto sem horário", more: "", muted: true, warn: false, title: "Defina o horário em Planejar o culto (ou um horário de sempre em Configurações › Culto)" }, "Sem horário");
     const day = dayOf(service.date, now);
     const start = day + mins * 60000;
-    const plan = "Planejar o culto · clique";
+    const plan = "Pronto para o culto · clique";
     if (now < start) {
         const today = dayOf(null, now) === day;
         if (!today) return say({ text: `Culto em ${dm(start)} às ${hm(start)}`, more: "", muted: true, warn: false, title: plan }, `${dm(start)} · ${hm(start)}`);
