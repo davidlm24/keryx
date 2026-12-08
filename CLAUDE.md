@@ -19,7 +19,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (ecrã, guardar, ficheiro, eliminar, telemóvel). Do not introduce English UI
   copy. Code identifiers and comments are English. **The one exception is
   "Autoplay"** (owner 2026-10-21, Rodada O3): the label of the Setlist's
-  switch is that English word, by the owner's explicit choice; its tooltip,
+  switch is that English word, by the owner's explicit choice — the same
+  switch in Planejar o culto too, and Configurações › Culto names it so
+  (owner 2026-12-08, round 2, J2b = A: one switch, one name); its tooltip,
   toasts and every other mention stay pt-BR ("Avançar sozinho"; the
   aria-label is "Autoplay: avançar sozinho", the visible word first). Don't
   add another English word on the strength of it.
@@ -484,7 +486,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   carry `activity` (`ACTIVITY_KINDS` in `shared/live-state.mjs`: choice —
   a quiz question, its 2–8 options as cards —, truefalse, blanks —
   Complete a frase, word positions —, memorize, discussion — a timer),
-  built by `materialSlides` in school.js (types in `MATERIAL_TYPES`;
+  built by `materialSlides` in school.js (types in `MATERIAL_TYPES`, picked
+  in the material's editor as one band of chips with the chosen one's line
+  under them — owner 2026-12-08, round 2, J4 = A: nine cards held ~216 px
+  over the Título;
   quiz/truefalse keep `quiz_questions`, the verse types `slides`) and drawn
   by `ActivityView.jsx` (theme font/colour; the right card green with ✓);
   how far each slide was revealed is `content.revealed`, walked by
@@ -2517,7 +2522,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   never a text item), a reference, a duration (a timer) and else searches
   the songs. **A new item lands after the item opened** (`insertionIndex`),
   then after the one just added, so adds in a row keep their order; nothing
-  open = the end; the adder says "depois de …". The
+  open = the end; the adder says "depois de …". **One place to add**
+  (owner 2026-12-08, mockup "Auditoria de layout 08/12" round 2, J2 = A;
+  audit L17: the quick field on top and a bar of nine buttons under the
+  list, two rows on a notebook): the button beside the field adds what was
+  typed, and empty it is "Adicionar ▾" (`.pl-add-btn`), the menu of the
+  nine kinds; the kind's form opens right under the field, flat over the
+  list (no bar under the list any more; the smoke clicks Adicionar › Seção).
+  A menu opened from a button by the keyboard opens under the button
+  (`menuRequest`, ContextMenu.jsx). The
   Mídia's row menu and side panel have "Adicionar à setlist". Closing
   Novidades by Esc or the scrim counts as seen.
 - **Mensagem ao palco** (owner 2026-11-30, the audit's card = Trazer): the

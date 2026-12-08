@@ -2593,7 +2593,10 @@ async function checkConsole(webContents, { live, outputs }) {
         await js("document.activeElement && document.activeElement.blur(); true");
         result.plRenamed = await waitFor(async () => ((await js(`window.keryxDesktop.db.call("Service", "get", ["${svc.id}"])`)).data || {}).title === "Culto do planejador", 6000);
         result.plEnds = await waitText(webContents, "termina às");
-        await click(".pl-add button", "Seção");
+        // One place to add (J2 = A, 2026-12-08): "Adicionar ▾" beside the
+        // quick field, its menu has the kinds, the form opens under the field.
+        await click(".pl-quick .pl-add-btn", "Adicionar");
+        await click(".ctx-menu button, .ctx-menu [role=menuitem]", "Seção");
         await waitFor(() => js("Boolean(document.querySelector('.pl-adder input'))"));
         await setVal(".pl-adder input", "Pré-culto");
         await press("Enter");

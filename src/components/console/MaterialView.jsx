@@ -191,13 +191,21 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                     <div className="sv-scroll">
                         <div className="frm sv-frm sv-ed">
                             <span className="k">Tipo</span>
-                            <div className="sv-types" role="radiogroup" aria-label="Tipo do material">
-                                {MATERIAL_TYPES.map(([k, label, icon, hint]) => (
-                                    <button key={k} type="button" role="radio" aria-checked={draft.type === k} className={`sv-type kx-t ${draft.type === k ? "is-on" : ""}`} onClick={() => setType(k)} title={hint}>
-                                        <b><Icon name={icon} size={14} />{label}</b>
-                                        <small>{hint}</small>
-                                    </button>
-                                ))}
+                            {/* The kinds as one band of chips, the chosen one's line under
+                                them (owner 2026-12-08, round 2, J4 = A; audit L23: nine
+                                cards held ~216 px over the Título). */}
+                            <div className="sv-typepick">
+                                <div className="sv-types" role="radiogroup" aria-label="Tipo do material">
+                                    {MATERIAL_TYPES.map(([k, label, icon, hint]) => (
+                                        <button key={k} type="button" role="radio" aria-checked={draft.type === k} className={`sv-type kx-t ${draft.type === k ? "is-on" : ""}`} onClick={() => setType(k)} title={hint}>
+                                            <Icon name={icon} size={14} />{label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {(() => {
+                                    const t = MATERIAL_TYPES.find(([k]) => k === draft.type);
+                                    return t ? <span className="kx-meta sv-type-hint">{t[1]}: {t[3].charAt(0).toLowerCase()}{t[3].slice(1)}.</span> : null;
+                                })()}
                             </div>
                             <span className="k">Título</span><Field label="Título" icon={null} value={draft.title} onChange={(v) => set({ title: v })} placeholder="Ex.: Pergunta · o filho pródigo" inputProps={{ autoFocus: !draft.id }} />
                             <span className="k">Lição</span><Field label="Lição" icon={null} value={draft.subject || ""} onChange={(v) => set({ subject: v })} placeholder="Ex.: Lição 12 · Parábolas" />
