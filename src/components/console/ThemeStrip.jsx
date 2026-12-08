@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import { ThemeThumb, NoBgMark, NO_BG_HINT, themePending, SYNC_WAIT_HINT } from "./library/BackgroundLibrary";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { PENDING_SAY } from "@/lib/pendingMedia";
-import { consoleThemes, defaultTheme, defaultChanges, themeName, themeNote, themeHasBackground } from "@/lib/console/themes";
+import { themeSlots, defaultTheme, defaultChanges, themeName, themeNote, themeHasBackground } from "@/lib/console/themes";
 import { bgFields } from "@/lib/console/backgroundSpec";
 import { pickTheme, applyThemeOnAir, duplicateTheme } from "./themeActions";
 import { useContextMenu } from "./ContextMenu";
@@ -34,12 +34,13 @@ export function newTheme(c) {
     if (r?.error) c.say(r.error);
 }
 
-// The panel's slots: 9 pinned themes (3 × 3), the rest empty with a + (owner
-// 2026-10-14; the body shows only thumbnails, the header's + is the menu).
+// The panel's slots: up to 9 pinned themes (3 × 3) and, while there is room,
+// ONE empty slot with a + (audit 2026-12-08, F1 = A: it drew the nine always;
+// owner 2026-10-14: the body shows only thumbnails, the header's + is the
+// menu). The panel is as tall as what it holds.
 export const TEMAS_SLOTS = 9;
 
 export default function ThemeStrip({ c, themes, service, ensureService, menuRef, view = {}, setView, onSettings }) {
-    const shown = consoleThemes(themes, TEMAS_SLOTS);
     const def = defaultTheme(themes);
     // The one ringed: the last applied, else the default.
     const current = themes.find((t) => t.id === c.themeId) || def;
@@ -120,7 +121,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
         menuRef.current = { menu: plusMenu, library: openThemeLibrary };
         return () => { if (menuRef.current?.menu === plusMenu) menuRef.current = null; };
     });
-    const slots = Array.from({ length: TEMAS_SLOTS }, (_, k) => shown[k] || null);
+    const slots = themeSlots(themes, TEMAS_SLOTS);
     return (
         <div className="tm" style={{ gridColumn: "1 / -1" }}>
             <div className={`tm-grid is-${thumb}`} role="list" aria-label="Temas">
