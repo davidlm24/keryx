@@ -3,7 +3,7 @@ import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import StreamBand from "@/components/network/StreamBand";
 import { mainLayer } from "@shared/live-state.mjs";
-import { PREF_OUTPUTS, prefState, prefVars, streamOptions, ruleOf, noticeOnly, pageDesign } from "@/lib/outputPrefs";
+import { PREF_OUTPUTS, prefState, prefVars, prefClass, streamOptions, ruleOf, noticeOnly, pageDesign } from "@/lib/outputPrefs";
 import { sampleLive, sampleNotice, SAMPLE_ITEMS } from "./sample";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { layoutCountsTime } from "@/lib/layouts";
@@ -37,6 +37,6 @@ export default function OutputPreview({ path, pref, design: own, themes = [], li
     const streamSample = { key: "x", text: "Grande é o Senhor\ne mui digno de louvor", ref: "Salmos 48:1 · NVI" };
     const rendererState = renderer ? prefState(path, prevLive, pref, themes.find((t) => t.id === pref.themeId) || null) : null;
     if (isStream) return <div className="cfg-prev cfg-prev-stream"><div className="cfg-prev-fill" style={{ containerType: "size" }}><StreamBand caption={streamSample} opts={streamOptions(pref)} scale={pref.scale} /></div></div>;
-    if (design) return <div className="cfg-prev"><div className="kp-out cfg-prev-fill" style={prefVars(pref) || undefined}><LayoutRenderer layout={design} live={{ ...prevLive, session: prevLive.session || { startedAt: now - 42 * 60000 } }} screenState={renderer ? rendererState : undefined} nowMs={now} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} embed /></div></div>;
-    return <div className="cfg-prev"><div className="kp-out cfg-prev-fill" style={prefVars(pref) || undefined}><ScreenRenderer fill state={rendererState} preview audio={false} /></div></div>;
+    if (design) return <div className="cfg-prev"><div className={`${prefClass(pref)} cfg-prev-fill`} style={prefVars(pref) || undefined}><LayoutRenderer layout={design} live={{ ...prevLive, session: prevLive.session || { startedAt: now - 42 * 60000 } }} screenState={renderer ? rendererState : undefined} nowMs={now} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} embed /></div></div>;
+    return <div className="cfg-prev"><div className={`${prefClass(pref)} cfg-prev-fill`} style={prefVars(pref) || undefined}><ScreenRenderer fill state={rendererState} preview audio={false} /></div></div>;
 }

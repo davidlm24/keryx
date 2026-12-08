@@ -11,3 +11,12 @@
 .kp-out .ks-comm-t, .kp-out .ks-comm-s, .kp-out .ks-comm-big { zoom: var(--kp-text, 1); }
 .kp-out .ks-content, .kp-out .ks-comm { inset: var(--kp-margin, 0); }
 .kp-out .ks-title { top: calc(3.5cqw + var(--kp-margin, 0px)); left: calc(8cqw + var(--kp-margin, 0px)); right: calc(8cqw + var(--kp-margin, 0px)); }
+/* Rounded corners (owner 2026-12-08, R1 = A): --kp-radius is % of the
+   screen's height. clip-path, not overflow: the renderer inside is
+   position: fixed, which only a clip reaches. A preview is a 16:9 box, so
+   the width's radius is 9/16 of the height's; an output window covers its
+   screen, which a fixed box with vh draws exactly whatever its shape. Black
+   outside: nothing lights there. */
+.kp-out.has-radius { clip-path: inset(0 round calc(var(--kp-radius) * .5625%) / calc(var(--kp-radius) * 1%)); }
+.ks-output-doc .kp-out.has-radius { position: fixed; inset: 0; clip-path: inset(0 round calc(var(--kp-radius) * 1vh)); }
+.ks-output-doc:has(.kp-out.has-radius), .ks-output-doc:has(.kp-out.has-radius) body { background: #000; }

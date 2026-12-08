@@ -2,7 +2,7 @@ import React from "react";
 import Icon from "../../Icon";
 import { Btn, Seg } from "../../kx";
 import { CfgDisc, CfgGroup, FormRow, Switch } from "../parts";
-import { ownsTheme, streamOptions, alertOptions, showsAlert, churchAlertLook, ALERT_DEFAULTS } from "@/lib/outputPrefs";
+import { ownsTheme, streamOptions, alertOptions, showsAlert, churchAlertLook, ALERT_DEFAULTS, cornerOf } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { aparenciaSummary, alertSummary } from "@/lib/console/ajustesSummaries";
@@ -12,6 +12,8 @@ import { explainLook } from "@/lib/console/lookExplain";
 
 const SCALES = [["80", "80%"], ["90", "90%"], ["100", "100%"], ["110", "110%"], ["125", "125%"], ["140", "140%"]];
 const MARGINS = [["0", "Sem"], ["2", "2%"], ["5", "5%"], ["10", "10%"]];
+// Rounded corners of the picture (owner 2026-12-08, R1 = A): % of the height.
+const CORNERS = [["0", "Retos", { title: "Cantos retos" }], ["2", "P", { title: "Cantos pequenos · 2 % da altura" }], ["4", "M", { title: "Cantos médios · 4 % da altura" }], ["8", "G", { title: "Cantos grandes · 8 % da altura" }]];
 // Aviso rápido (alertOptions): each screen keeps only its position; the
 // look is the church's (Configurações › Telas e saídas › Avisos, 2026-11-09).
 const ALERT_POSITIONS = [["top", "Alto"], ["bottom", "Baixo"]];
@@ -20,7 +22,7 @@ const ALERT_POSITIONS = [["top", "Alto"], ["bottom", "Baixo"]];
 // text scale and margins, the theme, the Aviso rápido bar in this screen's
 // look and, for the Transmissão, the band of the lower third.
 export default function AparenciaBlock({ ctx }) {
-    const { path, label, pref, rule, themes, themeGone, save, saveOpt, renderer, isStream, alertSample, onAlertSample, c } = ctx;
+    const { path, label, pref, rule, themes, themeGone, save, saveOpt, saveOptions, options, renderer, isStream, alertSample, onAlertSample, c } = ctx;
     const stream = streamOptions(pref);
     const alertShown = !isStream && showsAlert(path, pref);
     const alertHidden = !rule.top.alert;
@@ -39,6 +41,14 @@ export default function AparenciaBlock({ ctx }) {
                 {renderer && <FormRow k="Margens">
                     <Seg small label={`Margens de ${label}`} value={String(pref.margin)} options={MARGINS} onChange={(v) => save({ margin_pct: Number(v) })} />
                     <span className="kx-meta">afasta o texto das bordas (TV que corta a imagem)</span>
+                </FormRow>}
+                {/* This screen's picture with rounded corners, black outside (R1 = A,
+                    2026-12-08): each screen its own, never the others'. Retos
+                    takes the key out, so a screen left square has no setting. */}
+                {renderer && <FormRow k="Cantos">
+                    <Seg small label={`Cantos de ${label}`} value={String(cornerOf(pref))} options={CORNERS}
+                        onChange={(v) => { if (Number(v)) saveOpt("corner_radius", Number(v)); else { const { corner_radius: _gone, ...rest } = options(); saveOptions(rest); } }} />
+                    <span className="kx-meta">arredonda a imagem na parede, só nesta tela</span>
                 </FormRow>}
                 {renderer && ownsTheme(path) && <FormRow k="Tema">
                     <select className="cfg-select" value={pref.themeId} onChange={(e) => save({ theme_id: e.target.value })} aria-label={`Tema de ${label}`}>

@@ -10,7 +10,7 @@ import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { captionParts, pillState } from "@/lib/console/caption";
 import { OUTPUT_VIEWS } from "@/lib/network/views";
-import { prefState, prefVars, outputsNotShowing, alertOf } from "@/lib/outputPrefs";
+import { prefState, prefVars, prefClass, outputsNotShowing, alertOf } from "@/lib/outputPrefs";
 import { useOutputPref, useOutputPrefRows } from "@/hooks/useOutputPref";
 import "@/components/screen/output-prefs.css";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
@@ -310,7 +310,7 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
     };
     return (
         <Panel bare className={`prev-panel ${className}`}>
-            <Monitor className={railVars ? "kp-out" : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
+            <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
                 {prevCap}
                 {dropOn && <div className="kx-drop-hint"><span>{dropOn > 1 ? "Só o primeiro vai para a prévia" : "Solte para preparar"}</span></div>}
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}

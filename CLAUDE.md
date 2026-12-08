@@ -3334,7 +3334,7 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     lista e "Por cima de tudo" dobrados em "Escolher por tipo" — aberto
     quando a regra é Personalizado —, "Sem item da lista", Cifra e Nome da
     parte da letra; no Palco e no Pastor, as partes do desenho),
-    **Aparência** (Escala, Margens, Tema, **"Por que está assim?"** dobrado
+    **Aparência** (Escala, Margens, **Cantos** — Retos · P · M · G, 2, 4 e 8 % da altura, a imagem desta tela arredondada com preto fora, por tela e nunca das outras, só nas quatro saídas públicas: `options.corner_radius`, `cornerOf`/`prefClass` em outputPrefs.js, testado, um `clip-path` porque o renderer é fixed; owner 2026-12-08, mockup "Cantos da projeção", R1 = A, R2 = A —, Tema, **"Por que está assim?"** dobrado
     — de onde vêm agora o tema, o fundo, o tamanho do texto, o que mostra
     sem nada no ar, o que recebe e as margens, lido do mesmo `prefState`
     que a tela desenha (`explainLook` em src/lib/console/lookExplain.js,

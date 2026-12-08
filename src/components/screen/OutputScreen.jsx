@@ -6,7 +6,7 @@ import { useOutputPref } from "@/hooks/useOutputPref";
 import { useDesign } from "@/hooks/useLayout";
 import { useUpcoming } from "@/hooks/useUpcoming";
 import { useChurch } from "@/hooks/useChurch";
-import { prefState, prefVars } from "@/lib/outputPrefs";
+import { prefState, prefVars, prefClass } from "@/lib/outputPrefs";
 
 // An output page's screen: the live state through the page's view, with this
 // output's settings (Configurações › Telas e saídas; src/lib/outputPrefs.js).
@@ -26,5 +26,5 @@ export default function OutputScreen({ page, live, prefs, now, logoUrl, audio })
     const screen = layout
         ? <LayoutRenderer layout={layout} live={live} screenState={state} alert={state?.alert ?? null} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
         : <ScreenRenderer fill state={state} now={now} logoUrl={logoUrl} audio={audio} />;
-    return vars ? <div className="kp-out" style={vars}>{screen}</div> : screen;
+    return vars ? <div className={prefClass(pref)} style={vars}>{screen}</div> : screen;
 }
