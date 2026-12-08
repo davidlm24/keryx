@@ -355,6 +355,11 @@
    2026-12-01: two outputs showed "PROPÓSIT" with the sides cut). The sizes
    inside it are its own container units. */
 .console .mx-fit { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; isolation: isolate; }
+/* An output's rounded corners (R1 = A, output-prefs.css) on the Prévia and a
+   Multiview quadrant: the 16:9 picture inside is clipped, never the box with
+   its badge, pill and labels. */
+.console :is(.kx-mon, .mx-tile).has-radius { clip-path: none; }
+.console :is(.kx-mon, .mx-tile).has-radius :is(.kx-mon-screen, .mx-fit) > :is(.ks, .kl) { clip-path: inset(0 round calc(var(--kp-radius) * .5625%) / calc(var(--kp-radius) * 1%)); }
 .console .mx-lbl { position: absolute; left: var(--space-1); bottom: var(--space-1); z-index: var(--z-badge); display: flex; align-items: center; gap: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); padding-right: var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--bg-0) 82%, transparent); color: var(--fg-1); font: 500 var(--fs-meta)/1 var(--font-sans); }
 .console .mx-pick { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; height: 20px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; }
 .console .mx-pick:hover { background: var(--bg-3); }

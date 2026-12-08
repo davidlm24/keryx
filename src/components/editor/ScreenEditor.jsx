@@ -22,7 +22,7 @@ import {
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
-import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
+import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, prefClass, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { sampleLive, sampleNotice, sampleAlert, sampleTimer, sampleVideo, SAMPLE_ITEMS } from "../console/settings/sample";
@@ -683,7 +683,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     ) : (
                         <div className="le-stage">
                             <div ref={screenRef} className="le-screen" onPointerDown={() => setSel(null)}>
-                                <div className={`le-fill ${renderer ? "kp-out" : ""}`} style={renderer ? prefVars(pref) || undefined : undefined}>
+                                <div className={`le-fill ${renderer ? prefClass(pref) : ""}`} style={renderer ? prefVars(pref) || undefined : undefined}>
                                     <LayoutRenderer layout={draft} live={live} screenState={screenState} alert={canvasAlert} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} scale={!renderer ? pref.scale : undefined} embed ghost />
                                 </div>
                                 <div className={`le-over ${grid.on ? "has-grid" : ""}`} style={grid.on ? { "--le-grid": `${grid.step}%` } : undefined} onPointerMove={onMove} onPointerUp={endDrag} onPointerCancel={endDrag}>

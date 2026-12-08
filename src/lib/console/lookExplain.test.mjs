@@ -28,6 +28,9 @@ test("a screen with a theme of its own says so, with its scale and margins", () 
     assert.equal(r.Fundo, "o do tema Culto de domingo");
     assert.match(r["Tamanho do texto"], /× 125% nesta tela/);
     assert.equal(r.Margens, "5% em cada borda, nesta tela");
+    assert.equal(r.Cantos, "retos");
+    const round = normalizePref({ screen_path: "/LyricProjection", options: { corner_radius: 8 } });
+    assert.equal(row(explainLook({ page: "/LyricProjection", live: song, pref: round, rule: ruleOf(round, "/LyricProjection"), themes })).Cantos, "arredondados, 8% da altura, nesta tela");
 });
 
 test("with nothing on air: the papel de parede when there is one", () => {
