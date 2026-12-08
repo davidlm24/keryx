@@ -1601,7 +1601,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   no seek) and below it one row that
   **ends at the centre's edge**: the Prévia (44 % of the centre at first),
   then the **tabs panel**
-  (`TabsPanel.jsx`); under the Biblioteca, the Slides and the centre the **No ar**
+  (`TabsPanel.jsx`) — **on a big monitor the centre stacks** (owner
+  2026-12-08, mockup "Auditoria de layout 08/12" round 2, J6 = B; the
+  operator sees the air on the projector, and a 1010 × 568 Programa took a
+  third of a 1920 screen): from `STACK_W` (1780 px of the console's grid,
+  dock.js, tested) the default is the Programa over a Prévia of the same
+  size, as wide as two 16:9 screens and the player fit the height (704 ×
+  396 on a maximized 1920 × 1080), the Programa a fixed height so the No ar
+  strip takes its room from the Prévia, and the Painel (`abas`) a column of
+  its own beside the centre with the rest of the width; only the default
+  (`fromArrangement`'s `stack`): a dock the operator arranged keeps its
+  shape, Padrão and Restaurar bring this one; under the Biblioteca, the Slides and the centre the **No ar**
   strip, the Setlist's column running to the bottom beside it (owner
   2026-10-14, `layout.onairSpan` "columns", the default; "window" puts it
   under every column, edge to edge — Editar painéis › No ar, dock.js
