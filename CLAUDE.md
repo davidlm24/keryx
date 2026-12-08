@@ -205,6 +205,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   others, or while editing the arrangement, nothing folds. The body stays
   mounted, hidden. Don't confuse it with the dock frames' `collapsed`
   (joined as tabs) or No ar's `fold`/`gone` (no lyrics on air).
+  **A new console starts with Camadas folded** (owner 2026-12-08, audit F2 =
+  A: only the Fundo is ever used, owner 2026-10-28): `DEFAULT_LAYOUT.folded`
+  is `{ camadas: true }`, a console saved before keeps what it had (a save
+  with no `folded` reads as all open), and Padrão / Restaurar posições go
+  back to it (`restoreEnv`). While folded its header says what is there —
+  "Camadas · Fundo do culto · logo no canto · 1 sobreposição"
+  (`layersSummary` in src/lib/console/layersSummary.js, tested: the Fundo
+  first, then only what is ON, plus "texto oculto", "oculto" and "travado",
+  which must not hide with the list) — as the Panel's `count`, only while
+  folded: an open panel's header is still its name and its buttons. The
+  smoke opens it first (`openCamadas` in smoke.cjs).
   **Grupos que abrem e fecham** (owner 2026-10-19, Rodada H0; the owner's
   "Nem tudo precisa colapsar"): the areas of Configurações and the editors
   are `CfgGroup` (settings/parts.jsx: `{ id, k, title, summary, actions,
@@ -602,12 +613,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   themes.js; `ProjectionTheme.pinned`, toggled by "Fixar no console" in the
   strip's menu, the library's Temas tab and Configurações › Temas; none
   pinned = the default + most recent). With the module in the tray the
-  themes ride at the end of Camadas (card or drawer), never out of reach. **The Temas panel is its 9 slots** (owner 2026-10-14, `TEMAS_SLOTS`
-  in ThemeStrip.jsx): 3 a row (2 with "Miniaturas grandes"), only the
-  thumbnails — a name under one only when the theme has a name and
-  "Mostrar nomes" is on (`layout.temasThumb`/`temasNames`, per computer);
-  an empty slot is a dashed + that makes a new theme; the panel is as tall
-  as its slots (`Measure` → `locked.temas`), like Camadas. Its header has
+  themes ride at the end of Camadas (card or drawer), never out of reach. **The Temas panel is its themes and one "+"** (owner 2026-12-08, audit F1 =
+  A — it drew its 9 slots always, eight dashed "+" beside one theme; owner
+  2026-10-14, `TEMAS_SLOTS` in ThemeStrip.jsx, still the most it shows):
+  `themeSlots` (themes.js, tested) = the themes `consoleThemes` picks and
+  ONE empty slot, a dashed + that makes a new theme, until the nine are
+  taken; 3 a row (2 with "Miniaturas grandes"), only the thumbnails — a
+  name under one only when the theme has a name and "Mostrar nomes" is on
+  (`layout.temasThumb`/`temasNames`, per computer); the panel is as tall
+  as what it holds (`Measure` → `locked.temas`), like Camadas. Its header has
   the library (`palette` icon, as Temas everywhere; the library's right click pins a theme here)
   and the **+ menu** (`menuRef`): Novo tema, Configurações › Temas…, Usar neste culto, Seguir o culto, Tornar padrão, Visualização.
   Nothing else in the body: no "tema do culto" line, no buttons.

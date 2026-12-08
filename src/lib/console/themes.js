@@ -133,6 +133,14 @@ export function consoleThemes(themes, max = 9) {
     return [...(first ? [first] : []), ...rest].slice(0, max);
 }
 
+// The Temas panel's slots (audit 2026-12-08, F1 = A; it drew its nine always,
+// eight dashed "+" beside one theme): the themes it shows and ONE empty slot
+// to make a new one (`null`), until the nine are taken.
+export function themeSlots(themes, max = 9) {
+    const shown = consoleThemes(themes, max);
+    return shown.length < max ? [...shown, null] : shown;
+}
+
 // A default theme per kind of content (owner's decision 2026-10-13, as in
 // SPresenter): Música is the theme in use, else the theme marked padrão
 // (ProjectionTheme.is_default); Bíblia, Texto (text items, Escola bíblica)

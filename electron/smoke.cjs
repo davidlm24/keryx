@@ -796,6 +796,12 @@ async function checkConsole(webContents, { live, outputs }) {
     };
     const type = async (text) => { for (const ch of text) await press(ch); };
     // A real mouse click in the middle of the first element matching the text.
+    // A new console starts with Camadas folded (audit 2026-12-08, F2 = A).
+    // The checks that work on its list open it first; once open it stays.
+    const openCamadas = async () => {
+        await js(`(() => { const f = document.querySelector('.console .dock .dock-group[data-dock-mods="camadas"] .kx-fold.is-folded'); if (f) f.click(); return true; })()`);
+        await sleep(250);
+    };
     const click = async (selector, text = "") => {
         const at = await js(`(() => {
             const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((n) => n.textContent.includes(${JSON.stringify(text)}) || (n.getAttribute("aria-label") || "").includes(${JSON.stringify(text)}));
@@ -921,6 +927,7 @@ async function checkConsole(webContents, { live, outputs }) {
         result.listed = await waitText(webContents, "Canto do console", true, 15000);
         result.fullConsole = await js("Boolean(document.querySelector('.console .main .kx-split')) && !document.querySelector('.topbar .kx-seg + .kx-seg')");
 
+        await openCamadas();
         // Click a top-bar tab (a control that used to keep the keys), then a song: Enter sends.
         await click(".envtabs button", "Console");
         await click(".kx-row", "Canto do console");
@@ -1743,6 +1750,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // has no options of its own (its pencil's menu changes the papel de
         // parede) and the Visual do culto is gone.
         // Camadas may be a card or the drawer at this width.
+        await openCamadas();
         const dayLookDrawer = await js("(() => { const b = document.querySelector('.prog-pill:not(.prev-pill) button[aria-label=\"Camadas\"]'); if (b) b.click(); return Boolean(b); })()");
         await click(".kx-layer", "Fundo");
         result.temasCard = await waitFor(() => js("(() => { const t = document.querySelector('[data-dock-mods~=\"temas\"] .tm, .layer-temas .tm'); const l = document.querySelector('.kx-layer'); return Boolean(t && l) && Boolean(l.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelectorAll('.kx-layer .layer-edit').length === 4 && !document.querySelector('.layerprops') && ![...document.querySelectorAll('.layerprops button, .tm-acts button')].some((b) => /Biblioteca…|Editar fundo|Visual d/.test(b.textContent)); })()"), 4000);
@@ -1891,6 +1899,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // tray) a drawer opened from the Programa's pill (or its "…"). The
         // order is the program's (owner 2026-10-28, K1/K2 = A): the rows in
         // that order, nothing to drag, one padlock (the Fundo's).
+        await openCamadas();
         const camadasDrawer = await js("Boolean(document.querySelector('.prog-pill:not(.prev-pill) button[aria-label=\"Camadas\"]'))") && await pillClick("Camadas", "Camadas");
         result.camadasWhere = camadasDrawer ? "drawer" : "section";
         await waitFor(() => js("Boolean(document.querySelector('.kx-layer'))"), 4000);
@@ -2409,6 +2418,7 @@ async function checkConsole(webContents, { live, outputs }) {
         await click(".console .win-bar button", "Fechar");
         result.cfgX = await waitFor(() => js("!document.querySelector('.console .win-dialog')"));
 
+        await openCamadas();
         // Camadas › Fundo: a clip from Mídia plays as the background layer;
         // the theme select applies a preset to what is on air, at once.
         const vidFile = require("node:path").join(process.env.KERYX_DATA_DIR || "", "media", "smoke-fundo.mp4");
@@ -2471,7 +2481,7 @@ async function checkConsole(webContents, { live, outputs }) {
         const temasOpen = await waitFor(() => js("Boolean(document.querySelector('.ctx-menu[role=menu] .kx-menu-item'))"), 2000);
         result.songThemeGone = temasOpen && await js("![...document.querySelectorAll('.ctx-menu .kx-menu-item')].some((x) => /para a música|tema da música/.test(x.textContent))");
         if (await js("Boolean(document.querySelector('.ctx-menu[role=menu]'))")) { await press("Escape"); await sleep(150); }
-        result.temasSlots = await js("(() => { const g = document.querySelector('.tm-grid'); return Boolean(g) && g.children.length === 9 && !document.querySelector('.tm-song, .tm-acts'); })()").catch(() => false);
+        result.temasSlots = await js("(() => { const g = document.querySelector('.tm-grid'); const tiles = g ? g.querySelectorAll('.tm-tile').length : 0; return Boolean(g) && tiles >= 1 && g.children.length <= 9 && g.querySelectorAll('.tm-empty').length === (tiles < 9 ? 1 : 0) && !document.querySelector('.tm-song, .tm-acts'); })()").catch(() => false);
         // From here on Tema Smoke (still the theme in use) dresses the text
         // only, as before the rule, so the checks below see the Fundo they
         // set themselves: its background off (as a theme from before the

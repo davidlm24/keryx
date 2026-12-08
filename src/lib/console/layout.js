@@ -82,8 +82,10 @@ export const DEFAULT_LAYOUT = {
     // Rodada F4): { [moduleId]: true }, both environments (their ids differ).
     // Down a column a folded panel is its header, across a row a strip
     // (dock.js fitDock's `folded`). The No ar strip's old `onairMin` is its
-    // entry here.
-    folded: {},
+    // entry here. A new console starts with Camadas folded (audit
+    // 2026-12-08, F2 = A: its header says what is there, layersSummary.js);
+    // a console already saved keeps what it had, open or folded.
+    folded: { camadas: true },
     // The panels in a window of their own (detach.js; owner 2026-11-09,
     // "Painéis em janela"): { [moduleId]: true }, every width tier. They keep
     // their place in the dock (fitDock's `away`).
@@ -147,7 +149,8 @@ export function toggleFolded(folded, id) {
 export const foldedList = (folded) => Object.keys(folded || {}).filter((id) => folded[id] === true);
 
 // One environment's arrangement back to the console's own (Padrão, the edit
-// banner's Restaurar posições), the other's left as it is; its panels open.
+// banner's Restaurar posições), the other's left as it is; its panels open,
+// but the ones a new console folds (Camadas).
 const ENV_KEYS = {
     culto: { keys: ["dock", "dockPreset", "libW", "slidesW", "rightW", "camadasH", "prevPct"], order: "culto", stacks: ["side", "source"], also: { trayFromChurch: false } },
     biblia: { keys: ["bibleDock", "bibleDockPreset", "bibleSelW", "bibleAirW"], order: "biblia", stacks: ["picker"] },
@@ -158,7 +161,7 @@ export function restoreEnv(layout, env) {
     return {
         ...layout,
         ...Object.fromEntries(k.keys.map((key) => [key, DEFAULT_LAYOUT[key]])),
-        folded: Object.fromEntries(Object.entries(layout.folded || {}).filter(([id]) => !mine.includes(id))),
+        folded: { ...Object.fromEntries(Object.entries(layout.folded || {}).filter(([id]) => !mine.includes(id))), ...Object.fromEntries(Object.entries(DEFAULT_LAYOUT.folded).filter(([id]) => mine.includes(id))) },
         detached: Object.fromEntries(Object.entries(layout.detached || {}).filter(([id]) => !mine.includes(id))),
         order: { ...layout.order, [k.order]: DEFAULT_LAYOUT.order[k.order] },
         stacks: { ...layout.stacks, ...Object.fromEntries(k.stacks.map((s) => [s, DEFAULT_LAYOUT.stacks[s]])) },
