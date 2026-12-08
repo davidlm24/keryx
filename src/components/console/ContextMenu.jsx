@@ -19,8 +19,17 @@ const MenuCtx = createContext(() => {});
 export const ContextMenuProvider = MenuCtx.Provider;
 export const useContextMenu = () => useContext(MenuCtx);
 
-// A menu request from a right-click event: where, and what.
-export const menuRequest = (e, { title = "", items = [] }) => ({ x: e.clientX, y: e.clientY, title, items: orderItems(items) });
+// A menu request from a right-click event: where, and what. A button pressed
+// from the keyboard (Enter, Space) has no pointer position: the menu opens
+// under the button, not in the window's corner.
+export function menuRequest(e, { title = "", items = [] }) {
+    const at = e.currentTarget || e.target;
+    if (!e.clientX && !e.clientY && at?.getBoundingClientRect) {
+        const r = at.getBoundingClientRect();
+        return { x: r.left, y: r.bottom, title, items: orderItems(items) };
+    }
+    return { x: e.clientX, y: e.clientY, title, items: orderItems(items) };
+}
 
 export function ContextMenuLayer({ menu, onClose }) {
     const ref = useRef(null);

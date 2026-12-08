@@ -1844,12 +1844,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pl-detail .frm { padding-bottom: var(--space-1); }
 .console .pl-detail .pl-input, .console .pl-detail .ed-text { background: var(--bg-1); }
 .console .pl-detail-acts { display: flex; gap: var(--space-1); justify-content: flex-end; padding: 0 var(--space-2); }
-.console .pl-adder { flex: none; max-height: 45%; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.console .pl-adder { flex: none; max-height: 45%; display: flex; flex-direction: column; border-bottom: 1px solid var(--line-soft); }
 .console .pl-adder-h { display: flex; align-items: center; height: var(--row); padding: 0 var(--space-2); }
 .console .pl-adder .pl-pad { padding-top: 0; }
 .console .pl-adder-list { flex: 1; min-height: 0; overflow: auto; }
-.console .pl-add { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }
-.console .pl-add-k { align-self: center; margin-right: var(--space-1); }
 /* Adicionar rápido (2026-11-30): one field over the setlist, Enter adds; a
    pasted lyric grows it up to four lines. */
 .console .pl-quick { flex: none; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2); }
@@ -2046,11 +2044,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sv-qn { flex: none; width: 20px; text-align: center; font-size: var(--fs-meta); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fg-3); }
 .console .sv-qrow.is-air { background: var(--live-bg); }
 .console .sv-qrow.is-prev { background: var(--prev-bg); }
-.console .sv-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
-.console .sv-type { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px var(--space-2); border-radius: var(--radius-control); background: var(--bg-2); color: var(--fg-2); text-align: left; font-size: var(--fs-ui); line-height: 15px; }
+/* The material's kind (J4 = A, 2026-12-08): a band of chips, the chosen
+   one's line under them. */
+.console .sv-typepick { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.console .sv-types { display: flex; flex-wrap: wrap; gap: 4px; }
+.console .sv-type { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: var(--radius-control); background: var(--bg-2); color: var(--fg-2); font-size: var(--fs-ui); white-space: nowrap; }
 .console .sv-type .kx-i { color: var(--fg-3); }
-.console .sv-type b { display: flex; align-items: center; gap: 6px; color: var(--fg-1); font-weight: 500; }
-.console .sv-type small { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .sv-type.is-on { color: var(--fg-1); }
+.console .sv-type-hint { line-height: 16px; }
 .console .sv-type:hover { background: var(--bg-3); }
 .console .sv-type.is-on { background: color-mix(in srgb, var(--fg-1) 14%, var(--bg-2)); box-shadow: inset 0 0 0 1px var(--fg-1); }
 .console .sv-type.is-on .kx-i { color: var(--brand); }
