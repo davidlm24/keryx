@@ -98,3 +98,24 @@ test("each state carries a ring of its colour, the next slide a grey one, and no
     assert.doesNotMatch(TOKENS_CSS, /--(live|next)-bar:/);
     assert.doesNotMatch(BUNDLE, /\.kx-row\.is-(air|prev|rh)::before \{ background/);
 });
+
+// "ok" is the same green as the air, so it stays on what works now — a
+// connection, an output open, the meters — and what is only information is
+// neutral (owner 2026-12-08, mockup "Auditoria de layout 08/12" round 2,
+// J5 = A: a licence chip or "Atendido" read as NO AR).
+test("passive badges and bars are neutral, never the ok green (J5 = A)", () => {
+    const sheets = {
+        "src/components/console/console.css": [".ready-g", ".ped-badge.is-done", ".prog2 > i", ".upd-bar > b", ".import-dialog .is-ok .im-glyph", ".bib-lic.is-open", ".ob-steps > .is-done", ".sync .sync-ok", ".sm-chip.is-ok"],
+        "src/components/network/remote.css": [".rm-added", ".rm-b.is-plan.is-added", ".rm-ped-s.is-done"],
+    };
+    for (const [file, selectors] of Object.entries(sheets)) {
+        const css = read(file);
+        for (const sel of selectors) {
+            const rules = css.split("\n").filter((l) => l.includes(sel) && l.includes("{"));
+            assert.ok(rules.length, `${sel} is in ${file}`);
+            for (const r of rules) assert.ok(!/var\(--ok/.test(r), `${sel} uses the ok green: ${r}`);
+        }
+    }
+    // The live dots keep it.
+    assert.match(BUNDLE, /\.kx-status \.kx-dot \{ background: var\(--ok\); \}/);
+});
