@@ -684,6 +684,17 @@ function smallArrangement({ width, height, narrow, hidden, pair, libW, slidesW }
     return normalizeDock({ tree: split("row", cols, sizes), hidden: tray });
 }
 
+// The wide console on a big monitor (owner 2026-12-08, mockup "Auditoria de
+// layout 08/12" round 2, J6 = B): from STACK_W of the console's grid (a
+// 1920 × 1080 monitor) the Programa does not need a third of the screen — the
+// operator sees the air on the projector — so the centre is the Programa over
+// a Prévia of the same size, as wide as two 16:9 screens fit the height, and
+// the Painel (Pedidos, Chat, Notas) takes a column of its own beside it, with
+// what is left. Only the default: a dock the operator arranged keeps its
+// shape, and Padrão / Restaurar bring this one.
+export const STACK_W = 1780;
+const PAINEL_COL_W = 300;
+
 // The dock that matches the console before Editar painéis became a tree,
 // from the layout saved then (the column order, the order of the stacked
 // cards, the hidden modules, the sizes) and, as the console did then, the
@@ -694,7 +705,7 @@ function smallArrangement({ width, height, narrow, hidden, pair, libW, slidesW }
 //           and No ar in the tray).
 // `width`, `height`: the console's grid, to turn the Prévia's percentage
 // and a stacked column into pixels.
-export function fromArrangement(layout = {}, { width = 1908, height = 900, tier = "wide", onairSpan = "columns" } = {}) {
+export function fromArrangement(layout = {}, { width = 1908, height = 900, tier = "wide", onairSpan = "columns", stack: stackOpt = width >= STACK_W } = {}) {
     const hidden = layout?.hidden || {};
     const px = (k, d) => pxOrNull(layout?.[k]) ?? d;
     const libW = px("libW", 260);
@@ -712,6 +723,16 @@ export function fromArrangement(layout = {}, { width = 1908, height = 900, tier 
     else {
         if (!hidden.lib) centre -= libW + G;
         if (!hidden.slides) centre -= slidesW + G;
+    }
+    // Stacked (J6): the centre as wide as two 16:9 screens and the player fit
+    // the height, never past what the Painel's column leaves; the Painel takes
+    // the rest. The Programa keeps its size when the No ar strip comes: the
+    // Prévia under it gives the room.
+    const stacked = wide && stackOpt;
+    let stackW = 0;
+    if (stacked) {
+        const fit = Math.floor(((height - G - PLAYER_SLOT) * 16) / 9 / 2);
+        stackW = Math.max(MODULES.programa.minW, Math.min(fit, centre - PAINEL_COL_W - G));
     }
     const pct = Number.isFinite(layout?.prevPct) ? layout.prevPct : 44;
     const prevW = Math.round(Math.min(900, Math.max(MODULES.previa.minW, (centre * pct) / 100)));
@@ -734,7 +755,9 @@ export function fromArrangement(layout = {}, { width = 1908, height = 900, tier 
         if (fill < centre) { slidesW += Math.round(centre - fill); centre = fill; }
     }
     const band = split("row", [group(["previa"]), group([wide ? "abas" : "setlist"])], [prevW, null]);
-    const live = split("col", [group(["programa"]), band], [null, bottomH]);
+    const live = stacked
+        ? split("col", [group(["programa"]), group(["previa"])], [Math.round((stackW * 9) / 16) + PLAYER_SLOT, null])
+        : split("col", [group(["programa"]), band], [null, bottomH]);
     // Camadas over the Setlist (or under it), Camadas with its own height and
     // Temas, a card of its own, right under it (owner 2026-10-14).
     const stack = normalizeOrder(layout?.stacks?.side, ["camadas", "roteiro"]).filter((id) => id !== "camadas" || !hidden.camadas)
@@ -744,7 +767,10 @@ export function fromArrangement(layout = {}, { width = 1908, height = 900, tier 
     const sizes = [];
     let pairDone = false;
     for (const id of normalizeOrder(layout?.order?.culto, DEFAULT_ORDER.culto)) {
-        if (id === "live") { cols.push(live); sizes.push(null); }
+        if (id === "live") {
+            if (stacked) { cols.push(live, group(["abas"])); sizes.push(stackW, null); }
+            else { cols.push(live); sizes.push(null); }
+        }
         else if (id === "side") { if (wide) { cols.push(side); sizes.push(rightW); } }
         else if (narrow) {
             if (pairDone || !pair.length) continue;
