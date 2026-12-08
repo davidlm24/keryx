@@ -169,7 +169,7 @@ export function buildMenus(ctx) {
         sep,
         head("Conexões"),
         ...[gerarItem(ctx.gerar, call)].filter(Boolean),
-        { label: "KERYX no celular", icon: "tablet", title: "O Controle e a Equipe pelo celular: conectar um aparelho, os códigos · Configurações › Telas na rede", onSelect: call("settings", "rede") },
+        { label: "KERYX no celular", icon: "tablet", title: "O Controle e a Equipe pelo celular: conectar um aparelho, os códigos · Configurações › Conexões", onSelect: call("settings", "conexoes") },
         syncItem(ctx.sync, call),
         { label: "Sincronização", icon: "cloud", title: "Configurações › Sincronização", onSelect: call("settings", "sincronizacao") },
     ];

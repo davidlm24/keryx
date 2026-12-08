@@ -2235,9 +2235,10 @@ async function checkConsole(webContents, { live, outputs }) {
         // and a db write restores them.
         const cardOf = (label) => `[...document.querySelectorAll(".console .cfg .cfg-card")].find((n) => { const t = n.querySelector(".cfg-card-t"); return t && t.textContent === ${JSON.stringify(label)}; })`;
         result.cfgOutGrid = await waitFor(() => js(`document.querySelectorAll('.console .cfg .cfg-card').length >= 6 && Boolean(${cardOf("Projeção")})`), 5000);
-        // Rodada H1: the Saídas group (open by default) lays its cards out
-        // 3–4 across at the default window, never one per row.
-        result.cfgSaidasGrid = await waitFor(() => js(`(() => { const cs = [...document.querySelectorAll('.console .cfg [aria-label="Saídas"] .cfg-card')]; if (cs.length < 2) return false; const top = cs[0].getBoundingClientRect().top; return cs.filter((n) => Math.abs(n.getBoundingClientRect().top - top) < 4).length >= 2; })()`), 5000);
+        // The outputs' cards sit under the monitor each opens on (audit
+        // 2026-12-08, I2 = A: the map is the grid): some monitor's row has two
+        // or more side by side, never one per row.
+        result.cfgSaidasGrid = await waitFor(() => js(`(() => { const cs = [...document.querySelectorAll('.console .cfg [aria-label="Saídas"] .cfg-card')]; if (cs.length < 2) return false; const tops = cs.map((n) => Math.round(n.getBoundingClientRect().top)); return tops.some((t, i) => tops.some((u, j) => j > i && Math.abs(u - t) < 4)); })()`), 5000);
         // Rodada H2: the card is lean (thumbnail, name, state, Abrir/Fechar);
         // the monitor select and Abrir ao iniciar live in the Editor's Destino.
         result.cardTrimmed = await js(`(() => { const c = ${cardOf("Projeção")}; return Boolean(c) && !c.querySelector("select") && !c.querySelector('[role="switch"]') && [...c.querySelectorAll("button")].some((b) => ["Abrir", "Fechar"].includes(b.textContent.trim())); })()`);

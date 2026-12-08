@@ -10,6 +10,15 @@ export function notesSummary(text) {
     return t.length > 40 ? `${t.slice(0, 40).trimEnd()}…` : t;
 }
 
+// Song editor › Dados, notas e tamanho (I3 = A, 2026-12-08: one fold over the
+// lyrics for the three of before): the artist and the key, whether there are
+// notes, and the size against the theme's. `step`: songSize.js songStep.
+export function songInfoSummary(song, step = 0) {
+    const size = step ? `tamanho ${step > 0 ? "+" : "−"}${Math.abs(step)}` : "tamanho do tema";
+    const who = [song?.artist, song?.song_key].map((v) => String(v || "").trim()).filter(Boolean);
+    return [...(who.length ? who : ["sem artista nem tom"]), String(song?.musician_notes || "").trim() ? "com notas" : "", size].filter(Boolean).join(" · ");
+}
+
 // Notice editor › Texto na tela: size · font · effect as the editor names them.
 // `sizes`/`effects` are the editor's [value, label] option lists.
 export function noticeTextSummary(draft, sizes = [], effects = []) {

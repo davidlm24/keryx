@@ -22,7 +22,7 @@ export const SETTINGS_INDEX = [
     e("igreja", "Largura e margem do logo", "uma largura livre no lugar do tamanho, e a distância do canto", ["largura", "margem", "distância", "logo no canto", "Junto", "Afastado"]),
 
     e("telas", "Identificar telas", "os monitores ligados e o número de cada um", ["Telas", "monitores", "monitor", "projetor", "tv", "número"]),
-    e("telas", "Saídas", "as saídas, uma a uma: abrir e fechar aqui; a tela onde cada uma abre fica no Editor, em Destino", ["projeção", "letras", "vídeo", "comunicação", "palco", "pastor", "tela cheia", "janela", "trazer para a frente", "fechar", "abrir"]),
+    e("telas", "Saídas", "as saídas, cada uma na tela em que abre: abrir, fechar, abrir ao iniciar; arraste para outra tela", ["projeção", "letras", "vídeo", "comunicação", "palco", "pastor", "tela cheia", "janela", "trazer para a frente", "fechar", "abrir"]),
     e("telas", "Abrir ao iniciar", "a saída abre sozinha quando o KERYX abre: no Editor da tela, em Ajustes › Destino", ["iniciar", "automático", "Destino"], { target: "Saídas" }),
     e("telas", "Remover saída", "no clique direito da tela: tira a saída das listas; os ajustes continuam salvos", ["remover", "tirar", "esconder", "desativar", "excluir saída"], { target: "Saídas" }),
     e("telas", "Adicionar saída", "traz de volta uma saída removida, com os mesmos ajustes", ["adicionar", "ativar", "restaurar saída", "voltar"]),
@@ -52,10 +52,10 @@ export const SETTINGS_INDEX = [
     e("rede", "Ligar telas na rede", "celulares, tablets e TVs pela rede da igreja", ["Conexão", "wifi", "wi-fi", "celular", "tablet", "rede", "ligar", "endereço", "qr", "link", "obs", "transmissão"]),
     e("rede", "Endereços", "o endereço de cada tela, com QR code, para abrir no tablet ou na TV", ["endereço", "url", "link", "qr", "qr code", "ip", "copiar"]),
     e("rede", "Transmissão", "a legenda da transmissão ao vivo (OBS): cor, tamanho e posição da faixa", ["obs", "live", "legenda", "faixa", "transmissão", "youtube"], { target: "Ligar telas na rede" }),
-    e("rede", "KERYX no celular", "um endereço para os celulares: o Controle e a Equipe, cada um com o seu código", ["celular", "celulares", "Celulares", "telefone", "QR", "Código", "Conectados", "desconectar", "Trocar o código"]),
-    e("rede", "Controle", "o controle remoto: um celular conduz o culto (slides, Tela preta, setlist, Bíblia)", ["controle remoto", "remoto", "celular", "telefone", "palco", "pregador", "Código", "Conectados", "desconectar", "Trocar o código"]),
-    e("rede", "Conectar um aparelho", "parear um celular por QR: ele fica conectado, sem digitar o código, e sai sozinho pelo Desconectar", ["QR", "parear", "pareamento", "aparelho", "aparelhos", "celular", "salvar o celular", "Desconectar", "Renomear"]),
-    e("rede", "Equipe", "a equipe de louvor no celular: pedidos, chat, letras, Bíblia e setlist; nunca mexe no ar", ["equipe", "louvor", "músicos", "banda", "pedido", "pedidos", "chat", "mensagem", "mensagens", "letra", "celular", "Código", "Trocar o código", "Conectados", "desconectar"]),
+    e("conexoes", "KERYX no celular", "um endereço para os celulares: o Controle e a Equipe, cada um com o seu código", ["celular", "celulares", "Celulares", "telefone", "QR", "Código", "Conectados", "desconectar", "Trocar o código"]),
+    e("conexoes", "Controle", "o controle remoto: um celular conduz o culto (slides, Tela preta, setlist, Bíblia)", ["controle remoto", "remoto", "celular", "telefone", "palco", "pregador", "Código", "Conectados", "desconectar", "Trocar o código"]),
+    e("conexoes", "Conectar um aparelho", "parear um celular por QR: ele fica conectado, sem digitar o código, e sai sozinho pelo Desconectar", ["QR", "parear", "pareamento", "aparelho", "aparelhos", "celular", "salvar o celular", "Desconectar", "Renomear"]),
+    e("conexoes", "Equipe", "a equipe de louvor no celular: pedidos, chat, letras, Bíblia e setlist; nunca mexe no ar", ["equipe", "louvor", "músicos", "banda", "pedido", "pedidos", "chat", "mensagem", "mensagens", "letra", "celular", "Código", "Trocar o código", "Conectados", "desconectar"]),
     e("rede", "PIN", "o código que os aparelhos pedem para entrar; Mostrar PIN", ["senha", "código", "proteger", "mostrar pin", "esqueci"]),
     e("rede", "Telas conectadas pela rede", "os aparelhos conectados agora", ["aparelhos", "conectados"]),
 

@@ -16,7 +16,14 @@ const DOT = { ok: "is-ok", wait: "is-wait", need: "is-need", off: "is-off" };
 // (the GERAR refused the session or this device) is said here, in the bell
 // once and by a red dot in Ferramentas › Conexões (D4 = A), and never
 // retried by itself: only a new code connects again.
-export default function ConexoesSection({ c }) {
+import PhonesBlock from "./PhonesBlock";
+import { useNetworkInfo } from "./useDisplays";
+export default function ConexoesSection({ c, askText = null }) {
+    // KERYX no celular lives here (owner 2026-12-08, I4 = A: it was a group
+    // of Telas na rede, where nobody looking for "conectar o celular" went;
+    // the menu bar already called it a connection). It reads the network as
+    // Telas na rede does; the address is the first of the screens'.
+    const { network, info: netInfo, setInfo: setNetInfo } = useNetworkInfo();
     const { status: st, call, available } = useGerar();
     const confirm = useConfirm();
     const now = useLiveNow(10000);
@@ -82,7 +89,8 @@ export default function ConexoesSection({ c }) {
 
     return (
         <>
-            <CfgGroup id="conexoes.gerar" k="GERAR" fold={false}>
+            {network && netInfo && <PhonesBlock c={c} network={network} info={netInfo} setInfo={setNetInfo} url={netInfo.urls?.[0]?.url || ""} askText={askText} />}
+            <CfgGroup id="conexoes.gerar" k="GERAR" summary={gerarSummary(st)}>
                 {page === "unconfigured" && (
                     <div className="cfg-sync-box" role="status">
                         <span className="cfg-sync-box-t">Este KERYX não foi preparado para o GERAR</span>

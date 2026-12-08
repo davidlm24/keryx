@@ -80,7 +80,7 @@ test("the menu review of 2026-11-09: the team, the imports, the Bíblia and Cone
         ["musica", "Tema da Bíblia…"], ["musica", "Escolher as Bíblias…"], ["musica", "Bíblias instaladas"],
         ["ferramentas", "KERYX no celular"], ["ferramentas", "Sincronizar agora"], ["ferramentas", "Sincronização"]]) find(menus, id, l).onSelect();
     assert.deepEqual(calls, [["teamTab", "pedidos"], ["teamTab", "chat"], ["importFiles"], ["openPackage"],
-        ["bibleTheme"], ["bibleSetup"], ["settings", "biblia"], ["settings", "rede"], ["syncNow"], ["settings", "sincronizacao"]]);
+        ["bibleTheme"], ["bibleSetup"], ["settings", "biblia"], ["settings", "conexoes"], ["syncNow"], ["settings", "sincronizacao"]]);
     // The pacote's name, icon and "…" are the shared table's (menuLabels.js).
     assert.equal(find(menus, "musica", "Abrir pacote do KERYX…").icon, "download");
 });
