@@ -28,6 +28,9 @@ const G = GUTTER;
 // The player's slot under the Programa (.pslot 64, two rows since Rodada E1,
 // + the gap above it); the Programa's header it replaced paid for most of it.
 export const PLAYER_SLOT = 72;
+// The player idle (nothing plays) is a 28 px strip (owner 2026-12-08, mockup
+// "Auditoria de layout 08/12", G3 = A): its slot with the gap.
+export const PLAYER_IDLE_SLOT = 36;
 const PX_MIN = 40;
 const PX_MAX = 4000;
 // A new group's size along its split when nothing better is known.
@@ -624,15 +627,71 @@ export function moveBand(dock, span) {
 
 export const isPinned = (id) => Boolean(MODULES[id]?.pinned);
 
+// The default arrangement under the wide tier (owner 2026-12-08, mockup
+// "Auditoria de layout 08/12", G1 = A; audit L2, L5). Until then the Setlist
+// — the map of the service — was a box beside a small Prévia (5 rows at
+// 1240 × 800, 3 on a notebook); now it has the column at the right, as in the
+// wide console:
+//   medium  Slides | Programa over (Prévia | Biblioteca) | Setlist. The
+//           Slides keep the whole height; the Biblioteca, reached by the
+//           search during a service, sits beside the Prévia;
+//   narrow  Biblioteca over Slides | Programa over Prévia | Setlist. There
+//           is no room for a band of two: the two screens are the same size,
+//           as wide as the height lets both be.
+// The centre is as wide as its screens can use (design audit C-51): at
+// medium what is left widens the Slides (never a width of their own an old
+// layout gave them), at narrow the Setlist. The old column order
+// (layout.order, stacks.side) is the wide console's; here only the
+// Biblioteca-over-Slides order (stacks.source) is read.
+const SMALL_SETLIST_W = 260;
+function smallArrangement({ width, height, narrow, hidden, pair, libW, slidesW }) {
+    const cols = [];
+    const sizes = [];
+    // Two 16:9 screens and the player down a column of `h`: the widest both fit.
+    const twoScreens = (h) => ((h - G - PLAYER_SLOT) * 16) / 9 / 2;
+    if (narrow) {
+        const left = pair.length ? slidesW + G : 0;
+        const centre = Math.max(MODULES.programa.minW, Math.min(width - left - MODULES.setlist.minW - G, Math.floor(twoScreens(height))));
+        if (pair.length) {
+            cols.push(pair.length === 1 ? group(pair) : split("col", pair.map((m) => group([m])), [Math.max(PX_MIN, Math.round((height - G) * (pair[0] === "lib" ? 0.44 : 0.56))), null]));
+            sizes.push(slidesW);
+        }
+        cols.push(split("col", [group(["programa"]), group(["previa"])], [null, Math.max(MODULES.previa.minH, Math.round((centre * 9) / 16))]));
+        sizes.push(null);
+        cols.push(group(["setlist"]));
+        sizes.push(Math.max(MODULES.setlist.minW, width - left - centre - G));
+    } else {
+        // The band under the Programa: the Prévia and, beside it, the Biblioteca.
+        const beside = hidden.lib ? 0 : libW + G;
+        const room = width - (hidden.slides ? 0 : slidesW + G) - SMALL_SETLIST_W - G;
+        // The centre whose Programa and band use its whole width at this height.
+        const balanced = Math.round(twoScreens(height) + beside / 2);
+        let centre = room;
+        if (!hidden.slides && slidesW === 300) {
+            const fill = Math.max(MODULES.programa.minW, beside + MODULES.previa.minW, balanced);
+            if (fill < room) { slidesW += room - fill; centre = fill; }
+        }
+        const prevW = Math.max(MODULES.previa.minW, Math.min(900, Math.min(centre, balanced) - beside));
+        const bottomH = Math.max(MODULES.previa.minH, Math.round((prevW * 9) / 16));
+        const band = hidden.lib ? group(["previa"]) : split("row", [group(["previa"]), group(["lib"])], [prevW, null]);
+        if (!hidden.slides) { cols.push(group(["slides"])); sizes.push(slidesW); }
+        cols.push(split("col", [group(["programa"]), band], [null, bottomH]));
+        sizes.push(null);
+        cols.push(group(["setlist"]));
+        sizes.push(SMALL_SETLIST_W);
+    }
+    const tray = [...["lib", "slides"].filter((id) => hidden[id]), "camadas", "temas", "abas", "onair"];
+    return normalizeDock({ tree: split("row", cols, sizes), hidden: tray });
+}
+
 // The dock that matches the console before Editar painéis became a tree,
 // from the layout saved then (the column order, the order of the stacked
 // cards, the hidden modules, the sizes) and, as the console did then, the
 // width it is shown at (`tier`, layout.js tierFor):
 //   wide    the four columns of the 2026-10-13 console audit, the No ar
 //           strip under all of them, edge to edge (2026-10-14);
-//   medium  no right column: Camadas is a drawer (in the tray, with No ar) and the
-//           Setlist sits beside the Prévia, where the Painel was;
-//   narrow  the same, and the Biblioteca over the Slides in one column.
+//   medium, narrow   `smallArrangement`, below (Camadas, Temas, the Painel
+//           and No ar in the tray).
 // `width`, `height`: the console's grid, to turn the Prévia's percentage
 // and a stacked column into pixels.
 export function fromArrangement(layout = {}, { width = 1908, height = 900, tier = "wide", onairSpan = "columns" } = {}) {
@@ -646,6 +705,7 @@ export function fromArrangement(layout = {}, { width = 1908, height = 900, tier 
     const narrow = tier === "narrow";
     // Narrow: the Biblioteca and the Slides share a column, in the stack's order.
     const pair = normalizeOrder(layout?.stacks?.source, ["lib", "slides"]).filter((id) => !hidden[id]);
+    if (!wide) return smallArrangement({ width, height, narrow, hidden, pair, libW, slidesW });
     let centre = width - (wide ? rightW + G : 0);
     const slidesShown = narrow ? pair.length > 0 : !hidden.slides;
     if (narrow) { if (pair.length) centre -= slidesW + G; }
@@ -1065,7 +1125,7 @@ export const easesBetween = (a, b) => Boolean(a && b) && a.w === b.w && a.h === 
 // there — and takes no room: a child made only of away modules is laid out
 // like a gone one (size 0, its path kept, easing out and in), and a group of
 // tabs simply leaves its away tabs out. The culto's modules only.
-export function fitDock(dock, w, h, { gone = [], locked = {}, folded = [], head = PANEL_HEAD, away = [], merged = [] } = {}) {
+export function fitDock(dock, w, h, { gone = [], locked = {}, folded = [], head = PANEL_HEAD, away = [], merged = [], playerIdle = false } = {}) {
     if (!dock?.tree) return null;
     const folding = new Set(gone.filter((id) => MODULES[id]?.fold));
     const shut = new Set(folded.filter(canFoldModule));
@@ -1074,7 +1134,7 @@ export function fitDock(dock, w, h, { gone = [], locked = {}, folded = [], head 
     // place in the dock and take no room, like the away ones.
     const off = new Set([...away.filter((id) => MODULES[id] && !MODULES[id].env), ...merged.filter((id) => MODULES[id])]);
     const tree = treeFor(dock, w, h);
-    return fitNode(tree, [], w, h, { ...contextOf(tree), folding, locked, shut, head, away: off, exact: dock.mode === "exact" });
+    return fitNode(tree, [], w, h, { ...contextOf(tree), folding, locked, shut, head, away: off, exact: dock.mode === "exact", playerIdle: playerIdle === true });
 }
 
 // The Bíblia's Livros, Capítulos and Versículos as tall as their cells
@@ -1183,6 +1243,13 @@ export function lyricsOnAir(live) {
     return !(live.tool || live.communication || live.media);
 }
 
+// Whether the Programa's frame has the idle player's short slot under it.
+export function idlePlayerIn(frame) {
+    if (!frame) return false;
+    if (frame.kind === "group") return frame.idlePlayer === true;
+    return (frame.children || []).some((c) => idlePlayerIn(c.frame));
+}
+
 // The folding modules with nothing to show for this live state (fitDock's gone).
 export const goneModules = (live) => (lyricsOnAir(live) ? [] : ["onair"]);
 
@@ -1274,10 +1341,17 @@ function fitNode(node, path, w, h, ctx) {
     } else dims = allocate(items.map((it) => it.size), items.map((it) => it.min), room);
     // The Programa's room past its 16:9 goes to its neighbour.
     const pi = items.findIndex((it) => it.at.length === 1 && !it.locked && isProgramaAlone(node.children[it.at[0]]));
+    // With the player idle (`playerIdle`: a 28 px strip under the screen) the
+    // other 36 px of its slot go too — only down a column and only when the
+    // Programa is not squeezed, so its screen is the same size with the strip
+    // and with the player's two rows: nothing but the neighbour moves when a
+    // media starts. `idlePlayer` on its frame says the slot is the short one.
+    let idleAt = -1;
     if (pi >= 0) {
         const spare = Math.floor(dims[pi] - Math.max(items[pi].min, programaNatural(row, w, h, ctx.playerDocked)));
         const to = [pi + 1, pi - 1].find((k) => items[k] && !items[k].locked);
-        if (spare > 0 && to !== undefined) { dims[pi] -= spare; dims[to] += spare; }
+        const idle = !row && ctx.playerDocked && ctx.playerIdle && spare >= 0 ? PLAYER_SLOT - PLAYER_IDLE_SLOT : 0;
+        if (spare + idle > 0 && to !== undefined) { dims[pi] -= spare + idle; dims[to] += spare + idle; if (idle) idleAt = pi; }
     }
     const children = items.map((it, k) => {
         const cw = row ? dims[k] : w;
@@ -1288,7 +1362,7 @@ function fitNode(node, path, w, h, ctx) {
         const sub = one
             ? fitNode(node.children[it.at[0]], first, cw, ch, ctx)
             : tabsFrame(it.at.map((i) => node.children[i]), first, cw, ch, firstGroupPath(node.children[it.at[0]], first), ctx);
-        const frame = fold ? { ...sub, fold } : sub;
+        const frame = k === idleAt ? { ...sub, idlePlayer: true } : fold ? { ...sub, fold } : sub;
         const fixed = exact ? k !== exact.flex : it.size !== null;
         const child = { index: it.at[0], at: it.at, size: dims[k], fixed, frame, ...(it.locked && one ? { locked: true } : {}), ...(it.folded && one ? { folded: true } : {}), ...(exact ? { min: it.min, weight: wOf(it) } : {}) };
         return it.at.length === 1 && folds(node.children[it.at[0]]) ? { ...child, fold: true, gone: false } : child;

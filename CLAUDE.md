@@ -1399,7 +1399,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Programa's pill. **The Bíblia in steps** (owner 2026-12-08, mockup
   "Auditoria de layout 08/12", H1 = A; audit L1): a default column too short
   for the three grids (under 660 px: `bibleStepped`, `BIBLE_STEPS_H` in
-  dock.js, tested — a 720 or 600 px window; 1366 × 768 keeps the three)
+  dock.js, tested — a window of 720 or 600 px; one of 768 px of content
+  keeps the three, but a maximized window on a 1366 × 768 SCREEN has about
+  720 with the taskbar and goes in steps)
   shows ONE grid in Livros' panel: the 66 books, then every chapter of the
   book, then every verse (`STEP_SIZE` in bibleFit.js, 24 px cells; only
   Salmos and its 119 scroll, never pages). A click walks forward; the line
@@ -1482,11 +1484,19 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   tray and never makes an arrangement "· alterada"; the church's old `console_hidden_modules` only seeds a
   console whose arrangement was never changed (after a restore every
   module comes back, `trayFromChurch`), and nothing writes it any more.
-  Until the operator changes it, the culto's dock follows the width as the
-  old tiers did (`fromArrangement` with `tier`: wide, the four columns;
-  medium, no right column — Camadas a drawer, the Setlist beside the
-  Prévia; narrow, also the Biblioteca over the Slides), and Padrão does
-  too. **One culto arrangement per width tier** (owner 2026-10-14, the
+  Until the operator changes it, the culto's dock follows the width
+  (`fromArrangement` with `tier`), and Padrão does too: wide, the four
+  columns; **under it the Setlist has the column at the right, as in the
+  wide console** (owner 2026-12-08, mockup "Auditoria de layout 08/12", G1 =
+  A; `smallArrangement` in dock.js, tested — it was a box beside a small
+  Prévia, 5 rows at 1240 × 800 and 3 on a notebook) — medium: Slides |
+  Programa over (Prévia | Biblioteca) | Setlist, the Slides with the whole
+  height and the Biblioteca (reached by the search during a service) beside
+  the Prévia; narrow: Biblioteca over Slides | Programa over a Prévia of its
+  size | Setlist. The centre is as wide as its screens can use; what is left
+  widens the Slides at medium (never a width an old layout gave them) and the
+  Setlist at narrow. Camadas (a drawer), Temas, the Painel and No ar are in
+  the tray there, as before. **One culto arrangement per width tier** (owner 2026-10-14, the
   small-screen review): `layout.dock`/`dockPreset` are the tier's on
   screen (`dockTier`); when the tier changes `switchTier` (layout.js,
   tested) keeps them in `tierDocks` and brings the new tier's back (none =
@@ -1521,8 +1531,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   owner 2026-10-13, which replaced the two-band centre of #136/#138):
   Biblioteca and Slides are whole columns; the **centre** (`live`) is the
   Programa on top (CenterPanel: the monitor or the Multiview, and the
-  player **always visible**, dimmed while idle — only its icon then, **no
-  placeholder words** — **in two rows** (Rodada F1, owner 2026-10-16): the
+  player **always visible** — **idle it is a 28 px strip**, its icon and the
+  meters, **no placeholder words** (owner 2026-12-08, G3 = A; it held 64 px
+  of dimmed buttons, "0:00" and "--:--"): its two rows open when a media
+  starts, and the band under the Programa gives the 36 px (`fitDock`'s
+  `playerIdle`, `PLAYER_IDLE_SLOT`, `idlePlayerIn` in dock.js, tested; the
+  dock eases it) — only when the Programa is not squeezed, so **its screen is
+  the same size idle and playing**; a squeezed one keeps the 36 px empty
+  under the strip (`.mons.is-idle-slot` sets `--live-k`). With a media it is
+  **in two rows** (Rodada F1, owner 2026-10-16): the
   first is what plays (the file icon, the title — a small floor, **cap
   `min(28cqw, 260px)`** (Rodada N1, owner 2026-10-20: the bar keeps at least
   half the row), the whole title its tooltip — and "n/m" in a list; **no
@@ -1591,7 +1608,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`health.onAir.short`) — **no "no ar há"** (Rodada F1) — then Voltar ao
   anterior (its popover opens above the pill), the Camadas drawer (only
   while Camadas is in the tray), Multiview and the screen actions Tela
-  preta, Logo, Limpar (owner's pick B), then a separator and **Encerrar
+  preta, Logo, Limpar (owner's pick B) — **the three say their name beside
+  the glyph** on a Programa of 580 px or more (owner 2026-12-08, G2 = A: the
+  panic buttons were glyphs alone; `ScreenActions words`, `.pp-wbtn` /
+  `.pp-w`, the Programa's pill only — the Bíblia's No ar keeps the glyphs;
+  up to 700 px the item's title gives its room first; the pill stays INSIDE
+  the screen: the bar under it was weighed and refused on 2026-11-30) —,
+  then a separator and **Encerrar
   apart, in `--danger-fg`** (`pp-end`, icon only; Rodada DS1 — "Travado"
   is 12 px; the Programa's menu ends with it after a separator). As the screen narrows
   (container queries on the screen, `prog-screen`) it **folds once**: at
