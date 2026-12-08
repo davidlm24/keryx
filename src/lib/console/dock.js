@@ -1065,11 +1065,14 @@ export const easesBetween = (a, b) => Boolean(a && b) && a.w === b.w && a.h === 
 // there — and takes no room: a child made only of away modules is laid out
 // like a gone one (size 0, its path kept, easing out and in), and a group of
 // tabs simply leaves its away tabs out. The culto's modules only.
-export function fitDock(dock, w, h, { gone = [], locked = {}, folded = [], head = PANEL_HEAD, away = [] } = {}) {
+export function fitDock(dock, w, h, { gone = [], locked = {}, folded = [], head = PANEL_HEAD, away = [], merged = [] } = {}) {
     if (!dock?.tree) return null;
     const folding = new Set(gone.filter((id) => MODULES[id]?.fold));
     const shut = new Set(folded.filter(canFoldModule));
-    const off = new Set(away.filter((id) => MODULES[id] && !MODULES[id].env));
+    // `merged`: modules another panel is drawing now (the Bíblia in steps:
+    // Capítulos and Versículos inside Livros, bibleStepped). They keep their
+    // place in the dock and take no room, like the away ones.
+    const off = new Set([...away.filter((id) => MODULES[id] && !MODULES[id].env), ...merged.filter((id) => MODULES[id])]);
     const tree = treeFor(dock, w, h);
     return fitNode(tree, [], w, h, { ...contextOf(tree), folding, locked, shut, head, away: off, exact: dock.mode === "exact" });
 }
@@ -1105,6 +1108,15 @@ export function bibleBooksRoom(dock, h, head = PANEL_HEAD) {
     if (!bibleColumn(dock)) return 0;
     return Math.max(MODULES.books.minH - head, h - 2 * G - MODULES.chapters.minH - MODULES.verses.minH - head);
 }
+// The Bíblia in steps (owner 2026-12-08, audit L1, H1 = A): a default column
+// too short to hold the three grids shows ONE, in Livros' panel — the books,
+// then every chapter of the book, then every verse — instead of books cut
+// off and chapters in pages of 3. Under 660 px of column (a 720 or 600 px
+// window; 1366 × 768 keeps the three grids). Only the default column: any
+// other arrangement is the operator's.
+export const BIBLE_STEPS_H = 660;
+export const BIBLE_STEP_MODULES = ["chapters", "verses"];
+export const bibleStepped = (dock, h) => h > 0 && h < BIBLE_STEPS_H && bibleColumn(dock);
 export function bibleLocks(dock, { books = 0, chapters = 0, verses = 0 } = {}, h, head = PANEL_HEAD) {
     const cap = (px) => (px > 0 ? head + Math.min(px, Math.round(h * BIBLE_FIT_MAX)) : 0);
     const out = { books: books > 0 ? head + Math.min(books, Math.max(0, h - head)) : 0, chapters: cap(chapters), verses: cap(verses) };

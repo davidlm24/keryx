@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOOK_SIZES, OT_COUNT, NT_COUNT, colsFor, booksHeight, booksFit, numGrid, numSize, pagesOf, pageOf, pageCells } from "./bibleFit.js";
+import { BOOK_SIZES, OT_COUNT, NT_COUNT, colsFor, booksHeight, booksFit, numGrid, numSize, pagesOf, pageOf, pageCells, STEP_SIZE } from "./bibleFit.js";
 
 test("colsFor: what an auto-fill grid makes of the width", () => {
     // 300 px, 4 px each side, 88 px cells 3 apart: 3 columns.
@@ -93,4 +93,14 @@ test("pageOf and pageCells", () => {
     const last = pageCells(ps, ps.length - 1);
     assert.deepEqual(last[0], { prev: [116, 134] });
     assert.deepEqual(last.at(-1), { n: 150 });
+});
+
+test("STEP_SIZE: the steps' grid holds Salmos' 150 chapters in nine columns of 24 px cells", () => {
+    // Livros' panel at 240 px (the notebook's column).
+    const g = numGrid({ total: 150, width: 240, height: 0, size: STEP_SIZE });
+    assert.equal(g.cols, 9);
+    assert.equal(g.rows, 17);
+    assert.equal(STEP_SIZE.h, 24, "never under the 24 px a target needs");
+    // Every book but Salmos fits the room the panel has there (about 380 px).
+    assert.ok(numGrid({ total: 66, width: 240, height: 0, size: STEP_SIZE }).natural < 380);
 });

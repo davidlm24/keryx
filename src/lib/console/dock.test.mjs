@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODULES, normalizeDock, fromArrangement, fromBibleArrangement, defaultDock, moveModules, hideModule, returnModule, trayFlags, applyTrayFlags, defaultSize, setActive, resizeChild, fitDock, goneModules, lyricsOnAir, onAirHeight, bandOf, moveBand, allocate, minSize, leaves, nodeAt, pathOf, group, split, NEW_PX, ONAIR_H, ONAIR_PAGE_LINES, TEMAS_H, PANEL_HEAD, PLAYER_SLOT, rebaseDock, setDockMode, snapPct, dockMode, PCT_STEP, FOLD_STRIP, canFoldModule, programaNatural, dockMotion, easesBetween, GUTTER, dockLocked, setDockLock, withLockOf, setSplitWeights, resizeExact, evenExact, presetsForSplit, weightsLabel, parseWeights, toWeights, allocateWeights, bibleLocks, bibleBooksRoom, BIBLE_FIT_MAX } from "./dock.js";
+import { MODULES, normalizeDock, fromArrangement, fromBibleArrangement, defaultDock, moveModules, hideModule, returnModule, trayFlags, applyTrayFlags, defaultSize, setActive, resizeChild, fitDock, goneModules, lyricsOnAir, onAirHeight, bandOf, moveBand, allocate, minSize, leaves, nodeAt, pathOf, group, split, NEW_PX, ONAIR_H, ONAIR_PAGE_LINES, TEMAS_H, PANEL_HEAD, PLAYER_SLOT, rebaseDock, setDockMode, snapPct, dockMode, PCT_STEP, FOLD_STRIP, canFoldModule, programaNatural, dockMotion, easesBetween, GUTTER, dockLocked, setDockLock, withLockOf, setSplitWeights, resizeExact, evenExact, presetsForSplit, weightsLabel, parseWeights, toWeights, allocateWeights, bibleLocks, bibleBooksRoom, BIBLE_FIT_MAX, bibleStepped, BIBLE_STEPS_H, BIBLE_STEP_MODULES } from "./dock.js";
 
 const g = (...tabs) => group(tabs);
 // The window band: the console's shape before the strip went under the
@@ -873,4 +873,34 @@ test("a panel in a window of its own (fitDock's away): no room, its place kept, 
     assert.equal(easesBetween(dockMotion(plain), dockMotion(f)), true);
     // Its minimum no longer counts where it was.
     assert.equal(minSize(nodeAt(d.tree, [0, 0]), true, { playerDocked: true, away: new Set(["lib", "slides"]) }, false), MODULES.previa.minW + MODULES.abas.minW + GUTTER, "the centre alone: the Prévia beside the Painel");
+});
+
+test("bibleStepped: a short default column shows the three grids as one, in steps", () => {
+    const d = fromBibleArrangement({});
+    // 960 × 600 (510 px of column) and 1280 × 720 (630): in steps.
+    assert.equal(bibleStepped(d, 510), true);
+    assert.equal(bibleStepped(d, 630), true);
+    // 1366 × 768 (678 px) keeps the three grids; nothing is measured yet at 0.
+    assert.equal(bibleStepped(d, 678), false);
+    assert.equal(bibleStepped(d, BIBLE_STEPS_H), false);
+    assert.equal(bibleStepped(d, 0), false);
+    // Only the default column: with Capítulos in the tray the operator arranged it.
+    assert.equal(bibleStepped(hideModule(d, "chapters"), 510), false);
+    assert.deepEqual(BIBLE_STEP_MODULES, ["chapters", "verses"]);
+});
+
+test("fitDock merged: Capítulos and Versículos take no room and Livros gets the column", () => {
+    const d = fromBibleArrangement({});
+    const h = 510;
+    const col = (f) => f.children.find((c) => c.frame.kind === "split").frame;
+    const three = col(fitDock(d, 948, h, {}));
+    assert.equal(three.children.filter((c) => c.size > 0).length, 3, "the three grids stacked");
+    const one = col(fitDock(d, 948, h, { merged: BIBLE_STEP_MODULES }));
+    const open = one.children.filter((c) => !c.gone && c.size > 0);
+    assert.equal(open.length, 1, "one panel left in the column");
+    assert.deepEqual(open[0].frame.tabs, ["books"]);
+    assert.equal(open[0].size, h, "Livros takes the whole column, no gap kept for the others");
+    // An unknown id is ignored; the culto's `away` rule (its modules only) is untouched.
+    assert.deepEqual(fitDock(d, 948, h, { merged: ["nope"] }), fitDock(d, 948, h, {}));
+    assert.deepEqual(fitDock(d, 948, h, { away: ["chapters"] }), fitDock(d, 948, h, {}));
 });

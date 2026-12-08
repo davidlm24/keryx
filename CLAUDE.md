@@ -1382,7 +1382,27 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   or the run of passages, took the place of; nothing covered, or an Esc in
   between, = no line; sent through `stageFromHistory` + `restoreArgs`, off
   while the screens are locked). Voltar ao anterior's list stays in the
-  Programa's pill. **No ar has no header** (owner
+  Programa's pill. **The Bíblia in steps** (owner 2026-12-08, mockup
+  "Auditoria de layout 08/12", H1 = A; audit L1): a default column too short
+  for the three grids (under 660 px: `bibleStepped`, `BIBLE_STEPS_H` in
+  dock.js, tested — a 720 or 600 px window; 1366 × 768 keeps the three)
+  shows ONE grid in Livros' panel: the 66 books, then every chapter of the
+  book, then every verse (`STEP_SIZE` in bibleFit.js, 24 px cells; only
+  Salmos and its 119 scroll, never pages). A click walks forward; the line
+  on top (`.bsteps`: "Livros › Salmos › 23 · 6 versículos") walks back; a
+  book or chapter that changes any other way (a typed reference, Recentes,
+  a search result) shows its verses; it opens on the books each time the
+  column turns short. Capítulos and Versículos keep their place in the dock
+  and take no room (fitDock's `merged`), nothing is locked, and while editing
+  the arrangement the three panels are there. Only the default column: any
+  other arrangement is the operator's. (Before it, the "Digite a referência"
+  line pushed the last rows of books out of a 960 × 600 window.)
+  **Enviar ao ar sits right under the No ar screen** (H2 = A; `.bsend`): 40
+  px, the whole row, with the reference in it ("Enviar ao ar · João 3:16-18"),
+  "+ Setlist" (its name is still Adicionar à setlist) and the star beside it;
+  then the Antes line, then Selecionado, as tall as the slides it lists (no
+  big empty state: one hint line), then the Anotação. The column has no
+  footer any more. **No ar has no header** (owner
   2026-10-16): its screen on top and the Programa's pill with icons only
   (the state's dot, Tela preta, Logo, Limpar, Encerrar). It starts as its three columns
   (`fromBibleArrangement`); BibleEnv builds the modules, Console.jsx keeps
