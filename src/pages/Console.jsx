@@ -106,7 +106,7 @@ import { useUpdates } from "@/components/console/useUpdates";
 import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
 import { onPopoverDismiss } from "@/lib/console/whatsNew";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
-import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
+import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
 import useOutputRules from "@/components/console/useOutputRules";
@@ -1163,10 +1163,16 @@ export default function Console() {
     // The room the 66 books may take (owner 2026-10-29, mockup R6): BibleEnv
     // steps the cells down until they fit it (bibleFit.js).
     const booksRoom = bibleBooksRoom(bibleDock, mainSize.h, PANEL_HEAD);
+    // A short column shows the three grids as ONE, in steps, inside Livros
+    // (audit 2026-12-08, H1 = A; bibleStepped): Capítulos and Versículos take
+    // no room and nothing is locked. While editing the arrangement the three
+    // panels are there, to be moved.
+    const bibleSteps = !editing && bibleStepped(bibleDock, mainSize.h);
     const bibleFrame = useMemo(() => fitDock(bibleDock, mainSize.w, mainSize.h, {
-        locked: { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
+        locked: bibleSteps ? {} : { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
+        merged: bibleSteps ? BIBLE_STEP_MODULES : [],
         folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
-    }), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH]);
+    }), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH, bibleSteps]);
     const setBibleDock = (next) => setLayout({ ...layout, bibleDock: next });
     // Ver in the Bíblia: its own three pickers, in or out of its tray (the
     // same switches as the culto's, over the Bíblia's dock).
@@ -1781,7 +1787,7 @@ export default function Console() {
             {/* Behind THE window nothing takes the focus (C-12); its keys still listen on window. */}
             <main className="main" ref={mainRef} inert={winOpen ? "" : undefined}>
                 {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
-                    grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom}
+                    grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}

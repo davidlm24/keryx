@@ -67,6 +67,10 @@ export const numSize = (grid, kind = "chapters") => {
     const s = NUM_SIZES[grid] || NUM_SIZES.medium;
     return kind === "verses" && s === NUM_SIZES.small ? { ...s, w: 32 } : s;
 };
+// The Bíblia in steps (dock.js bibleStepped): every chapter, then every
+// verse, in one dense grid that fills Livros' panel — 24 px, the least a
+// target may be; only Salmos (150) and its 119 (176) scroll.
+export const STEP_SIZE = { w: 22, h: 24, gap: 2 };
 const PAD = 4;
 
 // The cells' grid in a box: columns, the rows that fit, the height all of
