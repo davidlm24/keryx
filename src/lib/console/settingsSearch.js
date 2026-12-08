@@ -96,7 +96,7 @@ export const SETTINGS_INDEX = [
     e("culto", "Previsão do culto", "termina ~ e passou N min na barra do topo", ["previsão", "atraso", "termina", "passou", "fim", "duração"]),
     e("culto", "Pausa entre itens", "com Avançar sozinho ligado, quanto a Setlist espera antes de mandar o próximo", ["avançar sozinho", "autoplay", "setlist automática", "pausa", "próximo", "automático", "segundos", "contagem"]),
 
-    e("console", "Módulos", "Biblioteca, Slides, Camadas, Temas, No ar e Setlist · deste computador", ["biblioteca", "slides", "camadas", "temas", "no ar", "setlist", "mostrar", "esconder", "ocultar"]),
+    e("console", "Módulos", "Biblioteca, Slides, Painel, Camadas, Temas e No ar · deste computador", ["biblioteca", "slides", "painel", "camadas", "temas", "no ar", "mostrar", "esconder", "ocultar"]),
     e("console", "Densidade", "automática, confortável ou compacta · da igreja, viaja no backup", ["automática", "compacta", "confortável", "linhas", "altura", "notebook", "tela pequena"]),
     e("console", "Painéis", "restaurar os painéis, a densidade e as colunas · deste computador", ["escopo", "Restaurar", "restaurar painéis", "restaurar disposição", "disposição", "layout", "colunas", "tamanhos", "padrão"]),
     e("console", "Este computador", "zoom, ao fechar e iniciar com o Windows · deste computador", ["máquina", "zoom", "fechar", "iniciar", "windows"]),

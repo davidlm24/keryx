@@ -12,7 +12,7 @@
 // 2026-10-16, Rodada E0): Tela preta, Logo and Limpar are the Programa's
 // pill, Saídas the logo's menu, Travar telas and Telas e saídas the Saídas
 // popover. On a narrow window the bar folds away and
-// the top bar's Menu button (Rodada M0) opens the same four menus in one
+// the top bar's Menu button (Rodada M0) opens the same five menus in one
 // popover (`flattenMenus` below: one source, so no item can be lost); the
 // logo's menu is the app's (Configurações, Saídas, Sobre, Atualizar agora).
 // Everything here already has a place in the console; the bar puts it one
@@ -206,7 +206,7 @@ export function buildMenus(ctx) {
     ];
 }
 
-// The four menus as ONE list for the Menu button's popover (Rodada M0, owner
+// The bar's menus as ONE list for the Menu button's popover (Rodada M0, owner
 // 2026-10-19 "empilhado"): each menu a head and its items, a sep between them,
 // a `sub` list inline under its parent (the parent becomes a minor head, the
 // sub items indented: no side flyout in a narrow popover). The items keep
@@ -222,7 +222,7 @@ export function flattenMenus(menus, { maxServices = 5, onAllServices } = {}) {
         let cut = 0;
         let lastService = -1;
         for (const [n, it] of m.items.entries()) {
-            // The Culto menu's own first head ("Culto de hoje") repeats the menu's.
+            // The Culto menu's own first head ("No console · todos os computadores") repeats the menu's.
             if (it.head != null && n === 0) continue;
             if (it.service) {
                 if (shown >= maxServices) { cut += 1; continue; }

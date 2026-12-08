@@ -132,7 +132,7 @@ export function MenuBarPop({ menus, open, setOpen }) {
     );
 }
 
-// The Menu button's popover (Rodada M0): the bar's four menus stacked and all
+// The Menu button's popover (Rodada M0): the bar's five menus stacked and all
 // open in one list, submenus inline (flattenMenus), anchored to the button
 // that shows exactly when the bar is hidden (console.css, one container
 // query). The same handlers as the bar. Placed by usePlaced (inside the

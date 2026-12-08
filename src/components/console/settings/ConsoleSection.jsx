@@ -111,7 +111,7 @@ export default function ConsoleSection({ c, layout, setLayout, restoreLayout }) 
                     </FormRow>
                 </div>
                 <div className="cfg-shortcuts"><ShortcutList /></div>
-                <div className="listhead"><span className="kx-meta">{letters === "off" ? "Também no menu do logo, Atalhos do teclado." : "Também no ? do console."}</span></div>
+                <div className="listhead"><span className="kx-meta">{letters === "off" ? "Também em Ajuda › Atalhos." : "Também no ? do console e em Ajuda › Atalhos."}</span></div>
             </CfgGroup>
         </>
     );

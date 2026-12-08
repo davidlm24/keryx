@@ -60,7 +60,12 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   a table entry no menu builds. The rules it holds: "…" ends a label only
   when the command asks for more before it acts (a file, a link, a
   confirmation); one that opens a page has none (Nova música, Novo aviso,
-  Planejar o culto). Every "Excluir…" is the `trash`, every "Tirar…" the `x`
+  Planejar o culto). The audit of 2026-12-08 (phase E) took the
+  "…" off the ones that only open a page or a panel — Editar (Camadas),
+  Camadas, Bíblias instaladas, Qualquer outro culto, Editar tema, Editar a
+  tela, Configurações › Temas e fundos — and `menuLabels.test.mjs` refuses
+  them back; "Ajustes das saídas…" (the Multiview's) is "Telas e saídas", the
+  place's one name. Every "Excluir…" is the `trash`, every "Tirar…" the `x`
   (Camadas' overlays included), "Remover saída" the trash too; the ⋯ glyph
   only opens a menu ("Editar no planejador" is the `edit` pencil); "Pôr na
   prévia" everywhere (never "Selecionar"). A menu shows a key only where it
@@ -623,7 +628,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`layout.temasThumb`/`temasNames`, per computer); the panel is as tall
   as what it holds (`Measure` → `locked.temas`), like Camadas. Its header has
   the library (`palette` icon, as Temas everywhere; the library's right click pins a theme here)
-  and the **+ menu** (`menuRef`): Novo tema, Configurações › Temas…, Usar neste culto, Seguir o culto, Tornar padrão, Visualização.
+  and the **+ menu** (`menuRef`): Novo tema, Configurações › Temas e fundos, Usar neste culto, Seguir o culto, Tornar padrão, Visualização.
   Nothing else in the body: no "tema do culto" line, no buttons.
   **Camadas edits no look**: the layers come first, each with a pencil on
   hover; **the settings under the list stay folded until a pencil opens
@@ -641,7 +646,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   de parede…" (`pickServiceFundo`: **the one live door**, Rodada B
   2026-10-14 — the Programa's header button is gone; in the medium/narrow
   tiers the Camadas drawer of the Programa's pill keeps the pencil reachable)
-  and "Qualquer outro culto…" (Configurações › Culto); the Fundo layer
+  and "Qualquer outro culto" (Configurações › Culto; no "…": it opens a
+  page); the Fundo layer
   still has no options (the row keeps its eye and padlock). The text look is edited only in the Editor de
   temas; when the text on air looks otherwise (a song's own look) Texto
   principal says so and offers Restaurar (`applyThemeOnAir`) and Salvar
@@ -838,7 +844,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   without one still work as they did (the text only, the Fundo on air
   stays) and wear a mark (`NoBgMark`: a dot in Temas, "sem fundo" in the
   library and Configurações › Temas) with "Escolher fundo…" in their
-  menus. Temas' + also has "Configurações › Temas…".
+  menus. Temas' + also has "Configurações › Temas e fundos".
   `pickServiceFundo` (Console.jsx; Camadas › Fundo's pencil): the library
   picks today's papel de parede, saved as `Service.background` (the day's
   draft starts if need be), and the screens follow at once.

@@ -1402,7 +1402,7 @@ export default function Console() {
     const pickQuadrant = (e, index) => openMenu(e, { title: `Quadro ${index + 1} · mostrar a saída`, items: [
         ...railViews.map((v) => ({ label: v.name, icon: layout.mvTiles[index] === v.key ? "check" : v.icon, onSelect: () => setLayout({ ...layout, mvTiles: pickTile(layout.mvTiles, index, v.key) }) })),
         "sep",
-        { label: "Ajustes das saídas…", icon: "sliders", onSelect: () => openSettings("telas") },
+        { label: "Telas e saídas", icon: "sliders", title: "Configurações › Telas e saídas", onSelect: () => openSettings("telas") },
     ] });
     const multiview = layout.multiview ? { tiles: layout.mvTiles.slice(0, layout.mvCount), rows: health.rows, onPick: pickQuadrant, onRule: ruleMenu, onCount: (n) => setLayout({ ...layout, mvCount: n }) } : null;
 
@@ -1417,7 +1417,7 @@ export default function Console() {
         { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
         { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
         { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
-        !camadasOn && { label: drawer ? "Fechar Camadas" : "Camadas…", icon: "layers", onSelect: () => setDrawer((d) => !d) },
+        !camadasOn && { label: drawer ? "Fechar Camadas" : "Camadas", icon: "layers", onSelect: () => setDrawer((d) => !d) },
         { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
         layout.multiview && { label: "Saídas no Multiview", icon: "grid", sub: MV_COUNTS.map((n) => ({ label: n === 1 ? "1 saída" : `${n} saídas`, checked: layout.mvCount === n, onSelect: () => setLayout({ ...layout, mvCount: n }) })) },
         "sep",

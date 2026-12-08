@@ -476,6 +476,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                         <span className="kx-meta">{slide + 1}/{slides}</span>
                         <IconBtn name="chevron-right" small title="Próximo slide do exemplo" disabled={slide >= slides - 1} onClick={() => setSlide((n) => Math.min(slides - 1, n + 1))} />
                     </>}
+                    {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
+                    <IconBtn name="help" small aria-label="Como usar a tela" title="Como usar: a caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha · arraste para as 9 posições · as alças mudam a largura e os cantos do tracejado, a margem · um slide que não cabe diminui até caber." />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="le-stage">
                         <div ref={screenRef} className="le-screen">
@@ -497,9 +499,6 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                                 )}
                             </div>
                         </div>
-                    </div>
-                    <div className="listhead nv-note">
-                        <span className="kx-meta">A caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha. Arraste para as 9 posições; as alças mudam a largura e os cantos do tracejado, a margem. Um slide que não cabe diminui até caber.</span>
                     </div>
                 </Panel>
             </div>

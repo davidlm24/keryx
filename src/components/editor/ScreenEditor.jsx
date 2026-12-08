@@ -673,6 +673,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     <Btn small on={grid.on} aria-pressed={grid.on} title="Grade: mover e redimensionar caem nas linhas (Alt ignora)" onClick={() => setGrid({ on: !grid.on })}>Grade</Btn>
                     {grid.on && <Seg small label="Passo da grade" value={String(grid.step)} options={GRID_STEPS} onChange={(v) => setGrid({ step: Number(v) })} />}
                     <Seg small label="Mostrar com" value={source} options={SOURCES} onChange={pickSource} />
+                    {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
+                    {draft && !isStream && <IconBtn name="help" small aria-label="Como usar a tela" title={`Como usar: arraste para mover, alças para redimensionar · setas ajustam 1 % (Shift 5 %) · Alt ignora o ímã e a grade · Ctrl ou Shift + clique marca vários · Delete tira o elemento · Ctrl+Z desfaz. Esmaecido = não aparece neste estado: tracejado pela regra Aparece ou por falta do que mostrar, pontilhado pelo olho; ele não pega o clique na tela (escolha-o na lista, ou troque o estado em Mostrar com).${path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}`} />}
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {isStream || !draft ? (
                         <Empty icon={isStream ? "text" : "monitor"} title={isStream ? "Sem canvas" : "Abrindo a tela…"}>
@@ -714,7 +716,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                     ? <><b>{typeOf(selected.type)?.name}</b> está {reasonOf(selected, selState).replace(/^E/, "e").replace(/^D/, "d")}</>
                                     : <><b>{typeOf(selected.type)?.name}</b> aparece agora ({(whenLabel(selected.when) || "Sempre").toLowerCase()}).</>}
                             </span>
-                            <span className="kx-meta">Arraste para mover, alças para redimensionar, setas ajustam 1 % (Shift 5 %), Alt ignora o imã e a grade, Ctrl ou Shift + clique marca vários, Delete tira o elemento, Ctrl+Z desfaz. Esmaecido = não aparece neste estado: tracejado pela regra Aparece ou por falta do que mostrar, pontilhado pelo olho; ele não pega o clique na tela (escolha-o na lista, ou troque o estado em Mostrar com).{path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}</span>
                         </div>
                     )}
                 </Panel>

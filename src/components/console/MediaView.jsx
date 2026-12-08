@@ -473,7 +473,7 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 <div className="mv-side-t">{selectionCount(picked.length)}</div>
                 <div className="mv-meta"><span className="k">Categoria</span>{catSelect("", picked)}</div>
                 <div className="mv-side-acts">
-                    <Btn small onClick={onPlay} title="Um após o outro">Tocar em sequência</Btn>
+                    <Btn small onClick={onPlay} title="Toca os marcados, um após o outro">Tocar todos</Btn>
                     <Btn small onClick={() => onExport(picked)} title="Exportar num pacote do KERYX, com os arquivos">Exportar…</Btn>
                     <Btn small onClick={() => onRemove(picked)} title="Excluir da Mídia · Delete"><Icon name="trash" />Excluir…</Btn>
                     {picked.length < total && <Btn small onClick={onAll} title="Ctrl+A"><Icon name="checks" />Selecionar todos</Btn>}
