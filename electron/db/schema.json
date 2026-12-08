@@ -947,6 +947,9 @@
         "source_url": {
           "type": "text"
         },
+        "start_at": {
+          "type": "text"
+        },
         "end_at": {
           "type": "text"
         },
@@ -2079,6 +2082,12 @@
           "type": "text"
         },
         "letter_keys": {
+          "type": "text"
+        },
+        "esc_key": {
+          "type": "text"
+        },
+        "double_click": {
           "type": "text"
         },
         "console_hidden_modules": {

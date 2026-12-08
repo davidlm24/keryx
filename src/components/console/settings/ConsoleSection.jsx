@@ -4,7 +4,7 @@ import { FormRow, Switch, CfgGroup, useBridge } from "./parts";
 import ShortcutList from "../ShortcutList";
 import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
 import { relaySend } from "@/lib/janelaRelay";
-import { LETTER_KEYS, LETTER_KEYS_HINT, letterKeys } from "@/lib/console/keys";
+import { LETTER_KEYS, LETTER_KEYS_HINT, letterKeys, ESC_KEYS, ESC_KEYS_HINT, escKey, DOUBLE_CLICK, DOUBLE_CLICK_HINT, doubleClick } from "@/lib/console/keys";
 import { usePrefs, updateUser } from "@/hooks/useUser";
 import { machineSummary, shortcutsSummary } from "@/lib/console/cfgSummaries";
 
@@ -26,7 +26,11 @@ export default function ConsoleSection({ c, layout, setLayout, restoreLayout }) 
         const off = system?.onZoom?.((zoom) => { if (alive) setMachine((m) => (m ? { ...m, zoom } : m)); });
         return () => { alive = false; off?.(); };
     }, [system]);
-    const letters = letterKeys(usePrefs().letter_keys);
+    const prefs = usePrefs();
+    const letters = letterKeys(prefs.letter_keys);
+    const esc = escKey(prefs.esc_key);
+    const dbl = doubleClick(prefs.double_click);
+    const setChoice = (patch, said) => updateUser(patch).then(() => c.say(said)).catch(() => c.say("Não foi possível salvar."));
     const setLetters = (v) => updateUser({ letter_keys: v })
         .then(() => c.say(v === "on" ? "As teclas de uma letra agem sozinhas." : v === "shift" ? "As teclas de uma letra agora pedem Shift." : "As teclas de uma letra estão desligadas."))
         .catch(() => c.say("Não foi possível salvar."));
@@ -91,15 +95,23 @@ export default function ConsoleSection({ c, layout, setLayout, restoreLayout }) 
                 </FormRow>
             </div>
             </CfgGroup>
-            <CfgGroup id="console.atalhos" k="Atalhos" defaultOpen={false} summary={shortcutsSummary(letters)}>
+            <CfgGroup id="console.atalhos" k="Atalhos" defaultOpen={false} summary={shortcutsSummary(letters, { esc, dbl })}>
                 <div className="frm">
                     <FormRow k="Teclas de uma letra">
                         <Seg small label="Teclas de uma letra" value={letters} onChange={setLetters} options={LETTER_KEYS} />
                         <span className="kx-meta">{LETTER_KEYS_HINT[letters]} · da igreja, viaja no backup</span>
                     </FormRow>
+                    <FormRow k="Esc com algo no ar">
+                        <Seg small label="Esc com algo no ar" value={esc} onChange={(v) => setChoice({ esc_key: v }, `Esc: ${ESC_KEYS.find(([k]) => k === v)[1].toLowerCase()}.`)} options={ESC_KEYS} />
+                        <span className="kx-meta">{ESC_KEYS_HINT[esc]}</span>
+                    </FormRow>
+                    <FormRow k="Duplo clique numa linha">
+                        <Seg small label="Duplo clique numa linha" value={dbl} onChange={(v) => setChoice({ double_click: v }, `Duplo clique: ${DOUBLE_CLICK.find(([k]) => k === v)[1].toLowerCase()}.`)} options={DOUBLE_CLICK} />
+                        <span className="kx-meta">{DOUBLE_CLICK_HINT[dbl]}</span>
+                    </FormRow>
                 </div>
                 <div className="cfg-shortcuts"><ShortcutList /></div>
-                <div className="listhead"><span className="kx-meta">{letters === "off" ? "Também no menu do logo, Atalhos do teclado." : "Também no ? do console."}</span></div>
+                <div className="listhead"><span className="kx-meta">{letters === "off" ? "Também em Ajuda › Atalhos." : "Também no ? do console e em Ajuda › Atalhos."}</span></div>
             </CfgGroup>
         </>
     );

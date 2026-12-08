@@ -28,6 +28,7 @@ test("Aparência: theme, text scale and margins", () => {
     assert.equal(aparenciaSummary({ page: "/Projection", pref: normalizePref(null) }), "Tema do console · texto 100% · margens 0");
     assert.equal(aparenciaSummary({ page: "/LyricProjection", pref: normalizePref({ text_scale: 115, margin_pct: 5 }), themeName: "Culto azul" }), "Culto azul · texto 115% · margens 5%");
     assert.equal(aparenciaSummary({ page: "/VideoProjection", pref: normalizePref(null) }), "O mesmo da Projeção · texto 100% · margens 0");
+    assert.equal(aparenciaSummary({ page: "/Projection", pref: normalizePref({ options: { corner_radius: 4 } }) }), "Tema do console · texto 100% · margens 0 · cantos M");
     assert.equal(aparenciaSummary({ page: "/StreamView", pref: normalizePref({ options: { position: "top", size: "l" } }) }), "Faixa no alto · texto G");
     assert.equal(aparenciaSummary({ page: "/StreamView", pref: normalizePref(null) }), "Faixa embaixo · texto automático");
 });

@@ -26,6 +26,10 @@ export const PAGE_TITLES = {
     song: "Editor de música",
     // Rodada D4: the song's marks, pushed from the Editor de música.
     sync: "Marcar os tempos",
+    // Editar vídeo / Editar áudio (owner 2026-12-07): a Mídia file's ONE
+    // window — its information, its cut and, if wanted, a lyric
+    // (MediaEditor.jsx). props { id, song? }.
+    mediaedit: "Editar vídeo",
     school: "Escola bíblica",
     material: "Material",
     reports: "Relatórios",
@@ -40,7 +44,7 @@ export const pageTitle = (e) => (e?.page === "panel" ? panelTitle(e.props?.modul
 
 // The pages that take the larger Editor window (CSS .win-dialog.is-editor);
 // navigating between sizes animates the frame (console.css).
-const EDITOR_PAGES = new Set(["theme", "screen", "sync"]);
+const EDITOR_PAGES = new Set(["theme", "screen", "sync", "mediaedit"]);
 export const isEditorPage = (page) => EDITOR_PAGES.has(page);
 // The window's size class follows the page on top.
 export const winSize = (stack) => (isEditorPage(top(stack)?.page) ? "editor" : "standard");
@@ -86,6 +90,9 @@ export const stackFromParams = (params) => {
     // A dock panel's window (Painéis em janela): ?page=panel&module=<id>.
     if (get("page") === "panel") { const m = panelFromParams(params); return m ? openStack({ page: "panel", props: { module: m } }) : null; }
     if (get("config")) return openStack({ page: "config", props: some(get("config")) ? { section: get("config") } : {} });
+    // ?mediaedit=<media id>&song=<id>: Editar vídeo, on that lyric (before
+    // ?song=, which alone is the Editor de música).
+    if (get("mediaedit")) return openStack({ page: "mediaedit", props: { id: get("mediaedit"), ...(some(get("song")) ? { song: get("song") } : {}) } });
     // ?song=<id>&sync=1: the Editor de música, Sincronizar opening on top.
     if (get("song")) return openStack({ page: "song", props: { id: get("song"), ...(get("sync") ? { sync: true } : {}) } });
     if (get("planner")) { const id = some(get("planner")); return openStack({ page: "planner", props: id && id !== "new" ? { serviceId: id } : {} }); }
@@ -130,6 +137,8 @@ export const detachSpec = (stack, at = {}) => {
         case "screen": return one("screen", { screen: p.path || "/Projection" });
         // Only ever a /Janela's own first level (its URL follows it on F5).
         case "panel": return p.module ? one("panel", { module: p.module }) : null;
+        // Its props are ids only (the lyric in front rides in them), so it stands alone.
+        case "mediaedit": return p.id ? one("mediaedit", { mediaedit: p.id, ...(p.song ? { song: p.song } : {}) }) : null;
         case "sync": {
             const below = stack.length > 1 ? stack[stack.length - 2] : null;
             if (below?.page !== "song" || !below.props?.id || below.props.id === "new") return null;

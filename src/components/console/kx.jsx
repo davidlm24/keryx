@@ -364,6 +364,7 @@ export function Row({ icon, lead, title, tip, meta, metaClass = "", time, state 
                 {hasMeta && <div className={`kx-row-meta ${metaClass}`} id={`${id}m`}>{meta}</div>}
             </div>
             {children}
+            <StateTag cls={cls} />
             {time != null && <span className="kx-row-time kx-hide-on-hover" id={`${id}t`}>{time}</span>}
             {words && <span className="kx-sr" id={`${id}s`}>, {words}</span>}
             {actions && <span className="kx-row-acts">{actions}</span>}
@@ -429,6 +430,18 @@ export function SelBar({ count, total = null, feminine = false, onAll = null, on
 }
 // Inside a button named by its content: the state words after its own
 // text, said but not shown.
+// The state as a word the eye reads (vistoria de UX 2026-12-07, V1 = A: on
+// the rows "no ar" and "na prévia" were colour only): a small tag at the end
+// of a row or a slide. On air wins when a row is both. The screen reader has
+// its own words (SrState, the row's description), so this one is hidden
+// from it.
+const isPrev = (cls = "") => /(^|\s)is-prev(\s|$)/.test(cls);
+export function StateTag({ cls }) {
+    const air = isAir(cls);
+    if (!air && !isPrev(cls)) return null;
+    return <span className={`kx-state ${air ? "is-air" : "is-prev"}`} aria-hidden="true">{air ? "No ar" : "Prévia"}</span>;
+}
+
 export function SrState({ cls }) {
     const words = stateWords(cls);
     return words ? <span className="kx-sr">, {words}. </span> : null;

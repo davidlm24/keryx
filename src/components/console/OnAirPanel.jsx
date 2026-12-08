@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { dblSends, dblWord } from "./dblSend";
 import { Empty, SrState } from "./kx";
 import { useContextMenu } from "./ContextMenu";
 import useKeepInView from "./useKeepInView";
@@ -46,13 +47,13 @@ export default function OnAirPanel({ c, onSongSaved, onOpenSong }) {
                 {slides.map((sl, i) => {
                     const cls = [i === index && "is-air", i === index + 1 && i !== prevIndex && "is-next", i === prevIndex && "is-prev"].filter(Boolean).join(" ");
                     return (
-                        <button type="button" key={i} className={`onair-card kx-t ${cls}`} aria-current={i === index ? "true" : undefined} onClick={() => pick(i)} onDoubleClick={() => go(i)}
+                        <button type="button" key={i} className={`onair-card kx-t ${cls}`} aria-current={i === index ? "true" : undefined} onClick={() => pick(i)} onDoubleClick={!dblSends() ? undefined : () => go(i)}
                             onKeyDown={(e) => { if (e.key === "F2" && songId && onSongSaved) { e.preventDefault(); editAt(i, e.currentTarget); } }}
                             onContextMenu={(e) => { const el = e.currentTarget; menu(e, { title: `Slide ${i + 1}`, items: [
                                 ...(songId && onSongSaved ? [menuItem("editarSlide", { disabled: !String(sl.text || "").trim(), onSelect: () => editAt(i, el) })] : []),
                                 menuItem("porNaPrevia", { disabled: i === index, onSelect: () => pick(i) }),
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
-                            ] }); }} title={`${i === index ? "No ar" : "Pôr na prévia · 2 cliques enviam"}\n\n${sl.text || sl.label || ""}`}>
+                            ] }); }} title={`${i === index ? "No ar" : `Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
                             <SlideText slide={sl} />
                         </button>

@@ -6,7 +6,9 @@ import { useDialogFocus } from "./useDialogFocus";
 // "Excluir…" from a right-click menu (songs, images, videos, avisos, themes)
 // asks first (owner's request 2026-10-13): one dialog the console holds,
 // awaited like the background library.
-//   confirm({ title, text, ok = "Excluir", no = "Cancelar", danger, list, warn }) -> Promise<boolean>
+//   confirm({ title, text, ok = "Excluir", no = "Cancelar", danger, list, warn, save }) -> Promise<boolean | "save">
+// `save`: a third answer before the action, "save" (the unsaved guard's
+// Salvar, confirm.js unsavedQuestion; Fase C of the vistoria, 2026-12-07).
 // `no`: the other button's word when it is a choice, not a way out
 // ("Pular", Já está na Mídia: src/lib/mediaRepeats.js); Esc still answers it.
 // `list`: names of what goes (several at once, src/lib/console/bulkDelete.js);
@@ -41,6 +43,7 @@ export default function ConfirmDialog({ request, onAnswer }) {
                     {request.text && <div>{request.text}</div>}
                 </div>
                 <div className="acts">
+                    {request.save && <button type="button" className="kx-btn kx-btn-brand kx-t" onClick={() => onAnswer("save")}>{request.save}</button>}
                     <button ref={okRef} type="button" className="kx-btn kx-btn-air kx-t" onClick={() => onAnswer(true)}>{request.ok || "Excluir"}</button>
                     <button ref={noRef} type="button" className="kx-btn kx-t" onClick={() => onAnswer(false)}>{request.no || "Cancelar"}</button>
                 </div>

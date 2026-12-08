@@ -63,7 +63,7 @@
 .console .ready-n { font-size: var(--fs-meta); color: var(--warn-fg); }
 .console .ready-rows { display: flex; flex-direction: column; gap: 2px; }
 .console .ready-row { display: flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-1); border-radius: var(--radius-control); }
-.console .ready-g { flex: none; display: inline-flex; color: var(--ok); }
+.console .ready-g { flex: none; display: inline-flex; color: var(--fg-2); }
 .console .ready-row.is-warn .ready-g { color: var(--warn-fg); }
 .console .ready-b { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-ui); line-height: 1.3; }
 .console .ready-b > b { font-weight: 600; color: var(--fg-1); }
@@ -256,6 +256,7 @@
    below since 2026-10-13), K = the player slot 64 + gap 8 (dock.js
    PLAYER_SLOT). */
 .console .mons { --live-k: 72px; display: flex; flex-direction: column; align-items: center; padding: 0; min-height: 0; flex: 1; container-type: size; }
+.console .mons.is-idle-slot { --live-k: 36px; } /* the idle player's strip and the gap (dock.js PLAYER_IDLE_SLOT) */
 .console .mons.no-player { --live-k: 0px; } /* the player placed elsewhere: the Programa takes its slot */
 .console .liveblock { width: min(100cqw, calc((100cqh - var(--live-k)) / 0.5625)); flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .console .liveblock > * { flex: none; }
@@ -271,6 +272,16 @@
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
+/* Tela preta, Logo and Limpar say their name (owner 2026-12-08, G2 = A: the
+   panic buttons were glyphs alone) from 580 px of screen; up to 700 px the
+   item's title gives its room first (the Slides' header has it). Under 580 the
+   glyphs, under 480 the "…" of always. */
+.console .prog-pill .pp-w { display: none; }
+@container prog-screen (min-width: 580px) {
+    .console .prog-pill .kx-btn.pp-wbtn { width: auto; gap: var(--space-1); padding: 0 var(--space-2) 0 6px; font-size: var(--fs-ui); font-weight: 500; }
+    .console .prog-pill .kx-btn.pp-wbtn .pp-w { display: inline; }
+}
+@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .pp-title { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -344,6 +355,11 @@
    2026-12-01: two outputs showed "PROPÓSIT" with the sides cut). The sizes
    inside it are its own container units. */
 .console .mx-fit { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; isolation: isolate; }
+/* An output's rounded corners (R1 = A, output-prefs.css) on the Prévia and a
+   Multiview quadrant: the 16:9 picture inside is clipped, never the box with
+   its badge, pill and labels. */
+.console :is(.kx-mon, .mx-tile).has-radius { clip-path: none; }
+.console :is(.kx-mon, .mx-tile).has-radius :is(.kx-mon-screen, .mx-fit) > :is(.ks, .kl) { clip-path: inset(0 round calc(var(--kp-radius) * .5625%) / calc(var(--kp-radius) * 1%)); }
 .console .mx-lbl { position: absolute; left: var(--space-1); bottom: var(--space-1); z-index: var(--z-badge); display: flex; align-items: center; gap: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); padding-right: var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--bg-0) 82%, transparent); color: var(--fg-1); font: 500 var(--fs-meta)/1 var(--font-sans); }
 .console .mx-pick { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; height: 20px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; }
 .console .mx-pick:hover { background: var(--bg-3); }
@@ -480,7 +496,7 @@
 .console .ped-acts .kx-btn-icon svg { margin-right: 0; }
 .console .ped-badge { display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 7px; margin-left: var(--space-1); border-radius: var(--radius-round); font-size: var(--fs-meta); }
 .console .ped-badge.is-kind { background: var(--bg-4); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-2); }
-.console .ped-badge.is-done { background: var(--ok-tint); color: var(--ok-fg); }
+.console .ped-badge.is-done { background: var(--bg-3); color: var(--fg-2); }
 .console .ped-badge.is-warn { background: var(--warn-tint); color: var(--warn-fg); }
 /* Closed in the GERAR without being done (D3 = A): a quiet badge, the title struck. */
 .console .ped-badge.is-off { background: var(--bg-4); color: var(--fg-3); }
@@ -510,7 +526,14 @@
 
 /* The player's slot is always there (two rows, Rodada E1); idle, the player dims. */
 .console .pslot { height: 64px; }
-.console .pslot .player.is-idle { opacity: .55; }
+/* Idle (nothing plays): a 28 px strip, its icon and the meters (owner
+   2026-12-08, G3 = A; it held 64 px of dimmed buttons, "0:00" and "--:--"). */
+.console .pslot:has(> .player.is-idle) { height: 28px; }
+.console .player.is-idle { height: 28px; flex-direction: row; align-items: center; gap: var(--space-2); padding-block: 0; }
+.console .player.is-idle .pl-row1 { flex: none; height: auto; }
+.console .player.is-idle .pl-row1 > :not(.pl-what) { display: none; }
+.console .player.is-idle .pl-row2 { flex: 1; height: auto; }
+.console .player.is-idle .pl-row2 > :is(.pl-btns, .kx-seg, .pl-vol) { display: none; }
 /* A row with hover buttons keeps its title on ONE line, ending in "…"
    (owner, Rodada G1: the buttons took 76–150 px and the title wrapped,
    growing the card). The whole title is its tooltip. Every list alike:
@@ -756,7 +779,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* O modo treino (quadro 1 = C): one line, as the edit banner. */
 .console .train-banner { min-height: 32px; gap: var(--space-2); }
 .console .train-banner .train-tag { letter-spacing: 0.06em; }
-.console .arr-banner { height: auto; min-height: 32px; flex-wrap: wrap; gap: var(--space-2); row-gap: var(--space-1); padding-block: 2px; }
+.console .arr-banner { height: auto; min-height: 32px; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding-block: 2px; }
+/* J3 = A (2026-12-08): what does not fit wraps inside the body; Restaurar and
+   Concluir stay at the right end of the first line. */
+.console .arr-banner > .kx-banner-i { margin-top: 6px; }
+.console .arr-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 28px; }
+.console .arr-out { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+/* Editing, the Prévia's own header says its name: the badge on the screen would say it twice. */
+.console.is-editing .kx-mon-badge.kx-prog-cap { display: none; }
 /* A dragged module (Dock.jsx useDockDrag; on <body>, moved by transform in
    requestAnimationFrame): a card under the pointer, held where it was
    grabbed, and the region it would take — the half of the target filled in
@@ -845,6 +875,37 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    With Livros in the tray the same controls ride the line above the No ar
    screen (bibleVersionsHome, dock.js). */
 .console .bpick-books > .kx-panel-b { display: flex; flex-direction: column; overflow: hidden; }
+/* "Antes: … · Voltar" under the Bíblia's No ar screen (vistoria 2026-12-07, Fase A): back to what the passage covered. */
+.console .bback { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) var(--space-1) 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: var(--fs-ui); color: var(--fg-1); min-width: 0; }
+.console .bback > .kx-i { flex: none; color: var(--fg-2); }
+.console .bback-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .bback-t .k { color: var(--fg-3); }
+/* The Bíblia's reference line (vistoria 2026-12-07, V4 = A): says where to type and opens the quick jump. */
+/* The Bíblia in steps (audit 2026-12-08, H1 = A; dock.js bibleStepped): a
+   short column shows one grid in Livros' panel — the books, every chapter,
+   every verse —, the line on top saying where one is and walking back. */
+.console .bsteps { flex: none; height: 28px; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-3); min-width: 0; color: var(--fg-2); font-size: var(--fs-ui); white-space: nowrap; }
+.console .bsteps > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-1); font-weight: 600; }
+.console .bsteps > button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; height: var(--control-sm); padding: 0 var(--space-1); margin: 0 calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-control); background: none; color: var(--fg-2); font: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
+.console .bsteps > button:hover { color: var(--fg-1); background: var(--bg-2); }
+.console .bsteps > .kx-i { flex: none; color: var(--fg-3); }
+.console .bstep-b { flex: 1; min-height: 0; overflow: hidden auto; padding: var(--space-1); }
+.console :is(.chapters, .verse-cells).is-step { max-height: none; overflow: visible; gap: 2px; }
+.console :is(.chapters, .verse-cells).is-step button { height: 24px; font-size: var(--fs-ui); }
+.console .bstep-none { margin: 0; padding: var(--space-2); color: var(--fg-3); font-size: var(--fs-ui); }
+/* Enviar ao ar right under the No ar screen (H2 = A): 40 px, the whole row. */
+.console .bsend { flex: none; display: flex; gap: var(--space-1); padding: 0 var(--space-1) var(--space-1); }
+.console .bsend > .kx-btn { flex: none; height: 40px; }
+.console .bsend > .bsend-go { flex: 1; min-width: 0; }
+.console .bsend > .kx-btn-icon { width: 40px; }
+.console .bsend-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .bsend-ref { font-weight: 400; }
+.console .bsel-h { flex: none; border-top: 1px solid var(--line); }
+.console .bsel { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.console .bsel-hint { margin: 0; padding: 0 var(--space-2) var(--space-2); color: var(--fg-3); font-size: var(--fs-ui); }
+.console .bref-line { flex: none; display: flex; align-items: center; gap: var(--space-2); height: 28px; margin: var(--space-1) var(--space-1) 0; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-3); font-size: var(--fs-ui); text-align: left; cursor: text; min-width: 0; }
+.console .bref-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .bref-line:hover { color: var(--fg-1); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .bver-band { flex: none; height: var(--band); display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1); border-bottom: 1px solid var(--line); min-width: 0; container: bver-band / inline-size; }
 .console .bver-band .bb-pair { margin-left: auto; }
 .console .bver-band .bb-pair .kx-t { padding: 0 6px; }
@@ -1381,7 +1442,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .cfg-dialog-b .cfg { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .console .cfg-dialog-b .cfg > .kx-panel { flex: 1; border-radius: 0; }
 .console .cfg .frm { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); }
-.console .cfg .frm .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .cfg .frm .k { font-size: var(--fs-ui); color: var(--fg-3); } /* a label is read, not telemetry: 12 px (audit 2026-12-08, L15; 11 is for metadata) */
 .console .cfg .frm-v { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .console .cfg .frm .kx-field { flex: 1; min-width: 180px; }
 /* A folded group of rows under the row it refines (Transições › Por tipo de
@@ -1416,8 +1477,15 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.kx-group-acts)),
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
+/* …and the Editor de temas', whose text bar sits between the title and the form (audit 2026-12-08, L19). */
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h .kx-group-t { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .console .cfg-group-in > .listhead:not(:first-child) { margin-top: var(--space-3); }
+/* Whose a section's settings are, beside its title (I4 = A; it was a line of
+   its own under the title): the title keeps its width, the tag sits after it. */
+.console .cfg > .kx-panel > .kx-panel-h:has(.cfg-scope) > .kx-section { flex: 0 1 auto; }
+.console .cfg-scope { flex: none; margin-right: auto; height: 16px; padding: 0 6px; border-radius: 4px; background: var(--bg-3); color: var(--fg-2); font-size: var(--fs-meta); line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 /* A search jump lands with room above the row (C-87 neighbour: scroll-margin). */
 .console .cfg [data-cfg-k] { scroll-margin-block: var(--space-3); }
 /* The settings body and the editors' column keep their scrollbar's room
@@ -1518,6 +1586,24 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pop-outs .kx-out-front { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .console .pop-outs .kx-out-front:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* What the row's output receives: a button to the four shortcuts (owner 2026-10-27, S1 = A). */
+/* The state said once (owner 2026-12-08, J1 = A): a closed output is one
+   line, its Destino a quiet chip until the pointer or the focus reaches the
+   row; an open one has its name with what it shows beside it; a group all
+   closed is one line that opens with a click. */
+.console .pop-outs .kx-out.is-short { min-height: 30px; align-items: center; }
+.console .pop-outs .kx-out.is-short .kx-out-name { color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .pop-outs .kx-out-dest.is-quiet { background: none; }
+.console .pop-outs .kx-out-dest.is-quiet b { color: var(--fg-3); font-weight: 400; }
+.console .pop-outs .kx-out-dest.is-quiet > b + * { opacity: 0; }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet { background: var(--bg-3); }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet b { color: var(--fg-1); font-weight: 600; }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet > b + * { opacity: 1; }
+.console .pop-outs .kx-out-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.console .pop-outs .kx-out-head > .kx-out-name { flex: 0 1 auto; min-width: 0; }
+.console .pop-outs .kx-out-shows { flex: 0 1 auto; min-width: 0; font-size: var(--fs-meta); color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .pop-outs .out-fold { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.console .pop-outs .out-fold:hover { background: var(--bg-3); }
+.console .pop-outs .out-fold:focus-visible { outline: var(--bar) solid var(--brand); outline-offset: -2px; }
 .console .pop-outs .kx-out-ctl { display: flex; flex-wrap: nowrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); }
 .console :is(.pop-outs, .cfg-net-acts) .kx-out-recv { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); height: 20px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-2); font: 500 var(--fs-meta)/1 var(--font-sans); white-space: nowrap; }
 .console :is(.pop-outs, .cfg-net-acts) .kx-out-recv b { color: var(--fg-1); font-weight: 600; }
@@ -1535,15 +1621,19 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* O mapa de monitores (2026-11-30): each monitor's box holds its outputs as
    chips (dragged to another monitor, or the right click's Mover para); the
    box lit while a chip hovers it; "Sem tela fixa" for Automático and the rest. */
-.console .cfg .mmap { align-items: flex-start; }
-.console .cfg .dmon .box.mmap-box { justify-content: flex-start; align-items: stretch; gap: 4px; padding: 6px; box-sizing: border-box; }
-.console .cfg .mmap-box.is-over, .console .cfg .mmap-loose.is-over { box-shadow: inset 0 0 0 2px var(--fg-1); }
-.console .cfg .mmap-h { font-size: var(--fs-meta); color: var(--fg-3); text-align: left; }
-.console .cfg .mmap-loose { align-items: stretch; min-width: 160px; padding: 6px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); }
-.console .cfg .mmap-out { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); cursor: grab; text-align: left; }
-.console .cfg .mmap-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
-.console .cfg .mmap-out.is-open .mmap-dot { background: var(--air-fg); }
-.console .cfg .mmap-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O mapa é a grade (I2 = A, 2026-12-08): each monitor a heading over the cards
+   of its outputs; a card dragged over another monitor lights it. No box around
+   a monitor: the heading and the space part them (a panel holds no card). */
+.console .cfg .omap-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) 0; }
+.console .cfg .omap { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 0 var(--space-1); }
+.console .cfg .omap-mon { border-radius: var(--radius-control); padding-top: var(--space-1); }
+.console .cfg .omap-mon.is-over { box-shadow: inset 0 0 0 2px var(--fg-1); }
+.console .cfg .omap-h { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); padding: 0 var(--space-3); color: var(--fg-1); font-size: var(--fs-ui); }
+.console .cfg .omap-h > b { font-weight: 600; }
+.console .cfg .omap-num { flex: none; min-width: 22px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--fg-2); display: grid; place-items: center; font-size: var(--fs-meta); font-weight: 700; font-variant-numeric: tabular-nums; }
+.console .cfg .omap-mon.is-live .omap-num { box-shadow: inset 0 0 0 1px var(--air); color: var(--air-fg); }
+.console .cfg .omap .cfg-card[draggable="true"] { cursor: grab; }
+.console .cfg .omap .cfg-card > .mmap-launch { align-self: flex-start; height: 20px; }
 .console .cfg .mmap-launch { flex: none; border: 0; padding: 0 6px; border-radius: var(--radius-round); background: var(--bg-4); color: var(--fg-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .console .cfg .mmap-launch.is-on { background: color-mix(in srgb, var(--air) 28%, transparent); color: var(--air-fg); }
 .console .cfg .mmap-undo { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: 4px var(--space-2); border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); }
@@ -1639,7 +1729,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 /* ---------- Editor de música (canvas artboard 16) ---------- */
 .console .song-ed-l .frm, .console .song-ed-r .frm { display: grid; grid-template-columns: var(--win-label, 96px) minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); }
-.console .song-ed-l .frm .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .song-ed-l .frm .k { font-size: var(--fs-ui); color: var(--fg-3); }
 .console .song-ed-l .frm .kx-field { min-width: 0; }
 .console .song-ed-l .frm .kx-seg { max-width: 100%; justify-self: start; }
 .console .song-ed-l .frm .kx-seg > button { padding: 0 7px; min-width: 0; }
@@ -1784,12 +1874,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pl-detail .frm { padding-bottom: var(--space-1); }
 .console .pl-detail .pl-input, .console .pl-detail .ed-text { background: var(--bg-1); }
 .console .pl-detail-acts { display: flex; gap: var(--space-1); justify-content: flex-end; padding: 0 var(--space-2); }
-.console .pl-adder { flex: none; max-height: 45%; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.console .pl-adder { flex: none; max-height: 45%; display: flex; flex-direction: column; border-bottom: 1px solid var(--line-soft); }
 .console .pl-adder-h { display: flex; align-items: center; height: var(--row); padding: 0 var(--space-2); }
 .console .pl-adder .pl-pad { padding-top: 0; }
 .console .pl-adder-list { flex: 1; min-height: 0; overflow: auto; }
-.console .pl-add { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }
-.console .pl-add-k { align-self: center; margin-right: var(--space-1); }
 /* Adicionar rápido (2026-11-30): one field over the setlist, Enter adds; a
    pasted lyric grows it up to four lines. */
 .console .pl-quick { flex: none; display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2); }
@@ -1827,9 +1915,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-info .kx-input { width: 100%; }
 .console .mv-info textarea.kx-input { min-height: 56px; }
 .console .mv-info .kx-input.is-bad { box-shadow: var(--warn-ring); }
-/* Termina em (2026-12-05, mediaEnd.js): the time, Aqui and ✕ on one line. */
-.console .mv-end-row { display: flex; align-items: center; gap: var(--space-1); }
-.console .mv-end-row .kx-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
 .console .mv-info .pl-pick { width: 100%; }
 .console .mv-info .mv-side-acts { margin-top: var(--space-1); }
 .console .mv-info-hint { margin-top: var(--space-1); }
@@ -1839,7 +1924,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-up-n { width: 280px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); font-size: var(--fs-ui); }
 .console .mv-up-row .kx-meta { width: 96px; text-align: right; }
 .console .prog2 { flex: 1; height: 2px; background: var(--bg-3); border-radius: 1px; position: relative; overflow: hidden; }
-.console .prog2 > i { position: absolute; inset: 0; background: var(--ok); transform-origin: left center; transition: transform var(--duration-fast) var(--ease-out); }
+.console .prog2 > i { position: absolute; inset: 0; background: var(--fg-1); transform-origin: left center; transition: transform var(--duration-fast) var(--ease-out); }
 .console .prog2 > i.is-busy { animation: mv-busy 1.2s ease-in-out infinite alternate; }
 @keyframes mv-busy { from { opacity: .45; } to { opacity: 1; } }
 /* The selection bar is the design system's kx-selbar (bundle.css, 2026-10-21: every list's). */
@@ -1989,11 +2074,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sv-qn { flex: none; width: 20px; text-align: center; font-size: var(--fs-meta); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fg-3); }
 .console .sv-qrow.is-air { background: var(--live-bg); }
 .console .sv-qrow.is-prev { background: var(--prev-bg); }
-.console .sv-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
-.console .sv-type { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px var(--space-2); border-radius: var(--radius-control); background: var(--bg-2); color: var(--fg-2); text-align: left; font-size: var(--fs-ui); line-height: 15px; }
+/* The material's kind (J4 = A, 2026-12-08): a band of chips, the chosen
+   one's line under them. */
+.console .sv-typepick { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.console .sv-types { display: flex; flex-wrap: wrap; gap: 4px; }
+.console .sv-type { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border-radius: var(--radius-control); background: var(--bg-2); color: var(--fg-2); font-size: var(--fs-ui); white-space: nowrap; }
 .console .sv-type .kx-i { color: var(--fg-3); }
-.console .sv-type b { display: flex; align-items: center; gap: 6px; color: var(--fg-1); font-weight: 500; }
-.console .sv-type small { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .sv-type.is-on { color: var(--fg-1); }
+.console .sv-type-hint { line-height: 16px; }
 .console .sv-type:hover { background: var(--bg-3); }
 .console .sv-type.is-on { background: color-mix(in srgb, var(--fg-1) 14%, var(--bg-2)); box-shadow: inset 0 0 0 1px var(--fg-1); }
 .console .sv-type.is-on .kx-i { color: var(--brand); }
@@ -2012,8 +2100,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rp .kx-panel-b { padding: var(--space-2); }
 /* Período and the search, at the top of the page (Rodada O, O7). */
 .console .rp-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1) var(--space-3) 0; }
-.console .rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-2) var(--space-3); }
-.console .rp-card { background: var(--bg-2); border-radius: var(--radius-control); padding-bottom: var(--space-2); min-width: 0; }
+/* Inside a window's panel a section has no fill of its own (owner
+   2026-12-08, mockup "Auditoria de layout 08/12", I1 = A): the window already
+   raises its panel one step, and a card in it was a third (a box in a box in
+   the window). Its heading and the space around it part the sections. */
+.console .rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-6); padding: var(--space-3) var(--space-2) var(--space-3); }
+.console .rp-card { min-width: 0; }
 .console .rp-card .listhead { gap: var(--space-1); flex-wrap: wrap; height: auto; min-height: var(--row); }
 .console .rp-wide { grid-column: 1 / -1; }
 .console .rp-empty { padding: var(--space-1) var(--space-2); font-size: var(--fs-ui); }
@@ -2021,13 +2113,13 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rp-bar { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 36px; gap: var(--space-2); align-items: center; font-size: var(--fs-ui); }
 .console .rp-bar-l { color: var(--fg-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console .rp-bar-l small { display: block; color: var(--fg-3); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; }
-.console .rp-bar-t { height: 8px; background: var(--bg-1); border-radius: 4px; overflow: hidden; }
+.console .rp-bar-t { height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-bar-t > i { display: block; height: 100%; background: var(--brand); border-radius: 4px; min-width: 2px; }
 .console .rp-bar-n { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .rp-cols { display: flex; align-items: flex-end; gap: var(--space-2); height: 160px; padding: var(--space-1) var(--space-2) 0; }
 .console .rp-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .console .rp-col-n { font-size: var(--fs-meta); color: var(--fg-2); font-variant-numeric: tabular-nums; }
-.console .rp-col-t { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; background: var(--bg-1); border-radius: 4px; overflow: hidden; }
+.console .rp-col-t { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-col-t > i { display: block; width: 100%; background: var(--brand); min-height: 2px; }
 .console .rp-col-l { font-size: var(--fs-meta); color: var(--fg-3); white-space: nowrap; }
 .console .rp-table { width: calc(100% - 2 * var(--space-2)); margin: 0 var(--space-2); border-collapse: collapse; font-size: var(--fs-ui); }
@@ -2040,7 +2132,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Updates: the popup's progress bar and the bell's list. */
 .console .dialog.upd { width: 440px; }
 .console .upd-bar { position: relative; height: 8px; border-radius: 4px; background: var(--bg-3); overflow: hidden; }
-.console .upd-bar > b { position: absolute; inset: 0; border-radius: 4px; background: var(--ok); transform-origin: left center; transition: transform .3s var(--ease-out); }
+.console .upd-bar > b { position: absolute; inset: 0; border-radius: 4px; background: var(--fg-1); transform-origin: left center; transition: transform .3s var(--ease-out); }
 .console .upd-bar.is-error > b { background: var(--warn); }
 .console .upd-bar.is-busy > b { right: auto; width: 30%; animation: upd-busy 1.2s ease-in-out infinite; }
 @keyframes upd-busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -2228,7 +2320,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .import-dialog .im-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 168px 92px; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); flex: none; content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .console .import-dialog .im-row.is-repeated { background: var(--warn-tint); }
 .console .import-dialog .im-glyph { display: grid; place-items: center; }
-.console .import-dialog .is-ok .im-glyph { color: var(--ok-fg); }
+.console .import-dialog .is-ok .im-glyph { color: var(--fg-2); }
 .console .import-dialog .is-repeated .im-glyph, .console .import-dialog .is-repeated .im-meta { color: var(--warn-fg); }
 .console .import-dialog .is-bad .im-glyph, .console .import-dialog .is-bad .im-meta { color: var(--danger-fg); }
 .console .import-dialog .is-bad .im-name { color: var(--fg-2); }
@@ -2270,14 +2362,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    which wears the report dialog's fields). Tokens only. */
 .console .cfg .bib-grp:not(:first-child) { margin-top: var(--space-2); }
 .console .bib-lic { display: inline-flex; align-items: center; margin-left: var(--space-2); padding: 0 var(--space-2); height: calc(var(--space-4) + var(--space-1)); border-radius: var(--radius-round); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; background: var(--bg-3); color: var(--fg-2); }
-.console .bib-lic.is-open, .console .bib-lic.is-pd { background: var(--ok-tint); color: var(--ok-fg); }
+.console .bib-lic.is-open, .console .bib-lic.is-pd { background: var(--bg-3); color: var(--fg-2); }
 .console .bib-lic.is-own { background: var(--brand-tint); color: var(--brand); }
 .console .bib-nt { margin-left: var(--space-2); font-size: var(--fs-meta); color: var(--warn-fg); white-space: nowrap; }
 .console .cfg .bib-own { padding: var(--space-2) var(--space-1) 0; }
 .console .ob-dialog .ob-steps { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .console .ob-dialog .ob-steps > span { padding: var(--space-1) var(--space-2); border-radius: var(--radius-round); background: var(--bg-3); color: var(--fg-3); font-size: var(--fs-meta); }
 .console .ob-dialog .ob-steps > .is-on { background: color-mix(in srgb, var(--fg-1) 12%, transparent); color: var(--fg-1); font-weight: 600; }
-.console .ob-dialog .ob-steps > .is-done { color: var(--ok-fg); }
+.console .ob-dialog .ob-steps > .is-done { color: var(--fg-2); }
 .console .ob-dialog .ob-file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: var(--bg-1); }
 .console .ob-dialog .ob-file > .kx-i { color: var(--fg-3); }
 .console .ob-dialog .ob-file-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -2710,6 +2802,37 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-start .sync-txt { min-width: 110px; }
 .console .sync .sync-start.is-set { background: color-mix(in srgb, var(--fg-1) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-1) 35%, transparent); }
 .console .sync .sync-endnote { padding: 0 var(--space-2) var(--space-1); }
+/* Editar vídeo (owner 2026-12-07, mockup "Editar vídeo · uma janela só"; MediaEditor.jsx over SyncView's `host`):
+   the right column is three groups — Informações, Corte and Letra —, the same rows inside them. */
+.console .sync .sync-host { padding: var(--space-1) 0 var(--space-2); }
+.console .sync .sync-host .kx-section svg { margin-right: var(--space-1); vertical-align: -1px; }
+.console .sync .sync-host .sync-end { flex-wrap: wrap; }
+.console .sync .sync-host .sync-end .sync-txt { min-width: 110px; }
+.console .sync .sync-host .sync-end .sync-acts { margin-left: auto; }
+/* The Corte group, lean (vistoria 2026-12-07, V3 = A): the time, the button that marks it and Ouvir; the fine
+   tuning folded under it. */
+.console .sync .sync-cut .sync-row { flex-wrap: nowrap; }
+.console .sync .sync-cut .sync-acts { opacity: 1; margin-left: auto; }
+.console .sync .sync-cut .sync-row .n { width: auto; min-width: 36px; font-weight: 700; }
+.console .sync .sync-row.sync-cutline .sync-txt.sync-cutline-t { white-space: normal; font-size: var(--fs-ui); color: var(--fg-2); }
+.console .sync .sync-fine { padding: 0 var(--space-1); }
+.console .sync .sync-fine .sync-acts { opacity: 1; margin-left: auto; }
+.console .sync .sync-fine .sync-row .n { width: auto; min-width: 36px; }
+.console .sync .sync-hostacts { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
+.console .me-info { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-1) var(--space-3) var(--space-2); }
+.console .me-info .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .me-info .kx-input, .console .me-info .pl-pick { width: 100%; }
+.console .me-info textarea.kx-input { min-height: 44px; resize: vertical; }
+.console .me-info .kx-input.is-bad { box-shadow: var(--warn-ring); }
+.console .me-info .me-file { font-size: var(--fs-ui); color: var(--fg-2); }
+.console .me-info .me-wide { grid-column: 1 / -1; }
+.console .me-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+.console .me-mode .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .me-empty { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-2); }
+/* A YouTube link: only its information, one narrow column. */
+.console .win-body.me-link > .kx-panel { flex: 0 1 560px; margin: 0 auto; }
+/* The Mídia's side panel: Editar vídeo and, under it, the cut and the lyric in one line. */
+.console .mv-edit { display: flex; flex-direction: column; gap: var(--space-1); }
 .console .sync .sync-list { display: flex; flex-direction: column; gap: 2px; padding: var(--space-1); }
 .console .sync .sync-row { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 2px 4px 2px 8px; border-radius: var(--radius-control); }
 .console .sync .sync-row:hover { background: var(--bg-2); }
@@ -2743,7 +2866,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
 .console .sync .sync-note.is-ask { background: color-mix(in srgb, var(--prev) 18%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prev) 40%, transparent); }
 .console .sync .sync-step { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--prev); color: var(--bg-1); font-weight: 700; font-size: var(--fs-ui); }
-.console .sync .sync-ok { flex: none; color: var(--ok-fg); }
+.console .sync .sync-ok { flex: none; color: var(--fg-2); }
 .console .sync .sync-note-t { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .console .sync .sync-note-t b { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
 .console .sync .sync-note-t > span { font-size: var(--fs-meta); color: var(--fg-2); }
@@ -2780,7 +2903,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync-marks .sm-dur { font-size: var(--fs-ui); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .sync-marks .sm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .console .sync-marks .sm-chip { font-size: var(--fs-meta); padding: 1px 8px; border-radius: 99px; color: var(--fg-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
-.console .sync-marks .sm-chip.is-ok { color: var(--ok-fg); background: var(--ok-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent); }
+.console .sync-marks .sm-chip.is-ok { color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync-marks .sm-chip.is-warn { color: var(--warn-fg); background: var(--warn-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
 .console .sync-marks .sm-check { display: flex; flex-direction: column; gap: var(--space-2); color: var(--fg-2); line-height: 1.5; padding: var(--space-2) 0; }
 .console .sync-marks .sm-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-3); }
@@ -2799,6 +2922,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    strong-line ring, never the air's green nor the lock's blue; the header
    says "coberto · Tela preta" (Console.jsx coverTag), never cut by the
    title, and the Setlist's row says it under its title (Rundown coveredBy). */
+/* Autoplay on (vistoria 2026-12-07, V2 = A): a tag in the Setlist's header, in view with the list scrolled,
+   and the footer saying what will happen. */
+.console .kx-panel-h > .kx-auto-tag { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; background: var(--fg-1); color: var(--bg-0); }
+.console .rund-foot-auto { font-size: var(--fs-ui); color: var(--fg-1); }
 .console .kx-panel-h > .kx-covered { flex: none; font-size: var(--fs-meta); line-height: 16px; color: var(--fg-2); white-space: nowrap; }
 /* Outside a Windows contrast theme only: there the fill below (forced
    colours) keeps the row on air, and the header's tag tells. */
@@ -2845,7 +2972,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
   /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */
-  .console .cfg :is(.mmap-out, .mmap-launch) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .cfg :is(.omap-num, .mmap-launch) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .cfg .omap-mon.is-over { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .cfg .mmap-launch.is-on { outline: 2px solid Highlight; }
   /* The Programa pill's state word: its tint is a background, so an edge. */
   .console .prog-cap .pp-word { outline: 1px solid CanvasText; outline-offset: -1px; }

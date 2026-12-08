@@ -84,7 +84,9 @@ test("no menu spells a shared action its own way", () => {
         [/label: "Nova música…"/, "Nova música"],
         [/label: "Novo aviso…"/, "Novo aviso"],
         [/label: "Planejar o culto…"/, "Planejar o culto"],
-        [/label: "Configurações › Temas…"/, "Configurações › Temas e fundos…"],
+        [/label: "Configurações › Temas…"/, "Configurações › Temas e fundos"],
+        // These open a page or a panel: no "…" (it is for a command that asks first).
+        [/label: "(Editar|Camadas|Bíblias instaladas|Qualquer outro culto|Ajustes das saídas|Editar tema|Editar a tela|Configurações › Temas e fundos)…"/, "the same label without …"],
         [/label: "Temas"[,\s]/, "Temas e fundos"],
         [/label: "Excluir…", icon: "(?!trash)/, "trash"],
         [/icon: "(?!trash)[a-z-]+", label: "Excluir…"/, "trash"],

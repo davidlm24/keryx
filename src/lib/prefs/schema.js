@@ -104,6 +104,10 @@ export const PREF_FIELDS = {
     // Teclas de uma letra (keys.js LETTER_KEYS): B, L, C, / and ? alone, only
     // with Shift, or never.
     letter_keys: { default: "on", normalize: oneOf(["on", "shift", "off"], "on") },
+    // Esc with something on air (keys.js ESC_KEYS) and the double click on a
+    // row (DOUBLE_CLICK): vistoria 2026-12-07, V5 and V6.
+    esc_key: { default: "end", normalize: oneOf(["end", "ask", "off"], "end") },
+    double_click: { default: "send", normalize: oneOf(["send", "prepare"], "send") },
     console_hidden_modules: {
         default: [],
         normalize: (v) => (Array.isArray(v) ? [...new Set(v.filter((k) => MODULE_KEYS.includes(k)))] : []),

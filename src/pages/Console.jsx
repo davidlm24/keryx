@@ -54,7 +54,7 @@ import OnAirPanel, { onAirCount } from "@/components/console/OnAirPanel";
 import CenterPanel, { PreviaPanel, PlayerSlot, captionOf, ProgramaPill } from "@/components/console/CenterPanel";
 import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
-import Rundown, { plannedTimes, SetlistFooter } from "@/components/console/Rundown";
+import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
@@ -72,6 +72,8 @@ import BibleQuickJump from "@/components/console/BibleQuickJump";
 import VerifyView from "@/components/console/VerifyView";
 import LyricsSearch from "@/components/console/LyricsSearch";
 import { winPage } from "@/components/console/WinPages";
+import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
+import { airDoes } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
@@ -103,8 +105,9 @@ import { DEFAULT_TABS, shownTabs, activeTab, toggleTab, showTab } from "@/lib/co
 import { useUpdates } from "@/components/console/useUpdates";
 import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
 import { onPopoverDismiss } from "@/lib/console/whatsNew";
-import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
-import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
+import { layersSummary } from "@/lib/console/layersSummary";
+import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
+import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
 import useOutputRules from "@/components/console/useOutputRules";
@@ -115,13 +118,15 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+// Something the audience sees or hears, or a cover over it (what Encerrar would take off).
+const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
 import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
-import { playerLayer, playerOp } from "@/lib/console/player";
+import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
@@ -137,6 +142,7 @@ import { formatReference } from "@/lib/bibleBooks";
 // church's old preference (console_hidden_modules) only seeds a console
 // whose arrangement was never changed.
 const VER_MODULES = VER_LIST.map(([id]) => id);
+const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette, the quick jump…).
@@ -338,7 +344,7 @@ export default function Console() {
     const answerConfirm = useCallback((yes) => {
         // "Continuar" to an unsaved guard: a detach under way stays here.
         if (!yes) detaching.current = null;
-        setConfirmReq((prev) => { prev?.resolve(Boolean(yes)); return null; });
+        setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; });
     }, []);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
@@ -351,6 +357,8 @@ export default function Console() {
     }, [setCfg]);
     const openSong = useCallback((id, more = {}) => { setOpen(null); setWin(openStack({ page: "song", props: { id, ...more } })); }, []);
     const openMedia = useCallback((intent = null) => { setOpen(null); setWin(openStack({ page: "media", props: intent ? { intent } : {} })); }, []);
+    // Editar vídeo (owner 2026-12-07): a video or an audio of the Mídia, its one window.
+    const openMediaEdit = useCallback((id) => { setOpen(null); setWin(openStack({ page: "mediaedit", props: { id } })); }, []);
     const openPanelWindow = useCallback((id) => {
         const w = window.open(`${window.location.origin}/Janela?${panelQuery(id)}`, panelWindowName(id), PANEL_WINDOW_FEATURES);
         if (w) { try { w.focus(); } catch { /* another window may refuse focus */ } return true; }
@@ -712,7 +720,7 @@ export default function Console() {
     // Setlist, Painel or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
-    const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary });
+    const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, insertRow, saidAdded, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary, afterId: prevItemId });
 
     // A library row dropped on the Prévia prepares it, on the Programa sends
     // it. Several marked rows (Rodada O2, the mockup's words): only the first,
@@ -881,20 +889,21 @@ export default function Console() {
     // Or as a passage at the end of the Setlist (never the whole chapter).
     // The verses already read -> { title } | null (no such verses); the
     // controle remoto's setlist.add goes through here too.
-    const addPassage = async ({ ref, version, verses, pair }) => {
+    // The passage takes the slot every door uses (Fase B); `end`: at the end
+    // (the controle remoto). -> { title, at }
+    const addPassage = async ({ ref, version, verses, pair, end = false }) => {
         const passage = passageOf({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, pair, fit: c.fitFor("bible", pair ? lookDefaults(prefs).bible.pair || "side" : null) });
         if (!passage) return null;
-        const sid = await ensureService();
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
-        await keryx.entities.ServiceItem.create({ serviceId: sid, type: "BIBLE", title, contentId: row.id, order: items.length, duration: defaultDuration("BIBLE", getPrefs()) });
-        return { title };
+        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) }, { end, silent: true });
+        return { title, at };
     };
     const addReference = async (ref) => {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
             const added = await addPassage({ ref, version, verses, pair });
-            c.say(added ? `${added.title} adicionado ao fim da setlist.` : `${formatReference(ref)} não existe na ${version}.`);
+            c.say(added ? saidAdded(added.title, added.at) : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
     // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
@@ -903,7 +912,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true }) });
+    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -932,6 +941,7 @@ export default function Console() {
     // The church's "Teclas de uma letra" (B, L, C, / and ?: ligadas, com
     // Shift or desligadas; keys.js LETTER_KEYS).
     const letters = prefs.letter_keys;
+    const escMode = escKey(prefs.esc_key);
     // What is open, as the key handler must see it at once (audit 2026-11-26,
     // UX-022): the handler below is the one of the last render, so after "/"
     // the keys typed before the search's render still saw nothing open and
@@ -1024,6 +1034,9 @@ export default function Console() {
                 e.preventDefault();
                 // Right after an Esc that only left a field: nothing ends (UX-004).
                 if (!escEndsAir(leftFieldAt.current, performance.now())) return;
+                // The church's choice (User.esc_key): at once, ask first, or never.
+                if (escMode === "off") return;
+                if (escMode === "ask") { if (airNowAny(c.cur)) setOpen("encerrar"); return; }
                 c.end(); // nothing open (escapeTarget above); its toast offers Desfazer
             }
             else if (action === "search") { e.preventDefault(); openRef.current = "palette"; setOpen("palette"); }
@@ -1036,7 +1049,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, autoplay, bibleAsk, ask]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1088,12 +1101,17 @@ export default function Console() {
     // while editing they show there, "· em janela", to be arranged.
     const detachedNow = detachedList(layout).join();
     const away = editing ? "" : detachedNow;
+    // The player idle is a 28 px strip (G3 = A): the Programa's column gives
+    // the other 36 px of its slot to the band under it (fitDock's playerIdle).
+    const playerIdle = playerLayers(c.cur).length === 0 && !clockFollow(c.cur?.content?.follow);
     const dockFrame = useMemo(() => fitDock(dock, mainSize.w, mainSize.h, {
+        playerIdle,
         gone: gone ? gone.split(",") : [],
         locked: { onair: onAirH, ...(camadasFitH ? { camadas: PANEL_HEAD + camadasFitH } : {}), ...(temasFitH ? { temas: PANEL_HEAD + temasFitH } : {}) },
         folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
         away: away ? away.split(",") : [],
-    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away]);
+    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]);
+    const idleSlot = idlePlayerIn(dockFrame);
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1151,11 +1169,24 @@ export default function Console() {
     // The room the 66 books may take (owner 2026-10-29, mockup R6): BibleEnv
     // steps the cells down until they fit it (bibleFit.js).
     const booksRoom = bibleBooksRoom(bibleDock, mainSize.h, PANEL_HEAD);
+    // A short column shows the three grids as ONE, in steps, inside Livros
+    // (audit 2026-12-08, H1 = A; bibleStepped): Capítulos and Versículos take
+    // no room and nothing is locked. While editing the arrangement the three
+    // panels are there, to be moved.
+    const bibleSteps = !editing && bibleStepped(bibleDock, mainSize.h);
     const bibleFrame = useMemo(() => fitDock(bibleDock, mainSize.w, mainSize.h, {
-        locked: { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
+        locked: bibleSteps ? {} : { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
+        merged: bibleSteps ? BIBLE_STEP_MODULES : [],
         folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
-    }), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH]);
+    }), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH, bibleSteps]);
     const setBibleDock = (next) => setLayout({ ...layout, bibleDock: next });
+    // Ver in the Bíblia: its own three pickers, in or out of its tray (the
+    // same switches as the culto's, over the Bíblia's dock).
+    const bibleUiLayout = { ...layout, hidden: trayFlags(bibleDock, BIBLE_VER) };
+    const setBibleUiLayout = (given) => {
+        const d = applyTrayFlags(bibleDock, given.hidden, BIBLE_VER);
+        setLayout({ ...given, hidden: layout.hidden, bibleDock: d === bibleDock ? given.bibleDock : d });
+    };
     // Editing moves the modules of the environment on screen.
     const envDock = env === "biblia" ? bibleDock : dock;
     const setEnvDock = env === "biblia" ? setBibleDock : setDock;
@@ -1282,8 +1313,8 @@ export default function Console() {
         // The title is what every console shows (U2 = A): "Setlist", or the
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
-            actions={<>{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, texto, timer" small onClick={setlistMenu} /></>}>
-            <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
+            actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
+            <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
@@ -1314,7 +1345,7 @@ export default function Console() {
     // (Ferramentas, Timers, Aviso rápido) and the Setlist's +.
     const camadasMenu = (e) => openMenu(e, { title: "Adicionar camada", items: camadasAddItems(c, () => addOverlayRef.current?.()) });
     const camadasPanel = (
-        <Panel title="Camadas" actions={<IconBtn name="plus" title="Adicionar: sobreposição de texto, logo no canto" small onClick={camadasMenu} />}>
+        <Panel title="Camadas" count={!editing && layout.folded?.camadas === true ? layersSummary(c.cur) : undefined} actions={<IconBtn name="plus" title="Adicionar: sobreposição de texto, logo no canto" small onClick={camadasMenu} />}>
             <Measure onHeight={setCamadasFitH}>{layers}</Measure>
         </Panel>
     );
@@ -1342,12 +1373,12 @@ export default function Console() {
                 its own actions, +, eye, fold (owner 2026-10-28, I2 = A).
                 "Selecionar vários" shows only while it is on (I3 = A). */}
             {libPicking && <SelectManyBtn on onToggle={setLibPicking} />}
-            <IconBtn name="media" small title="Abrir a Biblioteca de mídia" aria-label="Abrir a Biblioteca de mídia" onClick={() => openMedia()} />
+            <IconBtn name="media" small title={MEDIA_DOOR_TIP} aria-label="Abrir a Mídia" onClick={() => openMedia()} />
             <span className="lib-add-slot" ref={setLibAddSlot} />
             <TabsPlus row="lib" onMenu={() => setOpen(open === "tabs:lib" ? null : "tabs:lib")} menuOpen={open === "tabs:lib"} />
         </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onOpenMedia={openMedia}
+                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => addStageToSetlist(st)} onOpenMedia={openMedia}
                 dupIds={dupIds} onDuplicates={() => openSettings("sincronizacao")} songLine={songLine} picking={libPicking} setPicking={setLibPicking} addSlot={libAddSlot} folders={libFolders} />
         </Panel>
     );
@@ -1371,7 +1402,7 @@ export default function Console() {
     const pickQuadrant = (e, index) => openMenu(e, { title: `Quadro ${index + 1} · mostrar a saída`, items: [
         ...railViews.map((v) => ({ label: v.name, icon: layout.mvTiles[index] === v.key ? "check" : v.icon, onSelect: () => setLayout({ ...layout, mvTiles: pickTile(layout.mvTiles, index, v.key) }) })),
         "sep",
-        { label: "Ajustes das saídas…", icon: "sliders", onSelect: () => openSettings("telas") },
+        { label: "Telas e saídas", icon: "sliders", title: "Configurações › Telas e saídas", onSelect: () => openSettings("telas") },
     ] });
     const multiview = layout.multiview ? { tiles: layout.mvTiles.slice(0, layout.mvCount), rows: health.rows, onPick: pickQuadrant, onRule: ruleMenu, onCount: (n) => setLayout({ ...layout, mvCount: n }) } : null;
 
@@ -1382,15 +1413,15 @@ export default function Console() {
     // The Programa's menu: its right click and the pill's "…" (which holds
     // what a folded pill leaves out, Camadas included while in the tray).
     const progMenu = (e) => openMenu(e, { title: "Programa", items: [
-        { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
-        { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
-        { label: "Limpar texto", icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
+        { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
+        { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
+        { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
         { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
-        !camadasOn && { label: drawer ? "Fechar Camadas" : "Camadas…", icon: "layers", onSelect: () => setDrawer((d) => !d) },
+        !camadasOn && { label: drawer ? "Fechar Camadas" : "Camadas", icon: "layers", onSelect: () => setDrawer((d) => !d) },
         { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
         layout.multiview && { label: "Saídas no Multiview", icon: "grid", sub: MV_COUNTS.map((n) => ({ label: n === 1 ? "1 saída" : `${n} saídas`, checked: layout.mvCount === n, onSelect: () => setLayout({ ...layout, mvCount: n }) })) },
         "sep",
-        menuItem("encerrar", { air: true, onSelect: () => setOpen("encerrar") }, letters),
+        menuItem("encerrar", { air: true, onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
     ] });
     // The Programa has no header (Rodada E1): the screen's top lines up with
     // the panels beside it, and its caption and controls are the pill inside
@@ -1405,7 +1436,7 @@ export default function Console() {
     );
     const livePanel = (
         <Panel bare className="prog-panel" bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null}
+            <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null} idleSlot={idleSlot}
                 items={playable} multiview={multiview} still={winOpen} pill={programaPill}
                 onDropStage={dropStage}
                 onProgMenu={progMenu} />
@@ -1447,6 +1478,10 @@ export default function Console() {
         installedVersions({ refresh: true }).then((v) => { if (alive) setBibles(Object.keys(v || {}).filter((k) => v[k] > 0)); }).catch(() => {});
         return () => { alive = false; };
     }, [bibleSetup.state, open === "pronto"]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The culto every door of Planejar o culto opens (vistoria 2026-12-07,
+    // Fase D): the active one; on the shared Setlist, none (the planner's
+    // chooser), as the Setlist's own button always did.
+    const planId = view.active ? serviceId : null;
     const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, bibles }), [outputs, service, view.active, items, data.media, bibles]);
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
@@ -1466,7 +1501,7 @@ export default function Console() {
     const readyAction = (a) => {
         setOpen(null);
         if (a.kind === "open") openOutput(a.key);
-        else if (a.kind === "planner") openPlanner(serviceId);
+        else if (a.kind === "planner") openPlanner(planId);
         else if (a.kind === "media") openMedia(`select:${a.id}`);
         else if (a.kind === "bibles") setBibleAsk("menu");
     };
@@ -1570,10 +1605,10 @@ export default function Console() {
     };
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
-            { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
-            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
-            { label: "Limpar texto", icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
-            menuItem("encerrar", { onSelect: () => setOpen("encerrar") }, letters),
+            { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
+            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
+            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
+            menuItem("encerrar", { onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
             { label: c.locked ? "Destravar telas" : "Travar telas", icon: c.locked ? "unlock" : "lock", onSelect: () => c.setLocked(!c.locked) },
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
             { label: layout.multiview ? "Ver só o Programa" : "Multiview: várias saídas", icon: "grid", onSelect: toggleMultiview },
@@ -1739,7 +1774,21 @@ export default function Console() {
             {editing && (
                 <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}
-                    {!winOpen && <span className="dock-presets dock-span"><span className="kx-meta">Tamanhos:</span><Seg small label="Tamanhos" value={dockMode(envDock)} onChange={setEnvMode} options={[["free", "Livre", { title: "Os divisores param onde você soltar; os tamanhos ficam em pixels" }], ["pct", "Por %", { title: "Os divisores encaixam de 5 em 5 %; numa tela menor ou maior, as proporções se mantêm" }], ["exact", "Exato", { title: "Divisões exatas (33 · 33 · 34), sem o pulo de 5 %; numa tela menor ou maior, as proporções se mantêm" }]]} /></span>}
+                    {/* Under the wide tier Tamanhos, No ar and Travar wait in one
+                        menu, so the banner keeps to a line (J3 = A, 2026-12-08). */}
+                    {!winOpen && tier !== "wide" && (
+                        <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title="Tamanhos, a faixa No ar e Travar fora da edição"
+                            onClick={(e) => openMenu(e, { title: "Opções dos painéis", items: [
+                                { head: "Tamanhos" },
+                                ...[["free", "Livre"], ["pct", "Por %"], ["exact", "Exato"]].map(([v, label]) => ({ label, checked: dockMode(envDock) === v, onSelect: () => setEnvMode(v) })),
+                                ...(env === "culto" ? [{ head: "Faixa No ar" }, ...[["columns", "Sob as colunas"], ["window", "Na janela toda"]].map(([v, label]) => ({ label, checked: layout.onairSpan === v, onSelect: () => setOnairSpan(v) }))] : []),
+                                "sep",
+                                { label: "Travar fora da edição", checked: envLocked, onSelect: () => setEnvLock(!envLocked) },
+                            ] })}>
+                            Opções<Icon name="chevron-down" />
+                        </button>
+                    )}
+                    {!winOpen && tier === "wide" && <span className="dock-presets dock-span"><span className="kx-meta">Tamanhos:</span><Seg small label="Tamanhos" value={dockMode(envDock)} onChange={setEnvMode} options={[["free", "Livre", { title: "Os divisores param onde você soltar; os tamanhos ficam em pixels" }], ["pct", "Por %", { title: "Os divisores encaixam de 5 em 5 %; numa tela menor ou maior, as proporções se mantêm" }], ["exact", "Exato", { title: "Divisões exatas (33 · 33 · 34), sem o pulo de 5 %; numa tela menor ou maior, as proporções se mantêm" }]]} /></span>}
                     {/* The one-click splits live in a menu, not inline (A4 = A, 2026-11-14: one tighter line). */}
                     {!winOpen && splitNames.length > 0 && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title={`A divisão do último divisor que você tocou: ${splitNames.join(" · ")}`}
@@ -1750,15 +1799,15 @@ export default function Console() {
                             <span className="kx-meta">Divisão:</span> <b className="dock-preset-name">{weightsLabel(splitNode.weights)}</b><Icon name="chevron-down" />
                         </button>
                     )}
-                    {!winOpen && env === "culto" && <span className="dock-presets dock-span"><span className="kx-meta">No ar:</span><Seg small label="No ar" value={layout.onairSpan} onChange={setOnairSpan} options={[["columns", "Colunas", { title: "Sob as colunas: a faixa sob a Biblioteca, os Slides e o Programa; o Setlist desce até embaixo" }], ["window", "Janela", { title: "Janela toda: a faixa de ponta a ponta, sob todas as colunas" }]]} /></span>}
-                    {!winOpen && <DockLockSwitch on={envLocked} onChange={setEnvLock} />}
+                    {!winOpen && tier === "wide" && env === "culto" && <span className="dock-presets dock-span"><span className="kx-meta">No ar:</span><Seg small label="No ar" value={layout.onairSpan} onChange={setOnairSpan} options={[["columns", "Colunas", { title: "Sob as colunas: a faixa sob a Biblioteca, os Slides e o Programa; o Setlist desce até embaixo" }], ["window", "Janela", { title: "Janela toda: a faixa de ponta a ponta, sob todas as colunas" }]]} /></span>}
+                    {!winOpen && tier === "wide" && <DockLockSwitch on={envLocked} onChange={setEnvLock} />}
                     {!winOpen && <DockPresetsBar preset={preset} changed={presetDirty} onSave={savePreset} onSaveAs={savePresetAs} onDelete={deletePreset} problemOf={(name) => nameProblem(presets, name)} openMenu={openMenu} />}
                 </EditBanner>
             )}
             {/* Behind THE window nothing takes the focus (C-12); its keys still listen on window. */}
             <main className="main" ref={mainRef} inert={winOpen ? "" : undefined}>
-                {env === "biblia" && <BibleEnv c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
-                    grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom}
+                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
+                    grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
@@ -1810,16 +1859,16 @@ export default function Console() {
                 </div>
             )}
             <MenuBarPop menus={menus} open={open} setOpen={setOpen} />
-            <MenusPop menus={menus} open={open} setOpen={setOpen} onAllServices={() => openPlanner(serviceId)} />
+            <MenusPop menus={menus} open={open} setOpen={setOpen} onAllServices={() => openPlanner(planId)} />
             <input ref={filesRef} type="file" multiple hidden accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) openImport(files); }} />
             <input ref={folderRef} type="file" multiple hidden webkitdirectory="" accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])].filter((f) => SONG_FILE.test(f.name)); e.target.value = ""; if (files.length) openImport(files); else c.say("Nenhum arquivo de letra nessa pasta."); }} />
-            <Menu open={open} setOpen={setOpen} layout={uiLayout} setLayout={setUiLayout} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={() => { setEditing((v) => !v); setOpen(null); }} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
-            <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(serviceId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
+            <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={() => { setEditing((v) => !v); setOpen(null); }} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
+            <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
-            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(serviceId); }} onVerify={() => setOpen("verificar")} />
+            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />

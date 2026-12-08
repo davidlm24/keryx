@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MODULES, normalizeDock, fromArrangement, fromBibleArrangement, defaultDock, moveModules, hideModule, returnModule, trayFlags, applyTrayFlags, defaultSize, setActive, resizeChild, fitDock, goneModules, lyricsOnAir, onAirHeight, bandOf, moveBand, allocate, minSize, leaves, nodeAt, pathOf, group, split, NEW_PX, ONAIR_H, ONAIR_PAGE_LINES, TEMAS_H, PANEL_HEAD, PLAYER_SLOT, rebaseDock, setDockMode, snapPct, dockMode, PCT_STEP, FOLD_STRIP, canFoldModule, programaNatural, dockMotion, easesBetween, GUTTER, dockLocked, setDockLock, withLockOf, setSplitWeights, resizeExact, evenExact, presetsForSplit, weightsLabel, parseWeights, toWeights, allocateWeights, bibleLocks, bibleBooksRoom, BIBLE_FIT_MAX } from "./dock.js";
+import { MODULES, normalizeDock, fromArrangement, fromBibleArrangement, defaultDock, moveModules, hideModule, returnModule, trayFlags, applyTrayFlags, defaultSize, setActive, resizeChild, fitDock, goneModules, lyricsOnAir, onAirHeight, bandOf, moveBand, allocate, minSize, leaves, nodeAt, pathOf, group, split, NEW_PX, ONAIR_H, ONAIR_PAGE_LINES, TEMAS_H, PANEL_HEAD, PLAYER_SLOT, rebaseDock, setDockMode, snapPct, dockMode, PCT_STEP, FOLD_STRIP, canFoldModule, programaNatural, dockMotion, easesBetween, GUTTER, dockLocked, setDockLock, withLockOf, setSplitWeights, resizeExact, evenExact, presetsForSplit, weightsLabel, parseWeights, toWeights, allocateWeights, bibleLocks, bibleBooksRoom, BIBLE_FIT_MAX, bibleStepped, BIBLE_STEPS_H, BIBLE_STEP_MODULES, PLAYER_IDLE_SLOT, idlePlayerIn, STACK_W } from "./dock.js";
 
 const g = (...tabs) => group(tabs);
 // The window band: the console's shape before the strip went under the
 // columns beside the Setlist (2026-10-14). These tests index its paths; the
 // columns band, the default, has its own test below.
-const W = { onairSpan: "window" };
+const W = { onairSpan: "window", stack: false };
 // The console of the 2026-10-13 audit: Biblioteca | Slides | Programa over
 // Prévia · Painel | Camadas, Temas and the Setlist, and under all of them,
 // edge to edge, the No ar strip (2026-10-14).
@@ -17,7 +17,7 @@ const fourColumns = () => split("col", [split("row", [
 ], [260, 300, null, 320]), g("onair")], [null, ONAIR_H]);
 
 test("the No ar strip under the columns beside the Setlist: the default band (owner 2026-10-14)", () => {
-    const d = defaultDock();
+    const d = defaultDock({ stack: false });
     assert.equal(bandOf(d.tree, "onair"), "columns");
     // The root row: the strip's column (the Biblioteca, the Slides and the
     // centre over the strip) and the Setlist's column, 320 px, to the bottom.
@@ -357,25 +357,32 @@ test("the Programa never takes more than its 16:9: the rest goes to its neighbou
     assert.deepEqual(fitDock(locked, 400, 1000, { locked: { camadas: 150 } }).children.map((c) => c.size), [844, 150]);
 });
 
-test("medium and narrow start with the Slides wider by what the Programa's 16:9 cannot use (C-51)", () => {
-    // 1366 × 768 with the window and top bars: a grid of 1354 × 654. The
-    // Programa's screen fills the centre (668 px) and the Slides take the rest.
-    const spare = (d, w, h) => { const live = fitDock(d, w, h).children[2]; return live.size - programaNatural(true, 0, live.frame.children[0].size); };
+test("medium: the centre is as wide as its screens can use, and the Slides take the rest (C-51)", () => {
+    // A 1366 × 768 screen, the window maximized: a grid of 1354 × 654. The
+    // centre whose Programa and band (Prévia | Biblioteca) use its whole width
+    // there is 645 px; the Slides get the other 137.
+    const spare = (d, w, h) => { const live = fitDock(d, w, h).children[1]; return live.size - programaNatural(true, 0, live.frame.children[0].size); };
     const medium = fromArrangement({}, { width: 1354, height: 654, tier: "medium" });
-    assert.deepEqual(medium.tree.sizes, [260, 414, null]);
-    assert.equal(spare(medium, 1354, 654), 0);
-    assert.deepEqual(nodeAt(medium.tree, [2, 1]).sizes, [344, null], "the Prévia keeps its width; the Setlist beside it gives the room");
-    assert.deepEqual(fromArrangement({}, { width: 1268, height: 606, tier: "medium" }).tree.sizes, [260, 413, null], "1280 × 720");
-    // Tall enough for the Programa to fill the centre: the Slides keep 300.
-    assert.deepEqual(fromArrangement({}, { width: 1354, height: 768, tier: "medium" }).tree.sizes, [260, 300, null]);
+    assert.deepEqual(medium.tree.sizes, [437, null, 260]);
+    assert.ok(Math.abs(spare(medium, 1354, 654)) <= 1, "the Programa fills the centre");
+    assert.deepEqual(nodeAt(medium.tree, [1, 1]).sizes, [379, null], "the Prévia beside the Biblioteca, which keeps its 260");
+    assert.deepEqual(fromArrangement({}, { width: 1268, height: 606, tier: "medium" }).tree.sizes, [394, null, 260], "1280 × 720");
+    // 1240 × 800 (1228 × 722): the centre takes all the room, the Slides keep 300.
+    assert.deepEqual(fromArrangement({}, { width: 1228, height: 722, tier: "medium" }).tree.sizes, [300, null, 260]);
     // The layout's own width for the Slides wins; the wide console keeps its columns.
-    assert.deepEqual(fromArrangement({ slidesW: 300 }, { width: 1354, height: 654, tier: "medium" }).tree.sizes, [260, 414, null], "300 is every layout's default (layout.js)");
-    assert.deepEqual(fromArrangement({ slidesW: 340 }, { width: 1354, height: 654, tier: "medium" }).tree.sizes, [260, 340, null]);
-    assert.deepEqual(fromArrangement({}, { width: 1908, height: 654, tier: "wide" }).tree.children[0].children[0].sizes, [260, 300, null]);
-    // Narrow: the Biblioteca-over-Slides column takes it.
-    assert.equal(fromArrangement({}, { width: 1000, height: 600, tier: "narrow" }).tree.sizes[0], 422);
-    // Slides in the tray: nothing to give it to.
-    assert.deepEqual(fromArrangement({ hidden: { slides: true } }, { width: 1354, height: 654, tier: "medium" }).tree.sizes, [260, null]);
+    assert.deepEqual(fromArrangement({ slidesW: 300 }, { width: 1354, height: 654, tier: "medium" }).tree.sizes, [437, null, 260], "300 is every layout's default (layout.js)");
+    assert.deepEqual(fromArrangement({ slidesW: 340 }, { width: 1354, height: 654, tier: "medium" }).tree.sizes, [340, null, 260]);
+    assert.deepEqual(fromArrangement({}, { width: 1908, height: 654, tier: "wide", stack: false }).tree.children[0].children[0].sizes, [260, 300, null]);
+    // Slides in the tray: nothing to give it to, and the Prévia is no larger for it.
+    const noSlides = fromArrangement({ hidden: { slides: true } }, { width: 1354, height: 654, tier: "medium" });
+    assert.deepEqual(noSlides.tree.sizes, [null, 260]);
+    assert.deepEqual(nodeAt(noSlides.tree, [0, 1]).sizes, [379, null]);
+    // The Biblioteca in the tray: the Prévia alone under the Programa, the two screens the same size.
+    const noLib = fromArrangement({ hidden: { lib: true } }, { width: 1354, height: 654, tier: "medium" });
+    assert.deepEqual(nodeAt(noLib.tree, [1]), split("col", [g("programa"), g("previa")], [null, 288]));
+    // Narrow: the two screens as wide as the height lets both be; the Setlist takes the rest.
+    assert.deepEqual(fromArrangement({}, { width: 1000, height: 600, tier: "narrow" }).tree.sizes, [300, null, 224]);
+    assert.deepEqual(fromArrangement({}, { width: 948, height: 510, tier: "narrow" }).tree.sizes, [300, null, 252], "960 × 600");
 });
 
 test("the No ar strip is pinned to the bottom: never moved, only to the tray and back", () => {
@@ -531,25 +538,39 @@ test("the Bíblia fits the smallest window side by side", () => {
     assert.deepEqual(f.children.map((c) => Math.round(c.size)), [244, 360, 344]);
 });
 
-test("a console never edited opens as it looked at its width: medium and narrow", () => {
-    // A 1366 screen (grid 1354): no right column; Camadas is a drawer, the
-    // Setlist beside the Prévia. centre = 1354 − 266 − 306 = 782; 44 % = 344.
+test("a console never edited, under the wide tier: the Setlist has the right column (G1 = A)", () => {
+    // 1354 × 768: Slides | Programa over (Prévia | Biblioteca) | Setlist. The
+    // Slides keep the whole height, the Biblioteca sits beside the Prévia.
     const medium = fromArrangement({}, { width: 1354, height: 768, tier: "medium" });
     assert.deepEqual(medium.tree, split("row", [
-        g("lib"), g("slides"),
-        split("col", [g("programa"), split("row", [g("previa"), g("setlist")], [344, null])], [null, 200]),
-    ], [260, 300, null]));
+        g("slides"),
+        split("col", [g("programa"), split("row", [g("previa"), g("lib")], [480, null])], [null, 270]),
+        g("setlist"),
+    ], [336, null, 260]));
     assert.deepEqual(medium.hidden, ["camadas", "temas", "abas", "onair"]);
-    // The Programa keeps its room, the Prévia and the Setlist side by side.
+    // Nothing joins as tabs, and the Setlist is as tall as the console.
     const fit = fitDock(medium, 1354, 768);
-    assert.equal(Math.round(fit.children[2].size), 782);
-    assert.equal(fit.children[2].frame.children[1].frame.kind, "split", "no tabs at 1366");
-    // Narrow: the Biblioteca over the Slides in one column, as wide as the Slides.
+    assert.deepEqual(fit.children.map((c) => Math.round(c.size)), [336, 746, 260]);
+    assert.equal(fit.children[1].frame.children[1].frame.kind, "split", "no tabs at 1366");
+    assert.equal(fit.children[2].frame.h, 768);
+    // 1240 × 800 (1228 × 722), the mockup's numbers: Programa 656 wide, Prévia 390.
+    const small = fitDock(fromArrangement({}, { width: 1228, height: 722, tier: "medium" }), 1228, 722);
+    assert.equal(Math.round(small.children[1].size), 656);
+    assert.equal(Math.round(small.children[1].frame.children[1].frame.children[0].size), 390);
+    // Narrow: the Biblioteca over the Slides (the stack's order, the Slides the
+    // taller), the Programa over a Prévia of its size, the Setlist at the right.
     const narrow = fromArrangement({ stacks: { source: ["slides", "lib"] } }, { width: 1000, height: 700, tier: "narrow" });
     assert.deepEqual(narrow.tree, split("row", [
-        split("col", [g("slides"), g("lib")], [347, null]),
-        split("col", [g("programa"), split("row", [g("previa"), g("setlist")], [305, null])], [null, 200]),
-    ], [300, null]));
+        split("col", [g("slides"), g("lib")], [389, null]),
+        split("col", [g("programa"), g("previa")], [null, 263]),
+        g("setlist"),
+    ], [300, null, 220]));
+    // 960 × 600: both screens 384 wide, the Slides taller than the Biblioteca.
+    const notebook = fitDock(fromArrangement({}, { width: 948, height: 510, tier: "narrow" }), 948, 510);
+    assert.deepEqual(notebook.children[0].frame.children.map((c) => [c.frame.tabs[0], Math.round(c.size)]), [["lib", 222], ["slides", 282]]);
+    assert.deepEqual(notebook.children[1].frame.children.map((c) => Math.round(c.frame.w)), [384, 384]);
+    assert.equal(Math.round(notebook.children[1].frame.children[1].size), 216, "the Prévia's 16:9");
+    assert.equal(notebook.children[2].frame.h, 510);
     // Padrão follows the width too.
     assert.deepEqual(defaultDock({ width: 1354, height: 768, tier: "medium" }), medium);
 });
@@ -557,7 +578,7 @@ test("a console never edited opens as it looked at its width: medium and narrow"
 test("back from the tray at medium width: Camadas over the Setlist, as in the wide console", () => {
     const medium = fromArrangement({}, { width: 1354, height: 768, tier: "medium" });
     const back = returnModule(medium, "camadas", { width: 1354, height: 768, tier: "medium" });
-    assert.deepEqual(nodeAt(back.tree, [2, 1, 1]), split("col", [g("camadas"), g("setlist")], [280, null]));
+    assert.deepEqual(nodeAt(back.tree, [2]), split("col", [g("camadas"), g("setlist")], [280, null]));
     assert.deepEqual(back.hidden, ["temas", "abas", "onair"], "Temas stays in the tray: Camadas shows the themes then");
 });
 
@@ -846,7 +867,7 @@ test("bibleVersionsHome: the version band on Livros, else above the No ar screen
 });
 
 test("a panel in a window of its own (fitDock's away): no room, its place kept, nothing else moves", () => {
-    const d = defaultDock();
+    const d = defaultDock({ stack: false });
     const plain = fitDock(d, 1908, 1000, { gone: ["onair"] });
     assert.deepEqual(fitDock(d, 1908, 1000, { gone: ["onair"], away: [] }), plain, "nothing away: the same frame");
     const f = fitDock(d, 1908, 1000, { gone: ["onair"], away: ["lib"] });
@@ -873,4 +894,88 @@ test("a panel in a window of its own (fitDock's away): no room, its place kept, 
     assert.equal(easesBetween(dockMotion(plain), dockMotion(f)), true);
     // Its minimum no longer counts where it was.
     assert.equal(minSize(nodeAt(d.tree, [0, 0]), true, { playerDocked: true, away: new Set(["lib", "slides"]) }, false), MODULES.previa.minW + MODULES.abas.minW + GUTTER, "the centre alone: the Prévia beside the Painel");
+});
+
+test("bibleStepped: a short default column shows the three grids as one, in steps", () => {
+    const d = fromBibleArrangement({});
+    // 960 × 600 (510 px of column) and 1280 × 720 (630): in steps.
+    assert.equal(bibleStepped(d, 510), true);
+    assert.equal(bibleStepped(d, 630), true);
+    // 1366 × 768 (678 px) keeps the three grids; nothing is measured yet at 0.
+    assert.equal(bibleStepped(d, 678), false);
+    assert.equal(bibleStepped(d, BIBLE_STEPS_H), false);
+    assert.equal(bibleStepped(d, 0), false);
+    // Only the default column: with Capítulos in the tray the operator arranged it.
+    assert.equal(bibleStepped(hideModule(d, "chapters"), 510), false);
+    assert.deepEqual(BIBLE_STEP_MODULES, ["chapters", "verses"]);
+});
+
+test("fitDock merged: Capítulos and Versículos take no room and Livros gets the column", () => {
+    const d = fromBibleArrangement({});
+    const h = 510;
+    const col = (f) => f.children.find((c) => c.frame.kind === "split").frame;
+    const three = col(fitDock(d, 948, h, {}));
+    assert.equal(three.children.filter((c) => c.size > 0).length, 3, "the three grids stacked");
+    const one = col(fitDock(d, 948, h, { merged: BIBLE_STEP_MODULES }));
+    const open = one.children.filter((c) => !c.gone && c.size > 0);
+    assert.equal(open.length, 1, "one panel left in the column");
+    assert.deepEqual(open[0].frame.tabs, ["books"]);
+    assert.equal(open[0].size, h, "Livros takes the whole column, no gap kept for the others");
+    // An unknown id is ignored; the culto's `away` rule (its modules only) is untouched.
+    assert.deepEqual(fitDock(d, 948, h, { merged: ["nope"] }), fitDock(d, 948, h, {}));
+    assert.deepEqual(fitDock(d, 948, h, { away: ["chapters"] }), fitDock(d, 948, h, {}));
+});
+
+test("the idle player's strip: the Programa's column gives 36 px to the band, its screen the same size (G3 = A)", () => {
+    // 1240 × 800: Slides | Programa over (Prévia | Biblioteca) | Setlist.
+    const d = fromArrangement({}, { width: 1228, height: 722, tier: "medium" });
+    const live = (f) => f.children[1].frame;
+    const playing = fitDock(d, 1228, 722);
+    const idle = fitDock(d, 1228, 722, { playerIdle: true });
+    const give = PLAYER_SLOT - PLAYER_IDLE_SLOT;
+    assert.equal(give, 36);
+    assert.equal(live(playing).children[0].size - live(idle).children[0].size, give, "the Programa's cell is shorter by the slot it does not use");
+    assert.equal(live(idle).children[1].size - live(playing).children[1].size, give, "the band under it takes them");
+    // The screen (the cell less its slot, 16:9) is the same in both: nothing but the band moves.
+    assert.equal(live(playing).children[0].size - PLAYER_SLOT, live(idle).children[0].size - PLAYER_IDLE_SLOT);
+    assert.equal(idlePlayerIn(idle), true);
+    assert.equal(idlePlayerIn(playing), false);
+    // A Programa already squeezed gives nothing: its screen would grow idle and shrink when a media starts.
+    const wide = fromArrangement({}, { width: 1908, height: 700, tier: "wide", stack: false });
+    assert.deepEqual(fitDock(wide, 1908, 700, { gone: ["onair"], playerIdle: true }), fitDock(wide, 1908, 700, { gone: ["onair"] }));
+    assert.equal(idlePlayerIn(fitDock(wide, 1908, 700, { gone: ["onair"], playerIdle: true })), false);
+    // The player placed as a module of its own: no slot under the Programa to shorten.
+    const apart = moveModules(d, ["player"], { kind: "group", path: [2], zone: "bottom" });
+    assert.ok(pathOf(apart.tree, "player"));
+    assert.equal(idlePlayerIn(fitDock(apart, 1228, 722, { playerIdle: true })), false);
+});
+
+test("a big monitor stacks the centre: the Programa over a Prévia of its size, the Painel in a column (J6 = B)", () => {
+    // A maximized window on a 1920 × 1080 monitor: the console's grid 1908 × 942.
+    const d = fromArrangement({}, { width: 1908, height: 942 });
+    assert.equal(bandOf(d.tree, "onair"), "columns", "the strip keeps its band beside the Setlist");
+    const over = d.tree.children[0].children[0];
+    assert.deepEqual(leaves(over), ["lib", "slides", "programa", "previa", "abas"]);
+    // 1908 − 326 − 266 − 306 = 1010 for the centre and the Painel; two 16:9 screens and the
+    // player fit (942 − 6 − 72) · 16/9 / 2 = 768 wide; the Painel's 300 + 6 leave 704.
+    assert.deepEqual(over.sizes, [260, 300, 704, null]);
+    assert.deepEqual(over.children[2], split("col", [g("programa"), g("previa")], [Math.round((704 * 9) / 16) + PLAYER_SLOT, null]));
+    assert.deepEqual(over.children[3], g("abas"));
+    const centre = (f) => f.children[0].frame.children[0].frame.children[2].frame;
+    // Nothing on air: the Programa 704 × 396, the Prévia's cell as tall or taller.
+    const quiet = centre(fitDock(d, 1908, 942, { gone: ["onair"] }));
+    assert.equal(quiet.children[0].size - PLAYER_SLOT, 396);
+    assert.ok(quiet.children[1].size >= 396);
+    // Lyrics on air: the strip takes its room from the Prévia; the Programa keeps its size.
+    const air = centre(fitDock(d, 1908, 942, { locked: { onair: 112 } }));
+    assert.equal(air.children[0].size, quiet.children[0].size);
+    assert.ok(air.children[1].size < quiet.children[1].size);
+    // A wider monitor: the screens stop at what the height fits; the Painel takes the rest.
+    const big = fromArrangement({}, { width: 2548, height: 1300 }).tree.children[0].children[0];
+    assert.equal(big.sizes[2], Math.floor(((1300 - GUTTER - PLAYER_SLOT) * 16) / 9 / 2));
+    // Under STACK_W (a 1600 or 1680 monitor) the four columns stay.
+    assert.ok(STACK_W > 1668 && STACK_W <= 1788);
+    const smaller = fromArrangement({}, { width: 1668, height: 942 }).tree.children[0].children[0];
+    assert.equal(smaller.children.length, 3);
+    assert.deepEqual(leaves(smaller.children[2]), ["programa", "previa", "abas"]);
 });

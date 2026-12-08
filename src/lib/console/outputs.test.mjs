@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { remember, forget, sameAnswer, outputHealth, rowStatus, netId, netName, localId, DROP_GRACE_MS, isPhone, screenClients, showsOn, byGroup, groupOf, outputsSummary, outputStatusText, openLocalKeys, closeAllQuestion } from "./outputs.js";
+import { remember, forget, sameAnswer, outputHealth, rowStatus, netId, netName, localId, DROP_GRACE_MS, isPhone, screenClients, showsOn, byGroup, groupOf, outputsSummary, outputStatusText, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "./outputs.js";
 
 test("Fechar todas as saídas: only the local windows that exist, and its question", () => {
     const rows = [
@@ -197,6 +197,33 @@ test("a removed output is no row, no count, no banner; its network screen still 
     let dropped = remember({}, { outputs: [stage(true)] }, at(19, 0));
     dropped = remember(dropped, { outputs: [stage(false)] }, at(19, 30));
     assert.equal(outputHealth({ outputs: [{ ...stage(false), removed: true }], seen: dropped }).banner, null);
+});
+
+test("the Saídas popover's short rows: the state said once (J1 = A)", () => {
+    const local = (state, extra = {}) => ({ local: true, key: "/StageView", name: "Palco", state, meta: "Janela", ...extra });
+    const st = (r) => rowStatus(r);
+    // Closed with nothing to tell: one line.
+    assert.equal(rowCompact(local("unused"), st(local("unused"))), true);
+    // Closed after a drop, failed, open or a network screen: the full row.
+    const dropped = local("closed", { droppedAt: Date.now() });
+    assert.equal(rowCompact(dropped, st(dropped)), false);
+    assert.equal(rowCompact(local("failed", { failure: { at: Date.now() } }), st(local("failed", { failure: { at: Date.now() } }))), false);
+    assert.equal(rowCompact(local("connected"), st(local("connected"))), false);
+    assert.equal(rowCompact({ local: false, state: "connected" }, rowStatus({ local: false, state: "connected" })), false);
+    // Open: where it is instead of "Aberta", and no meta line saying it again.
+    const open = local("connected", { meta: "Tela 2" });
+    assert.equal(rowStatusText(open, st(open)), "Tela 2");
+    assert.equal(rowShowsMeta(open, st(open)), false);
+    assert.equal(rowStatusText(open, rowStatus(open, { locked: true })), "Aberta · travada", "locked keeps its words");
+    assert.equal(rowShowsMeta(open, rowStatus(open, { locked: true })), true);
+    // A group all short folds, never the Público.
+    const palco = [local("unused"), local("unused", { key: "/PastorView", name: "Pastor" })];
+    assert.equal(groupFolds("palco", palco, st), true);
+    assert.equal(groupFolds("publico", palco, st), false);
+    assert.equal(groupFolds("palco", [local("unused"), open], st), false);
+    assert.equal(groupFolds("palco", [], st), false);
+    assert.equal(foldedGroupLine(palco), "2 fechadas");
+    assert.equal(foldedGroupLine([palco[0]]), "1 fechada");
 });
 
 test("rowStatus: one switch and one text per row", () => {

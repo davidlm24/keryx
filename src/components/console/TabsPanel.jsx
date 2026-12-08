@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { dblSends } from "./dblSend";
 import Icon from "./Icon";
 import { Row, Empty, FoldBtn, FoldStrip, foldStrip, onTabsKey, tabStop, DockEditCtx, DockEditHead } from "./kx";
 import { TeacherNotes } from "./CenterPanel";
@@ -143,7 +144,7 @@ function AirHistory({ c, onPrepare, onGo }) {
                 return (
                     <Row key={h.at} icon="undo" title={`${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`}
                         meta={new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                        onClick={() => onPrepare(stage())} onDoubleClick={onGo && (() => onGo(stage()))} />
+                        onClick={() => onPrepare(stage())} onDoubleClick={!dblSends() ? undefined : onGo && (() => onGo(stage()))} />
                 );
             })}
         </div>

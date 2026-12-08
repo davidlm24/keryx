@@ -19,7 +19,7 @@ const FILES = {
     "ajustes/OutputAjustes.jsx": "telas",
     "TransicoesBlock.jsx": "telas",
     "RedeSection.jsx": "rede",
-    "PhonesBlock.jsx": "rede",
+    "PhonesBlock.jsx": "conexoes",
     "TemasSection.jsx": "temas",
     "BibliaSection.jsx": "biblia",
     "BibliasSection.jsx": "biblia",

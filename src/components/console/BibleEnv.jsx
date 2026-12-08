@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
-import { OT_COUNT, BOOK_SIZES, booksFit, booksHeight, numGrid, numSize, pagesOf, pageOf, pageCells } from "@/lib/console/bibleFit";
+import { OT_COUNT, BOOK_SIZES, booksFit, booksHeight, numGrid, numSize, pagesOf, pageOf, pageCells, STEP_SIZE } from "@/lib/console/bibleFit";
 import DockView from "./Dock";
 import { bibleVersionsHome } from "@/lib/console/dock";
 import { useContextMenu } from "./ContextMenu";
@@ -19,7 +20,9 @@ import { lookDefaults } from "@/lib/console/lookDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
 import { useBibleEditions } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
-import { stageFromVerses, stageRebuiltOnAir } from "@/lib/console/stage";
+import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
+import { restoreArgs } from "@/lib/console/restore";
+import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
 import { verseNumbers } from "@/lib/verseMarks";
@@ -50,6 +53,9 @@ const save = (v) => {
 // Ler and Comparar are the text panel's modes; Buscar is its header field
 // (owner 2026-10-14): a word searches, a reference opens the chapter.
 const MODES = [["ler", "Ler"], ["comparar", "Comparar"]];
+// While a search is open the control says so (vistoria 2026-12-07, Fase D: it
+// had nothing chosen); Ler or Comparar leave it, as before.
+const MODES_SEARCH = [...MODES, ["buscar", "Busca"]];
 // The version the operator chose (here or in Configurações › Bíblia e músicas, one
 // preference in the database); the palette prepares references in it.
 export const bibleVersionWanted = () => getPrefs().bible_version;
@@ -92,6 +98,9 @@ function ListMenu({ icon, label, unit, empty, rows }) {
 // The version band's height on top of Livros (--band, console.css): added to
 // the measured books, so Livros' locked height holds both.
 const VBAND_H = 36;
+// The reference line on top of Livros (vistoria de UX 2026-12-07, V4 = A):
+// 28 px and its 4 px above.
+const REF_H = 32;
 function VersionSelect({ value, groups, onChange, label, shown, tip, dot, none }) {
     return (
         <span className={`bver ${none && !value ? "is-none" : ""}`} title={tip}>
@@ -136,7 +145,7 @@ function PageCell({ cell, what, onGo, label = (n) => n }) {
     );
 }
 
-export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
+export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = null, c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
     const [mem, setMem] = useState(load);
     const [version, setVersion] = useState(null);
     const [book, setBook] = useState(mem.book || "João");
@@ -386,10 +395,13 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
         const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair, fit });
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
+            const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
+            // The slot every door uses, and its toast (Fase B; useSetlistWrites).
+            if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();
             if (!sid) return;
-            const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            await keryx.entities.ServiceItem.create({ serviceId: sid, type: "BIBLE", title: reference, contentId: row.id, order: itemsCount, duration: 120 });
+            await keryx.entities.ServiceItem.create({ serviceId: sid, order: itemsCount, ...item });
             c.say("Adicionado ao fim da setlist.");
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
@@ -460,7 +472,7 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
             : [{ label: "Todas as versões da lista estão instaladas", icon: "check", disabled: true }]),
         "sep",
         { label: "Instalar uma edição própria…", icon: "plus", title: "Uma Bíblia que a igreja tem em arquivo (a BKJ 1611 e outras)", onClick: openOwn },
-        { label: "Bíblias instaladas…", icon: "sliders", title: "Configurações › Bíblia e músicas", onClick: () => onSettings?.("biblia") },
+        { label: "Bíblias instaladas", icon: "sliders", title: "Configurações › Bíblia e músicas", onClick: () => onSettings?.("biblia") },
     ];
     // The line above the No ar screen (Q5) and the version band on Livros
     // (Rodada R, R2b = C): what the screens show of a
@@ -561,7 +573,7 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
     // leaves them (`booksRoom`), else the box they are given.
     const [warnH, setWarnH] = useState(0);
     const booksBox = useBox();
-    const booksExtra = (versionsHome === "books" ? VBAND_H : 0) + (ver && ver !== wanted ? warnH : 0);
+    const booksExtra = (onQuickRef ? REF_H : 0) + (versionsHome === "books" ? VBAND_H : 0) + (ver && ver !== wanted ? warnH : 0);
     const booksSize = booksFit({ width: booksBox.w, height: booksRoom > 0 ? booksRoom - booksExtra : booksBox.h, pref: grid });
     const booksReport = booksBox.w ? (booksRoom > 0 ? booksSize.height : booksHeight(BOOK_SIZES.find((s) => s.id === grid) || BOOK_SIZES[1], booksBox.w)) + booksExtra : 0;
     useEffect(() => { onBooksH?.(booksReport); }, [booksReport, onBooksH]);
@@ -596,44 +608,114 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
     }, [selFocus, airFocus, vPages, verses, book, chapter]);
     const vPageAt = Math.min(vPage, Math.max(0, vPages.length - 1));
 
+    // The Bíblia in steps (audit 2026-12-08, H1 = A; dock.js bibleStepped): a
+    // short column shows ONE grid in Livros' panel — the books, then every
+    // chapter of the book, then every verse. A click walks forward, the line
+    // on top walks back. A book or chapter that changes any other way (a
+    // typed reference, Recentes, a search result) shows its verses. It opens
+    // on the books each time the column turns short.
+    const [step, setStep] = useState("books");
+    const stepSeen = useRef("");
+    const goStep = (to, b = book, ch = chapter) => { stepSeen.current = `${b}:${ch}`; setStep(to); };
+    useEffect(() => { if (steps) { stepSeen.current = `${book}:${chapter}`; setStep("books"); } }, [steps]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        if (!steps) return;
+        const k = `${book}:${chapter}`;
+        if (stepSeen.current !== k) { stepSeen.current = k; setStep("verses"); }
+    }, [steps, book, chapter]);
+    // A long grid (Salmos, its 119) opens on the chapter or the verse in use.
+    useEffect(() => {
+        if (!steps || step === "books") return;
+        document.querySelector(".bstep-b :is(.is-on, .is-air, .is-prev)")?.scrollIntoView({ block: "nearest" });
+    }, [steps, step, book, chapter, verses.length]);
+    const stepBox = useBox();
+    const stepBooks =booksFit({ width: stepBox.w, height: stepBox.h, pref: grid });
+    const stepCols = (total) => numGrid({ total, width: stepBox.w, height: 0, size: STEP_SIZE }).cols;
+
+    // The 66 books always whole (owner 2026-10-29, mockup R6): Antigo and
+    // Novo Testamento apart (B1 = A), the cell stepping down until they
+    // fit, the names last (B4 = A; bibleFit.js); the rows share what is left.
+    const booksGrid = (size, ref, onPick) => (
+        <div className="bbooks" ref={ref}>
+            {[["Antigo Testamento", bibleBooks.slice(0, OT_COUNT), 0], ["Novo Testamento", bibleBooks.slice(OT_COUNT), OT_COUNT]].map(([label, list, from]) => (
+                <React.Fragment key={label}>
+                    <div className="bt-head"><span className="kx-section">{label}<span className="kx-count"> · {list.length}</span></span></div>
+                    <div className={`bgrid is-${size.id}`} role="group" aria-label={label}
+                        style={{ gridTemplateColumns: `repeat(${size.cols}, minmax(0, 1fr))`, gridAutoRows: `minmax(${size.h}px, 1fr)`, flexGrow: Math.ceil(list.length / size.cols) }}>
+                        {list.map((b, i) => <button type="button" key={b.name} className={`kx-book kx-t ${b.name === book ? "is-selected" : ""}`} style={{ "--group": groupColor(from + i) }} title={b.name} aria-label={b.name} aria-current={b.name === book ? "true" : undefined} onClick={() => onPick(b)}><b className="kx-book-a" aria-hidden="true">{b.short}</b>{size.names && <small className="kx-book-n" aria-hidden="true">{b.name}</small>}</button>)}
+                    </div>
+                </React.Fragment>
+            ))}
+        </div>
+    );
+    // A verse's cell, in Versículos and in the steps.
+    const verseCell = (v) => {
+        const state = `${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""}`;
+        return (
+            <button type="button" key={v.number} className={`kx-t ${state}`}
+                aria-current={airHere && airVerseNums.includes(v.number) ? "true" : undefined}
+                onClick={(e) => pickCell(v.number, e)} onDoubleClick={!dblSends() ? undefined : () => sendCell(v.number)}
+                title={`${book} ${chapter}:${v.number} · clique seleciona${dblWord(" · 2 cliques projetam")}`}>{v.number}<SrState cls={state} /></button>
+        );
+    };
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const stepsBody = steps && (
+        <>
+            <div className="bsteps" role="group" aria-label="Livro, capítulo e versículo">
+                {step === "books" ? <b>Livros</b> : <button type="button" className="kx-t" onClick={() => setStep("books")} title="Voltar aos livros">Livros</button>}
+                {step === "chapters" && <><Icon name="chevron-right" size={12} /><b title={bookRow.name}>{bookRow.name}<span className="kx-count"> · {plural(bookRow.chapters, "capítulo", "capítulos")}</span></b></>}
+                {step === "verses" && <><Icon name="chevron-right" size={12} /><button type="button" className="kx-t" onClick={() => setStep("chapters")} title={`Voltar aos capítulos de ${bookRow.name}`}>{bookRow.name}</button><Icon name="chevron-right" size={12} /><b>{chapter}{!error && verses.length > 0 && <span className="kx-count"> · {plural(verses.length, "versículo", "versículos")}</span>}</b></>}
+            </div>
+            {step === "books" && booksGrid(stepBooks, stepBox.ref, (b) => { setBook(b.name); setChapter(1); setSel([]); goStep("chapters", b.name, 1); })}
+            {step !== "books" && (
+                <div className="bstep-b" ref={stepBox.ref}>
+                    {step === "chapters" && (
+                        <div className="chapters is-step" role="group" aria-label={`Capítulos de ${bookRow.name}`} style={{ gridTemplateColumns: `repeat(${stepCols(bookRow.chapters)}, minmax(0, 1fr))` }}>
+                            {Array.from({ length: bookRow.chapters }, (_, i) => i + 1).map((n) => (
+                                <button type="button" key={n} className={`kx-t ${n === chapter ? "is-on" : ""}`} aria-current={n === chapter ? "true" : undefined} onClick={() => { setChapter(n); setSel([]); goStep("verses", book, n); }}>{n}</button>
+                            ))}
+                        </div>
+                    )}
+                    {step === "verses" && (error || !verses.length
+                        ? <p className="bstep-none">{error ? "Capítulo indisponível nesta versão." : "Carregando…"}</p>
+                        : <div ref={cellsRef} className="verse-cells is-step" role="group" aria-label={`Versículos de ${book} ${chapter}`} style={{ gridTemplateColumns: `repeat(${stepCols(verses.length)}, minmax(0, 1fr))` }}>{verses.map(verseCell)}</div>)}
+                </div>
+            )}
+        </>
+    );
+
     // The Bíblia's modules (owner layout 2026-10-12: Livro · Capítulo ·
     // Versículo stacked on the left under the version and search, the
     // chosen text in the middle, what is on air on the right). Where they go
     // is the Bíblia's dock (Ver › Editar painéis; src/lib/console/dock.js,
     // Console.jsx keeps it): each is built here apart from its place.
+    // What the passage on air covered (bibleBack.js), to go back to.
+    const back = backFromBible(c.cur);
     const modules = {
         books: (
             <Panel className="bpick-books" title="Livros" actions={<>
                 <AddMenu title="Instalar uma versão da Bíblia" items={installItems} />
-                <IconBtn name="more" small title="Mais: tema da Bíblia, tamanho das células" onClick={(e) => menu(e, { title: "Bíblia", items: [
-                    { label: `Tema da Bíblia… · ${themeLabel}${prefs.bible_theme_id ? "" : " (o mesmo das músicas)"}`, icon: "star", onSelect: chooseTheme },
-                    "sep",
+                <IconBtn name="more" small title="Tamanho das células dos livros" onClick={(e) => menu(e, { title: "Células", items: [
                     { label: "Células pequenas", icon: grid === "small" ? "check" : undefined, onSelect: () => setGrid?.("small") },
                     { label: "Células médias", icon: grid === "medium" ? "check" : undefined, onSelect: () => setGrid?.("medium") },
                     { label: "Células grandes", icon: grid === "large" ? "check" : undefined, onSelect: () => setGrid?.("large") },
                 ] })} />
             </>}>
+                {/* Where to type a reference (V4 = A): the Bíblia has no search field of its own
+                    (owner 2026-10-16) — typing anywhere opens the quick jump —, and nothing on
+                    screen said so. This line says it and opens the same quick jump. */}
+                {onQuickRef && (
+                    <button type="button" className="bref-line kx-t" onClick={onQuickRef} title="Digite a referência com a Bíblia aberta, em qualquer lugar, ou clique aqui · ex.: jo 3 16 · 1co 13 4-7">
+                        <Icon name="search" size={12} /><span>Digite a referência: jo 3 16</span>
+                    </button>
+                )}
                 {versionsHome === "books" && <div className="bver-band" role="group" aria-label="Versão da Bíblia nas telas">{versionControls}</div>}
                 {ver && ver !== wanted && (
                     <Measure onHeight={setWarnH}><div className="warnline"><Icon name="warn" /><span>{fellBack ? `${wanted} sem internet · ${book} ${chapter} na ${ver}` : `${wanted} não instalada · mostrando ${ver}`}</span>
                         {canInstall(wanted) && <Btn small kind="outline" disabled={!online} onClick={() => installVersion(wanted)} title={online ? `Baixar a ${wanted} para usar sem internet` : "Sem internet agora: conecte o computador para baixar"}>Instalar {wanted}{installHint}</Btn>}
                     </div></Measure>
                 )}
-                {/* The 66 books always whole (owner 2026-10-29, mockup R6):
-                    Antigo and Novo Testamento apart (B1 = A), the cell
-                    stepping down until they fit, the names last (B4 = A;
-                    bibleFit.js); the rows share what is left. */}
-                <div className="bbooks" ref={booksBox.ref}>
-                    {[["Antigo Testamento", bibleBooks.slice(0, OT_COUNT), 0], ["Novo Testamento", bibleBooks.slice(OT_COUNT), OT_COUNT]].map(([label, list, from]) => (
-                        <React.Fragment key={label}>
-                            <div className="bt-head"><span className="kx-section">{label}<span className="kx-count"> · {list.length}</span></span></div>
-                            <div className={`bgrid is-${booksSize.id}`} role="group" aria-label={label}
-                                style={{ gridTemplateColumns: `repeat(${booksSize.cols}, minmax(0, 1fr))`, gridAutoRows: `minmax(${booksSize.h}px, 1fr)`, flexGrow: Math.ceil(list.length / booksSize.cols) }}>
-                                {list.map((b, i) => <button type="button" key={b.name} className={`kx-book kx-t ${b.name === book ? "is-selected" : ""}`} style={{ "--group": groupColor(from + i) }} title={b.name} aria-label={b.name} aria-current={b.name === book ? "true" : undefined} onClick={() => { setBook(b.name); setChapter(1); setSel([]); }}><b className="kx-book-a" aria-hidden="true">{b.short}</b>{booksSize.names && <small className="kx-book-n" aria-hidden="true">{b.name}</small>}</button>)}
-                            </div>
-                        </React.Fragment>
-                    ))}
-                </div>
+                {steps ? stepsBody : booksGrid(booksSize, booksBox.ref, (b) => { setBook(b.name); setChapter(1); setSel([]); })}
             </Panel>
         ),
         chapters: (
@@ -657,14 +739,7 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                         <div ref={cellsRef} className={`verse-cells is-${grid}`} role="group" aria-label={`Versículos de ${book} ${chapter}`} style={{ gridTemplateColumns: `repeat(${vGrid.cols}, minmax(0, 1fr))` }}>
                             {pageCells(vPages, vPageAt).map((cell) => {
                                 if (!cell.n) return <PageCell key={cell.next ? "next" : "prev"} cell={cell} what="versículos" label={(n) => verses[n - 1]?.number ?? n} onGo={() => setVPage(vPageAt + (cell.next ? 1 : -1))} />;
-                                const v = verses[cell.n - 1];
-                                const state = `${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""}`;
-                                return (
-                                    <button type="button" key={v.number} className={`kx-t ${state}`}
-                                        aria-current={airHere && airVerseNums.includes(v.number) ? "true" : undefined}
-                                        onClick={(e) => pickCell(v.number, e)} onDoubleClick={() => sendCell(v.number)}
-                                        title={`${book} ${chapter}:${v.number} · clique seleciona · 2 cliques projetam`}>{v.number}<SrState cls={state} /></button>
-                                );
+                                return verseCell(verses[cell.n - 1]);
                             })}
                         </div>
                     )}
@@ -676,12 +751,12 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
             <Panel className="bread bible-center" title={mode === "buscar" ? "Buscar na Bíblia" : `${book} ${chapter}`}
                 actions={<>
                     {mode === "ler" && <><IconBtn small name="checks" className="bread-sel" title="Selecionar todos" onClick={() => setSel(verses.map((v) => v.number))} /><IconBtn small name="x" className="bread-sel" title="Limpar a seleção" onClick={() => setSel([])} /></>}
-                    <div className="kx-seg is-small bread-size" role="group" aria-label={`Tamanho do texto da leitura · ${readLabel(readNow)}`}>
-                        <button type="button" className="kx-t" disabled={readNow === 0} onClick={() => zoomRead.current(-1)} title="Letra menor na leitura · Ctrl + roda do mouse">A−</button>
+                    <div className="kx-seg is-small bread-size" role="group" aria-label={`Tamanho do texto da leitura, só no console · ${readLabel(readNow)}`}>
+                        <button type="button" className="kx-t" disabled={readNow === 0} onClick={() => zoomRead.current(-1)} title="Letra menor na leitura · não muda as telas · Ctrl + roda do mouse">A−</button>
                         <button type="button" className={`kx-t ${readNow === READ_DEFAULT ? "is-on" : ""}`} aria-pressed={readNow === READ_DEFAULT} onClick={() => setReadSize?.(READ_DEFAULT)} title={`Letra da leitura: ${readLabel(readNow)} · A volta ao M · não muda as telas`}>A</button>
-                        <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · Ctrl + roda do mouse">A+</button>
+                        <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · não muda as telas · Ctrl + roda do mouse">A+</button>
                     </div>
-                    <Seg small label="Modo do texto" value={mode} onChange={setMode} options={MODES} />
+                    <Seg small label="Modo do texto" value={mode} onChange={setMode} options={mode === "buscar" ? MODES_SEARCH : MODES} />
                 </>}>
                 <div className="bband-lists">
                     <ListMenu icon="history" label="Recentes" unit={["capítulo", "capítulos"]} empty="Os capítulos que você abrir aparecem aqui."
@@ -715,13 +790,13 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                                         className={`kx-verse kx-t ${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""} ${marked.has(v.number) ? "has-note" : ""}`}
                                         aria-current={airHere && airVerseNums.includes(v.number) ? "true" : undefined}
                                         onClick={(e) => pick(v.number, e)}
-                                        onDoubleClick={() => { const st = verseStage(v.number); if (st) { setSel([v.number]); setAnchor(v.number); onSend(st); } }}
+                                        onDoubleClick={!dblSends() ? undefined : () => { const st = verseStage(v.number); if (st) { setSel([v.number]); setAnchor(v.number); onSend(st); } }}
                                         onContextMenu={(e) => menu(e, { title: `${book} ${chapter}:${v.number}`, items: [
                                             menuItem("porNaPrevia", { onSelect: () => pick(v.number) }),
                                             { label: "Copiar o texto", icon: "text", onSelect: () => copyVerse(v) },
                                             menuItem("enviarAoAr", { air: true, onSelect: () => sendCell(v.number) }),
                                         ] })}
-                                        title={marked.has(v.number) ? `Anotação: ${notesApi.noteOf(book, chapter, v.number)?.note_text || ""}` : "Clique seleciona · 2 cliques projetam a partir deste versículo"}>
+                                        title={marked.has(v.number) ? `Anotação: ${notesApi.noteOf(book, chapter, v.number)?.note_text || ""}` : `Clique seleciona${dblWord(" · 2 cliques projetam a partir deste versículo")}`}>
                                         <span className="kx-verse-n">{v.number}</span><SrState cls={`${sel.includes(v.number) ? "is-prev" : ""} ${airHere && airVerseNums.includes(v.number) ? "is-air" : ""}`} /><span>{v.text}{marked.has(v.number) && <span className="be-notemark" aria-label="tem anotação"><Icon name="text" size={12} /></span>}</span>
                                     </button>
                                 ))}
@@ -751,12 +826,30 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                         <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions c={c} onEnd={onEnd} /></div>
                     </div></div>
                 </div>
-                <div className="kx-panel-h" style={{ borderTop: "1px solid var(--line)" }}>
-                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
-
+                {/* Enviar ao ar right under the screen (audit 2026-12-08, H2 = A): the
+                    main action sits beside what is on air, always in the same
+                    place, 40 px; the slides that go out stay listed below, as
+                    tall as what they hold. */}
+                <div className="bsend">
+                    <Btn kind="prev" className="kx-btn-live bsend-go" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={sendTip(c.locked)}><span className="bsend-t">{SEND_LABEL}{reference && <span className="bsend-ref"> · {reference}</span>}</span></Btn>
+                    <Btn disabled={!reference} onClick={addToService} title="Adicionar à setlist" aria-label="Adicionar à setlist"><Icon name="plus" />Setlist</Btn>
+                    <Btn kind="icon" on={notesApi.isFavorite(reference)} disabled={!reference} onClick={toggleFav} title={notesApi.isFavorite(reference) ? "Tirar dos favoritos" : "Favoritar"}><Icon name="star" /></Btn>
                 </div>
-                <div className="vgroup" style={{ overflow: "auto", flex: 1, minHeight: 0 }}>
-                    {!slides.length && <Empty title="Nenhum versículo selecionado">{error ? null : "Clique num versículo ou use ↑ ↓. Enter projeta."}</Empty>}
+                {/* Back to what the passage covered (vistoria 2026-12-07, Fase A, F1 = A;
+                    bibleBack.js): the song where it stopped, in one click, without
+                    leaving the Bíblia. Only while a passage is over something else. */}
+                {back && (
+                    <div className="bback" role="group" aria-label="Voltar ao que estava no ar antes">
+                        <Icon name="undo" />
+                        <span className="bback-t" title={backLabel(back)}><span className="k">Antes:</span> {backLabel(back)}</span>
+                        <Btn small kind="outline" disabled={c.locked} onClick={() => onSend(stageFromHistory(back, restoreArgs))} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
+                    </div>
+                )}
+                <div className="kx-panel-h bsel-h">
+                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
+                </div>
+                <div className="vgroup bsel">
+                    {!slides.length && !error && <p className="bsel-hint">Clique num versículo ou use ↑ ↓. Enter projeta.</p>}
                     {slides.map((s, i) => <div key={i} className="vslide"><b>{i + 1}</b><span>{s.text}{s.pair && <small className="vslide-2"><b>{s.pair.version}</b> {s.pair.text}</small>}</span></div>)}
                 </div>
                 {oneVerse && (
@@ -766,11 +859,6 @@ export default function BibleEnv({ c, logoUrl, request, stageRef, apiRef, servic
                             onBlur={(e) => saveNote(e.target.value)} />
                     </div>
                 )}
-                <div style={{ display: "flex", gap: "var(--space-1)", padding: "var(--space-1)", flexWrap: "wrap", borderTop: "1px solid var(--line)" }}>
-                    <Btn kind="prev" className="kx-btn-live" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={sendTip(c.locked)}>{SEND_LABEL}</Btn>
-                    <Btn disabled={!reference} onClick={addToService}>Adicionar à setlist</Btn>
-                    <Btn kind="icon" on={notesApi.isFavorite(reference)} disabled={!reference} onClick={toggleFav} title={notesApi.isFavorite(reference) ? "Tirar dos favoritos" : "Favoritar"}><Icon name="star" /></Btn>
-                </div>
             </Panel>
         ),
     };

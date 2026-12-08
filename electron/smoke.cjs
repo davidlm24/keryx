@@ -796,6 +796,12 @@ async function checkConsole(webContents, { live, outputs }) {
     };
     const type = async (text) => { for (const ch of text) await press(ch); };
     // A real mouse click in the middle of the first element matching the text.
+    // A new console starts with Camadas folded (audit 2026-12-08, F2 = A).
+    // The checks that work on its list open it first; once open it stays.
+    const openCamadas = async () => {
+        await js(`(() => { const f = document.querySelector('.console .dock .dock-group[data-dock-mods="camadas"] .kx-fold.is-folded'); if (f) f.click(); return true; })()`);
+        await sleep(250);
+    };
     const click = async (selector, text = "") => {
         const at = await js(`(() => {
             const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((n) => n.textContent.includes(${JSON.stringify(text)}) || (n.getAttribute("aria-label") || "").includes(${JSON.stringify(text)}));
@@ -921,6 +927,7 @@ async function checkConsole(webContents, { live, outputs }) {
         result.listed = await waitText(webContents, "Canto do console", true, 15000);
         result.fullConsole = await js("Boolean(document.querySelector('.console .main .kx-split')) && !document.querySelector('.topbar .kx-seg + .kx-seg')");
 
+        await openCamadas();
         // Click a top-bar tab (a control that used to keep the keys), then a song: Enter sends.
         await click(".envtabs button", "Console");
         await click(".kx-row", "Canto do console");
@@ -1038,7 +1045,11 @@ async function checkConsole(webContents, { live, outputs }) {
             // dot of pedidos not seen, Rodada Q S9): Ver's comes right before the bell's.
             const ver = document.querySelector(".topbar .tb-ver");
             const bell = document.querySelector('.topbar .tb-bell button[title^="Notificações"]');
-            return named && bs.length === 4 && bs.every((b) => !b.textContent.trim()) && Boolean(ver && bell && ver.closest(".tb-bell").nextElementSibling === bell.closest(".tb-bell"));
+            // Tela preta, Logo and Limpar carry their word in a .pp-w span (shown on a
+            // wide Programa, audit 2026-12-08, G2 = A); no button has any other text.
+            const words = bs.map((b) => (b.querySelector(".pp-w") || {}).textContent || "");
+            const bare = bs.every((b, i) => b.textContent.replace(words[i], "").trim() === "");
+            return named && bs.length === 4 && bare && words.join("|") === "Tela preta|Logo|Limpar|" && Boolean(ver && bell && ver.closest(".tb-bell").nextElementSibling === bell.closest(".tb-bell"));
         })()`);
         // The Programa has no header: its screen starts at the top of its cell
         // (so it lines up with the panels beside it), and the pill sits inside
@@ -1743,6 +1754,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // has no options of its own (its pencil's menu changes the papel de
         // parede) and the Visual do culto is gone.
         // Camadas may be a card or the drawer at this width.
+        await openCamadas();
         const dayLookDrawer = await js("(() => { const b = document.querySelector('.prog-pill:not(.prev-pill) button[aria-label=\"Camadas\"]'); if (b) b.click(); return Boolean(b); })()");
         await click(".kx-layer", "Fundo");
         result.temasCard = await waitFor(() => js("(() => { const t = document.querySelector('[data-dock-mods~=\"temas\"] .tm, .layer-temas .tm'); const l = document.querySelector('.kx-layer'); return Boolean(t && l) && Boolean(l.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelectorAll('.kx-layer .layer-edit').length === 4 && !document.querySelector('.layerprops') && ![...document.querySelectorAll('.layerprops button, .tm-acts button')].some((b) => /Biblioteca…|Editar fundo|Visual d/.test(b.textContent)); })()"), 4000);
@@ -1891,6 +1903,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // tray) a drawer opened from the Programa's pill (or its "…"). The
         // order is the program's (owner 2026-10-28, K1/K2 = A): the rows in
         // that order, nothing to drag, one padlock (the Fundo's).
+        await openCamadas();
         const camadasDrawer = await js("Boolean(document.querySelector('.prog-pill:not(.prev-pill) button[aria-label=\"Camadas\"]'))") && await pillClick("Camadas", "Camadas");
         result.camadasWhere = camadasDrawer ? "drawer" : "section";
         await waitFor(() => js("Boolean(document.querySelector('.kx-layer'))"), 4000);
@@ -2222,9 +2235,10 @@ async function checkConsole(webContents, { live, outputs }) {
         // and a db write restores them.
         const cardOf = (label) => `[...document.querySelectorAll(".console .cfg .cfg-card")].find((n) => { const t = n.querySelector(".cfg-card-t"); return t && t.textContent === ${JSON.stringify(label)}; })`;
         result.cfgOutGrid = await waitFor(() => js(`document.querySelectorAll('.console .cfg .cfg-card').length >= 6 && Boolean(${cardOf("Projeção")})`), 5000);
-        // Rodada H1: the Saídas group (open by default) lays its cards out
-        // 3–4 across at the default window, never one per row.
-        result.cfgSaidasGrid = await waitFor(() => js(`(() => { const cs = [...document.querySelectorAll('.console .cfg [aria-label="Saídas"] .cfg-card')]; if (cs.length < 2) return false; const top = cs[0].getBoundingClientRect().top; return cs.filter((n) => Math.abs(n.getBoundingClientRect().top - top) < 4).length >= 2; })()`), 5000);
+        // The outputs' cards sit under the monitor each opens on (audit
+        // 2026-12-08, I2 = A: the map is the grid): some monitor's row has two
+        // or more side by side, never one per row.
+        result.cfgSaidasGrid = await waitFor(() => js(`(() => { const cs = [...document.querySelectorAll('.console .cfg [aria-label="Saídas"] .cfg-card')]; if (cs.length < 2) return false; const tops = cs.map((n) => Math.round(n.getBoundingClientRect().top)); return tops.some((t, i) => tops.some((u, j) => j > i && Math.abs(u - t) < 4)); })()`), 5000);
         // Rodada H2: the card is lean (thumbnail, name, state, Abrir/Fechar);
         // the monitor select and Abrir ao iniciar live in the Editor's Destino.
         result.cardTrimmed = await js(`(() => { const c = ${cardOf("Projeção")}; return Boolean(c) && !c.querySelector("select") && !c.querySelector('[role="switch"]') && [...c.querySelectorAll("button")].some((b) => ["Abrir", "Fechar"].includes(b.textContent.trim())); })()`);
@@ -2409,6 +2423,7 @@ async function checkConsole(webContents, { live, outputs }) {
         await click(".console .win-bar button", "Fechar");
         result.cfgX = await waitFor(() => js("!document.querySelector('.console .win-dialog')"));
 
+        await openCamadas();
         // Camadas › Fundo: a clip from Mídia plays as the background layer;
         // the theme select applies a preset to what is on air, at once.
         const vidFile = require("node:path").join(process.env.KERYX_DATA_DIR || "", "media", "smoke-fundo.mp4");
@@ -2471,7 +2486,7 @@ async function checkConsole(webContents, { live, outputs }) {
         const temasOpen = await waitFor(() => js("Boolean(document.querySelector('.ctx-menu[role=menu] .kx-menu-item'))"), 2000);
         result.songThemeGone = temasOpen && await js("![...document.querySelectorAll('.ctx-menu .kx-menu-item')].some((x) => /para a música|tema da música/.test(x.textContent))");
         if (await js("Boolean(document.querySelector('.ctx-menu[role=menu]'))")) { await press("Escape"); await sleep(150); }
-        result.temasSlots = await js("(() => { const g = document.querySelector('.tm-grid'); return Boolean(g) && g.children.length === 9 && !document.querySelector('.tm-song, .tm-acts'); })()").catch(() => false);
+        result.temasSlots = await js("(() => { const g = document.querySelector('.tm-grid'); const tiles = g ? g.querySelectorAll('.tm-tile').length : 0; return Boolean(g) && tiles >= 1 && g.children.length <= 9 && g.querySelectorAll('.tm-empty').length === (tiles < 9 ? 1 : 0) && !document.querySelector('.tm-song, .tm-acts'); })()").catch(() => false);
         // From here on Tema Smoke (still the theme in use) dresses the text
         // only, as before the rule, so the checks below see the Fundo they
         // set themselves: its background off (as a theme from before the
@@ -2578,7 +2593,10 @@ async function checkConsole(webContents, { live, outputs }) {
         await js("document.activeElement && document.activeElement.blur(); true");
         result.plRenamed = await waitFor(async () => ((await js(`window.keryxDesktop.db.call("Service", "get", ["${svc.id}"])`)).data || {}).title === "Culto do planejador", 6000);
         result.plEnds = await waitText(webContents, "termina às");
-        await click(".pl-add button", "Seção");
+        // One place to add (J2 = A, 2026-12-08): "Adicionar ▾" beside the
+        // quick field, its menu has the kinds, the form opens under the field.
+        await click(".pl-quick .pl-add-btn", "Adicionar");
+        await click(".ctx-menu button, .ctx-menu [role=menuitem]", "Seção");
         await waitFor(() => js("Boolean(document.querySelector('.pl-adder input'))"));
         await setVal(".pl-adder input", "Pré-culto");
         await press("Enter");
@@ -2689,7 +2707,7 @@ async function checkConsole(webContents, { live, outputs }) {
         // pictures in the media folder, the first one the thumbnail); a double
         // click in Biblioteca › Imagens sends it as a presentation, page 1 on
         // air, drawn full screen; PageDown (what a clicker sends) turns to page 2.
-        await click(".console .lib-panel [aria-label], .console [aria-label]", "Abrir a Biblioteca de mídia");
+        await click(".console .lib-panel [aria-label], .console [aria-label]", "Abrir a Mídia");
         const pdfLibraryOpened = await waitFor(() => js("Boolean(document.querySelector('.console .mv .mv-grid'))"));
         const { jsPDF } = require("jspdf");
         const pdfDoc = new jsPDF({ orientation: "landscape", unit: "pt", format: [960, 540] });

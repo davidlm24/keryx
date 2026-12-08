@@ -27,9 +27,11 @@ export const SECTIONS = [
 // network). Console is mixed: its rows say it one by one.
 export const SECTION_SCOPE = {
     igreja: "church", temas: "church", biblia: "church", culto: "church",
-    telas: "machine", rede: "machine", sincronizacao: "machine", backup: "machine", console: "mixed",
+    telas: "machine", rede: "machine", conexoes: "machine", sincronizacao: "machine", backup: "machine", console: "mixed",
 };
-export const SCOPE_LABEL = { church: "da igreja · viaja no backup", machine: "deste computador" };
+// The tag beside the section's title, and its tooltip.
+export const SCOPE_LABEL = { church: "da igreja", machine: "deste computador" };
+export const SCOPE_TIP = { church: "Ajustes da igreja: valem em todos os computadores e viajam no backup", machine: "Ajustes deste computador: não vão para os outros nem para o backup" };
 
 // Ids of older versions, still in links (?config=), in notifications saved
 // in settings.json ("settings:dados") and in muscle memory.

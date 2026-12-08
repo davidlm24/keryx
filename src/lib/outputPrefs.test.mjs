@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, outputsNotShowing, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook } from "./outputPrefs.js";
+import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, outputsNotShowing, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
 
 const live = {
     screen: "show",
@@ -547,4 +547,31 @@ test("a Palco saved before the video gets the video and the line", () => {
     // A design of before the one-drawing Palco (f_ ids) is not touched.
     const older = { elements: [{ id: "f_current_3_18", type: "current", x: 3, y: 18, w: 61, h: 69 }] };
     assert.equal(normalizePref({ screen_path: "/StageView", design: older }).design.elements.length, 1);
+});
+
+test("rounded corners: one screen's own step, square by default (owner 2026-12-08, R1 = A)", () => {
+    assert.deepEqual(CORNER_STEPS, [0, 2, 4, 8]);
+    // Square: no key, no wrapper, nothing changes.
+    const plain = normalizePref({ screen_path: "/Projection" });
+    assert.equal(cornerOf(plain), 0);
+    assert.equal(prefVars(plain), null);
+    assert.equal(prefClass(plain), "kp-out");
+    assert.equal(isDefaultPref(plain), true);
+    // A step: the wrapper carries it and clips.
+    const round = normalizePref({ screen_path: "/Projection", options: { corner_radius: 4 } });
+    assert.equal(cornerOf(round), 4);
+    assert.deepEqual(prefVars(round), { "--kp-text": "1", "--kp-margin": "0cqw", "--kp-radius": "4" });
+    assert.equal(prefClass(round), "kp-out has-radius");
+    assert.equal(isDefaultPref(round), false);
+    // With margins too, both ride.
+    assert.equal(prefVars(normalizePref({ margin_pct: 5, options: { corner_radius: 8 } }))["--kp-radius"], "8");
+    // Anything but a step is square.
+    for (const bad of [3, -2, "8px", null, 100, "abc"]) assert.equal(cornerOf(normalizePref({ options: { corner_radius: bad } })), 0, String(bad));
+    assert.equal(cornerOf(normalizePref({ options: { corner_radius: "2" } })), 2, "a number written as text reads");
+    // Per screen: another output's row keeps its own.
+    assert.equal(cornerOf(normalizePref({ screen_path: "/LyricProjection" })), 0);
+    // The settings file: a step is kept, anything else dropped.
+    assert.deepEqual(cleanAlertOptions({ corner_radius: 4 }), { corner_radius: 4 });
+    assert.deepEqual(cleanAlertOptions({ corner_radius: 5 }), {});
+    assert.deepEqual(cleanAlertOptions({ corner_radius: 0 }), {});
 });

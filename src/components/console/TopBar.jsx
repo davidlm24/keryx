@@ -98,9 +98,9 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                 <button type="button" className={`markbtn kx-t ${open === "menu" ? "is-on" : ""}`} onClick={() => toggle("menu")} aria-haspopup="menu" aria-expanded={open === "menu"} title="Menu do KERYX" aria-label="Menu do KERYX">
                     {logoUrl ? <img src={logoUrl} alt="" /> : <span className="kx-mark" />}
                 </button>
-                {/* Shown exactly when the bar is hidden (console.css, the same container query): its four menus in one popover. */}
+                {/* Shown exactly when the bar is hidden (console.css, the same container query): its menus in one popover. */}
                 {menus.length > 0 && (
-                    <button type="button" className={`kx-btn kx-t tb-menubtn ${open === "menus" ? "is-on" : ""}`} onClick={() => toggle("menus")} aria-haspopup="menu" aria-expanded={open === "menus"} aria-controls="tb-menus-pop" title="Menu · Culto, Música, Mídia e Ferramentas">
+                    <button type="button" className={`kx-btn kx-t tb-menubtn ${open === "menus" ? "is-on" : ""}`} onClick={() => toggle("menus")} aria-haspopup="menu" aria-expanded={open === "menus"} aria-controls="tb-menus-pop" title="Menu · Culto, Música, Mídia, Ferramentas e Ajuda">
                         <Icon name="menu" /><span>Menu</span>
                     </button>
                 )}

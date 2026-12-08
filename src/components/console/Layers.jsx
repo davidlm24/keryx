@@ -224,7 +224,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
     };
     const fundoItems = [
         { label: "Trocar o papel de parede…", icon: "image", onSelect: () => onFundo?.() },
-        { label: "Qualquer outro culto…", icon: "sliders", onSelect: () => onSettings?.("culto") },
+        { label: "Qualquer outro culto", icon: "sliders", onSelect: () => onSettings?.("culto") },
     ];
     const EDIT = {
         logo: { title: "Canto do logo", run: () => toggleOpen("logo") },
@@ -240,7 +240,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
                 onContextMenu={(e) => menu(e, { title: bg ? fundoTitle() : L.name, items: [
                     { label: visible[L.id] || empty[L.id] ? "Ocultar" : "Mostrar", icon: visible[L.id] || empty[L.id] ? "eye-off" : "eye", disabled: empty[L.id], onSelect: () => toggleEye(L.id) },
                     ...(bg ? [{ label: lockedBg ? "Destravar" : "Travar", icon: lockedBg ? "unlock" : "lock", onSelect: toggleLock }, ...fundoItems]
-                        : [{ label: "Editar…", icon: "edit", onSelect: EDIT[L.id].run }]),
+                        : [{ label: "Editar", icon: "edit", onSelect: EDIT[L.id].run }]),
                 ] })}>
                 {empty[L.id]
                     ? <button type="button" className="kx-btn kx-t is-empty" onClick={(e) => { e.stopPropagation(); toggleEye(L.id); }} aria-disabled="true" aria-label={`${L.name}: vazio`} title={bg ? "Vazio: nada no Fundo" : "Vazio: nada no ar"}><Icon name="eye" /></button>
@@ -265,7 +265,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
                 onClick={() => setSel(o.id)} role="listitem" tabIndex={0} aria-label={name ? `Sobreposição: ${name}` : "Sobreposição sem texto"} aria-description={layerState(!on, false)}
                 onContextMenu={(e) => menu(e, { title: name || "Sobreposição", items: [
                     { label: on ? "Ocultar" : "Mostrar", icon: on ? "eye-off" : "eye", onSelect: () => toggleOvEye(o) },
-                    { label: "Editar…", icon: "edit", onSelect: () => toggleOpen(o.id) },
+                    { label: "Editar", icon: "edit", onSelect: () => toggleOpen(o.id) },
                     menuItem("excluir", { onSelect: () => removeOverlay(o) }),
                 ] })}>
                 <button type="button" className={`kx-btn kx-t ${on ? "" : "is-off"}`} onClick={(e) => { e.stopPropagation(); toggleOvEye(o); }} aria-label={`${on ? "Ocultar" : "Mostrar"} ${ovOf(name)}`} title={on ? "Ocultar" : name ? "Mostrar" : NO_TEXT}><Icon name={on ? "eye" : "eye-off"} /></button>

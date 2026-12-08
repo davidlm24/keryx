@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import { ThemeThumb, NoBgMark, NO_BG_HINT, themePending, SYNC_WAIT_HINT } from "./library/BackgroundLibrary";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { PENDING_SAY } from "@/lib/pendingMedia";
-import { consoleThemes, defaultTheme, defaultChanges, themeName, themeNote, themeHasBackground } from "@/lib/console/themes";
+import { themeSlots, defaultTheme, defaultChanges, themeName, themeNote, themeHasBackground } from "@/lib/console/themes";
 import { bgFields } from "@/lib/console/backgroundSpec";
 import { pickTheme, applyThemeOnAir, duplicateTheme } from "./themeActions";
 import { useContextMenu } from "./ContextMenu";
@@ -34,12 +34,13 @@ export function newTheme(c) {
     if (r?.error) c.say(r.error);
 }
 
-// The panel's slots: 9 pinned themes (3 × 3), the rest empty with a + (owner
-// 2026-10-14; the body shows only thumbnails, the header's + is the menu).
+// The panel's slots: up to 9 pinned themes (3 × 3) and, while there is room,
+// ONE empty slot with a + (audit 2026-12-08, F1 = A: it drew the nine always;
+// owner 2026-10-14: the body shows only thumbnails, the header's + is the
+// menu). The panel is as tall as what it holds.
 export const TEMAS_SLOTS = 9;
 
 export default function ThemeStrip({ c, themes, service, ensureService, menuRef, view = {}, setView, onSettings }) {
-    const shown = consoleThemes(themes, TEMAS_SLOTS);
     const def = defaultTheme(themes);
     // The one ringed: the last applied, else the default.
     const current = themes.find((t) => t.id === c.themeId) || def;
@@ -89,7 +90,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     };
     const themeMenu = (e, t) => menu(e, { title: themeName(t), items: [
         { label: "Aplicar no ar", icon: "play", onSelect: () => (themePending(t, pending) ? c.say(PENDING_SAY) : applyThemeOnAir(c, t)) },
-        { label: "Editar tema…", icon: "edit", onSelect: () => edit(t.id) },
+        { label: "Editar tema", icon: "edit", onSelect: () => edit(t.id) },
         menuItem("duplicar", { onSelect: () => duplicateTheme(c, t, edit) }),
         ...(themeHasBackground(t) ? [] : [{ label: "Escolher fundo…", icon: "image", onSelect: () => chooseBg(t) }]),
         { label: t.id === def?.id ? "É o tema padrão" : "Tornar padrão", icon: "star", disabled: t.id === def?.id, onSelect: () => run(keryx.entities.ProjectionTheme.bulkUpdate(defaultChanges(themes, t.id)), `${named(t)} é o tema padrão.`) },
@@ -105,7 +106,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     // button beside it is where the 9 are pinned.
     const plusMenu = (e) => menu(e, { title: "Temas", items: [
         { label: "Novo tema…", icon: "plus", onSelect: () => newTheme(c) },
-        ...(onSettings ? [{ label: "Configurações › Temas e fundos…", icon: "sliders", onSelect: () => onSettings("temas") }] : []),
+        ...(onSettings ? [{ label: "Configurações › Temas e fundos", icon: "sliders", onSelect: () => onSettings("temas") }] : []),
         "sep",
         { label: useFor, disabled: !current || cultoTheme === current?.id, onSelect: () => setForCulto(current) },
         ...(cultoTheme && c.themeId !== cultoTheme ? [{ label: shared ? "Seguir a Setlist" : "Seguir o culto", icon: "undo", onSelect: () => c.setThemeId(cultoTheme) }] : []),
@@ -120,7 +121,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
         menuRef.current = { menu: plusMenu, library: openThemeLibrary };
         return () => { if (menuRef.current?.menu === plusMenu) menuRef.current = null; };
     });
-    const slots = Array.from({ length: TEMAS_SLOTS }, (_, k) => shown[k] || null);
+    const slots = themeSlots(themes, TEMAS_SLOTS);
     return (
         <div className="tm" style={{ gridColumn: "1 / -1" }}>
             <div className={`tm-grid is-${thumb}`} role="list" aria-label="Temas">

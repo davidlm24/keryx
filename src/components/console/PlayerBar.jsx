@@ -9,7 +9,8 @@ import { useFramePreview } from "./useFramePreview";
 import { slideNameAt, tipLeft, tipPicture, FRAME_W, FRAME_H } from "@/lib/console/seekPreview";
 import { followLabel, followAction } from "@/lib/console/followWords";
 import { endLength, startFrom, fromOp } from "@/lib/console/songEnd";
-import { endLookup, endLengthOf } from "@/lib/console/mediaEnd";
+import { endLookup, endLengthOf, startLookup } from "@/lib/console/mediaEnd";
+import { airTip } from "@/lib/console/airActions";
 import { useLibrary } from "./useConsoleData";
 import { followStart } from "@/lib/console/lyricSync";
 
@@ -233,6 +234,7 @@ function Seek({ value, duration, from = 0, can, scrubbing, ticks, frames, cover,
 export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const library = useLibrary();
     const mediaEndOf = useMemo(() => endLookup(library.media), [library.media]);
+    const mediaStartOf = useMemo(() => startLookup(library.media), [library.media]);
     const { cur } = c;
     const layers = playerLayers(cur);
     const layer = playerLayer(cur, picked);
@@ -252,7 +254,8 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const fileEnd = fim ? (fileLength ? Math.min(fim, fileLength) : fim) : fileLength;
     // The song's Início (owner 2026-11-28, C3 A): the bar counts from it, 0:00
     // there, and nothing seeks before it; the ops stay in the file's time.
-    const from = clockOnly ? 0 : startFrom(cur, media);
+    // A Mídia file's own Início (2026-12-07) when no song's Início is on it.
+    const from = clockOnly ? 0 : startFrom(cur, media) || mediaStartOf(media);
     const duration = fileEnd ? Math.max(0, fileEnd - from) : fileEnd;
     const pb = item?.playback;
     // The position counts on the player's own clock, only while it plays:
@@ -341,7 +344,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("forward")} title="Avançar 10 segundos">+10</button>
                     <IconBtn name="skip-fwd" title="Próximo da lista" disabled={off || !list || at >= list.length - 1} onClick={() => run("next")} />
                     {swap && <IconBtn name={soundOnly ? "eye-off" : "eye"} className={`pl-eye ${soundOnly ? "is-sound" : ""}`} title={swap.title} aria-label="Só o som" aria-pressed={soundOnly} disabled={swap.disabled} onClick={() => run(swap.action)} />}
-                    <IconBtn name="stop" title={item?.bed ? "Parar o fundo musical" : "Parar e tirar do ar"} disabled={off || clockOnly} onClick={() => run("stop")} />
+                    <IconBtn name="stop" aria-label={item?.bed ? "Parar o fundo musical" : "Parar e tirar do ar"} title={item?.bed ? "Parar o fundo musical" : airTip("stop")} disabled={off || clockOnly} onClick={() => run("stop")} />
                 </span>
                 {layers.length > 1 && (
                     <Seg small value={layer} onChange={setPicked} label="Controlar" options={layers.map((l) => [l, LAYER_LABEL[l], { title: `Controlar: ${LAYER_LABEL[l]}` }])} />

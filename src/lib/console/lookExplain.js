@@ -1,4 +1,4 @@
-import { prefState, ownsTheme, ruleSummary } from "../outputPrefs.js";
+import { prefState, ownsTheme, ruleSummary, cornerOf } from "../outputPrefs.js";
 import { sizeLabel } from "../textSize.js";
 import { themeBackgroundArgs } from "./themeCore.js";
 import { themeName } from "./themes.js";
@@ -41,5 +41,6 @@ export function explainLook({ page, live, pref, rule, themes = [], themeInUse = 
         ["Sem nada no ar", onAir ? `${idle} — quando nada estiver no ar` : idle],
         ["Recebe", rule ? ruleSummary(rule) : "Tudo"],
         ["Margens", pref?.margin ? `${pref.margin}% em cada borda, nesta tela` : "nenhuma além das do tema"],
+        ["Cantos", cornerOf(pref) ? `arredondados, ${cornerOf(pref)}% da altura, nesta tela` : "retos"],
     ];
 }

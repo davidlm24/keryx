@@ -463,6 +463,8 @@ export function cleanAlertOptions(options) {
     const o = options && typeof options === "object" && !Array.isArray(options) ? options : {};
     const out = {};
     for (const [k, v] of Object.entries(o)) {
+        // The corners: one of the steps, else left out (square).
+        if (k === "corner_radius") { if (cornerOf({ options: { corner_radius: v } })) out[k] = Number(v); continue; }
         if (!k.startsWith("alert_")) { out[k] = v; continue; }
         const clean = alertValue(k.slice(6), v);
         if (clean !== undefined) out[k] = clean;
@@ -523,9 +525,25 @@ export function prefState(page, live, pref, theme = null) {
     return state;
 }
 
-// Scale and margins reach the renderer as CSS variables on a wrapper
-// (src/components/screen/output-prefs.css); null when both are the default.
-export function prefVars(pref) {
-    if (!pref || (pref.scale === 1 && pref.margin === 0)) return null;
-    return { "--kp-text": String(pref.scale), "--kp-margin": `${pref.margin}cqw` };
+// Rounded corners of the whole picture (owner 2026-12-08, mockup "Cantos da
+// projeção", R1 = A, R2 = A): per output, `options.corner_radius`, one of the
+// steps — % of the screen's height (P, M, G) — anything else is square. The
+// four public outputs only (the Editor's Aparência shows the row where
+// `renderer`); outside the corners the screen is black.
+export const CORNER_STEPS = [0, 2, 4, 8];
+export function cornerOf(pref) {
+    const n = Number(pref?.options?.corner_radius);
+    return CORNER_STEPS.includes(n) ? n : 0;
 }
+
+// Scale, margins and corners reach the renderer as CSS variables on a
+// wrapper (src/components/screen/output-prefs.css); null when all are the
+// default. `prefClass` is that wrapper's class: with corners it also clips.
+export function prefVars(pref) {
+    const corner = cornerOf(pref);
+    if (!pref || (pref.scale === 1 && pref.margin === 0 && !corner)) return null;
+    const vars = { "--kp-text": String(pref.scale), "--kp-margin": `${pref.margin}cqw` };
+    if (corner) vars["--kp-radius"] = String(corner);
+    return vars;
+}
+export const prefClass = (pref) => (cornerOf(pref) ? "kp-out has-radius" : "kp-out");

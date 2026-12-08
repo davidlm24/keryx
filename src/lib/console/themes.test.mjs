@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
-import { consoleThemes, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
 
 test("themeStyle: classics defaulted, extras empty unless saved", () => {
     const t = { font_family: "serif", text_box: "band", transition: "slide", transition_ms: 300 };
@@ -334,4 +334,20 @@ test("themeCopy: a new row, the same look, never the padrão", () => {
     const plain = themeCopy({ id: "t2", name: "  " });
     assert.equal(plain.name, "");
     assert.equal(plain.pinned, false);
+});
+
+test("themeSlots: the themes the Temas panel shows and one empty slot, until the nine are taken (F1 = A)", () => {
+    const t = (id, extra) => ({ id, name: id, ...extra });
+    // No theme yet: only the slot that makes one.
+    assert.deepEqual(themeSlots([]), [null]);
+    // One theme: the theme and one "+", never the eight dashed slots of before.
+    assert.deepEqual(themeSlots([t("a", { is_default: true })]).map((x) => x && x.id), ["a", null]);
+    // Eight pinned: the eight and the "+"; nine: the nine, no room for it.
+    const pinned = (n) => Array.from({ length: n }, (_, i) => t(`p${i}`, { pinned: true }));
+    assert.equal(themeSlots(pinned(8)).length, 9);
+    assert.equal(themeSlots(pinned(8))[8], null);
+    assert.deepEqual(themeSlots(pinned(9)).map((x) => x.id), pinned(9).map((x) => x.id));
+    assert.equal(themeSlots(pinned(12)).length, 9);
+    // The same themes consoleThemes picks, in its order.
+    assert.deepEqual(themeSlots(pinned(3)).slice(0, 3), consoleThemes(pinned(3)));
 });

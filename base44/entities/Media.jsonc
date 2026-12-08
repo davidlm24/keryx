@@ -31,10 +31,15 @@
       "type": "string",
       "description": "O link do YouTube de onde o arquivo foi baixado (Baixar para a Mídia, 2026-10-27); vazio = veio do computador"
     },
+    "start_at": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "description": "Início (2026-12-07, Início e fim… no editor com a timeline): de onde um vídeo ou áudio do computador começa a tocar no ar, em segundos; o arquivo nunca é regravado; vazio = do começo (src/lib/console/mediaEnd.js rowStart)"
+    },
     "end_at": {
       "type": ["number", "null"],
       "minimum": 0,
-      "description": "Termina em (2026-12-05): onde um vídeo ou áudio do computador sai do ar sozinho, com fade, em segundos, sem precisar de uma letra; vazio = toca até o arquivo acabar (src/lib/console/mediaEnd.js)"
+      "description": "Fim (2026-12-05, marcado em Início e fim… desde 2026-12-07): onde um vídeo ou áudio do computador sai do ar sozinho, com fade, em segundos, sem precisar de uma letra; vazio = toca até o arquivo acabar (src/lib/console/mediaEnd.js)"
     },
     "end_fade": {
       "type": "number",

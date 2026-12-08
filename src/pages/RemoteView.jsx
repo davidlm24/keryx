@@ -92,7 +92,7 @@ export default function RemoteView() {
                 <div className="rm-gate" role="alert">
                     <Icon name={gate === "off" ? "wifi-off" : "monitor"} size={32} />
                     <b>{gate === "off" ? "O controle remoto está desligado no computador" : "O console não está aberto no computador"}</b>
-                    <span>{gate === "off" ? "Ligue em Configurações › Telas na rede, no KERYX." : "Abra o KERYX no computador e tente de novo."}</span>
+                    <span>{gate === "off" ? "Ligue em Configurações › Conexões, no KERYX." : "Abra o KERYX no computador e tente de novo."}</span>
                     <button type="button" className="rm-b is-sm" onClick={again}><Icon name="refresh" size={18} />Tentar de novo</button>
                 </div>
             </div>

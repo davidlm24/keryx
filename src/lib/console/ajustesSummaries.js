@@ -2,7 +2,9 @@
 // da tela › Ajustes, Rodada H2): what is chosen, said while the block is
 // closed (CfgGroup `summary`). Pure and tested, like cfgSummaries.js; the
 // rule's own line is ruleSummary (src/lib/outputPrefs.js).
-import { stageOptions, pastorOptions, streamOptions } from "../outputPrefs.js";
+import { stageOptions, pastorOptions, streamOptions, cornerOf } from "../outputPrefs.js";
+// The corners (R1 = A) by their step.
+const CORNER_WORD = { 2: "P", 4: "M", 8: "G" };
 
 // "Automático", "Numa janela", "Tela 2" or "tela desligada": where an output
 // is told to open (the assignment of electron/outputs.cjs), short.
@@ -44,6 +46,8 @@ export function aparenciaSummary({ page, pref, themeName = "" }) {
     const parts = [theme, `texto ${Math.round(pref.scale * 100)}%`];
     if (pref.margin) parts.push(`margens ${pref.margin}%`);
     else parts.push("margens 0");
+    const corner = cornerOf(pref);
+    if (corner) parts.push(`cantos ${CORNER_WORD[corner]}`);
     return parts.join(" · ");
 }
 

@@ -156,6 +156,25 @@ export function rowStatus(row, { locked = false } = {}) {
     return { switchOn: false, text: "Fechada", tone: "off", hint: null };
 }
 
+// The Saídas popover without the state said three times (owner 2026-12-08,
+// mockup "Auditoria de layout 08/12" round 2, J1 = A; audit L10): the switch
+// says open or closed, so
+//   - a local output closed with nothing to tell (no drop, no failure) is ONE
+//     line: its switch, its name and where it opens (no meta line, no
+//     "Fechada", no Recebe: that is Telas e saídas' or the open row's);
+//   - an open one says where it is ("Tela 2") where "Aberta" was, and drops
+//     the meta line that said the same;
+//   - a group whose rows are all short folds to one line, "Palco · 2
+//     fechadas", that opens with a click — never the Público, where the
+//     Projeção is switched on.
+export const rowCompact = (row, st) => Boolean(row?.local) && st?.switchOn === false && st.tone === "off" && !st.hint;
+export const rowStatusText = (row, st) => (row?.local && st?.text === "Aberta" ? row.meta : st?.text);
+export const rowShowsMeta = (row, st) => !(row?.local && st?.text === "Aberta");
+export function groupFolds(key, rows, stOf) {
+    return key !== "publico" && rows.length > 0 && rows.every((r) => rowCompact(r, stOf(r)));
+}
+export const foldedGroupLine = (rows) => `${rows.length} ${rows.length === 1 ? "fechada" : "fechadas"}`;
+
 // "Fechar todas as saídas" in the Saídas popover (owner 2026-11-10): the
 // local outputs whose window exists now (an open one or one waiting for its
 // monitor), in the list's order. Network screens have no switch: the

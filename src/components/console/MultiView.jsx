@@ -3,7 +3,7 @@ import Icon from "./Icon";
 import { Seg } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
-import { prefState, prefVars, ruleOf, ruleLabel, ruleSummary, leftOutNow } from "@/lib/outputPrefs";
+import { prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, leftOutNow } from "@/lib/outputPrefs";
 import { useOutputPref, useRailViews } from "@/hooks/useOutputPref";
 import { useScreenDesign } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
@@ -36,7 +36,7 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     else if (doc) body = <ScreenRenderer state={doc} now={now} logoUrl={logoUrl} preview motion={motion} />;
     else body = <div className="kx-screen-empty">Nada no ar nesta saída</div>;
     return (
-        <div className={`mx-tile ${vars ? "kp-out" : ""}`} style={vars || undefined} data-page={page}>
+        <div className={`mx-tile ${vars ? prefClass(pref) : ""}`} style={vars || undefined} data-page={page}>
             {/* Each output keeps its 16:9 inside its quadrant, black bars where the
                 quadrant is another shape (2 and 6 outputs): never cut at the sides. */}
             <div className="mx-fit">{body}</div>

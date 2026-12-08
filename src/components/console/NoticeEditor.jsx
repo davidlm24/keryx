@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { usePrefs } from "@/hooks/useUser";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
@@ -75,7 +76,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
         return { ...d, title, duration: Math.max(0, Number(d.duration) || 0) };
     };
     const save = async () => {
-        if (saving.current) return;
+        if (saving.current) return false;
         saving.current = true;
         setBusy(true);
         try {
@@ -84,9 +85,13 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
             setDraft((d) => ({ ...d, title: row.title }));
             c.say("Aviso salvo em Painel › Avisos.");
             onSaved?.(row);
+            saving.current = false;
+            setBusy(false);
+            return true;
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
         setBusy(false);
+        return false;
     };
     const remove = async () => {
         // The draft has no id of its own: the row's is noticeId (HEUR-005).
@@ -96,7 +101,10 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     // Leaving with changes asks (Rodada C: the one guard, through the
     // Excluir question's own dialog; Esc answers "continuar").
     const leave = async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `O aviso "${(draft.text || "").trim() || "Novo aviso"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;
+        if (dirty) {
+            const a = await ask(unsavedQuestion(`O aviso "${(draft.text || "").trim() || "Novo aviso"}" tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
     };
     const toPrev = () => { c.setPrev(stageFromPiece({ ...(saved || {}), ...payload(), id: saved?.id || "rascunho" })); c.say("Aviso na Prévia do console. Nada mudou nas telas."); };

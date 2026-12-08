@@ -19,7 +19,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (ecrã, guardar, ficheiro, eliminar, telemóvel). Do not introduce English UI
   copy. Code identifiers and comments are English. **The one exception is
   "Autoplay"** (owner 2026-10-21, Rodada O3): the label of the Setlist's
-  switch is that English word, by the owner's explicit choice; its tooltip,
+  switch is that English word, by the owner's explicit choice — the same
+  switch in Planejar o culto too, and Configurações › Culto names it so
+  (owner 2026-12-08, round 2, J2b = A: one switch, one name); its tooltip,
   toasts and every other mention stay pt-BR ("Avançar sozinho"; the
   aria-label is "Autoplay: avançar sozinho", the visible word first). Don't
   add another English word on the strength of it.
@@ -60,7 +62,12 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   a table entry no menu builds. The rules it holds: "…" ends a label only
   when the command asks for more before it acts (a file, a link, a
   confirmation); one that opens a page has none (Nova música, Novo aviso,
-  Planejar o culto). Every "Excluir…" is the `trash`, every "Tirar…" the `x`
+  Planejar o culto). The audit of 2026-12-08 (phase E) took the
+  "…" off the ones that only open a page or a panel — Editar (Camadas),
+  Camadas, Bíblias instaladas, Qualquer outro culto, Editar tema, Editar a
+  tela, Configurações › Temas e fundos — and `menuLabels.test.mjs` refuses
+  them back; "Ajustes das saídas…" (the Multiview's) is "Telas e saídas", the
+  place's one name. Every "Excluir…" is the `trash`, every "Tirar…" the `x`
   (Camadas' overlays included), "Remover saída" the trash too; the ⋯ glyph
   only opens a menu ("Editar no planejador" is the `edit` pencil); "Pôr na
   prévia" everywhere (never "Selecionar"). A menu shows a key only where it
@@ -69,6 +76,29 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   today —, the letter keys by the church's choice), never typed by hand
   (`kbd: "F2"` fails the test). "Enviar ao ar" shows Enter in every row menu;
   "Encerrar…" shows Esc (which ends at once, the menu item asks first).
+  **What each screen command takes off and leaves is `src/lib/console/airActions.js`**
+  (vistoria de UX 2026-12-07, Onda 1; tested against `applyOp`): Tela preta
+  and Logo only cover the screens (the item and the sound go on under them),
+  Limpar texto takes the lyrics, the timer and the aviso (Fundo, media and
+  sound stay), the player's Parar takes the video or audio and its sound
+  (the lyrics stay), Encerrar takes text, media, avisos and the player's
+  music (Fundo, logo no canto, overlays, Aviso rápido and a fundo musical
+  stay). The pill's tooltips (`airTip`), the Programa menu (`airDoes`), the
+  player's Parar, Encerrar's question (`END_GOES`, `END_STAYS`), the shortcut
+  list and the Primeiros passos read their words there: never type them by
+  hand. "Adicionar à setlist" is on every Biblioteca row that can go there
+  (songs, and since this round videos, pictures and audios: the menu item and
+  the hover +, through `addStageToSetlist`), and every way in says the same
+  toast (`addedSay`). **One slot for every door** (vistoria 2026-12-07, Fase
+  B, owner's pick A): a new item enters right after the Setlist item in the
+  Prévia, else at the end (`addSlot` and the toast `addedAt` in setlistAdd.js, tested; the hook's
+  `afterId`, `insertRow` in useSetlistWrites.js) — the Biblioteca's + and
+  menu, the search, the Mídia, Pedidos, the Escola, the Bíblia and the
+  Setlist's own (+) alike; a drop keeps its own place; the controle remoto
+  adds at the end (`end`: its operator does not see the console's Prévia).
+  The toast says where and into which list: "X na setlist, depois de Y.",
+  "X no fim da setlist.", "X em “Culto de domingo”, depois de Y.". The Mídia
+  opened from Planejar o culto adds to that culto, not to the console's list.
   "Planejar o culto" lives in the bar's Culto, the Setlist's button and the
   service clock's Pronto para o culto — not in the Setlist's (+); "Atalhos" only in Ajuda (not Ver).
   **Every new feature reviews the menu bar** (owner 2026-11-09, "conexões do
@@ -182,6 +212,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   others, or while editing the arrangement, nothing folds. The body stays
   mounted, hidden. Don't confuse it with the dock frames' `collapsed`
   (joined as tabs) or No ar's `fold`/`gone` (no lyrics on air).
+  **A new console starts with Camadas folded** (owner 2026-12-08, audit F2 =
+  A: only the Fundo is ever used, owner 2026-10-28): `DEFAULT_LAYOUT.folded`
+  is `{ camadas: true }`, a console saved before keeps what it had (a save
+  with no `folded` reads as all open), and Padrão / Restaurar posições go
+  back to it (`restoreEnv`). While folded its header says what is there —
+  "Camadas · Fundo do culto · logo no canto · 1 sobreposição"
+  (`layersSummary` in src/lib/console/layersSummary.js, tested: the Fundo
+  first, then only what is ON, plus "texto oculto", "oculto" and "travado",
+  which must not hide with the list) — as the Panel's `count`, only while
+  folded: an open panel's header is still its name and its buttons. The
+  smoke opens it first (`openCamadas` in smoke.cjs).
   **Grupos que abrem e fecham** (owner 2026-10-19, Rodada H0; the owner's
   "Nem tudo precisa colapsar"): the areas of Configurações and the editors
   are `CfgGroup` (settings/parts.jsx: `{ id, k, title, summary, actions,
@@ -445,7 +486,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   carry `activity` (`ACTIVITY_KINDS` in `shared/live-state.mjs`: choice —
   a quiz question, its 2–8 options as cards —, truefalse, blanks —
   Complete a frase, word positions —, memorize, discussion — a timer),
-  built by `materialSlides` in school.js (types in `MATERIAL_TYPES`;
+  built by `materialSlides` in school.js (types in `MATERIAL_TYPES`, picked
+  in the material's editor as one band of chips with the chosen one's line
+  under them — owner 2026-12-08, round 2, J4 = A: nine cards held ~216 px
+  over the Título;
   quiz/truefalse keep `quiz_questions`, the verse types `slides`) and drawn
   by `ActivityView.jsx` (theme font/colour; the right card green with ✓);
   how far each slide was revealed is `content.revealed`, walked by
@@ -579,14 +623,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   themes.js; `ProjectionTheme.pinned`, toggled by "Fixar no console" in the
   strip's menu, the library's Temas tab and Configurações › Temas; none
   pinned = the default + most recent). With the module in the tray the
-  themes ride at the end of Camadas (card or drawer), never out of reach. **The Temas panel is its 9 slots** (owner 2026-10-14, `TEMAS_SLOTS`
-  in ThemeStrip.jsx): 3 a row (2 with "Miniaturas grandes"), only the
-  thumbnails — a name under one only when the theme has a name and
-  "Mostrar nomes" is on (`layout.temasThumb`/`temasNames`, per computer);
-  an empty slot is a dashed + that makes a new theme; the panel is as tall
-  as its slots (`Measure` → `locked.temas`), like Camadas. Its header has
+  themes ride at the end of Camadas (card or drawer), never out of reach. **The Temas panel is its themes and one "+"** (owner 2026-12-08, audit F1 =
+  A — it drew its 9 slots always, eight dashed "+" beside one theme; owner
+  2026-10-14, `TEMAS_SLOTS` in ThemeStrip.jsx, still the most it shows):
+  `themeSlots` (themes.js, tested) = the themes `consoleThemes` picks and
+  ONE empty slot, a dashed + that makes a new theme, until the nine are
+  taken; 3 a row (2 with "Miniaturas grandes"), only the thumbnails — a
+  name under one only when the theme has a name and "Mostrar nomes" is on
+  (`layout.temasThumb`/`temasNames`, per computer); the panel is as tall
+  as what it holds (`Measure` → `locked.temas`), like Camadas. Its header has
   the library (`palette` icon, as Temas everywhere; the library's right click pins a theme here)
-  and the **+ menu** (`menuRef`): Novo tema, Configurações › Temas…, Usar neste culto, Seguir o culto, Tornar padrão, Visualização.
+  and the **+ menu** (`menuRef`): Novo tema, Configurações › Temas e fundos, Usar neste culto, Seguir o culto, Tornar padrão, Visualização.
   Nothing else in the body: no "tema do culto" line, no buttons.
   **Camadas edits no look**: the layers come first, each with a pencil on
   hover; **the settings under the list stay folded until a pencil opens
@@ -604,7 +651,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   de parede…" (`pickServiceFundo`: **the one live door**, Rodada B
   2026-10-14 — the Programa's header button is gone; in the medium/narrow
   tiers the Camadas drawer of the Programa's pill keeps the pencil reachable)
-  and "Qualquer outro culto…" (Configurações › Culto); the Fundo layer
+  and "Qualquer outro culto" (Configurações › Culto; no "…": it opens a
+  page); the Fundo layer
   still has no options (the row keeps its eye and padlock). The text look is edited only in the Editor de
   temas; when the text on air looks otherwise (a song's own look) Texto
   principal says so and offers Restaurar (`applyThemeOnAir`) and Salvar
@@ -801,7 +849,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   without one still work as they did (the text only, the Fundo on air
   stays) and wear a mark (`NoBgMark`: a dot in Temas, "sem fundo" in the
   library and Configurações › Temas) with "Escolher fundo…" in their
-  menus. Temas' + also has "Configurações › Temas…".
+  menus. Temas' + also has "Configurações › Temas e fundos".
   `pickServiceFundo` (Console.jsx; Camadas › Fundo's pencil): the library
   picks today's papel de parede, saved as `Service.background` (the day's
   draft starts if need be), and the screens follow at once.
@@ -867,7 +915,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   never a panel, a list, the window's body or an output
   (`src/lib/glass.test.mjs`); a new floater joins the block. One screen, always live (no steps; Verificar is an overlay from the
   Saídas popover; Configurações, `settings/SettingsView`, is a window over
-  whatever is on screen, its own `cfg` state, `?config=`; its sections are
+  whatever is on screen, its own `cfg` state, `?config=`; **whose a section's settings are is a tag beside its title** (`.cfg-scope`:
+  "da igreja" / "deste computador", `SCOPE_LABEL` and `SCOPE_TIP` in
+  settings.js; I4 = A — it was a line of its own under the title); its sections are
   `src/lib/console/settings.js`, old ids resolve through `resolveSection`;
   its search indexes every row in `settingsSearch.js` — a new `FormRow k`,
   `CfgKey k` or `CfgGroup k` goes in the index, or `npm test` fails). **Sobre** is the last section
@@ -1037,9 +1087,16 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   temas' theme select and Excluir… in the form's header, the Mídia's search
   and list buttons in its chips row, the song editor's ☆, Excluir… and
   Imprimir… on its "Dados da música" heading (**the song editor is two tabs
-  in the bar**, owner 2026-11-30, the audit's card = Trazer: **Letra** — the
-  folding Dados da música, Notas, Cifra separada and Tamanho na tela over
-  the lyrics, open on a new song and closed on one that exists, the Slides
+  in the bar**, owner 2026-11-30, the audit's card = Trazer: **Letra** — ONE
+  fold over the lyrics, "Dados, notas e tamanho" (`song.info`; owner
+  2026-12-08, I3 = A: three stacked folds, a row of buttons and a fixed
+  paragraph left 170 px of lyrics on a notebook), its summary from
+  `songInfoSummary` (pageGroups.js, tested), holding Dados da música, Notas
+  para os músicos, Cifra separada and Tamanho na tela as plain headings, open
+  on a new song and closed on one that exists; then the parts' chips (one
+  click each), the chords of the song's key with **Mais** (Dividir aqui,
+  Duplicar estrofe, Importar cifra…) and the **"?"** that holds the syntax
+  (`LYRICS_HELP`: never a fixed paragraph, as in Editar vídeo); the Slides
   beside — and **Som e tempos** — Vídeo e tempos the whole width, Por
   tempo's slide picked from a list; both stay mounted, one draft, so the
   media still gives its length; "Trocar a letra pela cifra?" asks before an
@@ -1073,24 +1130,76 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   each field saves on blur or Enter, only what changed (`mediaInfoPatch`,
   `cleanSourceUrl` in src/lib/console/mediaInfo.js, tested: never an empty
   name or a link that is not http(s)). F2 and a double click still rename
-  in the list. **Termina em** (owner 2026-12-05: "cortar o final de um vídeo
-  sem precisar sincronizar com uma letra"): under Informações a video or an
-  audio of the computer (never a YouTube link) has its own end,
-  `Media.end_at` (s, stored as text) and `Media.end_fade` ("" = 3, 0 =
-  Corte), typed as 3:42 or 3:42,5, or "Aqui" = where it plays on air now
-  (`airPosition`), ✕ takes it off (`MediaEndRow`; rules and words in
-  `src/lib/console/mediaEnd.js`, tested). **Console only, the live state
-  knows nothing of it** (the outputs' bundle stays as it was):
-  `useMediaEnds` (Console.jsx, never /Janela) watches every 150 ms each
-  layer playing a file with an end (`layerEnds`: the media layer, the video
-  channel, the audio channel, a fundo musical included) and when it CROSSES
-  the point (seen before it, then past it, playing; once per item) sends
-  `endOps`: a single file `media.clear`/`video.clear` with `fade` and
-  `ended`, the audio channel `audio.ended` then `audio.clear` with `fade`, a
-  list its `*.advance` — so the Setlist automática goes on; the toast says
-  it ended at its mark. A song's own Fim on the same url wins
-  (`content.ends`). The player's bar ends there too (`endLengthOf` beside
-  `endLength`, PlayerBar.jsx). **A window's side menu is
+  in the list. **Editar vídeo** (owner 2026-12-07, mockup "Editar vídeo · uma
+  janela só", E1–E4 = A; it replaced the day's two doors, "Cortar início e
+  fim" and "Marcar os tempos com uma letra…" — don't bring either back):
+  ONE window for a video or an audio of the Mídia, the page `mediaedit`
+  (`MediaEditor.jsx`; `?mediaedit=<id>&song=<id>`, Editor size, it detaches).
+  **Editar** opens it — the right click of the Biblioteca (and the row's
+  hover pencil), of the Mídia (and the side panel's main button, with the
+  one-line `editSummary` under it), of a Setlist item, and "Editar o vídeo…"
+  in Planejar o culto; a picture or a PDF still goes to the Mídia
+  (`editsInWindow`, `src/lib/console/mediaEdit.js`, tested). It is Marcar os
+  tempos' page hosted (`SyncView` `host`): the timeline on the left, and on
+  the right three `CfgGroup`s (`mediaedit.*`) — **Informações** (Nome,
+  Categoria, Descrição, the Link de origem of a downloaded file), **Corte**
+  (Início, Fim, fade: `Media.start_at`, `Media.end_at`, s stored as text, and
+  `Media.end_fade`, "" = 3, 0 = Corte; Achar o som, Ouvir o início / o fim)
+  — **lean** (vistoria de UX 2026-12-07, V3 = A; `hostCut` in SyncView.jsx):
+  each row is the time, "Início aqui" / "Fim aqui" (the time playing now)
+  and Ouvir; one line says "O som começa a descer em 3:42 e sai do ar em
+  3:45" (the Fim is where the fade STARTS) beside the Fade; − / + and Achar
+  o som wait under "Ajuste fino" (`CfgDisc`); the timeline's instructions are
+  the "?" beside the controls, never a fixed paragraph —
+  and **Letra** — none ("Sem letra: o vídeo toca como está", Sincronizar com
+  uma letra… → `SongPickDialog.jsx`), or a song of the Biblioteca whose
+  slides are marked right there (Gravar, Buscar marcas…, Distribuir, the
+  Intro row), its name a menu (the other songs that use the file, Trocar a
+  letra…, Tirar a letra deste vídeo, Abrir no Editor de música — refused
+  with unsaved changes) and, for a video, "No ar mostra: A letra (só o som)
+  | O vídeo" (`Song.playback_mode` through `soundModeValue`). **One Salvar**
+  (the bar, Ctrl+S; E2): the file's information and cut on the Media row
+  (`cutPatch`), then the lyric — the file as that song's `audio_url`, its
+  marks (`marksPatch` in `src/lib/console/songMarks.js`, tested: both
+  `line_starts` and `slides[].start`, the parts inserted and a split of
+  one-slide lyrics into the lyrics; written only when the marks changed,
+  on the song read fresh, asking first when it was saved elsewhere
+  meanwhile) and **the same cut** (E3: a video has ONE Início and Fim; the
+  song follows the file's, so its Fim takes the lyrics off too; a file with
+  no cut that gets a lyric which had its own takes the song's, `cutFor`);
+  the console's `songSaved` refreshes the Prévia and the air. Linking,
+  swapping or taking a lyric off is part of the draft: nothing is written
+  before Salvar; a song taken off only loses the file (its marks stay). A
+  YouTube link gets only Informações and "Baixar para a Mídia". The Editor
+  de música keeps its own "Marcar os tempos" (the same page on its draft,
+  Aplicar; one rule for both, `syncProps`); a song with media and no lyrics
+  gets the Início and Fim rows there. Rules and words of the cut in
+  `src/lib/console/mediaEnd.js` (tested). **The live state knows nothing
+  new** (the outputs' bundle stays as it was): the Início rides the show op
+  as `position` + `fadeIn` (`rowStart` in stageFromMedia/stageAsBed, as a
+  song's `startArgs`), and the Fim is console only: `useMediaEnds`
+  (Console.jsx, never /Janela) watches every 150 ms each layer playing a
+  file with an end (`layerEnds`: the media layer, the video channel, the
+  audio channel, a fundo musical included) and when it CROSSES the point
+  (seen before it, then past it, playing; once per item) sends `endOps`: a
+  single file `media.clear`/`video.clear` with `fade` and `ended`, the audio
+  channel `audio.ended` then `audio.clear` with `fade`, a list its
+  `*.advance` — so the Setlist automática goes on; the toast says it ended
+  at its mark. A song's own Fim on the same url wins (`content.ends`). The
+  player's bar counts from the Início and ends at the Fim (`startLookup` —
+  by the item's Media id only: a song's playback is the same file and
+  starts where the SONG says —, `endLengthOf` beside the song's
+  `startFrom`/`endLength`, PlayerBar.jsx). Not covered: a list (Tocar
+  todos) starts each item at 0, Esc's Desfazer puts a file back where it
+  stopped, and another song that uses the file and was not opened here
+  keeps the cut it had. **Inside a window's panel a section has no fill of
+  its own** (owner 2026-12-08, mockup "Auditoria de layout 08/12", I1 = A;
+  audit L14): the window already raises its panel one step, and a card in it
+  was a third (a box in a box in the window — the Relatórios, whose
+  `.rp-card` is now only its heading and the space around it). A section is
+  parted by its heading and by space; fields, segs and tracks keep their
+  fill, for they are controls. A new page follows it: no card inside a
+  `.win-body .kx-panel`. **A window's side menu is
   always `WinNav`** (kx.jsx; owner 2026-10-22, "Bibliotecas" B2 = A,
   "standard for all windows"): docked on the window's surface, never a
   card or a Panel, a `line-soft` rule on its right, 240 px down to 180 as
@@ -1118,8 +1227,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   chip / the scrim pop ONE level (the first closes), the (x) closes the
   whole stack, and every exit goes through the top page's `escRef`
   (modes "esc" | "back" | "all" | "detach"), so the one unsaved guard asks —
-  **"Descartar as mudanças?" via `useConfirm`** (owner's pick, Rodada C;
-  Esc answers "continuar"), never the old two-step toast. Pages under
+  **"Mudanças não salvas" via `useConfirm`** (owner's pick, Rodada C;
+  Esc answers "continuar"), never the old two-step toast — **with three
+  answers** (vistoria de UX 2026-12-07, Fase C, owner's marks C1 = A, C2 =
+  A; `unsavedQuestion` in src/lib/console/confirm.js, tested): Salvar (the
+  page's own save, then on where it was going: close, back or detach; a
+  save that cannot happen — a song with no title — keeps the page open and
+  says why), Descartar, and Continuar editando, which is the one focused
+  (Enter never throws work away nor leaves). ConfirmDialog's `save` adds the
+  first button and answers "save"; every editor's guard reads it (song,
+  aviso, material, Editar vídeo, Marcar os tempos — "Aplicar" there —, the
+  theme and the screen editors). Pages under
   the top stay mounted and hidden (Voltar finds them as they were); a
   page's own keys (Ctrl+S, Mídia's Enter/Delete) sleep while covered
   (prop `active`) and defer to `.scrim:not(.win-scrim)`. Pickers that
@@ -1219,9 +1337,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Livre) — never place a column by hand in `Console.jsx` or `BibleEnv.jsx`.
   The Bíblia's dock (`layout.bibleDock`, `env: "biblia"`; modules Livros, Capítulos, Versículos, Texto, No ar — the text and
   No ar never leave; the old "Versão e busca" module is gone, 2026-10-14:
-  the install + and a view menu (Tema da Bíblia…, Células
-  pequenas/médias/grandes — `layout.bibleGrid`, per computer) are Livros'
-  header. **Every book cell shows both names** (Rodada R, owner 2026-10-29,
+  the install + and the cells' menu (Células
+  pequenas/médias/grandes — `layout.bibleGrid`, per computer; "Tema da
+  Bíblia…" left it on 2026-12-07: it is on the line above No ar and in the
+  menu bar) are Livros' header. **Every book cell shows both names** (Rodada R, owner 2026-10-29,
   R2a = A): the abbreviation on top (600, 13 px) and the whole name under
   it (meta, `fg-3`, one line, "…"), left-aligned by the group's colour bar;
   Células pequenas/médias/grandes are densities of that cell, the largest the
@@ -1287,12 +1406,46 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   **The reading has no max width** (Rodada R, R3, owner 2026-10-29): the
   verse cards fill the Texto panel and wrap as it narrows.
   The Bíblia has **no search field
-  of its own** (owner 2026-10-16): the console's search (the palette, `/`)
+  of its own** (owner 2026-10-16; since the vistoria of 2026-12-07, V4 = A,
+  a discreet line on top of Livros, "Digite a referência: jo 3 16",
+  `.bref-line`, says where to type and opens the same quick jump —
+  `BibleQuickJump`, no new search; Livros' locked height counts it, `REF_H`): the console's search (the palette, `/`)
   opens a reference there and searches a word (`request.search` → the
-  text panel's Buscar mode; Ler goes back). The text panel's header is the
+  text panel's Buscar mode, which the Ler | Comparar control shows as a third choice, Busca, while it is open — vistoria 2026-12-07, Fase D; Ler goes back). The text panel's header is the
   chapter, two icons (Selecionar todos, Limpar seleção) and Ler | Comparar;
   under it Recentes, Favoritos and Anotações are dropdowns on the left,
-  their counts inside the list. **No ar has no header** (owner
+  their counts inside the list. **Back to what the passage covered** (vistoria de UX
+  2026-12-07, Fase A, owner's mark F1 = A): while a passage is on air over
+  something else, a line under the No ar screen says "Antes: Hino de exemplo
+  · 2/6" with Voltar, which puts that item back on air where it stopped, in
+  one click, without leaving the Bíblia (`backFromBible`/`backLabel` in
+  src/lib/console/bibleBack.js, tested: the `live.history` entry the passage,
+  or the run of passages, took the place of; nothing covered, or an Esc in
+  between, = no line; sent through `stageFromHistory` + `restoreArgs`, off
+  while the screens are locked). Voltar ao anterior's list stays in the
+  Programa's pill. **The Bíblia in steps** (owner 2026-12-08, mockup
+  "Auditoria de layout 08/12", H1 = A; audit L1): a default column too short
+  for the three grids (under 660 px: `bibleStepped`, `BIBLE_STEPS_H` in
+  dock.js, tested — a window of 720 or 600 px; one of 768 px of content
+  keeps the three, but a maximized window on a 1366 × 768 SCREEN has about
+  720 with the taskbar and goes in steps)
+  shows ONE grid in Livros' panel: the 66 books, then every chapter of the
+  book, then every verse (`STEP_SIZE` in bibleFit.js, 24 px cells; only
+  Salmos and its 119 scroll, never pages). A click walks forward; the line
+  on top (`.bsteps`: "Livros › Salmos › 23 · 6 versículos") walks back; a
+  book or chapter that changes any other way (a typed reference, Recentes,
+  a search result) shows its verses; it opens on the books each time the
+  column turns short. Capítulos and Versículos keep their place in the dock
+  and take no room (fitDock's `merged`), nothing is locked, and while editing
+  the arrangement the three panels are there. Only the default column: any
+  other arrangement is the operator's. (Before it, the "Digite a referência"
+  line pushed the last rows of books out of a 960 × 600 window.)
+  **Enviar ao ar sits right under the No ar screen** (H2 = A; `.bsend`): 40
+  px, the whole row, with the reference in it ("Enviar ao ar · João 3:16-18"),
+  "+ Setlist" (its name is still Adicionar à setlist) and the star beside it;
+  then the Antes line, then Selecionado, as tall as the slides it lists (no
+  big empty state: one hint line), then the Anotação. The column has no
+  footer any more. **No ar has no header** (owner
   2026-10-16): its screen on top and the Programa's pill with icons only
   (the state's dot, Tela preta, Logo, Limpar, Encerrar). It starts as its three columns
   (`fromBibleArrangement`); BibleEnv builds the modules, Console.jsx keeps
@@ -1336,14 +1489,24 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   inline, Tamanhos, **Divisão as a menu** (Exato: the one-click splits and
   Digitar… under one `dock-preset-btn`), No
   ar Colunas | Janela, Travar, the Painéis button (its menu: Salvar,
-  Salvar como…, Excluir…), Restaurar, Concluir. While editing,
+  Salvar como…, Excluir…), Restaurar, Concluir — **the way out never
+  wraps** (owner 2026-12-08, round 2, J3 = A; at 1240 Concluir fell alone to
+  a second line): what does not fit wraps inside `.arr-body`, Restaurar and
+  Concluir stay at the right end of the first line (`.arr-out`), and under
+  the wide tier Tamanhos, No ar and Travar wait in one "Opções ▾" menu;
+  while editing, the Prévia's badge hides (its edit header says the name).
+  While editing,
   every splitter shows its side's size in % of the split and a click on
   that badge lets one type it (`Split` label/onPercent in kx.jsx, Dock.jsx). The banner's **Tamanhos: Livre | Por %** (owner 2026-10-15, Rodada D; per environment, per dock): Por % keeps `mode: "pct"` and `ref` (the box the sizes were made for) on the dock, `fitDock` scales the fixed sizes by the box on screen over `ref` so the proportions survive another window size (minimums and locked heights still win), and splitters snap to 5 % (`rebaseDock`, `setDockMode`, `snapPct` in dock.js, tested). **Exato** (owner 2026-10-22, Rodada P4-2 = A) keeps `mode: "exact"` and `ref` and every split's `weights` (one per child, summing 100): the open children share the room by them, so 33 · 33 · 34 is exactly that at any window size (no 5 % snap, no flexible child; the last open one only takes the rounding); minimums, locked heights, folds and the Programa's 16:9 still win (`allocateWeights` in `fitNode`), and the `sizes` follow the weights as drawn in `ref` (`syncExact` in `normalizeDock`), so a structural edit or leaving Exato keeps what is on screen (`setDockMode` takes the frame on screen). A splitter there trades weight between the open children on its two sides only, in whole % (`resizeExact`; typed on its badge: as typed; double click: the two share evenly, `evenExact`); the banner's one-click 50 · 50, 33 · 33 · 34 and 25 · 50 · 25 (`presetsForSplit`) and "Digitar…" (`parseWeights`) act on the split whose splitter was touched last while editing, else the outer one (`setSplitWeights`; `Split onPick`). **Travar fora da edição** (owner 2026-10-22, Rodada P4-1 = A): one switch per environment, in the banner (`DockLockSwitch`) and in Ver; on, outside the edit, every gap is a plain `dock-gap` (no drag, arrows or double click). It is `lock: true` on the dock beside `mode`/`ref` (`dockLocked`, `setDockLock`), so it rides `normalizeDock`; a named arrangement or another tier's dock coming in takes the switch as it is (`withLockOf`; `switchTier`'s `fresh` gives a tier never arranged the console's own, locked), Padrão and Restaurar posições keep it, and it never makes an arrangement "· alterada". The Programa, the
   Prévia and the Setlist never go to the tray; the player rides under the
   Programa until it is placed (× sends it home). The tray is this
   computer's (owner 2026-10-13): Ver's and Configurações › Console's module
   switches move a module in or out of it (`uiLayout`/`setUiLayout` in
-  Console.jsx); **a module comes back where it was** (owner 2026-11-17: the
+  Console.jsx); **Ver lists the panels of the environment on screen**
+  (vistoria 2026-12-07): in the Bíblia, Livros, Capítulos and Versículos
+  (`BIBLE_MODULES` in layout.js, `bibleUiLayout` over the Bíblia's
+  dock; Texto and No ar never leave), its head "Ver · Bíblia", and the last
+  rows under the head "Organizar"; **a module comes back where it was** (owner 2026-11-17: the
   Slides came back over the Prévia): going to the tray it leaves `was[id]`
   on the dock (the modules of the sibling node it sat beside, the side, its
   size, or the tabs it sat with; `placeOf`), and `returnModule` puts it
@@ -1354,11 +1517,19 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   tray and never makes an arrangement "· alterada"; the church's old `console_hidden_modules` only seeds a
   console whose arrangement was never changed (after a restore every
   module comes back, `trayFromChurch`), and nothing writes it any more.
-  Until the operator changes it, the culto's dock follows the width as the
-  old tiers did (`fromArrangement` with `tier`: wide, the four columns;
-  medium, no right column — Camadas a drawer, the Setlist beside the
-  Prévia; narrow, also the Biblioteca over the Slides), and Padrão does
-  too. **One culto arrangement per width tier** (owner 2026-10-14, the
+  Until the operator changes it, the culto's dock follows the width
+  (`fromArrangement` with `tier`), and Padrão does too: wide, the four
+  columns; **under it the Setlist has the column at the right, as in the
+  wide console** (owner 2026-12-08, mockup "Auditoria de layout 08/12", G1 =
+  A; `smallArrangement` in dock.js, tested — it was a box beside a small
+  Prévia, 5 rows at 1240 × 800 and 3 on a notebook) — medium: Slides |
+  Programa over (Prévia | Biblioteca) | Setlist, the Slides with the whole
+  height and the Biblioteca (reached by the search during a service) beside
+  the Prévia; narrow: Biblioteca over Slides | Programa over a Prévia of its
+  size | Setlist. The centre is as wide as its screens can use; what is left
+  widens the Slides at medium (never a width an old layout gave them) and the
+  Setlist at narrow. Camadas (a drawer), Temas, the Painel and No ar are in
+  the tray there, as before. **One culto arrangement per width tier** (owner 2026-10-14, the
   small-screen review): `layout.dock`/`dockPreset` are the tier's on
   screen (`dockTier`); when the tier changes `switchTier` (layout.js,
   tested) keeps them in `tierDocks` and brings the new tier's back (none =
@@ -1393,8 +1564,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   owner 2026-10-13, which replaced the two-band centre of #136/#138):
   Biblioteca and Slides are whole columns; the **centre** (`live`) is the
   Programa on top (CenterPanel: the monitor or the Multiview, and the
-  player **always visible**, dimmed while idle — only its icon then, **no
-  placeholder words** — **in two rows** (Rodada F1, owner 2026-10-16): the
+  player **always visible** — **idle it is a 28 px strip**, its icon and the
+  meters, **no placeholder words** (owner 2026-12-08, G3 = A; it held 64 px
+  of dimmed buttons, "0:00" and "--:--"): its two rows open when a media
+  starts, and the band under the Programa gives the 36 px (`fitDock`'s
+  `playerIdle`, `PLAYER_IDLE_SLOT`, `idlePlayerIn` in dock.js, tested; the
+  dock eases it) — only when the Programa is not squeezed, so **its screen is
+  the same size idle and playing**; a squeezed one keeps the 36 px empty
+  under the strip (`.mons.is-idle-slot` sets `--live-k`). With a media it is
+  **in two rows** (Rodada F1, owner 2026-10-16): the
   first is what plays (the file icon, the title — a small floor, **cap
   `min(28cqw, 260px)`** (Rodada N1, owner 2026-10-20: the bar keeps at least
   half the row), the whole title its tooltip — and "n/m" in a list; **no
@@ -1429,7 +1607,17 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   no seek) and below it one row that
   **ends at the centre's edge**: the Prévia (44 % of the centre at first),
   then the **tabs panel**
-  (`TabsPanel.jsx`); under the Biblioteca, the Slides and the centre the **No ar**
+  (`TabsPanel.jsx`) — **on a big monitor the centre stacks** (owner
+  2026-12-08, mockup "Auditoria de layout 08/12" round 2, J6 = B; the
+  operator sees the air on the projector, and a 1010 × 568 Programa took a
+  third of a 1920 screen): from `STACK_W` (1780 px of the console's grid,
+  dock.js, tested) the default is the Programa over a Prévia of the same
+  size, as wide as two 16:9 screens and the player fit the height (704 ×
+  396 on a maximized 1920 × 1080), the Programa a fixed height so the No ar
+  strip takes its room from the Prévia, and the Painel (`abas`) a column of
+  its own beside the centre with the rest of the width; only the default
+  (`fromArrangement`'s `stack`): a dock the operator arranged keeps its
+  shape, Padrão and Restaurar bring this one; under the Biblioteca, the Slides and the centre the **No ar**
   strip, the Setlist's column running to the bottom beside it (owner
   2026-10-14, `layout.onairSpan` "columns", the default; "window" puts it
   under every column, edge to edge — Editar painéis › No ar, dock.js
@@ -1463,7 +1651,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   (`health.onAir.short`) — **no "no ar há"** (Rodada F1) — then Voltar ao
   anterior (its popover opens above the pill), the Camadas drawer (only
   while Camadas is in the tray), Multiview and the screen actions Tela
-  preta, Logo, Limpar (owner's pick B), then a separator and **Encerrar
+  preta, Logo, Limpar (owner's pick B) — **the three say their name beside
+  the glyph** on a Programa of 580 px or more (owner 2026-12-08, G2 = A: the
+  panic buttons were glyphs alone; `ScreenActions words`, `.pp-wbtn` /
+  `.pp-w`, the Programa's pill only — the Bíblia's No ar keeps the glyphs;
+  up to 700 px the item's title gives its room first; the pill stays INSIDE
+  the screen: the bar under it was weighed and refused on 2026-11-30) —,
+  then a separator and **Encerrar
   apart, in `--danger-fg`** (`pp-end`, icon only; Rodada DS1 — "Travado"
   is 12 px; the Programa's menu ends with it after a separator). As the screen narrows
   (container queries on the screen, `prog-screen`) it **folds once**: at
@@ -1615,7 +1809,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   the editors' working selection boxes, `.le-hit.is-sel`, stay gold:
   tools, not cards),
   **red only alerts and Encerrar** (`danger`, `air-fill` for the red
-  buttons), green "OK/connected/done" is `ok` (never the on-air tokens);
+  buttons), green "OK/connected/done" is `ok` (never the on-air tokens) — **and only
+  on what works now** (owner 2026-12-08, round 2, J5 = A: `ok` has the air's
+  hex, so a licence chip or "Atendido" read as NO AR): a connection, an
+  output open, the meters, the sync in dia keep it; a pedido atendido, a
+  licence, a step or a mark done, a progress bar are neutral (`stateColors.test.mjs`);
   marked (several) and Travado stay blue. **Gold has two jobs only**
   (owner 2026-11-30, mockup "Console ao vivo", quadro 5 = C): selecionado
   and "algo novo" (the dots of Ver, the Painel's tabs, the menu items); the
@@ -1634,7 +1832,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   protan/deutan ΔE); on air and selected at once: the gold wash, the green
   ring and the number on a green chip; labels and numbers on a wash pass AA
   (`fg-2` on the green one, `fg-1` on the gold one); a done row dims only
-  its glyph; a note is a mark in the corner. The rings are inset
+  its glyph; a note is a mark in the corner. **The state is also a word**
+  (vistoria de UX 2026-12-07, V1 = A: on the rows it was colour only): a
+  small tag at the row's end, "No ar" in green or "Prévia" in gold
+  (`StateTag` in kx.jsx, `.kx-state` in bundle.css; on air wins when a row
+  is both; grey under a covered air; the hover actions take its place), on
+  every `Row` and on the Slides column's slides — never on the No ar strip
+  or the Bíblia's verses, whose panel is the state. The rings are inset
   box-shadows (a contrast theme drops them; its block draws the states),
   and the keyboard's ring over a gold wash is `fg-1`, gold elsewhere. **Switches** (`kx-switch` in bundle.css, beside the old
   `.sw2`; role=switch, every one: SwitchRow, the
@@ -1762,7 +1966,20 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
 
   (`User.letter_keys`: ligadas / com Shift / desligadas, Configurações ›
   Console; `liveAction(e, letters)`, `shortcutsFor`, `keyHint` for every
-  menu or tooltip that names one; Ctrl+F searches in every choice); tab
+  menu or tooltip that names one; Ctrl+F searches in every choice); **Esc and
+  the double click are the church's choice too** (vistoria 2026-12-07, V5 and
+  V6 = A; Configurações › Console › Atalhos, both travel in the backup):
+  `User.esc_key` — end (the default: at once, with Desfazer) | ask (the
+  button's own question, only with something on air) | off (Esc only closes
+  what is open) —, read by the console's key handler (`escMode`), a detached
+  panel (it only relays `air.end` on "end") and the outputs' `screenKeyOp`
+  (an output cannot ask: only "end" ends there); Encerrar's tooltip
+  (`endTip`), the Encerrar… menu items' key and the shortcut list follow.
+  `User.double_click` — send (the default) | prepare: every list's double
+  click that sends reads `dblSends()` (`src/components/console/dblSend.js`:
+  Biblioteca, Setlist, Slides, No ar, the Bíblia, the Mídia, the palette,
+  Avisos, Timers, the Escola), and the tooltips drop "2 cliques enviam"
+  (`dblWord`); a new list that sends on a double click uses it too; tab
   lists use `onTabsKey` + `tabStop` (kx.jsx, ARIA tabs: roving tabindex,
   ←/→ Home End). **The console's zoom** (Ctrl+= / Ctrl+− / Ctrl+0,
   Configurações › Console › Zoom, 90–150 %, settings.json per computer:
@@ -1828,7 +2045,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   else Configurações › Culto's `User.autoplay_gap`, 5 s — set beside the
   footer's switch as a short "5s", owner 2026-11-10: `AutoplayGap` in
   Rundown.jsx, a menu of 0s/3s/5s/10s and "Padrão", `pauseWord`, dimmed
-  while Autoplay is off; Planejar o culto keeps its select), counted down on its
+  while Autoplay is off; Planejar o culto keeps its select; **on, it says so**
+  (vistoria 2026-12-07, V2 = A): the footer reads "o próximo entra sozinho"
+  where the count was (the count in its tooltip) and the Setlist's header
+  wears the tag AUTOPLAY, `AutoplayTag`, in view with the list scrolled),
+  counted down on its
   row and in a toast with Cancelar. "Ended" is `itemEnded`
   (`src/lib/console/autoplay.js`, tested): a file's end as an output reports
   it (`live.ended`: `media.clear`/`video.clear` with `ended`, a list past its
@@ -2301,7 +2522,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   never a text item), a reference, a duration (a timer) and else searches
   the songs. **A new item lands after the item opened** (`insertionIndex`),
   then after the one just added, so adds in a row keep their order; nothing
-  open = the end; the adder says "depois de …". The
+  open = the end; the adder says "depois de …". **One place to add**
+  (owner 2026-12-08, mockup "Auditoria de layout 08/12" round 2, J2 = A;
+  audit L17: the quick field on top and a bar of nine buttons under the
+  list, two rows on a notebook): the button beside the field adds what was
+  typed, and empty it is "Adicionar ▾" (`.pl-add-btn`), the menu of the
+  nine kinds; the kind's form opens right under the field, flat over the
+  list (no bar under the list any more; the smoke clicks Adicionar › Seção).
+  A menu opened from a button by the keyboard opens under the button
+  (`menuRequest`, ContextMenu.jsx). The
   Mídia's row menu and side panel have "Adicionar à setlist". Closing
   Novidades by Esc or the scrim counts as seen.
 - **Mensagem ao palco** (owner 2026-11-30, the audit's card = Trazer): the
@@ -2361,8 +2590,12 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   to the remote's). Both codes sign in on the same page and the code decides
   the role (its own cookie `keryx_team`; signing in with one clears the
   other's). **KERYX no celular** (owner 2026-10-27, marks: that name, "A ·
-  uma tela", main switch + one per code): Configurações › Telas na rede has
-  ONE group for both (`PhonesBlock.jsx`, `rede.celular`; `phonesSummary`):
+  uma tela", main switch + one per code): **Configurações › Conexões** has
+  ONE group for both (`PhonesBlock.jsx`, `rede.celular`; `phonesSummary`;
+  owner 2026-12-08, mockup "Auditoria de layout 08/12", I4 = A: it was a
+  group of Telas na rede, where nobody looking for "conectar o celular" went
+  — Telas na rede is the screens alone now, and Ferramentas › Conexões ›
+  KERYX no celular opens Conexões):
   the switch "Celulares" (`network.phones.enabled`, `setPhones`; never set =
   on, so the doors decide as before; shown on only while a door is open; on
   with none open opens both; off signs every phone out and keeps each
@@ -2737,8 +2970,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   the church's GERAR (cultos, escalas) sends its pedidos and chat to the
   Painel. This computer is a DEVICE of the GERAR, never a person: an
   administrator there makes a one-time code (it names the computer), typed in
-  Configurações › **Conexões** (a section of its own, the GERAR its first
-  group, D1 = A; `settings/ConexoesSection.jsx`), traded at the GERAR's Edge
+  Configurações › **Conexões** (a section of its own, D1 = A;
+  `settings/ConexoesSection.jsx`; since 2026-12-08, I4 = A, KERYX no celular
+  is its first group and the GERAR the second, each folding with its
+  summary), traded at the GERAR's Edge
   Function `keryx-link` for a session; `electron/gerarLink.cjs` (tested
   against a fake GERAR) keeps only the refresh token, sealed (`sealWith`, as
   the Google token; no system protection = refused), the access token in
@@ -2968,7 +3203,7 @@ displays stay awake** (WIN-01): one `powerSaveBlocker`
 `prevent-display-sleep`, started with the first output and stopped
 after the last (`keepAwake` in outputs-manager.cjs, injected in tests;
 `keepsAwake()` for the smoke) — Chromium holds a wake lock only while a
-video plays, so a verse through a sermon went black. **The Saídas popover is one switch per local row** (2026-10-13): ligado = the window exists, the name of an open output brings it forward, states are plain text (`rowStatus` in `src/lib/console/outputs.js`, tested), and each row of the four renderer outputs says what it receives, "Recebe: Tudo ▾" (owner 2026-10-27, S1 = A; Palco, Pastor and Transmissão have none) and the banner stays the active alert; network rows keep Esquecer. **Recebe and Destino share one line with no words** (owner 2026-11-08, mockup P1 = A): the eye and what it receives, the monitor and where it opens — Automático says what it chose, "Automático · Tela 3" / "Automático · janela" (`placementWord` with the row's placement). Its header has **Fechar todas…** while a local output is open (owner 2026-11-10; `openLocalKeys`/`closeAllQuestion` in outputs.js, tested): one `useConfirm` question that opens on Cancelar (`danger`: what is on air leaves those screens), then each closes as its own switch would; network screens are never closed from here. The popover has **no Tela ociosa** (Temas e fundos has it) and its footer is Verificar tudo · **Identificar telas** · Telas e saídas: ONE identify for all (owner 2026-11-09; the popover, Verificar and Configurações › Telas call the same): for 3 s every connected monitor shows a dark veil with "Tela N" and, in gold, the outputs full screen on it by the console's names ("Projeção · Letras"), "Console" on the operator's own, "livre" in grey on one with nothing; an output open in a window gets "Janela" and its name over its own box (`identifyPlan`/`identifyHtml` in outputs.cjs, tested; `identify(names)` in outputs-manager.cjs, IPC `keryx:displays:identify` with the console's names; `identify-outputs` is the same, kept as an alias). **Remover saída** (Telas e saídas; also "Adicionar saída" there and in the popover) hides an output from the popover, the tabs and Verificar and never opens it at launch: the flag is `removed` on the electron settings `"outputs"` entry (per computer, carried by Exportar/Importar ajustes), the OutputPref row stays, so re-adding restores everything; `/Projection` is not removable (the Prévia mirrors it and send auto-opens it), and a network screen showing a removed page keeps working and keeps its row. Each renderer output (Projeção, Letras, Vídeo, Avisos) has its own settings, one `OutputPref` row per page path shared by the window and network screens showing that page: pages draw through `OutputScreen` (`src/lib/outputPrefs.js`, tested); no row means the output exactly as before. **Telas e saídas is a thumbnail grid** (owner 2026-10-13, no more vertical tabs — old `telas/<tab>` links just resolve to the section): one card per output showing a real still of what that screen draws now (`OutputPreview`, settings/OutputPreview.jsx — the card, the Editor and Telas na rede share it; connected network screens get the same still there); **the card is lean** (Rodada H2, owner 2026-10-19): the thumbnail, then icon · name · state dot · Abrir/Fechar on one line, then the status ("Tela cheia na Tela 2 · abre ao iniciar · com ajustes"; Remover no clique direito), and clicking the thumb opens the Editor on that screen — where the screen opens (the monitor select) and Abrir ao iniciar live in the Editor's **Destino** block (`useDisplays`, settings/useDisplays.js, one hook for the card and the block), every other setting in the other four. **The page is groups** (Rodada H1, owner 2026-10-19): Telas (the monitors and Identificar telas, static at the top — telas 1, 2 and whatever else is connected never fold; **since 2026-11-30 a map**, quadro 3 = B: each monitor's box holds the outputs on it — open full screen there or chosen for it — as chips with a dot when open and an "abre ao iniciar" toggle, the rest under "Sem tela fixa" with why (Automático, a window, a monitor off); a chip dragged to another monitor, or its right click › Abrir na Tela N / Automático / Sempre numa janela, changes where it opens; the last change has Desfazer — `monitorMap`, `changeWords`, `undoPatch` in src/lib/console/monitorMap.js, tested), Saídas (the cards in a `repeat(auto-fill, minmax(200px, 1fr))` grid, 3–4 across; the footnote is the group's last line), Transições, Som e YouTube and Arquivo de ajustes (the last three closed, each with its summary); the Tela ociosa is no longer here — it is a group of Temas e fundos. **O que esta tela recebe** (Rodada H2 / G10, owner 2026-10-19; replaced Conteúdo and Mostrar) is ONE content rule per output, the same list on every output, `OutputPref.content_rule` = `{ kinds, top: { alert, logo }, empty: wall | black | logo }`: the kinds are `RULE_KINDS` of `src/lib/contentKinds.js` (Letras, Bíblia, Texto livre · Imagens, Vídeos do computador, YouTube, Apresentações (PDF) · Relógio e timer, Avisos — the same layers as Transições, finer where an operator thinks in files), "Por cima de tudo" is the Aviso rápido and the Logo no canto (the Camadas layer; it replaces `show_logo`), "Sem item da lista" (Comportamento) is what the screen shows with nothing from its list on air (the papel de parede as always, the Tela preta or the Logo). `ruleOf(pref, page)` reads the saved rule, else migrates lazily — nothing is written — the page's own rule (`PAGE_RULES`: what `lyricView`/`videoView`/`noticeView` drew; views.js now only documents them) with the old `content`, `hidden_kinds` and `show_logo` applied, so no row or an old row draws the same screens as before (a table of tests in outputPrefs.test.mjs; the old fields stay in the table, user data, read only there). `applyRule` filters the live state through it (`prefState`, the outputs, the Prévia, the Multiview): a layer whose kind is not in the list goes, the output shows what is under it or the idle look, a song's playback track keeps playing only where text kinds are received (`track`), overlays follow the text kinds, the console's Tela preta reaches every output but a screen of avisos only and the Logo every one but the screens of videos and avisos (as the old views did). The Vídeo screen plays its clip full screen while its kind (`ruleKindOf`: a video of the computer or YouTube) is in the list, and now also draws a video of the projector's media layer through the renderer; the clip's name over it only with Ajustes › Conteúdo › **Nome do vídeo** (`OutputPref.options.video_title`, off by default, `videoTitleOn`; owner 2026-11-12, V = A). **The Palco and the Pastor** list the parts of their design instead (Cifra, Nome da parte, Relógio e tempo, Notas para músicos, Próximo slide / Próximos itens: today's `stageOptions`/`pastorOptions`; the select that swapped the whole design is gone — an old `content` on their row still works and Ajustes says so, with the way back) and keep only the Aviso rápido of the rule (`top.alert`). The Prévia warns, for every output that normally shows the prepared kind and by its rule will not (`leavesOut`: the one test behind every warning, so a Vídeo screen without lyrics by design never warns), with an amber band "X não vai mostrar Y · fica o papel de parede" and its fix "Mostrar Y também" (owner 2026-10-27, P1 = A; `outputsNotShowing`, `stageRuleKind`, `ruleWithKind`); the Multiview's quadrant label carries the rule's short name (`ruleLabel`), the whole line in its tooltip, as a button to the same menu as Saídas' "Recebe" (S2 = A; still no destination controls), and a quadrant whose rule leaves out what is on air says so on its image, "Não recebe Letras · papel de parede" (P3 = A, `leftOutNow`); the Programa's pill counts only the screens that show the item, "em 1 de 2 telas" in amber, its tooltip saying which output leaves what out (P2 = A, `outputsLeavingAir` → `outputHealth`'s `leaving`). **What an output receives changes from the console too** (owner 2026-10-27, mockup "Telas e saídas, mais simples", T1–P3 all A): `useOutputRules` (src/components/console/useOutputRules.js) is the one door for Saídas' "Recebe", the Multiview's chip and the Prévia's fix — the four shortcuts (`ruleWithShortcut`: Por cima de tudo and Sem item da lista stay) and "Personalizar no Editor", saved at once, the toast saying what it took off the air now (`ruleDrops`) with Desfazer and Ctrl+Z (S3 = A). A new kind of content gets its entry in `RULE_KINDS` (and a row in Transições if it has one). **The Aviso rápido is one bar on every screen, in each screen's look** (Rodada E3, owner 2026-10-16): `alert.show` is drawn by `AlertBar` (`src/components/screen/AlertBar.jsx`, `.ks-alert` in screen.css) — inside ScreenRenderer, over a design (LayoutRenderer's `alert`, never inside its Projeção element; docked beside a Faixa at its edge, `alertDock` — the Palco's bar above its Próximo), over the Vídeo's clip (`AlertLayer`, a fixed box); the old framer-motion pill (AlertOverlayRenderer) is gone, don't bring a second look back. **Its look is ONE for the church** (owner 2026-11-09, mockup "Avisos · um lugar só", A4 = A): Estilo (Faixa/Pílula), Cores, Tamanho (P/M/G) and Entrada (Deslizar/Aparecer/Nenhuma) are `User.alert_look` (Configurações › Telas e saídas › **Avisos**, with Som do aviso; `alertLookOf` in shared/live-state.mjs checks it), stamped by the console on every `alert.show` as `alert.look` (`useLiveOps`; before it is set, the Projeção's old `alert_*` keys: `churchAlertLook`), so the network pages draw it too; a change re-shows an aviso on air. **Each output keeps only Posição (Alto/Baixo)** in the Editor's Ajustes › Aviso rápido, `alert_position` of `OutputPref.options`, read by `alertOptions(pref, page, church)` (tested; the other `alert_*` keys stay stored, unread; no key = `ALERT_DEFAULTS`, the amber band across the top as the Projeção always drew it — except **the Palco, whose bar starts at the bottom** (owner 2026-10-16, `alertDefaults`: its header with title, Tom, BPM and clock is what the musicians read, and its old pill sat there; its Ajustes can still say Alto) — so every caller passes the page) and carried as `alert.look` by `prefState` (only when not the default, so no row = the same state) or `alertOf` (Palco, Vídeo's clip); the entrance respects reduced motion, and a type `"alert"` stays red. Every output keeps the alert (its rule's "Por cima de tudo" can leave it out); the Palco shows it while a song is on air, the Pastor's page never (`showsAlert`). The Programa monitor draws the raw live state, so it shows the default bar. **Exportar / Importar ajustes das saídas** (Telas e saídas) is one JSON file with every output's placement and every page's `OutputPref` settings (`src/lib/outputsFile.js`, tested; the theme travels by name): the main process only saves and reads the file (`keryx:displays:export-file` / `import-file`, 1 MB at most); the console checks it, says what will not come out the same on this computer, and applies it through `displays.set` and `OutputPref` (rows updated or created, never deleted). A new setting on `OutputPref` goes in that file too (the Aviso rápido's `alert_*` options ride in `options`, checked both ways by `cleanAlertOptions`; the rule rides as `content_rule`, checked by `normalizeRule`, and a file from before it migrates from its old Conteúdo / Mostrar fields the same way a row does). **Cada tela é dona do seu desenho** (owner 2026-10-13; reverte a decisão
+video plays, so a verse through a sermon went black. **The Saídas popover is one switch per local row** (2026-10-13): ligado = the window exists, the name of an open output brings it forward, states are plain text (`rowStatus` in `src/lib/console/outputs.js`, tested), and each row of the four renderer outputs says what it receives, "Recebe: Tudo ▾" (owner 2026-10-27, S1 = A; Palco, Pastor and Transmissão have none) and the banner stays the active alert; network rows keep Esquecer. **Recebe and Destino share one line with no words** (owner 2026-11-08, mockup P1 = A): the eye and what it receives, the monitor and where it opens — Automático says what it chose, "Automático · Tela 3" / "Automático · janela" (`placementWord` with the row's placement). Its header has **Fechar todas…** while a local output is open (owner 2026-11-10; `openLocalKeys`/`closeAllQuestion` in outputs.js, tested): one `useConfirm` question that opens on Cancelar (`danger`: what is on air leaves those screens), then each closes as its own switch would; network screens are never closed from here. **The state is said once** (owner 2026-12-08, mockup "Auditoria de layout 08/12" round 2, J1 = A; audit L10: the switch, "Fechada" and a "Janela" line said it three times, 20 lines for 6 outputs): a local output closed with nothing to tell is ONE line — its switch, name and Destino as a quiet chip that fills on hover or focus, no Recebe (`rowCompact`); an open one has its name with what it shows beside it and where it is ("Tela 2") where "Aberta" was (`rowStatusText`, `rowShowsMeta`); a group whose rows are all short folds to one line, "Palco · 2 fechadas", that opens with a click until the popover closes (`groupFolds`, never the Público); a drop, a failure, a reconnection or the lock keep the full row (outputs.js, tested). The popover has **no Tela ociosa** (Temas e fundos has it) and its footer is Verificar tudo · **Identificar telas** · Telas e saídas: ONE identify for all (owner 2026-11-09; the popover, Verificar and Configurações › Telas call the same): for 3 s every connected monitor shows a dark veil with "Tela N" and, in gold, the outputs full screen on it by the console's names ("Projeção · Letras"), "Console" on the operator's own, "livre" in grey on one with nothing; an output open in a window gets "Janela" and its name over its own box (`identifyPlan`/`identifyHtml` in outputs.cjs, tested; `identify(names)` in outputs-manager.cjs, IPC `keryx:displays:identify` with the console's names; `identify-outputs` is the same, kept as an alias). **Remover saída** (Telas e saídas; also "Adicionar saída" there and in the popover) hides an output from the popover, the tabs and Verificar and never opens it at launch: the flag is `removed` on the electron settings `"outputs"` entry (per computer, carried by Exportar/Importar ajustes), the OutputPref row stays, so re-adding restores everything; `/Projection` is not removable (the Prévia mirrors it and send auto-opens it), and a network screen showing a removed page keeps working and keeps its row. Each renderer output (Projeção, Letras, Vídeo, Avisos) has its own settings, one `OutputPref` row per page path shared by the window and network screens showing that page: pages draw through `OutputScreen` (`src/lib/outputPrefs.js`, tested); no row means the output exactly as before. **Telas e saídas is a thumbnail grid** (owner 2026-10-13, no more vertical tabs — old `telas/<tab>` links just resolve to the section): one card per output showing a real still of what that screen draws now (`OutputPreview`, settings/OutputPreview.jsx — the card, the Editor and Telas na rede share it; connected network screens get the same still there); **the card is lean** (Rodada H2, owner 2026-10-19): the thumbnail, then icon · name · state dot · Abrir/Fechar on one line, then the status ("Tela cheia na Tela 2 · abre ao iniciar · com ajustes"; Remover no clique direito), and clicking the thumb opens the Editor on that screen — where the screen opens (the monitor select) and Abrir ao iniciar live in the Editor's **Destino** block (`useDisplays`, settings/useDisplays.js, one hook for the card and the block), every other setting in the other four. **The page is groups** (Rodada H1, owner 2026-10-19): Telas (static at the top — telas 1, 2 and whatever else is connected never fold — with Identificar telas; **the map is the grid**, owner 2026-12-08, mockup "Auditoria de layout 08/12", I2 = A: each monitor is a heading ("Tela 2 · 1920×1080") over the CARDS of the outputs on it — open full screen there or chosen for it —, the rest under "Sem tela fixa"; a card dragged to another monitor, or its right click › Abrir na Tela N / Automático / Sempre numa janela, changes where it opens; each card has its "abre ao iniciar" toggle (a button, not a switch); the last change has Desfazer — `OutputsMap` in TelasSection.jsx over `monitorMap`, `changeWords`, `undoPatch` in src/lib/console/monitorMap.js, tested. Until then the page listed every output twice: chips in a monitor map (2026-11-30, quadro 3 = B) over a "Saídas" group with the same cards; there is no Saídas group any more (`CfgKey k="Saídas"` is the list). The cards sit in a `repeat(auto-fill, minmax(200px, 1fr))` grid, 3–4 across; the footnote is the group's last line), Transições, Som e YouTube and Arquivo de ajustes (the last three closed, each with its summary); the Tela ociosa is no longer here — it is a group of Temas e fundos. **O que esta tela recebe** (Rodada H2 / G10, owner 2026-10-19; replaced Conteúdo and Mostrar) is ONE content rule per output, the same list on every output, `OutputPref.content_rule` = `{ kinds, top: { alert, logo }, empty: wall | black | logo }`: the kinds are `RULE_KINDS` of `src/lib/contentKinds.js` (Letras, Bíblia, Texto livre · Imagens, Vídeos do computador, YouTube, Apresentações (PDF) · Relógio e timer, Avisos — the same layers as Transições, finer where an operator thinks in files), "Por cima de tudo" is the Aviso rápido and the Logo no canto (the Camadas layer; it replaces `show_logo`), "Sem item da lista" (Comportamento) is what the screen shows with nothing from its list on air (the papel de parede as always, the Tela preta or the Logo). `ruleOf(pref, page)` reads the saved rule, else migrates lazily — nothing is written — the page's own rule (`PAGE_RULES`: what `lyricView`/`videoView`/`noticeView` drew; views.js now only documents them) with the old `content`, `hidden_kinds` and `show_logo` applied, so no row or an old row draws the same screens as before (a table of tests in outputPrefs.test.mjs; the old fields stay in the table, user data, read only there). `applyRule` filters the live state through it (`prefState`, the outputs, the Prévia, the Multiview): a layer whose kind is not in the list goes, the output shows what is under it or the idle look, a song's playback track keeps playing only where text kinds are received (`track`), overlays follow the text kinds, the console's Tela preta reaches every output but a screen of avisos only and the Logo every one but the screens of videos and avisos (as the old views did). The Vídeo screen plays its clip full screen while its kind (`ruleKindOf`: a video of the computer or YouTube) is in the list, and now also draws a video of the projector's media layer through the renderer; the clip's name over it only with Ajustes › Conteúdo › **Nome do vídeo** (`OutputPref.options.video_title`, off by default, `videoTitleOn`; owner 2026-11-12, V = A). **The Palco and the Pastor** list the parts of their design instead (Cifra, Nome da parte, Relógio e tempo, Notas para músicos, Próximo slide / Próximos itens: today's `stageOptions`/`pastorOptions`; the select that swapped the whole design is gone — an old `content` on their row still works and Ajustes says so, with the way back) and keep only the Aviso rápido of the rule (`top.alert`). The Prévia warns, for every output that normally shows the prepared kind and by its rule will not (`leavesOut`: the one test behind every warning, so a Vídeo screen without lyrics by design never warns), with an amber band "X não vai mostrar Y · fica o papel de parede" and its fix "Mostrar Y também" (owner 2026-10-27, P1 = A; `outputsNotShowing`, `stageRuleKind`, `ruleWithKind`); the Multiview's quadrant label carries the rule's short name (`ruleLabel`), the whole line in its tooltip, as a button to the same menu as Saídas' "Recebe" (S2 = A; still no destination controls), and a quadrant whose rule leaves out what is on air says so on its image, "Não recebe Letras · papel de parede" (P3 = A, `leftOutNow`); the Programa's pill counts only the screens that show the item, "em 1 de 2 telas" in amber, its tooltip saying which output leaves what out (P2 = A, `outputsLeavingAir` → `outputHealth`'s `leaving`). **What an output receives changes from the console too** (owner 2026-10-27, mockup "Telas e saídas, mais simples", T1–P3 all A): `useOutputRules` (src/components/console/useOutputRules.js) is the one door for Saídas' "Recebe", the Multiview's chip and the Prévia's fix — the four shortcuts (`ruleWithShortcut`: Por cima de tudo and Sem item da lista stay) and "Personalizar no Editor", saved at once, the toast saying what it took off the air now (`ruleDrops`) with Desfazer and Ctrl+Z (S3 = A). A new kind of content gets its entry in `RULE_KINDS` (and a row in Transições if it has one). **The Aviso rápido is one bar on every screen, in each screen's look** (Rodada E3, owner 2026-10-16): `alert.show` is drawn by `AlertBar` (`src/components/screen/AlertBar.jsx`, `.ks-alert` in screen.css) — inside ScreenRenderer, over a design (LayoutRenderer's `alert`, never inside its Projeção element; docked beside a Faixa at its edge, `alertDock` — the Palco's bar above its Próximo), over the Vídeo's clip (`AlertLayer`, a fixed box); the old framer-motion pill (AlertOverlayRenderer) is gone, don't bring a second look back. **Its look is ONE for the church** (owner 2026-11-09, mockup "Avisos · um lugar só", A4 = A): Estilo (Faixa/Pílula), Cores, Tamanho (P/M/G) and Entrada (Deslizar/Aparecer/Nenhuma) are `User.alert_look` (Configurações › Telas e saídas › **Avisos**, with Som do aviso; `alertLookOf` in shared/live-state.mjs checks it), stamped by the console on every `alert.show` as `alert.look` (`useLiveOps`; before it is set, the Projeção's old `alert_*` keys: `churchAlertLook`), so the network pages draw it too; a change re-shows an aviso on air. **Each output keeps only Posição (Alto/Baixo)** in the Editor's Ajustes › Aviso rápido, `alert_position` of `OutputPref.options`, read by `alertOptions(pref, page, church)` (tested; the other `alert_*` keys stay stored, unread; no key = `ALERT_DEFAULTS`, the amber band across the top as the Projeção always drew it — except **the Palco, whose bar starts at the bottom** (owner 2026-10-16, `alertDefaults`: its header with title, Tom, BPM and clock is what the musicians read, and its old pill sat there; its Ajustes can still say Alto) — so every caller passes the page) and carried as `alert.look` by `prefState` (only when not the default, so no row = the same state) or `alertOf` (Palco, Vídeo's clip); the entrance respects reduced motion, and a type `"alert"` stays red. Every output keeps the alert (its rule's "Por cima de tudo" can leave it out); the Palco shows it while a song is on air, the Pastor's page never (`showsAlert`). The Programa monitor draws the raw live state, so it shows the default bar. **Exportar / Importar ajustes das saídas** (Telas e saídas) is one JSON file with every output's placement and every page's `OutputPref` settings (`src/lib/outputsFile.js`, tested; the theme travels by name): the main process only saves and reads the file (`keryx:displays:export-file` / `import-file`, 1 MB at most); the console checks it, says what will not come out the same on this computer, and applies it through `displays.set` and `OutputPref` (rows updated or created, never deleted). A new setting on `OutputPref` goes in that file too (the Aviso rápido's `alert_*` options ride in `options`, checked both ways by `cleanAlertOptions`; the rule rides as `content_rule`, checked by `normalizeRule`, and a file from before it migrates from its old Conteúdo / Mostrar fields the same way a row does). **Cada tela é dona do seu desenho** (owner 2026-10-13; reverte a decisão
 de 2026-10-12 dos layouts avulsos): o desenho mora em **`OutputPref.design`**
 ({ elements, background } no formato de `normalizeLayout`) — `designOf(pref,
 layoutRows)` em `src/lib/outputPrefs.js` (testado) resolve: o design da
@@ -3099,7 +3334,7 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     lista e "Por cima de tudo" dobrados em "Escolher por tipo" — aberto
     quando a regra é Personalizado —, "Sem item da lista", Cifra e Nome da
     parte da letra; no Palco e no Pastor, as partes do desenho),
-    **Aparência** (Escala, Margens, Tema, **"Por que está assim?"** dobrado
+    **Aparência** (Escala, Margens, **Cantos** — Retos · P · M · G, 2, 4 e 8 % da altura, a imagem desta tela arredondada com preto fora, por tela e nunca das outras, só nas quatro saídas públicas: `options.corner_radius`, `cornerOf`/`prefClass` em outputPrefs.js, testado, um `clip-path` porque o renderer é fixed; owner 2026-12-08, mockup "Cantos da projeção", R1 = A, R2 = A —, Tema, **"Por que está assim?"** dobrado
     — de onde vêm agora o tema, o fundo, o tamanho do texto, o que mostra
     sem nada no ar, o que recebe e as margens, lido do mesmo `prefState`
     que a tela desenha (`explainLook` em src/lib/console/lookExplain.js,
@@ -3482,12 +3717,11 @@ draws the background then each slide as a still and has main
 folder; SOURCE.txt says so): one looped PNG per segment, xfade 0,4 s or
 concat, the playback's sound, H.264 + AAC 1080p30; progress over
 `keryx:lyricVideo`, Cancelar kills it, the temp folder always goes. Only
-`desktop:dev` confirms the capture and the encode. **"Marcar os tempos com uma letra…"** (MENU_LABELS
-`marcarTempos`) on a video or an audio of the computer (Biblioteca, the
-Mídia's menu and side panel): `SongPickDialog.jsx` (`useMarkTimes`; the
-songs using the file first, `songPick.js`, tested) makes the file the
-song's (asks before swapping another) and opens the editor with Marcar os
-tempos on top. **The song's video or playback is a
+`desktop:dev` confirms the capture and the encode. **A video or an audio of the Mídia gets its lyric
+in Editar vídeo** (owner 2026-12-07; MediaEditor.jsx, above: "Sincronizar
+com uma letra…" there took the place of the menus' "Marcar os tempos com uma
+letra…"; `songPick.js`, tested, still lists the songs using the file first).
+**The song's video or playback is a
 Mídia row** (owner 2026-11-10): the editor's "Vídeo ou playback…" opens
 `PlaybackPicker.jsx` (Vídeos · Áudios, a search, the Mídia's rows through
 `pickRows` of pedidos.js; a YouTube link listed but not chosen: it does

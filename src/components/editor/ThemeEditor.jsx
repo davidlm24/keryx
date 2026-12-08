@@ -8,6 +8,7 @@
 // text_position / text_max_width / text_nudge, "" = factory), with the 3×3
 // zones as guides while dragging.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import { Panel, Btn, Seg, Empty, WinBar } from "../console/kx";
@@ -165,7 +166,10 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
-        if (askCtx && !(await askDiscard())) return;
+        if (askCtx && dirty) {
+            const a = await askCtx(unsavedQuestion(`O tema "${(draft?.name || "").trim() || "sem nome"}" tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
     };
     const switchTo = async (id) => {
@@ -456,7 +460,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                     {!hosted && (
                         <div className="nv-foot">
                             {!bg && <span className="kx-meta is-warn nv-hint" style={{ marginRight: "auto" }}><Icon name="warn" size={12} />{NEEDS_BG}</span>}
-                            <Btn onClick={leave}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
+                            <Btn onClick={() => leave()}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
                             <Btn kind="brand" disabled={busy || !bg} onClick={save} title={bg ? "Ctrl+S" : NEEDS_BG}>Salvar tema</Btn>
                         </div>
                     )}
@@ -472,6 +476,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                         <span className="kx-meta">{slide + 1}/{slides}</span>
                         <IconBtn name="chevron-right" small title="Próximo slide do exemplo" disabled={slide >= slides - 1} onClick={() => setSlide((n) => Math.min(slides - 1, n + 1))} />
                     </>}
+                    {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
+                    <IconBtn name="help" small aria-label="Como usar a tela" title="Como usar: a caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha · arraste para as 9 posições · as alças mudam a largura e os cantos do tracejado, a margem · um slide que não cabe diminui até caber." />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="le-stage">
                         <div ref={screenRef} className="le-screen">
@@ -493,9 +499,6 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                                 )}
                             </div>
                         </div>
-                    </div>
-                    <div className="listhead nv-note">
-                        <span className="kx-meta">A caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha. Arraste para as 9 posições; as alças mudam a largura e os cantos do tracejado, a margem. Um slide que não cabe diminui até caber.</span>
                     </div>
                 </Panel>
             </div>

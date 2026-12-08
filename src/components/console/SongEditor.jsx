@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useLibrary } from "./useConsoleData";
 import PlaybackPicker, { useMediaFromComputer } from "./PlaybackPicker";
@@ -11,14 +12,15 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent, songStart, isVideoUrl } from "@/lib/console/content";
 import { soundModeFor, songSoundWhy, soundModeValue } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration, insertParts, sungLines } from "@/lib/songImport";
-import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, FOLLOW_MODES, SLIDE_SECONDS_RANGE, followModeOf, slideSeconds, timedLength, remapMarks } from "@/lib/console/lyricSync";
+import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration, insertParts } from "@/lib/songImport";
+import { fitMarks, startsFromLines, linesFromStarts, lineCount, FOLLOW_MODES, SLIDE_SECONDS_RANGE, followModeOf, slideSeconds, timedLength, remapMarks } from "@/lib/console/lyricSync";
 import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
+import { syncProps, linesMarkedOf } from "@/lib/console/songMarks";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
@@ -26,7 +28,11 @@ import { useContextMenu } from "./ContextMenu";
 import LinesPicker from "./LinesPicker";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
-import { notesSummary } from "@/lib/console/pageGroups";
+
+// How the lyrics are written: the tooltip of the "?" beside the chords (it was
+// a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
+const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
+import { songInfoSummary } from "@/lib/console/pageGroups";
 
 const CATEGORIES = [["worship", "Adoração"], ["praise", "Louvor"], ["hymn", "Hino"], ["contemporary", "Contemporâneo"], ["other", "Outro"]];
 // The slide previews' size, remembered on this computer.
@@ -44,13 +50,6 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(
 // song's video or playback with lyric timing on the right. Nothing here
 // changes what is on air. Opening a song keeps its saved slides; editing the
 // lyrics (or the split) redoes them, keeping timings by position.
-// What Song.line_starts keeps: one entry per sung line of the slides saved,
-// or none when no line is marked.
-const linesMarkedOf = (lineStarts, slides) => {
-    const out = fitMarks(lineStarts, lineCount(slides));
-    return out.some((v) => Number.isFinite(v)) ? out : [];
-};
-
 export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onSync = null, autoSync = false }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
@@ -379,30 +378,19 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // with Marcar os tempos on top of it, once the song is read.
     const didAutoSync = useRef(false);
     useEffect(() => {
-        if (!autoSync || didAutoSync.current || !song || !slides.length) return;
+        if (!autoSync || didAutoSync.current || !song || (!slides.length && !media)) return;
         didAutoSync.current = true;
         openSync();
     });
+    // The page's props are songMarks.js's (one rule with Editar vídeo): every
+    // sung line, the slides as groups of them, the Início, the Fim and the
+    // introduction, edited there too.
     const openSync = () => onSync?.({
-        title: song.title || "Música",
-        artist: song.artist || "",
-        slides: slides.map(({ text, label }) => ({ text, ...(label ? { label } : {}) })),
-        media,
-        duration: mediaRef.current?.duration || parseDuration(durationText) || song.duration || null,
-        // Marcar os tempos works line by line (2026-11-10): every sung line,
-        // the slides as groups of them (where each starts, its label).
-        lines: slides.flatMap((x) => String(x.text || "").split("\n").map((text) => ({ text, label: x.label || "" }))),
-        groups: slideFirstLines(slides).map((first, k) => ({ first, label: slides[k].label || "" })),
-        starts: fitMarks(lineStarts, lineCount(slides)),
-        // Inserting a Ministração there needs the slides to read the lyrics
-        // line for line (the saved slides of an old song may not).
-        canInsert: lineCount(slides) === sungLines(song.lyrics || "").length,
-        // The song's Fim and beginning (owner 2026-11-12), edited there too.
-        end: song.end_at ?? null,
-        endFade: song.end_fade ?? null,
-        // And its Início (2026-11-28): where the file starts on air.
-        start: song.start_at ?? null,
-        introMode: song.intro_mode || "",
+        ...syncProps({
+            title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics || "", media,
+            duration: mediaRef.current?.duration || parseDuration(durationText) || song.duration || null,
+            start: song.start_at ?? null, end: song.end_at ?? null, endFade: song.end_fade ?? null, introMode: song.intro_mode || "",
+        }),
         // Aplicar brings the marks, and the video or playback chosen there.
         onApply: (next, extra) => {
             // Parts with no lyrics inserted there (owner 2026-11-14): into the
@@ -427,9 +415,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     openSyncRef.current = openSync;
 
     const save = useCallback(async () => {
-        if (!song.title.trim()) { c.say("Dê um título à música."); return; }
-        if (!song.lyrics.trim()) { c.say("A letra está vazia."); return; }
-        if (saving.current) return;
+        if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
+        if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
+        if (saving.current) return false;
         saving.current = true;
         setBusy("save");
         const data = {
@@ -444,14 +432,17 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             slides: slidesToSave(slides),
         };
         for (const k of ["id", "created_date", "updated_date", "created_by_id"]) delete data[k];
+        let ok = false;
         try {
             const row = songId === "new" ? await keryx.entities.Song.create(data) : await keryx.entities.Song.update(songId, data);
             setDirty(false);
             c.say(songId === "new" ? `${data.title} criada.` : "Música salva.");
             onSaved?.(row);
+            ok = true;
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
         setBusy("");
+        return ok;
     }, [song, slides, lineStarts, durationText, songId, split, c, onSaved]);
 
     const remove = async () => {
@@ -463,9 +454,12 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Leaving with changes asks (Rodada C: the one guard; Esc answers
     // "continuar").
     const close = useCallback(async (all = false) => {
-        if (dirty && !(await ask({ title: "Descartar as mudanças?", text: `"${song?.title || "Nova música"}" tem mudanças não salvas.`, ok: "Descartar" }))) return;
+        if (dirty) {
+            const a = await ask(unsavedQuestion(`"${song?.title || "Nova música"}" tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
-    }, [dirty, ask, song?.title, onClose]);
+    }, [dirty, ask, song?.title, onClose, save]);
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window", so
     // whatever is open over the editor closes first, and a field's Esc
@@ -541,8 +535,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             {/* Letra: the song's data (folding) over the lyrics, the slides beside. */}
             <div className="col song-ed-l" style={{ ...(narrow ? { flex: 1, minWidth: 0 } : colLetra.style), ...shown("letra") }}>
                 <Panel title={<>Letra <span className="kx-count">· uma linha vazia separa estrofes</span></>} actions={<LinesPicker value={split} onChange={pickSplit} titles={{ stanza: "Uma estrofe por slide · a letra volta às estrofes de antes, se não foi editada depois" }} />} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "auto" }}>
-                    {/* Open on a new song; a song that exists opens on its lyrics. */}
-                    <CfgGroup id="song.dados" title="Dados da música" summary={[song.artist, song.song_key].filter(Boolean).join(" · ") || "título, artista, tom e licença"} actions={songActs} defaultOpen={songId === "new"}>
+                    {/* One fold over the lyrics (owner 2026-12-08, mockup "Auditoria de
+                        layout 08/12", I3 = A: three stacked folds, two rows of chips and
+                        a fixed paragraph left 170 px of lyrics on a notebook): the
+                        song's data, its notes and its size, each a plain heading
+                        inside. Open on a new song; a song that exists opens on its lyrics. */}
+                    <CfgGroup id="song.info" title="Dados, notas e tamanho" summary={songInfoSummary(song, songStep(song))} actions={songActs} defaultOpen={songId === "new"}>
+                    <CfgGroup id="song.dados" title="Dados da música" fold={false}>
                     <div className="frm">
                         <span className="k">Título</span><Field label="Título" icon={null} value={song.title} onChange={(v) => set({ title: v })} placeholder="Título da música" />
                         <span className="k">Artista</span><Field label="Artista" icon={null} value={song.artist || ""} onChange={(v) => set({ artist: v })} placeholder="Artista ou ministério" />
@@ -559,13 +558,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <span className="k">CCLI</span><Field label="CCLI" icon={null} value={song.ccli_number || ""} onChange={(v) => set({ ccli_number: v.slice(0, 20) })} placeholder="número da licença" />
                     </div>
                     </CfgGroup>
-                    <CfgGroup id="song.notas" title="Notas para os músicos" summary={notesSummary(song.musician_notes)} defaultOpen={Boolean((song.musician_notes || "").trim())}>
+                    <CfgGroup id="song.notas" title="Notas para os músicos" fold={false}>
                     <div className="ed-pad"><textarea className="ed-text" style={{ height: 56 }} value={song.musician_notes || ""} onChange={(e) => set({ musician_notes: e.target.value })} aria-label="Notas para os músicos" placeholder="Intro, dinâmica, finais…" /></div>
                     </CfgGroup>
                     {/* The chords live in the Letra ([G]); this old separate block only
                         shows while a song still has one, to be put in the letra (C-19). */}
                     {showCifra && (
-                        <CfgGroup id="song.cifra" title="Cifra separada" summary="os acordes vão na letra" actions={<Btn small onClick={chordsToInline} title="Põe os acordes desta cifra dentro da letra ([G]Deus é fiel), sobre as sílabas; a cifra separada some">Colocar na letra</Btn>}>
+                        <CfgGroup id="song.cifra" title="Cifra separada" fold={false} actions={<Btn small onClick={chordsToInline} title="Põe os acordes desta cifra dentro da letra ([G]Deus é fiel), sobre as sílabas; a cifra separada some">Colocar na letra</Btn>}>
                             <div className="ed-pad"><textarea className="ed-text ed-mono" style={{ height: 96 }} value={song.chords || ""} onChange={(e) => { setCifraKept(true); set({ chords: e.target.value }); }} aria-label="Cifra separada" /></div>
                         </CfgGroup>
                     )}
@@ -574,7 +573,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         use, else the standard one. Only its size is its own: a step
                         from the theme's (Rodada P, P8-2 = B), and beside it the size it
                         goes on air with (the stamped preview). */}
-                    <CfgGroup id="song.tamanho" title="Tamanho na tela" defaultOpen={false} summary={songStep(song) ? `${songStep(song) > 0 ? "+" : ""}${songStep(song)} em relação ao tema` : "do tema"}>
+                    <CfgGroup id="song.tamanho" title="Tamanho na tela" fold={false}>
                     <div className="frm">
                         <span className="k">Tamanho</span>
                         <span className="nv-inline">
@@ -584,6 +583,10 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                     </div>
                     <div className="ed-pad"><span className="kx-meta">A letra vai ao ar com o tema em uso (o que se escolhe em Temas) ou, sem nenhum, com o tema padrão de Configurações › Temas e fundos › Temas padrão.</span></div>
                     </CfgGroup>
+                    </CfgGroup>
+                    {/* The parts, one click each; then the chords of the song's key, with
+                        what is used less under Mais and the syntax behind the "?" (as in
+                        Editar vídeo: never a fixed paragraph). */}
                     <div className="ed-tools">
                         <Btn small kind="outline" onClick={() => addMarker("Verso")}>[Verso]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
@@ -591,8 +594,6 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide sem letra: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Final")}>[Final]</Btn>
-                        <Btn small onClick={splitHere} title="Uma linha vazia no cursor: a estrofe vira dois slides">Dividir aqui</Btn>
-                        <Btn small onClick={() => duplicateStanza()} title="Repete a estrofe onde está o cursor, logo abaixo">Duplicar estrofe</Btn>
                         <span style={{ flex: 1 }} />
                         <span className="kx-meta">{slides.length} {slides.length === 1 ? "slide" : "slides"}</span>
                     </div>
@@ -602,7 +603,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         {keyChords(song.song_key).map((ch) => <Btn key={ch} small kind="outline" className="ed-chip" onClick={() => insertChord(ch)} title={`Põe [${ch}] no cursor`}>{ch}</Btn>)}
                         {!keyChords(song.song_key).length && <span className="kx-meta">Preencha o Tom para ter os acordes dele aqui.</span>}
                         <span style={{ flex: 1 }} />
-                        <Btn small on={cifraOpen} onClick={() => setCifraOpen((o) => !o)} title="Colar uma cifra ou ChordPro: a letra é montada a partir dela">Importar cifra</Btn>
+                        <Btn small on={cifraOpen} aria-haspopup="menu" title="Dividir aqui, Duplicar estrofe, Importar cifra" onClick={(e) => menu(e, { title: "Mais", items: [
+                            { label: "Dividir aqui", icon: "rows", title: "Uma linha vazia no cursor: a estrofe vira dois slides", onSelect: splitHere },
+                            { label: "Duplicar estrofe", icon: "copy", title: "Repete a estrofe onde está o cursor, logo abaixo", onSelect: () => duplicateStanza() },
+                            "sep",
+                            { label: cifraOpen ? "Fechar a cifra para importar" : "Importar cifra…", icon: "music", title: "Colar uma cifra ou ChordPro: a letra é montada a partir dela", onSelect: () => setCifraOpen((o) => !o) },
+                        ] })}>Mais<Icon name="chevron-down" size={12} /></Btn>
+                        <IconBtn name="help" small title={LYRICS_HELP} aria-label="Como escrever a letra" />
                     </div>
                     {cifraOpen && (
                         <div className="ed-pad ed-cifra">
@@ -610,7 +617,6 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                             <div style={{ display: "flex", gap: "var(--space-1)", justifyContent: "flex-end" }}><Btn small onClick={() => setCifraOpen(false)}>Cancelar</Btn><Btn small disabled={!cifraText.trim()} onClick={importCifra} title="Monta só a letra; a cifra fica separada, para pôr na letra depois">Só a letra</Btn><Btn small kind="brand" disabled={!cifraText.trim()} onClick={importCifraInline} title="Os acordes entram na própria letra, entre colchetes, sobre as sílabas">Montar com cifra na letra</Btn></div>
                         </div>
                     )}
-                    <p className="kx-meta ed-help">[G] dentro da linha é acorde; [Refrão] sozinho na linha é o nome da parte; // suave é uma anotação para os músicos (em itálico, nunca na projeção). Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.</p>
                     <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Verso 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
                 </Panel>
             </div>
@@ -642,7 +648,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             {/* Som e tempos: the media, Avançar sozinha and the marks, the whole width. */}
             <div className="col center song-ed-r song-ed-som" style={shown("som")}>
                 <Panel className="ed-video" title="Vídeo e tempos" style={{ flex: 1, minHeight: 0 }} actions={<>
-                    {onSync && <Btn small kind="outline" disabled={!slides.length} onClick={openSync} title="Marcar onde cada slide entra: com o vídeo, o playback ou, sem mídia, um relógio (para os músicos ao vivo)">Marcar os tempos</Btn>}
+                    {onSync && <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync} title="Marcar onde cada slide entra: com o vídeo, o playback ou, sem mídia, um relógio (para os músicos ao vivo)">Marcar os tempos</Btn>}
                     {(() => { const draft = { ...song, slides, line_starts: lineStarts, duration: parseDuration(durationText) || song.duration }; const why = exportVideo.block(draft); return <Btn small disabled={Boolean(why)} onClick={() => exportVideo.open(draft)} title={why || "Um MP4 com a letra nos tempos marcados e o som do playback"}>Exportar vídeo…</Btn>; })()}
                     <span className="pl-popwrap" ref={pickAnchor}>
                         <Btn small className={picking ? "is-on" : ""} disabled={busy === "audio_url"} onClick={() => setPicking(!picking)} title="Um vídeo ou um playback da Mídia, ou do computador" aria-haspopup="dialog" aria-expanded={picking}>{busy === "audio_url" ? "Enviando…" : media ? "Trocar…" : "Vídeo ou playback…"}</Btn>

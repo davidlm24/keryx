@@ -97,7 +97,7 @@ export default function CultoSection({ c }) {
                 <FormRow k="Pausa entre itens">
                     <Seg small label="Pausa entre itens" value={String(prefs.autoplay_gap)} options={GAPS.map((g) => [String(g), gapLabel(g)])}
                         onChange={(v) => save({ autoplay_gap: Number(v) }, Number(v) ? `Pausa entre itens: ${v} s.` : "Sem pausa entre itens: o próximo entra assim que o item termina.")} />
-                    <span className="kx-meta">com Avançar sozinho ligado (Setlist), antes de o próximo item ir ao ar</span>
+                    <span className="kx-meta">com o Autoplay da Setlist ligado, antes de o próximo item ir ao ar</span>
                 </FormRow>
             </div>
             </CfgGroup>

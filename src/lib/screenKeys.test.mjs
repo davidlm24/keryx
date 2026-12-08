@@ -54,3 +54,11 @@ test("a key with Ctrl, Alt or Cmd is not a screen key", () => {
     assert.equal(press("l", song, null, { altKey: true }), null);
     assert.equal(press("ArrowRight", song, null, { metaKey: true }), null);
 });
+
+test("Esc follows the church's choice: an output ends the air only when Esc ends at once", () => {
+    const live = { content: { slides: [{ text: "a" }], index: 0 } };
+    assert.equal(press("Escape", live, { esc_key: "end" })?.[0], "clear");
+    assert.equal(press("Escape", live, null)?.[0], "clear", "no prefs read yet: as always");
+    assert.equal(press("Escape", live, { esc_key: "ask" }), null, "an output window cannot ask");
+    assert.equal(press("Escape", live, { esc_key: "off" }), null);
+});

@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "../console/Icon";
@@ -21,7 +22,7 @@ import {
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
-import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
+import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, prefClass, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { sampleLive, sampleNotice, sampleAlert, sampleTimer, sampleVideo, SAMPLE_ITEMS } from "../console/settings/sample";
@@ -246,7 +247,10 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
-        if (askCtx && !(await askDiscard())) return;
+        if (askCtx && dirty) {
+            const a = await askCtx(unsavedQuestion(`O desenho de ${name} tem mudanças não salvas.`));
+            if (!a || (a === "save" && !(await save()))) return;
+        }
         onClose(all);
     };
     // The vertical menu: another screen, the dirty guard asking first.
@@ -669,6 +673,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     <Btn small on={grid.on} aria-pressed={grid.on} title="Grade: mover e redimensionar caem nas linhas (Alt ignora)" onClick={() => setGrid({ on: !grid.on })}>Grade</Btn>
                     {grid.on && <Seg small label="Passo da grade" value={String(grid.step)} options={GRID_STEPS} onChange={(v) => setGrid({ step: Number(v) })} />}
                     <Seg small label="Mostrar com" value={source} options={SOURCES} onChange={pickSource} />
+                    {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
+                    {draft && !isStream && <IconBtn name="help" small aria-label="Como usar a tela" title={`Como usar: arraste para mover, alças para redimensionar · setas ajustam 1 % (Shift 5 %) · Alt ignora o ímã e a grade · Ctrl ou Shift + clique marca vários · Delete tira o elemento · Ctrl+Z desfaz. Esmaecido = não aparece neste estado: tracejado pela regra Aparece ou por falta do que mostrar, pontilhado pelo olho; ele não pega o clique na tela (escolha-o na lista, ou troque o estado em Mostrar com).${path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}`} />}
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {isStream || !draft ? (
                         <Empty icon={isStream ? "text" : "monitor"} title={isStream ? "Sem canvas" : "Abrindo a tela…"}>
@@ -677,7 +683,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     ) : (
                         <div className="le-stage">
                             <div ref={screenRef} className="le-screen" onPointerDown={() => setSel(null)}>
-                                <div className={`le-fill ${renderer ? "kp-out" : ""}`} style={renderer ? prefVars(pref) || undefined : undefined}>
+                                <div className={`le-fill ${renderer ? prefClass(pref) : ""}`} style={renderer ? prefVars(pref) || undefined : undefined}>
                                     <LayoutRenderer layout={draft} live={live} screenState={screenState} alert={canvasAlert} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} scale={!renderer ? pref.scale : undefined} embed ghost />
                                 </div>
                                 <div className={`le-over ${grid.on ? "has-grid" : ""}`} style={grid.on ? { "--le-grid": `${grid.step}%` } : undefined} onPointerMove={onMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
@@ -710,7 +716,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                     ? <><b>{typeOf(selected.type)?.name}</b> está {reasonOf(selected, selState).replace(/^E/, "e").replace(/^D/, "d")}</>
                                     : <><b>{typeOf(selected.type)?.name}</b> aparece agora ({(whenLabel(selected.when) || "Sempre").toLowerCase()}).</>}
                             </span>
-                            <span className="kx-meta">Arraste para mover, alças para redimensionar, setas ajustam 1 % (Shift 5 %), Alt ignora o imã e a grade, Ctrl ou Shift + clique marca vários, Delete tira o elemento, Ctrl+Z desfaz. Esmaecido = não aparece neste estado: tracejado pela regra Aparece ou por falta do que mostrar, pontilhado pelo olho; ele não pega o clique na tela (escolha-o na lista, ou troque o estado em Mostrar com).{path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}</span>
                         </div>
                     )}
                 </Panel>

@@ -18,6 +18,7 @@
 // liveAction and the focus rules it reads live in liveKeys.js (the outputs
 // load that one alone); everything is exported from here as before.
 import { isSelect, isAltGr, focusKind, letterKeys, LETTER } from "./liveKeys.js";
+import { airShortcut } from "./airActions.js";
 export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat, HELD_STEP_MS } from "./liveKeys.js";
 
 const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
@@ -39,6 +40,29 @@ export function keyHint(action, letters = "on") {
     return mode === "shift" ? `Shift+${k.toUpperCase()}` : k.toUpperCase();
 }
 
+// Esc with something on air and nothing open (vistoria 2026-12-07, V5 = A;
+// User.esc_key): the church's choice. "end" is the default and what it
+// always did.
+export const ESC_KEYS = [["end", "Encerra na hora"], ["ask", "Pergunta antes"], ["off", "Não encerra"]];
+export const escKey = (v) => (v === "ask" || v === "off" ? v : "end");
+export const ESC_KEYS_HINT = {
+    end: "o aviso traz Desfazer por 8 s",
+    ask: "a mesma pergunta do botão Encerrar",
+    off: "Esc só fecha menus e janelas; encerrar é pelo botão",
+};
+// The double click on a row (V6 = A; User.double_click).
+export const DOUBLE_CLICK = [["send", "Envia ao ar"], ["prepare", "Só prepara"]];
+export const doubleClick = (v) => (v === "prepare" ? "prepare" : "send");
+export const DOUBLE_CLICK_HINT = {
+    send: "biblioteca, setlist, slides, versículos e mídia",
+    prepare: "como um clique; enviar é Enter ou o botão Enviar ao ar",
+};
+const ESC_LABEL = {
+    end: "Tirar tudo do ar na hora, música incluída (o aviso traz Desfazer) ou fechar o que está aberto",
+    ask: "Fechar o que está aberto; com nada aberto, perguntar se encerra a projeção",
+    off: "Fechar o que está aberto (não encerra a projeção: use o botão Encerrar)",
+};
+
 // What each choice means, for Configurações › Console (under the choice).
 export const LETTER_KEYS_HINT = {
     on: "B, L, C, / e ? agem sozinhas, como no Holyrics",
@@ -53,16 +77,16 @@ export const LETTER_KEYS_HINT = {
 // is listed; a listed key does what it says). probe: a key press that
 // triggers it (null: not a key — a double click, typing a reference, the
 // zoom, which the main process handles: electron/consoleZoom.cjs).
-export function shortcutsFor(letters = "on") {
+export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {}) {
     const mode = letterKeys(letters);
     const shift = mode === "shift";
     const letter = (k, label, action) => (mode === "off" ? [] : [{ keys: shift ? `Shift+${k}` : k, label, action, probe: { key: shift ? k : k.toLowerCase(), shiftKey: shift } }]);
     return [
-        ...SHORTCUTS_HEAD,
-        ...letter("B", "Tela preta (na hora)", "black"),
-        ...letter("L", "Mostrar logo", "logo"),
-        ...letter("C", "Limpar texto", "clear"),
-        ...SHORTCUTS_MID,
+        ...SHORTCUTS_HEAD.filter((s) => s.keys !== "Duplo clique" || doubleClick(dbl) === "send"),
+        ...letter("B", airShortcut("black"), "black"),
+        ...letter("L", airShortcut("logo"), "logo"),
+        ...letter("C", airShortcut("clear"), "clear"),
+        ...SHORTCUTS_MID.map((s) => (s.keys === "Esc" ? { ...s, label: ESC_LABEL[escKey(esc)] } : s)),
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }
             : { keys: "Ctrl+F", label: "Buscar em tudo", action: "search", probe: { key: "f", ctrlKey: true } },

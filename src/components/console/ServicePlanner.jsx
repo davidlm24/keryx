@@ -29,6 +29,7 @@ import { CfgGroup, Switch } from "./settings/parts";
 import { END_ACTIONS, END_LABEL, endChoice, GAPS, gapLabel } from "@/lib/console/autoplay";
 import ThemeChip from "./library/ThemeChip";
 import { lookOf, lookFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
+import { editsInWindow } from "@/lib/console/mediaEdit";
 import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
 import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
@@ -64,7 +65,7 @@ const saveTabs = (tabs) => { try { window.localStorage.setItem(PLANNER_TABS_KEY,
 // opens or brings forward that culto's tab (the console's Planejar, a deep
 // link ?planner=<id>); `onFront` tells the window which tab is in front, so
 // "Destacar em janela" opens on it (nav.js detachSpec).
-export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null }) {
+export default function ServicePlanner({ c, data, openId = null, focusId = null, active = true, onFront, onClose, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null }) {
     // The planned cultos: the console's shared Setlist is never one of them
     // (consoleSetlist.js). Which one is active is the church's, the same on
     // every computer (useActiveService).
@@ -188,7 +189,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -223,7 +224,9 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+    // The Mídia row of a video or audio item (Editar o vídeo…).
+    const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
     const church = useChurch();
@@ -547,9 +550,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                         <span className="k">Notas</span><Field label="Notas" icon={null} {...f("notes")} placeholder="Notas gerais do culto" inputProps={{ spellCheck: true }} />
                         {/* Setlist automática (Rodada N2): the switch of the Setlist's
                             header, and this culto's pause (none = the church's). */}
-                        <span className="k">Avançar sozinho</span>
+                        {/* "Autoplay", the Setlist's own word (owner 2026-12-08, round 2,
+                            J2b = A): one switch, one name in both places. */}
+                        <span className="k" title="Avançar sozinho: quando o item no ar termina, o próximo vai ao ar">Autoplay</span>
                         <div className="pl-auto">
-                            <Switch on={Boolean(svc.autoplay)} label="Avançar sozinho: quando o item no ar termina, o próximo vai ao ar" onChange={(on) => saveSvc({ autoplay: on }, on ? "Avançar sozinho ligado." : "Avançar sozinho desligado.")} />
+                            <Switch on={Boolean(svc.autoplay)} label="Autoplay: avançar sozinho" onChange={(on) => saveSvc({ autoplay: on }, on ? "Autoplay ligado: quando o item no ar terminar, o próximo vai ao ar." : "Autoplay desligado: a Setlist espera você.")} />
                             <select className="cfg-select pl-pick" aria-label="Pausa entre itens deste culto" title="Pausa entre itens: antes de o próximo item ir ao ar" value={svc.autoplay_gap == null ? "" : String(svc.autoplay_gap)}
                                 onChange={(e) => { const v = e.target.value; saveSvc({ autoplay_gap: v === "" ? null : Number(v) }, v === "" ? "Pausa entre itens: a de Configurações › Culto." : `Pausa entre itens deste culto: ${gapLabel(Number(v)).toLowerCase()}.`); }}>
                                 <option value="">Pausa padrão · {gapLabel(prefs.autoplay_gap).toLowerCase()}</option>
@@ -594,10 +599,51 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                             placeholder="Música, Jo 3:16, 5 min, link do YouTube ou uma letra colada · Enter"
                             onChange={(e) => setQuickAdd(e.target.value)}
                             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitQuickAdd(); } }} />
-                        <Btn small disabled={!quickAdd.trim() || Boolean(busy)} onClick={submitQuickAdd} title="Reconhece a música, a passagem, o timer, o link ou a letra">Adicionar</Btn>
+                        {/* One place to add (owner 2026-12-08, round 2, J2 = A; audit L17):
+                            with text the button adds what was typed; empty, it is the
+                            menu of the kinds, whose form opens right under the field. */}
+                        {quickAdd.trim()
+                            ? <Btn small disabled={Boolean(busy)} onClick={submitQuickAdd} title="Reconhece a música, a passagem, o timer, o link ou a letra">Adicionar</Btn>
+                            : <Btn small on={Boolean(adding) && !replacingId} aria-haspopup="menu" className="pl-add-btn" title="Escolher o que adicionar: música, Bíblia, mídia, aviso, timer, Escola bíblica ou seção"
+                                onClick={(e) => menu(e, { title: "Adicionar à setlist", items: ADD.map(([t, icon, label]) => ({ label, icon, checked: adding === t && !replacingId, onSelect: () => { closeAdder(); setAdding(t); } })) })}>
+                                Adicionar<Icon name="chevron-down" />
+                            </Btn>}
                     </div>
+                    {adding && (
+                        <div className="pl-adder">
+                            <div className="pl-adder-h">
+                                <span className="kx-section">{replacingId ? "Trocar música" : `Adicionar · ${ADD.find(([t]) => t === adding)?.[2]}`}</span>
+                                {!replacingId && anchorItem && <span className="kx-meta pl-where" title="O item entra logo depois do item aberto (ou do último que entrou); feche os detalhes para pôr no fim">depois de {anchorItem.title || typeLabel(anchorItem.type)}</span>}
+                                <span style={{ flex: 1 }} />
+                                <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
+                            </div>
+                            <div className="pl-pad">
+                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) chooseAddRow(pickList[0].row); else submitFree(); } }} />
+                                {busy === "bible" && <span className="kx-meta">Buscando a passagem…</span>}
+                                {songMatches.length > 30 && <span className="kx-meta">Mais de 30 músicas · escreva mais do nome para achar a sua.</span>}
+                            </div>
+                            <div className="pl-adder-list">
+                                {/* Novo aviso (2026-11-09): the editor of avisos, the new one added to this culto when saved. */}
+                                {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { closeAdder(); onNewNotice(serviceId); }} />}
+                                {adding === "SONG" && !replacingId && onNewSong && <Row icon="plus" title="Nova música" meta="abre o editor; salva, entra neste culto" onClick={() => { closeAdder(); onNewSong(serviceId); }} />}
+                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
+                                    dragProps={{
+                                        draggable: true,
+                                        title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
+                                        onDragStart: (e) => {
+                                            pickDrag.current = r.row;
+                                            e.dataTransfer.effectAllowed = "copy";
+                                            try { e.dataTransfer.setData("text/plain", ""); } catch { /* Chromium does not mind */ }
+                                            setDragGhost(e, { label: r.title, icon: r.icon, time: r.row.duration ? span(r.row.duration) : "" });
+                                        },
+                                        onDragEnd: () => { pickDrag.current = null; },
+                                    }} />)}
+                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
+                            </div>
+                        </div>
+                    )}
                     <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
-                        {!items.length && <Empty icon="list" title="Setlist vazia">Use os botões abaixo, um modelo, ou duplique o culto anterior.</Empty>}
+                        {!items.length && <Empty icon="list" title="Setlist vazia">Escreva no campo acima ou use Adicionar; ou comece de um modelo ou do culto anterior.</Empty>}
                         {p.rows.map(({ item: it, at }, i) => {
                             // The rows around make room for a lit slot (useSortable,
                             // owner 2026-10-15); an open item drags with its details.
@@ -664,6 +710,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
                                                 {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música…</Btn>}
+                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio…" : "Editar o vídeo…"}</Btn>}
                                                 <Btn small onClick={() => updateItem(it.id, { enabled: it.enabled === false })}>{it.enabled === false ? "Ativar" : "Desativar"}</Btn>
                                                 <Btn small onClick={() => duplicate(it)}>Duplicar</Btn>
                                                 <Btn small onClick={() => removeItem(it)}>Tirar da setlist…</Btn>
@@ -679,43 +726,6 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     <SelBar count={picked.length} total={order.length} onAll={ms.all} onClear={ms.clear}>
                         <Btn small onClick={takeOutPicked} title={`Tirar da setlist · ${keyHint("delete")}`}>Tirar da setlist…</Btn>
                     </SelBar>
-                    {adding && (
-                        <div className="pl-adder">
-                            <div className="pl-adder-h">
-                                <span className="kx-section">{replacingId ? "Trocar música" : `Adicionar · ${ADD.find(([t]) => t === adding)?.[2]}`}</span>
-                                {!replacingId && anchorItem && <span className="kx-meta pl-where" title="O item entra logo depois do item aberto (ou do último que entrou); feche os detalhes para pôr no fim">depois de {anchorItem.title || typeLabel(anchorItem.type)}</span>}
-                                <span style={{ flex: 1 }} />
-                                <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
-                            </div>
-                            <div className="pl-pad">
-                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) chooseAddRow(pickList[0].row); else submitFree(); } }} />
-                                {busy === "bible" && <span className="kx-meta">Buscando a passagem…</span>}
-                                {songMatches.length > 30 && <span className="kx-meta">Mais de 30 músicas · escreva mais do nome para achar a sua.</span>}
-                            </div>
-                            <div className="pl-adder-list">
-                                {/* Novo aviso (2026-11-09): the editor of avisos, the new one added to this culto when saved. */}
-                                {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { closeAdder(); onNewNotice(serviceId); }} />}
-                                {adding === "SONG" && !replacingId && onNewSong && <Row icon="plus" title="Nova música" meta="abre o editor; salva, entra neste culto" onClick={() => { closeAdder(); onNewSong(serviceId); }} />}
-                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
-                                    dragProps={{
-                                        draggable: true,
-                                        title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
-                                        onDragStart: (e) => {
-                                            pickDrag.current = r.row;
-                                            e.dataTransfer.effectAllowed = "copy";
-                                            try { e.dataTransfer.setData("text/plain", ""); } catch { /* Chromium does not mind */ }
-                                            setDragGhost(e, { label: r.title, icon: r.icon, time: r.row.duration ? span(r.row.duration) : "" });
-                                        },
-                                        onDragEnd: () => { pickDrag.current = null; },
-                                    }} />)}
-                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
-                            </div>
-                        </div>
-                    )}
-                    <div className="pl-add" role="group" aria-label="Adicionar à setlist">
-                        <span className="kx-meta pl-add-k">Adicionar:</span>
-                        {ADD.map(([t, icon, label]) => <Btn key={t} on={adding === t && !replacingId} onClick={() => { const next = adding === t && !replacingId ? null : t; closeAdder(); setAdding(next); }}><Icon name={icon} />{label}</Btn>)}
-                    </div>
                 </Panel>
             </div>
             </div>

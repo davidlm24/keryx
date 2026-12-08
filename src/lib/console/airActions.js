@@ -1,0 +1,67 @@
+// What each command that changes the screens takes off and what it leaves
+// (vistoria de UX 2026-12-07: only Encerrar's question said it; a volunteer
+// could not tell Tela preta from Limpar from Parar by their buttons). ONE
+// source for the words — the Programa's pill and its menu, the player's
+// Parar, Encerrar's question, the shortcut list and the Primeiros passos —
+// and for the facts behind them, which airActions.test.mjs holds against
+// shared/live-state.mjs (`op`, `takes`, `keeps`: the live state's own keys).
+// Pure. Console only (never on the outputs' path).
+
+export const AIR_ACTIONS = {
+    black: {
+        label: "Tela preta", key: "black", op: "screen.set", args: { mode: "black" },
+        takes: [], keeps: ["content", "media", "video", "audio", "tool", "communication", "background", "overlays", "alert"],
+        does: "cobre as telas; o que está no ar e o som continuam por baixo",
+        short: "cobre as telas; o que está no ar continua por baixo",
+    },
+    logo: {
+        label: "Mostrar logo", key: "logo", op: "screen.set", args: { mode: "logo" },
+        takes: [], keeps: ["content", "media", "video", "audio", "tool", "communication", "background", "overlays", "alert"],
+        does: "cobre as telas com o logo; o que está no ar e o som continuam por baixo",
+        short: "cobre as telas com o logo da igreja",
+    },
+    clear: {
+        label: "Limpar texto", key: "clear", op: "text.clear", args: {},
+        takes: ["content", "tool", "communication"], keeps: ["media", "video", "audio", "background", "overlays", "alert"],
+        does: "tira a letra, o timer e o aviso; o fundo, a mídia e o som ficam",
+        short: "tira a letra, o timer e o aviso; a mídia e o som ficam",
+    },
+    // The player's Parar: the layer it controls (media.clear, video.clear or audio.clear).
+    stop: {
+        label: "Parar", key: null, op: "media.clear", args: {},
+        takes: ["media"], keeps: ["content", "tool", "communication", "background", "overlays", "alert"],
+        does: "tira o vídeo ou o áudio e o som dele; a letra fica",
+        short: "tira o vídeo ou o áudio do ar",
+    },
+    end: {
+        label: "Encerrar a projeção", key: "end", op: "clear", args: {},
+        takes: ["content", "media", "video", "audio", "tool", "communication"], keeps: ["overlays", "alert"],
+        does: "tira texto, mídia, avisos e a música do player; fundo, logo no canto e sobreposições ficam",
+        short: "tira tudo do ar na hora, música incluída",
+    },
+};
+
+// A button's tooltip: "Tela preta · B · cobre as telas; …". `hint` is the
+// key as the church's Teclas de uma letra say (keys.js keyHint), "" for none.
+export function airTip(id, hint = "") {
+    const a = AIR_ACTIONS[id];
+    if (!a) return "";
+    return [a.label, hint, a.does].filter(Boolean).join(" · ");
+}
+
+// The same for a menu item's tooltip (the label is the item's own).
+export const airDoes = (id) => { const d = AIR_ACTIONS[id]?.does || ""; return d ? d[0].toUpperCase() + d.slice(1) : ""; };
+
+// Encerrar's question, in two sentences: what goes, what stays.
+export const END_GOES = "Texto, mídia, avisos, timer e a música do player saem agora.";
+export const END_STAYS = "O fundo, o logo no canto, as sobreposições, o Aviso rápido e um fundo musical ficam.";
+
+// Encerrar's own tooltip: the button asks; what Esc does is the church's
+// choice (User.esc_key: end | ask | off).
+export function endTip(esc = "end") {
+    const tail = esc === "ask" ? "Esc pergunta também" : esc === "off" ? "Esc não encerra" : "Esc encerra na hora, com Desfazer";
+    return `${AIR_ACTIONS.end.label} (pergunta antes) · ${tail}`;
+}
+
+// The shortcut list's line for a letter key.
+export const airShortcut = (id) => { const a = AIR_ACTIONS[id]; return a ? `${a.label}: ${a.short}` : ""; };

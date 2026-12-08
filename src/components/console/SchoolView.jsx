@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { dblSends } from "./dblSend";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
@@ -261,7 +262,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                     {list.map((m) => (
                                         <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && m.class_name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
                                             lead={ms.picking ? <RowMark /> : null}
-                                            onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={() => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
+                                            onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
                                                 {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title="Adicionar ao fim da setlist" aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
@@ -302,7 +303,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 const here = i === list.index;
                                 return (
                                     <div key={i} className={`kx-row kx-row-1 kx-t sv-qrow ${here ? (list.air ? "is-air" : "is-prev") : ""}`} role="button" tabIndex={0} title={list.air ? "Clique vai a este no ar" : "Clique escolhe por onde a Prévia começa · duplo clique envia"}
-                                        onClick={() => pickSlide(i)} onDoubleClick={() => sendSlide(i)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); pickSlide(i); } }}>
+                                        onClick={() => pickSlide(i)} onDoubleClick={!dblSends() ? undefined : () => sendSlide(i)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); pickSlide(i); } }}>
                                         <span className="sv-qn">{i + 1}</span>
                                         <div className="kx-row-main"><div className="kx-row-title">{sl.text || sl.label || "Imagem"}</div></div>
                                         {(note || (here && list.air)) && <span className="kx-meta">{[here && list.air ? "no ar" : "", note].filter(Boolean).join(" · ")}</span>}

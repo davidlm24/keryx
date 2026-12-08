@@ -17,9 +17,10 @@
 // closes the window (the × does, and the panel goes back to the console,
 // where it was: D5 = A).
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { Panel, IconBtn, SelectManyBtn, WinBar } from "./kx";
 import Library from "./Library";
-import Rundown, { SetlistFooter } from "./Rundown";
+import Rundown, { SetlistFooter, AutoplayTag } from "./Rundown";
 import TabsPanel, { TabsPlus } from "./TabsPanel";
 import { TabsMenu } from "./Popovers";
 import LyricsSearch from "./LyricsSearch";
@@ -36,7 +37,7 @@ import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "./setlistMenus";
-import { usePrefs } from "@/hooks/useUser";
+import { usePrefs, getPrefs } from "@/hooks/useUser";
 import { relayListen, relaySend } from "@/lib/janelaRelay";
 import { selections } from "@/lib/console/selectionStore";
 import { panelTitle } from "@/lib/console/detach";
@@ -69,7 +70,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const { services, view, items, loaded } = useRundown(activeSvc.activeId);
     const service = view.service;
     const serviceId = service?.id || null;
-    const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary });
+    const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId: c.prev?.args?.ref?.serviceItemId || null });
     const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor });
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
@@ -135,6 +136,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (lyrics) { setLyrics(null); return; }
             if (menu) { setMenu(null); return; }
             if (selections.clearTop()) return;
+            // The church's choice for Esc (User.esc_key): only "end" ends from here.
+            if (getPrefs().esc_key !== "end") return;
             toConsole("air.end");
         };
         return () => { escRef.current = null; };
@@ -157,8 +160,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const from = title;
     const openSong = (id, more = {}) => h.push({ page: "song", props: { id, ...more } }, from);
     const openMedia = (intent = null) => h.push({ page: "media", props: intent ? { intent } : {} }, from);
+    const openMediaEdit = (id) => h.push({ page: "mediaedit", props: { id } }, from);
     const openNotice = (id, addTo = null) => h.push({ page: "notice", props: { id: id || "new", ...(addTo ? { addTo } : {}) } }, from);
-    const openPlanner = (id) => h.push({ page: "planner", props: id ? { serviceId: id } : {} }, from);
+    const openPlanner = (id, itemId = null) => h.push({ page: "planner", props: { ...(id ? { serviceId: id } : {}), ...(itemId ? { focus: itemId } : {}) } }, from);
 
     const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
     const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
@@ -204,9 +208,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const on = Boolean(service?.autoplay);
         body = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
-                actions={<>{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, texto, timer" small onClick={addMenu} /></>}>
-                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
-                    onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? () => openPlanner(serviceId) : null} onSay={say}
+                actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
+                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
+                    onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
             </Panel>
@@ -220,12 +224,12 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             <ImportSongsContext.Provider value={openImport}>
                 <Panel title="Biblioteca" actions={<>
                     {picking && <SelectManyBtn on onToggle={setPicking} />}
-                    <IconBtn name="media" small title="Abrir a Biblioteca de mídia" aria-label="Abrir a Biblioteca de mídia" onClick={() => openMedia()} />
+                    <IconBtn name="media" small title={MEDIA_DOOR_TIP} aria-label="Abrir a Mídia" onClick={() => openMedia()} />
                     <span className="lib-add-slot" ref={setAddSlot} />
                     <TabsPlus row="lib" onMenu={() => setMenu(menu === "tabs:lib" ? null : "tabs:lib")} menuOpen={menu === "tabs:lib"} />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
                     <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                        onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)} onAddSong={writes.addSong} onLyricsWeb={() => setLyrics({ q: "" })} onEditSong={openSong} onOpenMedia={openMedia}
+                        onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)} onAddSong={writes.addSong} onLyricsWeb={() => setLyrics({ q: "" })} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => writes.addStageToSetlist(st)} onOpenMedia={openMedia}
                         dupIds={null} onDuplicates={() => h.openSettings("sincronizacao")} songLine={songLine} picking={picking} setPicking={setPicking} addSlot={addSlot} folders={folders} />
                 </Panel>
             </ImportSongsContext.Provider>

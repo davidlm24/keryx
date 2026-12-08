@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dblSends } from "./dblSend";
 import { createPortal } from "react-dom";
 import { tileUrl } from "@/lib/mediaPoster";
 import { libMediaKinds } from "@/lib/console/panelTabs";
@@ -22,9 +23,8 @@ import { isYouTubeRow, jobMeta, jobFraction } from "@/lib/youtubeLinks";
 import { downloadToMedia, useYouTubeJobs } from "@/hooks/useYouTubeJobs";
 import { stripChords } from "@/lib/chords";
 import { importMediaFiles, importSummary, pickRepeats } from "@/lib/mediaImport";
-import { useMarkTimes } from "./SongPickDialog";
 import { useExportVideo } from "./ExportVideoDialog";
-import { marksWith } from "@/lib/console/songPick";
+import { editsInWindow } from "@/lib/console/mediaEdit";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
@@ -143,7 +143,9 @@ const NONE = [];
 const NO_OPEN = {};
 // The Biblioteca is songs and media only (owner 2026-11-09): the avisos and
 // the Aviso rápido live in Painel › Avisos (AvisosTab.jsx).
-export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, onAddSong, onLyricsWeb, onEditSong, onOpenMedia, dupIds = null, onDuplicates, songLine = {}, picking, setPicking, askText = null, addSlot = null, folders: fold = null }) {
+export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, onAddSong, onLyricsWeb, onEditSong, onEditMedia = null, onAddStage = null, onOpenMedia, dupIds = null, onDuplicates, songLine = {}, picking, setPicking, askText = null, addSlot = null, folders: fold = null }) {
+    // A Mídia row the Setlist takes (never a PowerPoint: it cannot go on air).
+    const canAdd = (m) => Boolean(onAddStage) && !m.missing && !m.syncing && m.type !== "powerpoint";
     const [q, setQ] = useState("");
     const [favOnly, setFavOnly] = useState(false);
     const [yt, setYt] = useState("");
@@ -173,7 +175,6 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     // A song as an MP4 with its lyrics (owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
-    const markTimes = useMarkTimes({ songs: data.songs, openSong: (id) => onEditSong?.(id, { sync: true }), say: c.say });
     const toggleFav = (s) => keryx.entities.Song.update(s.id, { is_favorite: !s.is_favorite }).catch((err) => c.say(err?.message || "Não foi possível."));
     // "+ › Do computador" in Mídia: videos, audio, images, PDF, PowerPoint.
     const importMedia = async (files) => {
@@ -285,7 +286,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         : tab === "videos"
             ? [
                 menuItem("doComputador", { accept: shownIds.includes("audios") ? "video/*" : "video/*,audio/*", onFiles: importMedia }),
-                menuItem("youtube", { onClick: () => document.querySelector(".console .yt-field input")?.focus() }),
+                menuItem("youtube", { onClick: () => (onOpenMedia ? onOpenMedia("youtube") : document.querySelector(".console .yt-field input")?.focus()) }),
                 openItem,
             ]
             : [openItem];
@@ -318,7 +319,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                                 state={`${state(`song:${s.id}`)} ${marked(s.id)}`}
                                 lead={mark}
                                 onClick={rowClick(s.id, () => onPrepare(stageFromSong(s, {}, data.themes)))}
-                                onDoubleClick={rowGo(() => onGo(stageFromSong(s, {}, data.themes)))}
+                                onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromSong(s, {}, data.themes)))}
                                 onContextMenu={rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
                                     menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromSong(s, {}, data.themes)) }),
                                     onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
@@ -381,16 +382,18 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         state={`${m.type === "audio" ? (c.cur?.audio?.id === m.id ? "is-air" : c.prev?.id === `media:${m.id}` ? "is-prev" : "") : state(`media:${m.id}`)} ${marked(m.id)}`}
                         lead={mark}
                         onClick={rowClick(m.id, () => onPrepare(stageFromMedia(m)))}
-                        onDoubleClick={rowGo(() => onGo(stageFromMedia(m)))}
+                        onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromMedia(m)))}
                         onContextMenu={rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m)) }),
                             m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },
                             // Só o som, and Esc leaves it playing (owner 2026-12-01).
                             onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
-                            onEditSong && marksWith(m) && menuItem("marcarTempos", { onSelect: () => markTimes.open(m) }),
+                            canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageFromMedia(m)) }),
                             onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
-                            // The Mídia with this file chosen and in view: there it is renamed (vistoria 31/10).
-                            onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${m.id}`) }),
+                            // A video or an audio: Editar vídeo, its one window (name, cut, lyric;
+                            // owner 2026-12-07). A picture or a PDF: the Mídia with it chosen.
+                            onEditMedia && editsInWindow(m) ? menuItem("editar", { onSelect: () => onEditMedia(m.id) })
+                                : onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${m.id}`) }),
                             isYouTubeRow(m) && menuItem("baixarParaMidia", { onSelect: () => downloadToMedia(m, { askText, say: c.say }) }),
                             menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(m.id) }),
                             menuItem("exportar", { onSelect: () => exportRows([m]) }),
@@ -400,7 +403,11 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         dragProps={dragOf(m.id, stageFromMedia(m), m.duration ? mmss(m.duration) : "")}
                         {...rowProps(m)}
                         item
-                        actions={m.type === "video" && <Btn onClick={(e) => { e.stopPropagation(); onPrepare(stageFromMedia(m, { toVideo: true })); }} title="Pôr na prévia para as telas de vídeo" aria-label={`${m.title}: pôr na prévia para as telas de vídeo`}><span className="kx-act-i"><Icon name="tv" /></span><span className="kx-act-l">Telas de vídeo</span></Btn>}
+                        actions={(m.type === "video" || canAdd(m) || (onEditMedia && editsInWindow(m))) && <>
+                            {m.type === "video" && <Btn onClick={(e) => { e.stopPropagation(); onPrepare(stageFromMedia(m, { toVideo: true })); }} title="Pôr na prévia para as telas de vídeo" aria-label={`${m.title}: pôr na prévia para as telas de vídeo`}><span className="kx-act-i"><Icon name="tv" /></span><span className="kx-act-l">Telas de vídeo</span></Btn>}
+                            {canAdd(m) && <Btn onClick={(e) => { e.stopPropagation(); onAddStage(stageFromMedia(m)); }} title="Adicionar à setlist" aria-label={`Adicionar ${m.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
+                            {onEditMedia && editsInWindow(m) && <Btn onClick={(e) => { e.stopPropagation(); onEditMedia(m.id); }} title="Editar: o nome, o corte e a letra" aria-label={`Editar ${m.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
+                        </>}
                     >{m.type === "pdf" && <PagesBar id={m.id} />}{jobFraction(job) != null && <RowBar value={jobFraction(job)} />}</Row>
                     );
                 };
@@ -432,7 +439,6 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 <Btn small onClick={() => removeRows(picked)} title={`Excluir · ${keyHint("delete")}`}>Excluir…</Btn>
             </SelBar>
             {mediaKinds && <MediaPeek peek={peek} />}
-            {markTimes.dialog}
             {exportVideo.dialog}
         </>
     );

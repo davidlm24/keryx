@@ -156,7 +156,10 @@ test("one culto arrangement per width tier: the big monitor's never squeezes the
 });
 
 test("folded panels (Rodada F4): per computer, cleaned, the No ar strip's old minimize migrated", () => {
-    assert.deepEqual(DEFAULT_LAYOUT.folded, {});
+    // A new console starts with Camadas folded (audit 2026-12-08, F2 = A); one
+    // saved before keeps what it had, even with no `folded` in the save.
+    assert.deepEqual(DEFAULT_LAYOUT.folded, { camadas: true });
+    assert.deepEqual(withStore({ libW: 300 }, () => loadLayout("x")).folded, {});
     // An old save minimized the No ar strip: it is the strip's fold now, and onairMin is gone.
     const old = withStore({ libW: 300, onairMin: true }, () => loadLayout("x"));
     assert.deepEqual(old.folded, { onair: true });
@@ -176,7 +179,8 @@ test("folded panels (Rodada F4): per computer, cleaned, the No ar strip's old mi
     assert.deepEqual(foldedList({ lib: true, books: true, x: false }), ["lib", "books"]);
     // Restaurar posições opens the panels of the environment on screen, not the other's.
     const both = { ...DEFAULT_LAYOUT, folded: { lib: true, setlist: true, books: true, reading: true } };
-    assert.deepEqual(restoreEnv(both, "culto").folded, { books: true, reading: true });
+    // The culto's go back to a new console's: all open but Camadas (F2 = A).
+    assert.deepEqual(restoreEnv(both, "culto").folded, { books: true, reading: true, camadas: true });
     assert.deepEqual(restoreEnv(both, "biblia").folded, { lib: true, setlist: true });
 });
 

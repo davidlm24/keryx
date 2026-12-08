@@ -17,9 +17,15 @@ import { lookFields, lookOf } from "@/lib/console/serviceLook";
 import { CONSOLE_KIND, consoleSetlistOf, consoleSetlistRow, copyItems } from "@/lib/console/consoleSetlist";
 import { AUTOPLAY_SAY, gapLabel } from "@/lib/console/autoplay";
 import { newServiceDefaults, defaultDuration } from "@/lib/console/serviceDefaults";
-import { stageItem, addedSay } from "@/lib/console/setlist";
+import { stageItem } from "@/lib/console/setlist";
+import { addSlot, addedAt } from "@/lib/console/setlistAdd";
 
-export function useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary }) {
+export function useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId = null }) {
+    // Where a new item enters (Fase B, owner's pick A; setlist.js addSlot):
+    // after the Setlist item in the Prévia (`afterId`), else at the end; and
+    // what the toast says about it (the culto's name, "" on the shared Setlist).
+    const listName = service && service.service_type !== CONSOLE_KIND ? service.title || "Culto sem nome" : "";
+    const whereAt = useCallback((at) => ({ items, at, list: listName }), [items, listName]);
     // The list in hand: the active culto, else the shared Setlist, made the
     // first time anything needs it (an item, the Autoplay, the notes, a
     // pedido). The daily draft "Setlist de dd/mm" is gone (U5 = A). One
@@ -89,13 +95,15 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
     // reads it; silent: no toast, the runner says it). extra: fields every
     // item made also gets (a pedido's who sings and note, Rodada Q S13/S15);
     // a stage's own `extra` (a pedido dragged in, withPedido) goes on its item.
-    const addStageToSetlist = useCallback(async (given, index, { silent = false, extra = {} } = {}) => {
+    // `end`: at the end whatever the Prévia holds (the controle remoto, whose
+    // operator does not see the console's Prévia).
+    const addStageToSetlist = useCallback(async (given, index, { silent = false, extra = {}, end = false } = {}) => {
         const tell = silent ? () => {} : say;
         const stages = (Array.isArray(given) ? given : [given]).filter(Boolean);
         const rows = stages.map((stage) => ({ stage, item: stageItem(stage) })).filter((r) => r.item);
         const left = stages.length - rows.length;
-        if (!rows.length) { tell(addedSay([], left)); return { added: [], left }; }
-        const at = Math.max(0, Math.min(items.length, index ?? items.length));
+        if (!rows.length) { tell(addedAt([], left)); return { added: [], left }; }
+        const at = addSlot(items, { afterId: end ? null : afterId, index: index ?? null });
         const added = [];
         try {
             const sid = await ensureService();
@@ -111,7 +119,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
                 await keryx.entities.ServiceItem.create({ serviceId: sid, type, title: stage.title, contentId, order: at + added.length, duration: stage.args?.duration || defaultDuration(type, getPrefs()), ...extra, ...(stage.extra || {}) });
                 added.push(stage.title);
             }
-            tell(addedSay(added, left));
+            tell(addedAt(added, left, whereAt(at)));
             return { added, left };
         } catch (err) {
             // Stopped part way (a YouTube link that would not save): the rows
@@ -122,28 +130,35 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
                 try { for (let i = at; i < items.length; i++) await keryx.entities.ServiceItem.update(items[i].id, { order: i + added.length }); } catch { /* the order keeps a gap; it still sorts */ }
             }
             const why = err?.message || "Não foi possível adicionar.";
-            tell(added.length ? `${addedSay(added, left + gap)} ${why}` : why);
+            tell(added.length ? `${addedAt(added, left + gap)} ${why}` : why);
             return { added, left: left + gap, error: why };
         }
-    }, [say, items, ensureService]);
+    }, [say, items, ensureService, afterId, whereAt]);
 
-    // Escola bíblica › Setlist: a material at the end of the setlist.
+    // One row into its slot: the rows below move down one, then the row is
+    // made. after: the Setlist item it goes under (default: the one in the
+    // Prévia); end: at the end whatever that is. silent: the caller says it.
+    // -> { at } (where it went), for the caller's toast.
+    const insertRow = useCallback(async (row, { after = afterId, end = false, silent = false } = {}) => {
+        const sid = await ensureService();
+        const at = addSlot(items, { afterId: end ? null : after });
+        for (let i = items.length - 1; i >= at; i--) await keryx.entities.ServiceItem.update(items[i].id, { order: i + 1 });
+        await keryx.entities.ServiceItem.create({ serviceId: sid, order: at, enabled: true, ...row });
+        if (!silent) say(addedAt([row.title], 0, whereAt(at)));
+        return { at };
+    }, [ensureService, items, afterId, say, whereAt]);
+    // The words for a row a caller inserted silently.
+    const saidAdded = useCallback((title, at) => addedAt([title], 0, whereAt(at)), [whereAt]);
+
+    // Escola bíblica › Setlist: a material.
     const addMaterial = useCallback(async (m) => {
-        try {
-            const sid = await ensureService();
-            await keryx.entities.ServiceItem.create({ serviceId: sid, type: "MATERIAL", title: m.title, contentId: m.id, order: items.length, duration: 300 });
-            say(`${m.title} adicionado ao fim da setlist.`);
-        } catch (err) { say(err?.message || "Não foi possível adicionar."); }
-    }, [ensureService, items, say]);
+        try { await insertRow({ type: "MATERIAL", title: m.title, contentId: m.id, duration: 300 }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
+    }, [insertRow, say]);
 
     // extra: a pedido's who sings and note (pedidoItem, Rodada Q S13).
     const addSong = useCallback(async (song, extra = {}) => {
-        try {
-            const sid = await ensureService();
-            await keryx.entities.ServiceItem.create({ serviceId: sid, type: "SONG", title: song.title, contentId: song.id, order: items.length, duration: song.duration || defaultDuration("SONG", getPrefs()), ...extra });
-            say(`${song.title} adicionada ao fim da setlist.`);
-        } catch (err) { say(err?.message || "Não foi possível adicionar."); }
-    }, [ensureService, items, say]);
+        try { await insertRow({ type: "SONG", title: song.title, contentId: song.id, duration: song.duration || defaultDuration("SONG", getPrefs()), ...extra }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
+    }, [insertRow, say]);
 
     // What the operator writes in the Chat or notes with Novo pedido (S12,
     // S14): a row of the culto through the store, never a network action.
@@ -152,18 +167,11 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         return keryx.entities.ServiceMessage.create({ serviceId: sid, ...fields });
     }, [ensureService]);
 
-    // The Setlist's + (Seção…, Texto…, Timer…): right under the item in the
-    // Prévia (`afterId`), at the end with none.
-    const addRowToSetlist = useCallback(async (row, afterId = null) => {
-        try {
-            const sid = await ensureService();
-            const sel = items.findIndex((x) => x.id === afterId);
-            const at = sel >= 0 ? sel + 1 : items.length;
-            for (let i = items.length - 1; i >= at; i--) await keryx.entities.ServiceItem.update(items[i].id, { order: i + 1 });
-            await keryx.entities.ServiceItem.create({ serviceId: sid, order: at, enabled: true, ...row });
-            say(`${row.title} na setlist.`);
-        } catch (err) { say(err?.message || "Não foi possível adicionar."); }
-    }, [ensureService, items, say]);
+    // The Setlist's + (Seção…, Aviso, Timer…) and the Bíblia's Adicionar à
+    // setlist: the same slot as every door.
+    const addRowToSetlist = useCallback(async (row, after = afterId) => {
+        try { await insertRow(row, { after }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
+    }, [insertRow, afterId, say]);
 
     // "Guardar no culto…" (U3 = A): the shared Setlist's items copied into a
     // culto (after its own); the Setlist stays as it is.
@@ -176,5 +184,5 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         } catch (err) { say(err?.message || "Não foi possível guardar no culto."); }
     }, [items, say]);
 
-    return { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist, saveToCulto };
+    return { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist, insertRow, saidAdded, saveToCulto };
 }

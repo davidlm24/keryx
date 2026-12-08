@@ -9,6 +9,13 @@ import { materialStage, materialMeta } from "@/lib/console/school";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "@/lib/console/bibleVerses";
 import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "@/lib/presentation";
 import { chunkText } from "./textBudget.js";
+import { rowStart } from "./mediaEnd.js";
+import { START_FADE_MS } from "./songEnd.js";
+
+// A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
+// its show op starts there with a short fade in, as a song's (songEnd.js
+// startArgs); the live state already takes `position`/`fadeIn`.
+const fromStart = (media) => { const at = rowStart(media); return at === null ? {} : { position: at, fadeIn: START_FADE_MS }; };
 
 const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", presentation: "Apresentação", media: "Mídia", piece: "Aviso", tool: "Ferramenta", video: "Vídeo", audio: "Áudio" };
 
@@ -85,7 +92,7 @@ export function stageFromText(title, text, fit = null) {
 export function stageFromMedia(media, { toVideo = false } = {}) {
     if (media.type === "pdf" && pagesOf(media).length) return presentationStage(media);
     const kind = media.type === "video" && media.file_url?.includes("youtu") ? "youtube" : media.type;
-    const item = { kind, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, poster: media.thumbnail_url || undefined };
+    const item = { kind, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, poster: media.thumbnail_url || undefined, ...fromStart(media) };
     if (kind === "audio") return { kind: "audio", id: `media:${media.id}`, title: media.title || "", meta: "Áudio", slides: [], index: 0, op: "audio.show", args: item, missing: Boolean(media.missing) };
     const blocked = presentationBlock(media);
     return { kind: toVideo ? "video" : "media", id: `media:${media.id}`, title: media.title || "", meta: KIND_LABEL[kind] || media.type, slides: [], index: 0, op: toVideo ? "video.show" : "media.show", args: item, missing: Boolean(media.missing), ...(blocked ? { blocked } : {}) };
@@ -97,7 +104,7 @@ export function stageFromMedia(media, { toVideo = false } = {}) {
 // (it never plays hidden) or anything that is not a video or an audio.
 export function stageAsBed(media) {
     if (!media || !["audio", "video"].includes(media.type) || String(media.file_url || "").includes("youtu")) return null;
-    const args = { kind: media.type, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, bed: true };
+    const args = { kind: media.type, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, bed: true, ...fromStart(media) };
     return { kind: "audio", id: `bed:${media.id}`, title: media.title || "", meta: "Fundo musical", slides: [], index: 0, op: "audio.show", args, missing: Boolean(media.missing) };
 }
 
