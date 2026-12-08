@@ -1467,6 +1467,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h .kx-group-t { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .console .cfg-group-in > .listhead:not(:first-child) { margin-top: var(--space-3); }
+/* Whose a section's settings are, beside its title (I4 = A; it was a line of
+   its own under the title): the title keeps its width, the tag sits after it. */
+.console .cfg > .kx-panel > .kx-panel-h:has(.cfg-scope) > .kx-section { flex: 0 1 auto; }
+.console .cfg-scope { flex: none; margin-right: auto; height: 16px; padding: 0 6px; border-radius: 4px; background: var(--bg-3); color: var(--fg-2); font-size: var(--fs-meta); line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 /* A search jump lands with room above the row (C-87 neighbour: scroll-margin). */
 .console .cfg [data-cfg-k] { scroll-margin-block: var(--space-3); }
 /* The settings body and the editors' column keep their scrollbar's room
@@ -1584,15 +1588,19 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* O mapa de monitores (2026-11-30): each monitor's box holds its outputs as
    chips (dragged to another monitor, or the right click's Mover para); the
    box lit while a chip hovers it; "Sem tela fixa" for Automático and the rest. */
-.console .cfg .mmap { align-items: flex-start; }
-.console .cfg .dmon .box.mmap-box { justify-content: flex-start; align-items: stretch; gap: 4px; padding: 6px; box-sizing: border-box; }
-.console .cfg .mmap-box.is-over, .console .cfg .mmap-loose.is-over { box-shadow: inset 0 0 0 2px var(--fg-1); }
-.console .cfg .mmap-h { font-size: var(--fs-meta); color: var(--fg-3); text-align: left; }
-.console .cfg .mmap-loose { align-items: stretch; min-width: 160px; padding: 6px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); }
-.console .cfg .mmap-out { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); cursor: grab; text-align: left; }
-.console .cfg .mmap-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
-.console .cfg .mmap-out.is-open .mmap-dot { background: var(--air-fg); }
-.console .cfg .mmap-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O mapa é a grade (I2 = A, 2026-12-08): each monitor a heading over the cards
+   of its outputs; a card dragged over another monitor lights it. No box around
+   a monitor: the heading and the space part them (a panel holds no card). */
+.console .cfg .omap-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) 0; }
+.console .cfg .omap { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 0 var(--space-1); }
+.console .cfg .omap-mon { border-radius: var(--radius-control); padding-top: var(--space-1); }
+.console .cfg .omap-mon.is-over { box-shadow: inset 0 0 0 2px var(--fg-1); }
+.console .cfg .omap-h { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); padding: 0 var(--space-3); color: var(--fg-1); font-size: var(--fs-ui); }
+.console .cfg .omap-h > b { font-weight: 600; }
+.console .cfg .omap-num { flex: none; min-width: 22px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--fg-2); display: grid; place-items: center; font-size: var(--fs-meta); font-weight: 700; font-variant-numeric: tabular-nums; }
+.console .cfg .omap-mon.is-live .omap-num { box-shadow: inset 0 0 0 1px var(--air); color: var(--air-fg); }
+.console .cfg .omap .cfg-card[draggable="true"] { cursor: grab; }
+.console .cfg .omap .cfg-card > .mmap-launch { align-self: flex-start; height: 20px; }
 .console .cfg .mmap-launch { flex: none; border: 0; padding: 0 6px; border-radius: var(--radius-round); background: var(--bg-4); color: var(--fg-2); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
 .console .cfg .mmap-launch.is-on { background: color-mix(in srgb, var(--air) 28%, transparent); color: var(--air-fg); }
 .console .cfg .mmap-undo { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: 4px var(--space-2); border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-1); font-size: var(--fs-meta); }
@@ -2058,8 +2066,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rp .kx-panel-b { padding: var(--space-2); }
 /* Período and the search, at the top of the page (Rodada O, O7). */
 .console .rp-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1) var(--space-3) 0; }
-.console .rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-2) var(--space-3); }
-.console .rp-card { background: var(--bg-2); border-radius: var(--radius-control); padding-bottom: var(--space-2); min-width: 0; }
+/* Inside a window's panel a section has no fill of its own (owner
+   2026-12-08, mockup "Auditoria de layout 08/12", I1 = A): the window already
+   raises its panel one step, and a card in it was a third (a box in a box in
+   the window). Its heading and the space around it part the sections. */
+.console .rp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-6); padding: var(--space-3) var(--space-2) var(--space-3); }
+.console .rp-card { min-width: 0; }
 .console .rp-card .listhead { gap: var(--space-1); flex-wrap: wrap; height: auto; min-height: var(--row); }
 .console .rp-wide { grid-column: 1 / -1; }
 .console .rp-empty { padding: var(--space-1) var(--space-2); font-size: var(--fs-ui); }
@@ -2067,13 +2079,13 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rp-bar { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 36px; gap: var(--space-2); align-items: center; font-size: var(--fs-ui); }
 .console .rp-bar-l { color: var(--fg-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console .rp-bar-l small { display: block; color: var(--fg-3); font-size: var(--fs-meta); overflow: hidden; text-overflow: ellipsis; }
-.console .rp-bar-t { height: 8px; background: var(--bg-1); border-radius: 4px; overflow: hidden; }
+.console .rp-bar-t { height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-bar-t > i { display: block; height: 100%; background: var(--brand); border-radius: 4px; min-width: 2px; }
 .console .rp-bar-n { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .rp-cols { display: flex; align-items: flex-end; gap: var(--space-2); height: 160px; padding: var(--space-1) var(--space-2) 0; }
 .console .rp-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .console .rp-col-n { font-size: var(--fs-meta); color: var(--fg-2); font-variant-numeric: tabular-nums; }
-.console .rp-col-t { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; background: var(--bg-1); border-radius: 4px; overflow: hidden; }
+.console .rp-col-t { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-col-t > i { display: block; width: 100%; background: var(--brand); min-height: 2px; }
 .console .rp-col-l { font-size: var(--fs-meta); color: var(--fg-3); white-space: nowrap; }
 .console .rp-table { width: calc(100% - 2 * var(--space-2)); margin: 0 var(--space-2); border-collapse: collapse; font-size: var(--fs-ui); }
@@ -2926,7 +2938,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
   /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */
-  .console .cfg :is(.mmap-out, .mmap-launch) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .cfg :is(.omap-num, .mmap-launch) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .cfg .omap-mon.is-over { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .cfg .mmap-launch.is-on { outline: 2px solid Highlight; }
   /* The Programa pill's state word: its tint is a background, so an edge. */
   .console .prog-cap .pp-word { outline: 1px solid CanvasText; outline-offset: -1px; }

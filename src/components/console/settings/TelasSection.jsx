@@ -13,7 +13,6 @@ import { keryx } from "@/api/keryxClient";
 import { buildOutputsFile, readOutputsFile, prefWrites, fileName } from "@/lib/outputsFile";
 import { useLayoutRows } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
-import { outputsSummary } from "@/lib/console/outputs";
 import { pixelSize, placementTarget } from "@/lib/console/placement";
 import { monitorMap, changeWords, undoPatch, LOOSE_WORD } from "@/lib/console/monitorMap";
 import { soundDevices, soundOutOptions } from "@/lib/console/soundOut";
@@ -204,13 +203,16 @@ function YouTubeToolsRow({ c }) {
 // Transições, Som e YouTube and the settings file, the last three closed.
 // The Tela ociosa moved to Temas e fundos. The placement rules live in
 // electron/outputs.cjs.
-// O mapa de monitores (owner 2026-11-30, quadro 3 = B; monitorMap.js): each
-// monitor with the outputs on it and whether each opens at start. A chip
-// dragged to another monitor (or its right click › Mover para) changes where
-// that output opens; its "abre ao iniciar" toggles with a click; the last
-// change has Desfazer — the stage TV that "went dark by itself".
+// O mapa é a grade (owner 2026-12-08, mockup "Auditoria de layout 08/12", I2 =
+// A): each monitor is a heading that holds the CARDS of the outputs on it —
+// open full screen there, or chosen for it — and "Sem tela fixa" the rest
+// (monitorMap.js; owner 2026-11-30, quadro 3 = B, drew it as chips over a
+// second grid of the same six cards, two places to say where an output
+// opens). A card dragged to another monitor (or its right click) changes
+// where that output opens; its "abre ao iniciar" toggles with a click; the
+// last change has Desfazer — the stage TV that "went dark by itself".
 const KEY_TYPE = "text/keryx-output";
-function MonitorMap({ list, outs, widest, displays, apply, say, menu, onOpenScreen, onIdentify }) {
+function OutputsMap({ list, outs, displays, apply, say, menu, onOpenScreen, onIdentify, onRemove, card, tail }) {
     const [change, setChange] = useState(null);
     const [over, setOver] = useState(null);
     const { mons, loose } = monitorMap(list, outs);
@@ -230,48 +232,58 @@ function MonitorMap({ list, outs, widest, displays, apply, say, menu, onOpenScre
         onDragLeave: () => setOver(null),
         onDrop: (ev) => { const key = ev.dataTransfer.getData(KEY_TYPE); setOver(null); if (key) moveTo(key, where === "loose" ? "auto" : where); },
     });
-    const chip = (e) => (
-        <span key={e.key} className={`mmap-out ${e.open ? "is-open" : ""}`} draggable
-            onDragStart={(ev) => { ev.dataTransfer.setData(KEY_TYPE, e.key); ev.dataTransfer.effectAllowed = "move"; }}
-            title={`${e.label} · ${e.open ? "aberta" : "fechada"} · arraste para outra tela, ou clique direito`}
-            onContextMenu={(ev) => menu(ev, { title: e.label, items: [
-                ...mons.map((m) => ({ label: `Abrir na Tela ${m.n}${m.primary ? " (Operador)" : ""}`, icon: "monitor", disabled: m.outs.some((x) => x.key === e.key), onSelect: () => moveTo(e.key, m) })),
-                { label: "Automático", onSelect: () => moveTo(e.key, "auto") },
-                { label: "Sempre numa janela", onSelect: () => moveTo(e.key, "window") },
-                "sep",
-                { label: e.launch ? "Não abrir ao iniciar" : "Abrir ao iniciar", onSelect: () => toggleLaunch(e) },
-                { label: "Editar a tela…", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
-            ] })}>
-            <i className="mmap-dot" aria-hidden="true" />
-            <span className="mmap-n">{e.label}{e.how ? ` · ${LOOSE_WORD[e.how]}` : ""}</span>
-            <button type="button" className={`kx-t mmap-launch ${e.launch ? "is-on" : ""}`} aria-pressed={e.launch} onClick={() => toggleLaunch(e)}
-                title={e.launch ? "Abre sozinha quando o KERYX abre · clique para desligar" : "Não abre sozinha · clique para abrir ao iniciar"}>
-                {e.launch ? "abre ao iniciar" : "não abre sozinha"}
-            </button>
-        </span>
-    );
+    const item = (e) => {
+        const o = byKey(e.key);
+        return (
+            <div key={e.key} role="listitem" className={`cfg-card ${o.placement?.missing ? "is-warn" : ""}`} draggable
+                onDragStart={(ev) => { ev.dataTransfer.setData(KEY_TYPE, e.key); ev.dataTransfer.effectAllowed = "move"; }}
+                onContextMenu={(ev) => menu(ev, { title: e.label, items: [
+                    { label: "Editar a tela…", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
+                    o.open
+                        ? { label: "Fechar", onSelect: () => apply(displays.close(o.key)) }
+                        : { label: "Abrir", icon: "play", onSelect: () => apply(displays.open(o.key)) },
+                    o.open && { label: "Trazer para a frente", onSelect: () => apply(displays.open(o.key)) },
+                    "sep",
+                    ...mons.map((m) => ({ label: `Abrir na Tela ${m.n}${m.primary ? " (Operador)" : ""}`, icon: "monitor", disabled: m.outs.some((x) => x.key === e.key), onSelect: () => moveTo(e.key, m) })),
+                    { label: "Automático", onSelect: () => moveTo(e.key, "auto") },
+                    { label: "Sempre numa janela", onSelect: () => moveTo(e.key, "window") },
+                    "sep",
+                    { label: e.launch ? "Não abrir ao iniciar" : "Abrir ao iniciar", onSelect: () => toggleLaunch(e) },
+                    o.key !== "/Projection" && { label: "Remover saída", icon: "trash", onSelect: () => onRemove(o) },
+                ].filter(Boolean) })}>
+                {card(o, e.how === "gone" ? LOOSE_WORD.gone : "")}
+                <button type="button" className={`kx-t mmap-launch ${e.launch ? "is-on" : ""}`} aria-pressed={e.launch} onClick={() => toggleLaunch(e)}
+                    title={e.launch ? "Abre sozinha quando o KERYX abre · clique para desligar" : "Não abre sozinha · clique para abrir ao iniciar"}>
+                    {e.launch ? "abre ao iniciar" : "não abre sozinha"}
+                </button>
+            </div>
+        );
+    };
     return (
         <>
-            <CfgKey k="Identificar telas" className="diagram mmap">
+            <div className="omap-top">
+                <span className="kx-meta">Cada tela ligada e as saídas que abrem nela. Arraste uma saída para outra tela, ou use o clique direito.</span>
+                <span style={{ flex: 1 }} />
+                <CfgKey as="span" k="Identificar telas"><Btn onClick={onIdentify} title="Mostra em cada tela ligada o seu número e as saídas que estão nela">Identificar telas</Btn></CfgKey>
+            </div>
+            <CfgKey as="div" k="Saídas" className="omap" role="list" aria-label="Saídas">
                 {mons.map((m) => {
                     const d = list.find((x) => x.id === m.id);
-                    const w = Math.round(120 + 140 * ((d?.bounds?.width || 1920) / widest));
                     return (
-                        <div key={m.id} className={`dmon ${m.outs.some((o) => o.open) ? "is-live" : ""}`}>
-                            <div className={`box mmap-box ${over === m.id ? "is-over" : ""}`} style={{ width: w, minHeight: Math.round(w * 9 / 16) }} {...drop(m)}>
-                                <span className="mmap-h">Tela {m.n}{m.primary ? " · Operador" : ""}</span>
-                                {m.outs.length ? m.outs.map(chip) : <span className="kx-meta">livre</span>}
+                        <section key={m.id} className={`omap-mon ${m.outs.some((o) => o.open) ? "is-live" : ""} ${over === m.id ? "is-over" : ""}`} aria-label={`Tela ${m.n}`} {...drop(m)}>
+                            <div className="omap-h">
+                                <span className="omap-num" aria-hidden="true">{m.n}</span>
+                                <b>Tela {m.n}{m.primary ? " · Operador" : ""}</b>
+                                <span className="kx-meta">{[d ? pixelSize(d) : "", m.outs.length ? "" : "livre"].filter(Boolean).join(" · ")}</span>
                             </div>
-                            <span className="kx-meta">{d ? pixelSize(d) : ""}</span>
-                        </div>
+                            {m.outs.length > 0 && <div className="cfg-grid">{m.outs.map(item)}</div>}
+                        </section>
                     );
                 })}
-                <div className={`dmon mmap-loose ${over === "loose" ? "is-over" : ""}`} {...drop("loose")}>
-                    <span className="mmap-h">Sem tela fixa</span>
-                    {loose.length ? loose.map(chip) : <span className="kx-meta">nenhuma</span>}
-                </div>
-                <span style={{ flex: 1 }} />
-                <Btn onClick={onIdentify} title="Mostra em cada tela ligada o seu número e as saídas que estão nela">Identificar telas</Btn>
+                <section className={`omap-mon is-loose ${over === "loose" ? "is-over" : ""}`} aria-label="Sem tela fixa" {...drop("loose")}>
+                    <div className="omap-h"><b>Sem tela fixa</b><span className="kx-meta">abrem numa janela, ou na primeira tela livre</span></div>
+                    <div className="cfg-grid">{loose.map(item)}{tail}</div>
+                </section>
             </CfgKey>
             {change && (
                 <div className="mmap-undo" role="status">
@@ -306,7 +318,6 @@ export default function TelasSection({ c, onOpenScreen }) {
             .then((res) => { if (res?.error) c.say(res.error.message); })
             .catch(() => c.say("Não foi possível mostrar os números nas telas."));
     };
-    const widest = Math.max(1, ...list.map((d) => d.bounds?.width || d.width || 1));
     // Exportar / Importar ajustes das saídas (src/lib/outputsFile.js): every
     // output's screen and "Abrir ao iniciar", and every page's Ajustes.
     const exportPrefs = async () => {
@@ -364,51 +375,39 @@ export default function TelasSection({ c, onOpenScreen }) {
     return (
         <>
             {/* The monitors stay on top, never folded (owner 2026-10-19: "telas
-                1 e 2, e outras que forem ligadas, sempre no topo"). */}
+                1 e 2, e outras que forem ligadas, sempre no topo"), each with the
+                cards of its outputs (I2 = A): one list, not a map over a grid. */}
             <CfgGroup id="telas.telas" k="Telas" fold={false}>
-                <MonitorMap list={list} outs={active} widest={widest} displays={displays} apply={apply} say={c.say} menu={menu} onOpenScreen={onOpenScreen} onIdentify={identify} />
-            </CfgGroup>
-            <CfgGroup id="telas.saidas" k="Saídas" summary={outputsSummary(outs)}>
-            <div className="cfg-grid" role="list" aria-label="Saídas">
-                {active.map((o) => {
-                    const pref = normalizePref(prefRow(o.key));
-                    return (
-                        <div key={o.key} role="listitem" className={`cfg-card ${o.placement?.missing ? "is-warn" : ""}`}
-                            onContextMenu={(e) => menu(e, { title: o.label, items: [
-                                { label: "Editar a tela…", icon: "edit", onSelect: () => onOpenScreen?.(o.key) },
-                                o.open
-                                    ? { label: "Fechar", onSelect: () => apply(displays.close(o.key)) }
-                                    : { label: "Abrir", icon: "play", onSelect: () => apply(displays.open(o.key)) },
-                                o.open && { label: "Trazer para a frente", onSelect: () => apply(displays.open(o.key)) },
-                                o.key !== "/Projection" && { label: "Remover saída", icon: "trash", onSelect: () => removeOutput(o) },
-                            ].filter(Boolean) })}>
-                            <button type="button" className="kx-t cfg-card-thumb" onClick={() => onOpenScreen?.(o.key)} title={`Editar ${o.label} no Editor`}>
-                                <OutputPreview path={o.key} pref={pref} design={designOf(pref, layoutRows)} themes={themes} live={c.live} church={church} />
-                            </button>
-                            <div className="cfg-card-h">
-                                <Icon name={o.look.icon} />
-                                <span className="cfg-card-t">{o.label}</span>
-                                <span className={`cfg-outtab-dot ${o.open ? "is-open" : ""}`} aria-label={o.open ? "aberta" : "fechada"} />
-                                <span style={{ flex: 1 }} />
-                                {o.open
-                                    ? <Btn small onClick={() => apply(displays.close(o.key))}>Fechar</Btn>
-                                    : <Btn small onClick={() => apply(displays.open(o.key))}>Abrir</Btn>}
-                            </div>
-                            <span className={`kx-meta cfg-card-m ${o.placement?.missing ? "kx-warn" : ""}`}>{status(o)}{o.assignment.openAtLaunch === true ? " · abre ao iniciar" : ""}{!isDefaultPref(pref) ? " · com ajustes" : ""}</span>
-                        </div>
-                    );
-                })}
-                {/* Adicionar saída: the removed ones, back with one click
-                    (the entry and the Ajustes were kept). */}
-                {removedOuts.map((o) => (
-                    <CfgKey key={o.key} k="Adicionar saída" as="button" type="button" className="kx-t cfg-card cfg-card-add" title={`Adicionar ${o.label} de volta · os ajustes continuam salvos`}
-                        onClick={() => apply(displays.set(o.key, { removed: false }).then((res) => { c.say(`${o.label} adicionada de volta.`); return res; }))}>
-                        <span className="cfg-card-plus"><Icon name="plus" /></span>
-                        <span className="cfg-card-t">Adicionar {o.label}</span>
-                    </CfgKey>
-                ))}
-            </div>
-            <div className="listhead"><span className="kx-meta">Clique numa tela para editá-la no Editor: lá ficam a tela em que ela abre, Abrir ao iniciar, o que ela recebe e o resto dos ajustes. As saídas não aparecem na barra de tarefas; fechar o KERYX fecha todas.</span></div>
+                <OutputsMap list={list} outs={active} displays={displays} apply={apply} say={c.say} menu={menu} onOpenScreen={onOpenScreen} onIdentify={identify} onRemove={removeOutput}
+                    card={(o, extra) => {
+                        const pref = normalizePref(prefRow(o.key));
+                        return (
+                            <>
+                                <button type="button" className="kx-t cfg-card-thumb" onClick={() => onOpenScreen?.(o.key)} title={`Editar ${o.label} no Editor`}>
+                                    <OutputPreview path={o.key} pref={pref} design={designOf(pref, layoutRows)} themes={themes} live={c.live} church={church} />
+                                </button>
+                                <div className="cfg-card-h">
+                                    <Icon name={o.look.icon} />
+                                    <span className="cfg-card-t">{o.label}</span>
+                                    <span className={`cfg-outtab-dot ${o.open ? "is-open" : ""}`} aria-label={o.open ? "aberta" : "fechada"} />
+                                    <span style={{ flex: 1 }} />
+                                    {o.open
+                                        ? <Btn small onClick={() => apply(displays.close(o.key))}>Fechar</Btn>
+                                        : <Btn small onClick={() => apply(displays.open(o.key))}>Abrir</Btn>}
+                                </div>
+                                <span className={`kx-meta cfg-card-m ${o.placement?.missing ? "kx-warn" : ""}`}>{[status(o), extra, !isDefaultPref(pref) ? "com ajustes" : ""].filter(Boolean).join(" · ")}</span>
+                            </>
+                        );
+                    }}
+                    /* Adicionar saída: the removed ones, back with one click (the entry and the Ajustes were kept). */
+                    tail={removedOuts.map((o) => (
+                        <CfgKey key={o.key} k="Adicionar saída" as="button" type="button" className="kx-t cfg-card cfg-card-add" title={`Adicionar ${o.label} de volta · os ajustes continuam salvos`}
+                            onClick={() => apply(displays.set(o.key, { removed: false }).then((res) => { c.say(`${o.label} adicionada de volta.`); return res; }))}>
+                            <span className="cfg-card-plus"><Icon name="plus" /></span>
+                            <span className="cfg-card-t">Adicionar {o.label}</span>
+                        </CfgKey>
+                    ))} />
+                <div className="listhead"><span className="kx-meta">Clique numa tela para editá-la no Editor: lá ficam o que ela recebe e o resto dos ajustes. As saídas não aparecem na barra de tarefas; fechar o KERYX fecha todas.</span></div>
             </CfgGroup>
             <AvisosBlock c={c} />
             <TransicoesBlock c={c} />

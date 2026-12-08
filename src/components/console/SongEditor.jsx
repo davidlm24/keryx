@@ -28,7 +28,11 @@ import { useContextMenu } from "./ContextMenu";
 import LinesPicker from "./LinesPicker";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
-import { notesSummary } from "@/lib/console/pageGroups";
+
+// How the lyrics are written: the tooltip of the "?" beside the chords (it was
+// a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
+const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
+import { songInfoSummary } from "@/lib/console/pageGroups";
 
 const CATEGORIES = [["worship", "Adoração"], ["praise", "Louvor"], ["hymn", "Hino"], ["contemporary", "Contemporâneo"], ["other", "Outro"]];
 // The slide previews' size, remembered on this computer.
@@ -531,8 +535,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             {/* Letra: the song's data (folding) over the lyrics, the slides beside. */}
             <div className="col song-ed-l" style={{ ...(narrow ? { flex: 1, minWidth: 0 } : colLetra.style), ...shown("letra") }}>
                 <Panel title={<>Letra <span className="kx-count">· uma linha vazia separa estrofes</span></>} actions={<LinesPicker value={split} onChange={pickSplit} titles={{ stanza: "Uma estrofe por slide · a letra volta às estrofes de antes, se não foi editada depois" }} />} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "auto" }}>
-                    {/* Open on a new song; a song that exists opens on its lyrics. */}
-                    <CfgGroup id="song.dados" title="Dados da música" summary={[song.artist, song.song_key].filter(Boolean).join(" · ") || "título, artista, tom e licença"} actions={songActs} defaultOpen={songId === "new"}>
+                    {/* One fold over the lyrics (owner 2026-12-08, mockup "Auditoria de
+                        layout 08/12", I3 = A: three stacked folds, two rows of chips and
+                        a fixed paragraph left 170 px of lyrics on a notebook): the
+                        song's data, its notes and its size, each a plain heading
+                        inside. Open on a new song; a song that exists opens on its lyrics. */}
+                    <CfgGroup id="song.info" title="Dados, notas e tamanho" summary={songInfoSummary(song, songStep(song))} actions={songActs} defaultOpen={songId === "new"}>
+                    <CfgGroup id="song.dados" title="Dados da música" fold={false}>
                     <div className="frm">
                         <span className="k">Título</span><Field label="Título" icon={null} value={song.title} onChange={(v) => set({ title: v })} placeholder="Título da música" />
                         <span className="k">Artista</span><Field label="Artista" icon={null} value={song.artist || ""} onChange={(v) => set({ artist: v })} placeholder="Artista ou ministério" />
@@ -549,13 +558,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <span className="k">CCLI</span><Field label="CCLI" icon={null} value={song.ccli_number || ""} onChange={(v) => set({ ccli_number: v.slice(0, 20) })} placeholder="número da licença" />
                     </div>
                     </CfgGroup>
-                    <CfgGroup id="song.notas" title="Notas para os músicos" summary={notesSummary(song.musician_notes)} defaultOpen={Boolean((song.musician_notes || "").trim())}>
+                    <CfgGroup id="song.notas" title="Notas para os músicos" fold={false}>
                     <div className="ed-pad"><textarea className="ed-text" style={{ height: 56 }} value={song.musician_notes || ""} onChange={(e) => set({ musician_notes: e.target.value })} aria-label="Notas para os músicos" placeholder="Intro, dinâmica, finais…" /></div>
                     </CfgGroup>
                     {/* The chords live in the Letra ([G]); this old separate block only
                         shows while a song still has one, to be put in the letra (C-19). */}
                     {showCifra && (
-                        <CfgGroup id="song.cifra" title="Cifra separada" summary="os acordes vão na letra" actions={<Btn small onClick={chordsToInline} title="Põe os acordes desta cifra dentro da letra ([G]Deus é fiel), sobre as sílabas; a cifra separada some">Colocar na letra</Btn>}>
+                        <CfgGroup id="song.cifra" title="Cifra separada" fold={false} actions={<Btn small onClick={chordsToInline} title="Põe os acordes desta cifra dentro da letra ([G]Deus é fiel), sobre as sílabas; a cifra separada some">Colocar na letra</Btn>}>
                             <div className="ed-pad"><textarea className="ed-text ed-mono" style={{ height: 96 }} value={song.chords || ""} onChange={(e) => { setCifraKept(true); set({ chords: e.target.value }); }} aria-label="Cifra separada" /></div>
                         </CfgGroup>
                     )}
@@ -564,7 +573,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         use, else the standard one. Only its size is its own: a step
                         from the theme's (Rodada P, P8-2 = B), and beside it the size it
                         goes on air with (the stamped preview). */}
-                    <CfgGroup id="song.tamanho" title="Tamanho na tela" defaultOpen={false} summary={songStep(song) ? `${songStep(song) > 0 ? "+" : ""}${songStep(song)} em relação ao tema` : "do tema"}>
+                    <CfgGroup id="song.tamanho" title="Tamanho na tela" fold={false}>
                     <div className="frm">
                         <span className="k">Tamanho</span>
                         <span className="nv-inline">
@@ -574,6 +583,10 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                     </div>
                     <div className="ed-pad"><span className="kx-meta">A letra vai ao ar com o tema em uso (o que se escolhe em Temas) ou, sem nenhum, com o tema padrão de Configurações › Temas e fundos › Temas padrão.</span></div>
                     </CfgGroup>
+                    </CfgGroup>
+                    {/* The parts, one click each; then the chords of the song's key, with
+                        what is used less under Mais and the syntax behind the "?" (as in
+                        Editar vídeo: never a fixed paragraph). */}
                     <div className="ed-tools">
                         <Btn small kind="outline" onClick={() => addMarker("Verso")}>[Verso]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
@@ -581,8 +594,6 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide sem letra: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Final")}>[Final]</Btn>
-                        <Btn small onClick={splitHere} title="Uma linha vazia no cursor: a estrofe vira dois slides">Dividir aqui</Btn>
-                        <Btn small onClick={() => duplicateStanza()} title="Repete a estrofe onde está o cursor, logo abaixo">Duplicar estrofe</Btn>
                         <span style={{ flex: 1 }} />
                         <span className="kx-meta">{slides.length} {slides.length === 1 ? "slide" : "slides"}</span>
                     </div>
@@ -592,7 +603,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         {keyChords(song.song_key).map((ch) => <Btn key={ch} small kind="outline" className="ed-chip" onClick={() => insertChord(ch)} title={`Põe [${ch}] no cursor`}>{ch}</Btn>)}
                         {!keyChords(song.song_key).length && <span className="kx-meta">Preencha o Tom para ter os acordes dele aqui.</span>}
                         <span style={{ flex: 1 }} />
-                        <Btn small on={cifraOpen} onClick={() => setCifraOpen((o) => !o)} title="Colar uma cifra ou ChordPro: a letra é montada a partir dela">Importar cifra</Btn>
+                        <Btn small on={cifraOpen} aria-haspopup="menu" title="Dividir aqui, Duplicar estrofe, Importar cifra" onClick={(e) => menu(e, { title: "Mais", items: [
+                            { label: "Dividir aqui", icon: "rows", title: "Uma linha vazia no cursor: a estrofe vira dois slides", onSelect: splitHere },
+                            { label: "Duplicar estrofe", icon: "copy", title: "Repete a estrofe onde está o cursor, logo abaixo", onSelect: () => duplicateStanza() },
+                            "sep",
+                            { label: cifraOpen ? "Fechar a cifra para importar" : "Importar cifra…", icon: "music", title: "Colar uma cifra ou ChordPro: a letra é montada a partir dela", onSelect: () => setCifraOpen((o) => !o) },
+                        ] })}>Mais<Icon name="chevron-down" size={12} /></Btn>
+                        <IconBtn name="help" small title={LYRICS_HELP} aria-label="Como escrever a letra" />
                     </div>
                     {cifraOpen && (
                         <div className="ed-pad ed-cifra">
@@ -600,7 +617,6 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                             <div style={{ display: "flex", gap: "var(--space-1)", justifyContent: "flex-end" }}><Btn small onClick={() => setCifraOpen(false)}>Cancelar</Btn><Btn small disabled={!cifraText.trim()} onClick={importCifra} title="Monta só a letra; a cifra fica separada, para pôr na letra depois">Só a letra</Btn><Btn small kind="brand" disabled={!cifraText.trim()} onClick={importCifraInline} title="Os acordes entram na própria letra, entre colchetes, sobre as sílabas">Montar com cifra na letra</Btn></div>
                         </div>
                     )}
-                    <p className="kx-meta ed-help">[G] dentro da linha é acorde; [Refrão] sozinho na linha é o nome da parte; // suave é uma anotação para os músicos (em itálico, nunca na projeção). Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.</p>
                     <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Verso 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
                 </Panel>
             </div>
