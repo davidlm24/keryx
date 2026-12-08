@@ -238,7 +238,7 @@ function OutputsMap({ list, outs, displays, apply, say, menu, onOpenScreen, onId
             <div key={e.key} role="listitem" className={`cfg-card ${o.placement?.missing ? "is-warn" : ""}`} draggable
                 onDragStart={(ev) => { ev.dataTransfer.setData(KEY_TYPE, e.key); ev.dataTransfer.effectAllowed = "move"; }}
                 onContextMenu={(ev) => menu(ev, { title: e.label, items: [
-                    { label: "Editar a tela…", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
+                    { label: "Editar a tela", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
                     o.open
                         ? { label: "Fechar", onSelect: () => apply(displays.close(o.key)) }
                         : { label: "Abrir", icon: "play", onSelect: () => apply(displays.open(o.key)) },

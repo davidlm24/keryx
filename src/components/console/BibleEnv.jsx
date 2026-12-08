@@ -472,7 +472,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             : [{ label: "Todas as versões da lista estão instaladas", icon: "check", disabled: true }]),
         "sep",
         { label: "Instalar uma edição própria…", icon: "plus", title: "Uma Bíblia que a igreja tem em arquivo (a BKJ 1611 e outras)", onClick: openOwn },
-        { label: "Bíblias instaladas…", icon: "sliders", title: "Configurações › Bíblia e músicas", onClick: () => onSettings?.("biblia") },
+        { label: "Bíblias instaladas", icon: "sliders", title: "Configurações › Bíblia e músicas", onClick: () => onSettings?.("biblia") },
     ];
     // The line above the No ar screen (Q5) and the version band on Livros
     // (Rodada R, R2b = C): what the screens show of a

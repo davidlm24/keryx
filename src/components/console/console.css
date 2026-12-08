@@ -1430,7 +1430,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .cfg-dialog-b .cfg { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .console .cfg-dialog-b .cfg > .kx-panel { flex: 1; border-radius: 0; }
 .console .cfg .frm { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); }
-.console .cfg .frm .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .cfg .frm .k { font-size: var(--fs-ui); color: var(--fg-3); } /* a label is read, not telemetry: 12 px (audit 2026-12-08, L15; 11 is for metadata) */
 .console .cfg .frm-v { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
 .console .cfg .frm .kx-field { flex: 1; min-width: 180px; }
 /* A folded group of rows under the row it refines (Transições › Por tipo de
@@ -1465,6 +1465,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.kx-group-acts)),
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
+/* …and the Editor de temas', whose text bar sits between the title and the form (audit 2026-12-08, L19). */
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h .kx-group-t { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .console .cfg-group-in > .listhead:not(:first-child) { margin-top: var(--space-3); }
 /* Whose a section's settings are, beside its title (I4 = A; it was a line of
@@ -1696,7 +1699,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 /* ---------- Editor de música (canvas artboard 16) ---------- */
 .console .song-ed-l .frm, .console .song-ed-r .frm { display: grid; grid-template-columns: var(--win-label, 96px) minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); }
-.console .song-ed-l .frm .k { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .song-ed-l .frm .k { font-size: var(--fs-ui); color: var(--fg-3); }
 .console .song-ed-l .frm .kx-field { min-width: 0; }
 .console .song-ed-l .frm .kx-seg { max-width: 100%; justify-self: start; }
 .console .song-ed-l .frm .kx-seg > button { padding: 0 7px; min-width: 0; }
