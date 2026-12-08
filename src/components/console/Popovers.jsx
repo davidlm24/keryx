@@ -18,7 +18,7 @@ import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { hasUpdate, canInstallNow, onAir, phaseOf } from "@/lib/console/updates";
-import { byGroup, rowStatus, openLocalKeys, closeAllQuestion } from "@/lib/console/outputs";
+import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
 import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
 import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
@@ -182,6 +182,10 @@ export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose
     // The same for the destination: the button shows the choice at once, the
     // main process moves the window, and the row reads it back when done.
     const [placing, setPlacing] = useState({});
+    // A group folded to one line (J1 = A) opens with a click until the
+    // popover closes.
+    const [unfold, setUnfold] = useState({});
+    useEffect(() => { if (open !== "outs") setUnfold({}); }, [open]);
     // Fechar todas as saídas (owner 2026-11-10): every local window at once,
     // after one question (it opens on Cancelar: what is on air leaves those
     // screens). Each closes as its own switch would.
@@ -208,34 +212,74 @@ export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose
                 {/* Fechar todas as saídas (owner 2026-11-10): the open ones on this computer, after a question. */}
                 {openKeys.length > 0 && <Btn small onClick={() => closeAll(openKeys)} title={`Fechar ${openKeys.length === 1 ? "a saída aberta" : `as ${openKeys.length} saídas abertas`} neste computador`}>Fechar todas…</Btn>}
             </div>
-            {byGroup(rows, (r) => (r.local ? r.key : r.screen)).map((g) => (
+            {byGroup(rows, (r) => (r.local ? r.key : r.screen)).map((g) => {
+                const stOf = (r) => rowStatus(r, { locked });
+                // Every row of the group closed with nothing to tell (J1 = A):
+                // one line, never the Público.
+                if (groupFolds(g.key, g.items, stOf) && !unfold[g.key]) {
+                    const names = g.items.map((r) => r.name).join(", ");
+                    return (
+                        <button key={g.key} type="button" className="kx-menu-h out-group out-fold" aria-expanded={false} title={`Mostrar ${names}`} onClick={() => setUnfold((u) => ({ ...u, [g.key]: true }))}>
+                            <span className="kx-section">{g.label}</span><span className="kx-meta">· {foldedGroupLine(g.items)}</span>
+                            <span style={{ flex: 1 }} /><span className="kx-meta">{names}</span><Icon name="chevron-right" size={12} />
+                        </button>
+                    );
+                }
+                return (
                 <React.Fragment key={g.key}>
                 <div className="kx-menu-h out-group"><span className="kx-section">{g.label}</span></div>
                 {g.items.map((r) => {
-                const st = rowStatus(r, { locked });
+                const st = stOf(r);
                 const page = r.local ? r.key : r.screen;
                 const icon = r.local ? look(r.key).icon : r.screen ? look(r.screen).icon : DEVICE_ICON[r.kind] || "tv";
+                const sw = r.local && <Switch on={r.key in want ? want[r.key] : Boolean(st.switchOn)} onChange={(on) => flip(r.key, on)} label={st.switchOn ? `Fechar ${r.name} · Ctrl+W na própria saída` : `Abrir ${r.name}`} />;
+                // Where it opens (owner 2026-11-02, D1 = A): every local row
+                // but a removed one, Palco and Pastor too.
+                const out = r.local && outputs.find((o) => o.key === r.key);
+                const place = onPlace && out?.assignment;
+                const moving = r.key in placing;
+                const shown = place && (moving ? { ...place, target: placing[r.key] } : place);
+                const word = place && placementWord(shown, displays, moving ? null : out.placement);
+                const dest = (quiet) => place && (
+                    <span className={`kx-out-recv kx-out-dest ${quiet ? "is-quiet" : ""} ${word.off ? "is-off" : ""}`} title={`Destino: em qual tela ${r.name} abre`}>
+                        <Icon name="monitor" size={12} /><b>{word.text}</b><Icon name="chevron-down" size={12} />
+                        <select value={placementValue(shown, displays)} onChange={(e) => pick(r.key, e.target.value)} aria-label={`Destino de ${r.name}: ${word.text}`}>
+                            {placementOptions(displays, shown).map((op) => <option key={op.value} value={op.value} disabled={op.disabled}>{op.label}</option>)}
+                        </select>
+                    </span>
+                );
+                // Closed with nothing to tell (J1 = A): one line — the switch,
+                // the name and where it opens, a quiet chip until the pointer
+                // or the focus reaches it.
+                if (rowCompact(r, st)) {
+                    return (
+                        <div key={r.id} className="kx-out is-short has-sw is-off">
+                            {sw}
+                            <span className="kx-glyph"><Icon name={icon} /></span>
+                            <div className="kx-out-name">{r.name}</div>
+                            <span className="kx-out-st">{dest(true)}</span>
+                        </div>
+                    );
+                }
+                const recv = ruleOf && onRule && PREF_OUTPUTS.includes(page);
                 return (
                     // One switch per local row: ligado = a janela existe. The
                     // name of an open output brings it forward (outputs have
                     // no taskbar button). Network rows have no switch: the
                     // console cannot reopen a tablet.
                     <div key={r.id} className={`kx-out is-tall ${r.local ? "has-sw" : ""} ${TONE_CLS[st.tone]}`}>
-                        {r.local && <Switch on={r.key in want ? want[r.key] : Boolean(st.switchOn)} onChange={(on) => flip(r.key, on)} label={st.switchOn ? `Fechar ${r.name} · Ctrl+W na própria saída` : `Abrir ${r.name}`} />}
+                        {sw}
                         <span className="kx-glyph"><Icon name={icon} /></span>
                         <div style={{ minWidth: 0 }}>
-                            {r.local && st.switchOn
-                                ? <button type="button" className="kx-t kx-out-name kx-out-front" title={`Mostrar ${r.name} por cima das outras janelas`} onClick={() => onOpen(r.key)}>{r.name}</button>
-                                : <div className="kx-out-name">{r.name}</div>}
-                            <div className="kx-out-meta">{r.meta}</div>
-                            {r.shows && <div className="kx-out-meta" style={{ color: "var(--fg-2)" }}>Mostra: {r.shows}</div>}
+                            {/* The name and, beside it, what it shows (J1 = A). */}
+                            <div className="kx-out-head">
+                                {r.local && st.switchOn
+                                    ? <button type="button" className="kx-t kx-out-name kx-out-front" title={`Mostrar ${r.name} por cima das outras janelas`} onClick={() => onOpen(r.key)}>{r.name}</button>
+                                    : <div className="kx-out-name">{r.name}</div>}
+                                {r.shows && <span className="kx-out-shows" title={`Mostra: ${r.shows}`}>{r.shows}</span>}
+                            </div>
+                            {rowShowsMeta(r, st) && <div className="kx-out-meta">{r.meta}</div>}
                             {st.hint && <div className="kx-out-meta">{st.hint}</div>}
-                            {/* What this output receives, changed right here (owner
-                                2026-10-27, S1 = A): the four shortcuts and the Editor.
-                                Palco, Pastor and Transmissão draw their own thing.
-                                Recebe and Destino share one line, each its glyph and
-                                value, no word (owner 2026-11-08, mockup P1 = A): the
-                                eye what it receives, the monitor where it opens. */}
                             {/* A screen on the network (owner 2026-11-15, R1 = A): what it
                                 shows, chosen here; it reloads on that page and keeps it. */}
                             {!r.local && r.screenId && r.state === "connected" && onNetShow && netScreens.length > 0 && (
@@ -243,44 +287,30 @@ export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose
                                     <NetShow row={r} screens={netScreens} onShow={onNetShow} />
                                 </div>
                             )}
-                            {(() => {
-                                const recv = ruleOf && onRule && PREF_OUTPUTS.includes(page);
-                                // Where it opens (owner 2026-11-02, D1 = A): every local
-                                // row but a removed one, Palco and Pastor too.
-                                const out = r.local && outputs.find((o) => o.key === r.key);
-                                const place = onPlace && out?.assignment;
-                                if (!recv && !place) return null;
-                                const moving = r.key in placing;
-                                const shown = place && (moving ? { ...place, target: placing[r.key] } : place);
-                                const word = place && placementWord(shown, displays, moving ? null : out.placement);
-                                return (
-                                    <div className="kx-out-ctl">
-                                        {recv && (
-                                            <button type="button" className="kx-t kx-out-recv" aria-haspopup="menu" aria-label={`Recebe: ${ruleLabel(ruleOf(page))}`} title={`O que ${r.name} recebe: ${ruleSummary(ruleOf(page))}`} onClick={(e) => onRule(e, page, r.name)}>
-                                                <Icon name="eye" size={12} /><b>{ruleLabel(ruleOf(page))}</b><Icon name="chevron-down" size={12} />
-                                            </button>
-                                        )}
-                                        {place && (
-                                            <span className={`kx-out-recv kx-out-dest ${word.off ? "is-off" : ""}`} title={`Destino: em qual tela ${r.name} abre`}>
-                                                <Icon name="monitor" size={12} /><b>{word.text}</b><Icon name="chevron-down" size={12} />
-                                                <select value={placementValue(shown, displays)} onChange={(e) => pick(r.key, e.target.value)} aria-label={`Destino de ${r.name}: ${word.text}`}>
-                                                    {placementOptions(displays, shown).map((op) => <option key={op.value} value={op.value} disabled={op.disabled}>{op.label}</option>)}
-                                                </select>
-                                            </span>
-                                        )}
-                                    </div>
-                                );
-                            })()}
+                            {/* What this output receives, changed right here (owner
+                                2026-10-27, S1 = A), and where it opens: one line, each
+                                its glyph and value, no word (owner 2026-11-08, P1 = A). */}
+                            {(recv || place) && (
+                                <div className="kx-out-ctl">
+                                    {recv && (
+                                        <button type="button" className="kx-t kx-out-recv" aria-haspopup="menu" aria-label={`Recebe: ${ruleLabel(ruleOf(page))}`} title={`O que ${r.name} recebe: ${ruleSummary(ruleOf(page))}`} onClick={(e) => onRule(e, page, r.name)}>
+                                            <Icon name="eye" size={12} /><b>{ruleLabel(ruleOf(page))}</b><Icon name="chevron-down" size={12} />
+                                        </button>
+                                    )}
+                                    {dest(false)}
+                                </div>
+                            )}
                         </div>
                         <span className="kx-out-st" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                            <i className="kx-dot" style={{ background: TONE_DOT[st.tone] }} />{st.text}
+                            <i className="kx-dot" style={{ background: TONE_DOT[st.tone] }} />{rowStatusText(r, st)}
                             {!r.local && r.state === "disconnected" && <Btn small onClick={() => onForget(r.id)} title="Não avisar mais sobre esta tela nesta sessão">Esquecer</Btn>}
                         </span>
                     </div>
                 );
                 })}
                 </React.Fragment>
-            ))}
+                );
+            })}
             {/* Outputs the operator removed: one click brings one back, with
                 the same screen and Ajustes it had (Telas e saídas keeps them). */}
             {removed.length > 0 && (

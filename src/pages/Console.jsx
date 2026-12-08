@@ -1774,7 +1774,21 @@ export default function Console() {
             {editing && (
                 <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}
-                    {!winOpen && <span className="dock-presets dock-span"><span className="kx-meta">Tamanhos:</span><Seg small label="Tamanhos" value={dockMode(envDock)} onChange={setEnvMode} options={[["free", "Livre", { title: "Os divisores param onde você soltar; os tamanhos ficam em pixels" }], ["pct", "Por %", { title: "Os divisores encaixam de 5 em 5 %; numa tela menor ou maior, as proporções se mantêm" }], ["exact", "Exato", { title: "Divisões exatas (33 · 33 · 34), sem o pulo de 5 %; numa tela menor ou maior, as proporções se mantêm" }]]} /></span>}
+                    {/* Under the wide tier Tamanhos, No ar and Travar wait in one
+                        menu, so the banner keeps to a line (J3 = A, 2026-12-08). */}
+                    {!winOpen && tier !== "wide" && (
+                        <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title="Tamanhos, a faixa No ar e Travar fora da edição"
+                            onClick={(e) => openMenu(e, { title: "Opções dos painéis", items: [
+                                { head: "Tamanhos" },
+                                ...[["free", "Livre"], ["pct", "Por %"], ["exact", "Exato"]].map(([v, label]) => ({ label, checked: dockMode(envDock) === v, onSelect: () => setEnvMode(v) })),
+                                ...(env === "culto" ? [{ head: "Faixa No ar" }, ...[["columns", "Sob as colunas"], ["window", "Na janela toda"]].map(([v, label]) => ({ label, checked: layout.onairSpan === v, onSelect: () => setOnairSpan(v) }))] : []),
+                                "sep",
+                                { label: "Travar fora da edição", checked: envLocked, onSelect: () => setEnvLock(!envLocked) },
+                            ] })}>
+                            Opções<Icon name="chevron-down" />
+                        </button>
+                    )}
+                    {!winOpen && tier === "wide" && <span className="dock-presets dock-span"><span className="kx-meta">Tamanhos:</span><Seg small label="Tamanhos" value={dockMode(envDock)} onChange={setEnvMode} options={[["free", "Livre", { title: "Os divisores param onde você soltar; os tamanhos ficam em pixels" }], ["pct", "Por %", { title: "Os divisores encaixam de 5 em 5 %; numa tela menor ou maior, as proporções se mantêm" }], ["exact", "Exato", { title: "Divisões exatas (33 · 33 · 34), sem o pulo de 5 %; numa tela menor ou maior, as proporções se mantêm" }]]} /></span>}
                     {/* The one-click splits live in a menu, not inline (A4 = A, 2026-11-14: one tighter line). */}
                     {!winOpen && splitNames.length > 0 && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title={`A divisão do último divisor que você tocou: ${splitNames.join(" · ")}`}
@@ -1785,8 +1799,8 @@ export default function Console() {
                             <span className="kx-meta">Divisão:</span> <b className="dock-preset-name">{weightsLabel(splitNode.weights)}</b><Icon name="chevron-down" />
                         </button>
                     )}
-                    {!winOpen && env === "culto" && <span className="dock-presets dock-span"><span className="kx-meta">No ar:</span><Seg small label="No ar" value={layout.onairSpan} onChange={setOnairSpan} options={[["columns", "Colunas", { title: "Sob as colunas: a faixa sob a Biblioteca, os Slides e o Programa; o Setlist desce até embaixo" }], ["window", "Janela", { title: "Janela toda: a faixa de ponta a ponta, sob todas as colunas" }]]} /></span>}
-                    {!winOpen && <DockLockSwitch on={envLocked} onChange={setEnvLock} />}
+                    {!winOpen && tier === "wide" && env === "culto" && <span className="dock-presets dock-span"><span className="kx-meta">No ar:</span><Seg small label="No ar" value={layout.onairSpan} onChange={setOnairSpan} options={[["columns", "Colunas", { title: "Sob as colunas: a faixa sob a Biblioteca, os Slides e o Programa; o Setlist desce até embaixo" }], ["window", "Janela", { title: "Janela toda: a faixa de ponta a ponta, sob todas as colunas" }]]} /></span>}
+                    {!winOpen && tier === "wide" && <DockLockSwitch on={envLocked} onChange={setEnvLock} />}
                     {!winOpen && <DockPresetsBar preset={preset} changed={presetDirty} onSave={savePreset} onSaveAs={savePresetAs} onDelete={deletePreset} problemOf={(name) => nameProblem(presets, name)} openMenu={openMenu} />}
                 </EditBanner>
             )}
