@@ -63,7 +63,7 @@
 .console .ready-n { font-size: var(--fs-meta); color: var(--warn-fg); }
 .console .ready-rows { display: flex; flex-direction: column; gap: 2px; }
 .console .ready-row { display: flex; align-items: center; gap: var(--space-2); padding: 4px var(--space-1); border-radius: var(--radius-control); }
-.console .ready-g { flex: none; display: inline-flex; color: var(--ok); }
+.console .ready-g { flex: none; display: inline-flex; color: var(--fg-2); }
 .console .ready-row.is-warn .ready-g { color: var(--warn-fg); }
 .console .ready-b { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-ui); line-height: 1.3; }
 .console .ready-b > b { font-weight: 600; color: var(--fg-1); }
@@ -491,7 +491,7 @@
 .console .ped-acts .kx-btn-icon svg { margin-right: 0; }
 .console .ped-badge { display: inline-flex; align-items: center; gap: var(--space-1); height: 18px; padding: 0 7px; margin-left: var(--space-1); border-radius: var(--radius-round); font-size: var(--fs-meta); }
 .console .ped-badge.is-kind { background: var(--bg-4); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-2); }
-.console .ped-badge.is-done { background: var(--ok-tint); color: var(--ok-fg); }
+.console .ped-badge.is-done { background: var(--bg-3); color: var(--fg-2); }
 .console .ped-badge.is-warn { background: var(--warn-tint); color: var(--warn-fg); }
 /* Closed in the GERAR without being done (D3 = A): a quiet badge, the title struck. */
 .console .ped-badge.is-off { background: var(--bg-4); color: var(--fg-3); }
@@ -774,7 +774,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* O modo treino (quadro 1 = C): one line, as the edit banner. */
 .console .train-banner { min-height: 32px; gap: var(--space-2); }
 .console .train-banner .train-tag { letter-spacing: 0.06em; }
-.console .arr-banner { height: auto; min-height: 32px; flex-wrap: wrap; gap: var(--space-2); row-gap: var(--space-1); padding-block: 2px; }
+.console .arr-banner { height: auto; min-height: 32px; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding-block: 2px; }
+/* J3 = A (2026-12-08): what does not fit wraps inside the body; Restaurar and
+   Concluir stay at the right end of the first line. */
+.console .arr-banner > .kx-banner-i { margin-top: 6px; }
+.console .arr-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 28px; }
+.console .arr-out { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+/* Editing, the Prévia's own header says its name: the badge on the screen would say it twice. */
+.console.is-editing .kx-mon-badge.kx-prog-cap { display: none; }
 /* A dragged module (Dock.jsx useDockDrag; on <body>, moved by transform in
    requestAnimationFrame): a card under the pointer, held where it was
    grabbed, and the region it would take — the half of the target filled in
@@ -1574,6 +1581,24 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pop-outs .kx-out-front { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .console .pop-outs .kx-out-front:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* What the row's output receives: a button to the four shortcuts (owner 2026-10-27, S1 = A). */
+/* The state said once (owner 2026-12-08, J1 = A): a closed output is one
+   line, its Destino a quiet chip until the pointer or the focus reaches the
+   row; an open one has its name with what it shows beside it; a group all
+   closed is one line that opens with a click. */
+.console .pop-outs .kx-out.is-short { min-height: 30px; align-items: center; }
+.console .pop-outs .kx-out.is-short .kx-out-name { color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .pop-outs .kx-out-dest.is-quiet { background: none; }
+.console .pop-outs .kx-out-dest.is-quiet b { color: var(--fg-3); font-weight: 400; }
+.console .pop-outs .kx-out-dest.is-quiet > b + * { opacity: 0; }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet { background: var(--bg-3); }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet b { color: var(--fg-1); font-weight: 600; }
+.console .pop-outs .kx-out.is-short:is(:hover, :focus-within) .kx-out-dest.is-quiet > b + * { opacity: 1; }
+.console .pop-outs .kx-out-head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.console .pop-outs .kx-out-head > .kx-out-name { flex: 0 1 auto; min-width: 0; }
+.console .pop-outs .kx-out-shows { flex: 0 1 auto; min-width: 0; font-size: var(--fs-meta); color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .pop-outs .out-fold { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.console .pop-outs .out-fold:hover { background: var(--bg-3); }
+.console .pop-outs .out-fold:focus-visible { outline: var(--bar) solid var(--brand); outline-offset: -2px; }
 .console .pop-outs .kx-out-ctl { display: flex; flex-wrap: nowrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); }
 .console :is(.pop-outs, .cfg-net-acts) .kx-out-recv { position: relative; display: inline-flex; align-items: center; gap: var(--space-1); height: 20px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: var(--bg-3); color: var(--fg-2); font: 500 var(--fs-meta)/1 var(--font-sans); white-space: nowrap; }
 .console :is(.pop-outs, .cfg-net-acts) .kx-out-recv b { color: var(--fg-1); font-weight: 600; }
@@ -1894,7 +1919,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-up-n { width: 280px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-1); font-size: var(--fs-ui); }
 .console .mv-up-row .kx-meta { width: 96px; text-align: right; }
 .console .prog2 { flex: 1; height: 2px; background: var(--bg-3); border-radius: 1px; position: relative; overflow: hidden; }
-.console .prog2 > i { position: absolute; inset: 0; background: var(--ok); transform-origin: left center; transition: transform var(--duration-fast) var(--ease-out); }
+.console .prog2 > i { position: absolute; inset: 0; background: var(--fg-1); transform-origin: left center; transition: transform var(--duration-fast) var(--ease-out); }
 .console .prog2 > i.is-busy { animation: mv-busy 1.2s ease-in-out infinite alternate; }
 @keyframes mv-busy { from { opacity: .45; } to { opacity: 1; } }
 /* The selection bar is the design system's kx-selbar (bundle.css, 2026-10-21: every list's). */
@@ -2102,7 +2127,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Updates: the popup's progress bar and the bell's list. */
 .console .dialog.upd { width: 440px; }
 .console .upd-bar { position: relative; height: 8px; border-radius: 4px; background: var(--bg-3); overflow: hidden; }
-.console .upd-bar > b { position: absolute; inset: 0; border-radius: 4px; background: var(--ok); transform-origin: left center; transition: transform .3s var(--ease-out); }
+.console .upd-bar > b { position: absolute; inset: 0; border-radius: 4px; background: var(--fg-1); transform-origin: left center; transition: transform .3s var(--ease-out); }
 .console .upd-bar.is-error > b { background: var(--warn); }
 .console .upd-bar.is-busy > b { right: auto; width: 30%; animation: upd-busy 1.2s ease-in-out infinite; }
 @keyframes upd-busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -2290,7 +2315,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .import-dialog .im-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 168px 92px; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); flex: none; content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .console .import-dialog .im-row.is-repeated { background: var(--warn-tint); }
 .console .import-dialog .im-glyph { display: grid; place-items: center; }
-.console .import-dialog .is-ok .im-glyph { color: var(--ok-fg); }
+.console .import-dialog .is-ok .im-glyph { color: var(--fg-2); }
 .console .import-dialog .is-repeated .im-glyph, .console .import-dialog .is-repeated .im-meta { color: var(--warn-fg); }
 .console .import-dialog .is-bad .im-glyph, .console .import-dialog .is-bad .im-meta { color: var(--danger-fg); }
 .console .import-dialog .is-bad .im-name { color: var(--fg-2); }
@@ -2332,14 +2357,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    which wears the report dialog's fields). Tokens only. */
 .console .cfg .bib-grp:not(:first-child) { margin-top: var(--space-2); }
 .console .bib-lic { display: inline-flex; align-items: center; margin-left: var(--space-2); padding: 0 var(--space-2); height: calc(var(--space-4) + var(--space-1)); border-radius: var(--radius-round); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; background: var(--bg-3); color: var(--fg-2); }
-.console .bib-lic.is-open, .console .bib-lic.is-pd { background: var(--ok-tint); color: var(--ok-fg); }
+.console .bib-lic.is-open, .console .bib-lic.is-pd { background: var(--bg-3); color: var(--fg-2); }
 .console .bib-lic.is-own { background: var(--brand-tint); color: var(--brand); }
 .console .bib-nt { margin-left: var(--space-2); font-size: var(--fs-meta); color: var(--warn-fg); white-space: nowrap; }
 .console .cfg .bib-own { padding: var(--space-2) var(--space-1) 0; }
 .console .ob-dialog .ob-steps { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .console .ob-dialog .ob-steps > span { padding: var(--space-1) var(--space-2); border-radius: var(--radius-round); background: var(--bg-3); color: var(--fg-3); font-size: var(--fs-meta); }
 .console .ob-dialog .ob-steps > .is-on { background: color-mix(in srgb, var(--fg-1) 12%, transparent); color: var(--fg-1); font-weight: 600; }
-.console .ob-dialog .ob-steps > .is-done { color: var(--ok-fg); }
+.console .ob-dialog .ob-steps > .is-done { color: var(--fg-2); }
 .console .ob-dialog .ob-file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: var(--bg-1); }
 .console .ob-dialog .ob-file > .kx-i { color: var(--fg-3); }
 .console .ob-dialog .ob-file-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -2836,7 +2861,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
 .console .sync .sync-note.is-ask { background: color-mix(in srgb, var(--prev) 18%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prev) 40%, transparent); }
 .console .sync .sync-step { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--prev); color: var(--bg-1); font-weight: 700; font-size: var(--fs-ui); }
-.console .sync .sync-ok { flex: none; color: var(--ok-fg); }
+.console .sync .sync-ok { flex: none; color: var(--fg-2); }
 .console .sync .sync-note-t { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .console .sync .sync-note-t b { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
 .console .sync .sync-note-t > span { font-size: var(--fs-meta); color: var(--fg-2); }
@@ -2873,7 +2898,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync-marks .sm-dur { font-size: var(--fs-ui); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .sync-marks .sm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .console .sync-marks .sm-chip { font-size: var(--fs-meta); padding: 1px 8px; border-radius: 99px; color: var(--fg-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
-.console .sync-marks .sm-chip.is-ok { color: var(--ok-fg); background: var(--ok-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 35%, transparent); }
+.console .sync-marks .sm-chip.is-ok { color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync-marks .sm-chip.is-warn { color: var(--warn-fg); background: var(--warn-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
 .console .sync-marks .sm-check { display: flex; flex-direction: column; gap: var(--space-2); color: var(--fg-2); line-height: 1.5; padding: var(--space-2) 0; }
 .console .sync-marks .sm-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-3); }
