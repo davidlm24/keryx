@@ -107,7 +107,7 @@ import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
 import { onPopoverDismiss } from "@/lib/console/whatsNew";
 import { layersSummary } from "@/lib/console/layersSummary";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
-import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
+import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
 import useOutputRules from "@/components/console/useOutputRules";
@@ -126,7 +126,7 @@ import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
-import { playerLayer, playerOp } from "@/lib/console/player";
+import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
@@ -1101,12 +1101,17 @@ export default function Console() {
     // while editing they show there, "· em janela", to be arranged.
     const detachedNow = detachedList(layout).join();
     const away = editing ? "" : detachedNow;
+    // The player idle is a 28 px strip (G3 = A): the Programa's column gives
+    // the other 36 px of its slot to the band under it (fitDock's playerIdle).
+    const playerIdle = playerLayers(c.cur).length === 0 && !clockFollow(c.cur?.content?.follow);
     const dockFrame = useMemo(() => fitDock(dock, mainSize.w, mainSize.h, {
+        playerIdle,
         gone: gone ? gone.split(",") : [],
         locked: { onair: onAirH, ...(camadasFitH ? { camadas: PANEL_HEAD + camadasFitH } : {}), ...(temasFitH ? { temas: PANEL_HEAD + temasFitH } : {}) },
         folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
         away: away ? away.split(",") : [],
-    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away]);
+    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]);
+    const idleSlot = idlePlayerIn(dockFrame);
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1431,7 +1436,7 @@ export default function Console() {
     );
     const livePanel = (
         <Panel bare className="prog-panel" bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null}
+            <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null} idleSlot={idleSlot}
                 items={playable} multiview={multiview} still={winOpen} pill={programaPill}
                 onDropStage={dropStage}
                 onProgMenu={progMenu} />

@@ -256,6 +256,7 @@
    below since 2026-10-13), K = the player slot 64 + gap 8 (dock.js
    PLAYER_SLOT). */
 .console .mons { --live-k: 72px; display: flex; flex-direction: column; align-items: center; padding: 0; min-height: 0; flex: 1; container-type: size; }
+.console .mons.is-idle-slot { --live-k: 36px; } /* the idle player's strip and the gap (dock.js PLAYER_IDLE_SLOT) */
 .console .mons.no-player { --live-k: 0px; } /* the player placed elsewhere: the Programa takes its slot */
 .console .liveblock { width: min(100cqw, calc((100cqh - var(--live-k)) / 0.5625)); flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .console .liveblock > * { flex: none; }
@@ -271,6 +272,16 @@
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
+/* Tela preta, Logo and Limpar say their name (owner 2026-12-08, G2 = A: the
+   panic buttons were glyphs alone) from 580 px of screen; up to 700 px the
+   item's title gives its room first (the Slides' header has it). Under 580 the
+   glyphs, under 480 the "…" of always. */
+.console .prog-pill .pp-w { display: none; }
+@container prog-screen (min-width: 580px) {
+    .console .prog-pill .kx-btn.pp-wbtn { width: auto; gap: var(--space-1); padding: 0 var(--space-2) 0 6px; font-size: var(--fs-ui); font-weight: 500; }
+    .console .prog-pill .kx-btn.pp-wbtn .pp-w { display: inline; }
+}
+@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .pp-title { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -510,7 +521,14 @@
 
 /* The player's slot is always there (two rows, Rodada E1); idle, the player dims. */
 .console .pslot { height: 64px; }
-.console .pslot .player.is-idle { opacity: .55; }
+/* Idle (nothing plays): a 28 px strip, its icon and the meters (owner
+   2026-12-08, G3 = A; it held 64 px of dimmed buttons, "0:00" and "--:--"). */
+.console .pslot:has(> .player.is-idle) { height: 28px; }
+.console .player.is-idle { height: 28px; flex-direction: row; align-items: center; gap: var(--space-2); padding-block: 0; }
+.console .player.is-idle .pl-row1 { flex: none; height: auto; }
+.console .player.is-idle .pl-row1 > :not(.pl-what) { display: none; }
+.console .player.is-idle .pl-row2 { flex: 1; height: auto; }
+.console .player.is-idle .pl-row2 > :is(.pl-btns, .kx-seg, .pl-vol) { display: none; }
 /* A row with hover buttons keeps its title on ONE line, ending in "…"
    (owner, Rodada G1: the buttons took 76–150 px and the title wrapped,
    growing the card). The whole title is its tooltip. Every list alike:

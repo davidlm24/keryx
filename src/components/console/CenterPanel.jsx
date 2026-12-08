@@ -76,6 +76,10 @@ export function TeacherNotes({ prev, cur }) {
 
 // A glyph button of the pills (24 px; the name is its aria-label and tooltip).
 const btn = ({ className = "", ...props }, icon) => <button type="button" className={`kx-btn kx-btn-icon kx-t ${className}`} {...props}><Icon name={icon} /></button>;
+// The same with its word beside the glyph where the screen is wide enough
+// (console.css shows `.pp-w` by a container query); the button's name is
+// still its aria-label.
+const wordBtn = ({ className = "", ...props }, icon, word) => <button type="button" className={`kx-btn kx-btn-icon kx-t pp-wbtn ${className}`} {...props}><Icon name={icon} /><span className="pp-w" aria-hidden="true">{word}</span></button>;
 
 // The Programa has no header (owner 2026-10-16, Rodada E1): its caption and
 // controls are one pill in the screen's bottom-right corner, so the screen's
@@ -121,7 +125,7 @@ export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHis
             {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Tela preta, logo, limpar, voltar ao anterior, Camadas e encerrar" }, "more")}
             {btn({ className: `mx-toggle ${multiviewOn ? "is-on" : ""}`, onClick: onMultiview, "aria-label": "Multiview", "aria-pressed": multiviewOn, title: multiviewOn ? "Voltar a ver só o Programa" : "Multiview: várias saídas ao mesmo tempo, com o que está no ar" }, "grid")}
             <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
-            <ScreenActions c={c} onEnd={onEnd} className="pp-full" />
+            <ScreenActions c={c} onEnd={onEnd} className="pp-full" words />
         </div>
     );
 }
@@ -131,26 +135,33 @@ export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHis
 // pill, and alone in a pill on the Bíblia's No ar monitor (Rodada E1: they
 // left the top bar). Encerrar, the one that takes everything off, stands
 // apart after a separator, in the air's red (Rodada DS1, d5_pilula).
-export function ScreenActions({ c, onEnd, className = "" }) {
+// `words` (the Programa's pill only; owner 2026-12-08, mockup "Auditoria de
+// layout 08/12", G2 = A): Tela preta, Logo and Limpar — the panic buttons —
+// say their name beside the glyph while the screen is wide enough; the
+// Bíblia's No ar keeps the glyphs alone (owner 2026-10-16).
+export function ScreenActions({ c, onEnd, className = "", words = false }) {
     const { live } = c;
     // The keys as the church's "Teclas de uma letra" say (keys.js keyHint).
     const { letter_keys: letters, esc_key: esc } = usePrefs();
     // What each takes off and leaves: airActions.js (one source, tested).
     const tip = (id) => airTip(id, keyHint(id, letters));
+    const act = words ? wordBtn : btn;
     return (
         <span className={`pp-screens kx-pill-btns ${className}`} role="group" aria-label="Telas: ações que mudam o que o público vê">
-            {btn({ className: live?.screen === "black" ? "is-on" : "", "aria-pressed": live?.screen === "black", "aria-label": "Tela preta", title: tip("black"), onClick: () => c.toggleScreen("black") }, "black")}
-            {btn({ className: live?.screen === "logo" ? "is-on" : "", "aria-pressed": live?.screen === "logo", "aria-label": "Mostrar logo", title: tip("logo"), onClick: () => c.toggleScreen("logo") }, "logo")}
-            {btn({ "aria-label": "Limpar texto", title: tip("clear"), onClick: c.clearText }, "eraser")}
+            {act({ className: live?.screen === "black" ? "is-on" : "", "aria-pressed": live?.screen === "black", "aria-label": "Tela preta", title: tip("black"), onClick: () => c.toggleScreen("black") }, "black", "Tela preta")}
+            {act({ className: live?.screen === "logo" ? "is-on" : "", "aria-pressed": live?.screen === "logo", "aria-label": "Mostrar logo", title: tip("logo"), onClick: () => c.toggleScreen("logo") }, "logo", "Logo")}
+            {act({ "aria-label": "Limpar texto", title: tip("clear"), onClick: c.clearText }, "eraser", "Limpar")}
             {onEnd && <span className="pp-sep kx-pill-sep" aria-hidden="true" />}
             {onEnd && btn({ className: "pp-end kx-pill-end", "aria-label": "Encerrar a projeção", title: endTip(esc), onClick: onEnd }, "stop")}
         </span>
     );
 }
 
-// The player module (PlayerBar in its reserved slot): always visible,
-// dimmed while idle (owner's decision 2026-10-13; it drives what is on air;
-// reserved, so the monitor never moves). It rides under the Programa unless
+// The player module (PlayerBar in its slot): always visible (owner's
+// decision 2026-10-13; it drives what is on air). Idle it is a 28 px strip —
+// its icon and the meters — and its two rows open when a media starts (owner
+// 2026-12-08, G3 = A): the band under the Programa gives the room, the
+// Programa's screen never changes size (dock.js fitDock `playerIdle`). It rides under the Programa unless
 // the console's arrangement puts it somewhere else.
 export function PlayerSlot({ c, picked, setPicked, projectorOpen }) {
     return (
@@ -166,7 +177,7 @@ export function PlayerSlot({ c, picked, setPicked, projectorOpen }) {
 // with the Programa. Sized by console.css
 // (.liveblock): as wide as its panel allows, limited by the 16:9 of its
 // height. The Prévia is its own module (PreviaPanel); the dock places both.
-export default function CenterPanel({ c, logoUrl, projectorDown, onDropStage, onProgMenu, items = [], multiview = null, player = null, pill = null, still = false }) {
+export default function CenterPanel({ c, logoUrl, projectorDown, onDropStage, onProgMenu, items = [], multiview = null, player = null, idleSlot = false, pill = null, still = false }) {
     const { cur, locked } = c;
     const [dropOn, setDropOn] = useState(null);
     // Under a floating view (owner 2026-10-14) the monitor draws one still
@@ -198,7 +209,7 @@ export default function CenterPanel({ c, logoUrl, projectorDown, onDropStage, on
     // Several marked rows (Rodada O2): only the first, and only to the Prévia.
     const dropHint = dropOn && (dropOn > 1 ? <div className="kx-drop-hint"><span>Só o primeiro vai para a prévia</span></div> : <div className="kx-drop-hint is-air"><span>Solte para enviar ao ar</span></div>);
     return (
-        <div className={`mons ${player ? "" : "no-player"}`} data-live-keys="" tabIndex={-1}>
+        <div className={`mons ${player ? "" : "no-player"} ${player && idleSlot ? "is-idle-slot" : ""}`} data-live-keys="" tabIndex={-1}>
             <div className="liveblock">
                 {multiview ? (
                     <MultiView live={cur} now={shownNow} logoUrl={logoUrl} tiles={multiview.tiles} rows={multiview.rows} items={items} onPick={multiview.onPick} onRule={multiview.onRule} onCount={multiview.onCount} still={still}

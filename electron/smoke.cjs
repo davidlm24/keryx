@@ -1045,7 +1045,11 @@ async function checkConsole(webContents, { live, outputs }) {
             // dot of pedidos not seen, Rodada Q S9): Ver's comes right before the bell's.
             const ver = document.querySelector(".topbar .tb-ver");
             const bell = document.querySelector('.topbar .tb-bell button[title^="Notificações"]');
-            return named && bs.length === 4 && bs.every((b) => !b.textContent.trim()) && Boolean(ver && bell && ver.closest(".tb-bell").nextElementSibling === bell.closest(".tb-bell"));
+            // Tela preta, Logo and Limpar carry their word in a .pp-w span (shown on a
+            // wide Programa, audit 2026-12-08, G2 = A); no button has any other text.
+            const words = bs.map((b) => (b.querySelector(".pp-w") || {}).textContent || "");
+            const bare = bs.every((b, i) => b.textContent.replace(words[i], "").trim() === "");
+            return named && bs.length === 4 && bare && words.join("|") === "Tela preta|Logo|Limpar|" && Boolean(ver && bell && ver.closest(".tb-bell").nextElementSibling === bell.closest(".tb-bell"));
         })()`);
         // The Programa has no header: its screen starts at the top of its cell
         // (so it lines up with the panels beside it), and the pill sits inside
