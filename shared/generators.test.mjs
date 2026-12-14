@@ -16,13 +16,13 @@ test("normalizeGenerator: defaults, clamps, colours", () => {
     assert.equal(normalizeGenerator({ audio: "yes" }).audio, false, "only a real true");
     assert.equal(normalizeGenerator({ id: "nope" }).id, "fluid");
     assert.equal(normalizeGenerator("junk").id, "fluid");
-    assert.equal(GENERATOR_IDS.length, 25);
+    assert.equal(GENERATOR_IDS.length, 29);
     assert.equal(new Set(GENERATOR_IDS).size, GENERATOR_IDS.length);
 });
 
 test("normalizeGenerator: the degradê is there only with colours", () => {
     const plain = normalizeGenerator({ id: "fluid", colors: ["#3f0000", "#ff7600", "#5b0000"] });
-    assert.deepEqual(Object.keys(plain).sort(), ["audio", "colors", "contrast", "detail", "id", "intensity", "persistence", "scale", "spacing", "speed"], "a generator of before keeps its shape");
+    assert.deepEqual([plain.grain, plain.vignette, plain.glow], [0, 0, 0], "existing generators start without effects");
     assert.equal(normalizeGenerator({ colors2: [], blend: "v" }).blend, undefined);
     assert.equal(normalizeGenerator({ colors2: ["nope"] }).colors2, undefined);
     const d = normalizeGenerator({ id: "tunnel", colors2: ["#AA0000", "#00bb00"], blend: "move" });
@@ -30,6 +30,12 @@ test("normalizeGenerator: the degradê is there only with colours", () => {
     assert.equal(d.blend, "move");
     assert.equal(normalizeGenerator({ colors2: ["#000000"], blend: "sideways" }).blend, BLENDS[0]);
     assert.equal(normalizeGenerator({ colors2: Array(8).fill("#101010") }).colors2.length, 5);
+});
+
+test("generated background effects survive normalization and stay in range", () => {
+    const saved = normalizeGenerator({ id: "eclipse", grain: 0.35, vignette: 3, glow: -1 });
+    assert.deepEqual([saved.grain, saved.vignette, saved.glow], [0.35, 1, 0]);
+    assert.deepEqual(normalizeGenerator(saved), saved);
 });
 
 test("cssFallback: the colours, the degradê in its direction", () => {

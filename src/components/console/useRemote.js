@@ -41,7 +41,7 @@ export function useRemote({ c, data, service, items, rows, airItemId, airNow, ne
         undo: () => { const a = c.toastAction; if (!a?.undo) return false; a.run(); return true; },
         sendStage, buildStage, referenceVerses,
         // A passage from the phone is cut by the Bíblia theme's measure too.
-        stages: { ...STAGES, verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
+        stages: { ...STAGES, media: (row, options = {}) => stageFromMedia(row, { ...options, songs: data.songs, themes: data.themes }), verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
         // The culto's Avançar sozinho, written without a toast of its own (the runner says it).
         // No list yet: the shared Setlist is made first (consoleSetlist.js).
         setAutoplay: async (on) => keryx.entities.Service.update(service?.id || await ensureService(), { autoplay: Boolean(on) }),

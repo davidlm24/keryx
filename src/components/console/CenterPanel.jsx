@@ -89,16 +89,9 @@ const wordBtn = ({ className = "", ...props }, icon, word) => <button type="butt
 // the item under it), the title — only when the player does
 // not name it already (owner's pick A, Rodada F1: a video or a sound playing
 // there has its name in the player; `airInPlayer`) —, the slide (2/6), on
-// how many screens (`where`: outputHealth's onAir), then Voltar ao anterior,
-// the Camadas drawer (`camadas`, only while Camadas is in the tray),
-// Multiview and the screen actions (owner's pick B: Tela preta, Logo,
-// Limpar, Encerrar left the top bar for here). No "no ar há" (Rodada F1).
-// On a small screen it folds once (container queries on the screen,
-// console.css): first "2 telas" goes, then every button but Multiview goes
-// into a "…" that opens the Programa's menu (`onMore`, the same as its
-// right click), which holds every action the pill dropped. Inside the
-// screen, so it rides the Multiview too.
-export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
+// how many screens and the live actions. The menu holds the history,
+// Camadas, and the screen actions that do not fit on a narrow monitor.
+export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
@@ -117,12 +110,7 @@ export function ProgramaPill({ c, projectorDown, where, camadas, histOpen, onHis
                 (it works locked). Never folded into the "…". */}
             {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}” · clique para tirar`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
             {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
-            <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
-            <span className="pp-btns kx-pill-btns pp-full">
-                {btn({ className: `pp-hist ${histOpen ? "is-on" : ""}`, onClick: onHist, "aria-label": "Voltar ao anterior", "aria-expanded": histOpen, title: "Voltar ao anterior · o que esteve no ar há pouco" }, "undo")}
-                {camadas && btn({ className: `pp-camadas ${camadas.open ? "is-on" : ""}`, onClick: camadas.onToggle, "aria-label": "Camadas", "aria-expanded": camadas.open, title: "Camadas: o fundo, o texto, o logo no canto e as sobreposições do que está no ar" }, "layers")}
-            </span>
-            {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Tela preta, logo, limpar, voltar ao anterior, Camadas e encerrar" }, "more")}
+            {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Mais ações do Programa" }, "more")}
             {btn({ className: `mx-toggle ${multiviewOn ? "is-on" : ""}`, onClick: onMultiview, "aria-label": "Multiview", "aria-pressed": multiviewOn, title: multiviewOn ? "Voltar a ver só o Programa" : "Multiview: várias saídas ao mesmo tempo, com o que está no ar" }, "grid")}
             <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
             <ScreenActions c={c} onEnd={onEnd} className="pp-full" words />
@@ -299,6 +287,7 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
             <Icon name="prev" className="kx-prev-glyph" />
             <span className="kx-live-cap">{locked ? "Prévia · travado" : "Prévia"}</span>
             <span className="kx-mon-t" title={capTitle}>{capTitle}</span>
+            {prev?.kind === "lyrics" && (prev.playback || prev.video) && <span className="kx-meta">{prev.video ? "Vídeo e letra" : prev.playbackKind === "video" ? "Só o som" : "Áudio e letra"}</span>}
             {capPos && <span className="kx-meta">{capPos}</span>}
         </span>
     );

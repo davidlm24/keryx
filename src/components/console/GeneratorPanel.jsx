@@ -4,63 +4,87 @@ import { Btn, IconBtn, Seg } from "./kx";
 import { Switch } from "./settings/parts";
 import ColorPop from "./ColorPop";
 import GeneratorBackground from "@/components/screen/GeneratorBackground";
-import { GENERATORS, PARAM_LABELS, generatorOf, presetsOf, presetArgs, startArgs, matchingPreset, generatorArgs, normalizeGenerator, presetSwatch, secondColors } from "@/lib/generators";
+import { GENERATOR_FAMILIES, PARAM_LABELS, generatorOf, generatorCatalog, presetsOf, presetArgs, startArgs, matchingPreset, generatorArgs, normalizeGenerator, presetSwatch, secondColors } from "@/lib/generators";
 import { GENERATOR_PARAMS, MAX_COLORS, BLEND_POS, BLEND_WIDTH } from "@shared/generators.mjs";
+import { useBackgroundPrefs } from "./useConsoleData";
+import { useSaveBackgroundPref } from "./settings/FundosGallery";
 
 // Degradê pela tela: where the first colours turn into the second.
 // Short words (the panel's column is narrow), the whole one in the tooltip.
 const BLEND_OPTIONS = [["h", "Horiz.", { title: "Horizontal: da esquerda para a direita" }], ["v", "Vert.", { title: "Vertical: de cima para baixo" }], ["d", "Diag.", { title: "Diagonal" }], ["move", "Mover", { title: "Em movimento: duas manchas que se movem devagar" }]];
 
-// Camadas › Fundo › Gerado (src/lib/generators.js): the generators as
-// tiles, and for the one on air its presets (round dots, as colourways),
-// sliders, colours (one to five) and the degradê pela tela (a second set
-// of colours, its direction, and where the turn sits: Posição e Largura,
-// G4 = A — hidden for Mover, which keeps its own drifting window). Every
-// change is a background.set on the live state, at most ten a second while
-// a slider moves (the outputs follow each one; the console's monitors show
-// the rest). The band is two rows (owner 2026-11-12, G1 = A): the colours
-// beside the wide sliders, then the toggles below — `extra` is the host's
-// own toggle for that line (the library's Escurecer). Each colour chip
-// opens the ColorPop and moves by its grip (drag, or ← → on it) or the
-// hover arrows (G2 = A): the order runs dark → light along the pattern.
-const SEND_MS = 100;
+const CATALOG_VIEWS = [["visible", "Catálogo"], ["favorites", "Favoritos"], ["hidden", "Ocultos"]];
+const EMPTY_CATALOG = { visible: "O catálogo está vazio. Veja os fundos ocultos.", favorites: "Marque uma estrela para guardar um favorito.", hidden: "Nenhum fundo oculto." };
 
-export function GeneratorTiles({ current, disabled, op }) {
+export function GeneratorTiles({ current, onPick, onHide, say }) {
+    const prefs = useBackgroundPrefs();
+    const save = useSaveBackgroundPref(say);
+    const [view, setView] = useState("visible");
+    const [family, setFamily] = useState("");
+    const [query, setQuery] = useState("");
+    const pending = useRef(new Set());
+    const listRef = useRef(null);
+    const tiles = generatorCatalog(prefs, { view, family, query });
+    const currentId = current?.id;
+    useEffect(() => {
+        if (currentId) listRef.current?.querySelector(".lyr-gen.is-on")?.scrollIntoView({ block: "nearest" });
+    }, [currentId]);
+    const change = async (item, patch, message) => {
+        if (pending.current.has(item.id)) return;
+        pending.current.add(item.id);
+        try {
+            if (await save(item, patch, message) && patch.hidden === true) onHide(item.id);
+        } finally {
+            pending.current.delete(item.id);
+        }
+    };
     return (
-        <div className="lyr-gens" role="group" aria-label="Fundos gerados">
-            {GENERATORS.map((g) => (
-                <button type="button" key={g.id} disabled={disabled} className={`kx-t lyr-gen ${current?.id === g.id ? "is-on" : ""}`} title={g.hint} aria-pressed={current?.id === g.id}
-                    onClick={() => op("background.set", startArgs(g.id))}>
-                    {/* A still frame of the look itself (its first colours), not a gradient of them. */}
-                    <i><GeneratorBackground gen={presetsOf(g.id)[0].gen} animate={false} /></i><span>{g.name}</span>
-                </button>
-            ))}
+        <div className="lib-gen-catalog" aria-label="Catálogo de fundos gerados">
+            <Seg small label="Exibir fundos gerados" value={view} options={CATALOG_VIEWS} onChange={setView} />
+            <div className="lib-gen-filter">
+                <input type="search" className="pl-input" value={query} onChange={(e) => setQuery(e.target.value)}
+                    aria-label="Buscar fundo gerado" placeholder="Buscar fundo…" />
+                <select className="pl-input" value={family} onChange={(e) => setFamily(e.target.value)} aria-label="Categoria do fundo gerado">
+                    <option value="">Todas</option>
+                    {GENERATOR_FAMILIES.map((group) => <option key={group.id} value={group.id}>{group.label}</option>)}
+                </select>
+            </div>
+            <div className="lib-gen-list" ref={listRef}>
+                {tiles.length ? <div className="lyr-gens" role="group" aria-label="Fundos gerados">
+                    {tiles.map((g) => (
+                        <div className="lib-gen-tile" key={g.id}>
+                            <button type="button" className={`kx-t lyr-gen ${current?.id === g.id ? "is-on" : ""}`}
+                                title={g.hint} aria-pressed={current?.id === g.id} disabled={g.hidden} onClick={() => onPick(startArgs(g.id))}>
+                                <i><GeneratorBackground gen={presetsOf(g.id)[0].gen} animate={false} /></i>
+                                <span>{g.name}</span>
+                            </button>
+                            <div className="lib-gen-actions">
+                                {g.hidden ? <Btn small aria-label={`Restaurar ${g.name}`} onClick={() => change(g, { hidden: false }, `${g.name} voltou ao catálogo.`)}>Restaurar</Btn> : <>
+                                    <IconBtn small name="star" on={g.favorite} aria-pressed={g.favorite}
+                                        title={`${g.favorite ? "Desfavoritar" : "Favoritar"} ${g.name}`}
+                                        onClick={() => change(g, { favorite: !g.favorite })} />
+                                    <IconBtn small name="eye-off" title={`Ocultar ${g.name} do catálogo`}
+                                        onClick={() => change(g, { hidden: true }, `${g.name} foi movido para Ocultos.`)} />
+                                </>}
+                            </div>
+                        </div>
+                    ))}
+                </div> : <p className="kx-meta lib-gen-empty" role="status">{query.trim() || family ? "Nenhum fundo encontrado." : EMPTY_CATALOG[view]}</p>}
+            </div>
         </div>
     );
 }
 
 export default function GeneratorPanel({ background, disabled, op, extra = null }) {
-    const gen = background.gen;
-    const g = generatorOf(gen.id);
-    // The sliders move a local copy and send it, trailing, every SEND_MS.
-    const [draft, setDraft] = useState(gen);
-    const timer = useRef(null);
-    const pending = useRef(null);
-    useEffect(() => { if (!pending.current) setDraft(gen); }, [gen]);
-    useEffect(() => () => clearTimeout(timer.current), []);
-    const send = (next) => {
-        setDraft(next);
-        pending.current = next;
-        if (timer.current) return;
-        timer.current = setTimeout(() => {
-            timer.current = null;
-            const n = pending.current;
-            pending.current = null;
-            if (n) op("background.set", { ...background, ...generatorArgs(n, matchingPreset(n) ? `${g.name} · ${matchingPreset(n).name}` : g.name) });
-        }, SEND_MS);
-    };
+    const draft = background.gen;
+    const g = generatorOf(draft.id);
     const draftRef = useRef(draft);
     draftRef.current = draft;
+    const send = (next) => {
+        draftRef.current = next;
+        const preset = matchingPreset(next);
+        op("background.set", { ...background, ...generatorArgs(next, preset ? `${g.name} · ${preset.name}` : g.name) });
+    };
     const set = (k, v) => send(normalizeGenerator({ ...draftRef.current, [k]: v }));
     const setList = (key, list) => send(normalizeGenerator({ ...draftRef.current, [key]: list }));
     const move = (key, from, to) => {
@@ -160,6 +184,21 @@ export default function GeneratorPanel({ background, disabled, op, extra = null 
                 ))}
             </div>
           </div>
+          <details className="lib-gen-effects">
+            <summary>Efeitos</summary>
+            <div className="layerprops lib-gen-col lib-gen-sl">
+                {[["grain", "Granulação"], ["vignette", "Vinheta"], ["glow", "Brilho difuso"]].map(([key, label]) => (
+                    <React.Fragment key={key}>
+                        <span className="k">{label}</span>
+                        <span className="lyr-slider">
+                            <input type="range" className="ap-range" disabled={disabled} min="0" max="1" step="0.01"
+                                value={draft[key] || 0} onChange={(e) => set(key, Number(e.target.value))} aria-label={label} />
+                            <span className="kx-meta">{Math.round((draft[key] || 0) * 100)}%</span>
+                        </span>
+                    </React.Fragment>
+                ))}
+            </div>
+          </details>
           <div className="lib-gen-row2">
             <span className="lib-gen-tog" title="Segue o som que sai do computador (o dos medidores); só nas saídas deste computador, não nas telas na rede">
                 <span className="k">Áudio-reativo</span>

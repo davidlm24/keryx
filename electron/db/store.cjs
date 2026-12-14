@@ -475,6 +475,30 @@ function createStore({ file, schema, log = console.warn }) {
             emit([event(entity, "update", row)]);
             return row;
         },
+        saveTimeline(entity, def, [rows]) {
+            if (entity !== "Media" || !Array.isArray(rows)) throw new StoreError("Edição inválida.", 400);
+            const events = transaction(() => rows.map(({ entity: kind, id, stamp, expected, patch }) => {
+                if (!["Song", "Media"].includes(kind) || !isPlainObject(patch)) throw new StoreError("Item de edição inválido.", 400);
+                const target = entityDef(kind);
+                if (kind === "Song" && id === null) {
+                    const row = insert(kind, target, patch);
+                    record(kind, target, "upsert", row, row.updated_date);
+                    return event(kind, "create", row);
+                }
+                const before = getRow(target, id);
+                if (!before || before.updated_date !== stamp) {
+                    const unchanged = before && kind === "Media" && isPlainObject(expected)
+                        && ["file_url", "title", "description", "category", "source_url", "start_at", "end_at", "end_fade", ...Object.keys(patch)]
+                            .every((field) => (before[field] ?? null) === (expected[field] ?? null));
+                    if (!unchanged) throw new StoreError("O arquivo ou a música mudou. Confira a edição antes de salvar.", 409);
+                }
+                const row = update(kind, target, id, patch);
+                record(kind, target, "upsert", row, row.updated_date, patch);
+                return event(kind, "update", row);
+            }));
+            emit(events);
+            return events.map(({ entity, data }) => ({ entity, data }));
+        },
         bulkUpdate(entity, def, [rows]) {
             if (!Array.isArray(rows)) throw new StoreError("bulkUpdate precisa de uma lista.", 400);
             const updated = transaction(() => rows.map((r) => {

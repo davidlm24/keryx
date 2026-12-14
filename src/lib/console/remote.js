@@ -1,3 +1,4 @@
+import { playbackSummary, syncedSongsForMedia } from "./videoSound.js";
 // The controle remoto (a phone on the church network, electron/lan.cjs):
 // what the console tells it and says about it. The console runs each command
 // as its own keys would (remoteRunner.js, useRemote.js); this is the pure
@@ -233,12 +234,15 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
         all = songs.filter((s) => (!fav || s.is_favorite) && has(s.title, s.artist, stripChords(String(s.lyrics || ""))))
             .map((s) => ({ id: s.id, title: s.title || "", sub: s.artist || "", dur: s.duration || null, fav: Boolean(s.is_favorite), st: "ok", thumb: null }));
     } else if (tab === "media") {
-        ready = loaded.media !== false;
+        ready = loaded.media !== false && loaded.songs !== false;
         const isKind = (m) => !kind || (kind === "pdf" ? m.type === "pdf" || m.type === "powerpoint" : m.type === kind);
         all = media.filter((m) => isKind(m) && !fav && has(m.title))
             .map((m) => {
                 const youtube = m.type === "video" && String(m.file_url || "").includes("youtu");
-                return { id: m.id, title: m.title || "", sub: MEDIA_LABEL[youtube ? "youtube" : m.type] || m.type || "", dur: m.duration || null, fav: false, st: mediaStatus(m), thumb: m.type === "video" && !youtube ? relativeMedia(m.thumbnail_url) : null, ...pagesField(m.id, progressOf) };
+                const versions = syncedSongsForMedia(m, songs).map((s) => ({
+                    id: s.id, title: s.title || "Sem título", sub: [s.artist, playbackSummary(s)].filter(Boolean).join(" · "),
+                }));
+                return { ...(versions.length ? { versions } : {}), id: m.id, title: m.title || "", sub: MEDIA_LABEL[youtube ? "youtube" : m.type] || m.type || "", dur: m.duration || null, fav: false, st: mediaStatus(m), thumb: m.type === "video" && !youtube ? relativeMedia(m.thumbnail_url) : null, ...pagesField(m.id, progressOf) };
             });
     } else if (tab === "pieces") {
         ready = loaded.pieces !== false;

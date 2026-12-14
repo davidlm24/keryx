@@ -272,7 +272,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 </React.Fragment>
                             ))}
                         </div>
-                        <div className="listhead sv-hint"><span className="kx-meta">Um clique prepara na Prévia · duplo clique ou Enter envia ao ar · nas atividades, Revelar ou → mostra a resposta.</span></div>
+                        <div className="listhead sv-hint"><span className="kx-meta">Um clique prepara na Prévia · {dblSends() ? "duplo clique ou Enter envia" : "Enter envia"} ao ar · nas atividades, Revelar ou → mostra a resposta.</span></div>
                     </Panel>
             </div>{/* the Material page (MaterialView.jsx) opens over this, "← Escola bíblica" */}
             {colMaterial.split}

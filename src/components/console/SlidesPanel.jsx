@@ -68,7 +68,8 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
     useFocusFollows(listRef, ".kx-slide", hand ? ".kx-slide.is-prev" : gone ? ".kx-slide.is-stopped" : ".kx-slide.is-air", [index, hand, gone]);
 
     const airWord = "is-air";
-    const pos = slides.length ? `${hand ? "prévia" : gone ? "parou" : "no ar"} ${index + 1}/${slides.length}` : "";
+    const airLabel = c.training ? "Treino" : "No ar";
+    const pos = slides.length ? `${hand ? "prévia" : gone ? "parou" : airLabel.toLowerCase()} ${index + 1}/${slides.length}` : "";
     // Where the air is: the footer's arrows move it, whatever the column shows.
     const airPos = air?.slides?.length ? `${air.index + 1}/${air.slides.length}` : "";
     const pick = (i) => {
@@ -86,8 +87,8 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
         <>
             {twoItems && (
                 <div className="dock-tabs slides-tabs" role="tablist" aria-label="O que a coluna mostra" onKeyDown={onTabsKey}>
-                    <button type="button" role="tab" aria-selected={showAir} tabIndex={showAir ? 0 : -1} className={`dock-tab ${showAir ? "is-on" : ""}`} onClick={() => setSide("air")} title={`No ar: ${air.title || "Sem título"} · ${air.index + 1}/${air.slides.length}`} aria-label={`No ar: ${air.title || "Sem título"}, slide ${air.index + 1} de ${air.slides.length}`}>
-                        <span className="slides-dot is-air" aria-hidden="true" /><span className="slides-tab-w" aria-hidden="true">No ar</span><ClipTitle className="slides-tab-t" text={air.title || "Sem título"} /><span className="slides-tab-n">{air.index + 1}/{air.slides.length}</span>
+                    <button type="button" role="tab" aria-selected={showAir} tabIndex={showAir ? 0 : -1} className={`dock-tab ${showAir ? "is-on" : ""}`} onClick={() => setSide("air")} title={`${airLabel}: ${air.title || "Sem título"} · ${air.index + 1}/${air.slides.length}`} aria-label={`${airLabel}: ${air.title || "Sem título"}, slide ${air.index + 1} de ${air.slides.length}`}>
+                        <span className="slides-dot is-air" aria-hidden="true" /><span className="slides-tab-w" aria-hidden="true">{airLabel}</span><ClipTitle className="slides-tab-t" text={air.title || "Sem título"} /><span className="slides-tab-n">{air.index + 1}/{air.slides.length}</span>
                     </button>
                     <button type="button" role="tab" aria-selected={!showAir} tabIndex={showAir ? -1 : 0} className={`dock-tab ${showAir ? "" : "is-on"}`} onClick={() => setSide("prev")} title={`Na prévia: ${prev.title || "Sem título"}`} aria-label={`Na prévia: ${prev.title || "Sem título"}`}>
                         <Icon name="prev" className="slides-prev-i" /><span className="slides-tab-w" aria-hidden="true">Prévia</span><ClipTitle className="slides-tab-t" text={prev.title || "Sem título"} />
@@ -109,7 +110,7 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
                                 ...(songId && onSongSaved ? [menuItem("editarSlide", { disabled: !String(sl.text || "").trim(), onSelect: () => editAt(i, el) })] : []),
                                 menuItem("porNaPrevia", { disabled: !hand && !gone && i === index, onSelect: () => pick(i) }),
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
-                            ] }); }} title={`${onAir ? "No ar" : `${gone && i === index ? "Parou aqui · " : ""}Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
+                            ] }); }} title={`${onAir ? airLabel : `${gone && i === index ? "Parou aqui · " : ""}Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
                             <SlideText slide={sl} stopped={gone && i === index} />
                             <StateTag cls={cls} />
@@ -126,7 +127,7 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
             <div className="slidesnav">
                 {hand ? airPos && (
                     <span className="slidesnav-air" role="group" aria-label="Slide no ar">
-                        <span className="slidesnav-lab"><span className="slides-dot is-air" aria-hidden="true" />No ar</span>
+                        <span className="slidesnav-lab"><span className="slides-dot is-air" aria-hidden="true" />{airLabel}</span>
                         <IconBtn name="skip-back" className="kx-btn-live" onClick={() => c.moveSlide(-1)} title="Slide anterior no ar · ←" />
                         <IconBtn name="skip-fwd" className="kx-btn-live" onClick={() => c.moveSlide(1)} title="Próximo slide no ar · →" />
                         <span className="kx-meta" title={`Slide ${air.index + 1} de ${air.slides.length} no ar`}>{airPos}</span>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { topSongs, playsByCategory, servicesByMonth, ccliReport, ccliText, ccliCsv, periodStart } from "./reports.js";
+import { topSongs, playsByCategory, servicesByMonth, servicesInPeriod, ccliReport, ccliText, ccliCsv, periodStart } from "./reports.js";
 
 const now = new Date("2026-10-08T12:00:00Z");
 const history = [
@@ -37,4 +37,11 @@ test("CCLI report: numbered songs played in the period, copy and CSV", () => {
     assert.deepEqual(r, [{ title: "Firme na rocha", artist: "X", ccli: "123", plays: 2 }, { title: "Grandioso és tu", artist: "", ccli: "456", plays: 1 }]);
     assert.equal(ccliText(r).split("\n")[1], "Firme na rocha\tX\t123\t2");
     assert.equal(ccliCsv([{ title: 'Eu "sou"; teu', artist: "", ccli: "1", plays: 1 }]).split("\n")[1], '"Eu ""sou""; teu";;1;1');
+});
+
+test("the 30-day chart can cross three months and excludes earlier and future services", () => {
+    const data = ["2026-01-29", "2026-01-31", "2026-02-26", "2026-03-01", "2026-03-02"].map((date) => ({ date }));
+    const end = new Date(2026, 2, 1, 12);
+    const months = servicesInPeriod(data, periodStart("30", end), end);
+    assert.deepEqual(months.map((m) => m.count), [1, 1, 1]);
 });

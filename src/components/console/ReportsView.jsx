@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, Field, Seg, WinBar } from "./kx";
-import { PERIODS, periodStart, topSongs, playsByCategory, servicesByMonth, ccliReport, ccliText, ccliCsv } from "@/lib/console/reports";
+import { PERIODS, periodStart, topSongs, playsByCategory, servicesInPeriod, ccliReport, ccliText, ccliCsv } from "@/lib/console/reports";
 
 const EMPTY = [];
 const when = (iso) => {
@@ -44,7 +44,8 @@ export default function ReportsView({ c, onClose, escRef }) {
     const since = useMemo(() => periodStart(period), [period]);
     const top = useMemo(() => topSongs(history, since), [history, since]);
     const cats = useMemo(() => playsByCategory(history, songs, since), [history, songs, since]);
-    const months = useMemo(() => servicesByMonth(services), [services]);
+    const months = useMemo(() => servicesInPeriod(services, since), [services, since]);
+    const maxServices = months.reduce((max, m) => Math.max(max, m.count), 1);
     const ccli = useMemo(() => ccliReport(songs, history, since), [songs, history, since]);
     const plays = useMemo(() => history.filter((h) => !since || String(h.played_at || "") >= since), [history, since]);
     const ql = q.trim().toLowerCase();
@@ -80,6 +81,9 @@ export default function ReportsView({ c, onClose, escRef }) {
                     <Seg small value={period} onChange={setPeriod} options={PERIODS} label="Período" />
                     <Field value={q} onChange={setQ} placeholder="Música, artista ou culto" style={{ flex: "0 1 240px", minWidth: 150 }} />
                 </div>
+                {(history.length >= 5000 || services.length >= 500) && (
+                    <p className="kx-meta">Histórico limitado aos registros mais recentes ({[history.length >= 5000 && "5.000 projeções", services.length >= 500 && "500 cultos"].filter(Boolean).join(" e ")}).</p>
+                )}
                 <div className="rp-grid">
                     <section className="rp-card rp-wide">
                         <div className="listhead"><span className="kx-section">Músicas mais projetadas <span className="kx-count">· {top.length}</span></span></div>
@@ -90,11 +94,11 @@ export default function ReportsView({ c, onClose, escRef }) {
                         <Bars rows={cats.map((x) => ({ label: x.label, count: x.count }))} empty="Sem projeções neste período." />
                     </section>
                     <section className="rp-card">
-                        <div className="listhead"><span className="kx-section">Cultos por mês <span className="kx-count">· últimos 6</span></span></div>
+                        <div className="listhead"><span className="kx-section">Cultos por mês <span className="kx-count">· {periodLabel}</span></span></div>
                         <div className="rp-cols">
-                            {months.map((m) => { const max = Math.max(1, ...months.map((x) => x.count)); return (
-                                <div key={m.key} className="rp-col" title={`${m.label}: ${m.count}`}><span className="rp-col-n">{m.count}</span><span className="rp-col-t"><i style={{ height: `${(m.count / max) * 100}%` }} /></span><span className="rp-col-l">{m.label}</span></div>
-                            ); })}
+                            {months.map((m) => (
+                                <div key={m.key} className="rp-col" title={`${m.label}: ${m.count}`}><span className="rp-col-n">{m.count}</span><span className="rp-col-t"><i style={{ height: `${(m.count / maxServices) * 100}%` }} /></span><span className="rp-col-l">{m.label}</span></div>
+                            ))}
                         </div>
                     </section>
                     <section className="rp-card rp-wide">

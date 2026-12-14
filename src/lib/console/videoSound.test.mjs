@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { soundModeFor, songMedia, songSoundWhy, soundModeValue, syncedToMarks, soundStays, undoSoundStays } from "./videoSound.js";
+import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, soundModeValue, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays } from "./videoSound.js";
 
 const T = 1_000_000;
 const VIDEO = "http://127.0.0.1:7700/media/louvor.mp4";
@@ -10,6 +10,14 @@ const run = (state, ops, at) => ops.reduce((s, [op, args]) => applyOp(s, op, arg
 const onAir = (extra = {}) => applyOp(emptyState(T), "media.show", { kind: "video", url: VIDEO, title: "Louvor", ...extra }, T);
 const lyrics = { kind: "lyrics", op: "content.show", playback: null, video: null };
 const text = { kind: "lyrics", title: "Canto", slides: [{ text: "um" }, { text: "dois" }] };
+
+test("linked media retains every linked version including manual advance", () => {
+    const marked = { id: "one", audio_url: VIDEO, slides: [{ text: "um", start: 4 }] };
+    const second = { ...marked, id: "two" };
+    const manual = { ...marked, id: "manual", follow_mode: "off" };
+    assert.deepEqual(syncedSongsForMedia({ type: "video", file_url: VIDEO }, [marked, second, manual]).map((s) => s.id), ["one", "two", "manual"]);
+    assert.deepEqual(syncedSongsForMedia({ type: "image", file_url: VIDEO }, [marked]), []);
+});
 
 test("the editor offers the switch for a video file, a hint for YouTube, nothing for a playback", () => {
     assert.equal(soundModeFor(VIDEO), "switch");
@@ -121,4 +129,19 @@ test("Desfazer leaves alone what changed since: another sound, another text", ()
     const stopped = applyOp(sent, "audio.clear", {}, T + 6000);
     assert.deepEqual(undoSoundStays(stopped, was), [["content.clear", {}]]);
     assert.deepEqual(undoSoundStays(null, was), []);
+});
+
+test("legacy setlist entries follow the linked song without losing the planned slot", () => {
+    const file = { id: "v", type: "video", file_url: VIDEO, start_at: "3", end_at: "85", end_fade: "2" };
+    const song = { id: "s", title: "Luz", audio_url: VIDEO, slides: [{ start: 5 }, {}], playback_mode: "sound" };
+    const item = { id: "row", type: "VIDEO", contentId: "v", notes: "Solo", order: 4, end_action: "loop" };
+    const songs = songsForPlayback([song], [file]);
+    assert.deepEqual(playbackItems([item], [file], songs), [{ ...item, type: "SONG", contentId: "s", title: "Luz" }]);
+    assert.equal(songs[0].start_at, 3);
+    assert.equal(songs[0].end_fade, 2);
+    assert.equal(playbackSummary(songs[0]), "Só o som · 1/2 marcados");
+    assert.equal(songMedia(songs[0]).video, null);
+    assert.equal(song.start_at, undefined);
+    assert.equal(playbackItems([item], [file], [...songs, { ...song, id: "alt" }])[0], item);
+    assert.equal(songsForPlayback([song], [{ ...file, missing: true }])[0].mediaMissing, true);
 });

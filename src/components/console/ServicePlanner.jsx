@@ -1,3 +1,4 @@
+import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { newServiceDefaults, defaultDuration, teamRole, localDate } from "@/lib/console/serviceDefaults";
 import { getPrefs, usePrefs } from "@/hooks/useUser";
@@ -498,7 +499,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         : adding === "ANNOUNCEMENT"
             ? data.pieces.filter((x) => match(pick.toLowerCase(), x.title, x.text)).slice(0, 30).map((x) => ({ key: x.id, icon: "megaphone", title: x.title || x.text, meta: "Aviso", row: noticeItem(x) }))
             : MEDIA_FOR[adding]
-                ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).map((m) => ({ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: m.duration || (m.type === "video" || m.type === "audio" ? 180 : 30) } }))
+                ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).flatMap((m) => {
+                    const songs = syncedSongsForMedia(m, data.songs);
+                    if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: song.duration || m.duration || 180 } }));
+                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: m.duration || (m.type === "video" || m.type === "audio" ? 180 : 30) } }];
+                })
                 : [];
     // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
     const submitQuickAdd = () => {
@@ -563,7 +568,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                         </div>
                     </div>
                     </CfgGroup>
-                    <CfgGroup id="planner.visual" title="Papel de parede e tema" summary={[look.background ? "papel de parede próprio" : "papel de parede de qualquer outro culto", look.theme_id ? "tema próprio" : "sem tema próprio"].join(" · ")}>
+                    <CfgGroup id="planner.visual" defaultOpen={false} title="Papel de parede e tema" summary={[look.background ? "papel de parede próprio" : "papel de parede de qualquer outro culto", look.theme_id ? "tema próprio" : "sem tema próprio"].join(" · ")}>
                     <div className="frm pl-frm">
                         <span className="k">Papel de parede</span>
                         <div className="pl-wall">

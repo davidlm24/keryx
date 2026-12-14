@@ -278,6 +278,38 @@ function bgLook(bg) {
 
 const ANIM = { fade: "ks-anim-fade", slide: "ks-anim-slide", zoom: "ks-anim-zoom", crossfade: "ks-anim-fade", none: "", cut: "" };
 
+function AnimatedLyrics({ text, effect }) {
+    const lines = text.split("\n");
+    const perLetter = effect === "focus" && Array.from(text).length <= 240;
+    const segmenter = perLetter && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+    const graphemes = (value) => segmenter
+        ? Array.from(segmenter.segment(value), (part) => part.segment)
+        : Array.from(value);
+    // Same sequence for the same text on the console and on every output.
+    let seed = 2166136261;
+    if (perLetter) for (const char of text) seed = Math.imul(seed ^ char.codePointAt(0), 16777619);
+    const delay = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+    };
+    return lines.map((line, lineIndex) => {
+        const content = perLetter
+            ? line.split(/(\s+)/).map((word, wordIndex) => {
+                if (!word.trim()) return word;
+                return <span key={wordIndex} className="ks-word">{graphemes(word).map((character, index) => (
+                    <span key={index} className="ks-letter" style={{ "--ks-delay": delay() }}>{character}</span>
+                ))}</span>;
+            })
+            : line;
+        return <React.Fragment key={lineIndex}>
+            {lineIndex > 0 && "\n"}
+            <span className={effect === "lines" ? "ks-reveal-line" : !perLetter ? "ks-focus-line" : undefined}
+                style={{ "--ks-delay": lines.length > 1 ? lineIndex / lines.length : 0 }}>{content}</span>
+        </React.Fragment>;
+    });
+}
+
 function textStyle(style) {
     const color = style.text_color || "#ffffff";
     const base = { fontFamily: fontStack(style.font_family) };
@@ -412,6 +444,10 @@ function useFit(on, lines, size, nudge, deps) {
 // the text without its transition; the Programa and the outputs keep it.
 // content.show (an output's own settings, prefState): `labels` draws the
 // part's name over the slide, `chords` the lyrics' chords over the syllables.
+function lyricsEffect(content, style, still) {
+    return !still && content.kind === "lyrics" && ["focus", "lines"].includes(style.transition) ? style.transition : "";
+}
+
 function Content({ content, showTitle = true, still = false }) {
     const style = slideStyle(content);
     // The item's own choice (Camadas) wins over the church's (showTitle).
@@ -423,7 +459,15 @@ function Content({ content, showTitle = true, still = false }) {
     const size = sizeCqw(style.font_size);
     const align = style.text_align || "center";
     const pos = style.text_position || "middle";
-    const anim = still ? "" : ANIM[style.transition ?? "fade"] ?? "ks-anim-fade";
+    const slideKey = `${content.startedAt}:${content.index}`;
+    const change = React.useRef({ key: slideKey, at: 0, rapid: false });
+    if (change.current.key !== slideKey) {
+        const at = performance.now();
+        change.current = { key: slideKey, at, rapid: at - change.current.at < 300 };
+    }
+    const textEffect = lyricsEffect(content, style, still || change.current.rapid);
+    const anim = still || textEffect || (change.current.rapid && ["focus", "lines"].includes(style.transition))
+        ? "" : ANIM[style.transition ?? "fade"] ?? "ks-anim-fade";
     const bible = content.kind === "bible";
     const lyrics = content.kind === "lyrics";
     const show = content.show || {};
@@ -434,7 +478,7 @@ function Content({ content, showTitle = true, still = false }) {
     const pair = bible && slide.pair?.text ? slide.pair : null;
     const refMode = pair && style.ref_line !== "none" ? "plain" : style.ref_line;
     const { boxRef, textRef, probeRef, fit } = useFit(Boolean(slide.text || pair), lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
-    const body = bible ? verseNodes(slide.text, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} /> : slide.text;
+    const body = bible ? verseNodes(slide.text, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
     // Before the first measure the nudge is as the theme says (cqw); then
     // the measured one, held inside the safe area (px).
     const shift = fit.shift === null ? (style.text_nudge ? `0 ${(style.text_nudge * 0.5625).toFixed(2)}cqw` : null) : fit.shift ? `0 ${fit.shift}px` : null;
@@ -474,8 +518,8 @@ function Content({ content, showTitle = true, still = false }) {
                     ) : (slide.text || !slide.image_url) && (
                         <div ref={textRef} className={`ks-text ${lyrics ? `ks-lines ${fit.wrap ? "is-wrap" : ""}` : ""}`} style={{ ...textStyle(style), ...textExtra(style) }}>
                             {lyrics ? <>
-                                <span className="ks-fit" style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{body}</span>
-                                <span ref={probeRef} className="ks-fit-probe" aria-hidden="true">{body}</span>
+                                <span className={`ks-fit ${textEffect ? "ks-lyrics-animated" : ""}`} style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{textEffect && !chorded ? <AnimatedLyrics text={slide.text} effect={textEffect} /> : body}</span>
+                                <span ref={probeRef} className="ks-fit-probe" aria-hidden="true">{chorded ? <ChordedLines chorded={chorded} /> : body}</span>
                             </> : body}
                         </div>
                     )}

@@ -86,7 +86,7 @@ function TopAlert({ card, onAct, onOuts, openMenu }) {
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
     const envTab = (value, label, title) => (
@@ -127,8 +127,11 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                 <SyncCloud open={open === "sync"} onToggle={() => toggle("sync")} />
                 {/* Ver: the modules, the density and the arrangements; beside the bell.
                     Its gold dot: pedidos not seen while the Painel is in the tray (Rodada Q, S9 = B). */}
-                <span className="tb-bell">
-                    <IconBtn name="panels" className="tb-ver" title={verDot ? "Ver · painéis e densidade · pedidos novos no Painel" : "Ver · painéis e densidade"} on={open === "ver"} onClick={() => toggle("ver")} aria-haspopup="menu" aria-expanded={open === "ver"} />
+                <span className="tb-bell tb-panels">
+                    <button type="button" className="kx-btn kx-t tb-edit-panels" aria-pressed={editing} onClick={onEditLayout}>
+                        <Icon name="panels" />Editar painéis
+                    </button>
+                    <IconBtn name="chevron-down" className="tb-ver" title={verDot ? "Opções dos painéis · pedidos novos no Painel" : "Opções dos painéis"} on={open === "ver"} onClick={() => toggle("ver")} aria-haspopup="menu" aria-expanded={open === "ver"} />
                     {verDot && open !== "ver" && <i className="tb-bell-dot tb-new-dot" aria-hidden="true" />}
                 </span>
                 {/* tb-notifs: the bell's own name, the Notificações popover's

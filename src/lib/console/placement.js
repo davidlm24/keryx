@@ -69,3 +69,10 @@ export function placementWord(assignment, displays = [], placement = null) {
     const n = displays.findIndex((d) => d.id === t.id) + 1;
     return n ? { text: `Tela ${n}`, off: false } : { text: `${t.width}×${t.height} (desligada)`, off: true };
 }
+
+// A deliberate destination choice in the UI, never a settings import.
+export async function chooseDestination(displays, key, target) {
+    const saved = await displays.set(key, { target });
+    if (saved?.error || target !== "window") return saved;
+    return displays.open(key, true);
+}

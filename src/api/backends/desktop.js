@@ -75,6 +75,7 @@ export function createDesktopBackend(bridge) {
             create: (data) => call(name, "create", [data]),
             bulkCreate: (rows) => call(name, "bulkCreate", [rows]),
             update: (id, data) => call(name, "update", [id, data]),
+            ...(name === "Media" ? { saveTimeline: (rows) => call(name, "saveTimeline", [rows]) } : {}),
             bulkUpdate: (rows) => call(name, "bulkUpdate", [rows]),
             delete: (id) => call(name, "delete", [id]),
             // Callbacks receive { type: 'create'|'update'|'delete', data, id, timestamp }

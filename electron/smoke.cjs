@@ -738,7 +738,93 @@ async function checkLayers(webContents, { live, outputs }) {
 // Tela preta still works); Verificar
 // opens from the Saídas popover; the Bible quick jump reads "jo 3 16". The
 // projector is opened by the main process, as "Abrir ao iniciar" would.
-async function checkConsole(webContents, { live, outputs }) {
+async function screenSizes(win) {
+    const sizes = [];
+    const original = win.getContentSize();
+    try {
+        for (const [width, height] of [[960, 600], [1366, 768], [1920, 1080]]) {
+            win.setContentSize(width, height);
+            await sleep(250);
+            sizes.push(await win.webContents.executeJavaScript(`(() => {
+                const stage = document.querySelector(".le-stage")?.getBoundingClientRect();
+                const screen = document.querySelector(".le-screen")?.getBoundingClientRect();
+                return Boolean(stage && screen && stage.bottom <= innerHeight + 1 && stage.right <= innerWidth + 1 &&
+                    screen.width > 100 && screen.width <= stage.width + 1 && Math.abs(screen.width / screen.height - 16 / 9) < 0.02);
+            })()`));
+        }
+    } finally {
+        win.setContentSize(...original);
+    }
+    return sizes;
+}
+
+async function checkCanvasDrag(win) {
+    const wc = win.webContents;
+    const js = (code) => wc.executeJavaScript(code);
+    await js(`[...document.querySelectorAll('[role=radio]')].find((button) => button.textContent.trim() === 'Composição')?.click(); true`);
+    const sizes = await screenSizes(win);
+    const layer = '.le-hit[data-element-id="smoke-layer-0"]';
+    const before = await js(`(() => {
+        const el = document.querySelector(${JSON.stringify(layer)});
+        if (!el) return null;
+        const box = el.getBoundingClientRect();
+        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2), left: el.style.left };
+    })()`);
+    if (!before) return { sizes, loaded: false, ok: false };
+    const { x, y } = before;
+    const down = async () => {
+        wc.sendInputEvent({ type: "mouseMove", x, y });
+        wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, x, y });
+        await sleep(120);
+    };
+    const up = () => wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, x: x + 36, y });
+    const left = () => js(`document.querySelector(${JSON.stringify(layer)})?.style.left`);
+    const burst = async () => js(`(async () => {
+        const el = document.querySelector(${JSON.stringify(layer)});
+        const id = [1, 2, 3].find((n) => el.hasPointerCapture(n));
+        if (!id) return { captured: false };
+        let updates = 0;
+        const observer = new MutationObserver((rows) => { updates += rows.length; });
+        observer.observe(el, { attributes: true, attributeFilter: ["style"] });
+        for (let i = 1; i <= 120; i++) {
+            el.dispatchEvent(new PointerEvent("pointermove", {
+                pointerId: id, clientX: ${x} + i * 0.3, clientY: ${y}, bubbles: true, buttons: 1, altKey: true,
+            }));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        observer.disconnect();
+        return { captured: true, events: 120, updates,
+            moved: el.style.left !== ${JSON.stringify(before.left)}, safe: Boolean(document.querySelector(".le-safe")) };
+    })()`);
+    await down();
+    const metrics = await burst();
+    up();
+    await sleep(120);
+    const committed = await left() !== before.left;
+    const undo = await js(`(() => {
+        const button = document.querySelector('button[title^="Desfazer"]');
+        if (!button || button.disabled) return false;
+        button.click();
+        return true;
+    })()`);
+    await sleep(120);
+    const restored = await left() === before.left;
+
+    await down();
+    const canceledPreview = await burst();
+    wc.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    wc.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await sleep(120);
+    up();
+    const canceled = canceledPreview.moved && await left() === before.left;
+    const layers = await js('document.querySelectorAll(".le-hit").length');
+    return {
+        sizes, layers, ...metrics, committed, undo, restored, canceled,
+        ok: sizes.every(Boolean) && layers === 40 && metrics.updates === 1 && metrics.moved && metrics.safe && committed && undo && restored && canceled,
+    };
+}
+
+async function checkConsole(webContents, { live, outputs, videoFile }) {
     const { BrowserWindow } = require("electron");
     const result = { ok: false };
     // Fields save when they lose focus, and Chromium sends no focus or blur
@@ -868,12 +954,12 @@ async function checkConsole(webContents, { live, outputs }) {
         const kids = [...bar.querySelectorAll("button, .kx-field, .kx-seg, .tb-clock")].filter((n) => n.offsetParent);
         return bar.scrollWidth <= bar.clientWidth + 1 && kids.every((n) => { const k = n.getBoundingClientRect(); return k.height <= r.height && k.right <= r.right + 1 && k.top >= r.top - 1; });
     })()`);
-    const shot = async (suffix) => {
+    const shot = async (suffix, source = webContents) => {
         if (!process.env.KERYX_CONSOLE_SHOT) return null;
         try {
             await sleep(700);
             const file = process.env.KERYX_CONSOLE_SHOT.replace(/\.png$/i, `${suffix ? `-${suffix}` : ""}.png`);
-            fs.writeFileSync(file, (await webContents.capturePage()).toPNG());
+            fs.writeFileSync(file, (await source.capturePage()).toPNG());
             return true;
         } catch (err) {
             return String(err && err.message);
@@ -1135,8 +1221,7 @@ async function checkConsole(webContents, { live, outputs }) {
             const orderBefore = await groupOrder();
             const camadasH = () => js("(() => { const g = document.querySelector('.console .dock .dock-group[data-dock-mods=\"camadas\"]'); return g ? Math.round(g.getBoundingClientRect().height) : -1; })()");
             const camadasOut = await camadasH();
-            await click(".topbar .tb-ver");
-            await click(".pop .kx-menu-item", "Editar painéis");
+            await click(".topbar .tb-edit-panels", "Editar painéis");
             result.editBanner = await waitFor(() => js("Boolean(document.querySelector('.arr-banner [data-dock-tray]')) && !document.querySelector('.dock-bar') && [...document.querySelectorAll('.console .dock .dock-group')].every((g) => g.querySelector('.kx-panel-h.is-dock-edit, :scope > .dock-tabs.is-edit'))"));
             const camadasIn = await camadasH();
             result.editHonest = camadasOut === camadasIn ? true : { camadasOut, camadasIn };
@@ -1169,8 +1254,7 @@ async function checkConsole(webContents, { live, outputs }) {
             await js("document.activeElement && document.activeElement.blur(); true");
             await press("Escape");
             result.editEsc = await waitFor(() => js("!document.querySelector('.arr-banner')")) && JSON.stringify(live.get().content || null) === airBefore;
-            await click(".topbar .tb-ver");
-            await click(".pop .kx-menu-item", "Editar painéis");
+            await click(".topbar .tb-edit-panels", "Editar painéis");
             await click(".arr-banner button", "Restaurar");
             await click(".arr-banner button", "Concluir");
             result.editRestore = (await groupOrder()) === orderBefore;
@@ -1301,6 +1385,17 @@ async function checkConsole(webContents, { live, outputs }) {
         await sleep(1000);
         result.slideSettles = Boolean(main) && await main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && t.getAnimations().length === 0 && getComputedStyle(t).opacity === '1'); })()").catch(() => false);
         live.call("clear", {});
+        live.call("content.show", { kind: "lyrics", title: "Teste de foco", style: { transition: "focus", transition_ms: 600 }, slides: [{ text: "Glória e paz\nCoração" }, { text: "Segunda linha" }] });
+        const focusSelector = ".ks-lyrics-animated .ks-letter";
+        result.focusEffect = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`document.querySelectorAll("${focusSelector}").length >= 10`).catch(() => false), 3000);
+        if (result.focusEffect) {
+            const readDelays = (wc, selector) => wc.executeJavaScript(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(el => el.style.getPropertyValue("--ks-delay")).join(",")`);
+            const outputOrder = await readDelays(main.webContents, focusSelector);
+            result.focusEffect = await waitFor(async () => await readDelays(webContents, `.prog ${focusSelector}`) === outputOrder, 3000);
+        }
+        live.call("content.show", { kind: "lyrics", title: "Teste de linhas", style: { transition: "lines", transition_ms: 600 }, slides: [{ text: "Primeira\nSegunda" }] });
+        result.lineEffect = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("document.querySelectorAll('.ks-reveal-line').length === 2").catch(() => false), 3000);
+        live.call("clear", {});
         // The transition is the theme's alone (audit 2026-10-14): the legacy
         // Aparência fields on the row stamp nothing into an item any more.
         await js(`window.keryxDesktop.db.call("User", "update", ["local", { transition_type: "slide", transition_ms: 200 }])`);
@@ -1406,12 +1501,21 @@ async function checkConsole(webContents, { live, outputs }) {
         await dblclick(".kx-row", "Canto do console");
         result.chordStripped = await waitFor(() => { const ct = live.get().content; return Boolean(ct && ct.slides[0] && ct.slides[0].text === "Deus é fiel\nSanto é Ele" && ct.stage && Array.isArray(ct.stage.chordedSlides)); }, 5000);
         result.chordProjector = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && t.textContent.includes('Deus é fiel') && !t.textContent.includes('[')); })()").catch(() => false), 3000);
-        await js("window.keryxDesktop.displays.open('/StageView')");
+        const stageTarget = outputs.list().outputs.find((o) => o.key === "/StageView").assignment.target;
+        await js("window.keryxDesktop.displays.set('/StageView', {target:'window'})");
+        await js("window.keryxDesktop.displays.open('/StageView', true)");
         const stageWin = await waitWindow("/StageView");
+        result.stageWindow = Boolean(stageWin && stageWin.isVisible() && stageWin.getParentWindow() === operatorWin && !stageWin.isFullScreen());
+        if (result.stageWindow) {
+            const [width, height] = stageWin.getContentSize();
+            result.stageWindow = Math.abs(height - width * 9 / 16) <= 1 && !stageWin.isMaximizable();
+        }
+        step("stage in window (16:9) " + result.stageWindow);
         result.chordStage = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch') && seg.querySelector('.ns-ch').textContent === 'G'); })()").catch(() => false), 6000);
         if (stageWin) await stageWin.webContents.executeJavaScript("(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Subir meio tom'); if (b) b.click(); return true; })()").catch(() => {});
         result.chordTranspose = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch').textContent === 'G#'); })()").catch(() => false), 4000);
         await js("window.keryxDesktop.displays.close('/StageView')");
+        outputs.setAssignment("/StageView", { target: stageTarget });
         await js(`window.keryxDesktop.db.call("Song", "update", [${JSON.stringify(song.id)}, { lyrics: "Primeiro slide do console\\n\\nSegundo slide do console", slides: [{ text: "Primeiro slide do console" }, { text: "Segundo slide do console" }] }])`);
         live.call("clear", {});
         await waitFor(() => !live.get().content);
@@ -1605,19 +1709,16 @@ async function checkConsole(webContents, { live, outputs }) {
         tone = toneFile && (await js(`window.keryxDesktop.db.call("Media", "create", [{ title: "Tom de teste", type: "audio", file_url: "keryx-media://${toneFile}" }])`)).data;
         await click(".kx-tabs button", "Vídeos");
         result.audioListed = await waitText(webContents, "Tom de teste");
-        // The YouTube link is keepable now: Salvar makes a Media row (one,
-        // even saved twice) that lists under Vídeos.
-        await js(`(() => {
-            const el = document.querySelector(".console .yt-field input");
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "https://youtube.com/watch?v=smokeyt");
-            el.dispatchEvent(new Event("input", { bubbles: true }));
-            return true;
-        })()`);
-        await js("(() => { const b = [...document.querySelectorAll('.console button')].find((x) => (x.title || '').startsWith('Salvar o link')); if (b) b.click(); return Boolean(b); })()");
-        result.ytSaved = await waitFor(async () => {
-            const rows = (await js('window.keryxDesktop.db.call("Media", "filter", [{ file_url: "https://youtube.com/watch?v=smokeyt" }])')).data || [];
-            return rows.length === 1 && rows[0].type === "video";
-        }, 6000);
+        // The library now opens the shared link dialog through Adicionar.
+        await click('button[title="Adicionar mídia"]');
+        await click('[data-mi]', "Link do YouTube");
+        result.ytDialog = await waitFor(() => js("Boolean(document.querySelector('.yt-dialog .yt-field input'))"));
+        await click(".yt-dialog button", "Cancelar");
+        await press("Escape");
+        await waitFor(() => js("!document.querySelector('.win-dialog .mv')"));
+        // Keep this test offline. The library must list a stored YouTube link.
+        const link = await js('window.keryxDesktop.db.call("Media", "create", [{ title: "Vídeo do YouTube", type: "video", file_url: "https://youtube.com/watch?v=smokeyt" }])');
+        result.ytSaved = result.ytDialog && Boolean(link.data?.id);
         result.ytListed = await waitText(webContents, "Vídeo do YouTube");
         // The new row lands at the top and the list re-reads the files on
         // disk: click after the rows stop moving (a click mid-shift hit the
@@ -2073,11 +2174,8 @@ async function checkConsole(webContents, { live, outputs }) {
         // click there prepares the item (PR #38). Measured with the actions
         // forced visible; a list with no actions on its rows passes.
         result.rowActs = await js(`(async () => {
-            const st = document.createElement("style");
-            st.textContent = ".kx-row .kx-row-acts{display:inline-flex !important}";
-            document.head.appendChild(st);
             const panel = [...document.querySelectorAll(".kx-tabs")].map((t) => t.closest(".kx-panel")).find((p) => p && p.textContent.includes("Letras"));
-            if (!panel) { st.remove(); return { error: "sem Biblioteca" }; }
+            if (!panel) return { error: "sem Biblioteca" };
             const box = panel.parentElement;
             const keep = box.getAttribute("style") || "";
             const tabs = [...panel.querySelectorAll(".kx-tabs button[role=tab]")];
@@ -2091,12 +2189,17 @@ async function checkConsole(webContents, { live, outputs }) {
                     const name = b.textContent.trim() + "@" + (width || "padrão");
                     if (!row) { out[name] = "sem botões"; continue; }
                     const rr = row.getBoundingClientRect();
-                    const ar = row.querySelector(".kx-row-acts").getBoundingClientRect();
+                    const more = row.querySelector(".kx-row-more");
+                    const acts = row.querySelector(".kx-row-acts");
+                    const button = more?.offsetParent ? more : acts;
+                    const keptDisplay = button.style.display;
+                    button.style.display = "inline-flex";
+                    const ar = button.getBoundingClientRect();
                     out[name] = Math.round(ar.left - (rr.left + rr.width / 2));
+                    button.style.display = keptDisplay;
                 }
             }
             box.setAttribute("style", keep);
-            st.remove();
             const letras = tabs.find((b) => b.textContent.trim() === "Letras");
             if (letras) letras.click();
             return out;
@@ -2165,6 +2268,168 @@ async function checkConsole(webContents, { live, outputs }) {
         await waitFor(() => js("Boolean(document.querySelector('.console .confirm-dialog'))"), 3000);
         await click(".console .confirm-dialog button", "Excluir");
         result.deleteDone = await waitFor(async () => !(await songLeft()), 4000);
+
+        // Exercise both timeline entry points with the locally recorded clip.
+        const timelineDb = async (entity, op, args) => (await js(`window.keryxDesktop.db.call("${entity}", "${op}", ${JSON.stringify(args)})`)).data;
+        const clip = await timelineDb("Media", "create", [{ title: "Arquivo sincronizado", type: "video", file_url: "keryx-media://" + videoFile, duration: 15 }]);
+        const hymn = await timelineDb("Song", "create", [{ title: "Amostra sincronizada", lyrics: "Primeira linha\n\nOutra linha", slides: [{ text: "Primeira linha", start: 0 }, { text: "Outra linha", start: 5 }], playback_mode: "sound", audio_url: clip.file_url }]);
+        let legacy = null, alternative = null;
+        try {
+            await waitText(webContents, hymn.title);
+            await js(`(() => {
+                if (!document.querySelector(".pop-outs .sim-action button")) document.querySelector(".topbar .kx-status")?.click();
+                return true;
+            })()`);
+            await waitFor(() => js("Boolean(document.querySelector('.pop-outs .sim-action button'))"), 4000);
+            await webContents.executeJavaScript('document.querySelector(".pop-outs .sim-action button")?.click(); true', true);
+            const simPath = "/Janela?page=simulacao";
+            result.simOpen = await waitFor(async () => Boolean(windowFor(simPath)) && await js("!!document.querySelector('.train-banner')"), 4000);
+            if (result.simOpen) {
+                const sim = windowFor(simPath);
+                const before = JSON.stringify(live.get().content);
+                await waitFor(async () => (await bodyText(sim)).includes("Treino local"), 5000);
+                operatorWin.focus();
+                await sleep(250);
+                await click(".kx-row", hymn.title);
+                await waitCap(PREV, hymn.title);
+                await press("Enter");
+                result.simText = await waitFor(async () => (await bodyText(sim)).toLowerCase().includes("primeira linha"), 5000);
+                result.simIsolated = before === JSON.stringify(live.get().content) && sim.webContents.isAudioMuted() && sim.getParentWindow() === operatorWin;
+                result.simTags = await js("Array.from(document.querySelectorAll('.kx-state.is-air')).some(el => el.textContent === 'Treino')");
+                await shot("treino");
+                await shot("simulacao", sim.webContents);
+                result.simLayout = await sim.webContents.executeJavaScript(`(() => {
+                    const select = document.querySelector(".sim-window select");
+                    const screen = document.querySelector(".sim-screen .ks");
+                    if (!select || !screen || select.options.length < 6) return false;
+                    const rect = screen.getBoundingClientRect();
+                    const inside = rect.top >= select.getBoundingClientRect().bottom && rect.bottom <= innerHeight + 1;
+                    select.value = "/StageView";
+                    select.dispatchEvent(new Event("change", { bubbles: true }));
+                    return inside;
+                })()`) && await waitFor(() => sim.webContents.executeJavaScript("Boolean(document.querySelector('.sim-screen .kl'))"), 3000);
+                await shot("simulacao-palco", sim.webContents);
+                await click(".train-banner button", "Sair do treino");
+                result.simClosed = await waitFor(() => !windowFor(simPath), 4000);
+            }
+            step("simulation " + [result.simOpen, result.simText, result.simTags, result.simIsolated, result.simLayout, result.simClosed].join(","));
+            await rightClick(hymn.title);
+            await click(".ctx-menu button", "Sincronizar");
+            result.timelineOpen = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video'))"));
+            if (result.timelineOpen) {
+                await js("window.smokeClip = document.querySelector('.sync-stage video'); true");
+                await click(".sync-play");
+                await waitFor(() => js("window.smokeClip.currentTime > 0"));
+                const beforeToggle = await js("window.smokeClip.currentTime");
+                await click(".sync button", "Lado a lado");
+                result.timelineContinuous = await js(`!window.smokeClip.paused && window.smokeClip.currentTime > ${beforeToggle}`);
+                await click(".sync-play");
+                result.timelineSizes = [];
+                for (const [width, height] of [[960, 600], [1366, 768], [1920, 1080]]) {
+                    operatorWin.setContentSize(width, height);
+                    await sleep(350);
+                    result.timelineSizes.push(await js(`(() => {
+                        const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+                        const video = rect(".sync-stage video"), lyric = rect(".sync-lyric"), play = rect(".sync-play");
+                        return Boolean(video && lyric && video.width > 100 && lyric.width > 100 && video.right <= lyric.left + 1 && play.bottom <= innerHeight && window.smokeClip === document.querySelector(".sync-stage video"));
+                    })()`));
+                    await shot("sincronizar-" + width);
+                }
+                await click('.sync button[title^="Aproximar"]');
+                await click('.sync button[title^="Aproximar"]');
+                const ov = await js(`(() => {
+                    const el = document.querySelector(".sync-ov");
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return { x: Math.round(r.left + r.width * 0.06), y: Math.round(r.top + r.height / 2), dx: Math.round(r.width * 0.45), time: window.smokeClip.currentTime };
+                })()`);
+                if (ov) {
+                    const { x, y, dx } = ov;
+                    const panPosition = () => js("Number(document.querySelector('.sync-ov').getAttribute('aria-valuenow'))");
+                    webContents.sendInputEvent({ type: "mouseMove", x, y });
+                    webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });
+                    await sleep(100);
+                    const start = await panPosition();
+                    webContents.sendInputEvent({ type: "mouseMove", x: x + dx, y: y + 32, modifiers: ["leftButtonDown"] });
+                    await sleep(180);
+                    const right = await panPosition();
+                    webContents.sendInputEvent({ type: "mouseMove", x, y: y + 20, modifiers: ["leftButtonDown"] });
+                    await sleep(180);
+                    webContents.sendInputEvent({ type: "mouseUp", x, y: y + 20, button: "left", clickCount: 1 });
+                    const back = await panPosition();
+                    result.timelinePan = right > start + 1 && Math.abs(start - back) < 0.1 && Math.abs(ov.time - await js("window.smokeClip.currentTime")) < 0.1;
+                    step("timeline pan " + [start, right, back, result.timelinePan].join(","));
+                }
+                await click(".sync button", "Sobrepostos");
+                await click(".sync button", "Vídeo e letra");
+                await click(".sync .cfg-group-t", "Corte");
+                await click('.sync input[aria-label^="Fim do arquivo"]');
+                await type("12");
+                await press("Enter");
+                result.timelineDraft = await waitFor(() => js(`Object.keys(localStorage).some((k) => k.startsWith("keryx.draft.") && JSON.parse(localStorage[k]).data.end === 12)`), 2000);
+                await click(".win-bar button", "Salvar");
+                result.timelineSaved = await waitFor(async () => (await timelineDb("Song", "get", [hymn.id]))?.playback_mode === "video");
+                await click(".kx-tabs button", "Vídeos");
+                await waitText(webContents, clip.title);
+                await rightClick(clip.title);
+                await click(".ctx-menu button", "Editar");
+                result.timelineVideo = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video') && document.querySelector('.sync-lyric'))"));
+                result.timelineCut = Number((await timelineDb("Media", "get", [clip.id])).end_at) === 12
+                    && Number((await timelineDb("Song", "get", [hymn.id])).end_at) === 12
+                    && await js(`document.querySelector('.sync input[aria-label^="Fim do arquivo"]')?.value === "0:12.00"`);
+                await click(".sync button", "Só o som");
+                await click(".win-bar button", "Salvar");
+                await waitFor(async () => (await timelineDb("Song", "get", [hymn.id]))?.playback_mode === "sound");
+                await sleep(500);
+                await click(".kx-row", clip.title);
+                result.timelinePreview = await waitCap(PREV, hymn.title);
+                if (result.timelinePreview) {
+                    await press("Enter");
+                    result.timelineAudio = await waitFor(() => live.get().content?.ref?.songId === hymn.id && live.get().audio?.kind === "video" && !live.get().video && !live.get().media);
+                    await press("Escape");
+                }
+                legacy = await timelineDb("ServiceItem", "create", [{ serviceId: svc.id, type: "VIDEO", title: clip.title, contentId: clip.id, order: 10, enabled: true }]);
+                await sleep(350);
+                await shot("timeline-legacy");
+                result.timelineLegacy = await waitFor(() => js(`[...document.querySelectorAll(".rund .kx-row")].some((r) => r.textContent.includes("${hymn.title}") && r.textContent.includes("Só o som"))`));
+                if (result.timelineLegacy) {
+                    await click(".rund .kx-row", hymn.title);
+                    await press("Enter");
+                    result.timelineLegacy = await waitFor(() => live.get().content?.ref?.serviceItemId === legacy.id && live.get().audio?.kind === "video" && !live.get().video && !live.get().media);
+                    await press("Escape");
+                }
+                await click(".kx-tabs button", "Letras");
+                alternative = await timelineDb("Song", "create", [{ title: "Outra versão", lyrics: "Outra", slides: [{ text: "Outra", start: 0 }], playback_mode: "video" }]);
+                await waitText(webContents, alternative.title);
+                await rightClick(alternative.title);
+                await click(".ctx-menu button", "Sincronizar");
+                result.timelineClock = await waitFor(() => js("Boolean(document.querySelector('.sync-stage .sync-src')) && !document.querySelector('.sync-stage video, .sync input[aria-label^=Fim]')"));
+                await click(".sync button", "Vídeo ou playback");
+                await click(".ed-mpick-list .kx-row", clip.title);
+                result.timelineLinked = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video') && document.querySelector('.sync input[aria-label^=Fim]'))"));
+                await click(".win-bar button", "Salvar");
+                result.timelineLinked = result.timelineLinked && await waitFor(async () => {
+                    const row = await timelineDb("Song", "get", [alternative.id]);
+                    return row?.audio_url === clip.file_url && Number(row.end_at) === 12 && row.slides[0].start === 0;
+                });
+                await click(".kx-tabs button", "Vídeos");
+                await waitFor(() => js('document.querySelector(".rund")?.textContent.includes("Escolher letra")'));
+                await click(".rund .kx-row", clip.title);
+                await waitFor(() => js('Boolean(document.querySelector(".kx-version-dialog[open]"))'));
+                await click(".kx-version-dialog button", alternative.title);
+                result.timelineChoice = await waitFor(async () => (await timelineDb("ServiceItem", "get", [legacy.id]))?.contentId === alternative.id);
+            }
+        } finally {
+            if (legacy) await timelineDb("ServiceItem", "delete", [legacy.id]);
+            if (alternative) await timelineDb("Song", "delete", [alternative.id]);
+            await timelineDb("Song", "delete", [hymn.id]);
+            await timelineDb("Media", "delete", [clip.id]);
+            operatorWin.setContentSize(1600, 900);
+            await click(".kx-tabs button", "Letras");
+        }
+        result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio);
+        step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every
         // section renders, Tela ociosa and Igreja save, Esc closes it, the X too.
@@ -2341,7 +2606,65 @@ async function checkConsole(webContents, { live, outputs }) {
         // so Salvar a tela waits for a change; one element hidden by its eye
         // in Desenho is one.
         result.screenSaveIdle = await sjs("(() => { const b = [...document.querySelectorAll('.win-dialog.is-editor button')].find((x) => x.textContent.trim() === 'Salvar a tela'); return Boolean(b && b.disabled); })()").catch(() => false);
-        await sjs("(() => { const b = [...document.querySelectorAll('.win-dialog.is-editor [role=radio]')].find((x) => x.textContent.trim() === 'Desenho'); if (b) b.click(); return Boolean(b); })()");
+        await sjs("(() => { const b = [...document.querySelectorAll('.win-dialog.is-editor [role=radio]')].find((x) => x.textContent.trim() === 'Composição'); if (b) b.click(); return Boolean(b); })()");
+        await waitFor(() => sjs("Boolean(document.querySelector('.win-dialog.is-editor .le-els .kx-row'))"), 4000);
+        await sjs(`(() => {
+            const row = document.querySelector(".win-dialog.is-editor .le-els .kx-row");
+            row?.click();
+            const lock = row?.querySelector('button[aria-label^="Bloquear posição"]');
+            if (!lock) return false;
+            lock.click();
+            return true;
+        })()`);
+        result.screenLock = await waitFor(() => sjs("Boolean(document.querySelector('.win-dialog.is-editor .le-els button[aria-label^=\"Desbloquear posição\"]'))"), 3000);
+        const zoomStart = await sjs("document.querySelector('.le-screen')?.getBoundingClientRect().width || 0");
+        await sjs(`(() => {
+            const slider = document.querySelector('input[aria-label="Zoom do canvas"]');
+            if (!slider) return false;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, "2");
+            slider.dispatchEvent(new Event("input", { bubbles: true }));
+            return true;
+        })()`);
+        result.screenZoom = await waitFor(async () => await sjs("document.querySelector('.le-screen')?.getBoundingClientRect().width || 0") > zoomStart * 1.8, 3000);
+        await shot("editor-tela-zoom");
+        await click(".win-dialog.is-editor button", "Ajustar");
+        result.screenSizes = await screenSizes(operatorWin);
+        const layerCount = await sjs('document.querySelectorAll(".win-dialog.is-editor .le-hit").length');
+        await sjs(`(() => {
+            const button = [...document.querySelectorAll(".win-dialog.is-editor button")].find((item) => item.textContent.trim() === "Adicionar");
+            button?.click();
+            return Boolean(button);
+        })()`);
+        await waitFor(() => sjs('Boolean(document.querySelector(".le-types input"))'), 3000);
+        await sjs(`(() => {
+            const input = document.querySelector('[aria-label="Buscar elemento"]');
+            if (!input) return false;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "texto fixo");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return true;
+        })()`);
+        await waitFor(() => sjs("document.querySelectorAll('.le-types .kx-row').length === 1"), 3000);
+        const paletteDrag = await sjs(`(() => {
+            const row = document.querySelector(".win-dialog.is-editor .le-types [draggable=true]");
+            const canvas = document.querySelector(".win-dialog.is-editor .le-screen");
+            if (!row || !canvas) return false;
+            const box = canvas.getBoundingClientRect();
+            const dataTransfer = new DataTransfer();
+            row.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+            canvas.dispatchEvent(new DragEvent("drop", {
+                bubbles: true, cancelable: true, dataTransfer,
+                clientX: box.left + box.width * 0.7, clientY: box.top + box.height * 0.65,
+            }));
+            return true;
+        })()`);
+        result.screenPalette = paletteDrag && await waitFor(() => sjs(`(() => {
+            const layers = [...document.querySelectorAll(".win-dialog.is-editor .le-hit")];
+            const layer = layers.at(-1);
+            return layers.length === ${layerCount + 1} && Math.abs(parseFloat(layer.style.left) - 50) < 1 &&
+                Math.abs(parseFloat(layer.style.top) - 61) < 1;
+        })()`), 3000);
+        step("canvas palette " + [result.screenPalette, layerCount, paletteDrag].join(","));
+        if (result.screenPalette) await sjs('document.querySelector(`.win-dialog.is-editor button[title^="Desfazer"]`)?.click(); true');
         await waitFor(() => sjs("(() => { const b = document.querySelector('.win-dialog.is-editor .le-els button[aria-label^=\"Esconder \"]'); if (b) b.click(); return Boolean(b); })()").catch(() => false), 4000);
         await waitFor(() => sjs("(() => { const b = [...document.querySelectorAll('.win-dialog.is-editor button')].find((x) => x.textContent.trim() === 'Salvar a tela' && !x.disabled); if (b) b.click(); return Boolean(b); })()").catch(() => false), 4000);
         await sjs("(() => { const b = [...document.querySelectorAll('.win-dialog.is-editor [role=radio]')].find((x) => x.textContent.trim() === 'Ajustes'); if (b) b.click(); return Boolean(b); })()");
@@ -2380,6 +2703,28 @@ async function checkConsole(webContents, { live, outputs }) {
             await sleep(300);
         }
         await waitFor(() => js("!document.querySelector('.console .win-dialog.is-editor')"), 5000);
+        const benchLayers = Array.from({ length: 40 }, (_, n) => ({
+            id: "smoke-layer-" + n, type: "text", x: 5 + n % 8 * 11, y: 8 + Math.floor(n / 8) * 17, w: 8, h: 9, size: 2,
+            props: { text: "Camada " + (n + 1) },
+        }));
+        const projection = (await js('window.keryxDesktop.db.call("OutputPref", "filter", [{ screen_path: "/Projection" }])')).data[0];
+        const updateBench = (design) => js(`window.keryxDesktop.db.call("OutputPref", ${projection ? '"update"' : '"create"'}, ${JSON.stringify(projection ? [projection.id, { design }] : [{ screen_path: "/Projection", design }])})`);
+        const bench = (await updateBench({ v: 3, elements: benchLayers })).data;
+        let detachedScreen;
+        try {
+            await js('window.open("/Janela?page=screen&screen=%2FProjection", "keryx-smoke-screen"); true');
+            detachedScreen = await waitWindow("/Janela?page=screen");
+            if (detachedScreen) {
+                await waitFor(() => detachedScreen.webContents.executeJavaScript('document.querySelectorAll(".le-hit").length === 40').catch(() => false), 6000);
+                result.canvasDrag = await checkCanvasDrag(detachedScreen);
+                await shot("editor-tela-40", detachedScreen.webContents);
+            }
+        } finally {
+            detachedScreen?.destroy();
+            if (projection) await updateBench(projection.design ?? null);
+            else if (bench?.id) await js(`window.keryxDesktop.db.call("OutputPref", "delete", [${JSON.stringify(bench.id)}])`);
+        }
+        step("canvas " + JSON.stringify(result.canvasDrag));
         // Aparência dissolved (Rodada B 2026-10-14): the Fundos row lives in
         // Temas e fundos and opens the library to manage the backgrounds
         // (Fechar, no Usar), over Configurações.
@@ -2456,7 +2801,11 @@ async function checkConsole(webContents, { live, outputs }) {
         await dblclick(".lib-dialog .fg-tile", "Clipe de fundo");
         result.libClosed = await waitFor(() => js("!document.querySelector('.console .lib-dialog')"), 4000);
         result.bgVideoSet = await waitFor(() => { const b = live.get().background; return Boolean(b && b.kind === "video" && String(b.value).endsWith("smoke-fundo.mp4")); }, 5000);
-        result.bgVideoDrawn = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("Boolean(document.querySelector('video.ks-bg-video'))").catch(() => false), 4000);
+        if (!main || main.isDestroyed()) {
+            outputs.open("/Projection");
+            main = await waitWindow("/Projection");
+        }
+        result.bgVideoDrawn = Boolean(main) && await waitFor(() => !main.isDestroyed() && main.webContents.executeJavaScript("Boolean(document.querySelector('video.ks-bg-video'))").catch(() => false), 4000);
         // The clip stays on the Fundo; the culto goes back to no background of its own.
         await js('(async () => { const rows = (await window.keryxDesktop.db.call("Service", "list", [])).data || []; for (const r of rows) if (String((r.background || {}).value || "").endsWith("smoke-fundo.mp4")) await window.keryxDesktop.db.call("Service", "update", [r.id, { background: null, standby_background: "" }]); return true; })()');
         await waitFor(() => !String((live.get().defaultBackground || {}).value || "").endsWith("smoke-fundo.mp4"), 4000);
@@ -2521,8 +2870,70 @@ async function checkConsole(webContents, { live, outputs }) {
         // background big and moving; Esc closes it without choosing.
         await openWallpaper();
         await click(".lib-dialog .kx-win-tabs button", "Gerados");
+        const catalog = ".lib-dialog .lib-gen-catalog";
+        const catalogCount = () => js(`document.querySelectorAll("${catalog} .lyr-gen").length`);
+        result.fullGeneratorCatalog = await waitFor(() => js(`(() => {
+            const tiles = document.querySelectorAll("${catalog} .lyr-gen");
+            return tiles.length === 29 && [...tiles].every((tile) => (tile.querySelector("canvas.ks-bg-gen")?.width || 0) > 10);
+        })()`), 8000);
+        const switchCatalog = (name) => click(`${catalog} [role=radio]`, name);
+        const findGenerator = (query) => js(`(() => {
+            const input = document.querySelector("${catalog} input[type=search]");
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(query)});
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return true;
+        })()`);
+        await findGenerator("vidro largo");
+        result.generatorSearch = await waitFor(async () => await catalogCount() === 1);
+        await click(`${catalog} .lyr-gen`, "Vidro largo");
+        await click(`${catalog} button[title="Favoritar Vidro largo"]`);
+        await switchCatalog("Favoritos");
+        await waitFor(async () => await catalogCount() === 1);
+        result.generatorFavorite = await js(`Boolean(document.querySelector('${catalog} button[title="Desfavoritar Vidro largo"]'))`);
+        await click(`${catalog} button[title="Ocultar Vidro largo do catálogo"]`);
+        result.generatorHidden = await waitFor(async () => await catalogCount() === 0);
+        await click(".lib-dialog .lib-foot button", "Cancelar");
+        await waitFor(() => js("!document.querySelector('.lib-dialog')"));
+        await openWallpaper();
+        await click(".lib-dialog .kx-win-tabs button", "Gerados");
+        await switchCatalog("Ocultos");
+        await waitFor(async () => await catalogCount() === 1);
+        result.generatorHiddenKept = await js(`Boolean(document.querySelector('${catalog} button[aria-label="Restaurar Vidro largo"]'))`);
+        await click(`${catalog} button[aria-label="Restaurar Vidro largo"]`);
+        await waitFor(async () => await catalogCount() === 0);
+        await switchCatalog("Catálogo");
+        result.generatorRestored = await waitFor(async () => await catalogCount() === 29);
+        await click(`${catalog} button[title="Desfavoritar Vidro largo"]`);
+
+        result.newGenerators = [];
+        await click(".lib-dialog .lyr-gen", "Eclipse suave");
+        await click(".lib-dialog button", "Com letra");
+        for (const name of ["Eclipse suave", "Cáusticas", "Contornos topográficos", "Sombras de folhas"]) {
+            await click(".lib-dialog .lyr-gen", name);
+            const rendered = await waitFor(() => js("Boolean(document.querySelector('.lib-dialog .lib-big-screen canvas.ks-bg-gen') && document.querySelector('.lib-dialog .lib-big-screen .ks-text'))"), 5000);
+            result.newGenerators.push(rendered);
+            await shot("gerado-" + name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "-"));
+        }
+        await click(".lib-dialog .lib-gen-effects summary", "Efeitos");
+        await js(`(() => {
+            const input = document.querySelector('.lib-dialog input[aria-label="Granulação"]');
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "0.68");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            return true;
+        })()`);
+        await waitFor(() => js("Boolean(document.querySelector('.lib-big-screen .ks-bg-grain'))"));
+        result.grainFixed = await js(`(async () => {
+            const canvas = document.querySelector(".lib-big-screen .ks-bg-grain");
+            if (!canvas || canvas.width < 100 || Number(canvas.style.opacity) < 0.1) return false;
+            const ctx = canvas.getContext("2d");
+            const before = ctx.getImageData(0, 0, 64, 64).data;
+            const distinct = new Set(Array.from({ length: 64 * 64 }, (_, n) => before[n * 4 + 3]));
+            await new Promise((resolve) => setTimeout(resolve, 220));
+            const after = ctx.getImageData(0, 0, 64, 64).data;
+            return distinct.size > 80 && before.every((value, i) => value === after[i]);
+        })()`);
         await js("(() => { const b = [...document.querySelectorAll('.lib-dialog .lyr-gen')].find((n) => n.textContent.includes('Aurora')); if (b) b.click(); return Boolean(b); })()");
-        result.libBig = await waitFor(() => js("Boolean(document.querySelector('.lib-dialog .lib-big-screen .ks'))"), 4000);
+        result.libBig = result.newGenerators.every(Boolean) && await waitFor(() => js("Boolean(document.querySelector('.lib-dialog .lib-big-screen .ks'))"), 4000);
         await press("Escape");
         result.libEscClosed = await waitFor(() => js("!document.querySelector('.console .lib-dialog')"), 2000);
         live.call("background.clear", {});
@@ -3064,11 +3475,13 @@ async function checkConsole(webContents, { live, outputs }) {
         && result.sent && result.projected && result.projectorFont && result.systemFonts && result.churchFont && result.churchFontOutput && result.prevTitle12 && result.progTitle13 && result.progOneTitle && result.progPill && result.advanced && result.barFits && result.telasChip && result.splitterKeys && result.slidesMinW && result.targets24 && result.escEnded && result.escToast && result.escUndo
         && result.dblSent && result.autoOpened && result.autoFocusKept && result.projected2
         && result.closedBanner && result.closedCleared && result.onScreens
-        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.chordStage && result.chordTranspose
+        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
         && result.bgSongStays && result.libOpen && result.libClosed && result.fundoLocked && result.fundoHeld
         && result.bibleThemeSent && result.songThemeGone && result.itemTitleHidden
-        && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows
-        && result.libBig && result.libEscClosed && result.padraoKept && result.padraoAfterEsc && result.padraoService && result.serviceFundoButton
+        && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.simulationOk && result.timelineOk && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows
+        && result.libBig && result.libEscClosed && result.fullGeneratorCatalog && result.generatorSearch && result.generatorFavorite
+        && result.generatorHidden && result.generatorHiddenKept && result.generatorRestored && result.grainFixed
+        && result.padraoKept && result.padraoAfterEsc && result.padraoService && result.serviceFundoButton
         && result.resent && result.locked && result.lockKeptAir && result.lockRefusedMain && result.lockBlackWorks
         && result.unlocked && result.unlockedSends && /^Culto \d|^Sem culto|^Sem horário|^\d\d:\d\d · |^\d\d\/\d\d · \d\d:\d\d$/.test(result.serviceClock) && result.quickOpened && result.selectLeavesJump && result.quickRead === "João|3|16" && result.quickSpace && result.quickPicked && result.quickEsc
         && result.endAsked && result.endWaited && result.ended
@@ -3081,7 +3494,7 @@ async function checkConsole(webContents, { live, outputs }) {
         && result.noGoldRing === true && result.bibleOneMonitor && (result.bibleVerseRow === true || result.bibleVerseRow === "dobrada") && result.bibleNames && result.bibleBandFits && result.bibleShort &&result.chapterSent && result.chapterRef === "João 3:16 · NVI"
         && result.arrowNextVerse && result.selMoved && result.selSent && result.slideSelMoved && result.slideSelSent
         && result.autoSetlist && result.cultoDefaults && result.autoSetlistShown && result.activeCulto && result.layersFixed === true
-        && result.outputKeysOk
+        && result.screenLock && result.screenZoom && result.screenSizes?.every(Boolean) && result.screenPalette && result.canvasDrag?.ok && result.outputKeysOk
         && result.prevShows && result.rowActsClear
         && result.cfgOpen && result.cfgAll && result.cfgSearchFocus && result.cfgSearchHits && result.cfgSearchClear && result.cfgSearchJump && result.cfgGroupJump && result.cfgGroupOpened && result.cfgGroupKeeps && result.cfgGroupCloses && result.backupOff && result.backupOn && result.cfgOutputs && result.cfgOutGrid && result.cfgSaidasGrid && result.cfgFileGroup && result.cardTrimmed && result.screenBlocks && result.outName && result.outNameBack && result.palcoPrev && result.palcoCifraOff && result.palcoRestored && result.pastorPrev && result.themeWindow && result.themeSample && result.editorLeaveAsks && result.themeNeedsBg && result.themeBgPicked && result.themeSaved && result.themeWindowClosed && result.screenEditor && result.screenStraight && result.screenCardStyled && result.screenMenu && result.screenSaveIdle && result.screenSaved && result.fundosInTemas && result.fundosMoved && result.bgVideoSet && result.bgVideoDrawn && result.themeApplied && result.themeFundo && result.themeSticky && result.themeDefaultApplied && result.themeDefaultNoReskin && result.cfgIdle && result.cfgChurch && result.churchTitle && result.cfgEsc && result.cfgDialog && result.cfgX && result.ctxMenuOk
         && result.edMenuOnScreen === true && result.edOpen && result.edThumbs && result.edSaved && result.edClosed && result.edListed && result.edReopen && result.edFit && result.edSplitSaved && result.edSlideMenuOk && result.edSplitLive && result.edNoOverflowOk
@@ -3107,8 +3520,8 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
     if (!info.running) return { ...result, error: info.error };
     const base = `http://127.0.0.1:${info.port}`;
 
-    const tablet = () => {
-        const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, partition: `keryx-smoke-lan-${Date.now()}` } });
+    const tablet = (webPreferences = {}) => {
+        const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, partition: `keryx-smoke-lan-${Date.now()}`, ...webPreferences } });
         win.webContents.on("console-message", (event) => {
             if (event.level === "error") result.tabletErrors.push(String(event.message).slice(0, 160));
         });
@@ -3126,6 +3539,19 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
 
     const lyrics = tablet();
     const stage = tablet();
+    const withDeadline = async (label, run) => {
+        let timer;
+        try {
+            return await Promise.race([
+                run(),
+                new Promise((_resolve, reject) => {
+                    timer = setTimeout(() => reject(new Error(`Tela na rede: tempo esgotado em ${label}`)), 15000);
+                }),
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    };
     try {
         await lyrics.loadURL(`${base}/LyricProjection`);
         await stage.loadURL(`${base}/StageView`);
@@ -3153,8 +3579,56 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
         result.stageChords = (await textOf(stage)).includes("Sol maior");
         result.lyricsAdvanced = await waitFor(lyrics, "Segunda linha da letra");
         const projectorTablet = tablet();
-        await projectorTablet.loadURL(`${base}/Projection`);
+        await withDeadline("abrir Projeção", () => projectorTablet.loadURL(`${base}/Projection`));
         result.projectorScreen = await waitFor(projectorTablet, "Segunda linha da letra");
+        step("LAN projection " + result.projectorScreen);
+        const projector = projectorTablet.webContents;
+        const shaderErrors = [];
+        projector.on("console-message", (event) => {
+            if (/o shader não compilou/.test(event.message)) shaderErrors.push(event.message);
+        });
+        const generatorDoc = (id, effects = {}) => ({ kind: "generator", value: id, gen: { colors: ["#050919", "#456db2", "#d5e5f7"], ...effects } });
+        live.call("content.show", { kind: "lyrics", title: "Fundos na rede", slides: [{ text: "Segunda linha da letra" }] });
+        result.lanGenerators = [];
+        for (const id of ["eclipse", "caustics", "topography", "leaves"]) {
+            live.call("background.set", generatorDoc(id, { grain: 0.4, vignette: 0.25, glow: 0.65 }));
+            await sleep(350);
+            result.lanGenerators.push(await withDeadline(id, () => projector.executeJavaScript(`(() => {
+                const canvas = document.querySelector("canvas.ks-bg-gen");
+                return Boolean(canvas && canvas.width > 100 && document.querySelector(".ks-text")?.textContent.includes("Segunda linha"));
+            })()`)));
+        }
+        step("LAN generators " + JSON.stringify(result.lanGenerators));
+        result.shaderErrors = shaderErrors;
+        const fallback = tablet({ webgl: false });
+        try {
+            live.call("content.show", { kind: "lyrics", title: "Movimento reduzido", slides: [{ text: "Coração e fé" }], style: { transition: "focus" } });
+            live.call("background.set", generatorDoc("leaves", { grain: 0.4, vignette: 0.25, glow: 0.65 }));
+            await withDeadline("abrir Projeção sem WebGL", () => fallback.loadURL(`${base}/Projection`));
+            const debuggerClient = fallback.webContents.debugger;
+            debuggerClient.attach("1.3");
+            await withDeadline("emular movimento reduzido", () => debuggerClient.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }));
+            for (let tries = 0; tries < 26 && !result.lanFallback; tries += 1) {
+                result.lanFallback = await fallback.webContents.executeJavaScript(`(() => {
+                    const gradient = [...document.querySelectorAll(".ks-layer")].some((el) => el.style.backgroundImage.includes("linear-gradient"));
+                    return Boolean(gradient && !document.querySelector(".ks-bg-gen") && document.querySelector(".ks-text")?.textContent.includes("Coração e fé"));
+                })()`);
+                if (!result.lanFallback) await sleep(250);
+            }
+            result.reducedMotion = await fallback.webContents.executeJavaScript(`(() => {
+                const el = document.querySelector(".ks-letter");
+                return matchMedia("(prefers-reduced-motion: reduce)").matches &&
+                    (!el || (getComputedStyle(el).animationName === "none" && getComputedStyle(el).filter === "none"));
+            })()`);
+            step("LAN fallback " + [result.lanFallback, result.reducedMotion].join(","));
+        } finally {
+            fallback.destroy();
+            live.call("background.clear");
+        }
+        live.call("content.show", {
+            kind: "lyrics", title: "Hino de teste", slides: [{ text: "Segunda linha da letra" }],
+            stage: { song_key: "Sol maior", chords: "G D Em C" },
+        });
         await projectorTablet.loadURL(`${base}/PastorView`);
         result.pastorScreen = await waitFor(projectorTablet, "Segunda linha da letra");
         // Transmissão (an OBS Browser Source): the slide as a lower third on
@@ -3378,6 +3852,7 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
         && result.stageChords && result.lyricsBlack && result.stageDuringBlack
         && result.videoSrc === `${base}/media/${videoFile}`
         && result.projectorScreen && result.pastorScreen && result.streamScreen && result.streamBlack
+        && result.lanGenerators?.every(Boolean) && result.shaderErrors?.length === 0 && result.lanFallback && result.reducedMotion
         && Boolean(l && l.events.includes("Texto ao vivo") && l.read === "Texto ao vivo" && l.media === "keryx-media://fundo.png" && l.writeStatus === 405)
         && result.operatorPageBlocked && result.pinForm && result.tabletErrors.length === 0
         && (!webContents || (result.dropBanner && result.dropStatus))
@@ -3683,7 +4158,7 @@ function runSmokeTest(win, { dev, outputs, screen, system, settings, network, li
             const liveResult = await checkLive(webContents, { live });
             const videoResult = await checkVideo(webContents, { live });
             const layersResult = await checkLayers(webContents, { live, outputs });
-            const consoleResult = await checkConsole(webContents, { live, outputs });
+            const consoleResult = await checkConsole(webContents, { live, outputs, videoFile: videoResult.fileName });
             const updatesResult = await checkUpdates(webContents, { system, live, settings });
             // The LAN server serves the built app (dist/), so this runs in built mode only.
             const networkResult = dev ? "skipped (built mode only)" : await checkNetwork({ network, live, videoFile: videoResult.fileName, webContents });

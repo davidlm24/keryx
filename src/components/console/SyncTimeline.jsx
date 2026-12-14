@@ -109,6 +109,7 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
         el.addEventListener("wheel", on, { passive: false });
         return () => el.removeEventListener("wheel", on);
     }, [laneRef, from, span]);
+    const pan = React.useRef(null);
     const overviewAt = (e) => {
         const r = e.currentTarget.getBoundingClientRect();
         return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (duration || 0);
@@ -117,7 +118,29 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
     return (
         <div className="sync-tl" ref={boxRef}>
             {duration > 0 && span < duration && (
-                <div className="sync-ov" role="presentation" title="A música inteira · clique para ver aquele trecho" onPointerDown={(e) => onCenter?.(overviewAt(e))}>
+                <div className="sync-ov" role="slider" tabIndex={0} aria-label="Trecho visível da linha do tempo"
+                    aria-valuemin={0} aria-valuemax={duration - span} aria-valuenow={from} aria-valuetext={fmtTime(from) + " a " + fmtTime(from + span)}
+                    title="Arraste a seleção ou clique na faixa para ver outro trecho"
+                    onPointerDown={(e) => {
+                        if (e.button !== 0 || !e.isPrimary) return;
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        const at = overviewAt(e);
+                        const offset = at >= from && at <= from + span ? at - from - span / 2 : 0;
+                        pan.current = { id: e.pointerId, offset };
+                        onCenter?.(at - offset);
+                    }}
+                    onPointerMove={(e) => {
+                        if (pan.current?.id === e.pointerId) onCenter?.(overviewAt(e) - pan.current.offset);
+                    }}
+                    onLostPointerCapture={() => { pan.current = null; }}
+                    onKeyDown={(e) => {
+                        const next = { ArrowLeft: from - span / 4, ArrowRight: from + span / 4, Home: 0, End: duration - span }[e.key];
+                        if (!Number.isFinite(next)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCenter?.(next + span / 2);
+                    }}>
                     {overviewMarks.map((v, k) => <i key={k} className="sync-ov-mk" style={{ left: whole(v) }} />)}
                     {Number.isFinite(end) && <i className="sync-ov-end" style={{ left: whole(end) }} />}
                     {Number.isFinite(start) && <i className="sync-ov-start" style={{ left: whole(start) }} />}

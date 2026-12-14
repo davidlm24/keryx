@@ -342,7 +342,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("back")} title="Voltar 10 segundos">−10</button>
                     <IconBtn name={pb && !pb.paused ? "pause" : "play"} className="pl-play" title={pb && !pb.paused ? "Pausar · Espaço" : "Tocar · Espaço"} disabled={off} onClick={() => run("toggle")} />
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("forward")} title="Avançar 10 segundos">+10</button>
-                    <IconBtn name="skip-fwd" title="Próximo da lista" disabled={off || !list || at >= list.length - 1} onClick={() => run("next")} />
+                    {list && <IconBtn name="skip-fwd" title="Próximo da lista" disabled={off || at >= list.length - 1} onClick={() => run("next")} />}
                     {swap && <IconBtn name={soundOnly ? "eye-off" : "eye"} className={`pl-eye ${soundOnly ? "is-sound" : ""}`} title={swap.title} aria-label="Só o som" aria-pressed={soundOnly} disabled={swap.disabled} onClick={() => run(swap.action)} />}
                     <IconBtn name="stop" aria-label={item?.bed ? "Parar o fundo musical" : "Parar e tirar do ar"} title={item?.bed ? "Parar o fundo musical" : airTip("stop")} disabled={off || clockOnly} onClick={() => run("stop")} />
                 </span>

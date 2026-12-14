@@ -268,7 +268,7 @@
 .console .prog-pill .pp-alert { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: 999px; border: 1px solid var(--warn); color: var(--warn-fg); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
 .console .prog-pill .pp-alert:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
-.console .prog-pill .pp-more { display: none; }
+.console .prog-pill .pp-more { display: inline-flex; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
@@ -782,7 +782,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .arr-banner { height: auto; min-height: 32px; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding-block: 2px; }
 /* J3 = A (2026-12-08): what does not fit wraps inside the body; Restaurar and
    Concluir stay at the right end of the first line. */
-.console .arr-banner > .kx-banner-i { margin-top: 6px; }
 .console .arr-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 28px; }
 .console .arr-out { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 /* Editing, the Prévia's own header says its name: the badge on the screen would say it twice. */
@@ -1774,6 +1773,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .ed-th .lab { position: absolute; left: 0; top: 0; padding: 1px 5px; font-size: var(--fs-meta); letter-spacing: .05em; text-transform: uppercase; color: var(--fg-2); background: var(--chrome-label); border-radius: 0 0 4px 0; z-index: var(--z-badge); }
 /* Lines and characters of the slide; amber when a line will wrap on screen. */
 .console .ed-th .fit { position: absolute; right: 0; bottom: 0; padding: 1px 5px; font-size: var(--fs-meta); line-height: 12px; color: var(--fg-2); background: var(--chrome-label); border-radius: 4px 0 0 0; z-index: var(--z-badge); font-variant-numeric: tabular-nums; }
+.console .ed-th:not(:hover, :focus-within, .is-sel) .fit:not(.is-warn) { opacity: 0; }
+.console .lib-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); margin-top: var(--space-2); }
 .console .ed-th .fit.is-warn { color: var(--warn-fg); }
 .console .ed-media { flex: 0 1 260px; min-width: 160px; display: flex; flex-direction: column; gap: var(--space-1); }
 .console .ed-media video { width: 100%; aspect-ratio: 16 / 9; background: var(--screen-bg); border-radius: var(--radius-control); }
@@ -1781,7 +1782,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* What the marks do (Rodada D4: they are made in Sincronizar). */
 /* Beside the media while there is room (200 px), under it in a narrow
    column; its lines never squeeze into each other (the body scrolls). */
-.console .ed-syncstat { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-1); }
+.console .ed-syncstat { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1) var(--space-3); }
 .console .ed-syncstat > * { flex-shrink: 0; }
 .console .ed-syncn { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-content); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .ed-syncn.is-on { color: var(--fg-1); }
@@ -1792,7 +1793,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .ed-unmarked { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 /* Avançar sozinha (Rodada P7): a label column, then the controls. */
 .console .ed-adv { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--control-sm); }
-.console .ed-adv > .k { flex: 0 0 110px; font-size: var(--fs-content); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .ed-adv > span:first-child { flex: 0 0 64px; font-size: var(--fs-content); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .console .ed-acts { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: 0 2px; }
 /* A narrow left column: the PP…GGG seg breaks into two rows instead of
    scrolling. */
@@ -2116,8 +2117,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rp-bar-t { height: 8px; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-bar-t > i { display: block; height: 100%; background: var(--brand); border-radius: 4px; min-width: 2px; }
 .console .rp-bar-n { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; }
-.console .rp-cols { display: flex; align-items: flex-end; gap: var(--space-2); height: 160px; padding: var(--space-1) var(--space-2) 0; }
-.console .rp-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.console .rp-cols { display: flex; overflow-x: auto; align-items: flex-end; gap: var(--space-2); height: 160px; padding: var(--space-1) var(--space-2) 0; }
+.console .rp-col { flex: 1 0 42px; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .console .rp-col-n { font-size: var(--fs-meta); color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .console .rp-col-t { flex: 1; width: 100%; max-width: 44px; display: flex; align-items: flex-end; background: var(--line-soft); border-radius: 4px; overflow: hidden; }
 .console .rp-col-t > i { display: block; width: 100%; background: var(--brand); min-height: 2px; }
@@ -2451,6 +2452,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 /* ---- Layout editor (LayoutEditor.jsx): the canvas and its handles ---- */
 .console .le-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-3); container-type: size; }
+.console .le-zoom { width: calc(min(100cqw - 2 * var(--space-3), 1100px, (100cqh - 2 * var(--space-3)) * 16 / 9) * var(--le-zoom, 1)); max-width: none; margin: auto; }
 /* contain: a ScreenRenderer `fill` (position: fixed, screen.css) stays
    inside the canvas, as .cfg-prev does for the settings previews. */
 .console .le-screen { position: relative; width: min(100%, 1100px, calc((100cqh - 2 * var(--space-3)) * 16 / 9)); aspect-ratio: 16 / 9; border-radius: var(--radius-control); overflow: hidden; box-shadow: 0 0 0 1px var(--line); isolation: isolate; background: var(--bg-0); contain: layout paint; container-type: size; }
@@ -2470,6 +2472,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Ver como: the output-context wrapper between the canvas and the renderer. */
 .console .le-fill { position: absolute; inset: 0; pointer-events: none; }
 .console .le-over { position: absolute; inset: 0; z-index: var(--z-edge); }
+.console .le-prop-heading { grid-column: 1 / -1; margin-top: 8px; color: var(--fg-1); }
+.console .le-advanced { grid-column: 1 / -1; min-width: 0; }
+.console .le-advanced > summary { cursor: pointer; color: var(--fg-2); padding: 6px 0; }
+.console .lib-gen-effects > summary { cursor: pointer; color: var(--fg-1); padding: 6px 0; }
+.console .lib-gen-effects > div { padding: 8px 0; }
 .console .le-hit { position: absolute; cursor: move; touch-action: none; user-select: none; }
 .console .le-hit:hover { outline: 1px solid color-mix(in srgb, var(--brand) 60%, transparent); outline-offset: -1px; }
 .console .le-hit.is-sel { outline: 2px solid var(--brand); outline-offset: -1px; }
@@ -2604,20 +2611,34 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    beside the wide sliders, the toggles on their own line. */
 .console .lib-main.is-gen { display: flex; min-width: 0; overflow: hidden; }
 .console .lib-gen-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow: hidden; }
-.console .lib-gen-top { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-3); }
+.console .lib-gen-top { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 33vw, 300px); gap: var(--space-3); }
 .console .lib-gen-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .console .lib-big-box { flex: 1 1 0; min-height: 140px; container-type: size; display: grid; justify-items: center; align-items: start; }
 .console .lib-big-box > .lib-big-screen { width: min(100cqw, calc(100cqh * 16 / 9)); max-width: none; position: relative; }
 .console .lib-genlyr { position: absolute; top: 6px; right: 6px; z-index: var(--z-mark); }
 .console .lib-gen-ctl { flex: none; max-height: 46%; overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line-soft); }
-.console .lib-gen-row1 { display: grid; grid-template-columns: minmax(300px, 460px) minmax(0, 1fr); gap: 0 28px; }
+.console .lib-gen-row1 { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1fr); gap: 0 var(--space-3); }
 .console .lib-gen-row2 { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
 .console .lib-gen-tog { display: inline-flex; align-items: center; gap: var(--space-2); }
 .console .lib-gen-row2 .k { font-size: var(--fs-meta); color: var(--fg-3); }
 .console .lib-gen-col { padding: 0; grid-template-columns: 96px minmax(0, 1fr); border-top: 0; align-content: start; }
-.console .lib-gen-sl .lyr-slider .ap-range { min-width: 160px; }
-.console .lib-gen-list { min-height: 0; overflow: auto; padding-right: var(--space-1); }
-.console .lib-main.is-gen .lyr-gens { grid-template-columns: repeat(2, 1fr); }
+.console .lib-gen-sl .lyr-slider .ap-range { min-width: 0; }
+.console .lib-gen-catalog { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: var(--space-2); }
+.console .lib-gen-catalog > .kx-seg { align-self: stretch; }
+.console .lib-gen-catalog > .kx-seg > button { flex: 1 1 0; }
+.console .lib-gen-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .66fr); gap: var(--space-1); }
+.console .lib-gen-filter > * { width: 100%; min-width: 0; }
+.console .lib-gen-list { min-height: 0; overflow: auto; padding: 2px var(--space-1) var(--space-1) 2px; }
+.console .lib-main.is-gen .lyr-gens { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.console .lib-gen-tile { position: relative; min-width: 0; border-radius: var(--radius-control); background: var(--bg-2); }
+.console .lib-gen-tile .lyr-gen { width: 100%; text-align: left; }
+.console .lib-gen-tile .lyr-gen span { min-height: 2lh; padding: 1px 3px; overflow-wrap: anywhere; }
+.console .lib-gen-tile .lyr-gen:disabled { opacity: .76; }
+.console .lib-gen-actions { position: absolute; top: 5px; right: 5px; display: flex; gap: 2px; }
+.console .lib-gen-actions > .kx-btn { background: var(--bg-1); }
+.console .lib-gen-actions .kx-btn-icon[aria-pressed="true"] { color: var(--brand); }
+.console .lib-gen-actions .kx-btn-icon[aria-pressed="true"] svg { fill: currentColor; }
+.console .lib-gen-empty { margin: 4px; }
 /* A colour chip (G2/G3): the grip that reorders, the ColorPop's swatch,
    the hover arrows and the ×. */
 .console .cp-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--bg-3); }
@@ -2702,7 +2723,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .tb-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-soft); }
 .console .tb-bar > select, .console .tb-bar .pl-input { height: var(--control-sm); }
 .console .tb-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; flex: none; }
-.console .tb-group { display: inline-flex; gap: 2px; }
+.console .tb-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .console .tb-drop { gap: 3px; }
 .console .le-tb > u { text-decoration: underline; text-underline-offset: 2px; }
 .console .tb-swatch { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--fg-1); }
@@ -2732,22 +2753,29 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    slide playing now (as on air), green = the next one Espaço marks. */
 .console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 160px; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.console .sync .sync-stage.is-side-by-side { container-type: size; }
+.console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
+.console .sync .sync-stage.is-side-by-side > .sync-lyric { font-size: clamp(13px, min(2.6cqw, 12cqh), 30px); max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
+.console .sync .sync-stage.is-side-by-side > .sync-lyric, .console .sync .sync-stage.is-side-by-side > .sync-empty { width: 50%; max-width: 50%; margin: 0 0 0 50%; padding: 1rem; align-self: center; }
 .console .sync .sync-lyric { position: relative; z-index: var(--z-screen); max-width: 86%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; color: var(--screen-fg); font-size: clamp(14px, 2.4vw, 28px); line-height: 1.25; font-weight: 600; text-shadow: var(--stage-text); }
-.console .sync .sync-stage.is-video .sync-lyric { align-self: flex-end; margin-bottom: 6%; }
+.console .sync .sync-stage.is-video:not(.is-side-by-side) .sync-lyric { align-self: flex-end; margin-bottom: 6%; }
 .console .sync .sync-src { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--fg-2); background: var(--stage-label); padding: 2px 8px; border-radius: 10px; }
 .console .sync .sync-now { position: absolute; right: 8px; top: 8px; z-index: var(--z-screen); font-size: var(--fs-meta); color: var(--live-fg); background: var(--stage-now); padding: 2px 8px; border-radius: 10px; }
-.console .sync .sync-ctl { flex: none; display: flex; align-items: center; gap: 2px; }
+.console .sync .sync-ctl { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .console .sync .sync-skip { height: var(--row); padding: 0 6px; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .console .sync .sync-play { width: 32px; height: 32px; background: var(--bg-3); color: var(--fg-1); }
-.console .sync .sync-clock { margin-left: var(--space-2); font-variant-numeric: tabular-nums; font-size: var(--fs-content); color: var(--fg-1); }
+.console .sync .sync-clock { white-space: nowrap; margin-left: var(--space-2); font-variant-numeric: tabular-nums; font-size: var(--fs-content); color: var(--fg-1); }
 .console .sync .sync-clock small { color: var(--fg-3); font-size: var(--fs-meta); }
 /* The timeline (owner 2026-11-12, T1–T4; SyncTimeline.jsx): the overview of
    the whole song, then the ruler (only the time) over the lane (only the
    marks, over the sound's wave), one frame. */
 .console .sync .sync-tl { flex: none; display: flex; flex-direction: column; gap: var(--space-1); margin: 4px 0 0; touch-action: none; }
-.console .sync .sync-ov { position: relative; height: 14px; border-radius: 4px; background: var(--bg-3); cursor: pointer; }
+.console .sync .sync-ov { position: relative; height: 18px; border-radius: 4px; background: var(--bg-3); cursor: grab; touch-action: none; user-select: none; }
+.console .sync .sync-ov:active { cursor: grabbing; }
+.console .sync .sync-ov:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.console .sync .sync-ov:is(:hover, :focus-visible) .sync-ov-frame { border-color: var(--brand); }
 .console .sync .sync-ov > i { position: absolute; pointer-events: none; }
-.console .sync .sync-ov-mk { top: 4px; width: 2px; height: 6px; margin-left: -1px; background: var(--fg-3); }
+.console .sync .sync-ov-mk { top: 6px; width: 2px; height: 6px; margin-left: -1px; background: var(--fg-3); }
 .console .sync .sync-ov-end { top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--danger); }
 .console .sync .sync-ov-start { top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--fg-1); }
 .console .sync .sync-ov-frame { top: -1px; bottom: -1px; border-radius: 4px; background: color-mix(in srgb, var(--fg-1) 8%, transparent); box-shadow: inset 0 0 0 1.5px var(--fg-1); }
@@ -2805,6 +2833,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Editar vídeo (owner 2026-12-07, mockup "Editar vídeo · uma janela só"; MediaEditor.jsx over SyncView's `host`):
    the right column is three groups — Informações, Corte and Letra —, the same rows inside them. */
 .console .sync .sync-host { padding: var(--space-1) 0 var(--space-2); }
+.console .sync .sync-host .kx-meta, .console .me-info .k { font-size: var(--fs-ui); color: var(--fg-2); }
 .console .sync .sync-host .kx-section svg { margin-right: var(--space-1); vertical-align: -1px; }
 .console .sync .sync-host .sync-end { flex-wrap: wrap; }
 .console .sync .sync-host .sync-end .sync-txt { min-width: 110px; }
@@ -2820,7 +2849,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-fine .sync-row .n { width: auto; min-width: 36px; }
 .console .sync .sync-hostacts { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
 .console .me-info { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-1) var(--space-3) var(--space-2); }
-.console .me-info .k { font-size: var(--fs-meta); color: var(--fg-3); }
+
 .console .me-info .kx-input, .console .me-info .pl-pick { width: 100%; }
 .console .me-info textarea.kx-input { min-height: 44px; resize: vertical; }
 .console .me-info .kx-input.is-bad { box-shadow: var(--warn-ring); }
@@ -3100,4 +3129,61 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* KERYX no celular · Aparelhos: the dot is a background (on) or a ring (off). */
   .console .cfg .cfg-dev-dot { border: 1px solid CanvasText; box-shadow: none; }
   .console .cfg .cfg-dev-dot.is-on { background: Highlight; border-color: Highlight; forced-color-adjust: none; }
+}
+
+.console .draft-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--bg-2); }
+.console .draft-recovery .kx-meta { flex: 1; color: var(--fg-1); }
+.kx-version-dialog { margin: auto; width: min(26rem, 90vw); max-height: 75vh; overflow: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--fg-1); background: var(--bg-2); }
+.kx-version-dialog::backdrop { background: var(--scrim-dim); }
+.kx-version-dialog h2 { font-size: 1.1rem; font-weight: 600; }
+.kx-version-dialog p { margin: .4rem 0 1rem; color: var(--fg-2); }
+.kx-version-dialog button { display: block; width: 100%; text-align: left; height: auto; min-height: 32px; white-space: normal; }
+
+.console .arr-help { flex-basis: 100%; color: var(--fg-2); padding-block: 4px; line-height: 1.5; }
+.console .sim-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 8px; }
+.console.sim-window { padding: 0; gap: 0; }
+.sim-window > header { display: flex; align-items: center; gap: 12px; padding: 7px 12px; background: var(--bg-1); }
+.sim-window > header strong { color: var(--brand); }
+.sim-window > header select { min-width: 0; flex: 1; background: var(--bg-3); color: var(--fg-1); border-radius: 6px; padding: 5px 8px; }
+.sim-window > header .kx-meta { white-space: nowrap; }
+.sim-window .sim-space { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
+.sim-window .sim-screen { contain: layout paint; width: min(100cqw, 177.777cqh); aspect-ratio: 16 / 9; background: black; position: relative; overflow: hidden; container-type: size; isolation: isolate; }
+.sim-window .sim-screen > .kp-out { position: absolute; inset: 0; }
+.sim-window .sim-screen > [role="status"] { display: grid; place-items: center; height: 100%; }
+
+/* The edit command and display options share one place in the top bar. */
+.console .topbar .tb-panels { border-radius: var(--radius-control); background: var(--bg-1); }
+.console .topbar .tb-edit-panels { height: 32px; gap: 6px; padding-inline: 8px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.console .topbar .tb-edit-panels[aria-pressed="true"] { color: var(--brand); background: var(--bg-3); }
+.console .topbar .tb-panels .tb-ver { width: 26px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+
+/* Keep text and status stable as the pointer moves between narrow rows. */
+.console .kx-acts-list { container: console-items / inline-size; }
+.console .kx-row .kx-row-more { display: none; }
+@container console-items (max-width: 260px) {
+    .console .kx-acts-list .kx-row { min-height: var(--row-comfortable); height: auto; gap: 4px; }
+    .console .kx-acts-list .kx-row .kx-row-title,
+    .console.is-comfortable .kx-acts-list .kx-row:has(> .kx-row-more) .kx-row-title {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.35;
+    }
+    .console .kx-acts-list .kx-row .kx-row-meta {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        color: var(--fg-2);
+        font-size: max(11px, var(--fs-meta));
+        line-height: 1.35;
+    }
+    .console .kx-acts-list .kx-row .kx-row-meta.kx-warn { color: var(--warn); }
+    .console .kx-acts-list .kx-row.in-folder { padding-inline-start: var(--space-2); }
+    .console .kx-acts-list .kx-row .kx-row-more { display: inline-flex; flex: none; width: 24px; height: 24px; color: var(--fg-2); }
+    .console .kx-acts-list .kx-row:has(> .kx-row-more) > .kx-row-acts { display: none; }
+    .console .kx-acts-list .kx-row:has(> .kx-row-more) > .kx-state { display: inline-block; padding-inline: 4px; letter-spacing: 0; }
 }

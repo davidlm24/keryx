@@ -71,3 +71,23 @@ export function cutSummary({ start = null, end = null, endFade = null } = {}, fm
     if (end !== null) parts.push(`termina em ${fmt(end)}`, Number(endFade) > 0 ? `fade ${String(endFade).replace(".", ",")} s` : "corte");
     return parts.join(" · ");
 }
+
+// A codec or poster can arrive while the user is editing. The transaction
+// checks all editable file fields together even when only one was changed.
+export function mediaRevision(row) {
+    const { file_url, title, description, category, source_url, start_at, end_at, end_fade } = row;
+    return { file_url, title, description, category, source_url, start_at, end_at, end_fade };
+}
+
+export function timelineFile(row, patch) {
+    return { entity: "Media", id: row.id, stamp: row.updated_date, expected: mediaRevision(row), patch };
+}
+
+// All versions share the same file boundaries. Only the edited version's
+// lyrics, intro, marks, and playback options are part of its own patch.
+export function sharedCutChanges(versions, cut) {
+    return versions.flatMap((song) => {
+        const patch = cutPatch(song, cut);
+        return Object.keys(patch).length ? [{ entity: "Song", id: song.id, stamp: song.updated_date, patch }] : [];
+    });
+}

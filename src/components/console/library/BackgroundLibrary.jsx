@@ -219,7 +219,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const shown = visibleBackgrounds(entries, filter === ALL ? {} : { only: filter });
 
     // Selecting several (multiSelect.js, owner 2026-10-21, M3): on Imagens and
-    // Vídeos (Gerados and Cor have nothing to take out), whether the library
+    // Vídeos, whether the library
     // was opened to manage or to choose — one library, one way (owner
     // 2026-10-23, S10 = A): only the footer differs (Fechar, or Usar ·
     // Cancelar). A plain click still chooses the one shown in the side panel
@@ -378,14 +378,14 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                 <div className="lib-gen-top">
                                     <div className="lib-gen-view">
                                         <div className="lib-big-box"><div className="ap-sample lib-big-screen">
-                                            {bigDoc ? <ScreenRenderer state={bigDoc} preview motion /> : <span className="kx-meta">Escolha um look ao lado.</span>}
+                                            {bigDoc ? <ScreenRenderer state={bigDoc} preview motion /> : <span className="kx-meta">Escolha um fundo ao lado.</span>}
                                             {sel?.kind === "generator" && <Btn small on={genLyrics} className="lib-genlyr" title="Uma letra de exemplo sobre o fundo, para ver o contraste" aria-pressed={genLyrics} onClick={() => setGenLyrics((v) => !v)}>Com letra</Btn>}
                                         </div></div>
                                         <span className="lib-big-cap"><span className="kx-meta">{sel?.kind === "generator" ? bgLabel(sel, GEN_NAMES) : "Nenhum gerador escolhido"}</span></span>
                                     </div>
-                                    <div className="lib-gen-list" aria-label="Looks">
-                                        <GeneratorTiles current={sel?.kind === "generator" ? sel.gen : null} op={(_op, args) => setSel(cleanSpec(args))} />
-                                    </div>
+                                    <GeneratorTiles current={sel?.kind === "generator" ? sel.gen : null} say={c.say}
+                                        onPick={(args) => setSel(cleanSpec(args))}
+                                        onHide={(id) => setSel((prev) => prev?.kind === "generator" && prev.value === id ? null : prev)} />
                                 </div>
                                 {sel?.kind === "generator"
                                     ? <GeneratorPanel background={bgArgs(sel, "")} op={(_op, args) => setSel(cleanSpec(args))} extra={<span className="lib-gen-tog">

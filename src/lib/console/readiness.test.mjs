@@ -15,6 +15,15 @@ const items = [
 ];
 const service = { id: "c1", title: "Culto de domingo" };
 
+test("readiness checks the media linked to songs", () => {
+    const songItems = [{ type: "SONG", contentId: "s1", title: "Canção" }];
+    const songs = [{ id: "s1", audio_url: "file.mp4" }];
+    const missing = readiness({ outputs, service, items: songItems, songs, media: [{ id: "m1", file_url: "file.mp4", missing: true }], bibles: ["NVI"] });
+    assert.equal(missing.rows.find((row) => row.id === "arquivos").ok, false);
+    const ready = readiness({ outputs, service, items: songItems, songs, media: [{ id: "m1", file_url: "file.mp4" }], bibles: ["NVI"] });
+    assert.equal(ready.rows.find((row) => row.id === "arquivos").ok, true);
+});
+
 test("everything ready: every row ok", () => {
     const r = readiness({ outputs, service, items, media: [{ id: "m1" }, { id: "m2" }], bibles: ["NVI"] });
     assert.equal(r.problems, 0);
@@ -49,4 +58,11 @@ test("it opens by itself 30 min before the culto, once, only with something to f
     assert.equal(opensByItself({ startAt, now: startAt + 1, problems: 1, shown: false }), false, "the culto started");
     assert.equal(opensByItself({ startAt, now: startAt - 1000, problems: 0, shown: false }), false, "nothing to fix");
     assert.equal(opensByItself({ startAt, now: startAt - 1000, problems: 1, shown: true }), false, "once");
+});
+
+test("a legacy playback without a media row uses its disk check and offers to relink missing files", () => {
+    const check = (mediaMissing) => readiness({ outputs, service, items: [{ type: "SONG", contentId: "old" }],
+        songs: [{ id: "old", audio_url: "keryx-media://old.mp3", mediaMissing }], bibles: ["NVI"] }).rows.find((r) => r.id === "arquivos");
+    assert.equal(check(false).ok, true);
+    assert.equal(check(true).action.kind, "song");
 });

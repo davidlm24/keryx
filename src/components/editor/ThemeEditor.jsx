@@ -93,6 +93,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const churchFonts = useChurchFonts();
     const [busy, setBusy] = useState(false);
     const [dragging, setDragging] = useState(false);
+    const [dragPatch, setDragPatch] = useState(null);
     // Which sample the canvas dresses, and its slide.
     const [sample, setSample] = useState("lyrics");
     const [slide, setSlide] = useState(0);
@@ -105,6 +106,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const loaded = useRef(false);
     const screenRef = useRef(null);
     const drag = useRef(null);
+    const dragFrame = useRef(0);
+    useEffect(() => () => { if (dragFrame.current) cancelAnimationFrame(dragFrame.current); }, []);
 
     useEffect(() => {
         if (isNew || loaded.current) return undefined;
@@ -193,7 +196,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // still asks; the (x) ("all") leaves the whole stack the same way.
     // leaveRef is the detached footer's guarded Fechar. Anything over the
     // editor (the library, a confirm) takes the keys first.
-    if (escRef) escRef.current = (mode) => leave(mode === "all");
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else leave(mode === "all"); };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
@@ -210,6 +213,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const hk = draft ? historyKey(e, hasOwnUndo(e.target)) : null;
         if (hk) { e.preventDefault(); e.stopPropagation(); setConfirm(null); history[hk](); return; }
         if (e.key === "Escape") {
+            if (drag.current) { e.preventDefault(); e.stopPropagation(); endDrag(true); return; }
             if (escRef) return; // the console routes it
             e.preventDefault(); e.stopPropagation();
             if (typing) { e.target.blur(); return; }
@@ -225,17 +229,18 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // The sample the canvas dresses with the draft (the real renderer on
     // real ops, as the old Configurações editor did).
     const madeAt = useRef(keryx.live.now());
+    const viewDraft = useMemo(() => dragPatch && draft ? { ...draft, ...dragPatch } : draft, [draft, dragPatch]);
     const doc = useMemo(() => {
         if (!draft) return null;
         try {
             let st = emptyState(madeAt.current);
-            const b = themeBackgroundArgs(draft);
+            const b = themeBackgroundArgs(viewDraft);
             if (b) st = applyOp(st, "background.set", b, madeAt.current);
             const s = SAMPLES[sample].args;
-            st = applyOp(st, "content.show", { ...s, style: { ...themeStyle(draft), title: draft.show_item_title !== false ? "show" : "hide" } }, madeAt.current);
+            st = applyOp(st, "content.show", { ...s, style: { ...themeStyle(viewDraft), title: viewDraft.show_item_title !== false ? "show" : "hide" } }, madeAt.current);
             return slide && st.content.slides.length > slide ? { ...st, content: { ...st.content, index: slide } } : st;
         } catch { return null; }
-    }, [draft, sample, slide]);
+    }, [viewDraft, sample, slide]);
     const slides = SAMPLES[sample].args.slides.length;
     useEffect(() => {
         if (!demo.n) return undefined;
@@ -246,7 +251,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     }, [demo.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ---- The lyrics box on the canvas (themeBox.js) ----
-    const rect = draft ? themeBoxRect(themeStyle(draft)) : null;
+    const rect = viewDraft ? themeBoxRect(themeStyle(viewDraft)) : null;
     // The gold box hugs the text as it is drawn (owner 2026-11-12, P3 = A):
     // its top and height follow the rendered slide — so changing the size
     // visibly moves the box — while the width stays the theme largura the
@@ -276,7 +281,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     }, [doc, sample, slide]);
     const shownRect = rect && measured && !dragging ? { ...rect, y: measured.y, h: measured.h } : rect;
     // The theme's Margem (owner 2026-10-30, M = A): the dashed safe area.
-    const margin = draft ? marginOf(draft) : 8;
+    const margin = viewDraft ? marginOf(viewDraft) : 8;
     const SAFE = safeArea(margin);
     const pct = (e) => {
         const r = screenRef.current?.getBoundingClientRect();
@@ -286,7 +291,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const startDrag = (e, handle = null) => {
         e.preventDefault(); e.stopPropagation();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { handle, from: pct(e), rect0: rect };
+        drag.current = { handle, from: pct(e), rect0: rect, pending: null, margin, safe: SAFE };
         history.begin(`drag:${Date.now()}`); // the whole drag is one step
         setDragging(true);
     };
@@ -296,16 +301,32 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const p = pct(e);
         const dx = p.x - d.from.x, dy = p.y - d.from.y;
         // A corner of the safe area: the Margem follows the pointer.
-        if (d.handle === "m") { set({ text_margin: marginFromEdge(p.x) }); return; }
+        if (d.handle === "m") { d.pending = { text_margin: marginFromEdge(p.x) }; }
+        else {
         let r;
         // Widths in % of the screen, inside the safe area (themeBox.js).
-        const minW = (MIN_WIDTH * SAFE.w) / 100;
-        if (d.handle === "e") r = { ...d.rect0, w: Math.min(SAFE.x + SAFE.w - d.rect0.x, Math.max(minW, d.rect0.w + dx)) };
-        else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - SAFE.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
+        const minW = (MIN_WIDTH * d.safe.w) / 100;
+        if (d.handle === "e") r = { ...d.rect0, w: Math.min(d.safe.x + d.safe.w - d.rect0.x, Math.max(minW, d.rect0.w + dx)) };
+        else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - d.safe.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
         else r = { ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy };
-        set(rectToTheme(r, { box: draft.text_box, margin }));
+        d.pending = rectToTheme(r, { box: draft.text_box, margin: d.margin });
+        }
+        if (!dragFrame.current) dragFrame.current = requestAnimationFrame(() => {
+            dragFrame.current = 0;
+            if (drag.current?.pending) setDragPatch(drag.current.pending);
+        });
     };
-    const endDrag = () => { if (drag.current) history.end(); drag.current = null; setDragging(false); };
+    const endDrag = (cancel = false) => {
+        const current = drag.current;
+        if (!current) return;
+        if (dragFrame.current) cancelAnimationFrame(dragFrame.current);
+        dragFrame.current = 0;
+        drag.current = null;
+        setDragPatch(null);
+        if (!cancel && current.pending) set(current.pending);
+        history.end();
+        setDragging(false);
+    };
 
     const wrap = (inner) => (hosted ? <><WinBar title="Editor de temas" sub="" detach={onDetach} /><div className="win-body is-ed">{inner}</div></> : inner);
     if (error) return wrap(<div className="col center"><Panel noHead={hosted} title="Editor de tema"><Empty icon="warn" title="Não foi possível abrir">{error}</Empty><div className="pl-pad"><Btn onClick={() => onClose()}>Fechar</Btn></div></Panel></div>);
@@ -449,8 +470,10 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             <div className="frm nv-frm">
                             <span className="k">Transição</span>
                             <span className="nv-inline">
-                                <Seg small label="Transição" value={draft.transition || ""} options={[["", `Padrão (Esmaecer · ${NATURAL_MS.fade} ms)`], ...TRANSITIONS]} onChange={(v) => { set({ transition: v, ...(v ? {} : { transition_ms: "" }) }); showTransition(); }} />
-                                {draft.transition && draft.transition !== "cut" && <><input type="range" className="le-range" min={TRANSITION_MS[0]} max={TRANSITION_MS[1]} step={20} value={Number(draft.transition_ms) || 400} onChange={(e) => set({ transition_ms: Number(e.target.value) })} onPointerUp={showTransition} onKeyUp={showTransition} aria-label="Duração da transição do tema" /><span className="kx-meta">{Number(draft.transition_ms) || 400} ms</span></>}
+                                <select className="pl-input" aria-label="Transição" value={draft.transition || ""} onChange={(e) => { const v = e.target.value; set({ transition: v, ...(v ? {} : { transition_ms: "" }) }); showTransition(); }}>
+                                    {[["", `Padrão (Esmaecer · ${NATURAL_MS.fade} ms)`], ...TRANSITIONS].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                </select>
+                                {draft.transition && draft.transition !== "cut" && <><input type="range" className="le-range" min={TRANSITION_MS[0]} max={TRANSITION_MS[1]} step={20} value={Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} onChange={(e) => set({ transition_ms: Number(e.target.value) })} onPointerUp={showTransition} onKeyUp={showTransition} aria-label="Duração da transição do tema" /><span className="kx-meta">{Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} ms</span></>}
                             </span>
                             <span className="k" />
                             <span className="nv-inline"><Btn small onClick={showTransition} title="A tela ao lado passa ao próximo slide com esta transição"><Icon name="play" size={12} />Ver de novo</Btn></span>
@@ -482,7 +505,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                     <div className="le-stage">
                         <div ref={screenRef} className="le-screen">
                             {doc && <ScreenRenderer key={slides > 1 ? "canvas" : `demo-${demo.n}`} fill state={doc} now={madeAt.current} preview motion={demo.on} audio={false} />}
-                            <div className="le-over" onPointerMove={onMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+                            <div className="le-over" onPointerMove={onMove} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)} onLostPointerCapture={() => endDrag(true)}>
                                 {/* The safe area the slide always fits (owner 2026-10-29, F2 = A),
                                     and the 3×3 zones inside it, as guides while dragging. */}
                                 <i className="le-safe" style={{ left: `${SAFE.x}%`, top: `${SAFE.y}%`, width: `${SAFE.w}%`, height: `${SAFE.h}%` }} aria-hidden="true" />

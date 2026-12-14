@@ -1,3 +1,4 @@
+import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // What changes the culto's list and its rows, for whichever window holds
 // the Setlist: the console (Console.jsx) and a Setlist, Painel or Biblioteca
 // in a window of its own (PanelPage.jsx, "Painéis em janela", owner
@@ -100,6 +101,12 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
     const addStageToSetlist = useCallback(async (given, index, { silent = false, extra = {}, end = false } = {}) => {
         const tell = silent ? () => {} : say;
         const stages = (Array.isArray(given) ? given : [given]).filter(Boolean);
+        for (let i = 0; i < stages.length; i++) {
+            if (!stages[i].versions) continue;
+            const choice = await chooseSongVersion(stages[i]);
+            if (!choice) return { added: [], left: stages.length, error: "Escolha cancelada." };
+            stages[i] = choice;
+        }
         const rows = stages.map((stage) => ({ stage, item: stageItem(stage) })).filter((r) => r.item);
         const left = stages.length - rows.length;
         if (!rows.length) { tell(addedAt([], left)); return { added: [], left }; }

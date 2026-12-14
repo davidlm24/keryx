@@ -6,6 +6,7 @@
 // never import this file).
 import { GENERATOR_IDS, PARAM_IDS, normalizeGenerator, BLEND_POS, BLEND_WIDTH } from "../../shared/generators.mjs";
 import { cssFallback } from "./generatorLook.js";
+import { fold } from "./bibleSearch.js";
 
 export { GENERATOR_IDS, PARAM_IDS, normalizeGenerator, cssFallback };
 
@@ -25,6 +26,9 @@ export const PARAM_LABELS = [
     ["spacing", "Espaçamento", 0.05],
     ["persistence", "Persistência", 0.01],
     ["contrast", "Contraste", 0.01],
+    ["grain", "Granulação", 0.01],
+    ["vignette", "Vinheta", 0.01],
+    ["glow", "Brilho difuso", 0.01],
 ];
 
 // Each generator: its name, what it looks like and the sliders it reads
@@ -62,7 +66,7 @@ export const GENERATORS = [
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
-        id: "lines", name: "Linhas em movimento", hint: "listras verticais de larguras diferentes, com as cores escorrendo por elas",
+        id: "lines", name: "Linhas em movimento", hint: "filetes inclinados com luz correndo em velocidades diferentes",
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
@@ -78,11 +82,11 @@ export const GENERATORS = [
         params: ["speed", "intensity", "detail", "contrast"],
     },
     {
-        id: "refraction", name: "Refração", hint: "manchas de luz fora de foco, macias, com um fio claro na borda, como luz passando por um cristal",
+        id: "refraction", name: "Refração", hint: "cristal facetado na lateral, com luz em movimento sobre o vidro",
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
     {
-        id: "reflections", name: "Reflexos", hint: "riscos longos de luz em diagonal, como o reflexo de um cristal numa parede",
+        id: "reflections", name: "Reflexos", hint: "fitas finas de luz diagonal, com brilho percorrendo cada curva",
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
     {
@@ -90,11 +94,11 @@ export const GENERATORS = [
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
-        id: "wideglass", name: "Vidro largo", hint: "frisos largos, a cor subindo em degradê por trás e um brilho em cada friso",
+        id: "wideglass", name: "Vidro largo", hint: "painéis largos de vidro fosco que dobram uma faixa de luz",
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
     {
-        id: "watercolor", name: "Aquarela", hint: "três camadas de tinta que se sobrepõem, com sangrado macio e grão de papel",
+        id: "watercolor", name: "Aquarela", hint: "camadas translúcidas de tinta com bordas úmidas e textura de papel",
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
     {
@@ -102,7 +106,7 @@ export const GENERATORS = [
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
-        id: "blocks", name: "Blocos", hint: "blocos maiores de borda macia, com a cor passando por eles em duas direções",
+        id: "blocks", name: "Blocos", hint: "peças diagonais com relevo e luz passando sobre a superfície",
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
@@ -126,15 +130,41 @@ export const GENERATORS = [
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
     {
-        id: "stainedglass", name: "Vitral", hint: "pedaços de vidro colorido separados por chumbo, cada um acendendo e apagando",
+        id: "stainedglass", name: "Vitral", hint: "pedaços de vidro colorido atravessados por uma faixa de luz",
         params: ["speed", "scale", "intensity", "contrast"],
     },
     {
         id: "lightgrid", name: "Grade de luz", hint: "um piso de linhas de luz correndo até o horizonte, com um clarão ao fundo",
         params: ["speed", "scale", "intensity", "detail", "contrast"],
     },
+    { id: "eclipse", name: "Eclipse suave", hint: "Halo difuso com centro escuro", params: ["speed", "intensity", "contrast"] },
+    { id: "caustics", name: "Cáusticas", hint: "Reflexos de luz em movimento", params: ["speed", "scale", "intensity", "contrast"] },
+    { id: "topography", name: "Contornos topográficos", hint: "Linhas de relevo luminosas", params: ["speed", "scale", "intensity", "detail", "contrast"] },
+    { id: "leaves", name: "Sombras de folhas", hint: "Sombras suaves em movimento", params: ["speed", "scale", "intensity", "contrast"] },
 ];
 export const generatorOf = (id) => GENERATORS.find((g) => g.id === id) || GENERATORS[0];
+
+export const GENERATOR_FAMILIES = [
+    { id: "ambiente", label: "Ambiente", generators: ["gradient", "mist", "stars", "horizon", "room", "aurora", "eclipse", "dunes", "leaves"] },
+    { id: "luz", label: "Luz e vidro", generators: ["beams", "refraction", "reflections", "fluted", "wideglass", "prism", "caustics", "stainedglass"] },
+    { id: "texturas", label: "Texturas", generators: ["fluid", "watercolor", "silk", "ink", "topography"] },
+    { id: "geometria", label: "Geometria", generators: ["tunnel", "lines", "columns", "mosaic", "blocks", "lightrain", "lightgrid"] },
+];
+
+export function generatorCatalog(prefs, { view = "visible", family = "", query = "" } = {}) {
+    const saved = new Map(prefs.map((p) => [p.source, p]));
+    const words = fold(query).trim().split(/\s+/).filter(Boolean);
+    return GENERATOR_FAMILIES.filter((group) => !family || group.id === family).flatMap((group) => group.generators.flatMap((id) => {
+        const generator = generatorOf(id);
+        const source = `generator:${id}`;
+        const pref = saved.get(source);
+        const hidden = pref?.hidden === true;
+        const favorite = pref?.favorite === true;
+        if (hidden !== (view === "hidden") || (view === "favorites" && !favorite)) return [];
+        const terms = fold(`${generator.name} ${generator.hint} ${group.label}`);
+        return words.every((word) => terms.includes(word)) ? [{ ...generator, source, pref, favorite, hidden }] : [];
+    })).sort((a, b) => Number(b.favorite) - Number(a.favorite));
+}
 
 // Ready looks, per generator: the panel's Presets. Each is a generator
 // description; the first of a generator is what "Gerado › <name>" starts
@@ -158,6 +188,10 @@ export const PRESETS = [
 // or five colours and two degradês ([name, colors, colors2, blend]). The
 // first is what "Gerado › <name>" starts with.
 const LOOP_PRESETS = {
+    eclipse: { start: { speed: 0.2, intensity: 0.7, contrast: 0.15 }, ways: [["Âmbar", ["#090608", "#8e4e31", "#e9c69e"]], ["Azul", ["#050919", "#284a86", "#b6c8ed"]]] },
+    caustics: { start: { speed: 0.18, scale: 3, intensity: 0.7, contrast: 0.2 }, ways: [["Oceano", ["#031525", "#18617b", "#9bd5d2"]], ["Dourado", ["#160d07", "#805b27", "#e8d0a1"]]] },
+    topography: { start: { speed: 0.12, scale: 3, intensity: 0.7, contrast: 0.2 }, ways: [["Azul", ["#06101c", "#315e80", "#a9d8e0"]], ["Vinho", ["#160810", "#773b54", "#e4b7aa"]]] },
+    leaves: { start: { speed: 0.13, scale: 3, intensity: 0.65, contrast: 0.15 }, ways: [["Floresta", ["#07120d", "#315743", "#a2b99b"]], ["Areia", ["#1a120c", "#766149", "#d4c3a7"]]] },
     tunnel: {
         start: { speed: 0.26, scale: 1.9, intensity: 1, detail: 4, contrast: 0.2 },
         ways: [
@@ -297,10 +331,10 @@ const LOOP_PRESETS = {
     watercolor: {
         start: { speed: 0.1, scale: 2.4, intensity: 1, detail: 5, contrast: 0.15 },
         ways: [
+            ["Crepúsculo", ["#04030a", "#3653a8", "#f1a0b0"]],
             ["Brasa", ["#050302", "#c2410c", "#f4d6c0"]],
             ["Mar", ["#020507", "#0e6f95", "#d6efff"]],
             ["Musgo", ["#030504", "#11685a", "#cdeee2"]],
-            ["Crepúsculo", ["#04030a", "#3653a8", "#f1a0b0"]],
             ["Uva", ["#050208", "#6a2a8a", "#f6b26b"]],
             ["Aurora", ["#05061a", "#2a2f9a", "#8a3fb5", "#f06a8a", "#ffd9a0"]],
             ["Fogo e gelo em degradê", ["#140603", "#c2501a", "#ffd9a8"], ["#020a1c", "#1f5fb5", "#bfe2ff"], "h"],

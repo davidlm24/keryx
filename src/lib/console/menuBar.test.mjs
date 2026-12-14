@@ -12,7 +12,7 @@ test("the bar: the menus of the owner's picks, in order (Rodada D4, A; E0; M0)",
     // Where each thing lives (the artifact's table).
     for (const [id, labels] of Object.entries({
         culto: ["Planejar o culto", "Novo culto", "Modelos de culto", "Exportar a setlist em PDF", "Pedidos da equipe", "Chat da equipe"],
-        musica: ["Nova música", "Buscar letras na internet…", "Importar músicas…", "Importar uma pasta…", "Abrir pacote do KERYX…", "Marcar os tempos da música", "Letra automática", "Temas e fundos",
+        musica: ["Nova música", "Buscar letras na internet…", "Importar músicas…", "Importar uma pasta…", "Abrir pacote do KERYX…", "Sincronizar música", "Letra automática", "Temas e fundos",
             "Tema da Bíblia…", "Escolher as Bíblias…", "Bíblias instaladas"],
         midia: ["Mídia", "Do computador…", "Link do YouTube…", "Fundos"],
         ferramentas: ["Avisos", "Novo aviso", "Aviso rápido…", "Timers", "Escola bíblica", "Relatórios", "KERYX no celular", "Sincronizar agora", "Sincronização"],
@@ -37,7 +37,7 @@ test("items say their state and act through the console", () => {
     assert.equal(sunday.checked, true);
     assert.equal(sunday.kbd, "18/10");
     sunday.onSelect();
-    find(menus, "musica", "Marcar os tempos da música").onSelect();
+    find(menus, "musica", "Sincronizar música").onSelect();
     find(menus, "midia", "Pausar o player").onSelect();
     find(menus, "ferramentas", "Timers").sub[0].onSelect();
     // The live clock waits for Iniciar, refused while locked.
@@ -116,7 +116,7 @@ test("Pedidos and Chat wear the gold dot while something new waits", () => {
 
 test("what is off when there is nothing to act on", () => {
     const menus = buildMenus({});
-    assert.equal(find(menus, "musica", "Marcar os tempos da música").disabled, true);
+    assert.equal(find(menus, "musica", "Sincronizar música").disabled, true);
     assert.equal(find(menus, "culto", "Exportar a setlist em PDF").disabled, true);
     assert.equal(find(menus, "midia", "Tocar o player").disabled, true);
     assert.equal(find(menus, "musica", "Letra automática").sub[0].disabled, true);
@@ -218,7 +218,7 @@ test("flattenMenus: submenus inline, state carried over, same handlers", () => {
     const svc = flat[at("A")];
     assert.equal(svc.checked, true);
     assert.equal(svc.kbd, "18/10");
-    assert.equal(flat[at("Marcar os tempos da música")].disabled, true);
+    assert.equal(flat[at("Sincronizar música")].disabled, true);
     assert.deepEqual(calls, [["timer", 5]]);
 });
 

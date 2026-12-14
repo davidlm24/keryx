@@ -1,3 +1,4 @@
+import { playbackSummary, syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useMemo, useRef } from "react";
 import { dblSends } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
@@ -133,7 +134,7 @@ export const plannedTimes = (service, items) => plan(service, items).rows.map((r
 // autoplay (the Setlist automática, Rodada N2): { on, pending, cancel,
 // endsAlone(item) } — the mark on the row on air, the countdown on the next
 // one, and each item's "Ao terminar" in its menu.
-export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], askText = null, onOpenMedia = null, onEditMedia = null, coveredBy = "" }) {
+export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], songs = [], askText = null, onOpenMedia = null, onEditMedia = null, onEditSong = null, coveredBy = "" }) {
     // A YouTube link the player refused (or the check found blocked) says so
     // on its row, with Baixar para a Mídia in its menu (owner 2026-10-27).
     const mediaById = useMemo(() => new Map((media || []).map((m) => [m.id, m])), [media]);
@@ -257,7 +258,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
         <div className={`rund kx-acts-list ${sort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Setlist" {...sort.listProps} onPointerDownCapture={() => { listPointerAt.current = performance.now(); }} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
             {!items.length && loaded && (
                 <Empty icon="list" title="Setlist vazia">
-                    Arraste da Biblioteca, busque (/) ou use +. A mesma setlist aparece em todos os computadores.
+                    Arraste um item da Biblioteca ou use +.
                 </Empty>
             )}
             {onPlan && !items.length && loaded && <div className="rund-plan"><Btn small onClick={() => onPlan(null)}><Icon name="planner" />Planejar o culto</Btn></div>}
@@ -287,6 +288,9 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const end = autoplay?.on && it.id === airItemId && airNow ? endChoice(it) : null;
                 const chip = autoplay?.pending?.nextId === it.id ? <NextChip pending={autoplay.pending} onCancel={autoplay.cancel} /> : null;
                 const linked = it.contentId ? mediaById.get(it.contentId) : null;
+                const versions = syncedSongsForMedia(linked, songs);
+                const song = it.type === "SONG" ? songs.find((s) => s.id === it.contentId) : versions.length === 1 ? versions[0] : null;
+                const summary = versions.length > 1 ? "Escolher letra" : playbackSummary(song);
                 const ytWarn = linkNote(linked) ? "não toca pelo YouTube · Baixar para a Mídia" : "";
                 return (
                     <Row
@@ -294,7 +298,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         className={chip ? "has-cd" : ""}
                         icon={typeIcon(it.type)}
                         title={it.title || typeLabel(it.type)}
-                        meta={ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : typeLabel(it.type), it.notes].filter(Boolean).join(" · ")}
+                        meta={ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ")}
                         metaClass={ytWarn ? "kx-warn" : ""}
                         state={`${state} ${ms.has(it.id) ? "is-marked" : ""}`}
                         lead={ms.picking ? <RowMark /> : null}
@@ -308,6 +312,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         ] }) : menu(e, { title: it.title || typeLabel(it.type), items: [
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(it, i) }),
                             onPlan && menuItem("editarNoPlanejador", { onSelect: () => onPlan(it) }),
+                            song && onEditSong && menuItem("editar", { label: "Editar letra", onSelect: () => onEditSong(song.id) }),
+                            song && onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(song.id, { sync: true }) },
                             // A file of the Mídia: a video or an audio opens Editar vídeo (name, cut,
                             // lyric; owner 2026-12-07); a picture or a PDF, the Mídia with it chosen.
                             linked && onEditMedia && editsInWindow(linked) ? menuItem("editar", { onSelect: () => onEditMedia(linked.id) })
@@ -324,7 +330,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         onKey={step.onKey(i)}
                         dragProps={dragProps}
                         time={chip ? null : timeCell}
-                        actions={<><Btn onClick={(e) => { e.stopPropagation(); onGo(it, i); }} title="Enviar ao ar" aria-label={`Ir para ${it.title || typeLabel(it.type)}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Ir</span></Btn>{onPlan && <IconBtn name="edit" title="Editar no planejador" aria-label={`Editar ${it.title || typeLabel(it.type)} no planejador`} onClick={(e) => { e.stopPropagation(); onPlan(it); }} />}</>}
+                        actions={<><Btn onClick={(e) => { e.stopPropagation(); onGo(it, i); }} title="Enviar ao ar" aria-label={`Enviar ao ar · ${it.title || typeLabel(it.type)}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Enviar ao ar</span></Btn>{onPlan && <IconBtn name="edit" title="Editar no planejador" aria-label={`Editar ${it.title || typeLabel(it.type)} no planejador`} onClick={(e) => { e.stopPropagation(); onPlan(it); }} />}</>}
                     >
                         <SingerTag name={singerOf(it)} />
                         {end && <span className="rund-end" title={END_TIP[end]} aria-label={END_TIP[end]}><Icon name={END_ICON[end]} /></span>}

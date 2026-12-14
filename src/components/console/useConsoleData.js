@@ -1,3 +1,4 @@
+import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -113,17 +114,25 @@ export function useLibrary() {
     const songsQ = useList("Song", ["title"]);
     const mediaQ = useList("Media", ["-created_date"]);
     const piecesQ = useList("CommunicationVideo", ["title"]);
-    const songs = songsQ.data;
     const allMedia = useMediaFiles(mediaQ.data);
-    const media = useMemo(() => allMedia.filter((m) => !isBackgroundMedia(m) && !isFontMedia(m)), [allMedia]);
+    // Older songs can point to an imported local file without a Media row.
+    // Probe the actual file without adding phantom entries to the library.
+    const orphanFiles = useMemo(() => {
+        const known = new Set(allMedia.map((m) => m.file_url));
+        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => url?.startsWith("keryx-media://") && !known.has(url)));
+        return [...urls].map((file_url) => ({ file_url }));
+    }, [songsQ.data, allMedia]);
+    const checkedFiles = useMediaFiles(orphanFiles);
+    const songs = useMemo(() => songsForPlayback(songsQ.data, [...allMedia, ...checkedFiles]), [songsQ.data, allMedia, checkedFiles]);
+    const media = useMemo(() => songsQ.isPending ? EMPTY : allMedia.filter((m) => !isBackgroundMedia(m) && !isFontMedia(m)), [allMedia, songsQ.isPending]);
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     const pieces = piecesQ.data;
     const themes = useList("ProjectionTheme", ["name"]).data;
     const materials = useList("BibleMaterial", ["-created_date"]).data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;
     const timerPresets = useList("TimerPreset", ["minutes"]).data;
-    const loaded = { songs: answered(songsQ), media: answered(mediaQ), pieces: answered(piecesQ) };
-    return { songs, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded };
+    const loaded = { songs: answered(songsQ), media: answered(mediaQ) && answered(songsQ), pieces: answered(piecesQ) };
+    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded };
 }
 
 // Every background the galleries can offer, with the church's settings
@@ -161,7 +170,7 @@ export function useBackgrounds() {
 
 // The services, newest first, the one every console shows (the church's
 // active culto, else the shared Setlist: consoleSetlist.js) and its items.
-export function useRundown(activeId) {
+export function useRundown(activeId, library) {
     const client = useQueryClient();
     const servicesQ = useList("Service", ["-date"]);
     const services = servicesQ.data;
@@ -177,7 +186,8 @@ export function useRundown(activeId) {
     // The Setlist's empty state waits for the services and its items (POL-03).
     const loaded = answered(servicesQ) && (!serviceId || answered(itemsQ));
     const shown = useMemo(() => items.filter((i) => i.enabled !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), [items]);
-    return { services, view, items: shown, loaded };
+    const resolved = useMemo(() => playbackItems(shown, library.media, library.songs), [shown, library.media, library.songs]);
+    return { services, view, items: resolved, loaded };
 }
 
 // The Equipe's chat and song requests of the chosen culto (ServiceMessage,

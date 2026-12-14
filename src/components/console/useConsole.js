@@ -1,3 +1,4 @@
+import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { projection } from "@/lib/projection";
@@ -369,7 +370,8 @@ export function useConsole() {
         if (changed) keryx.live.call("background.set", next).catch(() => {});
     }, [bgPrefs]);
 
-    const setPrev = useCallback((stage) => {
+    const setPrev = useCallback(async (stage) => {
+        if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         if (stage && pendingUrls(stage, pending, PENDING_SKIP).length) say(`${stage.title || "O arquivo"} ainda está baixando da sincronização · vai ao ar quando terminar.`);
         else if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
         // A PowerPoint, or a PDF whose pages are being made (or could not
@@ -528,10 +530,11 @@ export function useConsole() {
     // the other side never crosses over.
     const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
     const startTraining = useCallback(() => {
-        if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return; }
+        if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return false; }
         forgetAirUndo();
         setTraining(true);
         say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
+        return true;
     }, [say, forgetAirUndo]);
     const stopTraining = useCallback(() => {
         keryx.live.untrain?.();

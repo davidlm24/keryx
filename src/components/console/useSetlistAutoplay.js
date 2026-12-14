@@ -32,7 +32,7 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
     const go = useCallback(async (item) => {
         const d = latest.current;
         try {
-            const stage = await d.buildStage(item, d.items.indexOf(item));
+            const stage = await d.buildStage(item, d.items.indexOf(item), { interactive: false });
             let why = null;
             const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
             if (!went && why) d.c.say(why.status === 423 ? AUTOPLAY_SAY.locked : why.message);

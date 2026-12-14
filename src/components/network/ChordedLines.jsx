@@ -14,19 +14,21 @@ const byWords = (segs) => segs.flatMap((g) => {
     const words = String(g.text).split(/(?<=\s)(?=\S)/);
     return words.map((text, i) => ({ chord: i === 0 ? g.chord : "", text }));
 });
-export default function ChordedLines({ chorded, transpose = 0 }) {
+export default function ChordedLines({ chorded, transpose = 0, effect = "" }) {
     const lines = transposeInline(chorded, transpose).split("\n");
     return (
         <span className="ns-chorded">
             {lines.map((raw, i) => {
-                if (isNoteLine(raw)) return noteOf(raw) ? <span key={i} className="ns-line ns-note">{noteOf(raw)}</span> : null;
+                const animated = effect === "lines" ? " ks-reveal-line" : effect === "focus" ? " ks-focus-line" : "";
+                const delay = { "--ks-delay": lines.length > 1 ? i / lines.length : 0 };
+                if (isNoteLine(raw)) return noteOf(raw) ? <span key={i} className={`ns-line ns-note${animated}`} style={delay}>{noteOf(raw)}</span> : null;
                 const note = hasNote(raw) ? noteOf(raw) : "";
                 const line = note ? stripNote(raw) : raw;
                 const tail = note && <em className="ns-note">{` ${note}`}</em>;
                 const segs = parseChordLine(line);
-                if (segs.every((g) => !g.chord)) return <span key={i} className="ns-line">{segs.map((g) => g.text).join("")}{tail}</span>;
+                if (segs.every((g) => !g.chord)) return <span key={i} className={`ns-line${animated}`} style={delay}>{segs.map((g) => g.text).join("")}{tail}</span>;
                 return (
-                    <span key={i} className="ns-line">
+                    <span key={i} className={`ns-line${animated}`} style={delay}>
                         {byWords(segs).map((g, k) => (
                             <span key={k} className="ns-seg">
                                 <span className={`ns-ch ${g.chord ? "" : "is-empty"}`} aria-hidden={g.chord ? undefined : "true"}>{g.chord || ""}</span>

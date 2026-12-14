@@ -100,7 +100,7 @@ export function boxOf(els) {
 // the box around them; one alone lines up on the screen.
 export const ALIGN_ACTIONS = [["left", "À esquerda"], ["hcenter", "Ao centro"], ["right", "À direita"], ["top", "Ao alto"], ["vmiddle", "Ao meio"], ["bottom", "Embaixo"]];
 export function alignElements(elements, ids, how) {
-    const marked = elements.filter((e) => ids.includes(e.id));
+    const marked = elements.filter((e) => ids.includes(e.id) && !e.locked);
     if (!marked.length) return elements;
     const box = marked.length > 1 ? boxOf(marked) : { x: 0, y: 0, w: 100, h: 100 };
     const at = (e) => {
@@ -114,14 +114,14 @@ export function alignElements(elements, ids, how) {
             default: return {};
         }
     };
-    return elements.map((e) => (ids.includes(e.id) ? { ...e, ...clampRect({ ...e, ...at(e) }) } : e));
+    return elements.map((e) => (ids.includes(e.id) && !e.locked ? { ...e, ...clampRect({ ...e, ...at(e) }) } : e));
 }
 
 // Distribuir: three or more marked, the first and the last stay and the
 // others move so the gaps between them are equal ("x" across, "y" down).
 export function distributeElements(elements, ids, axis = "x") {
     const pos = axis === "x" ? "x" : "y", size = axis === "x" ? "w" : "h";
-    const marked = elements.filter((e) => ids.includes(e.id)).sort((a, b) => a[pos] - b[pos]);
+    const marked = elements.filter((e) => ids.includes(e.id) && !e.locked).sort((a, b) => a[pos] - b[pos]);
     if (marked.length < 3) return elements;
     const first = marked[0], last = marked[marked.length - 1];
     const span = last[pos] + last[size] - first[pos];
@@ -135,12 +135,12 @@ export function distributeElements(elements, ids, axis = "x") {
 // Everything marked moved by dx, dy (%), as one: the group stops at the
 // screen's edge instead of squeezing.
 export function moveElements(elements, ids, dx, dy) {
-    const marked = elements.filter((e) => ids.includes(e.id));
+    const marked = elements.filter((e) => ids.includes(e.id) && !e.locked);
     const box = boxOf(marked);
     if (!box) return elements;
     const mx = Math.min(100 - box.x - box.w, Math.max(-box.x, dx));
     const my = Math.min(100 - box.y - box.h, Math.max(-box.y, dy));
-    return elements.map((e) => (ids.includes(e.id) ? { ...e, ...clampRect({ ...e, x: e.x + mx, y: e.y + my }) } : e));
+    return elements.map((e) => (ids.includes(e.id) && !e.locked ? { ...e, ...clampRect({ ...e, x: e.x + mx, y: e.y + my }) } : e));
 }
 
 // ---- The grid (optional; kept on this computer, never in the design) ----

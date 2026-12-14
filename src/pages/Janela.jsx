@@ -1,3 +1,4 @@
+import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // A page of THE window, DETACHED (Rodada F5, owner 2026-10-16: "Destacar em
 // janela" on every page): Configurações, Planejar o culto, the Mídia, the
 // Editor de música (and Sincronizar), the Editor de aviso, the Escola
@@ -36,6 +37,7 @@ import { useStamp, useToast, useLiveOps, THEME_IN_USE_KEY } from "@/components/c
 import { useLibrary } from "@/components/console/useConsoleData";
 import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
+import SimulationWindow from "@/components/console/SimulationWindow";
 import { useWindowTitle } from "@/hooks/useChurch";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
@@ -108,7 +110,8 @@ function useJanelaConsole() {
         relaySend("janela", "console.hello");
         return () => { off(); relayPagesRetry(null); };
     }, []);
-    const setPrev = useCallback((stage) => {
+    const setPrev = useCallback(async (stage) => {
+        if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
@@ -125,6 +128,10 @@ const firstStack = () => {
 };
 
 export default function Janela() {
+    return new URLSearchParams(location.search).get("page") === "simulacao" ? <SimulationWindow /> : <DetachedPage />;
+}
+
+function DetachedPage() {
     const c = useJanelaConsole();
     // The toasts, said by one polite region that is always there (C-25).
     const [liveRegion, announce] = useLiveRegion();
@@ -221,16 +228,23 @@ export default function Janela() {
         say("O console não recebeu: ele está aberto?");
         return false;
     };
+    const sendChosen = async (stage) => {
+        const chosen = stage?.versions ? await chooseSongVersion(stage) : stage;
+        if (!chosen) return false;
+        if (chosen.blocked) { say(chosen.blocked); return false; }
+        return toConsole("stage.send", { stage: chosen });
+    };
     const host = {
         c, data, logoUrl, askText,
         push: (spec, from) => setStack((s) => winPush(s, spec, from)),
         replaceTop: (props, opts) => setStack((s) => winReplaceTop(s, props, opts)),
         // Said here too: the console refuses it, but its toast is over there.
-        sendNow: (s) => (s?.blocked ? (say(s.blocked), false) : toConsole("stage.send", { stage: s })),
+        sendNow: sendChosen,
         // No stage (the Escola's Enviar ao ar button): what the console's
         // Prévia holds goes, as Enter does — `stage: undefined` is no message.
-        sendStage: (s) => (!s ? toConsole("prev.send", {}) : s.blocked ? (say(s.blocked), false) : toConsole("stage.send", { stage: s })),
+        sendStage: (s) => (!s ? toConsole("prev.send", {}) : sendChosen(s)),
         songSaved: (row) => { if (row?.id) relaySend("janela", "song.saved", { song: row }); },
+        addMediaToSetlist: (m) => toConsole("setlist.media", Array.isArray(m) ? { mediaIds: m.map((file) => file.id) } : { mediaId: m.id }),
         addMaterial: (m) => toConsole("setlist.material", { material: { id: m.id, title: m.title || "Material" } }),
         noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),
         cfg, setCfg, uiLayout: null, setUiLayout: () => {}, restoreLayout: () => {},
@@ -281,7 +295,7 @@ export default function Janela() {
         else if (action === "undo" && c.toastAction?.undo) { e.preventDefault(); c.toastAction.run(); }
     };
     useEffect(() => {
-        const onKey = (e) => keysRef.current(e);
+        const onKey = (e) => { if (!e.target.closest?.("dialog[open]")) keysRef.current(e); };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);

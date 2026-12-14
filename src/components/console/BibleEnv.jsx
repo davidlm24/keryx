@@ -751,11 +751,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             <Panel className="bread bible-center" title={mode === "buscar" ? "Buscar na Bíblia" : `${book} ${chapter}`}
                 actions={<>
                     {mode === "ler" && <><IconBtn small name="checks" className="bread-sel" title="Selecionar todos" onClick={() => setSel(verses.map((v) => v.number))} /><IconBtn small name="x" className="bread-sel" title="Limpar a seleção" onClick={() => setSel([])} /></>}
-                    <div className="kx-seg is-small bread-size" role="group" aria-label={`Tamanho do texto da leitura, só no console · ${readLabel(readNow)}`}>
-                        <button type="button" className="kx-t" disabled={readNow === 0} onClick={() => zoomRead.current(-1)} title="Letra menor na leitura · não muda as telas · Ctrl + roda do mouse">A−</button>
-                        <button type="button" className={`kx-t ${readNow === READ_DEFAULT ? "is-on" : ""}`} aria-pressed={readNow === READ_DEFAULT} onClick={() => setReadSize?.(READ_DEFAULT)} title={`Letra da leitura: ${readLabel(readNow)} · A volta ao M · não muda as telas`}>A</button>
-                        <button type="button" className="kx-t" disabled={readNow === READ_SIZES.length - 1} onClick={() => zoomRead.current(1)} title="Letra maior na leitura · não muda as telas · Ctrl + roda do mouse">A+</button>
-                    </div>
+                    <MenuButton label="Tamanho da leitura" flip={false} trigger={(open, toggle) => <Btn small on={open} aria-haspopup="menu" aria-expanded={open} title="Tamanho da leitura · Ctrl + roda" onClick={toggle}>Aa<Icon name="chevron-down" size={12} /></Btn>} items={READ_SIZES.map((_, i) => ({ label: readLabel(i), checked: readNow === i, onSelect: () => setReadSize?.(i) }))} />
                     <Seg small label="Modo do texto" value={mode} onChange={setMode} options={mode === "buscar" ? MODES_SEARCH : MODES} />
                 </>}>
                 <div className="bband-lists">

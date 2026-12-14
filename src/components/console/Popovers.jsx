@@ -168,7 +168,7 @@ export function NetShow({ row, screens, onShow }) {
     );
 }
 
-export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose, onForget, removed = [], onRestore, onIdentify = null, onSettings, ruleOf = null, onRule = null, displays = [], outputs = [], onPlace = null, netScreens = [], onNetShow = null }) {
+export function Outputs({ onSimulate, training, open, setOpen, health, locked, onLock, onOpen, onClose, onForget, removed = [], onRestore, onIdentify = null, onSettings, ruleOf = null, onRule = null, displays = [], outputs = [], onPlace = null, netScreens = [], onNetShow = null }) {
     const look = useOutputLooks();
     const anchor = useAnchor(".topbar :is(.kx-status, .tb-alert)", 440, open === "outs");
     const box = useFocusFirst(open === "outs");
@@ -212,6 +212,10 @@ export function Outputs({ open, setOpen, health, locked, onLock, onOpen, onClose
                 {/* Fechar todas as saídas (owner 2026-11-10): the open ones on this computer, after a question. */}
                 {openKeys.length > 0 && <Btn small onClick={() => closeAll(openKeys)} title={`Fechar ${openKeys.length === 1 ? "a saída aberta" : `as ${openKeys.length} saídas abertas`} neste computador`}>Fechar todas…</Btn>}
             </div>
+            {onSimulate && <div className="sim-action">
+                <Btn kind="outline" onClick={() => { setOpen(null); onSimulate(); }}>{training ? "Mostrar simulação" : "Adicionar tela de simulação"}</Btn>
+                <span className="kx-meta">Treino local · sem projetar</span>
+            </div>}
             {byGroup(rows, (r) => (r.local ? r.key : r.screen)).map((g) => {
                 const stOf = (r) => rowStatus(r, { locked });
                 // Every row of the group closed with nothing to tell (J1 = A):
@@ -497,7 +501,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
         return { key: `s${s.id}`, icon: "music", title: s.title, meta: [s.artist, s.song_key].filter(Boolean).join(" · "), pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null, add: onAddSong ? () => onAddSong(s) : null };
     });
     const media = rank(data.media, (m) => [m.title, m.category]).map((m) => {
-        const st = stageFromMedia(m);
+        const st = stageFromMedia(m, { songs: data.songs, themes: data.themes });
         return { key: `m${m.id}`, icon: mediaIcon(m), title: m.title, meta: MEDIA_WORD[m.type] || m.type, pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null, add: toSetlist(st) };
     });
     const pieces = rank(data.pieces, (p) => [p.title || p.text, p.text]).map((p) => {

@@ -85,7 +85,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const ready = closed ? null : song || media;
                                 const yt = closed ? null : pedidoYouTube(r);
                                 const ytStage = yt ? stageFromYouTube(yt.url, yt.title) : null;
-                                const stage = withPedido(song ? stageFromSong(song, {}, data.themes) : media ? stageFromMedia(media) : ytStage, r);
+                                const stage = withPedido(song ? stageFromSong(song, {}, data.themes) : media ? stageFromMedia(media, { songs: data.songs, themes: data.themes }) : ytStage, r);
                                 const thumb = pedidoThumb(r, media);
                                 const glyph = ask ? gerarGlyph(r) : media ? mediaIcon(media) : !ready && yt ? "youtube" : "music";
                                 const drag = !quiet && stage ? {
@@ -118,7 +118,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                         <span className="ped-c-l2" title={sub}>{sub}</span>
                                         <span className="ped-c-acts">
                                             {!done && ready && <>
-                                                <IconBtn name="prev" small title={`Pôr ${ready.title} na prévia`} onClick={() => onPrepare(song ? stageFromSong(song, {}, data.themes) : stageFromMedia(media))} />
+                                                <IconBtn name="prev" small title={`Pôr ${ready.title} na prévia`} onClick={() => onPrepare(song ? stageFromSong(song, {}, data.themes) : stageFromMedia(media, { songs: data.songs, themes: data.themes }))} />
                                                 <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${ready.title} à setlist`} onClick={() => (song ? onAddSong(song, pedidoItem(r)) : onAddMedia(media, pedidoItem(r)))} />
                                             </>}
                                             {!done && yt && song && <IconBtn name="youtube" small title="Pôr o vídeo do link na prévia" aria-label={`Pôr o vídeo do link de ${what} na prévia`} onClick={() => onPrepare(ytStage)} />}

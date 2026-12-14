@@ -91,3 +91,14 @@ test("line_starts keeps one entry per line of the slides saved", () => {
     assert.deepEqual(linesMarkedOf([1, 2, 3, 4, 5, 6, 7, 8], saved()), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(linesMarkedOf([], saved()), []);
 });
+
+test("switching to timed advance does not reuse mark intervals as overrides", () => {
+    const marked = song({ slides: saved().map((s) => ({ ...s, duration: 35 })) });
+    const patch = marksPatch(marked, [1, null, 2, null, 3, null], { follow_mode: "time", slide_seconds: 7 });
+    assert.equal(patch.follow_mode, "time");
+    assert.equal(patch.slide_seconds, 7);
+    assert.ok(patch.slides.every((s) => !s.duration));
+    const withException = marksPatch(marked, patch.line_starts, { follow_mode: "time", durations: [null, 8, null] });
+    assert.equal(withException.slides[1].duration, 8);
+    assert.deepEqual(withException.line_starts, patch.line_starts);
+});

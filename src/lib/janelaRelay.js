@@ -23,6 +23,9 @@ import { MODULES } from "./console/dock.js";
 // type -> who sends it ("janela": a detached page; "console") and what it
 // carries (checked by `ok`).
 export const JANELA_MESSAGES = {
+    "simulation.open": { from: "janela", ok: () => true },
+    "simulation.ready": { from: "janela", ok: () => true },
+    "simulation.state": { from: "console", ok: (m) => isObj(m.live) },
     // Pôr na prévia: the console's Prévia takes the stage (null empties it).
     "prev.set": { from: "janela", ok: (m) => m.stage === null || isStage(m.stage) },
     // Enviar ao ar: the stage goes to the Prévia and on air (sendStage).
@@ -37,6 +40,9 @@ export const JANELA_MESSAGES = {
     // the song on air take its new slides).
     "song.saved": { from: "janela", ok: (m) => isRow(m.song) },
     // Escola bíblica › Setlist: a material at the end of the setlist.
+    "setlist.media": { from: "janela", ok: (m) => m.mediaIds === undefined
+        ? typeof m.mediaId === "string" && Boolean(m.mediaId)
+        : Array.isArray(m.mediaIds) && m.mediaIds.length > 0 && m.mediaIds.every((id) => typeof id === "string" && Boolean(id)) },
     "setlist.material": { from: "janela", ok: (m) => isRow(m.material) && typeof m.material.title === "string" },
     // Novo aviso started from a detached Setlist's + › Aviso: the aviso just
     // saved goes into the Setlist under the Prévia's item (2026-11-09).

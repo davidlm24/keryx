@@ -16,6 +16,7 @@ export const GENERATOR_IDS = [
     // The worship loops (2026-11-12).
     "tunnel", "beams", "lines", "columns", "horizon", "room", "refraction", "reflections", "fluted", "wideglass",
     "watercolor", "mosaic", "blocks", "silk", "dunes", "lightrain", "prism", "ink", "stainedglass", "lightgrid",
+    "eclipse", "caustics", "topography", "leaves",
 ];
 
 // Each parameter: [min, max, default]. Not every generator uses every one
@@ -28,6 +29,9 @@ export const GENERATOR_PARAMS = {
     spacing: [1.5, 3.5, 2],    // Espaçamento: lacunarity, the gap between octaves
     persistence: [0.2, 0.8, 0.5], // Persistência: gain, how much each octave keeps
     contrast: [0, 1, 0.4],     // Contraste: pushes the pattern apart from its middle
+    grain: [0, 1, 0],
+    vignette: [0, 1, 0],
+    glow: [0, 1, 0],
 };
 export const PARAM_IDS = Object.keys(GENERATOR_PARAMS);
 // Colours run dark → light along the pattern's own light and dark; up to

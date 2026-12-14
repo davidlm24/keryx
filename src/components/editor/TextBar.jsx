@@ -59,6 +59,7 @@ export default function TextBar({ value, onChange, font = null, size = null, pre
     const opacity = Math.round((v.text_opacity === "" || v.text_opacity == null ? 1 : Number(v.text_opacity)) * 100);
     return (
         <div className={`tb-bar ${className}`} role="toolbar" aria-label="Texto">
+            <div className="tb-group" role="group" aria-label="Tipografia">
             {font}
             {size && <>
                 <i className="tb-sep" />
@@ -74,11 +75,11 @@ export default function TextBar({ value, onChange, font = null, size = null, pre
             <MenuButton label="Maiúsculas e minúsculas" flip={false}
                 trigger={(open, toggle) => <Btn small on={open || Boolean(v.text_case)} className="tb-drop" title={`Maiúsculas e minúsculas: ${caseName}`} aria-label={`Maiúsculas e minúsculas: ${caseName}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>Aa<Icon name="chevron-down" size={12} /></Btn>}
                 items={CASES.map(([k, l]) => ({ label: l, checked: (v.text_case || "") === k, onSelect: () => onChange({ text_case: k }) }))} />
-            <i className="tb-sep" />
+            </div>
             <span className="tb-group" role="radiogroup" aria-label="Alinhamento">
                 {ALIGNS.map(([k, icon, l]) => <Btn key={k} small on={align === k} className="le-tb" role="radio" aria-checked={align === k} title={l} aria-label={l} onClick={() => setAlign(k)}><Icon name={icon} size={14} /></Btn>)}
             </span>
-            <i className="tb-sep" />
+            <div className="tb-group" role="group" aria-label="Cor e efeitos">
             <Pop label="Cor do texto" title={colorMore ? "Cor do texto, degradê e opacidade" : "Cor do texto"} button={<><span className="tb-swatch" style={{ background: v.text_color ? color : undefined }} />Cor</>}>
                 {colorMore ? (
                     <div className="frm tb-pop-frm">
@@ -112,6 +113,7 @@ export default function TextBar({ value, onChange, font = null, size = null, pre
             {effects && <MenuButton label="Efeito do texto" flip={false}
                 trigger={(open, toggle) => <Btn small on={open} className="tb-drop" title={`Efeito do texto: ${effectName}`} aria-label={`Efeito do texto: ${effectName}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>Efeito<Icon name="chevron-down" size={12} /></Btn>}
                 items={effects.map(([k, l]) => ({ label: l, checked: (v.text_effect || effects[0][0]) === k, onSelect: () => onChange({ text_effect: k }) }))} />}
+            </div>
             {spacing && (
                 <Pop label="Espaçamento" title="Entrelinhas e espaço entre as letras" button="Espaçamento">
                     <div className="frm tb-pop-frm">

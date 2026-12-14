@@ -13,7 +13,8 @@ import { keryx } from "@/api/keryxClient";
 import { buildOutputsFile, readOutputsFile, prefWrites, fileName } from "@/lib/outputsFile";
 import { useLayoutRows } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
-import { pixelSize, placementTarget } from "@/lib/console/placement";
+import { relaySend } from "@/lib/janelaRelay";
+import { chooseDestination, pixelSize, placementTarget } from "@/lib/console/placement";
 import { monitorMap, changeWords, undoPatch, LOOSE_WORD } from "@/lib/console/monitorMap";
 import { soundDevices, soundOutOptions } from "@/lib/console/soundOut";
 import { CHIME_VOLUMES, somSummary, avisosSummary, ARQUIVO_SUMMARY } from "@/lib/console/cfgSummaries";
@@ -217,7 +218,7 @@ function OutputsMap({ list, outs, displays, apply, say, menu, onOpenScreen, onId
     const [over, setOver] = useState(null);
     const { mons, loose } = monitorMap(list, outs);
     const byKey = (key) => outs.find((o) => o.key === key);
-    const set = (o, patch, ch) => { apply(displays.set(o.key, patch)); setChange({ ...ch, key: o.key, label: o.label, at: Date.now() }); };
+    const set = (o, patch, ch) => { apply(patch.target ? chooseDestination(displays, o.key, patch.target) : displays.set(o.key, patch)); setChange({ ...ch, opened: !o.open && patch.target === "window", key: o.key, label: o.label, at: Date.now() }); };
     const moveTo = (key, where) => {
         const o = byKey(key);
         if (!o) return;
@@ -226,7 +227,11 @@ function OutputsMap({ list, outs, displays, apply, say, menu, onOpenScreen, onId
         set(o, { target }, { kind: "target", from: o.assignment?.target ?? "auto", to: target, toName: where === "auto" ? "Automático" : where === "window" ? "uma janela" : `Tela ${where.n}` });
     };
     const toggleLaunch = (e) => { const o = byKey(e.key); if (o) set(o, { openAtLaunch: !e.launch }, { kind: "launch", from: e.launch, to: !e.launch }); };
-    const undo = () => { apply(displays.set(change.key, undoPatch(change))); setChange(null); say("Desfeito."); };
+    const undo = async () => {
+        setChange(null);
+        if (change.opened) await apply(displays.close(change.key));
+        await apply(displays.set(change.key, undoPatch(change)));
+    };
     const drop = (where) => ({
         onDragOver: (ev) => { if (ev.dataTransfer.types.includes(KEY_TYPE)) { ev.preventDefault(); setOver(where === "loose" ? "loose" : where.id); } },
         onDragLeave: () => setOver(null),
@@ -241,8 +246,8 @@ function OutputsMap({ list, outs, displays, apply, say, menu, onOpenScreen, onId
                     { label: "Editar a tela", icon: "edit", onSelect: () => onOpenScreen?.(e.key) },
                     o.open
                         ? { label: "Fechar", onSelect: () => apply(displays.close(o.key)) }
-                        : { label: "Abrir", icon: "play", onSelect: () => apply(displays.open(o.key)) },
-                    o.open && { label: "Trazer para a frente", onSelect: () => apply(displays.open(o.key)) },
+                        : { label: "Abrir", icon: "play", onSelect: () => apply(displays.open(o.key, true)) },
+                    o.open && { label: "Trazer para a frente", onSelect: () => apply(displays.open(o.key, true)) },
                     "sep",
                     ...mons.map((m) => ({ label: `Abrir na Tela ${m.n}${m.primary ? " (Operador)" : ""}`, icon: "monitor", disabled: m.outs.some((x) => x.key === e.key), onSelect: () => moveTo(e.key, m) })),
                     { label: "Automático", onSelect: () => moveTo(e.key, "auto") },
@@ -378,6 +383,10 @@ export default function TelasSection({ c, onOpenScreen }) {
                 1 e 2, e outras que forem ligadas, sempre no topo"), each with the
                 cards of its outputs (I2 = A): one list, not a map over a grid. */}
             <CfgGroup id="telas.telas" k="Telas" fold={false}>
+                {displays && <div className="sim-action">
+                    <Btn kind="outline" onClick={() => c.openSimulation ? c.openSimulation() : relaySend("janela", "simulation.open")}>{c.training ? "Mostrar simulação" : "Adicionar tela de simulação"}</Btn>
+                    <span className="kx-meta">Abre o treino em uma janela. Os envios ficam no computador até você sair do treino.</span>
+                </div>}
                 <OutputsMap list={list} outs={active} displays={displays} apply={apply} say={c.say} menu={menu} onOpenScreen={onOpenScreen} onIdentify={identify} onRemove={removeOutput}
                     card={(o, extra) => {
                         const pref = normalizePref(prefRow(o.key));
@@ -393,7 +402,7 @@ export default function TelasSection({ c, onOpenScreen }) {
                                     <span style={{ flex: 1 }} />
                                     {o.open
                                         ? <Btn small onClick={() => apply(displays.close(o.key))}>Fechar</Btn>
-                                        : <Btn small onClick={() => apply(displays.open(o.key))}>Abrir</Btn>}
+                                        : <Btn small onClick={() => apply(displays.open(o.key, true))}>Abrir</Btn>}
                                 </div>
                                 <span className={`kx-meta cfg-card-m ${o.placement?.missing ? "kx-warn" : ""}`}>{[status(o), extra, !isDefaultPref(pref) ? "com ajustes" : ""].filter(Boolean).join(" · ")}</span>
                             </>

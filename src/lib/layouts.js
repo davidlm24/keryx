@@ -124,6 +124,7 @@ export function normalizeElement(raw) {
         // The full package (owner's pick, Rodada C fase d2): an element can
         // be hidden without losing its place, and faded.
         hidden: onOff(raw.hidden, false),
+        ...(raw.locked === true ? { locked: true } : {}),
         opacity: clamp(num(raw.opacity, 1), 0.1, 1),
         // The text bar's look (Rodada P, P8-3), in the theme's keys so the
         // renderer reads them with typography() (deviceStyles.js); "" = unset.
@@ -630,8 +631,9 @@ export const clampRect = (r) => {
 // A move or a resize snapped to the canvas's edges and centre and to the
 // other elements' edges and centres, within `tol` %. -> { rect, guides }:
 // the guides ([{ axis: "x" | "y", at }]) are the lines the editor draws.
-export function snapRect(rect, others = [], { tol = 1.2, resize = null } = {}) {
+export function snapRect(rect, others = [], { tol = 1.2, resize = null, margin = 0 } = {}) {
     const xs = [0, 50, 100], ys = [0, 50, 100];
+    if (margin > 0) { xs.push(margin, 100 - margin); ys.push(margin, 100 - margin); }
     for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
     const guides = [];
     let { x, y, w, h } = rect;

@@ -3,19 +3,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GENERATORS, GENERATOR_IDS, PARAM_IDS, PARAM_LABELS, PRESETS, presetsOf, startArgs, matchingPreset, cssFallback, generatorOf, presetSwatch } from "./generators.js";
+import { GENERATORS, GENERATOR_IDS, PARAM_IDS, PARAM_LABELS, PRESETS, presetsOf, startArgs, matchingPreset, cssFallback, generatorOf, generatorCatalog, presetSwatch } from "./generators.js";
 import { BODIES, fragmentSource } from "./generatorShaders.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 test("every generator has a shader body, params the live state knows, and a preset", () => {
     assert.deepEqual(GENERATORS.map((g) => g.id), GENERATOR_IDS);
-    assert.deepEqual(Object.keys(BODIES), GENERATOR_IDS);
+    assert.deepEqual(Object.keys(BODIES).sort(), GENERATOR_IDS.slice().sort());
     for (const g of GENERATORS) {
         assert.ok(g.name && g.hint, g.id);
         for (const p of g.params) assert.ok(PARAM_IDS.includes(p), `${g.id} uses ${p}`);
         assert.match(BODIES[g.id], /float v\b/, `${g.id} leaves v`);
-        assert.doesNotMatch(BODIES[g.id], /\bkx(Col|G)\b|\bfloat s\b/, `${g.id} uses a name the coda declares`);
+        assert.doesNotMatch(BODIES[g.id], /\bkx(Col|G)\b|\bfloat (s|vignetteEdge)\b/, `${g.id} uses a name the coda declares`);
         const src = fragmentSource(g.id);
         assert.match(src, /void main\(\)/);
         assert.match(src, /gl_FragColor/);
@@ -24,6 +24,24 @@ test("every generator has a shader body, params the live state knows, and a pres
     assert.equal(new Set(GENERATORS.map((g) => g.name)).size, GENERATORS.length, "names are unique");
     assert.equal(PARAM_LABELS.length, PARAM_IDS.length);
     assert.equal(generatorOf("zzz").id, "fluid");
+});
+
+test("the generator catalog includes every effect and allows reversible hiding and favorites", () => {
+    const prefs = [
+        { source: "generator:wideglass", favorite: true, hidden: true },
+        { source: "generator:caustics", favorite: true },
+        { source: "bundled:caustics", hidden: true },
+    ];
+    const ids = (list) => list.map((item) => item.id);
+    assert.deepEqual(ids(generatorCatalog([])).sort(), [...GENERATOR_IDS].sort());
+    const visible = generatorCatalog(prefs);
+    assert.equal(visible.length, GENERATOR_IDS.length - 1);
+    assert.equal(visible[0].id, "caustics");
+    assert.deepEqual(ids(generatorCatalog(prefs, { view: "favorites" })), ["caustics"]);
+    assert.deepEqual(ids(generatorCatalog(prefs, { view: "hidden" })), ["wideglass"]);
+    assert.deepEqual(ids(generatorCatalog(prefs, { query: "refracao cristal", family: "luz" })), ["refraction"]);
+    assert.deepEqual(ids(generatorCatalog(prefs, { query: "causticas", family: "ambiente" })), []);
+    assert.deepEqual(ids(generatorCatalog([{ ...prefs[0], hidden: false }], { view: "favorites" })), ["wideglass"]);
 });
 
 test("presets are complete and matched", () => {
@@ -40,8 +58,9 @@ test("presets are complete and matched", () => {
 });
 
 test("the worship loops: the owner's first colours, a ramp and degradês each", () => {
-    const loops = GENERATOR_IDS.slice(5);
+    const loops = GENERATOR_IDS.slice(5, 25);
     assert.equal(loops.length, 20);
+    for (const id of GENERATOR_IDS.slice(25)) assert.equal(presetsOf(id).length, 2);
     for (const id of loops) {
         const ps = presetsOf(id);
         assert.ok(ps.length >= 5, `${id} has its colourways`);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editsInWindow, cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, editSummary, cutSummary } from "./mediaEdit.js";
+import { editsInWindow, cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, sharedCutChanges, editSummary, cutSummary } from "./mediaEdit.js";
 
 const clip = { id: "m1", type: "video", title: "Abertura", file_url: "http://x/media/abertura.mp4", duration: 238 };
 const songs = [
@@ -64,4 +64,11 @@ test("the Corte group's line while closed", () => {
     assert.equal(cutSummary({ start: 3, end: 222, endFade: 3 }, fmt), "começa em 0:03 · termina em 3:42 · fade 3 s");
     assert.equal(cutSummary({ start: null, end: 222, endFade: 0 }, fmt), "termina em 3:42 · corte");
     assert.equal(cutSummary({}, fmt), "toca inteiro");
+});
+
+test("clearing a file cut clears the legacy values in every linked version without editing marks", () => {
+    const versions = [{ id: "s", updated_date: "saved", start_at: "4", end_at: "50", playback_mode: "sound", line_starts: [5] }, { id: "b" }];
+    assert.deepEqual(sharedCutChanges(versions, { start: null, end: null }), [
+        { entity: "Song", id: "s", stamp: "saved", patch: { start_at: null, end_at: null } },
+    ]);
 });
