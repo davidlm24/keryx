@@ -7,7 +7,7 @@
 // change or the operator reassigns it.
 
 const {
-    OUTPUTS, staysOnTop, inPlace, outputForKey, outputKeyForUrl, displayRef, autoScreens, resolvePlacement, windowedBounds, normalizeAssignment, canRemove, identifyHtml, identifyPlan,
+    OUTPUTS, staysOnTop, inPlace, outputForKey, outputKeyForUrl, displayRef, autoScreens, resolvePlacement, OUTPUT_RATIO, fitOutputWindow, windowedBounds, normalizeAssignment, canRemove, identifyHtml, identifyPlan,
 } = require("./outputs.cjs");
 
 const SETTINGS_KEY = "outputs";
@@ -175,8 +175,45 @@ function createOutputManager({
         return { x, y, width, height, frame: false, backgroundColor: "#000000", autoHideMenuBar: true, skipTaskbar: true, type: "toolbar", ...(onTop(placement) ? { alwaysOnTop: true } : {}) };
     }
 
+    // Only a manually requested window stays above the console. Automatic
+    // projection must leave the operator's workspace unobstructed.
+    const manual = new WeakSet();
+    const frameless = new WeakSet();
+    function frameOf(win) {
+        const bounds = win.getBounds();
+        const content = win.getContentBounds();
+        return { width: Math.max(0, bounds.width - content.width), height: Math.max(0, bounds.height - content.height) };
+    }
+
+    function enterWindowMode(win) {
+        win.setMaximizable(false);
+        win.setAspectRatio(OUTPUT_RATIO);
+        win.setBounds(windowedBounds(displays(), frameOf(win)));
+    }
+
+    function reveal(win, placement) {
+        if (win.isMinimized?.()) win.restore();
+        if (placement.mode === "window" && !manual.has(win)) {
+            const parent = operatorWindow();
+            if (parent && !parent.isDestroyed()) {
+                const b = parent.getBounds();
+                win.setBounds(fitOutputWindow(b, frameOf(win), Math.min(800, b.width * 0.62)));
+                win.setParentWindow(parent);
+                manual.add(win);
+            }
+        }
+        win.showInactive();
+        win.moveTop();
+    }
+
     function present(win, placement) {
         if (win.isDestroyed()) return;
+        const wasWindow = shown.get(win) === "window";
+        if (placement.mode !== "window" && wasWindow) {
+            win.setAspectRatio(0);
+            win.setMaximizable(true);
+            if (manual.delete(win)) win.setParentWindow(null);
+        }
         if (placement.mode === "fullscreen") {
             const current = { fullScreen: win.isFullScreen(), visible: win.isVisible(), bounds: win.getBounds() };
             if (!inPlace(placement, current)) {
@@ -206,7 +243,7 @@ function createOutputManager({
         } else {
             heldOn.delete(win);
             if (win.isFullScreen()) win.setFullScreen(false);
-            win.setBounds(windowedBounds(displays()));
+            if (!wasWindow) enterWindowMode(win);
             hideFromTaskbar(win);
             if (!win.isVisible()) win.showInactive();
             setPointer(win, false);
@@ -253,6 +290,8 @@ function createOutputManager({
 
         const placement = placementFor(key);
         const { webContents } = win;
+        if (placement.mode !== "window") frameless.add(win);
+        else enterWindowMode(win);
         if (placement.mode === "fullscreen") {
             win.setFullScreen(true);
             applyOnTop(win, placement);
@@ -263,6 +302,27 @@ function createOutputManager({
             if (win.isVisible()) win.hide();
         }
         shown.set(win, placement.mode);
+        // A Windows tool window can bypass the native ratio constraint after
+        // it is parented to the console. Constrain the proposed bounds as well.
+        if (process.platform === "win32") win.on("will-resize", (event, bounds, { edge }) => {
+            if (shown.get(win) !== "window") return;
+            const frame = frameOf(win);
+            const current = win.getBounds();
+            const horizontal = edge === "left" || edge === "right";
+            const vertical = edge === "top" || edge === "bottom";
+            const byWidth = horizontal || (!vertical && Math.abs(bounds.width - current.width) >= Math.abs(bounds.height - current.height) * OUTPUT_RATIO);
+            const contentWidth = Math.max(1, byWidth ? bounds.width - frame.width : Math.round((bounds.height - frame.height) * OUTPUT_RATIO));
+            const width = contentWidth + frame.width;
+            const height = Math.round(contentWidth / OUTPUT_RATIO) + frame.height;
+            if (width === bounds.width && height === bounds.height) return;
+            event.preventDefault();
+            win.setBounds({
+                x: edge.includes("left") ? bounds.x + bounds.width - width : bounds.x,
+                y: edge.includes("top") ? bounds.y + bounds.height - height : bounds.y,
+                width,
+                height,
+            });
+        });
         webContents.on("did-finish-load", () => {
             pointerCss.delete(win);
             syncPointer(win);
@@ -335,7 +395,7 @@ function createOutputManager({
     }
 
     // Opens (or brings forward) an output from the main process.
-    function open(key) {
+    function open(key, foreground = false) {
         if (!outputForKey(key)) throw new Error(`Saída desconhecida: ${key}`);
         if (assignmentFor(key).removed) throw new Error("Saída removida. Adicione-a de novo em Telas e saídas.");
         let existing = windows.get(key);
@@ -355,11 +415,14 @@ function createOutputManager({
             existing.destroy();
             existing = null;
         }
-        if (existing && !existing.isDestroyed()) {
+        // Electron cannot add a native frame after creation. Reopen a
+        // former fullscreen surface with a title bar for dragging/resizing.
+        const needsFrame = foreground && placementFor(key).mode === "window" && frameless.has(existing);
+        if (existing && !existing.isDestroyed() && !needsFrame) {
             // Waiting for its monitor, it stays hidden: the banner says so.
             if (placementFor(key).mode !== "hidden") {
-                existing.showInactive();
-                existing.moveTop();
+                if (foreground) reveal(existing, placementFor(key));
+                else { existing.showInactive(); existing.moveTop(); }
             }
             return list();
         }
@@ -367,6 +430,7 @@ function createOutputManager({
         const url = getOrigin() + key;
         const win = openWindow(url, windowOptions(key));
         track(win, url);
+        if (foreground && placementFor(key).mode === "window") reveal(win, placementFor(key));
         return list();
     }
 

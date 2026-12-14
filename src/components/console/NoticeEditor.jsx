@@ -261,12 +261,12 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
             </div>
             {colAviso.split}
             <div className="col center">
-                <Panel title={<>Prévia do aviso <span className="kx-count">· ao vivo · 16:9</span></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
+                <Panel title={<>Prévia do aviso <span className="kx-count">· Simulação local · 16:9</span></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="nv-stage">
                         <div className="nv-screen"><ScreenRenderer state={preview} logoUrl={logoUrl} preview motion audio={false} /></div>
                     </div>
                     <div className="listhead nv-note">
-                        <span className="kx-meta">Salvar não muda as telas: o aviso entra em Painel › Avisos e vai ao ar pelo console.</span>
+                        <span className="kx-meta">Salvar guarda o aviso em Painel › Avisos. Envie ao ar pelo console.</span>
                         <span style={{ flex: 1 }} />
                         <Btn kind="outline" onClick={toPrev}>Pôr na prévia do console</Btn>
                     </div>

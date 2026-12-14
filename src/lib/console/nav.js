@@ -129,7 +129,7 @@ export const detachSpec = (stack, at = {}) => {
         case "planner": return one("planner", { planner: p.serviceId || "1" });
         case "media": return one("media", { media: "1" });
         case "notice": return one("notice", { notice: p.id || "new" });
-        case "song": return one("song", { song: p.id || "new" });
+        case "song": return one("song", { song: p.id || "new", ...(p.sync ? { sync: "1" } : {}) });
         case "school": return one("school", { school: "1" });
         case "material": return one("material", { material: p.id || "new", ...(p.classId ? { class: p.classId } : {}) });
         case "reports": return one("reports", { reports: "1" });

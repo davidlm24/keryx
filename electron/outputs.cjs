@@ -17,6 +17,7 @@ const OUTPUTS = [
     { key: "/CommunicationProjection", label: NAMES["/CommunicationProjection"], windowName: "communicationProjection", autoScreen: true },
 ];
 
+const OUTPUT_RATIO = 16 / 9;
 const WINDOWED = { width: 1280, height: 720 };
 
 function outputForKey(key) {
@@ -144,12 +145,17 @@ function staysOnTop(placement, operatorDisplayId) {
 }
 
 // Window bounds for windowed mode: centred on the primary display.
-function windowedBounds(displays) {
-    const primary = displays.find((d) => d.primary) || displays[0];
-    const area = primary ? primary.workArea || primary.bounds : { x: 0, y: 0, width: WINDOWED.width, height: WINDOWED.height };
-    const width = Math.min(WINDOWED.width, area.width);
-    const height = Math.min(WINDOWED.height, area.height);
+function fitOutputWindow(area, frame, maxWidth = WINDOWED.width) {
+    const contentWidth = Math.max(1, Math.floor(Math.min(maxWidth, area.width - frame.width, (area.height - frame.height) * OUTPUT_RATIO)));
+    const width = contentWidth + frame.width;
+    const height = Math.round(contentWidth / OUTPUT_RATIO) + frame.height;
     return { x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height };
+}
+
+function windowedBounds(displays, frame = { width: 0, height: 0 }) {
+    const primary = displays.find((d) => d.primary) || displays[0];
+    const area = primary ? primary.workArea || primary.bounds : { x: 0, y: 0, ...WINDOWED };
+    return fitOutputWindow(area, frame);
 }
 
 // Accept only shapes the app writes; anything else means "auto", closed at launch.
@@ -224,6 +230,8 @@ module.exports = {
     findDisplay,
     autoScreens,
     resolvePlacement,
+    OUTPUT_RATIO,
+    fitOutputWindow,
     windowedBounds,
     normalizeAssignment,
     canRemove,

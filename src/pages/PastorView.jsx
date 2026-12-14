@@ -1,7 +1,7 @@
 import React from "react";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import { useChurch } from "@/hooks/useChurch";
-import OutputScreen from "@/components/screen/OutputScreen";
+import OutputScreen, { instantLyricsState } from "@/components/screen/OutputScreen";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { useScreenDesign } from "@/hooks/useLayout";
 import { useUpcoming } from "@/hooks/useUpcoming";
@@ -22,5 +22,5 @@ export default function PastorView() {
     const { pref, theme } = useOutputPref("/PastorView");
     const { layout } = useScreenDesign("/PastorView", pref);
     if (pref.content) return <OutputScreen page="/PastorView" live={live} prefs={{ pref, theme }} now={nowMs} logoUrl={church.logo} audio={false} />;
-    return <LayoutRenderer layout={layout} live={live} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }

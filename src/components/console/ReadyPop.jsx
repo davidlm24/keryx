@@ -30,7 +30,7 @@ export default function ReadyPop({ open, ready, onAction, onPlanner, onVerify })
                 ))}
             </div>
             <div className="ready-f">
-                <Btn small onClick={onPlanner}>Planejar o culto</Btn>
+                {!ready.rows.some((row) => row.action?.kind === "planner") && <Btn small onClick={onPlanner}>Planejar o culto</Btn>}
                 <Btn small onClick={onVerify}>Verificar tudo</Btn>
             </div>
         </div>

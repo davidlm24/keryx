@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Panel, Btn, Seg, WinBar, Empty, useUnloadGuard } from "./kx";
+import { Panel, Btn, WinBar, Empty, useUnloadGuard } from "./kx";
 import SyncView from "./SyncView";
 import SongPickDialog from "./SongPickDialog";
 import { CfgGroup } from "./settings/parts";
@@ -14,8 +14,7 @@ import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCate
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
 import { syncInputFor, marksPatch } from "@/lib/console/songMarks";
-import { soundModeValue } from "@/lib/console/videoSound";
-import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch } from "@/lib/console/mediaEdit";
+import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, timelineFile, mediaRevision, sharedCutChanges } from "@/lib/console/mediaEdit";
 
 const same = (a, b) => String(a) === String(b);
 const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -59,12 +58,12 @@ function Gone({ onClose, escRef }) {
 
 // Informações: the same fields as the Mídia's side panel, as a draft here
 // (Salvar keeps them).
-function InfoGroup({ row, info, setInfo, cats }) {
+function InfoGroup({ row, info, setInfo, cats, fromSong = false }) {
     const set = (k) => (e) => { const v = e.target.value; setInfo((d) => ({ ...d, [k]: v })); };
     const bad = Boolean(info.source_url.trim()) && cleanSourceUrl(info.source_url) === null;
     const kind = row.type === "audio" ? "Áudio" : /youtu\.?be/.test(String(row.file_url || "")) ? "YouTube" : "Vídeo";
     return (
-        <CfgGroup id="mediaedit.info" title="Informações" summary={[info.title.trim() || row.title, info.category].filter(Boolean).join(" · ")}>
+        <CfgGroup id={fromSong ? "sync.file.info" : "mediaedit.info"} defaultOpen={!fromSong} title="Informações" summary={[info.title.trim() || row.title, info.category].filter(Boolean).join(" · ")}>
             <div className="me-info">
                 <label className="k" htmlFor={`me-t-${row.id}`}>Nome</label>
                 <input id={`me-t-${row.id}`} className="kx-input" value={info.title} maxLength={TITLE_MAX} onChange={set("title")} />
@@ -89,11 +88,12 @@ function InfoGroup({ row, info, setInfo, cats }) {
     );
 }
 
-function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onSongSaved, onOpenSong, onFront }) {
+function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef, active, onSongSaved, onOpenSong, onFront }) {
     const ask = useConfirm();
     const menu = useContextMenu();
     const storedCats = usePrefs().media_categories;
     const cats = useMemo(() => managedMediaCategories(storedCats, media), [storedCats, media]);
+    const [row, setRow] = useState(initialRow);
     const what = row.type === "audio" ? "áudio" : "vídeo";
     const [info, setInfo] = useState(() => infoOf(row));
     const [linkId, setLinkId] = useState(() => linkedSong(row, songs, wanted)?.id ?? null);
@@ -101,7 +101,7 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
     const [removed, setRemoved] = useState(() => new Set());
     // The cut the page opened with (the file's; a lyric's own when the file had none).
     const [cut0, setCut0] = useState(() => { const { adopted: _a, ...cut } = cutFor(row, linkedSong(row, songs, wanted)); return cut; });
-    const [sound, setSound] = useState(null); // No ar mostra, once chosen here: true = a letra (só o som)
+    const fromSong = useRef(Boolean(wanted)).current;
     const [rev, setRev] = useState(0);
     const [picking, setPicking] = useState(false);
     const peek = useRef(null); // the page's state now (SyncView fills it)
@@ -118,7 +118,7 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
         [linkId, rev, Boolean(song)], // eslint-disable-line react-hooks/exhaustive-deps
     );
     const linkDirty = Boolean(song && song.audio_url !== row.file_url) || removed.size > 0;
-    const hostDirty = Object.keys(infoPatch(row, info)).length > 0 || linkDirty || Object.keys(cutPatch(row, cut0)).length > 0 || sound !== null;
+    const hostDirty = Object.keys(infoPatch(row, info)).length > 0 || linkDirty || Object.keys(cutPatch(row, cut0)).length > 0;
     const pageNow = () => peek.current?.() || {};
 
     // The song saved elsewhere (the Editor de música opened from here, another
@@ -142,6 +142,7 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
             const had = cutFor({ ...row, start_at: null, end_at: null, end_fade: null }, next);
             if (had.adopted) { cut = { start: had.start, end: had.end, endFade: had.endFade }; c.say(`O Início e o Fim de "${next.title || "Música"}" vieram junto.`); }
         }
+        now.clearDraft?.();
         setCut0(cut);
         setRemoved((prev) => {
             const out = new Set(prev);
@@ -149,7 +150,6 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
             if (linkId && !keepOld && !same(linkId, nextId)) out.add(String(linkId));
             return out;
         });
-        setSound(null);
         setLinkId(nextId || null);
         setRev((r) => r + 1);
         onFront?.(nextId || null);
@@ -179,17 +179,18 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
         if (saving.current) return;
         saving.current = true;
         try {
+            const fresh = song ? await keryx.entities.Song.get(song.id) : null;
+            if (fresh && input && (fresh.updated_date || "") !== input.stamp
+                && !(await ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }))) { saving.current = false; return; }
+            const changes = [];
             const filePatch = { ...infoPatch(row, info), ...cutPatch(row, cut) };
-            if (Object.keys(filePatch).length) await keryx.entities.Media.update(row.id, filePatch);
+            if (Object.keys(filePatch).length) changes.push(timelineFile(row, filePatch));
             for (const sid of removed) {
                 if (same(sid, linkId)) continue;
-                const was = await keryx.entities.Song.get(sid).catch(() => null);
-                if (was?.audio_url === row.file_url) await keryx.entities.Song.update(sid, { audio_url: "" });
+                const was = await keryx.entities.Song.get(sid);
+                if (was?.audio_url === row.file_url) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
             }
             if (song) {
-                const fresh = await keryx.entities.Song.get(song.id);
-                if (cut.marksDirty && input && (fresh.updated_date || "") !== input.stamp
-                    && !(await ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }))) { saving.current = false; return; }
                 // The page's extra says what changed there; the cut goes as it IS now.
                 const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
                 const patch = {
@@ -197,24 +198,48 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
                     ...cutPatch(fresh, cut),
                     ...(fresh.audio_url !== row.file_url ? { audio_url: row.file_url } : {}),
                 };
-                if (sound !== null) patch.playback_mode = soundModeValue({ ...fresh, ...patch, audio_url: row.file_url }, sound, patch.slides || fresh.slides);
-                if (Object.keys(patch).length) onSongSaved?.(await keryx.entities.Song.update(song.id, patch));
+                if (Object.keys(patch).length) changes.push({ entity: "Song", id: song.id, stamp: fresh.updated_date, patch });
             }
+            // The file has one cut. Alternate versions keep their own marks,
+            // introduction, advance and playback mode.
+            if (["start_at", "end_at", "end_fade"].some((key) => key in filePatch)) {
+                changes.push(...sharedCutChanges(others, cut));
+            }
+            const saved = await keryx.entities.Media.saveTimeline(changes);
+            const current = saved.find((entry) => entry.entity === "Song" && same(entry.data.id, linkId));
+            if (current) onSongSaved?.(current.data);
             c.say(savedWord(row));
             onClose(all);
+            return true;
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
-        saving.current = false;
+        finally { saving.current = false; }
     };
 
     // Esc closes the lyric picker first; the rest is the page's.
     if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) setPicking(false); else inner.current?.(mode); };
 
     const host = {
-        title: editorTitle(row),
+        recoveryId: `timeline:media:${initialRow.id}:${linkId || ""}`,
+        stamp: JSON.stringify([mediaRevision(row), input?.stamp]),
+        infoDraft: info,
+        restoreInfo: setInfo,
+        title: song ? "Sincronizar" : editorTitle(row),
+        song,
+        chooseMedia: Boolean(song),
+        onPickFile: (next) => {
+            if (Object.keys(infoPatch(row, info)).length || removed.size || Object.keys(cutPatch(row, pageNow())).length) {
+                c.say("Salve ou descarte as alterações do arquivo antes de trocá-lo.");
+                return false;
+            }
+            setRow(next);
+            setInfo(infoOf(next));
+            setCut0(cutFor(next, song));
+            return true;
+        },
         sub: info.title.trim() || row.title || "Arquivo",
         dirty: hostDirty,
         peek,
-        info: <InfoGroup row={row} info={info} setInfo={setInfo} cats={cats} />,
+        info: <InfoGroup fromSong={fromSong} row={row} info={info} setInfo={setInfo} cats={cats} />,
         letraHead: song ? <Btn small kind="outline" onClick={letraMenu} aria-haspopup="menu" title="A letra que anda com este arquivo · trocar, tirar ou abrir no editor">{song.title || "Sem título"}<Icon name="chevron-down" size={12} /></Btn> : null,
         letraEmpty: (
             <div className="me-empty">
@@ -222,17 +247,6 @@ function FileEditor({ c, row, media, songs, wanted, onClose, escRef, active, onS
                 <div><Btn small kind="outline" onClick={() => setPicking(true)}><Icon name="music" />Sincronizar com uma letra…</Btn></div>
             </div>
         ),
-        // No ar mostra (a video with a lyric): the letra over the sound, or the video.
-        letraTop: song && row.type === "video" ? (marked) => {
-            const on = sound ?? (song.playback_mode === "sound" || (song.playback_mode !== "video" && marked > 0));
-            return (
-                <div className="me-mode">
-                    <span className="k">No ar mostra</span>
-                    <Seg small label="No ar mostra" value={on ? "letra" : "video"} onChange={(v) => setSound(v === "letra")}
-                        options={[["letra", "A letra (só o som)", { title: "As telas mostram a letra; do vídeo sai só o som" }], ["video", "O vídeo", { title: "As telas mostram o vídeo; a letra anda por cima" }]]} />
-                </div>
-            );
-        } : null,
     };
     const props = input ? { ...input.props, start: cut0.start, end: cut0.end, endFade: cut0.endFade } : { mediaOnly: true, title: row.title || "Arquivo", media: row.file_url, duration: row.duration || null, start: cut0.start, end: cut0.end, endFade: cut0.endFade };
     return (

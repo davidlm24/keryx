@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
-import OutputScreen from "@/components/screen/OutputScreen";
+import OutputScreen, { instantLyricsState } from "@/components/screen/OutputScreen";
 import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
 import { useOutputPref } from "@/hooks/useOutputPref";
@@ -38,5 +38,5 @@ export default function StageView() {
     // (Rodada E3: the same bar as every screen), docked beside the Próximo
     // bar (LayoutRenderer, alertDock).
     const alert = live?.content ? alertOf(live, pref, "/StageView") : null;
-    return <LayoutRenderer layout={layout} live={live} alert={alert} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} alert={alert} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }

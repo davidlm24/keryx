@@ -61,7 +61,7 @@ export function syncInputFor(song, { duration = null, media = song?.audio_url ||
 
 // The fields of `extra` (what the page's Aplicar gives back) that are the
 // song's own and go to it as they come.
-const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode"];
+const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode", "follow_mode", "slide_seconds"];
 
 // The Song patch for the marks the page gives back: `lineStarts` one per
 // sung line (of the lyrics with `extra.parts` already in), `extra` as the
@@ -81,8 +81,9 @@ export function marksPatch(song, lineStarts, extra = null, { total = null } = {}
     const base = rebuilt ? slidesFromLyrics(lyrics, { lines, chorded: true }) : saved;
     const marks = fitMarks(lineStarts, lineCount(base));
     // Por tempo: each slide's own duration stays while the count is the same.
-    const secs = song?.follow_mode === "time" && base.length === saved.length ? saved.map((s) => (s.duration > 0 ? s.duration : null)) : [];
-    const slides = timedSlides(base, startsFromLines(base, marks), { followMode: song?.follow_mode, secs, total: total || song?.duration || null });
+    const followMode = x.follow_mode ?? song?.follow_mode;
+    const secs = Array.isArray(x.durations) ? x.durations : followMode === "time" && song?.follow_mode === "time" && base.length === saved.length ? saved.map((s) => (s.duration > 0 ? s.duration : null)) : [];
+    const slides = timedSlides(base, startsFromLines(base, marks), { followMode, secs, total: total || song?.duration || null });
     const patch = { slides: slidesToSave(slides), line_starts: linesMarkedOf(marks, slides) };
     if (lyrics !== before) patch.lyrics = lyrics;
     if (lines !== linesWas) patch.lines_per_slide = lines;

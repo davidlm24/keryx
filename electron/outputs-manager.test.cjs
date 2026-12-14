@@ -27,12 +27,18 @@ function fakeWindow(options = {}) {
         isFocused: () => false,
         // As Electron on Windows: a hidden window that leaves full screen is shown again.
         setFullScreen: (v) => { calls.push(["setFullScreen", v]); if (!v && win.fullScreen && !win.visible) win.visible = true; win.fullScreen = v; },
+        isMinimized: () => Boolean(win.minimized),
+        restore: () => { win.minimized = false; },
+        setParentWindow: (parent) => { win.parent = parent; },
         setSkipTaskbar: (v) => calls.push(["setSkipTaskbar", v]),
         onTop: false,
         setAlwaysOnTop: (v, level) => { calls.push(["setAlwaysOnTop", v, level]); win.onTop = v; },
         isAlwaysOnTop: () => win.onTop,
         setBounds: (b) => { calls.push(["setBounds", b]); win.bounds = b; },
         getBounds: () => win.bounds,
+        getContentBounds: () => ({ ...win.bounds, width: win.bounds.width - (options.frame === false ? 0 : 16), height: win.bounds.height - (options.frame === false ? 0 : 39) }),
+        setAspectRatio: (ratio) => { win.aspectRatio = ratio; },
+        setMaximizable: (on) => { win.maximizable = on; },
         hide: () => { calls.push(["hide"]); win.visible = false; },
         showInactive: () => { calls.push(["showInactive"]); win.visible = true; },
         moveTop: () => calls.push(["moveTop"]),
@@ -64,7 +70,7 @@ function fakeBlocker() {
 
 // monitors may change while the manager runs: plug and unplug them, then
 // say so as Electron's screen does (screen.emit).
-function manager({ monitors, settings = {}, consoleBounds = undefined }) {
+function manager({ monitors, settings = {}, consoleBounds = undefined, operatorWindow }) {
     const opened = [];
     const store = { ...settings };
     const handlers = {};
@@ -84,6 +90,7 @@ function manager({ monitors, settings = {}, consoleBounds = undefined }) {
         openWindow: (url, options) => { const win = fakeWindow(options); opened.push({ url, options, win }); return win; },
         BrowserWindow: { getFocusedWindow: () => null },
         powerSaveBlocker: blocker,
+        operatorWindow,
         ...(consoleBounds ? { consoleBounds } : {}),
     });
     return { outputs, opened, screen, blocker };
@@ -492,4 +499,46 @@ test("auto: naming a monitor for one output moves an auto output off it", () => 
     outputs.setAssignment("/LyricProjection", { target: ref(tela2) });
     assert.deepEqual(lyrics.bounds, tela2.bounds);
     assert.deepEqual(proj.bounds, tela3.bounds);
+});
+
+test("manual window comes forward over the console and restores without changing the operator’s size", () => {
+    const parent = fakeWindow({ x: 40, y: 30, width: 1200, height: 680 });
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true)], operatorWindow: () => parent });
+    outputs.setAssignment("/Projection", { target: "window" });
+    outputs.open("/Projection");
+    const [{ win }] = opened;
+    assert.equal(win.parent, undefined);
+    win.minimized = true;
+    outputs.open("/Projection", true);
+    assert.equal(win.minimized, false);
+    assert.equal(win.parent, parent);
+    assert.ok(win.bounds.width < parent.bounds.width);
+    assert.equal(win.onTop, false);
+    assert.equal(win.aspectRatio, 16 / 9);
+    assert.equal(win.maximizable, false);
+    const content = win.getContentBounds();
+    assert.ok(Math.abs(content.height - content.width * 9 / 16) <= 1);
+    const resized = { x: 50, y: 80, width: 656, height: 399 };
+    win.setBounds(resized);
+    outputs.setAssignment("/Projection", { openAtLaunch: true });
+    outputs.open("/Projection", true);
+    assert.deepEqual(win.bounds, resized);
+    assert.equal(opened.length, 1);
+    assert.equal(win.calls.at(-1)[0], "moveTop");
+    outputs.setAssignment("/Projection", { target: { id: 8, label: "Tela desligada", width: 1920, height: 1080 } });
+    assert.equal(win.aspectRatio, 0);
+    assert.equal(win.parent, null);
+});
+
+test("switching a fullscreen output to a manual window restores a movable frame", () => {
+    const parent = fakeWindow();
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], operatorWindow: () => parent });
+    outputs.open("/Projection");
+    assert.equal(opened[0].options.frame, false);
+    outputs.setAssignment("/Projection", { target: "window" });
+    outputs.open("/Projection", true);
+    assert.equal(opened[0].win.isDestroyed(), true);
+    assert.notEqual(opened[1].options.frame, false);
+    assert.equal(opened[1].win.parent, parent);
+    assert.equal(outputs.list().outputs.find((o) => o.key === "/Projection").open, true);
 });

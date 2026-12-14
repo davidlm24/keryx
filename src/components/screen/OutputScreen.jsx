@@ -8,6 +8,16 @@ import { useUpcoming } from "@/hooks/useUpcoming";
 import { useChurch } from "@/hooks/useChurch";
 import { prefState, prefVars, prefClass } from "@/lib/outputPrefs";
 
+export function instantLyricsState(state) {
+    if (state?.content?.kind !== "lyrics") return state;
+    return { ...state, content: {
+        ...state.content,
+        style: { ...state.content.style, transition: "cut" },
+        slides: state.content.slides?.map((slide) => slide.style
+            ? { ...slide, style: { ...slide.style, transition: "cut" } } : slide),
+    } };
+}
+
 // An output page's screen: the live state through the page's view, with this
 // output's settings (Configurações › Telas e saídas; src/lib/outputPrefs.js).
 // `page` is the output's path; `live` the whole live state. With no settings
@@ -15,16 +25,18 @@ import { prefState, prefVars, prefClass } from "@/lib/outputPrefs";
 // settings itself (Vídeo) passes them as `prefs`. With a layout (Ajustes ›
 // Layout, or ?layout= on a network screen) the layout draws the screen,
 // its Projeção element being this very view (src/lib/layouts.js).
-export default function OutputScreen({ page, live, prefs, now, logoUrl, audio }) {
+export default function OutputScreen({ page, live, prefs, now, logoUrl, audio, simulation = false }) {
     const own = useOutputPref(prefs ? null : page);
     const { pref, theme } = prefs || own;
     const layout = useDesign(pref);
     const { upcoming, hasService } = useUpcoming(layout ? live : null);
     const church = useChurch();
-    const state = prefState(page, live, pref, theme);
+    const prepared = prefState(page, live, pref, theme);
+    const instant = page === "/StageView" || page === "/PastorView";
+    const state = instant ? instantLyricsState(prepared) : prepared;
     const vars = prefVars(pref);
     const screen = layout
-        ? <LayoutRenderer layout={layout} live={live} screenState={state} alert={state?.alert ?? null} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
-        : <ScreenRenderer fill state={state} now={now} logoUrl={logoUrl} audio={audio} />;
+        ? <LayoutRenderer embed={simulation} motion={simulation} layout={layout} live={live} screenState={state} alert={state?.alert ?? null} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
+        : <ScreenRenderer fill preview={simulation} motion={simulation} state={state} now={now} logoUrl={logoUrl} audio={audio} />;
     return vars ? <div className={prefClass(pref)} style={vars}>{screen}</div> : screen;
 }

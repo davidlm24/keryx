@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { placementValue, placementTarget, placementOptions, placementWord, pixelSize } from "./placement.js";
+import { chooseDestination, placementValue, placementTarget, placementOptions, placementWord, pixelSize } from "./placement.js";
 
 const D1 = { id: 11, label: "Dell", width: 2560, height: 1440 };
 const D2 = { id: 22, label: "Projetor", width: 1920, height: 1080, bounds: { width: 1280, height: 720 } };
@@ -60,4 +60,17 @@ test("a monitor's size in pixels, with the Windows scale beside it when not 100 
     const hi = { id: 44, label: "4K", bounds: { width: 1440, height: 810 }, scaleFactor: 2 };
     assert.equal(placementOptions([hi]).at(-1).label, "Tela 1 · 2880×1620 · 200 %");
     assert.deepEqual(placementTarget("d:44", [hi]), { id: 44, label: "4K", width: 1440, height: 810 });
+});
+
+test("choosing window opens it immediately, but a monitor assignment or a failed save does not", async () => {
+    const calls = [];
+    const api = {
+        set: async (key, patch) => { calls.push([key, patch]); return { data: {} }; },
+        open: async (key, foreground) => { calls.push([key, foreground]); return { data: { open: true } }; },
+    };
+    assert.deepEqual(await chooseDestination(api, "/Projection", "window"), { data: { open: true } });
+    await chooseDestination(api, "/Projection", "auto");
+    api.set = async () => ({ error: { message: "falhou" } });
+    assert.ok((await chooseDestination(api, "/Projection", "window")).error);
+    assert.deepEqual(calls, [["/Projection", { target: "window" }], ["/Projection", true], ["/Projection", { target: "auto" }]]);
 });

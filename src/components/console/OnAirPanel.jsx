@@ -53,7 +53,7 @@ export default function OnAirPanel({ c, onSongSaved, onOpenSong }) {
                                 ...(songId && onSongSaved ? [menuItem("editarSlide", { disabled: !String(sl.text || "").trim(), onSelect: () => editAt(i, el) })] : []),
                                 menuItem("porNaPrevia", { disabled: i === index, onSelect: () => pick(i) }),
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
-                            ] }); }} title={`${i === index ? "No ar" : `Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
+                            ] }); }} title={`${i === index ? (c.training ? "Treino" : "No ar") : `Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
                             <SlideText slide={sl} />
                         </button>

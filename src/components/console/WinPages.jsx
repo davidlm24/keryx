@@ -1,6 +1,7 @@
+import { chooseSongVersion } from "./chooseSongVersion";
+import { stageFromMedia } from "@/lib/console/stage";
 import React from "react";
 import SongEditor from "./SongEditor";
-import SyncView from "./SyncView";
 import MediaEditor from "./MediaEditor";
 import ServicePlanner from "./ServicePlanner";
 import MediaView from "./MediaView";
@@ -45,7 +46,14 @@ async function addSongTo(row, serviceId, h) {
 // A Mídia row brought in from the planner's quick add (a YouTube link,
 // checked in the Mídia's dialog): an item at that culto's end.
 async function addMediaTo(row, serviceId, h) {
+    if (Array.isArray(row)) {
+        for (const file of row) await addMediaTo(file, serviceId, h);
+        return;
+    }
     if (!row?.id || !serviceId) return;
+    const stage = await chooseSongVersion(stageFromMedia(row, { songs: h.data.songs, themes: h.data.themes }));
+    if (!stage) return;
+    if (stage.kind === "lyrics") return addSongTo({ id: stage.id.slice(5), title: stage.title, duration: row.duration }, serviceId, h);
     const kind = row.type || row.kind;
     const type = kind === "video" || kind === "youtube" ? "VIDEO" : kind === "audio" ? "AUDIO" : kind === "pdf" ? "PDF" : "IMAGE";
     try {
@@ -82,7 +90,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
     const p = entry.props || {};
     switch (entry.page) {
         case "config":
-            return <SettingsView c={c} section={h.cfg || "igreja"} setSection={h.setCfg} onClose={onClose} escRef={escRef} active={active} layout={h.uiLayout} setLayout={h.setUiLayout} restoreLayout={h.restoreLayout} onOpenScreen={h.openScreen} onWhatsNew={h.openWhatsNew} askText={h.askText} />;
+            return <SettingsView c={c} section={h.cfg || "igreja"} setSection={h.setCfg} onClose={onClose} escRef={escRef} active={active} layout={h.uiLayout} openPanels={h.openPanels} onOpenScreen={h.openScreen} onWhatsNew={h.openWhatsNew} askText={h.askText} />;
         case "planner":
             // The tab in front rides in the entry's props (keep: no remount),
             // so Destacar opens the detached window on it (nav.js detachSpec).
@@ -96,19 +104,18 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 onNewNotice={(serviceId) => h.push({ page: "notice", props: { id: "new", addTo: { serviceId } } }, "Planejar o culto")} />;
         case "media":
             return <MediaView c={c} intent={p.intent || null} media={data.media} onSend={h.sendNow} onAddToSetlist={p.addTo?.serviceId ? (row) => addMediaTo(row, p.addTo.serviceId, h) : h.addMediaToSetlist} onAddToCulto={p.addTo?.serviceId ? (row) => addMediaTo(row, p.addTo.serviceId, h) : null} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
-                songs={data.songs} onEdit={(m) => h.push({ page: "mediaedit", props: { id: m.id } }, "Mídia")} />;
+                songs={data.songs} themes={data.themes} onEdit={(m) => h.push({ page: "mediaedit", props: { id: m.id } }, "Mídia")} />;
         case "notice":
             return <NoticeEditor c={c} noticeId={p.id} logoUrl={h.logoUrl} media={data.media} onClose={onClose} onSaved={(row) => { if (p.id === "new" && row?.id) { if (p.addTo) addNoticeTo(row, p.addTo, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active} />;
         case "song":
             return <SongEditor c={c} songId={p.id} draft={p.draft || null} autoSync={Boolean(p.sync)} themes={data.themes} onClose={onClose} onSaved={(row) => { h.songSaved(row); if (p.id === "new" && row?.id) { if (p.addTo) addSongTo(row, p.addTo.serviceId, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active}
-                onSync={(props) => h.push({ page: "sync", props }, "Editor de música")} />;
-        case "sync":
-            return <SyncView {...p} say={c.say} onClose={onClose} escRef={escRef} active={active} />;
+                onFileSync={(file, id) => h.push({ page: "mediaedit", props: { id: file.id, song: id } }, "Editor de música")} />;
         // Editar vídeo (owner 2026-12-07): a Mídia file's one window. The lyric
         // in front rides in the entry's props (keep: no remount), so Destacar
         // opens on it; Abrir no Editor de música is a level over it.
         case "mediaedit":
-            return <MediaEditor c={c} id={p.id} songId={p.song || null} media={data.media} songs={data.songs} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
+            if (data.loaded?.media === false || data.loaded?.songs === false) return <div className="win-body" role="status">Abrindo a linha do tempo…</div>;
+            return <MediaEditor c={c} id={p.id} songId={p.song || null} media={data.media} songs={data.rawSongs || data.songs} onClose={onClose} escRef={escRef} active={active} askText={h.askText}
                 onSongSaved={h.songSaved} onFront={(sid) => { if ((sid || null) !== (p.song || null)) h.replaceTop(sid ? { id: p.id, song: sid } : { id: p.id }, { keep: true }); }}
                 onOpenSong={(sid) => h.push({ page: "song", props: { id: sid } }, "Editar vídeo")} />;
         case "school":

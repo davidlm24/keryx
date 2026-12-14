@@ -1,6 +1,6 @@
 import { useBridge, usePoll } from "./parts";
 import { outputStatusText } from "@/lib/console/outputs";
-import { placementValue, placementTarget } from "@/lib/console/placement";
+import { chooseDestination, placementValue, placementTarget } from "@/lib/console/placement";
 
 // The monitors and where each output opens (electron/outputs.cjs), read from
 // the main process every 3 s. Shared by Telas e saídas (the cards) and the
@@ -25,7 +25,7 @@ export function useDisplays(say) {
     const valueOf = (a) => placementValue(a, list);
     const choose = (o, value) => {
         const target = placementTarget(value, list);
-        return target ? apply(displays.set(o.key, { target })) : Promise.resolve();
+        return target ? apply(chooseDestination(displays, o.key, target)) : Promise.resolve();
     };
     const statusOf = (o) => outputStatusText(o.placement, number(o.placement?.displayId));
     return { displays, state, setState, readError, list, outputs, apply, number, valueOf, choose, statusOf };

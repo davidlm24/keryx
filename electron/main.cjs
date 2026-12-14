@@ -296,6 +296,7 @@ function guardWindow(win) {
         if (outputs) outputs.track(child, details.url);
         const kind = windowState.janelaKind(details.url, appOrigin);
         if (kind) {
+            if (kind === "simulacao") child.webContents.setAudioMuted(true);
             if (janelaPlacement(kind).maximized) child.maximize();
             child.on("close", () => keepJanelaPlacement(child, kind));
             // A dock panel's window (Painéis em janela): closing it brings the
@@ -411,6 +412,10 @@ function janelaPlacement(kind) {
 }
 
 function janelaWindowOptions(kind) {
+    if (kind === "simulacao") {
+        const { min } = windowState.janelaSpec(kind);
+        return { ...janelaPlacement(kind).bounds, minWidth: min.width, minHeight: min.height, parent: mainWindow, backgroundColor: JANELA_BG };
+    }
     return {
         ...janelaPlacement(kind).bounds,
         minWidth: windowState.janelaSpec(kind).min.width,

@@ -20,12 +20,14 @@ import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 // console shows many previews at once. Without WebGL a still gradient of
 // the colours stands in.
 const FPS = 30;
+const GeneratorGrain = React.lazy(() => import("./GeneratorGrain"));
 const MAX_W = 960;
 const STILL_W = 480;
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-const UNIFORMS = ["u_res", "u_time", "u_speed", "u_scale", "u_intensity", "u_spacing", "u_persistence", "u_contrast", "u_detail", "u_audio",
+const UNIFORMS = ["u_res", "u_time", "u_speed", "u_scale", "u_intensity", "u_spacing", "u_persistence", "u_contrast", "u_detail", "u_audio", "u_vignette",
     "u_ncol", "u_c0", "u_c1", "u_c2", "u_c3", "u_c4", "u_ncol2", "u_blend", "u_bpos", "u_bwid", "u_d0", "u_d1", "u_d2", "u_d3", "u_d4"];
 const BLEND_N = { h: 1, v: 2, d: 3, move: 4 };
+const GLOW_UNIFORMS = ["u_scene", "u_res", "u_glow"];
 // Five colours for a ramp's five uniforms: the list, its last one repeated.
 const five = (cs) => [0, 1, 2, 3, 4].map((i) => hex(cs[Math.min(i, cs.length - 1)]));
 
@@ -51,11 +53,12 @@ function makeRenderer(canvas) {
         const compile = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
         gl.attachShader(prog, compile(gl.VERTEX_SHADER, shaders.VERTEX_SOURCE));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, shaders.fragmentSource(id)));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, id === "glow-pass" ? shaders.GLOW_SOURCE : shaders.fragmentSource(id)));
         gl.linkProgram(prog);
         let made = null;
         if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-            made = { prog, u: Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(prog, n)])), pos: gl.getAttribLocation(prog, "a_pos") };
+            const names = id === "glow-pass" ? GLOW_UNIFORMS : UNIFORMS;
+            made = { prog, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])), pos: gl.getAttribLocation(prog, "a_pos") };
         } else if (!gl.isContextLost()) {
             // A shader that does not compile here is a bug, not this PC's fault: say which.
             console.warn("Fundo gerado: o shader não compilou", id, gl.getProgramInfoLog(prog), ...(gl.getAttachedShaders(prog) || []).map((sh) => gl.getShaderInfoLog(sh)));
@@ -63,20 +66,45 @@ function makeRenderer(canvas) {
         programs.set(id, made);
         return made;
     };
+    let target = null;
+    const glowTarget = () => {
+        if (target?.width === canvas.width && target?.height === canvas.height) return target;
+        if (!target) target = { texture: gl.createTexture(), buffer: gl.createFramebuffer() };
+        gl.bindTexture(gl.TEXTURE_2D, target.texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.buffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+        target.width = canvas.width;
+        target.height = canvas.height;
+        target.complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        return target;
+    };
+    const bindProgram = (p) => {
+        gl.useProgram(p.prog);
+        gl.enableVertexAttribArray(p.pos);
+        gl.vertexAttribPointer(p.pos, 2, gl.FLOAT, false, 0, 0);
+    };
     return {
         gl,
         lost: () => gl.isContextLost(),
         draw(g, t, audio = 0) {
             const p = programFor(g.id);
             if (!p) return false;
-            gl.useProgram(p.prog);
-            gl.enableVertexAttribArray(p.pos);
-            gl.vertexAttribPointer(p.pos, 2, gl.FLOAT, false, 0, 0);
+            const post = g.glow > 0 ? programFor("glow-pass") : null;
+            const scene = post ? glowTarget() : null;
+            const useGlow = Boolean(scene?.complete);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, useGlow ? scene.buffer : null);
+            bindProgram(p);
             gl.viewport(0, 0, canvas.width, canvas.height);
             const u = p.u;
             gl.uniform2f(u.u_res, canvas.width, canvas.height);
             gl.uniform1f(u.u_time, t);
             gl.uniform1f(u.u_audio, audio);
+            gl.uniform1f(u.u_vignette, g.vignette || 0);
             gl.uniform1f(u.u_speed, g.speed); gl.uniform1f(u.u_scale, g.scale); gl.uniform1f(u.u_intensity, g.intensity);
             gl.uniform1f(u.u_spacing, g.spacing); gl.uniform1f(u.u_persistence, g.persistence); gl.uniform1f(u.u_contrast, g.contrast);
             gl.uniform1i(u.u_detail, g.detail);
@@ -90,6 +118,15 @@ function makeRenderer(canvas) {
             gl.uniform1f(u.u_bwid, g.blendWidth ?? 0.8);
             if (c2.length) five(c2).forEach((c, i) => gl.uniform3f(u[`u_d${i}`], ...c));
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (useGlow) {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                bindProgram(post);
+                gl.bindTexture(gl.TEXTURE_2D, scene.texture);
+                gl.uniform1i(post.u.u_scene, 0);
+                gl.uniform2f(post.u.u_res, canvas.width, canvas.height);
+                gl.uniform1f(post.u.u_glow, g.glow);
+                gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
             return true;
         },
         dispose() { gl.getExtension("WEBGL_lose_context")?.loseContext(); },
@@ -172,7 +209,7 @@ export default function GeneratorBackground({ gen, animate = true }) {
         let shownLevel = 0;
         const draw = (t) => {
             const g = genRef.current;
-            resize();
+            if (!observer) resize();
             shownLevel = g.audio ? follow(shownLevel, getLevel()) : 0;
             if (!r.draw(g, t, shownLevel) && !r.lost()) setNoGl(true);
         };
@@ -193,10 +230,17 @@ export default function GeneratorBackground({ gen, animate = true }) {
         canvas.addEventListener("webglcontextrestored", onRestored);
         document.addEventListener("visibilitychange", onVisible);
         if (gen.audio) listenSystemLevel();
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+            resize();
+            draw((performance.now() - t0) / 1000);
+        }) : null;
+        if (canvas.parentElement) observer?.observe(canvas.parentElement);
+        resize();
         draw(0);
         start();
         return () => {
             stop();
+            observer?.disconnect();
             canvas.removeEventListener("webglcontextlost", onLost);
             canvas.removeEventListener("webglcontextrestored", onRestored);
             document.removeEventListener("visibilitychange", onVisible);
@@ -204,10 +248,11 @@ export default function GeneratorBackground({ gen, animate = true }) {
         };
     }, [gen.id, gen.audio, animate, lost, ready]);
 
-    if (noGl || !ready) return <div className="ks-layer" style={{ background: cssFallback(gen) }} />;
+    const grain = gen.grain > 0 ? <React.Suspense fallback={null}><GeneratorGrain amount={gen.grain} /></React.Suspense> : null;
+    if (noGl || !ready) return <><div className="ks-layer" style={{ background: cssFallback(gen) }} />{grain}</>;
     // A fresh canvas per generator (and per audio on/off, which re-runs the
     // loop too): leaving one disposes its WebGL context (loseContext), and a
     // canvas never gives a lost context back — the next generator drawn on
     // the same canvas fell to the still gradient for good.
-    return <canvas ref={ref} className="ks-bg-gen" key={`${animate ? `live:${gen.id}:${gen.audio ? 1 : 0}` : "still"}:${lost}`} aria-hidden="true" />;
+    return <><canvas ref={ref} className="ks-bg-gen" key={`${animate ? `live:${gen.id}:${gen.audio ? 1 : 0}` : "still"}:${lost}`} aria-hidden="true" />{grain}</>;
 }

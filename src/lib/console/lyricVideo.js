@@ -52,7 +52,7 @@ export function exportBlock(song, { desktop = true, ffmpeg = true, media = [] } 
     if (!song.audio_url) return "A música não tem playback: escolha um em Vídeo ou playback….";
     if (isYouTube(song.audio_url)) return "Um link do YouTube não serve: baixe-o para a Mídia e escolha o arquivo.";
     const marked = (song.slides || []).some((s) => isMark(s?.start)) || (song.line_starts || []).some(isMark);
-    if (!marked) return "Marque os tempos primeiro (Marcar os tempos).";
+    if (!marked) return "Marque os tempos primeiro (Sincronizar).";
     if (!videoLength(song, media)) return "Preencha a duração da música.";
     return "";
 }

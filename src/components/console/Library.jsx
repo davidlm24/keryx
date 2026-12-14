@@ -18,17 +18,16 @@ import { usePackages } from "./packages";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { songRow, mmss, mediaIcon, copyingRows } from "@/lib/console/libraryRows";
 import CodecMark from "@/components/console/CodecMark";
-import { mediaFromYouTube } from "@/lib/mediaImport";
 import { isYouTubeRow, jobMeta, jobFraction } from "@/lib/youtubeLinks";
 import { downloadToMedia, useYouTubeJobs } from "@/hooks/useYouTubeJobs";
 import { stripChords } from "@/lib/chords";
 import { importMediaFiles, importSummary, pickRepeats } from "@/lib/mediaImport";
 import { useExportVideo } from "./ExportVideoDialog";
 import { editsInWindow } from "@/lib/console/mediaEdit";
-import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
+import { syncedSongsForMedia, playbackSummary } from "@/lib/console/videoSound";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
-import { stageFromSong, stageFromMedia, stageFromYouTube, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
+import { stageFromSong, stageFromMedia, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
 import { TabRow } from "./TabsPanel";
 import { menuItem } from "@/lib/console/menuLabels";
 import { stageDragProps as dragProps } from "./dragGhost";
@@ -148,9 +147,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const canAdd = (m) => Boolean(onAddStage) && !m.missing && !m.syncing && m.type !== "powerpoint";
     const [q, setQ] = useState("");
     const [favOnly, setFavOnly] = useState(false);
-    const [yt, setYt] = useState("");
     const { peek, rowProps } = usePeek();
-    const ql =q.trim().toLowerCase();
+    const ql = q.trim().toLowerCase();
     const airId = liveStageId(c.cur);
     const prevId = c.prev?.id;
     const state = (id) => (id === airId ? "is-air" : id === prevId ? "is-prev" : "");
@@ -256,7 +254,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const exportRows = (rows) => exportItems(tab === "letras" ? "songs" : "media", rows);
     const openItem = menuItem("abrirPacote", { onClick: () => openPackage() });
     // Dragging a marked row with others marked takes them all (Rodada O2).
-    const stageOfRow = tab === "letras" ? (s) => stageFromSong(s, {}, data.themes) : (m) => stageFromMedia(m);
+    const stageOfRow = tab === "letras" ? (s) => stageFromSong(s, {}, data.themes) : (m) => stageFromMedia(m, { songs: data.songs, themes: data.themes });
     const dragOf = (id, stage, time) => dragProps(stage, time, () => (picked.length > 1 && ms.has(id) ? picked.map(stageOfRow) : null));
     const addItems = tab === "letras"
         ? [
@@ -286,7 +284,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         : tab === "videos"
             ? [
                 menuItem("doComputador", { accept: shownIds.includes("audios") ? "video/*" : "video/*,audio/*", onFiles: importMedia }),
-                menuItem("youtube", { onClick: () => (onOpenMedia ? onOpenMedia("youtube") : document.querySelector(".console .yt-field input")?.focus()) }),
+                menuItem("youtube", { onClick: () => onOpenMedia?.("youtube") }),
                 openItem,
             ]
             : [openItem];
@@ -308,14 +306,18 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 const songs = songsShown;
                 return (
                     <div className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
-                        {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${q}"` : "Nenhuma letra"}>{ql ? "Procure por título, artista ou um trecho, ou use + › Na internet." : "Use + para importar do computador ou procurar na internet."}</Empty>}
+                        {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${q}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
+                            <span className="lib-empty-actions">
+                                {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
+                                {onLyricsWeb && <Btn small onClick={() => onLyricsWeb()}>Buscar na internet</Btn>}
+                            </span></Empty>}
                         {listOf(songs, (s) => { const r = songRow(s, { duplicate: Boolean(dupIds?.has(s.id)), syncing: Boolean(s.audio_url && pending.has(s.audio_url)), showArtist: songLine.artist === true, showKey: songLine.key !== false, showLength: songLine.length !== false }); return (
                             <Row
                                 key={s.id}
                                 className={inFolder}
                                 title={s.title}
-                                tip={r.tip}
-                                meta={r.meta}
+                                tip={[r.tip, playbackSummary(s), s.audio_url && data.media.find((m) => m.file_url === s.audio_url)?.title].filter(Boolean).join(" · ")}
+                                meta={[playbackSummary(s), r.meta].filter(Boolean).join(" · ")}
                                 state={`${state(`song:${s.id}`)} ${marked(s.id)}`}
                                 lead={mark}
                                 onClick={rowClick(s.id, () => onPrepare(stageFromSong(s, {}, data.themes)))}
@@ -323,7 +325,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                                 onContextMenu={rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
                                     menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromSong(s, {}, data.themes)) }),
                                     onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
-                                    onEditSong && menuItem("editar", { onSelect: () => onEditSong(s.id) }),
+                                    onEditSong && menuItem("editar", { label: "Editar letra", onSelect: () => onEditSong(s.id) }),
+                                    onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(s.id, { sync: true }) },
                                     menuItem("exportarVideo", { title: exportVideo.block(s) || undefined, onSelect: () => exportVideo.open(s) }),
                                     menuItem(s.is_favorite ? "tirarDosFavoritos" : "favoritar", { onSelect: () => toggleFav(s) }),
                                     dupIds?.has(s.id) && onDuplicates && { label: "Ver as repetidas…", icon: "copy", onSelect: onDuplicates },
@@ -352,24 +355,11 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 // Media row arrives and takes its place.
                 const copies = copyingRows(copying, data.media, { kinds: mediaKinds, q: ql });
                 const audios = media.filter((m) => m.type === "audio" && !m.missing);
-                const ytStage = /youtu/.test(yt) ? stageFromYouTube(yt.trim()) : null;
-                const saveYt = async () => {
-                    if (!/youtu/.test(yt)) { c.say("Cole um link do YouTube."); return; }
-                    try {
-                        // Already in the Mídia: asks first (mediaRepeats.js).
-                        const there = youtubeRow(yt.trim(), data.media);
-                        if (there && !(await confirm(repeatQuestion([there.title], { link: true })))) {
-                            setYt("");
-                            c.say(`Esse vídeo já está na Mídia: "${there.title}".`);
-                            return;
-                        }
-                        const row = await mediaFromYouTube(yt.trim(), { force: Boolean(there) });
-                        setYt("");
-                        c.say(`Salvo em Vídeos: "${row.title}" · arraste para a setlist, ou dois cliques tocam.`);
-                    } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
-                };
                 const mediaRow = (m) => {
                     const job = ytJobs.get(m.id);
+                    const linked = syncedSongsForMedia(m, data.songs);
+                    const songAir = linked.some((song) => airId === `song:${song.id}`);
+                    const songPrev = linked.some((song) => prevId === `song:${song.id}`);
                     const jobLine = jobMeta(job);
                     return (
                     <Row
@@ -377,18 +367,18 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         className={inFolder}
                         icon={mediaIcon(m)}
                         title={m.title}
-                        meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration)].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
+                        meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
                         metaClass={job?.phase === "failed" || (!jobLine && m.missing && !m.syncing) ? "kx-warn" : ""}
-                        state={`${m.type === "audio" ? (c.cur?.audio?.id === m.id ? "is-air" : c.prev?.id === `media:${m.id}` ? "is-prev" : "") : state(`media:${m.id}`)} ${marked(m.id)}`}
+                        state={`${songAir || c.cur?.audio?.id === m.id ? "is-air" : state(`media:${m.id}`) || (songPrev ? "is-prev" : "")} ${marked(m.id)}`}
                         lead={mark}
-                        onClick={rowClick(m.id, () => onPrepare(stageFromMedia(m)))}
-                        onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromMedia(m)))}
+                        onClick={rowClick(m.id, () => onPrepare(stageFromMedia(m, { songs: data.songs, themes: data.themes })))}
+                        onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromMedia(m, { songs: data.songs, themes: data.themes })))}
                         onContextMenu={rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
-                            menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m)) }),
+                            menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
                             m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },
                             // Só o som, and Esc leaves it playing (owner 2026-12-01).
                             onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
-                            canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageFromMedia(m)) }),
+                            canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
                             onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
                             // A video or an audio: Editar vídeo, its one window (name, cut, lyric;
                             // owner 2026-12-07). A picture or a PDF: the Mídia with it chosen.
@@ -398,14 +388,14 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                             menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(m.id) }),
                             menuItem("exportar", { onSelect: () => exportRows([m]) }),
                             menuItem("excluir", { onSelect: () => removeRows([m]) }),
-                            onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageFromMedia(m)) }),
+                            onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
                         ] }))}
-                        dragProps={dragOf(m.id, stageFromMedia(m), m.duration ? mmss(m.duration) : "")}
+                        dragProps={dragOf(m.id, stageFromMedia(m, { songs: data.songs, themes: data.themes }), m.duration ? mmss(m.duration) : "")}
                         {...rowProps(m)}
                         item
                         actions={(m.type === "video" || canAdd(m) || (onEditMedia && editsInWindow(m))) && <>
                             {m.type === "video" && <Btn onClick={(e) => { e.stopPropagation(); onPrepare(stageFromMedia(m, { toVideo: true })); }} title="Pôr na prévia para as telas de vídeo" aria-label={`${m.title}: pôr na prévia para as telas de vídeo`}><span className="kx-act-i"><Icon name="tv" /></span><span className="kx-act-l">Telas de vídeo</span></Btn>}
-                            {canAdd(m) && <Btn onClick={(e) => { e.stopPropagation(); onAddStage(stageFromMedia(m)); }} title="Adicionar à setlist" aria-label={`Adicionar ${m.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
+                            {canAdd(m) && <Btn onClick={(e) => { e.stopPropagation(); onAddStage(stageFromMedia(m, { songs: data.songs, themes: data.themes })); }} title="Adicionar à setlist" aria-label={`Adicionar ${m.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
                             {onEditMedia && editsInWindow(m) && <Btn onClick={(e) => { e.stopPropagation(); onEditMedia(m.id); }} title="Editar: o nome, o corte e a letra" aria-label={`Editar ${m.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
                         </>}
                     >{m.type === "pdf" && <PagesBar id={m.id} />}{jobFraction(job) != null && <RowBar value={jobFraction(job)} />}</Row>
@@ -413,21 +403,14 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 };
                 return (
                     <>
-                        {tab === "videos" && <>
-                        <div className="listhead"><span className="kx-section">Link do YouTube</span></div>
-                        <div style={{ padding: "0 var(--space-2) var(--space-1)", display: "flex", gap: "var(--space-1)" }} {...(ytStage ? dragProps(ytStage) : {})} title={ytStage ? "Arraste para a Prévia, o Programa ou a Setlist" : undefined}>
-                            <Field icon={null} className="kx-field kx-t yt-field" value={yt} onChange={setYt} placeholder="https://youtube.com/watch?v=…" style={{ flex: 1 }} onKeyDown={(e) => { if (e.key === "Enter" && /youtu/.test(yt)) { onPrepare(stageFromYouTube(yt.trim())); setYt(""); } }} />
-                            <Btn onClick={() => { if (/youtu/.test(yt)) { onPrepare(stageFromYouTube(yt.trim())); setYt(""); } else c.say("Cole um link do YouTube."); }} title="Pôr na prévia · toca nas telas de vídeo">Tocar</Btn>
-                            <Btn onClick={saveYt} title="Salvar o link na lista de Vídeos, para a setlist e os cultos">Salvar</Btn>
-                        </div>
-                        </>}
                         <div className="listhead"><span className="kx-section">Arquivos <span className="kx-count">· {media.length}</span></span></div>
                         {audios.length > 1 && (
-                            <div className="listhead"><span className="kx-section">Áudios <span className="kx-count">· {audios.length}</span></span><span style={{ flex: 1 }} /><Btn small onClick={() => onPrepare(stageFromAudioList(audios))} title="Pôr na prévia os áudios desta lista, um depois do outro">Tocar todos</Btn></div>
+                            <div className="listhead"><span className="kx-section">Áudios <span className="kx-count">· {audios.length}</span></span><span style={{ flex: 1 }} /><Btn small onClick={() => onPrepare(stageFromAudioList(audios))} title="Preparar uma sequência no canal de áudio, sem as letras">Só áudio · todos</Btn></div>
                         )}
                         <div className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
-                            {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${q}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{tab === "videos" ? "Use + para adicionar arquivos, ou cole um link do YouTube." : "Use + para adicionar arquivos do computador."}</Empty>}
+                            {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${q}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
+                                {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}
                             {listOf(media, mediaRow)}
                         </div>
                     </>

@@ -349,7 +349,7 @@ export function Row({ icon, lead, title, tip, meta, metaClass = "", time, state 
     const id = useId();
     const listItem = Boolean(item || actions);
     const cls = `${state} ${className}`;
-    const words = stateWords(cls);
+    const words = stateWords(cls, useContext(TrainingContext));
     const hasMeta = meta != null && meta !== "";
     const described = listItem ? [hasMeta && `${id}m`, time != null && `${id}t`, words && `${id}s`].filter(Boolean).join(" ") : "";
     return (
@@ -368,6 +368,13 @@ export function Row({ icon, lead, title, tip, meta, metaClass = "", time, state 
             {time != null && <span className="kx-row-time kx-hide-on-hover" id={`${id}t`}>{time}</span>}
             {words && <span className="kx-sr" id={`${id}s`}>, {words}</span>}
             {actions && <span className="kx-row-acts">{actions}</span>}
+            {actions && onContextMenu && (
+                <IconBtn name="more" className="kx-row-more" aria-haspopup="menu"
+                    title={typeof title === "string" ? `Ações de ${title}` : "Ações do item"} onClick={(event) => {
+                        event.stopPropagation();
+                        onContextMenu(event);
+                    }} />
+            )}
         </div>
     );
 }
@@ -376,10 +383,11 @@ export function Row({ icon, lead, title, tip, meta, metaClass = "", time, state 
 // what it is by its background (on air gold, the Prévia green: colour
 // only, owner 2026-10-16) and tells a screen reader by these words and
 // aria-current. `cls`: the element's classes.
+export const TrainingContext = createContext(false);
 export const isAir = (cls = "") => /(^|\s)is-air(\s|$)/.test(cls);
-export function stateWords(cls = "") {
+export function stateWords(cls = "", training = false) {
     const words = [];
-    if (isAir(cls)) words.push("no ar");
+    if (isAir(cls)) words.push(training ? "em treino" : "no ar");
     if (/(^|\s)is-prev(\s|$)/.test(cls)) words.push("na prévia");
     if (/(^|\s)is-marked(\s|$)/.test(cls)) words.push("selecionado");
     return words.join(", ");
@@ -437,13 +445,14 @@ export function SelBar({ count, total = null, feminine = false, onAll = null, on
 // from it.
 const isPrev = (cls = "") => /(^|\s)is-prev(\s|$)/.test(cls);
 export function StateTag({ cls }) {
+    const training = useContext(TrainingContext);
     const air = isAir(cls);
     if (!air && !isPrev(cls)) return null;
-    return <span className={`kx-state ${air ? "is-air" : "is-prev"}`} aria-hidden="true">{air ? "No ar" : "Prévia"}</span>;
+    return <span className={`kx-state ${air ? "is-air" : "is-prev"}`} aria-hidden="true">{air ? (training ? "Treino" : "No ar") : "Prévia"}</span>;
 }
 
 export function SrState({ cls }) {
-    const words = stateWords(cls);
+    const words = stateWords(cls, useContext(TrainingContext));
     return words ? <span className="kx-sr">, {words}. </span> : null;
 }
 

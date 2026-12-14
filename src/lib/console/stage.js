@@ -3,7 +3,7 @@
 // operation that would put it on air, plus what the console needs to show it
 // (title, slides, a start index). Pure: no I/O, no React.
 import { songContent, passageContent } from "@/lib/console/content";
-import { songMedia } from "@/lib/console/videoSound";
+import { songMedia, syncedSongsForMedia } from "@/lib/console/videoSound";
 import { noticeLabel } from "@/lib/console/notice";
 import { materialStage, materialMeta } from "@/lib/console/school";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "@/lib/console/bibleVerses";
@@ -24,7 +24,7 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // the video as the playback (`songMedia`, videoSound.js).
 export function stageFromSong(song, ref = {}, themes = []) {
     const content = songContent(song, ref, themes);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, song.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song) };
+    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, song.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
 }
 
 export function stageFromPassage(passage, ref = {}) {
@@ -89,7 +89,12 @@ export function stageFromText(title, text, fit = null) {
 // with its pages is a presentation (src/lib/presentation.js): its pages are
 // the slides. A PDF still being prepared, or a PowerPoint, shows in the
 // Prévia but cannot go on air (`blocked` says why).
-export function stageFromMedia(media, { toVideo = false } = {}) {
+export function stageFromMedia(media, { toVideo = false, songs = [], themes = [], ref = {} } = {}) {
+    if (!toVideo && !media.missing && !media.syncing && ["video", "audio"].includes(media.type) && media.file_url) {
+        const linked = syncedSongsForMedia(media, songs);
+        if (linked.length === 1) return stageFromSong(linked[0], { ...ref, mediaId: media.id }, themes);
+        if (linked.length > 1) return { kind: "media", id: `media:${media.id}`, title: media.title || "", meta: "Várias letras sincronizadas", slides: [], index: 0, op: "media.show", args: { id: media.id, kind: media.type, ref }, versions: linked.map((song) => stageFromSong(song, { ...ref, mediaId: media.id }, themes)), blocked: "Escolha a versão da letra para este arquivo." };
+    }
     if (media.type === "pdf" && pagesOf(media).length) return presentationStage(media);
     const kind = media.type === "video" && media.file_url?.includes("youtu") ? "youtube" : media.type;
     const item = { kind, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, poster: media.thumbnail_url || undefined, ...fromStart(media) };

@@ -604,3 +604,31 @@ test("a newer version's fields: kept by the older computer, never erased by its 
     assert.equal(updated.parkedCount(), 0);
     updated.close();
 });
+
+test("timeline updates commit together or roll back on a concurrent change", () => {
+    const store = fresh();
+    const media = store.call("Media", "create", [{ title: "Arquivo", type: "video" }]);
+    const song = store.call("Song", "create", [{ title: "Letra" }]);
+    const events = [];
+    store.onChange((event) => events.push(event));
+    const file = { entity: "Media", id: media.id, stamp: media.updated_date, patch: { start_at: 4 } };
+    const lyric = { entity: "Song", id: song.id, stamp: song.updated_date, patch: { start_at: 4, playback_mode: "sound" } };
+    assert.throws(() => store.call("Media", "saveTimeline", [[file, { ...lyric, stamp: "old" }]]), /mudou/);
+    assert.deepEqual(store.call("Media", "get", [media.id]), media);
+    assert.equal(events.length, 0);
+    const saved = store.call("Media", "saveTimeline", [[file, lyric]]);
+    assert.equal(events.length, 2);
+    assert.deepEqual(saved.map(({ data }) => data.start_at), ["4", "4"]);
+    assert.equal(saved[1].data.playback_mode, "sound");
+});
+
+test("timeline accepts automatic poster updates and rejects conflicting cuts", () => {
+    const store = fresh();
+    const media = store.call("Media", "create", [{ title: "Teste", type: "video", file_url: "clip.webm" }]);
+    const edit = { entity: "Media", id: media.id, stamp: "previous", expected: media, patch: { end_at: 12 } };
+    store.call("Media", "update", [media.id, { thumbnail_url: "clip.jpg" }]);
+    const [saved] = store.call("Media", "saveTimeline", [[edit]]);
+    assert.equal(saved.data.thumbnail_url, "clip.jpg");
+    assert.equal(saved.data.end_at, "12");
+    assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
+});

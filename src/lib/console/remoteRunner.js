@@ -167,7 +167,7 @@ export const REMOTE_HANDLERS = {
         run: async ({ d, send }) => {
             const { nextItem, items } = d;
             if (!nextItem) return fail("nothing", "Não há próximo item na setlist.");
-            return send(() => d.buildStage(nextItem, items.indexOf(nextItem)), `enviou "${nextItem.title}"`);
+            return send(() => d.buildStage(nextItem, items.indexOf(nextItem), { interactive: false }), `enviou "${nextItem.title}"`);
         },
     },
     sendItem: {
@@ -176,7 +176,7 @@ export const REMOTE_HANDLERS = {
             const index = items.findIndex((i) => i.id === args.itemId);
             if (index < 0) return fail("not_found", M.notInSetlist);
             if (isSection(items[index])) return fail("nothing", "Uma seção não vai ao ar.");
-            return send(() => d.buildStage(items[index], index), `enviou "${items[index].title}"`);
+            return send(() => d.buildStage(items[index], index, { interactive: false }), `enviou "${items[index].title}"`);
         },
     },
     sendMedia: {
@@ -328,6 +328,7 @@ export const REMOTE_HANDLERS = {
                 let stage;
                 try { stage = await build(); } catch { stage = null; }
                 if (!stage) return fail("not_found", M.notFound);
+                if (stage.versions) return refuse(stage.blocked, 409, "blocked");
                 const r = await d.addToSetlist(stage);
                 const title = r?.added?.[0];
                 if (!title) return refuse(r?.error || "Esse item não entra na setlist.", 409, "blocked");
@@ -452,6 +453,7 @@ export function createRemoteRunner(deps) {
         try { stage = await build(); } catch { return fail("not_found", M.notFound); }
         if (!stage) return fail("not_found", M.notFound);
         let why = null;
+        if (stage.versions) return refuse(stage.blocked, 409, "blocked");
         const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
         if (went) return ok(remoteSay(action, said), { title: stage.title || "" });
         if (why?.code === "missing") return fail("missing", M.fileMissing);

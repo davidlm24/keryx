@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Btn, Seg } from "../kx";
 import { FormRow, Switch, CfgGroup, useBridge } from "./parts";
 import ShortcutList from "../ShortcutList";
-import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
+import { DENSITIES, densityOf } from "@/lib/console/layout";
 import { relaySend } from "@/lib/janelaRelay";
 import { LETTER_KEYS, LETTER_KEYS_HINT, letterKeys, ESC_KEYS, ESC_KEYS_HINT, escKey, DOUBLE_CLICK, DOUBLE_CLICK_HINT, doubleClick } from "@/lib/console/keys";
 import { usePrefs, updateUser } from "@/hooks/useUser";
@@ -16,7 +16,7 @@ const ZOOMS = [[0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.25, "125 %"], [1.
 // sizes and the arrangement are this computer's, and so are "Ao fechar" and
 // "Iniciar com o Windows" (settings.json, electron/closeGuard.cjs). The Ver
 // menu keeps its quick toggles.
-export default function ConsoleSection({ c, layout, setLayout, restoreLayout }) {
+export default function ConsoleSection({ c, layout, openPanels }) {
     const system = useBridge("system");
     const [machine, setMachine] = useState(null);
     useEffect(() => {
@@ -55,23 +55,15 @@ export default function ConsoleSection({ c, layout, setLayout, restoreLayout }) 
                     <Btn small onClick={inConsole}>Abrir no console</Btn>
                     <span className="kx-meta">os painéis e a densidade são do console · ajuste-os lá</span>
                 </FormRow>}
-                {layout && <><FormRow k="Módulos">
-                    {MODULES.map(([key, name]) => (
-                        <span key={key} className="cfg-launch">
-                            <Switch on={!layout.hidden[key]} onChange={(on) => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !on } })} label={`Mostrar ${name}`} />
-                            <span className="kx-meta">{name}</span>
-                        </span>
-                    ))}
-                    <span className="kx-meta">deste computador</span>
-                </FormRow>
-                <FormRow k="Densidade">
-                    <Seg small label="Densidade" value={densityOf(layout)} onChange={(v) => setLayout({ ...layout, density: v })} options={DENSITIES} />
-                    <span className="kx-meta">a altura das linhas das listas · da igreja, viaja no backup</span>
-                </FormRow>
-                <FormRow k="Restaurar">
-                    <Btn small onClick={restoreLayout}>Restaurar painéis</Btn>
-                    <span className="kx-meta">volta os painéis, a densidade, os tamanhos e a ordem das colunas ao padrão · deste computador</span>
-                </FormRow></>}
+                {layout && <>
+                    <FormRow k="Módulos">
+                        <Btn small kind="outline" onClick={openPanels}>Abrir menu Ver</Btn>
+                        <span className="kx-meta">Mostrar, organizar ou restaurar painéis</span>
+                    </FormRow>
+                    <FormRow k="Densidade">
+                        <Btn small onClick={openPanels}>{DENSITIES.find(([key]) => key === densityOf(layout))?.[1]} · Alterar em Ver</Btn>
+                    </FormRow>
+                </>}
             </div>
             </CfgGroup>
             <CfgGroup id="console.computador" k="Este computador" summary={machineSummary(machine)}>

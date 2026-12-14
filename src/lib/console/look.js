@@ -7,7 +7,7 @@
 // lookDefaults.js, the console's alone: this file every output loads
 // through themes.js (scripts/bundle-budget.cjs).
 
-export const TRANSITIONS = [["fade", "Esmaecer"], ["slide", "Deslizar"], ["cut", "Corte"]];
+export const TRANSITIONS = [["fade", "Esmaecer"], ["slide", "Deslizar"], ["focus", "Foco aleatório"], ["lines", "Revelar por linha"], ["cut", "Corte"]];
 export const TRANSITION_MS = [120, 600];
 // What each transition lasts when nobody chose a length (screen.css).
-export const NATURAL_MS = { fade: 400, slide: 350, cut: 0 };
+export const NATURAL_MS = { fade: 400, slide: 350, focus: 360, lines: 300, cut: 0 };

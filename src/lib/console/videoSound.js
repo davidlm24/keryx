@@ -17,6 +17,7 @@
 //      and takes the text off (`undoSoundStays`).
 // Pure; the console runs it (useConsole's send), never the live state.
 // Console only: not in the outputs' path.
+import { cutFor, cutPatch } from "./mediaEdit.js";
 import { heard } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
@@ -38,6 +39,55 @@ const isMark = (v) => Number.isFinite(v);
 export function syncedToMarks(song, slides = song?.slides) {
     if (followModeOf(song, slides) !== "marks") return false;
     return (slides || []).some((s) => isMark(s?.start)) || (song?.line_starts || []).some(isMark);
+}
+
+// The file may be used by more than one song. Returning every match lets the
+// caller ask for a choice instead of silently playing a different lyric.
+export function syncedSongsForMedia(media, songs = []) {
+    if (!media?.file_url || !["video", "audio"].includes(media.type)) return [];
+    return songs.filter((song) => song.audio_url === media.file_url);
+}
+
+// Read the file cut on both routes, including libraries made before the
+// timeline wrote the cut to both records. Never mutate the query cache.
+export function songsForPlayback(songs, files) {
+    const byUrl = new Map(files.map((file) => [file.file_url, file]));
+    return songs.map((song) => {
+        if (!song.audio_url || isYouTubeUrl(song.audio_url)) return song;
+        const file = byUrl.get(song.audio_url);
+        if (!file) return song;
+        const patch = cutPatch(song, cutFor(file, song));
+        if (file.missing === undefined && !Object.keys(patch).length) return song;
+        return { ...song, ...patch, mediaMissing: Boolean(file.missing), mediaSyncing: Boolean(file.syncing) };
+    });
+}
+
+// Treat a legacy item as the song in the console, including its Autoplay
+// watcher. Multiple matches stay as media until the operator picks one.
+export function playbackItems(items, media, songs) {
+    const byId = new Map(media.map((file) => [file.id, file]));
+    return items.map((item) => {
+        if (!["VIDEO", "AUDIO"].includes(item.type)) return item;
+        const versions = syncedSongsForMedia(byId.get(item.contentId), songs);
+        if (versions.length !== 1) return item;
+        const [song] = versions;
+        return { ...item, type: "SONG", title: song.title || item.title, contentId: song.id };
+    });
+}
+
+// The same playback summary appears on both sides of the link.
+export function playbackSummary(song) {
+    if (!song?.audio_url) return "";
+    if (song.mediaSyncing) return "Baixando arquivo…";
+    if (song.mediaMissing) return "Arquivo indisponível";
+    const { video, playbackKind } = songMedia(song);
+    const mode = video ? "Vídeo e letra" : playbackKind === "video" ? "Só o som" : "Áudio e letra";
+    const slides = song.slides || [];
+    const marks = slides.filter((slide) => isMark(slide.start)).length;
+    const advance = followModeOf(song);
+    const status = advance === "time" ? "Por tempo" : advance === "off" ? "Manual"
+        : marks === slides.length && marks ? "Sincronizada" : `${marks}/${slides.length} marcados`;
+    return [mode, status].join(" · ");
 }
 
 // Whether a song's video plays only as sound, and why: "switch" (the

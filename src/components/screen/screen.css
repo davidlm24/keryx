@@ -8,7 +8,8 @@
 .ks-layer { position: absolute; inset: 0; }
 .ks-bg-img { position: absolute; inset: 0; background-size: cover; background-position: center; }
 .ks-bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ks-bg-gen { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ks-bg-gen, .ks-bg-grain { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ks-bg-grain { pointer-events: none; }
 .ks-bg-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); }
 .ks-bg-default { position: absolute; inset: 0; background: radial-gradient(ellipse at 30% 20%, #26304f 0%, #10131f 55%, #06070c 100%); }
 .ks-black { position: absolute; inset: 0; background: #000; }
@@ -70,6 +71,26 @@
 @keyframes ks-fade { from { opacity: 0; } }
 @keyframes ks-slide { from { opacity: 0; transform: translateY(2cqw); } }
 @keyframes ks-zoom { from { opacity: 0; transform: scale(.96); } }
+.ks-lyrics-animated .ks-word { display: inline-block; white-space: nowrap; }
+.ks-lyrics-animated .ks-letter { display: inline-block; }
+.ks-lyrics-animated .ks-letter, .ks-lyrics-animated .ks-focus-line {
+  animation: ks-focus calc(var(--ks-tr, 360ms) * .65) ease-out backwards;
+  animation-delay: calc(var(--ks-tr, 360ms) * .35 * var(--ks-delay));
+}
+.ks-lyrics-animated .ks-reveal-line {
+  display: inline-block;
+  mask-image: linear-gradient(90deg, #000 47%, transparent 53%);
+  mask-size: 250% 100%;
+  mask-position: 0 0;
+  mask-repeat: no-repeat;
+  animation: ks-reveal calc(var(--ks-tr, 300ms) * .7) ease-out both;
+  animation-delay: calc(var(--ks-tr, 300ms) * .3 * var(--ks-delay));
+}
+@keyframes ks-focus { from { opacity: .25; filter: blur(.18em); } }
+@keyframes ks-reveal { from { opacity: .25; mask-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ks-lyrics-animated :is(.ks-letter, .ks-focus-line, .ks-reveal-line) { animation: none; }
+}
 
 /* Tools */
 .ks-tool { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; text-align: center; padding: 6cqw; }

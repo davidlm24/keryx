@@ -45,6 +45,19 @@ export function playsByCategory(history, songs, since) {
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 // Cultos in each of the last `months` months (by Service.date), oldest first.
+export function servicesInPeriod(services, since, now = new Date()) {
+    const day = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+    const today = day(now);
+    const from = since ? day(new Date(since)) : "";
+    const rows = services.filter((s) => {
+        const date = String(s.date || "").slice(0, 10);
+        return s.service_type !== "console" && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= from && date <= today;
+    });
+    const first = from || rows.reduce((min, s) => s.date < min ? s.date : min, today);
+    const count = (now.getFullYear() - Number(first.slice(0, 4))) * 12 + now.getMonth() - Number(first.slice(5, 7)) + 2;
+    return servicesByMonth(rows, Math.max(1, count), now);
+}
+
 export function servicesByMonth(services, months = 6, now = new Date()) {
     const out = [];
     for (let i = months - 1; i >= 0; i -= 1) {

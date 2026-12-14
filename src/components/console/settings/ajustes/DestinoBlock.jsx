@@ -42,7 +42,7 @@ export default function DestinoBlock({ ctx }) {
                             </select>
                             {o.open
                                 ? <Btn small onClick={() => apply(displays.close(path))}>Fechar</Btn>
-                                : <Btn small onClick={() => apply(displays.open(path))}>Abrir</Btn>}
+                                : <Btn small onClick={() => apply(displays.open(path, true))}>Abrir</Btn>}
                         </>}
                     </FormRow>
                 )}

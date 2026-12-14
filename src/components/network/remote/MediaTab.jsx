@@ -76,7 +76,14 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
         return () => io.disconnect();
     }, [list, failed, more]);
 
-    const rows = list.rows.map(mediaRow);
+    const rows = list.rows.flatMap((source) => {
+        const row = mediaRow(source);
+        if (!source.versions?.length) return [row];
+        return source.versions.map((v) => ({
+            ...row, id: JSON.stringify([row.id, v.id]), fileId: row.id, songId: v.id,
+            title: v.title, sub: [row.title, v.sub].filter(Boolean).join(" · "),
+        }));
+    });
     const picked = rows.find((r) => r.id === pick) || null;
     const meta = chipOf(chip);
     const canPick = allowed("sendMedia", { kind: meta.send, id: "x" }, c.flags);
@@ -86,7 +93,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
     // A song on air: its slides on this page (N7).
     const song = live?.content?.kind === "lyrics" && (live.content.slides || []).length > 0 ? live.content : null;
     const sentSong = () => { done(); if (chip === "songs") setSlidesOpen(true); };
-    const plan = picked && caps.has("plan") ? addToSetlistArgs(chip, picked.id) : null;
+    const plan = picked && caps.has("plan") ? addToSetlistArgs(picked.songId ? "songs" : chip, picked.songId || picked.id) : null;
     // A new chip or search starts the list from the top.
     useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [key]);
 
@@ -149,7 +156,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
                     <div className="rm-sendrow">
                         {chip === "video"
                             ? <button type="button" className="rm-b is-go" disabled={!canPick} onClick={() => setWhere(true)}>Enviar ao ar · {picked.title}</button>
-                            : <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(chip, picked.id)} className="is-go" then={sentSong}>Enviar ao ar · {picked.title}</Cmd>}
+                            : <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(picked.songId ? "songs" : chip, picked.songId || picked.id)} className="is-go" then={sentSong}>Enviar ao ar · {picked.title}</Cmd>}
                         {plan && (added === picked.id
                             ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
                             : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" label={`Adicionar ${picked.title} à setlist`} then={() => setAdded(picked.id)}><Icon name="plus" size={18} />Setlist</Cmd>)}
@@ -161,8 +168,8 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
                 <Sheet title="Onde passa o vídeo?" onClose={() => setWhere(false)}>
                     <p className="rm-hint is-left">{picked.title}</p>
                     <div className="rm-pair">
-                        <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(chip, picked.id, false)} className="is-go" then={done}><Icon name="projector" size={20} />No projetor</Cmd>
-                        <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(chip, picked.id, true)} then={done}><Icon name="tv" size={20} />Nas telas de vídeo</Cmd>
+                        <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(picked.songId ? "songs" : chip, picked.songId || picked.id)} className="is-go" then={done}><Icon name="projector" size={20} />{picked.songId ? "Com a letra" : "No projetor"}</Cmd>
+                        <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(chip, picked.fileId || picked.id, true)} then={done}><Icon name="tv" size={20} />{picked.songId ? "Só vídeo nas telas" : "Nas telas de vídeo"}</Cmd>
                     </div>
                     <button type="button" className="rm-b is-sm" onClick={() => setWhere(false)}>Cancelar</button>
                 </Sheet>

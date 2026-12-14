@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
 
+test("locked elements retain position through group movement and alignment", () => {
+    const locked = normalizeElement({ id: "locked", type: "text", x: 10, y: 10, locked: true });
+    const moving = normalizeElement({ id: "moving", type: "text", x: 50, y: 30 });
+    const elements = [locked, moving];
+    const moved = moveElements(elements, ["locked", "moving"], 5, 5);
+    assert.deepEqual(moved[0], locked);
+    assert.equal(moved[1].x, 55);
+    const aligned = alignElements(elements, ["locked", "moving"], "left");
+    assert.deepEqual(aligned[0], locked);
+    assert.equal(normalizeLayout({ elements }).elements[0].locked, true);
+});
+
 test("every element type has its hint in the editor's module, none left in the outputs' one", () => {
     for (const t of ELEMENT_TYPES) {
         assert.ok(ELEMENT_HINTS[t.id], `hint for ${t.id}`);

@@ -1,3 +1,4 @@
+import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import { editsInWindow, editorTitle, editSummary } from "@/lib/console/mediaEdit";
@@ -60,7 +61,7 @@ const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().inc
 // take rows out (the files stay in the media folder). A click selects
 // (Ctrl/Shift for more), a double click or Enter sends to air, "Tocar
 // todos" plays the selection (or everything shown) one after the other.
-export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], onEdit = null }) {
+export default function MediaView({ c, media, onSend, onAddToSetlist = null, onAddToCulto = null, onClose, escRef, active = true, askText = null, intent = null, songs = [], themes = [], onEdit = null }) {
     // A video or an audio: "Marcar os tempos com uma letra…" (owner 2026-11-10).
     const [cat, setCat] = useState("todas");
     const [category, setCategory] = useState(ALL);
@@ -134,10 +135,21 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     const send = (m) => {
         if (m.syncing) { c.say(PENDING_SAY); return; }
         if (m.missing) { c.say(`Arquivo não encontrado: ${m.title}. Use Localizar… primeiro.`); return; }
-        onSend(stageFromMedia(m));
+        onSend(stageFromMedia(m, { songs, themes }));
     };
-    const sequence = () => {
+    const sequence = async () => {
         const list = (picked.length ? picked : shown).filter((m) => !m.missing);
+        if (list.length === 1 && syncedSongsForMedia(list[0], songs).length) return send(list[0]);
+        if (list.some((m) => syncedSongsForMedia(m, songs).length)) {
+            const ready = list.filter((m) => !m.syncing && (playsInSequence(m) || m.type === "audio"));
+            if (!onAddToSetlist || !ready.length) { c.say("Use a Setlist com Autoplay para reproduzir a sequência com letras sincronizadas."); return; }
+            if (await confirm({
+                title: "Preparar sequência com as letras?",
+                text: `Adicionar ${ready.length} arquivos à Setlist mantendo as letras e os cortes. Para tocar em sequência, ative o Autoplay na Setlist.`,
+                ok: "Adicionar à Setlist",
+            })) await onAddToSetlist(ready);
+            return;
+        }
         const audios = list.filter((m) => m.type === "audio");
         // A PDF goes on air by itself, page by page; a PowerPoint not at all (presentation.js).
         const visual = list.filter(playsInSequence);
@@ -257,7 +269,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         menuItem("excluir", { label: `Excluir ${picked.length}…`, kbd: keyHint("delete"), onSelect: () => remove(picked) }),
         { label: "Limpar a seleção", icon: "x", onSelect: ms.clear },
     ] }) : menu(e, { title: m.title, items: [
-        !m.missing && !m.syncing && menuItem("porNaPrevia", { onSelect: () => c.setPrev(stageFromMedia(m)) }),
+        !m.missing && !m.syncing && menuItem("porNaPrevia", { onSelect: () => c.setPrev(stageFromMedia(m, { songs, themes })) }),
         !m.missing && !m.syncing && m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => c.setPrev(stageFromMedia(m, { toVideo: true })) },
         // Só o som, and Esc leaves it playing (owner 2026-12-01).
         !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onSend(stageAsBed(m)) }),
@@ -284,7 +296,13 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             // The old still and codec go with the old file: the console takes
             // a new still, and the codec is the new file's (read now, else
             // cleared for the backfill).
-            await keryx.entities.Media.update(m.id, { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) });
+            const patch = { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) };
+            const linked = syncedSongsForMedia(m, songs);
+            if (!linked.length) await keryx.entities.Media.update(m.id, patch);
+            else await keryx.entities.Media.saveTimeline([
+                { entity: "Media", id: m.id, stamp: m.updated_date, patch },
+                ...linked.map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
+            ]);
             c.say(`${m.title}: arquivo encontrado.`);
         } catch (err) { fail(err); }
     };
@@ -305,7 +323,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     if (escRef) escRef.current = (mode) => { if (mode !== "esc") onClose(mode === "all"); else if (editCats) setEditCats(false); else if (renaming) setRenaming(null); else if (ms.count || ms.picking) ms.clear(); else onClose(); };
     const keysRef = useRef(null);
     keysRef.current = (e) => {
-        if (e.key === "Escape" || !active) return;
+        if (e.key === "Escape" || !active || e.target.closest?.("dialog[open]")) return;
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
         const field = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
         if (field) return;
@@ -323,10 +341,10 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
 
     const drag = (m) => ({
         draggable: true,
-        onDragStart: (e) => { const s = stageFromMedia(m); setDragStage(s); e.dataTransfer.setData(STAGE_MIME, s.id); e.dataTransfer.effectAllowed = "copyMove"; setDragGhost(e, stageGhost(s)); },
+        onDragStart: (e) => { const s = stageFromMedia(m, { songs, themes }); setDragStage(s); e.dataTransfer.setData(STAGE_MIME, s.id); e.dataTransfer.effectAllowed = "copyMove"; setDragGhost(e, stageGhost(s)); },
         onDragEnd: () => clearDragStage(),
     });
-    const state = (m) => `${ms.has(m.id) ? "is-sel is-marked" : ""} ${airId === `media:${m.id}` || c.cur?.audio?.id === m.id ? "is-air" : ""} ${m.missing && !m.syncing ? "is-warn" : ""}`;
+    const state = (m) => `${ms.has(m.id) ? "is-sel is-marked" : ""} ${airId === `media:${m.id}` || c.cur?.audio?.id === m.id || syncedSongsForMedia(m, songs).some((song) => airId === `song:${song.id}`) ? "is-air" : ""} ${m.missing && !m.syncing ? "is-warn" : ""}`;
     const renameField = (m) => (
         <input className="mv-rename" defaultValue={m.title} autoFocus aria-label="Renomear" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === "Enter") rename(m, e.currentTarget.value); if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); } }} onBlur={(e) => rename(m, e.currentTarget.value)} />
@@ -433,7 +451,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                             <span className="kx-row-acts">
                                 {m.syncing ? null : m.missing ? <Btn onClick={(e) => { e.stopPropagation(); locate(m); }} title="Localizar o arquivo…" aria-label={`Localizar o arquivo de ${m.title}`}><span className="kx-act-i"><Icon name="folder" /></span><span className="kx-act-l">Localizar…</span></Btn> : <>
                                     <Btn onClick={(e) => { e.stopPropagation(); ms.set([m.id]); setRenaming(m.id); }} title="Renomear · F2" aria-label={`Renomear ${m.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Renomear</span></Btn>
-                                    <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={sendTip(false)} aria-label={`${SEND_LABEL}: ${m.title}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Tocar</span></Btn>
+                                    <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={sendTip(false)} aria-label={`${SEND_LABEL}: ${m.title}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">{SEND_LABEL}</span></Btn>
                                 </>}
                             </span>
                             {m.type === "pdf" && <PagesBar id={m.id} />}
@@ -444,7 +462,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                 </>}
             </div>
             <MediaDetail picked={picked} categories={allCats} kind={(m) => (isYouTube(m) ? "YouTube" : KIND[m.type] || m.type)} length={mmss} size={bytes}
-                onPrev={(m) => c.setPrev(stageFromMedia(m))} onSend={send} onLocate={locate}
+                onPrev={(m) => c.setPrev(stageFromMedia(m, { songs, themes }))} onSend={send} onLocate={locate}
                 onCategory={recategorise} onInfo={saveInfo} onUnlink={unlink} onExport={exportRows} onRemove={remove} onPlay={sequence} onClear={ms.clear} onAll={ms.all} total={shown.length}
                 job={picked.length === 1 ? jobs.get(picked[0].id) : null} onDownload={download} onCancelDownload={cancelDownload} onOpenYouTube={openYouTube}
                 onEdit={onEdit} songs={songs} onAddToSetlist={onAddToSetlist} />

@@ -215,3 +215,12 @@ test("the Equipe's setlist says who sings a pedido's item (Rodada Q S13)", () =>
     ] });
     assert.deepEqual(st.items.map((it) => it.singer ?? null), ["Ana Souza", null]);
 });
+
+test("remote media exposes versions to choose from without sending file paths or lyrics", () => {
+    const media = [{ id: "m", type: "video", title: "Clipe", file_url: "keryx-media://private.mp4" }];
+    const songs = ["sound", "video"].map((mode) => ({ id: mode, title: mode, audio_url: media[0].file_url, playback_mode: mode, lyrics: "private" }));
+    const { rows } = libraryPage({ tab: "media", media, songs });
+    assert.deepEqual(rows[0].versions.map((v) => v.id), ["sound", "video"]);
+    assert.match(rows[0].versions[0].sub, /Só o som/);
+    assert.doesNotMatch(JSON.stringify(rows), /private/);
+});

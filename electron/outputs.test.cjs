@@ -138,7 +138,7 @@ test("windowed bounds are centred in the primary work area and never larger than
     const b = windowedBounds([projector, laptop]);
     assert.deepEqual(b, { x: 128, y: 52, width: 1280, height: 720 });
     const small = windowedBounds([display(1, 0, { primary: true, width: 1024, height: 600 })]);
-    assert.equal(small.width, 1024);
+    assert.equal(small.width, 995);
     assert.equal(small.height, 560);
     assert.ok(windowedBounds([]).width > 0);
 });

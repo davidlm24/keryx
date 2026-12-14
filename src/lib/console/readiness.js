@@ -10,7 +10,7 @@ const MEDIA_TYPES = new Set(["VIDEO", "AUDIO", "IMAGE", "PDF", "POWERPOINT"]);
 // `service` the culto on the consoles (null with none), `shared` whether it
 // is the shared Setlist, `items` its ServiceItems, `media` the Mídia's rows
 // (decorated: `missing`, `syncing`), `bibles` the editions installed here.
-export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], bibles = [] } = {}) {
+export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], bibles = [] } = {}) {
     const rows = [];
     const local = outputs.filter((o) => !o.removed && o.local !== false);
     const open = local.filter((o) => o.open);
@@ -26,10 +26,26 @@ export function readiness({ outputs = [], service = null, shared = false, items 
         : { id: "culto", ok: false, title: shared ? "Setlist" : "Culto ativo", text: shared ? "A Setlist está vazia" : service ? `${name} está vazio` : "Nenhum culto ativo", action: { kind: "planner", label: "Planejar o culto" } });
 
     const byId = new Map(media.map((m) => [m.id, m]));
+    const multiple = playable.filter((item) => {
+        if (!["VIDEO", "AUDIO"].includes(item.type)) return false;
+        const url = byId.get(item.contentId)?.file_url;
+        return url && songs.filter((song) => song.audio_url === url).length > 1;
+    });
+    if (multiple.length) rows.push({ id: "versoes", ok: false, title: "Escolha a letra na Setlist", text: multiple.map((item) => item.title).join(", ") });
     const needs = playable.filter((it) => MEDIA_TYPES.has(it.type) && it.contentId);
-    const gone = needs.filter((it) => { const m = byId.get(it.contentId); return !m || m.missing; });
+    for (const it of playable.filter((entry) => entry.type === "SONG" && entry.contentId)) {
+        const song = songs.find((entry) => entry.id === it.contentId);
+        if (!song?.audio_url || /^https?:.*(?:youtube\.com|youtu\.be)/i.test(song.audio_url)) continue;
+        const file = media.find((entry) => entry.file_url === song.audio_url);
+        const contentId = file?.id || `song-media:${it.contentId}`;
+        if (!file && song.mediaMissing !== undefined) byId.set(contentId, { missing: song.mediaMissing, syncing: song.mediaSyncing });
+        needs.push({ ...it, contentId, songId: it.contentId });
+    }
+    const gone = needs.filter((it) => { const m = byId.get(it.contentId); return !m || (m.missing && !m.syncing); });
     const coming = needs.filter((it) => byId.get(it.contentId)?.syncing);
-    if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: { kind: "media", id: gone[0].contentId, label: "Localizar…" } });
+    if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: String(gone[0].contentId).startsWith("song-media:")
+        ? { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" }
+        : { kind: "media", id: gone[0].contentId, label: "Localizar…" } });
     else if (coming.length) rows.push({ id: "arquivos", ok: false, title: coming.length === 1 ? "1 arquivo chegando" : `${coming.length} arquivos chegando`, text: `${coming.map((it) => it.title).join(", ")} · pela sincronização` });
     else if (needs.length) rows.push({ id: "arquivos", ok: true, title: "Arquivos", text: `${needs.length === 1 ? "o arquivo" : `os ${needs.length} arquivos`} da Setlist neste computador` });
 

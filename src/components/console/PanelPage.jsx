@@ -67,11 +67,11 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
 
     // The list every console shows: the church's active culto, else the shared Setlist.
     const activeSvc = useActiveService(say, confirm);
-    const { services, view, items, loaded } = useRundown(activeSvc.activeId);
+    const { services, view, items, loaded } = useRundown(activeSvc.activeId, data);
     const service = view.service;
     const serviceId = service?.id || null;
     const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId: c.prev?.args?.ref?.serviceItemId || null });
-    const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor });
+    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
     const airItemId = c.cur?.session?.itemId || null;
@@ -158,7 +158,11 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
 
     // The pages it opens: a level of this window.
     const from = title;
-    const openSong = (id, more = {}) => h.push({ page: "song", props: { id, ...more } }, from);
+    const openSong = (id, more = {}) => {
+        const song = more.sync && data.songs.find((entry) => entry.id === id);
+        const media = song?.audio_url && data.media.find((entry) => entry.file_url === song.audio_url && (entry.type === "video" || entry.type === "audio"));
+        h.push(media ? { page: "mediaedit", props: { id: media.id, song: id } } : { page: "song", props: { id, ...more } }, from);
+    };
     const openMedia = (intent = null) => h.push({ page: "media", props: intent ? { intent } : {} }, from);
     const openMediaEdit = (id) => h.push({ page: "mediaedit", props: { id } }, from);
     const openNotice = (id, addTo = null) => h.push({ page: "notice", props: { id: id || "new", ...(addTo ? { addTo } : {}) } }, from);
@@ -209,7 +213,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
                 actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
-                <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
+                <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
@@ -239,7 +243,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = (
             <TabsPanel c={c} data={data} tabs={tabs} active={panelTabNow} setActive={setPanelTab} onMenu={() => setMenu(menu === "tabs:panel" ? null : "tabs:panel")} menuOpen={menu === "tabs:panel"}
                 items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={writes.saveOperatorNotes} onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)}
-                messages={messages} onAddSong={writes.addSong} onAddMedia={(m, extra) => writes.addStageToSetlist(stageFromMedia(m), undefined, { extra })} onAddStage={(s) => writes.addStageToSetlist(s)}
+                messages={messages} onAddSong={writes.addSong} onAddMedia={(m, extra) => writes.addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => writes.addStageToSetlist(s)}
                 onLyricsSearch={(q) => setLyrics({ q })} onWriteMessage={writes.writeMessage} onEditNotice={openNotice} />
         );
     }

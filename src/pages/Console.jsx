@@ -1,3 +1,4 @@
+import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The window title strip says the version beside KERYX (owner 2026-11-10): the
 // same number app.getVersion() reads (electron-builder takes package.json).
@@ -26,6 +27,7 @@ import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/de
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
+import { chooseDestination } from "@/lib/console/placement";
 import { useConsole } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
@@ -34,7 +36,7 @@ import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
-import { Panel, IconBtn, Measure, Seg, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
+import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
 import TopBar from "@/components/console/TopBar";
 import { MenuBarPop, MenusPop } from "@/components/console/MenuBar";
@@ -113,7 +115,7 @@ import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
 import { EditBanner } from "@/components/console/Arrange";
-import DockView, { useDockDrag, DockTray, DockPresetsBar, DockLockSwitch, ZONE_LABEL } from "@/components/console/Dock";
+import DockView, { useDockDrag, DockTray, DockPresetsBar, ZONE_LABEL } from "@/components/console/Dock";
 import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presetsFor, nameProblem } from "@/lib/console/dockPresets";
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
@@ -161,7 +163,30 @@ const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LO
 // readiness check (VerifyView) opens on demand from the Saídas popover.
 // docs/design-system.md is the look; docs/desktop-architecture.md the plumbing.
 export default function Console() {
-    const c = useConsole();
+    const core = useConsole();
+    const simulation = useRef(null);
+    const openSimulation = () => {
+        if (!core.training && !core.startTraining()) return;
+        if (!simulation.current || simulation.current.closed) {
+            simulation.current = window.open("/Janela?page=simulacao", "keryx-simulacao", "width=640,height=440");
+        }
+        if (!simulation.current) core.say("A janela não abriu. O console continua em treino.");
+        else simulation.current.focus();
+    };
+    const c = { ...core, openSimulation };
+    const publishSimulation = () => {
+        if (core.training && simulation.current && !simulation.current.closed && core.live) {
+            if (!relaySend("console", "simulation.state", { live: core.live })) core.say("Não foi possível atualizar a simulação.");
+        }
+    };
+    useEffect(() => {
+        if (core.training) publishSimulation();
+        else {
+            simulation.current?.close();
+            simulation.current = null;
+        }
+    }, [core.training, core.live]);
+    useEffect(() => () => simulation.current?.close(), []);
     // What a screen reader hears (C-25): one polite region, always mounted —
     // the toasts, and what is on air when it really changes (a new item, a
     // new slide, Tela preta, Esc), never the clock; the screens locked too.
@@ -197,10 +222,10 @@ export default function Console() {
         if (!cPrev?.args?.id) return;
         const row = data.media.find((m) => m.id === cPrev.args.id);
         if (!mediaPreviewReady(cPrev, row, presentationBlock(row || {}))) return;
-        const s = stageFromMedia(row);
+        const s = stageFromMedia(row, { songs: data.songs, themes: data.themes });
         cSetPrev(cPrev.args.ref ? { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...cPrev.args.ref } } } : s);
         cSay(`${row.title || "Arquivo"} chegou e está pronto na Prévia.`);
-    }, [cPrev, cSetPrev, cSay, data.media]);
+    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
@@ -355,7 +380,12 @@ export default function Console() {
         setCfg(section);
         setWin((s) => (winTopOf(s)?.page === "config" ? s : openStack({ page: "config" })));
     }, [setCfg]);
-    const openSong = useCallback((id, more = {}) => { setOpen(null); setWin(openStack({ page: "song", props: { id, ...more } })); }, []);
+    const openSong = useCallback((id, more = {}) => {
+        const song = more.sync && data.songs.find((entry) => entry.id === id);
+        const media = song?.audio_url && data.media.find((entry) => entry.file_url === song.audio_url && (entry.type === "video" || entry.type === "audio"));
+        setOpen(null);
+        setWin(openStack(media ? { page: "mediaedit", props: { id: media.id, song: id } } : { page: "song", props: { id, ...more } }));
+    }, [data.songs, data.media]);
     const openMedia = useCallback((intent = null) => { setOpen(null); setWin(openStack({ page: "media", props: intent ? { intent } : {} })); }, []);
     // Editar vídeo (owner 2026-12-07): a video or an audio of the Mídia, its one window.
     const openMediaEdit = useCallback((id) => { setOpen(null); setWin(openStack({ page: "mediaedit", props: { id } })); }, []);
@@ -414,6 +444,7 @@ export default function Console() {
     // Ver › Editar layout: moving the columns and stacked cards (arrange.js).
     // A window page (the planner, an editor, ...) covers the grid: editing ends.
     const [editing, setEditing] = useState(false);
+    const togglePanelEditing = () => { setOpen(null); setEditing((value) => !value); };
     // The layout: sizes, collapsed cards and the arrangement are this
     // computer's (localStorage, per profile); which modules show and the
     // density are the church's preferences, in the database (usePrefs), so
@@ -506,7 +537,7 @@ export default function Console() {
     // consoleSetlist.js): the church's active culto, else the shared Setlist.
     // No computer chooses its own culto any more.
     const active = useActiveService(c.say, askConfirm);
-    const { services, view, items, loaded: rundownLoaded } = useRundown(active.activeId);
+    const { services, view, items, loaded: rundownLoaded } = useRundown(active.activeId, data);
     const service = view.service;
     const serviceId = service?.id || null;
     useActiveServiceNews(active.activeId, services, c.say);
@@ -602,7 +633,7 @@ export default function Console() {
     // A rundown item as a stage: the row it points at, with the item's id in ref.
     // The library's rows, decorated with missing/syncing, so a Setlist item
     // whose file is gone is refused like the Biblioteca's (FLOW-003).
-    const buildStage = useBuildStage({ serviceId, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
+    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
@@ -651,6 +682,7 @@ export default function Console() {
     // opts ({ keepPrev, why }, useConsole's send): a stage from the controle
     // remoto leaves the Prévia, and the Prévia's item, alone.
     const sendStage = useCallback(async (given, opts) => {
+        if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
         if (!stage && env === "biblia") { c.say("Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
@@ -811,14 +843,16 @@ export default function Console() {
         // A YouTube download (media:<id>): the Mídia, on that file.
         else if (action.startsWith("media:")) openMedia(`select:${action.slice("media:".length)}`);
     };
-    const openOutput = (key) => window.keryxDesktop?.displays.open(key).catch(() => {}).then(refreshOutputs);
+    const openOutput = (key) => window.keryxDesktop?.displays.open(key, true)
+        .then((res) => { if (res?.error) c.say(res.error.message); })
+        .catch((err) => c.say(err?.message || "Não foi possível abrir a saída.")).then(refreshOutputs);
     // Closed here on purpose: forgotten, so it is not reported as a problem.
     const closeOutput = (key) => window.keryxDesktop?.displays.close(key).then(() => forgetOutput(localId(key))).catch(() => {}).then(refreshOutputs);
     // Adicionar saída (the Saídas popover): back on the list with the same
     // screen, "Abrir ao iniciar" and Ajustes it had.
     // Saídas' Destino: where an output opens; the main process moves a window
     // that is open, and the popover reads the row again when it is done.
-    const placeOutput = (key, target) => (window.keryxDesktop?.displays.set(key, { target }) || Promise.resolve())
+    const placeOutput = (key, target) => chooseDestination(window.keryxDesktop.displays, key, target)
         .then((res) => { if (res?.error) c.say(res.error.message); })
         .catch((err) => c.say(err?.message || "Não foi possível mudar a tela da saída."))
         .then(refreshOutputs);
@@ -961,6 +995,7 @@ export default function Console() {
     // environment a letter or digit opens the quick jump.
     useEffect(() => {
         const onKey = (e) => {
+            if (e.target.closest?.("dialog[open]")) return;
             const isOpen = openRef.current;
             // Never over a menu, a question or a dialog: the letter belongs to it.
             const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
@@ -1314,7 +1349,7 @@ export default function Console() {
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
-            <Rundown coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
+            <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
@@ -1361,7 +1396,7 @@ export default function Console() {
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
             items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={prepareAndSend}
-            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
+            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
     );
     const libraryPanel = (
         // Its row on air takes the covered look too (no tag: the header is full).
@@ -1389,7 +1424,7 @@ export default function Console() {
     );
     // What is on air, slide by slide, whatever the Slides column holds.
     const onAirPanel = (
-        <Panel title="No ar" count={onAirCount(c, Boolean(layout.folded?.onair)) || ""} actions={coverTag} className={`onair-panel ${coverCls}`} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <Panel title={c.training ? "Treino" : "No ar"} count={onAirCount(c, Boolean(layout.folded?.onair)) || ""} actions={coverTag} className={`onair-panel ${coverCls}`} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <OnAirPanel c={c} onSongSaved={songSaved} onOpenSong={openSong} />
         </Panel>
     );
@@ -1430,8 +1465,6 @@ export default function Console() {
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
         <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir}
-            camadas={camadasOn ? null : { open: drawer, onToggle: () => setDrawer((d) => !d) }}
-            histOpen={open === "hist"} onHist={() => setOpen(open === "hist" ? null : "hist")}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
     );
     const livePanel = (
@@ -1482,7 +1515,7 @@ export default function Console() {
     // Fase D): the active one; on the shared Setlist, none (the planner's
     // chooser), as the Setlist's own button always did.
     const planId = view.active ? serviceId : null;
-    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, bibles }), [outputs, service, view.active, items, data.media, bibles]);
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, bibles }), [outputs, service, view.active, items, data.media, data.songs, bibles]);
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
         if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
@@ -1503,6 +1536,7 @@ export default function Console() {
         if (a.kind === "open") openOutput(a.key);
         else if (a.kind === "planner") openPlanner(planId);
         else if (a.kind === "media") openMedia(`select:${a.id}`);
+        else if (a.kind === "song") openSong(a.id, { sync: true });
         else if (a.kind === "bibles") setBibleAsk("menu");
     };
     const svcAt = (now) => {
@@ -1631,8 +1665,8 @@ export default function Console() {
         sendNow: prepareAndSend,
         sendStage: (s) => sendStage(s),
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
-        addMediaToSetlist: (row) => addStageToSetlist(stageFromMedia(row)),
-        cfg, setCfg, uiLayout, setUiLayout, restoreLayout, openScreen, openWhatsNew,
+        addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
+        cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
         plannerFocus,
     };
     // A page's guard calls this once leaving is allowed. While a detach is
@@ -1681,9 +1715,19 @@ export default function Console() {
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
+            case "setlist.media": {
+                const files = new Map(data.media.map((row) => [row.id, row]));
+                const stages = (m.mediaIds || [m.mediaId]).map((id) => files.get(id)).filter(Boolean)
+                    .map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }));
+                if (stages.length) addStageToSetlist(stages);
+                else c.say("Arquivo não encontrado na Mídia.");
+                break;
+            }
             case "setlist.material": addMaterial(m.material); break;
             case "setlist.notice": addRowToSetlist(noticeItem(m.notice)); break;
             case "console.open": if (m.what === "novidades") openWhatsNew(); else openSettings(m.section || "console"); break;
+            case "simulation.open": openSimulation(); break;
+            case "simulation.ready": publishSimulation(); break;
             case "console.hello": tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
@@ -1748,9 +1792,10 @@ export default function Console() {
         <ReportContext.Provider value={openReport}>
         <ImportSongsContext.Provider value={openImport}>
         <PackageContext.Provider value={pkg.value}>
+        <TrainingContext.Provider value={c.training}>
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
-            <TopBar inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
+            <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
                 menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)}
                 // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
                 alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked })} openMenu={openMenu}
@@ -1766,7 +1811,8 @@ export default function Console() {
                 <div className="kx-banner is-warn train-banner" role="status">
                     <Icon name="play" className="kx-banner-i" />
                     <b className="train-tag">TREINO</b>
-                    <span className="kx-sub">as telas da igreja e os celulares não recebem nada</span>
+                    <span className="kx-sub">Envios locais · telas e celulares preservados</span>
+                    {window.keryxDesktop && <button type="button" className="kx-btn kx-t" onClick={openSimulation}>Mostrar simulação</button>}
                     <span className="kx-spacer" />
                     <button type="button" className="kx-btn kx-banner-main kx-t" onClick={c.stopTraining}>Sair do treino</button>
                 </div>
@@ -1774,9 +1820,7 @@ export default function Console() {
             {editing && (
                 <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}
-                    {/* Under the wide tier Tamanhos, No ar and Travar wait in one
-                        menu, so the banner keeps to a line (J3 = A, 2026-12-08). */}
-                    {!winOpen && tier !== "wide" && (
+                    {!winOpen && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title="Tamanhos, a faixa No ar e Travar fora da edição"
                             onClick={(e) => openMenu(e, { title: "Opções dos painéis", items: [
                                 { head: "Tamanhos" },
@@ -1788,7 +1832,6 @@ export default function Console() {
                             Opções<Icon name="chevron-down" />
                         </button>
                     )}
-                    {!winOpen && tier === "wide" && <span className="dock-presets dock-span"><span className="kx-meta">Tamanhos:</span><Seg small label="Tamanhos" value={dockMode(envDock)} onChange={setEnvMode} options={[["free", "Livre", { title: "Os divisores param onde você soltar; os tamanhos ficam em pixels" }], ["pct", "Por %", { title: "Os divisores encaixam de 5 em 5 %; numa tela menor ou maior, as proporções se mantêm" }], ["exact", "Exato", { title: "Divisões exatas (33 · 33 · 34), sem o pulo de 5 %; numa tela menor ou maior, as proporções se mantêm" }]]} /></span>}
                     {/* The one-click splits live in a menu, not inline (A4 = A, 2026-11-14: one tighter line). */}
                     {!winOpen && splitNames.length > 0 && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title={`A divisão do último divisor que você tocou: ${splitNames.join(" · ")}`}
@@ -1799,8 +1842,6 @@ export default function Console() {
                             <span className="kx-meta">Divisão:</span> <b className="dock-preset-name">{weightsLabel(splitNode.weights)}</b><Icon name="chevron-down" />
                         </button>
                     )}
-                    {!winOpen && tier === "wide" && env === "culto" && <span className="dock-presets dock-span"><span className="kx-meta">No ar:</span><Seg small label="No ar" value={layout.onairSpan} onChange={setOnairSpan} options={[["columns", "Colunas", { title: "Sob as colunas: a faixa sob a Biblioteca, os Slides e o Programa; o Setlist desce até embaixo" }], ["window", "Janela", { title: "Janela toda: a faixa de ponta a ponta, sob todas as colunas" }]]} /></span>}
-                    {!winOpen && tier === "wide" && <DockLockSwitch on={envLocked} onChange={setEnvLock} />}
                     {!winOpen && <DockPresetsBar preset={preset} changed={presetDirty} onSave={savePreset} onSaveAs={savePresetAs} onDelete={deletePreset} problemOf={(name) => nameProblem(presets, name)} openMenu={openMenu} />}
                 </EditBanner>
             )}
@@ -1864,7 +1905,7 @@ export default function Console() {
                 onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) openImport(files); }} />
             <input ref={folderRef} type="file" multiple hidden webkitdirectory="" accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])].filter((f) => SONG_FILE.test(f.name)); e.target.value = ""; if (files.length) openImport(files); else c.say("Nenhum arquivo de letra nessa pasta."); }} />
-            <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={() => { setEditing((v) => !v); setOpen(null); }} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
+            <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
@@ -1872,7 +1913,7 @@ export default function Console() {
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />
-            <Outputs open={open} setOpen={setOpen} health={health} locked={c.locked} onLock={c.setLocked} onOpen={openOutput} onClose={closeOutput} onForget={forgetOutput} removed={removedOutputs} onRestore={restoreOutput} onIdentify={window.keryxDesktop ? identifyScreens : null} onSettings={openSettings} ruleOf={outputRules.ruleFor} onRule={ruleMenu} displays={monitors} outputs={outputs} onPlace={window.keryxDesktop ? placeOutput : null} netScreens={netScreens} onNetShow={async (id, path, name) => { const err = await showOnScreen(id, path); c.say(err || `${name} vai mostrar ${path === "/" ? "a página inicial" : netScreens.find((s) => s.path === path)?.label || path}.`); }} />
+            <Outputs onSimulate={window.keryxDesktop ? openSimulation : null} training={c.training} open={open} setOpen={setOpen} health={health} locked={c.locked} onLock={c.setLocked} onOpen={openOutput} onClose={closeOutput} onForget={forgetOutput} removed={removedOutputs} onRestore={restoreOutput} onIdentify={window.keryxDesktop ? identifyScreens : null} onSettings={openSettings} ruleOf={outputRules.ruleFor} onRule={ruleMenu} displays={monitors} outputs={outputs} onPlace={window.keryxDesktop ? placeOutput : null} netScreens={netScreens} onNetShow={async (id, path, name) => { const err = await showOnScreen(id, path); c.say(err || `${name} vai mostrar ${path === "/" ? "a página inicial" : netScreens.find((s) => s.path === path)?.label || path}.`); }} />
             <TabsMenu open={open} list={tabLists[open?.slice(5)]} onToggle={toggleTabIn} onRestore={(row) => setTabList(row, DEFAULT_TABS[row])} onClose={() => setOpen(null)}
                 songLine={songLine} onSongLine={(k, v) => setLayout({ ...layout, [SONG_LINE_KEYS[k]]: v })}
                 group={canGroup(libTabNow) ? layout.libGroup?.[libTabNow] === true : null} onGroup={(on) => setLibGroup(libTabNow, on)} />
@@ -1910,6 +1951,7 @@ export default function Console() {
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={closeMenu} />
         </div>
+        </TrainingContext.Provider>
         </PackageContext.Provider>
         </ImportSongsContext.Provider>
         </ReportContext.Provider>
