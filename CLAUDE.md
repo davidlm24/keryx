@@ -2265,7 +2265,13 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   · eBible.org"): Configurações › Sobre lists every one installed, and the
   Bíblia's version select says it in its tooltip; the projected reference
   is unchanged. BKJ 1611 left the list: a saved `BKJ1611` reads as KJA
-  (`renamedVersion`). The edition the operator chose is read with
+  (`renamedVersion`). **The BKJ comes only from the church's file**
+  (2026-12-15: BV Books' text; bolls.life has the KJA, another text, and no
+  open source has it): the dialog knows a BKJ file by its abbreviation,
+  file or title (`knownOwnEdition` in bibleRows.js, tested; never the KJA
+  nor an English King James) and proposes "Bíblia King James Fiel 1611" /
+  BKJ, and installing it writes back a `BKJ1611` still stored in
+  `User.bible_version`/`_2` as BKJ (`retiredPrefsPatch`). The edition the operator chose is read with
   `readChapter` (`editionPlan` in `bibleBooks.js`): installed, else
   online, and a chapter that cannot be fetched comes from an installed
   edition, said so; with none installed the message says why the internet
