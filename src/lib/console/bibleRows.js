@@ -43,15 +43,63 @@ export function bibleGroups(editions, installed = {}) {
     })).filter((g) => g.rows.length);
 }
 
-// The sigla the dialog proposes for a file: the one the file names (a
-// MySword module's abbreviation), else its file's name or title as letters
-// and digits, else its letters only; the first one free. "" when none is.
+// Editions a church installs from its own file that KERYX knows by name
+// (2026-12-15): the dialog proposes their name and sigla, and installing
+// one takes over the retired sigla the list once used for it. The BKJ 1611
+// is BV Books' text: no source KERYX may read has it (bolls.life lists the
+// KJA, another text), so it only ever comes from the church's own file.
+const KNOWN_OWN = [{
+    sigla: "BKJ",
+    name: "Bíblia King James Fiel 1611",
+    retired: "BKJ1611",
+    // Its abbreviation, its file's name or its title; never the King James
+    // Atualizada (KJA) nor an English or Spanish King James.
+    is: (read, base) => !/^(Inglês|Espanhol)$/.test(read?.language || "")
+        && !/atualizada|\bkja\b/i.test(`${read?.title || ""} ${base}`)
+        && (/^bkj/i.test(read?.abbrev || "") || /bkj/i.test(base) || /king\s*james\s*(fiel|1611)/i.test(read?.title || "")),
+}];
+const fileBase = (read) => String(read?.file || "").replace(/(\.bbl)?\.[^.]+$/i, "").replace(/_vpl$/i, "");
+
+// The edition of KNOWN_OWN a file read by the dialog is, or null.
+// -> { sigla, name, retired } | null
+export function knownOwnEdition(read) {
+    const base = fileBase(read);
+    const hit = KNOWN_OWN.find((k) => k.is(read, base));
+    return hit ? { sigla: hit.sigla, name: hit.name, retired: hit.retired } : null;
+}
+
+// The sigla the dialog proposes for a file: a known edition's (BKJ), else
+// the one the file names (a MySword module's abbreviation), else its file's
+// name or title as letters and digits, else its letters only; the first one
+// free. "" when none is.
 export function ownSiglaGuess(read, taken = []) {
     const alnum = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const base = String(read?.file || "").replace(/(\.bbl)?\.[^.]+$/i, "").replace(/_vpl$/i, "");
+    const base = fileBase(read);
     const initials = String(read?.title || "").split(/\s+/).map((w) => (/^\d+$/.test(w) ? "" : w[0] || "")).join("");
-    const tries = [read?.abbrev, base, base.replace(/\d+/g, ""), initials].map(alnum).map((s) => s.slice(0, 8));
+    const tries = [knownOwnEdition(read)?.sigla, read?.abbrev, base, base.replace(/\d+/g, ""), initials].map(alnum).map((s) => s.slice(0, 8));
     return tries.find((s) => s.length >= 2 && !siglaProblem(s, taken)) || "";
+}
+
+// The name the dialog proposes: a known edition's, else the file's title,
+// else its file's name with spaces.
+export function ownNameGuess(read) {
+    return knownOwnEdition(read)?.name || read?.title || String(read?.file || "").replace(/(\.bbl)?\.[^.]+$/i, "").replace(/[_-]+/g, " ");
+}
+
+// After an own edition is installed under a sigla of KNOWN_OWN: the church's
+// preferences that still name its retired sigla (a "BKJ1611" saved while
+// the list had it, read as the KJA since) name the edition now. Only the
+// stored value counts (`user` is the raw User row, never prefsOf's):
+// a church that chose the KJA since keeps it.
+// -> a patch for updateUser, or null
+export function retiredPrefsPatch(sigla, user) {
+    const known = KNOWN_OWN.find((k) => k.sigla === String(sigla || "").trim().toUpperCase());
+    if (!known || !user) return null;
+    const patch = {};
+    for (const field of ["bible_version", "bible_version_2"]) {
+        if (String(user[field] ?? "").trim().toUpperCase() === known.retired) patch[field] = known.sigla;
+    }
+    return Object.keys(patch).length ? patch : null;
 }
 
 // "4,1 MB", "820 kB".

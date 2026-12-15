@@ -4,7 +4,8 @@ import { Btn } from "../kx";
 import Icon from "../Icon";
 import { useDialogFocus } from "../useDialogFocus";
 import { siglaProblem } from "@/lib/bibleEditions";
-import { ownSiglaGuess, ownSizeLabel } from "@/lib/console/bibleRows";
+import { ownNameGuess, ownSiglaGuess, ownSizeLabel, retiredPrefsPatch } from "@/lib/console/bibleRows";
+import { getUser, updateUser } from "@/hooks/useUser";
 
 // Instalar uma edição própria… (owner 2026-10-20, the "Bíblias" mockup,
 // b4 = obrigatória): the church picks a Bible file it already has (the BKJ
@@ -54,7 +55,7 @@ export default function OwnBibleDialog({ open, replace = null, taken = [], bible
             if (!r) return;
             setRead(r);
             if (r.refused || replace) return;
-            setName((n) => n || r.title || r.file.replace(/(\.bbl)?\.[^.]+$/i, "").replace(/[_-]+/g, " "));
+            setName((n) => n || ownNameGuess(r));
             setSigla((s) => s || ownSiglaGuess(r, taken));
         } catch (err) {
             setError(err?.message || "Não foi possível ler o arquivo.");
@@ -70,6 +71,10 @@ export default function OwnBibleDialog({ open, replace = null, taken = [], bible
             const res = await bible.installOwn({ token: read.token, sigla, name: name.trim(), rights, replace: replace?.id || null });
             if (res?.error) { setError(res.error.message); return; }
             say?.(`${res.data.version} instalada: ${res.data.verses.toLocaleString("pt-BR")} versículos.`);
+            // A "BKJ1611" saved before it left the list reads as the KJA:
+            // with the church's own BKJ here, it is the BKJ again.
+            const patch = retiredPrefsPatch(res.data.version, getUser());
+            if (patch) updateUser(patch).catch(() => {});
             onInstalled?.(res.data);
             onClose();
         } catch (err) {
