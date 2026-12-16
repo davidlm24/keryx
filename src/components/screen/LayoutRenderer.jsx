@@ -12,7 +12,7 @@ import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, TEXT_TYPES } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -126,7 +126,7 @@ function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, logoUrl, embed,
         ...typo,
         left: `${rect.x}%`, top: `${rect.y}%`, width: `${rect.w}%`, height: `${rect.h}%`,
         ...(cut ? { "--ka-h": `${kaH}cqw` } : {}),
-        ...(el.type === "band" && el.color ? { background: el.color } : {}),
+        ...fillLook(el),
         "--s": el.size, fontFamily: fontStack(el.font, FONT), fontWeight: el.weight === "bold" ? 700 : 400,
         ...(el.color ? { color: el.color } : {}),
         // Its own opacity, only while it draws (hidden/ghost keep the
@@ -272,7 +272,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
         case "logo":
             return <img className="kl-img is-contain" src={logoUrl} alt="" />;
         case "image":
-            return isUrl(el.props.url) ? <img className="kl-img" src={el.props.url} alt="" /> : null;
+            return isUrl(el.props.url) ? <img className={`kl-img ${el.props.fit === "contain" ? "is-contain" : ""}`} src={el.props.url} alt="" /> : null;
         default:
             return null;
     }
