@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import "./screen.css";
 import GeneratorBackground from "./GeneratorBackground";
 import VideoStill from "./VideoStill";
@@ -16,7 +16,10 @@ import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
 import { fitScale, fitSearch, clampShift, LINE_MIN } from "@/lib/screenFit";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
-import ActivityView from "./ActivityView";
+// An Escola bíblica activity is rare on air: its view loads on demand, out
+// of every output's first load (scripts/bundle-budget.cjs; its stylesheet
+// stays in App.jsx's list).
+const ActivityView = lazy(() => import("./ActivityView"));
 import { useContentFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";
@@ -107,7 +110,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                 {layer === "content" && !layerHidden(state, "content") && (state.content.kind === "presentation"
                     ? <Presentation content={state.content} still={still} />
                     : currentSlide(state.content)?.activity
-                    ? <ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} />
+                    ? <Suspense fallback={null}><ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} /></Suspense>
                     : <Content content={state.content} showTitle={showTitle} still={still} />)}
                 {layer === "tool" && <Tool tool={state.tool} now={now} />}
                 {layer === "communication" && <Communication comm={state.communication} now={now} logoUrl={logoUrl} preview={preview} motion={motion} audio={sound} />}
