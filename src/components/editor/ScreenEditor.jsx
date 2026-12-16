@@ -14,7 +14,7 @@ import { mainLayer, emptyState } from "@shared/live-state.mjs";
 import {
     ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, WHEN, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
     normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, snapRect, resizeRect, moveRect, FACTORY_LAYOUTS, seedLayoutId,
-    layoutContext, elementState, designRow, whenLabel, ghostReason, NEXT_SHOWS,
+    layoutContext, elementState, designRow, whenLabel, ghostReason, NEXT_SHOWS, IMAGE_FITS, CORNERS, FILL_CLEAR,
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
@@ -632,6 +632,25 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     };
     const tabs = isStream ? null : <Seg small value={tab} onChange={setTab} label="Editar tela" options={[["desenho", "Composição"], ["ajustes", "Ajustes"]]} />;
 
+    // The colour and transparency of a Faixa or a Caixa (owner 2026-12-16, E6 =
+    // A); a Faixa coloured before keeps its old colour, solid, until changed.
+    const fillRows = (el, kind, of) => {
+        const base = el.fill || (kind === "band" ? el.color : "");
+        const clear = el.fill_clear !== "" ? Number(el.fill_clear) : kind === "band" && !el.fill && el.color ? 0 : FILL_CLEAR[kind];
+        const pct = Math.round(clear * 100);
+        return <>
+            <span className="k">Cor</span>
+            <span className="nv-inline">
+                <input type="color" className="ed-color" value={base || "#171716"} onChange={(e) => setEl(el.id, { fill: e.target.value })} aria-label={`Cor ${of}`} title={`Cor ${of}`} />
+                {base && <Btn small onClick={() => setEl(el.id, { fill: "", ...(kind === "band" ? { color: "" } : {}) })}>Cor padrão</Btn>}
+            </span>
+            <span className="k">Transparência</span>
+            <span className="nv-inline">
+                <input type="range" className="le-range" min={0} max={90} step={1} value={pct} onChange={(e) => setEl(el.id, { fill_clear: Number(e.target.value) / 100 })} aria-label={`Transparência ${of}`} />
+                <span className="kx-meta">{pct} %</span>
+            </span>
+        </>;
+    };
     // A drawn element's box on the canvas: it takes the click, drags, and wears the handles when picked.
     const hitOf = (el) => (
         <div key={el.id} data-element-id={el.id} className={`le-hit ${marked.includes(el.id) ? "is-sel" : ""} ${stateOf(el) !== "shown" ? "is-out" : ""} ${hover === el.id ? "is-hover" : ""}`} style={{ left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%` }}
@@ -653,7 +672,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     {!isStream && tab === "desenho" && barEl && (
                         <TextBar value={elementBar(barEl)} onChange={(p) => setLook(barToElement(p))} center="center" colorReset="Cor padrão" spacing
                             font={<select className="pl-input" style={{ width: "auto" }} value={barEl.font} onChange={(e) => setLook({ font: e.target.value })} aria-label="Fonte">{FONTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>}
-                            size={{ value: barEl.size, min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 0.1, unit: "", onChange: (n) => setLook({ size: n }) }} />
+                            size={{ value: barEl.size, min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 0.1, unit: "% da altura", onChange: (n) => setLook({ size: n }) }} />
                     )}
                     <div className="nv-scroll cfg">
                         {isStream && <div className="listhead"><span className="kx-meta">A Transmissão é uma legenda sobre a transmissão ao vivo, sem canvas: só os ajustes abaixo.</span></div>}
@@ -814,12 +833,27 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         {/* Every element takes these (the renderer
                                             always drew the label; Rodada C d2). */}
                                         <span className="kx-section le-prop-heading">Aparência</span>
-                                        <span className="k">Rótulo</span><Field label="Rótulo" icon={null} value={selected.label} onChange={(v) => setEl(selected.id, { label: v.slice(0, 24) })} placeholder="Ex.: Próximo (opcional)" />
+                                        {/* A Faixa draws no label (owner 2026-12-16, E6 = A). */}
+                                        {selected.type !== "band" && <><span className="k">Rótulo</span><Field label="Rótulo" icon={null} value={selected.label} onChange={(v) => setEl(selected.id, { label: v.slice(0, 24) })} placeholder="Ex.: Próximo (opcional)" /></>}
                                         <span className="k">Opacidade</span>
                                         <span className="nv-inline">
                                             <input type="range" className="le-range" min={10} max={100} step={1} value={Math.round((Number(selected.opacity) || 1) * 100)} onChange={(e) => setEl(selected.id, { opacity: Number(e.target.value) / 100 })} aria-label="Opacidade do elemento" />
                                             <span className="kx-meta">{Math.round((Number(selected.opacity) || 1) * 100)}%</span>
                                         </span>
+                                        {/* A Faixa's colour and transparency (owner 2026-12-16, E6 = A). */}
+                                        {selected.type === "band" && fillRows(selected, "band", "da faixa")}
+                                        {/* The Caixa behind an element that draws text: on or off, and
+                                            its colour, transparency, corners and border (E6 = A). */}
+                                        {LOOK_TYPES.has(selected.type) && <>
+                                            <span className="kx-section le-prop-heading">Caixa</span>
+                                            <span className="k">Caixa</span>
+                                            <Switch on={selected.box} onChange={(on) => setEl(selected.id, { box: on })} label="Caixa atrás do elemento" />
+                                            {selected.box && <>
+                                                {fillRows(selected, "box", "da caixa")}
+                                                <span className="k">Cantos</span><Seg small label="Cantos da caixa" value={selected.corners || "m"} options={CORNERS} onChange={(v) => setEl(selected.id, { corners: v === "m" ? "" : v })} />
+                                                <span className="k">Borda</span><Switch on={selected.border !== false} onChange={(on) => setEl(selected.id, { border: on })} label="Borda da caixa" />
+                                            </>}
+                                        </>}
                                         {/* The font, size, N I S, Aa, alignment, colour,
                                             outline and spacing are the text bar's, over
                                             the column (Rodada P, P8-3). */}
@@ -827,8 +861,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                             <summary>Opções avançadas</summary>
                                             <div className="frm nv-frm">
                                                 <span className="k">Vertical</span><Seg small label="Vertical" value={selected.valign} options={VALIGNS} onChange={(v) => setEl(selected.id, { valign: v })} />
-                                                <span className="k">Caixa</span>
-                                                <Switch on={selected.box} onChange={(on) => setEl(selected.id, { box: on })} label="Caixa atrás do elemento" />
                                                 <span className="k">Rótulo ao lado</span>
                                                 <Switch on={selected.inline} onChange={(on) => setEl(selected.id, { inline: on })} label="Rótulo ao lado do valor" />
                                                 <span className="k">Ocupa o lugar vazio</span>
@@ -843,7 +875,16 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         {selected.type === "clock" && <><span className="k">Segundos</span><Switch on={selected.props.seconds} onChange={(on) => setProp(selected.id, "seconds", on)} label="Mostrar os segundos" /></>}
                                         {selected.type === "progress" && <><span className="k">Linha</span><span className="nv-inline"><Switch on={selected.props.line} onChange={(on) => setProp(selected.id, "line", on)} label="Linha no topo do elemento" /><span className="kx-meta">os segmentos na borda de cima e o tempo que falta à direita</span></span></>}
                                         {selected.type === "title" && <><span className="k">Artista</span><Switch on={selected.props.artist} onChange={(on) => setProp(selected.id, "artist", on)} label="Mostrar o artista" /></>}
-                                        {selected.type === "current" && <><span className="k">Cifra</span><span className="nv-inline"><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra sobre a letra" /><span className="kx-meta">os acordes sobre as sílabas, quando a letra os tem</span></span></>}
+                                        {selected.type === "current" && <><span className="k">Cifra</span><span className="nv-inline"><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra sobre a letra" /><span className="kx-meta">os acordes sobre as sílabas, quando a letra os tem</span></span>
+                                        <span className="k">Anotações</span><span className="nv-inline"><Switch on={selected.props.annotations !== false} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações dos músicos" /><span className="kx-meta">as anotações da letra para a banda</span></span></>}
+                                    {/* The Monitor's own switches (owner 2026-12-16, E6 = A): before, only the Pastor's Ajustes set them. */}
+                                    {selected.type === "monitor" && <>
+                                        <span className="kx-section le-prop-heading">O que mostra</span>
+                                        <span className="k">Cifra</span><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra no monitor" />
+                                        <span className="k">Nome da parte</span><Switch on={selected.props.labels} onChange={(on) => setProp(selected.id, "labels", on)} label="Nome da parte no monitor" />
+                                        <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
+                                        <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
+                                    </>}
                                         {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={0} max={10} step={1} value={selected.props.count} onChange={(e) => setProp(selected.id, "count", Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
                                         {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
                                         {selected.type === "image" && <>
@@ -852,6 +893,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                                 {selected.props.url ? <span className="nv-chip" style={{ flex: 1 }}><Icon name="image" /><span>{nameOf(selected.props.url)}</span><IconBtn name="x" small title="Tirar a imagem" onClick={() => setProp(selected.id, "url", "")} /></span> : null}
                                                 <Btn small on={pickImage} onClick={() => setPickImage(!pickImage)}><Icon name="image" />Escolher…</Btn>
                                             </span>
+                                            <span className="k">Ajuste</span><span className="nv-inline"><Seg small label="Como a imagem enche a caixa" value={selected.props.fit || "cover"} options={IMAGE_FITS} onChange={(v) => setProp(selected.id, "fit", v)} /><span className="kx-meta">{selected.props.fit === "contain" ? "a imagem inteira" : "cobre a caixa e corta as bordas"}</span></span>
                                         </>}
                                     </div>
                                     {pickImage && selected.type === "image" && (

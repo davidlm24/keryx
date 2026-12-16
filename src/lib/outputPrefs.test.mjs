@@ -329,7 +329,7 @@ test("chords and part names: each screen's own choice, on the Palco by default o
     assert.equal(prefState("/Projection", { ...live, content: null }, on).content, null);
     // The musicians' notes (owner 2026-11-26): on in the Palco, off elsewhere; the Palco's design follows its switch.
     assert.equal(pageDesign("/StageView", normalizePref({ options: { annotations: false } })).elements.find((e) => e.id === "palco_current").props.annotations, false);
-    assert.equal(pageDesign("/StageView", none).elements.find((e) => e.id === "palco_current").props.annotations, undefined, "the factory Palco shows them");
+    assert.equal(pageDesign("/StageView", none).elements.find((e) => e.id === "palco_current").props.annotations, true, "the factory Palco shows them (the element's default since E6)");
 });
 
 test("Aviso rápido: no choice is the bar as the Projeção always drew it (Rodada E3)", () => {

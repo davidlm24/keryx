@@ -3343,7 +3343,14 @@ arraste), zoom de 100 a 400 % por − / + e Ctrl + roda no ponto do mouse
 (`zoomStep`, `zoomWheel`), Espaço + arrastar move a vista, o arraste mostra
 X · Y ou L × A em px de 1920 × 1080 e a distância ao vizinho mais perto em
 cada eixo (`dragMeasure`), e **Alt + clique** pega o elemento de baixo, e o
-seguinte a cada clique (`stackAt`, `nextBelow`). **Numa tela pequena** (os cards de
+seguinte a cada clique (`stackAt`, `nextBelow`). **Os controles de cada
+elemento** (E6 = A): a Faixa tem Cor e Transparência (`fill`, `fill_clear`; o
+`color` de antes continua sólido) e não oferece Rótulo; a Caixa tem Cor,
+Transparência, Cantos (`corners`, "" = M) e Borda (`border`) — `fillLook` em
+layouts.js, testado; o Monitor tem as próprias chaves Cifra, Nome da parte,
+Anotações e Vídeo tocando (`props.annotations` entrou no tipo), a Letra atual
+liga as Anotações, a Imagem escolhe Conter | Preencher (`props.fit`) e o
+tamanho do texto diz "% da altura". **Numa tela pequena** (os cards de
 Telas e saídas, o Multiview, um tablet estreito: `.kl` abaixo de 520 px) as
 fichas `inline` mostram só o valor (M = A). O catálogo
 "Layouts das telas", o select de Layout, "Usar em…", "Ver como", `?for=` e
