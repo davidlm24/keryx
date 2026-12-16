@@ -9,10 +9,22 @@ import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 // arrive the box shows the still gradient of the colours.
 //
 // Moving (an output, the Programa monitor): its own WebGL canvas, one
-// full-screen triangle 30 times a second, at most 960 pixels wide (the
-// noise is smooth, so the picture scales up clean and a weak GPU keeps
-// up), paused while the window is hidden. With gen.audio the level of the
-// PC's sound (src/lib/audioLevel.js) rides into the shader, smoothed.
+// full-screen triangle 30 times a second, paused while the window is
+// hidden. With gen.audio the level of the PC's sound (src/lib/audioLevel.js)
+// rides into the shader, smoothed.
+//
+// Sharp (owner 2026-12-16, "Vidro largo" in steps): the canvas is drawn in
+// the screen's own pixels — the box times devicePixelRatio, up to 1920 wide
+// (a 4K screen scales that up 2×, which an edge the shaders filter takes
+// clean). It was at most 960 CSS pixels: a 1080p projector stretched every
+// frame 2× and a console at 150 % scale 1.5×, so each hard edge became a
+// staircase of 2-pixel steps. A PC whose GPU cannot keep 30 frames a second
+// at that size steps down by itself (75 %, then 50 % of the width, never
+// below the 960 of before) and stays there while the window lives: the
+// sizes and the pacing are src/lib/generatorCanvas.js, loaded with the shaders.
+// The edges themselves are filtered in the shaders (OES_standard_derivatives,
+// src/lib/generatorShaders.js). MSAA (antialias: true) would do nothing:
+// it only smooths triangle edges, and the picture is one triangle.
 //
 // Still (the Prévia, the galleries, the Multiview's quiet tiles): a plain
 // 2D canvas with one frame copied from ONE shared offscreen WebGL renderer
@@ -21,8 +33,6 @@ import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 // the colours stands in.
 const FPS = 30;
 const GeneratorGrain = React.lazy(() => import("./GeneratorGrain"));
-const MAX_W = 960;
-const STILL_W = 480;
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 const UNIFORMS = ["u_res", "u_time", "u_speed", "u_scale", "u_intensity", "u_spacing", "u_persistence", "u_contrast", "u_detail", "u_audio", "u_vignette",
     "u_ncol", "u_c0", "u_c1", "u_c2", "u_c3", "u_c4", "u_ncol2", "u_blend", "u_bpos", "u_bwid", "u_d0", "u_d1", "u_d2", "u_d3", "u_d4"];
@@ -31,11 +41,13 @@ const GLOW_UNIFORMS = ["u_scene", "u_res", "u_glow"];
 // Five colours for a ramp's five uniforms: the list, its last one repeated.
 const five = (cs) => [0, 1, 2, 3, 4].map((i) => hex(cs[Math.min(i, cs.length - 1)]));
 
-// The shaders, once loaded (one import per window, shared by every canvas).
+// The shaders and the canvas's sizing (src/lib/generatorCanvas.js), once
+// loaded (one import per window, shared by every canvas).
 let shaders = null;
 let loading = null;
 const loadShaders = () => {
-    loading ||= import("@/lib/generatorShaders").then((m) => { shaders = m; return m; }, (e) => { loading = null; throw e; });
+    loading ||= Promise.all([import("@/lib/generatorShaders"), import("@/lib/generatorCanvas")])
+        .then(([m, c]) => { shaders = { ...m, ...c }; return shaders; }, (e) => { loading = null; throw e; });
     return loading;
 };
 
@@ -44,6 +56,7 @@ const loadShaders = () => {
 function makeRenderer(canvas) {
     const gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "low-power" });
     if (!gl || gl.isContextLost()) return null;
+    const derivatives = Boolean(gl.getExtension("OES_standard_derivatives"));
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -53,7 +66,7 @@ function makeRenderer(canvas) {
         const compile = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
         const prog = gl.createProgram();
         gl.attachShader(prog, compile(gl.VERTEX_SHADER, shaders.VERTEX_SOURCE));
-        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, id === "glow-pass" ? shaders.GLOW_SOURCE : shaders.fragmentSource(id)));
+        gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, id === "glow-pass" ? shaders.GLOW_SOURCE : shaders.fragmentSource(id, { derivatives })));
         gl.linkProgram(prog);
         let made = null;
         if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
@@ -149,11 +162,7 @@ function stillFrame(g, w, h) {
     return still.draw(g, 0, 0) ? still.canvas : null;
 }
 
-// The canvas size for a box: capped width, the box's proportions.
-const sizeFor = (box, maxW) => {
-    const w = Math.max(2, Math.min(maxW, Math.round(box.width)));
-    return { w, h: Math.max(2, Math.round(w * box.height / box.width)) };
-};
+const pixelRatio = () => window.devicePixelRatio || 1;
 
 export default function GeneratorBackground({ gen, animate = true }) {
     const ref = useRef(null);
@@ -181,7 +190,7 @@ export default function GeneratorBackground({ gen, animate = true }) {
         const paint = () => {
             const box = canvas.parentElement?.getBoundingClientRect();
             if (!box || !box.width || !box.height) return;
-            const { w, h } = sizeFor(box, STILL_W);
+            const { w, h } = shaders.stillSize(box, pixelRatio());
             const frame = stillFrame(genRef.current, w, h);
             if (!frame) { setNoGl(true); return; }
             if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -203,9 +212,10 @@ export default function GeneratorBackground({ gen, animate = true }) {
         const resize = () => {
             const box = canvas.parentElement?.getBoundingClientRect();
             if (!box || !box.width || !box.height) return;
-            const { w, h } = sizeFor(box, MAX_W);
-            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+            const { w, h } = shaders.movingSize(box, pixelRatio());
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; pace.reset(); }
         };
+        const pace = shaders.pacer(resize);
         let shownLevel = 0;
         const draw = (t) => {
             const g = genRef.current;
@@ -217,11 +227,14 @@ export default function GeneratorBackground({ gen, animate = true }) {
         let raf = 0, last = 0;
         const frame = (ts) => {
             raf = requestAnimationFrame(frame);
-            if (ts - last < 1000 / FPS) return;
+            // 4 ms of slack: rAF's timestamps jitter, and a frame skipped for
+            // 33.32 < 33.33 halved the rate (and read as a slow GPU).
+            if (ts - last < 1000 / FPS - 4) return;
+            if (last) pace.add(ts - last);
             last = ts;
             draw((ts - t0) / 1000);
         };
-        const start = () => { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); };
+        const start = () => { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
         const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
         const onVisible = () => (document.hidden ? stop() : start());
         const onLost = (e) => { e.preventDefault(); stop(); };
