@@ -2480,7 +2480,36 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .le-hit { position: absolute; cursor: move; touch-action: none; user-select: none; }
 .console .le-hit:hover { outline: 1px solid color-mix(in srgb, var(--brand) 60%, transparent); outline-offset: -1px; }
 .console .le-hit.is-sel { outline: 2px solid var(--brand); outline-offset: -1px; }
-.console .le-hit.is-asleep { pointer-events: none; }
+/* One state at a time (owner 2026-12-16, mockup "Editor de telas · revisão", E1–E5 = A):
+   the canvas draws only the state of Mostrar com; another state's element is an
+   outline with its name (dotted when its eye or Ajustes turn it off), taking the
+   click on its edge and its name only, so it never steals one from what is drawn. */
+.console .le-hit.is-hover:not(.is-sel) { outline: 2px solid var(--fg-1); outline-offset: -1px; }
+.console .le-hit.is-sel.is-out { outline-style: dashed; }
+.console .le-ghost { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--fg-1) 42%, transparent); background: color-mix(in srgb, var(--fg-1) 3%, transparent); pointer-events: none; }
+.console .le-ghost.is-off { border-style: dotted; }
+.console .le-ghost.is-hover { border: 2px solid var(--fg-1); }
+.console .le-ghost-e { position: absolute; pointer-events: auto; cursor: pointer; }
+.console .le-ghost-e.t { left: 0; right: 0; top: -3px; height: 6px; } .console .le-ghost-e.b { left: 0; right: 0; bottom: -3px; height: 6px; }
+.console .le-ghost-e.l { top: 0; bottom: 0; left: -3px; width: 6px; } .console .le-ghost-e.r { top: 0; bottom: 0; right: -3px; width: 6px; }
+.console .le-ghost-tag { position: absolute; left: var(--space-1); top: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--bg-0) 82%, transparent); color: var(--fg-2); font-size: var(--fs-meta); line-height: 16px; pointer-events: auto; cursor: pointer; }
+.console .le-ghost-tag.is-r { left: auto; right: var(--space-1); }
+.console .le-ghost-tag.is-b { top: auto; bottom: var(--space-1); }
+.console .le-ghost.is-hover .le-ghost-tag { background: var(--fg-1); color: var(--bg-0); }
+/* Espaço + arrastar moves the view; while dragging, where and how far (px of 1920 × 1080). */
+.console .le-stage.is-pan, .console .le-stage.is-pan * { cursor: grab !important; }
+.console .le-measure { position: absolute; margin-top: 6px; padding: 2px var(--space-2); border-radius: 6px; background: color-mix(in srgb, var(--bg-0) 90%, transparent); box-shadow: inset 0 0 0 1px var(--brand); color: var(--fg-1); font-size: var(--fs-meta); line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.console .le-measure.is-above { margin-top: 0; transform: translateY(calc(-100% - 6px)); }
+.console .le-gap { position: absolute; background: var(--brand); pointer-events: none; }
+.console .le-gap.x { height: 1px; } .console .le-gap.y { width: 1px; }
+.console .le-gap > b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 4px; border-radius: 4px; background: var(--brand); color: var(--bg-0); font-size: var(--fs-meta); font-weight: 600; line-height: 14px; white-space: nowrap; }
+.console .le-zoom-n { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+/* The list in two groups, the properties under it (E3 = A, E4 = A). */
+.console .le-list { display: flex; flex-direction: column; }
+.console button.le-group.is-fold { appearance: none; border: 0; background: none; width: 100%; font: inherit; color: inherit; cursor: pointer; gap: var(--space-1); text-align: left; }
+.console button.le-group.is-fold:focus-visible { outline: var(--bar) solid var(--brand); outline-offset: -2px; }
+.console .le-els .kx-row.is-hover:not(.is-selected):not(.is-marked) { background: var(--bg-3); }
+.console .le-props-none { flex: none; border-top: 1px solid var(--line-soft); }
 /* The optional grid (Rodada P, P8-3): lines every --le-grid of the screen,
    only in the editor (never drawn on an output). */
 .console .le-over.has-grid { background-image: linear-gradient(to right, color-mix(in srgb, var(--fg-1) 16%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--fg-1) 16%, transparent) 1px, transparent 1px); background-size: var(--le-grid) var(--le-grid); }

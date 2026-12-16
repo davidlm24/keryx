@@ -12,7 +12,7 @@ import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, TEXT_TYPES, typeOf } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -27,9 +27,9 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 
 // A layout (src/lib/layouts.js) drawn on a screen: the Palco or Pastor
 // output, a network screen, the console's Prévia rail (`embed`) and the
-// editor's canvas (`ghost`: elements not drawn now are drawn faint, so
-// they can be picked, with their cause as a class — is-off (the eye),
-// is-rule (Aparece), is-empty (nothing to say); elementState, Rodada G2). Sized in container units from its own box, so
+// editor's canvas (`ghost`: each element at the rect it edits, never grown;
+// what is not drawn now is the editor's to outline — owner 2026-12-16, E1 =
+// A: it was drawn faint over the rest). Sized in container units from its own box, so
 // every surface shows the same picture in proportion; `scale` is the
 // output's Escala do texto. `children` go on top. A Projeção element draws
 // `screenState` (the output's view of the live state, src/lib/outputPrefs.js
@@ -83,18 +83,17 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
     const cueDock = cue ? alertDock(layout.elements, "top", isShown) : null;
     const cueCut = new Set(cueDock?.cut || []);
     return (
-        <div className={`kl ${embed ? "kl-box" : "kl-fill"} ${ghost ? "is-ghost" : ""}`} style={style}>
+        <div className={`kl ${embed ? "kl-box" : "kl-fill"}`} style={style}>
             {image && <div className="kl-bg" style={{ backgroundImage: `url(${image})`, "--kl-dim": bg.dim }} />}
             {layout.elements.map((el) => {
                 // An element hidden by its eye, left out by its rule or with
-                // nothing to say is out of the drawing; the editor's ghost
-                // mode keeps it faint, pickable.
+                // nothing to say is out of the drawing (the editor outlines it).
                 const state = states[el.id];
-                if (state !== "shown" && !ghost) return null;
+                if (state !== "shown") return null;
                 // "Ocupa o lugar vazio": on the screen only (the editor keeps the rect it edits).
                 const rect = el.grow && !ghost ? grownRect(el, layout.elements, isShown) : el;
                 const byCue = cueCut.has(el.id);
-                return <Element key={el.id} el={el} rect={rect} cut={byCue ? "top" : cut.has(el.id) ? cutSide : ""} kaH={byCue ? STAGE_H : kaH} ctx={ctx} state={state} ghost={ghost} logoUrl={logoUrl} embed={embed} motion={motion} transpose={transpose} setTranspose={setTranspose} screen={screen} audio={audio} />;
+                return <Element key={el.id} el={el} rect={rect} cut={byCue ? "top" : cut.has(el.id) ? cutSide : ""} kaH={byCue ? STAGE_H : kaH} ctx={ctx} state={state} logoUrl={logoUrl} embed={embed} motion={motion} transpose={transpose} setTranspose={setTranspose} screen={screen} audio={audio} />;
             })}
             {alert && (dock && (dock.top || dock.bottom)
                 ? <div className="kl-alert" style={{ top: `${dock.top}%`, bottom: `${dock.bottom}%` }}><AlertBar alert={alert} /></div>
@@ -111,9 +110,8 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
     );
 }
 
-function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, ghost, logoUrl, embed, motion, transpose, setTranspose, screen, audio }) {
+function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, logoUrl, embed, motion, transpose, setTranspose, screen, audio }) {
     const shown = state !== "off" && state !== "rule";
-    // A ghost by its eye or its rule still draws what it would say, faint.
     const has = state === "shown" || (state !== "empty" && elementHasContent(el, ctx, { logoUrl }));
     // A presentation's page in "Letra atual" / "Próximo slide" (Rodada F3): its picture.
     const page = el.type === "current" ? slidePage(ctx.current) : el.type === "next" ? slidePage(ctx.next) : "";
@@ -138,7 +136,7 @@ function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, ghost, logoUrl,
     return (
         <div className={`kl-el kl-${el.type} kl-al-${el.align} kl-va-${el.valign} ${el.box ? "is-box" : ""} ${el.inline ? "is-inline" : ""} ${cut ? `is-cut-${cut}` : ""} ${el.type === "band" ? (el.y <= 0.5 ? "is-top" : el.y + el.h >= 99.5 ? "is-bottom" : "") : ""} ${textDecoration ? "is-u" : ""} ${!shown || body === null ? `is-hidden is-${shown ? "empty" : state}` : ""}`} style={style} data-el={el.id}>
             {label && el.type !== "band" && <small className="kl-lab">{label}</small>}
-            {body ?? (ghost ? <div className="kl-v kl-ghost">{typeOf(el.type)?.name}</div> : null)}
+            {body}
         </div>
     );
 }

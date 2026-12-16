@@ -2623,13 +2623,11 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         })()`);
         result.screenLock = await waitFor(() => sjs("Boolean(document.querySelector('.win-dialog.is-editor .le-els button[aria-label^=\"Desbloquear posição\"]'))"), 3000);
         const zoomStart = await sjs("document.querySelector('.le-screen')?.getBoundingClientRect().width || 0");
-        await sjs(`(() => {
-            const slider = document.querySelector('input[aria-label="Zoom do canvas"]');
-            if (!slider) return false;
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, "2");
-            slider.dispatchEvent(new Event("input", { bubbles: true }));
-            return true;
-        })()`);
+        // The zoom is − / + now (owner 2026-12-16, E5 = A): three steps of + are 200 %.
+        for (let i = 0; i < 3; i++) {
+            await sjs(`(() => { const b = document.querySelector('.win-dialog.is-editor button[aria-label="Aumentar o zoom"]'); if (b) b.click(); return Boolean(b); })()`);
+            await sleep(60);
+        }
         result.screenZoom = await waitFor(async () => await sjs("document.querySelector('.le-screen')?.getBoundingClientRect().width || 0") > zoomStart * 1.8, 3000);
         await shot("editor-tela-zoom");
         await click(".win-dialog.is-editor button", "Ajustar");

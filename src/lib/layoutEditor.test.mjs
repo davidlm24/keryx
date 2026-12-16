@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason } from "./layoutEditor.js";
+import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
 
 test("locked elements retain position through group movement and alignment", () => {
@@ -149,4 +150,99 @@ test("resetWords and switchReason", () => {
     assert.equal(switchReason({ id: "palco_chords", hidden: false }, "/StageView", false), "");
     assert.equal(switchReason({ id: "other", hidden: true }, "/StageView", false), "");
     assert.equal(switchReason({ id: "palco_chords", hidden: true }, "/Projection", false), "");
+});
+
+// ---- One state at a time (owner 2026-12-16, E1–E5 = A) ----
+
+const palco = () => FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
+
+test("the canvas settings are this computer's: outlines and the magnet on by default", () => {
+    assert.deepEqual(cleanCanvas(null), { others: "contornos", snap: true });
+    assert.deepEqual(cleanCanvas({ others: "esconder", snap: false }), { others: "esconder", snap: false });
+    assert.deepEqual(cleanCanvas({ others: "nada", snap: "x" }), { others: "contornos", snap: true });
+});
+
+test("the Palco's list never repeats a name (E3)", () => {
+    const names = elementNames(palco());
+    const all = [...names.values()];
+    assert.equal(new Set(all).size, all.length, all.join(", "));
+    assert.equal(names.get("palco_strip"), "Faixa de cima");
+    assert.equal(names.get("palco_bar"), "Faixa de baixo");
+    assert.equal(names.get("palco_next_page"), "Próxima página");
+    assert.equal(names.get("palco_next"), "Próximo slide");
+    assert.equal(names.get("palco_video"), "Vídeo no ar");
+    assert.equal(names.get("f_clock_20_30"), "Hora grande");
+    assert.equal(names.get("palco_clock"), "Hora");
+    assert.equal(names.get("f_text_20_56"), "Aguardando projeção");
+});
+
+test("names left the same are numbered in the list's order, top first", () => {
+    const a = normalizeElement({ id: "a", type: "date" });
+    const b = normalizeElement({ id: "b", type: "date" });
+    const names = elementNames([a, b]);
+    assert.equal(names.get("b"), "Data");
+    assert.equal(names.get("a"), "Data 2");
+});
+
+test("a click on another state's element takes Mostrar com there (E2)", () => {
+    const els = Object.fromEntries(palco().map((e) => [e.id, e]));
+    assert.equal(targetSource(els.f_clock_20_30, "rule", "sample"), "idle");
+    assert.equal(targetSource(els.palco_video, "rule", "sample"), "video");
+    assert.equal(targetSource(els.palco_next_page, "empty", "sample"), "pdf");
+    assert.equal(homeSource(els.palco_next_page), "pdf");
+    // Shown, or hidden by its eye: it stays.
+    assert.equal(targetSource(els.palco_current, "shown", "sample"), null);
+    assert.equal(targetSource(els.palco_part, "off", "sample"), null);
+    // Nothing to say in its own state: nowhere better to go.
+    assert.equal(targetSource(els.palco_chords, "empty", "sample"), null);
+    assert.equal(inOtherState(els.palco_chords, "empty", "auto"), true);
+    const logo = normalizeElement({ type: "logo" });
+    assert.equal(targetSource(logo, "empty", "sample"), null);
+});
+
+test("a row's chip: the rule only where it is not the common one", () => {
+    const els = Object.fromEntries(palco().map((e) => [e.id, e]));
+    assert.equal(rowChip(els.palco_current, false), "");
+    assert.equal(rowChip(els.f_clock_20_30, false), "Sem letra nem timer");
+    assert.equal(rowChip(els.palco_next_page, true), "Com PDF no ar");
+    assert.equal(rowChip(els.palco_video, true), "Com vídeo no ar");
+});
+
+test("a drag says where the element is in px of 1920 × 1080 and its nearest gap (E5)", () => {
+    assert.equal(toPx(58, "x"), 1114);
+    assert.equal(toPx(1, "y"), 11);
+    const tom = { x: 58, y: 1, w: 7, h: 8 };
+    const bpm = { x: 66, y: 1, w: 8, h: 8 };
+    const m = dragMeasure(tom, [bpm]);
+    assert.equal(m.label, "X 1114 · Y 11 px");
+    assert.deepEqual(m.gaps.find((g) => g.axis === "x"), { axis: "x", from: 65, to: 66, at: 5, px: 19 });
+    assert.equal(m.gaps.find((g) => g.axis === "y").px, 11); // to the top edge
+    assert.equal(dragMeasure(tom, [], "se").label, "L 134 × A 86 px");
+    // Touching: no gap line.
+    assert.equal(dragMeasure({ x: 0, y: 0, w: 100, h: 10 }, []).gaps.filter((g) => g.axis === "x").length, 0);
+});
+
+test("Alt + clique walks down the elements under the pointer (E5)", () => {
+    const els = [{ id: "bar", x: 0, y: 89, w: 100, h: 11 }, { id: "prog", x: 0, y: 89, w: 100, h: 11 }, { id: "next", x: 3, y: 90, w: 80, h: 9 }];
+    const stack = stackAt(els, { x: 10, y: 94 });
+    assert.deepEqual(stack.map((e) => e.id), ["next", "prog", "bar"]);
+    assert.equal(nextBelow(stack, null), "prog");
+    assert.equal(nextBelow(stack, "next"), "prog");
+    assert.equal(nextBelow(stack, "prog"), "bar");
+    assert.equal(nextBelow(stack, "bar"), "next");
+    assert.equal(nextBelow(stack.slice(0, 1), null), "next");
+    assert.equal(nextBelow([], null), null);
+    assert.deepEqual(stackAt(els, { x: 90, y: 94 }, (e) => e.id !== "prog").map((e) => e.id), ["bar"]);
+});
+
+test("zoom from 100 to 400 %, the arrows 0,1 % (E5)", () => {
+    assert.equal(zoomStep(1, 1), 1.25);
+    assert.equal(zoomStep(2.2, 1), 2.5);
+    assert.equal(zoomStep(4, 1), 4);
+    assert.equal(zoomStep(2.2, -1), 2);
+    assert.equal(zoomStep(1, -1), 1);
+    assert.equal(zoomWheel(1, -100), 1.1);
+    assert.equal(zoomWheel(1, 100), 1);
+    assert.equal(zoomWheel(3.9, -100), 4);
+    assert.deepEqual(NUDGE, { step: 0.1, big: 1 });
 });

@@ -612,12 +612,13 @@ export function elementState(el, ctx, extra) {
 export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
 // The editor's "Mostrar com" state where a rule shows its element.
 export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
-// Why the editor draws an element faint, and what to do about it; "" when
-// it is drawn (the canvas's tooltip and the line under it).
+// Why the editor outlines an element instead of drawing it, and what to do
+// about it; "" when it is drawn (the canvas's tooltip and the line under it;
+// owner 2026-12-16, E1 = A: it was drawn faint).
 export function ghostReason(el, state) {
-    if (state === "off") return "Esmaecido: escondido pelo olho na lista. Ligue o olho para ele voltar.";
-    if (state === "rule") return `Esmaecido: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Veja em “${WHEN_STATE[el.when] || "No ar"}” ou troque Aparece para Sempre.`;
-    if (state === "empty") return "Esmaecido: nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
+    if (state === "off") return "Escondido pelo olho na lista. Ligue o olho para ele voltar.";
+    if (state === "rule") return `Fora deste estado: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Um clique no contorno mostra a tela em “${WHEN_STATE[el.when] || "No ar"}”, ou troque Aparece para Sempre.`;
+    if (state === "empty") return "Sem nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
     return "";
 }
 
