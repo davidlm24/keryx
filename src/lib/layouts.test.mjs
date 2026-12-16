@@ -233,11 +233,11 @@ test("elementState tells the editor's three ghosts apart (Rodada G2)", () => {
     assert.equal(whenLabel("content"), "Com algo no ar");
     // The tooltip says the cause and the way out.
     const hora = idle.find((e) => e.type === "clock");
-    assert.equal(ghostReason(hora, "rule"), "Esmaecido: aparece só sem letra nem timer. Veja em “Sem nada no ar” ou troque Aparece para Sempre.");
-    assert.match(ghostReason({ when: "tool" }, "rule"), /com relógio ou timer no ar\. Veja em “Timer”/);
-    assert.match(ghostReason({ when: "content" }, "rule"), /Veja em “Exemplo \(letra\)”/);
+    assert.equal(ghostReason(hora, "rule"), "Fora deste estado: aparece só sem letra nem timer. Um clique no contorno mostra a tela em “Sem nada no ar”, ou troque Aparece para Sempre.");
+    assert.match(ghostReason({ when: "tool" }, "rule"), /com relógio ou timer no ar\. Um clique no contorno mostra a tela em “Timer”/);
+    assert.match(ghostReason({ when: "content" }, "rule"), /mostra a tela em “Exemplo \(letra\)”/);
     assert.match(ghostReason(hora, "off"), /olho/);
-    assert.match(ghostReason(hora, "empty"), /nada para mostrar/);
+    assert.match(ghostReason(hora, "empty"), /Sem nada para mostrar/);
     assert.equal(ghostReason(hora, "shown"), "");
 });
 

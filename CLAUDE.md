@@ -3320,10 +3320,30 @@ ar e há quanto tempo, o Monitor da projeção 16:9 (seus `props.chords` /
 `labels` = a Cifra e o Nome da parte do Pastor) e os Próximos em lista;
 `PASTOR_PARTS` liga Relógio e Próximos itens ("Não" esconde, senão é a
 contagem); `PAGE_PARTS` (layoutEditor.js) diz ao Editor as partes e os nomes
-das chaves de cada tela. **No canvas do Editor só o que aparece no estado
-escolhido pega o clique** (owner 2026-11-12, E = A: `le-hit.is-asleep`); o
-resto fica mais apagado e se escolhe pela lista ou trocando Mostrar com;
-o escolhido na lista mantém as alças. **Numa tela pequena** (os cards de
+das chaves de cada tela. **O canvas do Editor desenha um estado de cada
+vez** (owner 2026-12-16, mockup "Editor de telas · revisão", E1–E5 = A; antes
+o de outros estados ficava apagado, com o conteúdo, por cima): o
+`LayoutRenderer ghost` desenha só o que aparece no estado de Mostrar com (o
+retângulo editado, sem `grow`), e o resto é um contorno com o nome
+(`.le-ghost`, pontilhado quando o olho ou Ajustes o desligam; uma Faixa só
+diz o nome sob o ponteiro) — ou nada, com **Outros estados › Esconder**
+(`keryx.editor.canvas` { others, snap }, deste computador). O contorno pega o
+clique só na borda e no nome, e o clique leva Mostrar com ao estado dele e o
+escolhe (`targetSource`/`homeSource` em layoutEditor.js, testado; o estado
+**PDF**, `samplePdf`, existe para a Próxima página); a linha da lista também.
+A lista tem dois grupos, **Neste estado** e **Em outros estados · n**
+(dobrado; `inOtherState`), o chip só onde a regra não é "Com algo no ar"
+(`rowChip`) e nomes pelo papel (`elementNames`: Faixa de cima/de baixo, Hora
+grande, Próxima página, Vídeo no ar, o Texto fixo pelo próprio texto; o que
+ainda repete ganha "2", "3"); o mouse numa linha marca na tela e vice-versa.
+As propriedades ficam sob a lista, cada parte rolando sozinha, com um divisor
+(`keryx.editor.props`, deste computador). Precisão: setas 0,1 % e Shift 1 %
+(`NUDGE`), os campos de 0,1 em 0,1, o botão **Ímã** (Alt ainda solta no
+arraste), zoom de 100 a 400 % por − / + e Ctrl + roda no ponto do mouse
+(`zoomStep`, `zoomWheel`), Espaço + arrastar move a vista, o arraste mostra
+X · Y ou L × A em px de 1920 × 1080 e a distância ao vizinho mais perto em
+cada eixo (`dragMeasure`), e **Alt + clique** pega o elemento de baixo, e o
+seguinte a cada clique (`stackAt`, `nextBelow`). **Numa tela pequena** (os cards de
 Telas e saídas, o Multiview, um tablet estreito: `.kl` abaixo de 520 px) as
 fichas `inline` mostram só o valor (M = A). O catálogo
 "Layouts das telas", o select de Layout, "Usar em…", "Ver como", `?for=` e

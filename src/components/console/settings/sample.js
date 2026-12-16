@@ -41,6 +41,16 @@ export function sampleVideo(now) {
     return applyOp(emptyState(now), "media.show", { kind: "video", url: "keryx-media://exemplo.mp4", title: "Vídeo de exemplo" }, now);
 }
 
+// A PDF on air (the Editor de telas' "PDF" state, owner 2026-12-16, E2 = A):
+// three pages drawn here, so the Palco's "Próxima página" has one to show.
+const samplePage = (n) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#f3f1ee"/><rect x="14" y="14" width="80" height="8" rx="2" fill="#494844"/><rect x="14" y="30" width="120" height="4" rx="2" fill="#989590"/><rect x="14" y="40" width="104" height="4" rx="2" fill="#989590"/><text x="146" y="80" font-family="sans-serif" font-size="10" text-anchor="end" fill="#494844">${n}</text></svg>`)}`;
+export function samplePdf(now) {
+    return applyOp(emptyState(now), "content.show", {
+        kind: "presentation", title: "Apresentação de exemplo",
+        slides: [1, 2, 3].map((n) => ({ image_url: samplePage(n), label: `Página ${n}` })),
+    }, now);
+}
+
 // A timer on air, as tool.show leaves it (the Editor de telas' "Timer"
 // state, Rodada G2): ten minutes from `now`, nothing else on air.
 export function sampleTimer(now) {
