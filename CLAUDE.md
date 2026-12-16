@@ -2337,7 +2337,25 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   screen folder). Drawn inside the renderer's background (moving on an
   output and on the Programa monitor, one still frame elsewhere). A new
   generator is an entry in `GENERATORS`, its body in `BODIES` (it leaves
-  `v`), its id in `GENERATOR_IDS`, and a preset. **The worship loops**
+  `v`), its id in `GENERATOR_IDS`, and a preset. **Sharp, in the screen's
+  pixels** (owner 2026-12-16, after the Vidro largo showed its panes in
+  steps): the canvas is the box × `devicePixelRatio`, up to 1920 wide
+  (`canvasSize` in generatorCanvas.js, loaded with the shaders, tested;
+  it was 960 CSS pixels, so a 1080p projector stretched every frame 2×
+  and a console at 150 % 1.5×);
+  a window whose frames fall under ~22 a second steps down by itself to
+  75 %, then 50 % — never under the 960 of before (`tooSlow`, `QUALITY`).
+  A hard switch inside a body (a pane, a row, a block, a wall picked by
+  `floor()` or a branch) is filtered to the pixel: `kxFw(x)` (fwidth from
+  OES_standard_derivatives, 0 without it = the hard edge of before; never
+  call fwidth in a body, and only at the top level, out of a branch) and
+  `kxCover`; a body on an edge sets `kxOwn` (its share of the pixel) and
+  `kxOther` (the value across) and the coda mixes their COLOURS (`kxShade`;
+  mixing values drew a third colour of the ramp in the seam), and a helper
+  that draws one side lives in `HELPERS[id]`. Away from an edge every pixel
+  is what it was: a new body with a hard edge does the same. MSAA does
+  nothing here (one triangle); WebGL 2 brought no gain, so it stays WebGL 1.
+  The coda dithers half a level (`kxDither`) against banding. **The worship loops**
   (owner's mockup "Fundos em loop", 2026-11-12, three rounds; in the style
   of CMG's SundayScreens, our own looks): twenty more generators (Túnel de
   luz … Grade de luz), each with the owner's numbers and colourways in
