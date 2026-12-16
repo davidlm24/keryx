@@ -37,7 +37,6 @@ import { useStamp, useToast, useLiveOps, THEME_IN_USE_KEY } from "@/components/c
 import { useLibrary } from "@/components/console/useConsoleData";
 import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
-import SimulationWindow from "@/components/console/SimulationWindow";
 import { useWindowTitle } from "@/hooks/useChurch";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
@@ -128,7 +127,7 @@ const firstStack = () => {
 };
 
 export default function Janela() {
-    return new URLSearchParams(location.search).get("page") === "simulacao" ? <SimulationWindow /> : <DetachedPage />;
+    return <DetachedPage />;
 }
 
 function DetachedPage() {

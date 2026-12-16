@@ -78,6 +78,8 @@ import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { airDoes } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
+import OUTPUT_NAMES from "@shared/outputNames.json";
+import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName } from "@/lib/console/nav";
@@ -164,29 +166,40 @@ const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LO
 // docs/design-system.md is the look; docs/desktop-architecture.md the plumbing.
 export default function Console() {
     const core = useConsole();
-    const simulation = useRef(null);
-    const openSimulation = () => {
+    // Simular numa janela (owner 2026-12-16, "uma janela só"): the output's
+    // own page in a window, as "Sempre numa janela" draws it, with
+    // ?treino=1 — it reads this window's practice copy over the relay
+    // (src/api/trainingLive.js), never main's, so no real output sees it.
+    // One window per output; leaving the training closes them all.
+    const simulations = useRef(new Map());
+    const openSimulation = (path = "/Projection") => {
+        if (!OUTPUT_NAMES[path]) return;
         if (!core.training && !core.startTraining()) return;
-        if (!simulation.current || simulation.current.closed) {
-            simulation.current = window.open("/Janela?page=simulacao", "keryx-simulacao", "width=640,height=440");
+        let win = simulations.current.get(path);
+        if (!win || win.closed) {
+            win = window.open(`${path}?treino=1`, `keryx-treino-${path.slice(1)}`, "width=640,height=360");
+            if (win) simulations.current.set(path, win);
         }
-        if (!simulation.current) core.say("A janela não abriu. O console continua em treino.");
-        else simulation.current.focus();
+        if (!win) core.say("A janela não abriu. O console continua em treino.");
+        else win.focus();
     };
     const c = { ...core, openSimulation };
     const publishSimulation = () => {
-        if (core.training && simulation.current && !simulation.current.closed && core.live) {
-            if (!relaySend("console", "simulation.state", { live: core.live })) core.say("Não foi possível atualizar a simulação.");
+        const open = [...simulations.current.values()].some((w) => w && !w.closed);
+        const raw = keryx.live.trainingRaw?.();
+        if (core.training && open && raw) {
+            if (!relaySend("console", "simulation.state", { live: raw, now: keryx.live.now() })) core.say("Não foi possível atualizar a simulação.");
         }
+    };
+    const closeSimulations = () => {
+        for (const w of simulations.current.values()) w?.close();
+        simulations.current.clear();
     };
     useEffect(() => {
         if (core.training) publishSimulation();
-        else {
-            simulation.current?.close();
-            simulation.current = null;
-        }
+        else closeSimulations();
     }, [core.training, core.live]);
-    useEffect(() => () => simulation.current?.close(), []);
+    useEffect(() => closeSimulations, []);
     // What a screen reader hears (C-25): one polite region, always mounted —
     // the toasts, and what is on air when it really changes (a new item, a
     // new slide, Tela preta, Esc), never the clock; the screens locked too.
@@ -1726,8 +1739,11 @@ export default function Console() {
             case "setlist.material": addMaterial(m.material); break;
             case "setlist.notice": addRowToSetlist(noticeItem(m.notice)); break;
             case "console.open": if (m.what === "novidades") openWhatsNew(); else openSettings(m.section || "console"); break;
-            case "simulation.open": openSimulation(); break;
+            case "simulation.open": openSimulation(m.path); break;
             case "simulation.ready": publishSimulation(); break;
+            // What a training window itself changes (its screen keys, a video's
+            // end, an aviso's advance): the practice copy only, never main's.
+            case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
             case "console.hello": tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
@@ -1812,7 +1828,7 @@ export default function Console() {
                     <Icon name="play" className="kx-banner-i" />
                     <b className="train-tag">TREINO</b>
                     <span className="kx-sub">Envios locais · telas e celulares preservados</span>
-                    {window.keryxDesktop && <button type="button" className="kx-btn kx-t" onClick={openSimulation}>Mostrar simulação</button>}
+                    {window.keryxDesktop && <SimulateMenu small onPick={openSimulation} />}
                     <span className="kx-spacer" />
                     <button type="button" className="kx-btn kx-banner-main kx-t" onClick={c.stopTraining}>Sair do treino</button>
                 </div>

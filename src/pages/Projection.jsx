@@ -3,6 +3,7 @@ import TabletVideoReceiver from "@/components/projection/TabletVideoReceiver";
 import LiveVideo from "@/components/projection/LiveVideo";
 import OutputScreen from "@/components/screen/OutputScreen";
 import { keryx } from "@/api/keryxClient";
+import { isTrainingWindow } from "@/api/trainingWindow";
 import { projection } from "@/lib/projection";
 import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
@@ -45,7 +46,8 @@ export default function Projection() {
     // plays the sound, as the projector did before.
     const audio = live?.audio || null;
     const audioIndex = audio?.playlistIndex ?? 0;
-    const playsAudio = keryx.isPreview && !keryx.isNetworkScreen;
+    // A training window ("Simular numa janela") is silent too.
+    const playsAudio = keryx.isPreview && !keryx.isNetworkScreen && !isTrainingWindow();
     const audioPlayer = audio && playsAudio ? (
         <div className="hidden" aria-hidden="true">
             <LiveVideo item={audio} meter="audio" onEnded={() => { (audio.playlist ? projection.advanceAudio(audioIndex) : projection.audioEnded(audio.url)).catch(() => {}); }} />

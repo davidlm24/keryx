@@ -23,9 +23,17 @@ import { MODULES } from "./console/dock.js";
 // type -> who sends it ("janela": a detached page; "console") and what it
 // carries (checked by `ok`).
 export const JANELA_MESSAGES = {
-    "simulation.open": { from: "janela", ok: () => true },
+    // Simular numa janela (2026-12-16): an output page with ?treino=1 reads
+    // the console's practice copy (src/api/trainingLive.js). A detached
+    // Configurações asks the console to open one (path: the output's).
+    "simulation.open": { from: "janela", ok: (m) => m.path === undefined || isOutputPath(m.path) },
+    // A training window asks for the copy; the console sends it (and on
+    // every change) with its clock.
     "simulation.ready": { from: "janela", ok: () => true },
-    "simulation.state": { from: "console", ok: (m) => isObj(m.live) },
+    "simulation.state": { from: "console", ok: (m) => isObj(m.live) && (m.now === undefined || Number.isFinite(m.now)) },
+    // What the training window itself changes (screen keys, a video's end,
+    // an aviso's advance): run on the console's copy, only while training.
+    "simulation.op": { from: "janela", ok: (m) => typeof m.op === "string" && /^[a-z][a-zA-Z]*(\.[a-zA-Z]+)*$/.test(m.op) && isObj(m.args) },
     // Pôr na prévia: the console's Prévia takes the stage (null empties it).
     "prev.set": { from: "janela", ok: (m) => m.stage === null || isStage(m.stage) },
     // Enviar ao ar: the stage goes to the Prévia and on air (sendStage).
@@ -117,6 +125,7 @@ const isProgress = (v) => isObj(v) && (v.error !== undefined ? isFailure(v.error
 const isPagesMap = (v) => isObj(v) && Object.keys(v).length <= 200 && Object.entries(v).every(([id, p]) => isId(id) && isProgress(p));
 // A stage (src/lib/console/stage.js): an id, a kind, a title and, when it
 // has them, its slides.
+const isOutputPath = (v) => typeof v === "string" && /^\/[A-Za-z]+$/.test(v);
 const isStage = (v) => isObj(v) && isId(v.id) && typeof v.kind === "string" && (v.title === undefined || typeof v.title === "string") && (v.slides === undefined || Array.isArray(v.slides));
 
 // A message as it arrived -> the message (a fresh copy) when it is one of

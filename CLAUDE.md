@@ -1908,7 +1908,24 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   every command that changes something is refused with
   `messages.training` (`remoteRunner` exec). Only in memory: a reload ends
   it; leaving leaves nothing on any screen. Detached windows still show the
-  real air. The top bar's
+  real air. **Simular numa janela ▾** (owner 2026-12-16, "uma janela só":
+  the old `/Janela?page=simulacao` page, with its own header and output
+  select, is gone — don't bring a second layout back): a menu of the
+  outputs in the Saídas popover, Configurações › Telas e saídas and the
+  TREINO banner (`SimulateMenu.jsx`); choosing one starts the training and
+  opens THAT output's own page with `?treino=1` (`openSimulation(path)`
+  in Console.jsx, one window per output), drawn as an output "Sempre numa
+  janela" is — framed, 16:9, over the console, silent (`dressTraining` /
+  `trainingWindowOptions` in outputs-manager.cjs) — but never the output:
+  `outputKeyForUrl` ignores it (`trainingKeyForUrl`), so it has no
+  placement, health or Abrir ao iniciar. Its live client reads the
+  console's practice copy over the janela relay, never main's
+  (`src/api/trainingLive.js`, loaded on demand; `isTrainingWindow` in
+  trainingWindow.js; `simulation.ready` → `simulation.state` with
+  `trainingRaw()` and the console's clock), and what the page itself
+  changes (its screen keys, a video's end) comes back as `simulation.op`,
+  run on the copy only while training. Sair do treino closes them all.
+  The top bar's
   service clock counts from the service's scheduled time (`serviceClock`
   in `src/lib/console/timeline.js`; never a default hour). Keys follow Holyrics: ←/→ move what is on air, ↑/↓ move the
   selection (green), Enter or a double click projects it; one Bible verse
