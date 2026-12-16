@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-    OUTPUTS, staysOnTop, inPlace, outputForKey, outputKeyForUrl, displayRef, findDisplay, autoScreens, resolvePlacement, windowedBounds, normalizeAssignment, canRemove,
+    OUTPUTS, staysOnTop, inPlace, outputForKey, outputKeyForUrl, trainingKeyForUrl, displayRef, findDisplay, autoScreens, resolvePlacement, windowedBounds, normalizeAssignment, canRemove,
 } = require("./outputs.cjs");
 
 const display = (id, x, { primary = false, label = `Monitor ${id}`, width = 1920, height = 1080 } = {}) => ({
@@ -25,6 +25,20 @@ test("outputKeyForUrl matches only same-origin output paths", () => {
     assert.equal(outputKeyForUrl("http://evil.example/Projection", origin), null);
     assert.equal(outputKeyForUrl("about:blank", origin), null);
     assert.equal(outputKeyForUrl("not a url", origin), null);
+    // A training window is never the output itself (never tracked).
+    assert.equal(outputKeyForUrl("http://127.0.0.1:7700/Projection?treino=1", origin), null);
+});
+
+test("trainingKeyForUrl: an output page with ?treino=1, same origin only", () => {
+    const origin = "http://127.0.0.1:7700";
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/Projection?treino=1", origin), "/Projection");
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/StageView/?treino=1", origin), "/StageView");
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/StreamView?treino=1", origin), "/StreamView");
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/Projection", origin), null);
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/Console?treino=1", origin), null);
+    assert.equal(trainingKeyForUrl("http://127.0.0.1:7700/Janela?page=simulacao", origin), null);
+    assert.equal(trainingKeyForUrl("http://evil.example/Projection?treino=1", origin), null);
+    assert.equal(trainingKeyForUrl("not a url", origin), null);
 });
 
 test("every output has a unique key and window name", () => {

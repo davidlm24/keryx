@@ -4,6 +4,7 @@
 
 import { ClientError } from "../errors";
 import { createLiveClient } from "../liveClient";
+import { isTrainingWindow } from "../trainingWindow";
 import { createPendingMedia } from "../../lib/pendingMedia";
 
 // The database stores media as keryx-media://<file>, independent of the
@@ -25,6 +26,13 @@ function mapStrings(value, fn) {
         return out;
     }
     return value;
+}
+
+// The training window's live bridge, loaded on demand (the outputs' budget).
+// liveClient subscribes once and for good, so onChange needs no way out.
+function lazyTrainingBridge() {
+    const b = import("../trainingLive").then((m) => m.createTrainingBridge());
+    return { get: () => b.then((x) => x.get()), call: (op, args) => b.then((x) => x.call(op, args)), onChange: (l) => { b.then((x) => x.onChange(l)); } };
 }
 
 const notInDesktop = (what) => async () => {
@@ -188,7 +196,9 @@ export function createDesktopBackend(bridge) {
 
     // What is on screen: media in the document is keryx-media:// like in the
     // database, so each window and network screen gets URLs it can load.
-    const live = createLiveClient(bridge.live, { toStore, fromStore });
+    // A training window (?treino=1, "Simular numa janela") reads the
+    // console's practice copy instead of main's document (trainingLive.js).
+    const live = createLiveClient(isTrainingWindow() ? lazyTrainingBridge() : bridge.live, { toStore, fromStore });
 
     // Media files the sync has not brought yet (src/lib/pendingMedia.js);
     // none on a network screen, which has no sync of its own.

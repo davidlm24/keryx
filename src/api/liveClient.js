@@ -105,6 +105,10 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
             return current;
         },
         training: () => Boolean(training),
+        // The practice copy as main would store it (keryx-media:// urls), for
+        // the training windows ("Simular numa janela", trainingLive.js); null
+        // outside training.
+        trainingRaw: () => (training ? training.raw : null),
         // Start practising from what is on air now, the screens unlocked
         // (nothing reaches them anyway). false while nothing was read yet.
         train(apply) {

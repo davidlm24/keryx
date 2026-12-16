@@ -3141,15 +3141,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 .console .arr-help { flex-basis: 100%; color: var(--fg-2); padding-block: 4px; line-height: 1.5; }
 .console .sim-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 8px; }
-.console.sim-window { padding: 0; gap: 0; }
-.sim-window > header { display: flex; align-items: center; gap: 12px; padding: 7px 12px; background: var(--bg-1); }
-.sim-window > header strong { color: var(--brand); }
-.sim-window > header select { min-width: 0; flex: 1; background: var(--bg-3); color: var(--fg-1); border-radius: 6px; padding: 5px 8px; }
-.sim-window > header .kx-meta { white-space: nowrap; }
-.sim-window .sim-space { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
-.sim-window .sim-screen { contain: layout paint; width: min(100cqw, 177.777cqh); aspect-ratio: 16 / 9; background: black; position: relative; overflow: hidden; container-type: size; isolation: isolate; }
-.sim-window .sim-screen > .kp-out { position: absolute; inset: 0; }
-.sim-window .sim-screen > [role="status"] { display: grid; place-items: center; height: 100%; }
+/* Simular numa janela ▾ (2026-12-16): a button over a native select, as the Saídas' Destino. */
+.console .sim-pick { position: relative; gap: var(--space-1); }
+.console .sim-pick.is-small { height: 24px; padding: 0 6px; }
+.console .sim-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.console .sim-pick:has(select:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* The edit command and display options share one place in the top bar. */
 .console .topbar .tb-panels { border-radius: var(--radius-control); background: var(--bg-1); }

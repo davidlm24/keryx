@@ -7,7 +7,7 @@ const { createStore } = require("./db/store.cjs");
 const { registerDataIpc } = require("./data-ipc.cjs");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
 const { createSettings } = require("./settings.cjs");
-const { outputKeyForUrl, outputForKey } = require("./outputs.cjs");
+const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
 const { createSoundEngine, ROUTE: SOUND_ROUTE } = require("./soundEngine.cjs");
 const { createLyricVideo, registerLyricVideo } = require("./lyricVideo.cjs");
 const { registerSoundOut } = require("./soundOut.cjs");
@@ -252,7 +252,9 @@ function guardWindow(win) {
             // chose; a detached page (/Janela) where it was left; any other
             // popup opens where the page asked.
             const key = outputKeyForUrl(url, appOrigin);
-            const kind = !key && windowState.janelaKind(url, appOrigin);
+            // An output's training window ("Simular numa janela", ?treino=1).
+            const training = !key && trainingKeyForUrl(url, appOrigin);
+            const kind = !key && !training && windowState.janelaKind(url, appOrigin);
             // A dock panel already in its window: that one, never a second.
             const open = kind && windowState.panelOfKind(kind) ? panelWindows.get(kind) : null;
             if (open && !open.isDestroyed()) {
@@ -266,6 +268,7 @@ function guardWindow(win) {
                     backgroundColor: "#000000",
                     autoHideMenuBar: true,
                     ...(key && outputs ? outputs.windowOptions(key) : {}),
+                    ...(training && outputs ? outputs.trainingWindowOptions() : {}),
                     ...(kind ? janelaWindowOptions(kind) : {}),
                     webPreferences,
                 },
@@ -294,9 +297,10 @@ function guardWindow(win) {
     webContents.on("did-create-window", (child, details) => {
         guardWindow(child);
         if (outputs) outputs.track(child, details.url);
+        const training = trainingKeyForUrl(details.url, appOrigin);
+        if (training && outputs) outputs.dressTraining(child, training);
         const kind = windowState.janelaKind(details.url, appOrigin);
         if (kind) {
-            if (kind === "simulacao") child.webContents.setAudioMuted(true);
             if (janelaPlacement(kind).maximized) child.maximize();
             child.on("close", () => keepJanelaPlacement(child, kind));
             // A dock panel's window (Painéis em janela): closing it brings the
@@ -412,10 +416,6 @@ function janelaPlacement(kind) {
 }
 
 function janelaWindowOptions(kind) {
-    if (kind === "simulacao") {
-        const { min } = windowState.janelaSpec(kind);
-        return { ...janelaPlacement(kind).bounds, minWidth: min.width, minHeight: min.height, parent: mainWindow, backgroundColor: JANELA_BG };
-    }
     return {
         ...janelaPlacement(kind).bounds,
         minWidth: windowState.janelaSpec(kind).min.width,
@@ -791,7 +791,9 @@ app.whenReady().then(async () => {
     // Main only says who sent it; the side that receives checks the message
     // against its closed list (src/lib/janelaRelay.js, checkMessage).
     const isJanelaUrl = (url) => {
-        try { const u = new URL(url); return u.origin === appOrigin && (u.pathname === "/Janela" || u.pathname === "/Editor"); } catch { return false; }
+        // A training window ("Simular numa janela") talks over the relay too:
+        // it reads the console's practice copy (src/api/trainingLive.js).
+        try { const u = new URL(url); return u.origin === appOrigin && (u.pathname === "/Janela" || u.pathname === "/Editor" || Boolean(trainingKeyForUrl(url, appOrigin))); } catch { return false; }
     };
     ipcMain.on("keryx:janela", (event, msg) => {
         if (!mainWindow || mainWindow.isDestroyed() || !msg || typeof msg !== "object" || typeof msg.type !== "string") return;

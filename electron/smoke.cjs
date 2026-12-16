@@ -2276,41 +2276,46 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         let legacy = null, alternative = null;
         try {
             await waitText(webContents, hymn.title);
-            await js(`(() => {
-                if (!document.querySelector(".pop-outs .sim-action button")) document.querySelector(".topbar .kx-status")?.click();
+            // Simular numa janela (2026-12-16): the output's own page with
+            // ?treino=1, a window of its own beside the real outputs.
+            const pickSim = (path) => js(`(() => {
+                const select = document.querySelector(".pop-outs .sim-pick select");
+                if (!select) return false;
+                select.value = ${JSON.stringify(path)};
+                select.dispatchEvent(new Event("change", { bubbles: true }));
                 return true;
             })()`);
-            await waitFor(() => js("Boolean(document.querySelector('.pop-outs .sim-action button'))"), 4000);
-            await webContents.executeJavaScript('document.querySelector(".pop-outs .sim-action button")?.click(); true', true);
-            const simPath = "/Janela?page=simulacao";
+            await js(`(() => {
+                if (!document.querySelector(".pop-outs .sim-pick select")) document.querySelector(".topbar .kx-status")?.click();
+                return true;
+            })()`);
+            await waitFor(() => js("Boolean(document.querySelector('.pop-outs .sim-pick select'))"), 4000);
+            await pickSim("/Projection");
+            const simPath = "/Projection?treino=1";
             result.simOpen = await waitFor(async () => Boolean(windowFor(simPath)) && await js("!!document.querySelector('.train-banner')"), 4000);
             if (result.simOpen) {
                 const sim = windowFor(simPath);
                 const before = JSON.stringify(live.get().content);
-                await waitFor(async () => (await bodyText(sim)).includes("Treino local"), 5000);
                 operatorWin.focus();
                 await sleep(250);
                 await click(".kx-row", hymn.title);
                 await waitCap(PREV, hymn.title);
                 await press("Enter");
                 result.simText = await waitFor(async () => (await bodyText(sim)).toLowerCase().includes("primeira linha"), 5000);
+                // Never the output itself: main's air untouched, silent, beside the console.
                 result.simIsolated = before === JSON.stringify(live.get().content) && sim.webContents.isAudioMuted() && sim.getParentWindow() === operatorWin;
                 result.simTags = await js("Array.from(document.querySelectorAll('.kx-state.is-air')).some(el => el.textContent === 'Treino')");
                 await shot("treino");
                 await shot("simulacao", sim.webContents);
-                result.simLayout = await sim.webContents.executeJavaScript(`(() => {
-                    const select = document.querySelector(".sim-window select");
-                    const screen = document.querySelector(".sim-screen .ks");
-                    if (!select || !screen || select.options.length < 6) return false;
-                    const rect = screen.getBoundingClientRect();
-                    const inside = rect.top >= select.getBoundingClientRect().bottom && rect.bottom <= innerHeight + 1;
-                    select.value = "/StageView";
-                    select.dispatchEvent(new Event("change", { bubbles: true }));
-                    return inside;
-                })()`) && await waitFor(() => sim.webContents.executeJavaScript("Boolean(document.querySelector('.sim-screen .kl'))"), 3000);
-                await shot("simulacao-palco", sim.webContents);
+                // The same 16:9 frame as an output in a window.
+                const [w, h] = sim.getContentSize();
+                result.simLayout = Math.abs(w / h - 16 / 9) < 0.02;
+                await js(`(() => { const s = document.querySelector(".train-banner .sim-pick select"); if (!s) return false; s.value = "/StageView"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+                const stage = await waitWindow("/StageView?treino=1", 4000).catch(() => null);
+                result.simLayout = result.simLayout && Boolean(stage) && await waitFor(() => stage.webContents.executeJavaScript("Boolean(document.querySelector('.kl'))"), 3000);
+                if (stage) await shot("simulacao-palco", stage.webContents);
                 await click(".train-banner button", "Sair do treino");
-                result.simClosed = await waitFor(() => !windowFor(simPath), 4000);
+                result.simClosed = await waitFor(() => !windowFor(simPath) && !windowFor("/StageView?treino=1"), 4000);
             }
             step("simulation " + [result.simOpen, result.simText, result.simTags, result.simIsolated, result.simLayout, result.simClosed].join(","));
             await rightClick(hymn.title);

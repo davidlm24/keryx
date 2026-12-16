@@ -119,3 +119,15 @@ test("Camadas, Temas and the Slides in a window, and Esc there (Painéis em jane
     assert.ok(checkMessage({ type: "last.move", d: -1 }, "janela"));
     assert.equal(checkMessage({ type: "last.move", d: 2 }, "janela"), null);
 });
+
+test("Simular numa janela: the training window's messages", () => {
+    assert.ok(checkMessage({ type: "simulation.open", path: "/StageView" }, "janela"));
+    assert.ok(checkMessage({ type: "simulation.open" }, "janela"));
+    assert.equal(checkMessage({ type: "simulation.open", path: "javascript:alert(1)" }, "janela"), null);
+    assert.ok(checkMessage({ type: "simulation.state", live: { rev: 1 }, now: 5 }, "console"));
+    assert.equal(checkMessage({ type: "simulation.state", live: { rev: 1 }, now: "x" }, "console"), null);
+    assert.equal(checkMessage({ type: "simulation.state", live: { rev: 1 } }, "janela"), null, "only the console sends the copy");
+    assert.ok(checkMessage({ type: "simulation.op", op: "content.next", args: {} }, "janela"));
+    assert.equal(checkMessage({ type: "simulation.op", op: "content.next" }, "janela"), null);
+    assert.equal(checkMessage({ type: "simulation.op", op: "bad op!", args: {} }, "janela"), null);
+});
