@@ -2937,6 +2937,46 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync-marks .sm-check { display: flex; flex-direction: column; gap: var(--space-2); color: var(--fg-2); line-height: 1.5; padding: var(--space-2) 0; }
 .console .sync-marks .sm-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-3); }
 .console .sync-marks .sm-src { flex: 1; }
+/* Marks carried from another recording (owner 2026-12-16, mockup "Marcas
+   sem IA", A1 B · B1 B · C1 A): the same dashed gold as the internet's, and
+   the doubtful ones orange (the warning, never the Aviso rápido's amber) —
+   the flag's number FILLED, so it differs from the gold one in lightness
+   too, and a "confira" chip on its row; the band's progress bar; the band
+   when the two recordings do not match. */
+.console .sync .sync-mk.is-sug.is-low { border-left-color: var(--warn); }
+.console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: var(--warn); color: var(--bg-0); box-shadow: none; font-weight: 700; }
+.console .sync .sync-time.is-sug.is-low { color: var(--warn-fg); outline-color: var(--warn); }
+.console .sync .sync-chk { flex: none; height: 18px; padding: 0 7px; border-radius: 99px; display: inline-flex; align-items: center; font-size: var(--fs-meta); font-weight: 600; color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn); }
+.console .sync .sync-note.is-warn { background: color-mix(in srgb, var(--warn) 16%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent); }
+.console .sync .sync-warn { flex: none; color: var(--warn-fg); }
+.console .sync .sync-note .kx-btn.kx-btn-warn { background: var(--warn); color: var(--bg-0); font-weight: 600; }
+.console .sync .sync-bar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--bg-0); overflow: hidden; }
+.console .sync .sync-bar > i { display: block; height: 100%; background: var(--fg-2); transition: width var(--dur-fold) linear; }
+/* Its dialog (AlignMarksDialog.jsx), on the same frame as Buscar marcas';
+   the recording chosen and the source chosen ringed in white (a dialog's
+   choice). */
+.console .sync-marks.align-marks .am-lab { font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); margin-top: var(--space-1); }
+.console .sync-marks.align-marks .am-filter { display: flex; gap: var(--space-2); align-items: center; }
+.console .sync-marks.align-marks .am-filter .kx-input { flex: 1; min-width: 0; }
+.console .sync-marks.align-marks .am-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.console .sync-marks.align-marks .am-row { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--fg-1); font: inherit; font-size: var(--fs-content); text-align: left; cursor: pointer; }
+.console .sync-marks.align-marks .am-row:hover:not(:disabled) { background: var(--bg-3); }
+.console .sync-marks.align-marks .am-row:disabled { cursor: default; opacity: var(--dim); }
+.console .sync-marks.align-marks .am-row.is-picked { background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--fg-1); }
+.console .sync-marks.align-marks .am-row.is-lr { min-height: 32px; }
+.console .sync-marks.align-marks .am-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .sync-marks.align-marks .am-d { flex: none; font-size: var(--fs-ui); color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.console .sync-marks.align-marks .am-none { padding: var(--space-2); }
+.console .sync-marks.align-marks .am-srcs { display: flex; flex-direction: column; gap: var(--space-1); }
+.console .sync-marks.align-marks .am-src { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-control); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.console .sync-marks.align-marks .am-src:disabled { cursor: default; opacity: var(--dim); }
+.console .sync-marks.align-marks .am-src.is-picked { box-shadow: inset 0 0 0 1px var(--fg-1); }
+.console .sync-marks.align-marks .am-radio { flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.console .sync-marks.align-marks .am-src.is-picked .am-radio { box-shadow: inset 0 0 0 4px var(--fg-1); }
+.console .sync-marks.align-marks .am-st { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.console .sync-marks.align-marks .am-st b { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
+.console .sync-marks.align-marks .am-st > span { font-size: var(--fs-ui); color: var(--fg-2); }
+.console .sync-marks.align-marks .am-lr { display: flex; flex-direction: column; gap: 2px; padding-left: var(--space-4); }
 
 /* ---- While live (audit 0.2.19, Minors C-45/46) ---- */
 /* An empty layer (Camadas: nothing on air, nothing on the Fundo, no overlay
@@ -3044,6 +3084,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync-marks .sm-row.is-prev { outline: 2px dashed LinkText; outline-offset: -2px; }
   .console .sync-marks .sm-row.is-prev .sm-radio { background: LinkText; }
   .console :is(.sync .sync-note, .sync-marks .sm-chip) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  /* Carried marks: the doubtful flag's number and its chip keep a dashed
+     edge (their orange is a background); the choices of the dialog a ring. */
+  .console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: Canvas; color: CanvasText; outline: 2px dashed CanvasText; outline-offset: -2px; }
+  .console .sync .sync-chk { outline: 1px dashed CanvasText; outline-offset: -1px; }
+  .console .sync .sync-bar > i { background: Highlight; }
+  .console .sync-marks.align-marks :is(.am-row, .am-src).is-picked { outline: 2px solid Highlight; outline-offset: -2px; }
   /* Marcar os tempos' Início and Fim flags (lines drawn as backgrounds). */
   .console .sync .sync-mk:is(.is-start, .is-end), .console .sync .sync-mk:is(.is-start, .is-end) > .sync-mk-n { background: CanvasText; color: Canvas; }
   /* Floating surfaces lose their shadow: an edge instead. */

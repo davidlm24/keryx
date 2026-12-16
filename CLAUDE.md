@@ -3826,7 +3826,44 @@ the same amount (`anchorMarks`, "andaram +5,1 s" with Desfazer); Pular keeps
 them; any other edit makes them ordinary marks and moves only that slide.
 Measured on two lyric videos of the church's playbacks (22/10): the LRC
 times hit within a second at the median. The Biblioteca's "Na internet…"
-still imports a take's marks (S1 = C). **Timers prontos** (Avisos › Ferramentas › Timer): 5, 10, 15, 30 and 60 min always, plus the church's own (`TimerPreset` rows, `src/lib/console/timerPresets.js`); a click prepares the timer, a double click sends it, and a timer on air takes or gives time with `tool.adjust` (−1, +1, +5 min; refused while the screens are locked). **Multiview** (the Programa's pill, or its right-click menu) turns the Programa monitor into **1, 2, 4 or 6 outputs at once** (owner 2026-11-12, P4 = A: the count Seg inside the monitor's top-right corner, shown on hover, and the Programa's menu › Saídas no Multiview; `layout.mvCount`, `MV_COUNTS`/`normalizeCount`; `mvTiles` keeps the WHOLE order and the first `mvCount` show; 2 and 6 letterbox their tiles: each output sits in its own 16:9 box, `.mx-fit` in MultiView.jsx, never cut at the sides — it was only a comment until 2026-12-01), each what is on air as that output shows it, with its own `OutputPref` (Palco and Pastor in their own layouts), and where it is on screen now from the output health rows; a quadrant's label picks its output (`src/lib/console/multiview.js`, tested). Only the Projeção quadrant (else Vídeo) plays videos. **Only the Programa moves** (owner 2026-11-09): every other preview — Telas e saídas' cards, the Editor's canvas, a Multiview tile but its moving one — is a still frame; a design drawn embedded plays its Projeção element only with `LayoutRenderer motion` (the Multiview's moving tile), and a card's design ticks every second only when it shows time (`layoutCountsTime` in layouts.js). The Prévia's output picker (the six buttons beside it) is gone (user decision 2026-10-12: the Multiview shows every output): the Prévia is the prepared stage as Projeção will show it, with Projeção's own settings.
+still imports a take's marks (S1 = C). **Marks carried from another
+recording, with no AI** (owner 2026-12-16, mockup "Marcas sem IA": A1 B ·
+B1 B · C1 A, all the recommended; the sung-vocal models stay for later —
+don't propose AI for this until the owner reopens it): the marks made
+against a reference (the sung original) move onto the page's file by its
+harmony — `src/lib/console/audioAlign.js` (tested on synthetic chords: an
+intro of another length, 0,9× and a part cut land within 0,15 s): a CENS-
+like chromagram every 0,1 s (12 notes, quantised, lightly smoothed; the hop
+grows past `MAX_FRAMES`), DTW from the start of both to the end of both
+(diagonal, or one holding; `STEP_PENALTY`), each mark mapped to the first
+playback frame its reference frame pairs with, marks the path puts together
+(a part the playback lacks) moved back before the next mark; `low` per mark
+looks only AFTER it (the slide's own music: the distance over `CONF_WIN`,
+the tempo over `SLOPE_WIN`), `mismatch` when 60 % are low or the whole path
+costs over `MISMATCH_COST`. It runs in `audioAlign.worker.js`; the page
+decodes both files at `ALIGN_RATE` (`alignRun.js`, a cache of 4) — console
+only, never on the outputs' path. Two doors (no menu-bar item, M = A: it is
+a step inside Marcar os tempos): swapping a computer file of a song with
+marks (`chooseMedia`) says "Marcas mantidas. Elas são de “X”." with **Ajustar
+ao novo arquivo** in the toast AND a gold band that stays (A1 = B) — the
+band also holds the run (% and step, Cancelar; Trocar… waits; touching a
+mark stops it) and, after Desfazer, offers again; and **Buscar marcas ▾**
+(B1 = B: one button, a menu "Na internet (LRCLIB)…" / "De outra gravação da
+Mídia…", the empty stage's too) opens `AlignMarksDialog.jsx` — the
+reference from the Mídia (this song's file, a YouTube link and a missing
+file dimmed with the reason; the files named like the song first; white
+ring) and its marks: the song's own (as they are) or a LRCLIB take ranked
+against the reference's length (replacing marks asks first). The result is
+`sug` with `aligned` ({ values, low, mismatch, before, offer }): a mark is
+dashed while it still holds the value carried (`carried`: touching one makes
+only it ordinary; none left = over), the doubtful ones orange — `warn`, the
+flag's number filled, a "confira" chip on the row —, the band "n marcas
+ajustadas/trazidas de “X” · k para conferir" with Conferir a próxima (3 s
+before the next orange one, playing), Usar as marcas, Desfazer; Salvar off
+meanwhile ("Use ou desfaça as marcas tracejadas"). Not matching (C1 = A):
+the band turns orange, "As duas gravações não batem", Desfazer filled and
+"Usar mesmo assim". Espaço never anchors carried marks. Only the owner's
+real pairs confirm the precision on church songs. **Timers prontos** (Avisos › Ferramentas › Timer): 5, 10, 15, 30 and 60 min always, plus the church's own (`TimerPreset` rows, `src/lib/console/timerPresets.js`); a click prepares the timer, a double click sends it, and a timer on air takes or gives time with `tool.adjust` (−1, +1, +5 min; refused while the screens are locked). **Multiview** (the Programa's pill, or its right-click menu) turns the Programa monitor into **1, 2, 4 or 6 outputs at once** (owner 2026-11-12, P4 = A: the count Seg inside the monitor's top-right corner, shown on hover, and the Programa's menu › Saídas no Multiview; `layout.mvCount`, `MV_COUNTS`/`normalizeCount`; `mvTiles` keeps the WHOLE order and the first `mvCount` show; 2 and 6 letterbox their tiles: each output sits in its own 16:9 box, `.mx-fit` in MultiView.jsx, never cut at the sides — it was only a comment until 2026-12-01), each what is on air as that output shows it, with its own `OutputPref` (Palco and Pastor in their own layouts), and where it is on screen now from the output health rows; a quadrant's label picks its output (`src/lib/console/multiview.js`, tested). Only the Projeção quadrant (else Vídeo) plays videos. **Only the Programa moves** (owner 2026-11-09): every other preview — Telas e saídas' cards, the Editor's canvas, a Multiview tile but its moving one — is a still frame; a design drawn embedded plays its Projeção element only with `LayoutRenderer motion` (the Multiview's moving tile), and a card's design ticks every second only when it shows time (`layoutCountsTime` in layouts.js). The Prévia's output picker (the six buttons beside it) is gone (user decision 2026-10-12: the Multiview shows every output): the Prévia is the prepared stage as Projeção will show it, with Projeção's own settings.
 
 The desktop app's real data is in `%APPDATA%\KERYX` — never point a test at
 it; smoke runs use a temp `KERYX_DATA_DIR`.
