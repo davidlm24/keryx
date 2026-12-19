@@ -566,6 +566,19 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   asks "Já está na Mídia": Pular (Enter, Esc) or Adicionar mesmo assim; the
   new ones of a pick go in either way, the toast says how many stayed out.
   Compared only with `useLibrary().media` (no backgrounds, no fonts).
+  **Files dragged from Windows only enter the Mídia** (owner 2026-12-19,
+  mockup "Mídia · soltar arquivos e versões", D1 = A): `FileDrop.jsx`, mounted
+  once in the console and in a detached /Janela, hears the window's
+  dragover/drop for a drag that carries `Files` (the console's own drags carry
+  their own types), draws a veil over the whole window ("Solte para adicionar
+  à Mídia", `.drop-veil`) and on the drop runs the door of "Do computador…"
+  (`pickRepeats` → `importMediaFiles` → `importSummary`): never a Setlist
+  item, never the Prévia. What is not media stays out by name (`dropPlan`,
+  `othersSay` in `src/lib/console/fileDrop.js`, tested); with a question or a
+  menu on top it takes nothing. A place on screen that takes files itself
+  answers first (`useDropTarget`, the last opened wins): the Mídia page, into
+  its category chip, and the background library, as fundos (pictures and
+  videos only). A new place that takes files registers the same way.
   **Versões de um playback** (owner 2026-12-19, mockup "Mídia · soltar
   arquivos e versões", V1–V4 = A; rules in `src/lib/console/mediaTakes.js`,
   tested): ONE Media row may hold several files of the same playback — its
