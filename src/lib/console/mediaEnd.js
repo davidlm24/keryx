@@ -13,6 +13,7 @@
 // outputs know nothing of it (the outputs' bundle stays as it was); the
 // watcher is useMediaEnds.
 import { livePosition } from "../../../shared/live-state.mjs";
+import { filesOfMedia } from "./mediaTakes.js";
 
 export const DEFAULT_END_FADE = 3;
 export const MAX_END_FADE = 10;
@@ -41,7 +42,8 @@ export function endLookup(rows) {
         const end = rowEnd(r);
         if (!end) continue;
         if (r.id) byId.set(String(r.id), end);
-        if (r.file_url) byUrl.set(r.file_url, end);
+        // Every file of the row: its versions share its one Fim (mediaTakes.js).
+        for (const url of filesOfMedia(r)) byUrl.set(url, end);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return null;

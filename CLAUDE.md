@@ -579,6 +579,34 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   answers first (`useDropTarget`, the last opened wins): the Mídia page, into
   its category chip, and the background library, as fundos (pictures and
   videos only). A new place that takes files registers the same way.
+  **Versões de um playback** (owner 2026-12-19, mockup "Mídia · soltar
+  arquivos e versões", V1–V4 = A; rules in `src/lib/console/mediaTakes.js`,
+  tested): ONE Media row may hold several files of the same playback — its
+  keys, with or without backing vocals — as `Media.takes` (`[{ id, key, vocal:
+  "" | back | noback, file_url, duration }]`) with `Media.take_id` the default;
+  **`Media.file_url` is always the default take's file**, so whatever reads
+  one file per row keeps working, and a row with no takes is as it always
+  was. In the code they are "takes" (`versions` already means several LYRICS
+  on one file: `stage.versions`, chooseSongVersion); on screen, Versões. The
+  owner's rules: every take shares the row's one lyric, marks, Início and
+  Fim (the same recording in another key keeps its time; another arrangement
+  is another Media row); the default plays everywhere but in a Setlist item
+  that picked another (`ServiceItem.take_id`, "" = the default; a media item
+  or a song whose playback has takes: `useBuildStage` → `stageFromMedia`'s
+  `takeId` / `songForTake`); and the Palco shows the take's key and its
+  chords in it — `songsForPlayback` gives a song on such a row the default's
+  file and `playKey`, and `stageFromSong` passes the content through
+  `contentInKey` (the key, the chords block and the chorded twins transposed
+  by `semitonesBetween`; a song with no key only shows the take's; the live
+  state and the outputs know nothing of it). A song is its row's lyric on ANY
+  of its files (`filesOfMedia`: `syncedSongsForMedia`, `songsUsing`, the
+  Fim's lookup, readiness, the .keryx package's `behind`), each take's file
+  is checked on disk (`useMediaFiles` marks `missing`/`syncing` per take, so
+  a version not here is refused like any missing file) and travels with the
+  row (the sync finds files inside lists; `churchInABox` fills one). The
+  screens write only through `addTake`, `setTake`, `setDefaultTake` and
+  `removeTake`, which keep `file_url` in step and turn a row with one file
+  left back into a plain row.
   **The background library is separate from the Mídia** (2026-10-13): files
   sent there are Media rows of category "background" (`isBackgroundMedia`),
   left out of `useLibrary().media` (Biblioteca, media library, editors) and

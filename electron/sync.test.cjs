@@ -835,6 +835,11 @@ function churchInABox(mediaDir) {
             { id: ids.video, title: "Abertura", type: "video", file_url: file("Media.file_url", ".mp4"), thumbnail_url: file("Media.thumbnail_url", ".jpg"), duration: 30 },
             { title: "Avisos", type: "pdf", file_url: file("Media.file_url", ".pdf", "pdf"), pages: [{ url: file("Media.pages[].url", ".png"), w: 1920, h: 1080 }] },
             { title: "Hino", type: "audio", file_url: file("Media.file_url", ".mp3", "audio"), category: "other" },
+            // A playback with versions (mediaTakes.js): every take's file travels with the row.
+            { title: "Playback em tons", type: "audio", file_url: file("Media.file_url", ".mp3", "tomg"), take_id: "g", takes: [
+                { id: "g", key: "G", vocal: "back", file_url: file("Media.file_url", ".mp3", "tomg"), duration: 200 },
+                { id: "a", key: "A", vocal: "noback", file_url: file("Media.takes[].file_url", ".mp3", "toma"), duration: 200 },
+            ] },
             { title: "Fundo", type: "image", file_url: file("Media.file_url", ".jpg", "fundo"), category: "background" },
             // A church font's face (Rodada HF1): the file travels like any media.
             { title: "Montserrat", type: "font", category: "font", file_url: file("Media.file_url", ".ttf", "fonte"), font: { family: "Montserrat", weight: "700", style: "italic", face: "Bold Italic", origin: "pc" } },

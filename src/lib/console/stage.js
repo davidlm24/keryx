@@ -11,6 +11,7 @@ import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "
 import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
 import { START_FADE_MS } from "./songEnd.js";
+import { contentInKey, songForTake, withTake } from "./mediaTakes.js";
 
 // A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
 // its show op starts there with a short fade in, as a song's (songEnd.js
@@ -22,9 +23,12 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // A song's media (Song.audio_url): a video goes to the video channel with
 // the lyrics, a playback to the audio channel; "Só o som do vídeo" plays
 // the video as the playback (`songMedia`, videoSound.js).
+// A song whose playback has versions (mediaTakes.js) carries the key of the
+// one that plays as `playKey`: the Palco gets that key and the chords in it
+// (contentInKey); its slides and marks are the same in every version.
 export function stageFromSong(song, ref = {}, themes = []) {
-    const content = songContent(song, ref, themes);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, song.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
+    const content = contentInKey(songContent(song, ref, themes), song.playKey);
+    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
 }
 
 export function stageFromPassage(passage, ref = {}) {
@@ -89,9 +93,13 @@ export function stageFromText(title, text, fit = null) {
 // with its pages is a presentation (src/lib/presentation.js): its pages are
 // the slides. A PDF still being prepared, or a PowerPoint, shows in the
 // Prévia but cannot go on air (`blocked` says why).
-export function stageFromMedia(media, { toVideo = false, songs = [], themes = [], ref = {} } = {}) {
+// `takeId`: the version of the row a Setlist item picked (ServiceItem.take_id,
+// mediaTakes.js; none = its default): that take's file plays, under the row's
+// one lyric, cut and name.
+export function stageFromMedia(row, { toVideo = false, songs = [], themes = [], ref = {}, takeId = "" } = {}) {
+    const media = withTake(row, takeId);
     if (!toVideo && !media.missing && !media.syncing && ["video", "audio"].includes(media.type) && media.file_url) {
-        const linked = syncedSongsForMedia(media, songs);
+        const linked = syncedSongsForMedia(row, songs).map((song) => songForTake(song, row, takeId));
         if (linked.length === 1) return stageFromSong(linked[0], { ...ref, mediaId: media.id }, themes);
         if (linked.length > 1) return { kind: "media", id: `media:${media.id}`, title: media.title || "", meta: "Várias letras sincronizadas", slides: [], index: 0, op: "media.show", args: { id: media.id, kind: media.type, ref }, versions: linked.map((song) => stageFromSong(song, { ...ref, mediaId: media.id }, themes)), blocked: "Escolha a versão da letra para este arquivo." };
     }
@@ -107,7 +115,8 @@ export function stageFromMedia(media, { toVideo = false, songs = [], themes = []
 // the computer played for its sound alone, no picture on air, marked `bed` so
 // Esc leaves it playing (shared/live-state.mjs clear). null for a YouTube link
 // (it never plays hidden) or anything that is not a video or an audio.
-export function stageAsBed(media) {
+export function stageAsBed(row, takeId = "") {
+    const media = row ? withTake(row, takeId) : row;
     if (!media || !["audio", "video"].includes(media.type) || String(media.file_url || "").includes("youtu")) return null;
     const args = { kind: media.type, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, bed: true, ...fromStart(media) };
     return { kind: "audio", id: `bed:${media.id}`, title: media.title || "", meta: "Fundo musical", slides: [], index: 0, op: "audio.show", args, missing: Boolean(media.missing) };
