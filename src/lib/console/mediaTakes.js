@@ -1,0 +1,191 @@
+// Versões de um playback (owner 2026-12-19, mockup "Mídia · soltar arquivos e
+// versões", V1–V4 = A): ONE Media row holds several files of the same
+// playback — its keys, with or without backing vocals — instead of one row
+// per file. In the code they are `takes` ("versions" already means several
+// lyrics on one file: stage.versions, chooseSongVersion); on screen, Versões.
+//
+//   Media.takes   = [{ id, key, vocal: "" | "back" | "noback", file_url, duration }]
+//   Media.take_id = the default one (the one that plays when nobody picks)
+//   Media.file_url stays the DEFAULT take's file, so everything that reads one
+//   file per row keeps working; a row with no takes is as it always was.
+//   ServiceItem.take_id = the take this Setlist item plays ("" = the default).
+//
+// The owner's rules: every take shares the row's one lyric, its marks, its
+// Início and its Fim (the same recording in another key keeps its time); the
+// default plays everywhere but in a Setlist item that picked another; and the
+// Palco shows the take's key and transposes the chords by itself.
+// Pure; console only (never in the outputs' path).
+import { transposeChord, transposeChords, transposeInline } from "../chords.js";
+
+export const TAKE_KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+export const TAKE_VOCALS = [["", "Sem dizer"], ["back", "Com back"], ["noback", "Sem back"]];
+const VOCAL_WORD = { back: "com back", noback: "sem back" };
+
+const str = (v) => (typeof v === "string" ? v : "");
+// A take as the code reads it; null for one with no file.
+function cleanTake(t) {
+    if (!t || !str(t.file_url)) return null;
+    const d = Number(t.duration);
+    return {
+        ...t,
+        id: str(t.id) || str(t.file_url),
+        key: str(t.key).trim(),
+        vocal: t.vocal === "back" || t.vocal === "noback" ? t.vocal : "",
+        file_url: t.file_url,
+        duration: Number.isFinite(d) && d > 0 ? d : 0,
+    };
+}
+
+// The row's takes ([] = a row with one file, as always).
+export const takesOf = (m) => (Array.isArray(m?.takes) ? m.takes.map(cleanTake).filter(Boolean) : []);
+export const hasTakes = (m) => takesOf(m).length > 1;
+
+// The default take: the one `take_id` names, else the one whose file is the
+// row's, else the first.
+export function defaultTake(m) {
+    const takes = takesOf(m);
+    return takes.find((t) => t.id === m.take_id) || takes.find((t) => t.file_url === m.file_url) || takes[0] || null;
+}
+
+// The take a Setlist item plays: the one it picked, else the default.
+export function takeFor(m, takeId = "") {
+    const takes = takesOf(m);
+    return (takeId && takes.find((t) => t.id === takeId)) || defaultTake(m);
+}
+
+// Every file of the row (its own first), and the row that holds a file.
+export const filesOfMedia = (m) => [...new Set([str(m?.file_url), ...takesOf(m).map((t) => t.file_url)].filter(Boolean))];
+export const mediaOfFile = (media, url) => (url ? (media || []).find((m) => m && (m.file_url === url || takesOf(m).some((t) => t.file_url === url))) || null : null);
+
+// The row as a take plays it: that take's file and length, and whether THAT
+// file is here (useMediaFiles marks each take). The default (or a row with no
+// takes) is the row itself.
+export function withTake(m, takeId = "") {
+    const t = takeFor(m, takeId);
+    if (!t || t.file_url === m.file_url) return m;
+    return {
+        ...m, file_url: t.file_url, duration: t.duration || m.duration, take: t.id,
+        missing: Boolean(t.missing), syncing: Boolean(t.syncing), ...(t.size != null ? { size: t.size } : {}),
+    };
+}
+
+// "A · sem back", "G", "com back"; "" for a take that says neither.
+export const takeLabel = (t) => [str(t?.key).trim(), VOCAL_WORD[t?.vocal]].filter(Boolean).join(" · ");
+// The row's line in a list: "4 versões" ("" for one file).
+export const takesCount = (m) => { const n = takesOf(m).length; return n > 1 ? `${n} versões` : ""; };
+// Every take in words, the default marked: the row's tooltip.
+export function takesTip(m) {
+    const def = defaultTake(m);
+    return takesOf(m).map((t) => `${takeLabel(t) || "sem tom"}${def && t.id === def.id ? " (padrão)" : ""}`).join(" · ");
+}
+
+// ---- The key ----
+const NOTE = /^([A-G])([#b]?)/;
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const noteOf = (key) => { const m = NOTE.exec(str(key).trim()); return m ? (SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + 12) % 12 : null; };
+// How far the take's key is from the song's, the short way round (−5…+6);
+// null when either is not a key.
+export function semitonesBetween(from, to) {
+    const a = noteOf(from), b = noteOf(to);
+    if (a === null || b === null) return null;
+    const d = (b - a + 12) % 12;
+    return d > 6 ? d - 12 : d;
+}
+
+// What a song puts on the Palco, in the key its playback is in (`playKey`,
+// the take's): the key, the chords block and each slide's chorded twin
+// transposed. A song with no key of its own only shows the take's key (there
+// is nothing to measure the distance from). The content's slides and marks
+// are untouched: the take keeps the recording's time.
+export function contentInKey(content, playKey) {
+    const key = str(playKey).trim();
+    if (!key || !content?.stage) return content;
+    const n = semitonesBetween(content.stage.song_key, key);
+    if (n === null) return content.stage.song_key ? content : { ...content, stage: { ...content.stage, song_key: key } };
+    if (n === 0) return content;
+    const stage = content.stage;
+    return {
+        ...content,
+        stage: {
+            ...stage,
+            song_key: transposeChord(String(stage.song_key).trim(), n),
+            chords: transposeChords(stage.chords || "", n),
+            ...(stage.chordedSlides ? { chordedSlides: stage.chordedSlides.map((s) => (typeof s === "string" ? transposeInline(s, n) : s)) } : {}),
+        },
+    };
+}
+
+// The song as a take plays it: that take's file as its playback (so the
+// follow, the Início and the Fim all name the file that plays) and its key.
+export function songForTake(song, m, takeId = "") {
+    const t = m ? takeFor(m, takeId) : null;
+    if (!song || !t) return song;
+    return {
+        ...song, audio_url: t.file_url, playKey: t.key,
+        ...(t.missing !== undefined || t.syncing !== undefined ? { mediaMissing: Boolean(t.missing), mediaSyncing: Boolean(t.syncing) } : {}),
+    };
+}
+
+// ---- Adding a file as a take ----
+// The key and the backing vocals a file's name suggests ("Santo - A - sem
+// back.mp3", "Santo (Tom Bb)", "Santo_G"): the operator still confirms. A key
+// is read only where it stands alone at the end, in brackets or after "tom"
+// (so "A Ele a Glória" is not in A).
+export function guessTake(fileName) {
+    const name = str(fileName).replace(/\.[^.]+$/, "");
+    const flat = name.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const vocal = /\b(sem|s\/)\s*(back|bv|vocal|voz)/i.test(flat) ? "noback" : /\bcom\s*(back|bv|vocal|voz)/i.test(flat) ? "back" : "";
+    // Without the words about the vocals, so "… - A - sem back" ends in its key.
+    const bare = flat.replace(/[\s_\-–([]*\b(sem|com|s\/)\s*(back(ing)?(\s*vocals?)?|bv|vocal|voz)\b[\s)\]]*/gi, " ").trim();
+    const K = "([A-G](?:#|b)?)m?";
+    const m = new RegExp(`\\btom\\s*(?:de\\s+|em\\s+)?${K}(?![\\w#])`, "i").exec(bare)
+        || new RegExp(`[([]\\s*${K}\\s*[)\\]]`).exec(bare)
+        || new RegExp(`(?:^|[\\s_\\-–])${K}$`).exec(bare);
+    const raw = m ? m[1] : "";
+    const key = raw ? raw[0].toUpperCase() + raw.slice(1) : "";
+    return { key: noteOf(key) === null ? "" : key, vocal };
+}
+
+// ---- Editing the takes of a row (what the screens write) ----
+// Every change returns the patch for the Media row: `takes`, `take_id` and,
+// when the default changes, the row's `file_url` and `duration` with it.
+const newId = () => `t_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const stored = ({ id, key, vocal, file_url, duration }) => ({ id, key, vocal, file_url, duration });
+function patchOf(m, takes, defId) {
+    const list = takes.map(cleanTake).filter(Boolean);
+    // One file left: the row is a plain row again.
+    if (list.length <= 1) {
+        const only = list[0];
+        return { takes: [], take_id: "", ...(only && only.file_url !== m.file_url ? { file_url: only.file_url, duration: only.duration || 0 } : {}) };
+    }
+    const def = list.find((t) => t.id === defId) || list.find((t) => t.file_url === m.file_url) || list[0];
+    return {
+        takes: list.map(stored), take_id: def.id,
+        ...(def.file_url !== m.file_url ? { file_url: def.file_url, duration: def.duration || m.duration || 0 } : {}),
+    };
+}
+// The row's takes to edit: a row with one file starts with that file as its
+// first (and default) take.
+function editable(m) {
+    const takes = takesOf(m);
+    if (takes.length) return takes;
+    return m?.file_url ? [{ id: newId(), key: "", vocal: "", file_url: m.file_url, duration: Number(m.duration) || 0 }] : [];
+}
+export function addTake(m, { file_url, key = "", vocal = "", duration = 0 }) {
+    const takes = editable(m);
+    if (!file_url || takes.some((t) => t.file_url === file_url)) return null;
+    const def = defaultTake({ ...m, takes }) || takes[0];
+    return patchOf(m, [...takes, { id: newId(), key, vocal, file_url, duration }], def?.id);
+}
+export function setTake(m, takeId, change) {
+    const def = defaultTake(m);
+    return patchOf(m, takesOf(m).map((t) => (t.id === takeId ? { ...t, ...change, id: t.id, file_url: change.file_url || t.file_url } : t)), def?.id);
+}
+export const setDefaultTake = (m, takeId) => patchOf(m, takesOf(m), takeId);
+// Taking a take out of the row (its file is not deleted here): the default
+// taken out hands the place to the first one left.
+export function removeTake(m, takeId) {
+    const def = defaultTake(m);
+    const left = takesOf(m).filter((t) => t.id !== takeId);
+    return patchOf(m, left, def && def.id !== takeId ? def.id : left[0]?.id);
+}

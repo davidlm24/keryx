@@ -3,6 +3,7 @@
 // songs that already use the file come first; then every song, by what was
 // typed (no case, no accents). Pure: SongPickDialog.jsx draws it.
 
+import { filesOfMedia } from "./mediaTakes.js";
 const key = (v) => String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 // A video or an audio of the computer (not a YouTube link, which does not
@@ -14,7 +15,8 @@ export function marksWith(m) {
 }
 
 // The songs whose video or playback is this file.
-export const songsUsing = (m, songs = []) => (m?.file_url ? songs.filter((s) => s.audio_url === m.file_url) : []);
+// (Any of its files: a row may hold several versions, mediaTakes.js.)
+export const songsUsing = (m, songs = []) => { const files = filesOfMedia(m); return files.length ? songs.filter((s) => files.includes(s.audio_url)) : []; };
 
 // The picker's two groups for `query`: { using, others } (others without the
 // ones already using it), each by title in pt-BR order, `others` cut at `n`.
@@ -30,4 +32,4 @@ export function songPick(m, songs = [], query = "", n = 60) {
 
 // What the picker says beside a song: whether it has another video or
 // playback (choosing it swaps), or none.
-export const songMediaNote = (s, m) => (!s?.audio_url ? "" : s.audio_url === m?.file_url ? "usa este arquivo" : "tem outro vídeo ou playback");
+export const songMediaNote = (s, m) => (!s?.audio_url ? "" : filesOfMedia(m).includes(s.audio_url) ? "usa este arquivo" : "tem outro vídeo ou playback");

@@ -974,6 +974,12 @@
         "pages": {
           "type": "json"
         },
+        "takes": {
+          "type": "json"
+        },
+        "take_id": {
+          "type": "text"
+        },
         "description": {
           "type": "text"
         },
@@ -1666,6 +1672,9 @@
           "default": true
         },
         "requested_by": {
+          "type": "text"
+        },
+        "take_id": {
           "type": "text"
         }
       }

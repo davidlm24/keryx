@@ -145,3 +145,30 @@ test("legacy setlist entries follow the linked song without losing the planned s
     assert.equal(playbackItems([item], [file], [...songs, { ...song, id: "alt" }])[0], item);
     assert.equal(songsForPlayback([song], [{ ...file, missing: true }])[0].mediaMissing, true);
 });
+
+// ---- Versões de um playback (owner 2026-12-19, mediaTakes.js) ----
+const TAKES = { id: "m9", type: "audio", title: "Santo", file_url: "keryx-media://g.mp3", take_id: "g", takes: [
+    { id: "g", key: "G", vocal: "back", file_url: "keryx-media://g.mp3", duration: 276 },
+    { id: "a", key: "A", vocal: "noback", file_url: "keryx-media://a.mp3", duration: 275 },
+] };
+
+test("a song on any version of a playback is that row's lyric", () => {
+    const onDefault = { id: "s1", audio_url: "keryx-media://g.mp3" };
+    const onOther = { id: "s2", audio_url: "keryx-media://a.mp3" };
+    const elsewhere = { id: "s3", audio_url: "keryx-media://outro.mp3" };
+    assert.deepEqual(syncedSongsForMedia(TAKES, [onDefault, onOther, elsewhere]).map((s) => s.id), ["s1", "s2"]);
+});
+
+test("everywhere but a Setlist item that picked another, the song plays the default version, in its key", () => {
+    const [byDefault, byOther, alone] = songsForPlayback([
+        { id: "s1", song_key: "G", audio_url: "keryx-media://g.mp3" },
+        { id: "s2", song_key: "G", audio_url: "keryx-media://a.mp3" },
+        { id: "s3", audio_url: "keryx-media://um.mp3" },
+    ], [TAKES, { id: "m1", type: "audio", file_url: "keryx-media://um.mp3" }]);
+    assert.equal(byDefault.audio_url, "keryx-media://g.mp3");
+    assert.equal(byDefault.playKey, "G");
+    assert.equal(byOther.audio_url, "keryx-media://g.mp3", "a song left on another version reads as the default's file");
+    assert.equal(byOther.playKey, "G");
+    assert.equal(alone.playKey, undefined, "a row with one file adds nothing");
+    assert.equal(alone.audio_url, "keryx-media://um.mp3");
+});
