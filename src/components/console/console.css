@@ -3182,20 +3182,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .topbar .tb-edit-panels[aria-pressed="true"] { color: var(--brand); background: var(--bg-3); }
 .console .topbar .tb-panels .tb-ver { width: 26px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 
-/* Keep text and status stable as the pointer moves between narrow rows. */
+/* Keep text and status stable as the pointer moves between narrow rows.
+   The title stays ONE line ending in "…" here too (the owner's rule for a
+   row with hover buttons, above; 0.2.37 had let it wrap into two lines
+   beside the state tag): only the line under it may take two. */
 .console .kx-acts-list { container: console-items / inline-size; }
 .console .kx-row .kx-row-more { display: none; }
 @container console-items (max-width: 260px) {
     .console .kx-acts-list .kx-row { min-height: var(--row-comfortable); height: auto; gap: 4px; }
-    .console .kx-acts-list .kx-row .kx-row-title,
-    .console.is-comfortable .kx-acts-list .kx-row:has(> .kx-row-more) .kx-row-title {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        line-height: 1.35;
-    }
     .console .kx-acts-list .kx-row .kx-row-meta {
         display: -webkit-box;
         -webkit-box-orient: vertical;
