@@ -42,6 +42,7 @@ import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
 import { LibraryContext } from "@/components/console/library/libraryContext";
 import ConfirmDialog, { ConfirmContext } from "@/components/console/ConfirmDialog";
+import FileDrop from "@/components/console/FileDrop";
 import PromptDialog from "@/components/console/PromptDialog";
 import ReportDialog, { ReportContext } from "@/components/console/ReportDialog";
 import Toast from "@/components/console/Toast";
@@ -339,6 +340,8 @@ function DetachedPage() {
             <PromptDialog ask={ask} onAnswer={answerAsk} />
             <ReportDialog open={Boolean(reporting)} mail={reporting?.subject ? reporting : null} onClose={() => setReporting(false)} say={c.say} />
             {pkg.element}
+            {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
+            <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
             <Toast c={c} />
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={() => setCtxMenu(null)} />

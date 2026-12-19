@@ -101,6 +101,7 @@ import { useFocusReturn } from "@/components/console/Menu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
 import { LibraryContext } from "@/components/console/library/libraryContext";
 import ConfirmDialog, { ConfirmContext } from "@/components/console/ConfirmDialog";
+import FileDrop from "@/components/console/FileDrop";
 import { Menu, FirstSteps, Shortcuts, Outputs, History, EndDialog, Palette, UpdateDialog, Notifications, WhatsNew, TabsMenu } from "@/components/console/Popovers";
 import TabsPanel, { TabsPlus } from "@/components/console/TabsPanel";
 import { usePedidos } from "@/components/console/usePedidos";
@@ -1963,6 +1964,8 @@ export default function Console() {
                 <BibleQuickJump initial={quick} onCancel={() => setQuick(null)}
                     onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, at: Date.now() }); }} />
             )}
+            {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
+            <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
             <Toast c={c} />
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={closeMenu} />

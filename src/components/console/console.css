@@ -3182,6 +3182,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .topbar .tb-edit-panels[aria-pressed="true"] { color: var(--brand); background: var(--bg-3); }
 .console .topbar .tb-panels .tb-ver { width: 26px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 
+/* Files dragged from Windows (owner 2026-12-19, mockup "Mídia · soltar arquivos e
+   versões", D1 = A): a veil over the whole window while they hover it. It takes
+   no pointer: the window itself hears the drop. */
+.console .drop-veil { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; background: var(--scrim-dim); pointer-events: none; }
+.console .drop-veil-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) calc(var(--space-6) * 2); border: 2px dashed var(--fg-1); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--bg-1) 88%, transparent); color: var(--fg-1); text-align: center; }
+.console .drop-veil-card > b { font-size: var(--fs-clock); font-weight: 600; }
+.console .drop-veil-card > span { font-size: var(--fs-ui); color: var(--fg-2); }
+
 /* Keep text and status stable as the pointer moves between narrow rows. */
 .console .kx-acts-list { container: console-items / inline-size; }
 .console .kx-row .kx-row-more { display: none; }

@@ -11,6 +11,8 @@ import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
 import { usePackages } from "./packages";
 import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { useDropTarget } from "./FileDrop";
+import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import { codecFields } from "@/lib/videoCodec";
 import { playsInSequence } from "@/lib/presentation";
@@ -174,6 +176,10 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         c.say(importSummary(result, "", skipped));
         if (created.length) ms.set(created.map((r) => r.id));
     };
+    // Files dropped from Windows while the Mídia is the page on screen come
+    // in here, into the category chip that is on, as "Do computador…" does
+    // (owner 2026-12-19, D1).
+    useDropTarget(active ? { label: category === ALL ? DROP_TITLE : `${DROP_TITLE} · ${category}`, onFiles: upload } : null);
     // Link do YouTube… (the bar): the url comes from one question
     // (PromptDialog), not a field always on screen (Rodada C, fase b).
     // Opened from the menu bar (Mídia › Do computador… / Link do YouTube…):
