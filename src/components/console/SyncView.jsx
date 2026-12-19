@@ -18,7 +18,7 @@ import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
 import { FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
-import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
+import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
@@ -646,16 +646,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const rowOfLine = (i) => rows.findIndex((r) => (r.g ? i >= r.g.first && i < r.g.end : r.i === i));
     const holderOf = (r) => (r.g ? slideRange(r.g).find((x) => isMark(starts[x])) ?? r.g.first : r.i);
     const pickedLines = () => [...picked].map((k) => rows[k]).filter(Boolean).map(holderOf);
+    // Shift takes from the row clicked last (a plain click counts: owner
+    // 2026-12-19), else from the gold row, to this one (pickRange).
     const pickRow = (k, e) => {
-        setPicked((p) => {
-            const next = new Set(p);
-            if (e.shiftKey && rangeFrom.current !== null) {
-                const [a, b] = [Math.min(rangeFrom.current, k), Math.max(rangeFrom.current, k)];
-                for (let x = a; x <= b; x++) next.add(x);
-            } else if (next.has(k)) next.delete(k); else next.add(k);
-            return next;
-        });
-        if (!e.shiftKey) rangeFrom.current = k;
+        const gold = rowOfLine(sel);
+        const r = pickRange(picked, rangeFrom.current, k, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, from: gold >= 0 ? gold : null });
+        rangeFrom.current = r.anchor;
+        setPicked(r.picked);
     };
     const rowMenu = (e, k, g, i) => {
         e.preventDefault();
@@ -731,7 +728,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const holder = g ? slideRange(g).find((x) => isMark(starts[x])) ?? g.first : i;
                                 return (
                                     <div key={k} role="button" tabIndex={-1} className={`sync-row ${(g ? slideNow === k : i === playingIdx) && !sug ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug ? "is-sug" : ""}`}
-                                        onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { pickRow(k, e); return; } if (picked.size) setPicked(new Set()); pointAt(i); if (isMark(value)) seek(value); }}
+                                        onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { pickRow(k, e); return; } if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); }}
                                         onContextMenu={(e) => rowMenu(e, k, g, i)} title={text}>
                                         <span className="n">{k + 1}</span>
                                         <span className="sync-txt sync-lines">

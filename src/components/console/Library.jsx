@@ -311,7 +311,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                                 {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
                                 {onLyricsWeb && <Btn small onClick={() => onLyricsWeb()}>Buscar na internet</Btn>}
                             </span></Empty>}
-                        {listOf(songs, (s) => { const r = songRow(s, { duplicate: Boolean(dupIds?.has(s.id)), syncing: Boolean(s.audio_url && pending.has(s.audio_url)), showArtist: songLine.artist === true, showKey: songLine.key !== false, showLength: songLine.length !== false }); return (
+                        {listOf(songs, (s) => { const r = songRow(s, { duplicate: Boolean(dupIds?.has(s.id)), syncing: Boolean(s.audio_url && pending.has(s.audio_url)), showArtist: songLine.artist === true, showKey: songLine.key !== false, showLength: songLine.length !== false, tagged: Boolean(state(`song:${s.id}`)) }); return (
                             <Row
                                 key={s.id}
                                 className={inFolder}

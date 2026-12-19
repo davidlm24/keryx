@@ -38,6 +38,9 @@ test("the flags are badges, in a fixed order, never words in the line", () => {
     assert.deepEqual(songRow(synced).badges.map((b) => b.id), ["synced"]);
     assert.deepEqual(songRow(synced, { duplicate: true, syncing: true }).badges.map((b) => b.id), ["syncing", "synced", "duplicate"]);
     assert.equal(songRow(synced, { duplicate: true }).meta, "G · 4:05");
+    // A row that wears "No ar" or "Prévia" drops "Com tempos" (owner 2026-12-19); the warnings stay.
+    assert.deepEqual(songRow(synced, { tagged: true }).badges, []);
+    assert.deepEqual(songRow(synced, { tagged: true, duplicate: true, syncing: true }).badges.map((b) => b.id), ["syncing", "duplicate"]);
     assert.ok(SONG_BADGES.duplicate.warn);
     for (const b of Object.values(SONG_BADGES)) assert.ok(b.icon && b.label, `${b.id} has an icon and its words`);
     assert.deepEqual(songRow({ ...song, slides: [{ start: null }] }).badges, [], "a slide without a time is not synced");
