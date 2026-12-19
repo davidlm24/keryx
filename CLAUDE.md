@@ -757,7 +757,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `layout.libShowArtist` off, `libShowKey`/`libShowLength` on, per
   computer); the artist is always in the tooltip; sincronizada, parece repetida
   and baixando are small badges at the row's end that the hover buttons
-  replace (`songRow` in `src/lib/console/libraryRows.js`, tested). **Menus
+  replace (`songRow` in `src/lib/console/libraryRows.js`, tested); **a row
+wearing "No ar" or "Prévia" drops the "Com tempos" badge** (`tagged`; owner
+2026-12-19: in a narrow column the badge and the tag together wrapped the
+line under the title, so the row grew on air and shrank under the pointer;
+the warnings stay). **Menus
   from a button stay inside the window** (the (+) menus, the tabs' (+), the
   Bíblia's lists): `placeBox` (contextMenu.js, tested) + `usePlaced`
   (Menu.jsx) put them under the button, turned to its other edge or above
@@ -3752,7 +3756,10 @@ errors become wrong splits); the last slide pauses and says "Todos os
 slides marcados"; **several marks move together** (owner 2026-11-11):
 Ctrl/Shift + click on rows or markers, or a row's right click "Selecionar
 daqui até o fim" / "Selecionar todos", selects slides (the blue of
-selecionar vários; Esc clears it first); dragging a marker of one of them
+selecionar vários; Esc clears it first; **Shift takes the range from the
+row clicked last** — a plain click is the anchor, else the gold row —, both
+ends in, in place of what was picked, Ctrl + Shift adding it: `pickRange` in
+lyricSync.js, tested; owner 2026-12-19); dragging a marker of one of them
 or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
 mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`); the
