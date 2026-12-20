@@ -20,6 +20,8 @@ import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
+import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./VideoCuts";
+import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -29,7 +31,7 @@ const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim())
 
 // A time typed in the slide's row (m:ss.cc); Enter or leaving the field
 // keeps it, Esc puts back what was there, empty clears the mark.
-function TimeField({ value, onCommit, sug = false, label = "Tempo do slide" }) {
+function TimeField({ value, onCommit, sug = false, low = false, label = "Tempo do slide" }) {
     const [text, setText] = useState(null);
     const cancelled = useRef(false);
     const shown = text ?? (isMark(value) ? fmtTime(value) : "");
@@ -41,7 +43,7 @@ function TimeField({ value, onCommit, sug = false, label = "Tempo do slide" }) {
         if (v !== undefined) onCommit(v);
     };
     return (
-        <input className={`sync-time ${text !== null && parseTime(text) === undefined ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""}`} value={shown} placeholder="—" aria-label={`${label} (m:ss.cc)`} spellCheck={false}
+        <input className={`sync-time ${text !== null && parseTime(text) === undefined ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder="—" aria-label={`${label} (m:ss.cc)`} spellCheck={false}
             onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onBlur={commit}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== "Escape") return;
@@ -155,6 +157,22 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // The Início used: never past the first marked slide nor the Fim.
     const inicio = live ? null : clampStart(starts, start, end, duration);
     const zero = inicio || 0;
+    // Achar os cortes da letra (owner 2026-12-16, mockup "Marcas sem IA",
+    // quadro D; VideoCuts.jsx, src/lib/console/videoCuts.js): the cuts of a
+    // video that carries the lyrics, as ticks on the ruler; Espaço recording
+    // and a marker dragged snap to them; "Usar os cortes" makes them the
+    // marks, dashed (`cutSug`: { values, low, before }) — one mark leaves the
+    // dashes when touched, Salvar waits for Usar as marcas or Desfazer.
+    const vc = useVideoCuts({ media, video, mediaOnly, slides: n, failed: Boolean(media) && failedUrl === media, duration });
+    const cutsHere = vc.cuts ? cutsInRange(vc.cuts, { from: inicio, to: isMark(end) ? end : null }) : null;
+    const [cutsOffer, setCutsOffer] = useState(false); // the band after a reading
+    const [cropping, setCropping] = useState(null); // the band of the text being marked
+    const [cutSug, setCutSug] = useState(null);
+    useEffect(() => { if (vc.cuts) setCutsOffer(true); }, [vc.cuts]);
+    const cutCarried = (i) => Boolean(cutSug) && isMark(starts[i]) && starts[i] === cutSug.values[i];
+    const cutLow = (i) => cutCarried(i) && Boolean(cutSug.low[i]);
+    // None left dashed (all touched, or undone past them): over.
+    useEffect(() => { if (cutSug && !starts.some((v, i) => isMark(v) && v === cutSug.values[i])) setCutSug(null); }, [starts, cutSug]);
     const [options, setOptions] = useState({});
     const [durations, setDurations] = useState(null);
     const savedDurations = host?.song?.follow_mode === "time" ? host.song.slides?.map((slide) => slide.duration) : [];
@@ -174,7 +192,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const checkpoint = React.useMemo(() => ({
         starts, start, end, endFade, intro, options, durations, split, lineRows, groupRows, media, info: host?.infoDraft,
     }), [starts, start, end, endFade, intro, options, durations, split, lineRows, groupRows, media, host?.infoDraft]);
-    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll && !sug, checkpoint, (d) => {
+    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll && !sug && !cutSug, checkpoint, (d) => {
         if (d.media && d.media !== media) {
             const row = libMedia.find((m) => m.file_url === d.media);
             if (!row || row.missing) { say?.("Localize o arquivo do rascunho na Mídia."); return false; }
@@ -386,9 +404,26 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     const skipAnchor = () => setSug(null);
     const stopRecording = () => setRec(null);
-    const markNext = () => {
+    // Espaço snaps to the nearest cut within half a second (Alt + Espaço:
+    // exactly), never back onto or before an earlier slide's mark.
+    const snapNow = (i, exact) => {
+        const at = now();
+        const s = !exact && cutsHere ? snapToCut(at, cutsHere) : null;
+        const before = Math.max(-Infinity, ...starts.slice(0, i).filter(isMark));
+        if (!s || s.t <= before) return at;
+        if (Math.abs(s.delta) >= 0.05) flashTip(snapWord(s.delta), s.t);
+        return s.t;
+    };
+    const tipTimer = useRef(0);
+    const flashTip = (text, at) => {
+        clearTimeout(tipTimer.current);
+        setDragTip({ text, left: pct(at) });
+        tipTimer.current = setTimeout(() => setDragTip(null), 1600);
+    };
+    useEffect(() => () => clearTimeout(tipTimer.current), []);
+    const markNext = (exact = false) => {
         if (rec === null || rec >= n) return;
-        const next = recordMark(starts, rec, now());
+        const next = recordMark(starts, rec, snapNow(rec, exact));
         change(next);
         setSel(rec);
         // On to the next slide; none left: the end, said.
@@ -423,6 +458,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setMedia(row.file_url);
         setMediaDur(null);
         setT(0);
+        setCutSug(null);
+        setCutsOffer(false);
+        setCropping(null);
         if (marked) say?.("Marcas mantidas. Confira os tempos com o novo arquivo.");
     };
     const fromComputer = async (file) => { try { const row = await mediaFromComputer(file); if (row) chooseMedia(row); } catch (err) { say?.(err?.message || "Não foi possível enviar o arquivo."); } };
@@ -436,13 +474,46 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         change(byLine ? distributeSlides(firsts, n, until, zero) : distribute(n, until, zero));
     };
 
+    // Usar os cortes: one mark per slide from the cuts (cutsPlan), dashed;
+    // marks there were are asked first (Desfazer brings them back).
+    const takeCuts = async () => {
+        const count = byLine ? slideOf.length : n;
+        const plan = cutsPlan(cutsHere, count, { left: zero, right: isMark(end) ? end : duration });
+        if (plan.kind === "none") return;
+        if (marked && !(await ask({ title: "Trocar as marcas?", text: `${marked === 1 ? "A marca de agora dá lugar" : `As ${marked} marcas de agora dão lugar`} às dos cortes do vídeo. Desfazer volta atrás.`, ok: "Trocar" }))) return;
+        const at = (k) => (byLine ? firsts[k] : k);
+        const next = Array.from({ length: n }, () => null);
+        const low = Array.from({ length: n }, () => false);
+        plan.values.forEach((v, k) => { next[at(k)] = v; low[at(k)] = plan.low[k]; });
+        snapshot();
+        setStarts(next);
+        setSug(null);
+        setDone(null);
+        setFinished(false);
+        setRec(null);
+        setCutsOffer(false);
+        setCutSug({ values: next, low, before: starts });
+        pause();
+        seek(zero);
+    };
+    const undoCuts = () => { if (!cutSug) return; snapshot(); setStarts(cutSug.before); setCutSug(null); setCutsOffer(true); };
+    // Conferir a próxima: 3 s before the next orange one after now, playing.
+    const checkNextCut = () => {
+        const lows = starts.map((v, i) => (cutLow(i) ? v : null)).filter(isMark).sort((a, b) => a - b);
+        if (!lows.length) return;
+        const v = lows.find((x) => x > now() + 1) ?? lows[0];
+        seek(Math.max(zero, v - 3));
+        play();
+    };
+    const readCrop = () => { const band = cropping; setCropping(null); vc.find(band); };
+
     const leave = async (all = false) => {
         if (dirtyAll) {
             const a = await ask(unsavedQuestion(`"${host.sub || title}" tem mudanças não salvas.`));
             if (!a) return;
             // Salvar / Aplicar: what the bar's button does, then on where it was going.
             if (a === "save") {
-                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : host?.blocked || "Nada para salvar."); return; }
+                if (!canApply) { say?.(cutSug ? "Use ou desfaça as marcas tracejadas antes de salvar." : sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : host?.blocked || "Nada para salvar."); return; }
                 apply(all);
                 return;
             }
@@ -463,10 +534,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         };
         if (await onApply(timesDirty ? starts : initial, extra, { start, end, endFade, marksDirty }, all)) recovery.clear();
     };
-    const canApply = dirtyAll && !sug && !host?.blocked;
+    const canApply = dirtyAll && !sug && !cutSug && !host?.blocked;
     if (escRef) escRef.current = (mode) => {
         if (mode === "esc" && picking) setPicking(false);
         else if (mode === "esc" && find) setFind(null);
+        else if (mode === "esc" && cropping) setCropping(null);
         else if (mode === "esc" && picked.size) setPicked(new Set());
         else if (mode === "esc" && rec !== null) stopRecording();
         else if (mode === "esc" && endRec) setEndRec(false);
@@ -493,13 +565,14 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
         // Ctrl+Z undoes too (Backspace stays), as everywhere in KERYX.
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); undoLast(); return; }
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        // Alt + Espaço while recording marks exactly where it is (no snap to a cut).
+        if (e.ctrlKey || e.metaKey || (e.altKey && !(e.key === " " && rec !== null))) return;
         // The Fim's and the Início's flags, focused, nudge themselves with ← → (onEndKey, onStartKey).
         if (e.target?.closest?.(".sync-mk.is-end, .sync-mk.is-start, .sync-ov") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
         const k = e.key;
         let done = true;
         if (k === " ") {
-            if (rec !== null) markNext();
+            if (rec !== null) markNext(e.altKey);
             // After the last slide: play, then Espaço where the song is over.
             else if (endRec) { if (playing) { changeEnd(now()); pause(); } else play(); }
             else if (sug && playing) anchorAt(now());
@@ -576,7 +649,16 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             setSel(d.i);
         }
         // A mark never goes before the Início (the Início never passes it).
-        if (!d.group) { setStarts(setMark(d.base, d.i, Math.max(zero, timeAtX(e.clientX)))); return; }
+        // Near a cut it snaps there (8 px, at most half a second; Alt: exactly).
+        if (!d.group) {
+            let v = Math.max(zero, timeAtX(e.clientX));
+            const w = laneRef.current?.getBoundingClientRect().width || 0;
+            const s = cutsHere && !e.altKey && w ? snapToCut(v, cutsHere, Math.min(SNAP, (8 / w) * span)) : null;
+            if (s) v = s.t;
+            setDragTip(s ? { text: "grudou no corte", left: pct(v) } : null);
+            setStarts(setMark(d.base, d.i, v));
+            return;
+        }
         const next = shiftMarks(d.base, d.group, timeAtX(e.clientX) - d.from);
         setStarts(next);
         const moved = isMark(next[d.i]) && isMark(d.base[d.i]) ? next[d.i] - d.base[d.i] : 0;
@@ -726,8 +808,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             {rows.map(({ k, i, g, text, label, value }) => {
                                 const inside = (x) => (g ? x !== null && x >= g.first && x < g.end : x === i);
                                 const holder = g ? slideRange(g).find((x) => isMark(starts[x])) ?? g.first : i;
+                                const cutDash = cutCarried(holder);
+                                const cutDoubt = cutLow(holder);
                                 return (
-                                    <div key={k} role="button" tabIndex={-1} className={`sync-row ${(g ? slideNow === k : i === playingIdx) && !sug ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug ? "is-sug" : ""}`}
+                                    <div key={k} role="button" tabIndex={-1} className={`sync-row ${(g ? slideNow === k : i === playingIdx) && !sug ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || cutDash ? "is-sug" : ""}`}
                                         onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { pickRow(k, e); return; } if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); }}
                                         onContextMenu={(e) => rowMenu(e, k, g, i)} title={text}>
                                         <span className="n">{k + 1}</span>
@@ -735,7 +819,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             {label && <b className="sync-lab">[{label}]</b>}
                                             {text ? String(text).split("\n").map((l, x) => <span key={x}>{l}</span>) : <span className="sync-silent">sem letra</span>}
                                         </span>
-                                        <TimeField value={value} sug={Boolean(sug)} onCommit={(v) => (g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
+                                        {cutDoubt && <span className="sync-chk" title="Uma troca duvidosa ou estimada: toque um pouco antes e confira">confira</span>}
+                                        <TimeField value={value} sug={Boolean(sug) || cutDash} low={cutDoubt} onCommit={(v) => (g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
                                         <span className="sync-acts">
                                             <IconBtn small name="minus" title={`−${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={(e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), -STEP) : nudge(starts, holder, -STEP)); }} />
                                             <IconBtn small name="plus" title={`+${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={(e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), STEP) : nudge(starts, holder, STEP)); }} />
@@ -825,7 +910,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                 actions={<>
                     <Btn small onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : host.blocked || "Salvar alterações · Ctrl+S"}>{applyWord}</Btn>
+                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={cutSug ? "Use ou desfaça as marcas tracejadas" : sug ? "Marque o 1º slide com Espaço, ou Pular" : host.blocked || "Salvar alterações · Ctrl+S"}>{applyWord}</Btn>
                 </>} />
             {recovery.banner}
             <div className="win-body sync">
@@ -838,9 +923,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         {host?.canUnlink && media && <Btn small onClick={() => { pause(); setPlaying(false); clk.current = { base: 0, at: null }; setMedia(""); setMediaDur(null); setT(0); }}>Desvincular mídia</Btn>}
                         {picking && <PlaybackPicker anchorRef={pickAnchor} media={libMedia} current={media} onPick={chooseMedia} onClose={() => setPicking(false)} onComputer={() => { setPicking(false); fileRef.current?.click(); }} />}
                         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; fromComputer(f); }} />
+                        {video && n > 0 && !mediaOnly && <CutsButton vc={vc} />}
                         {video && n > 0 && !mediaOnly && <Seg small label="Visualização" value={sideBySide ? "lado" : "sobre"} onChange={(v) => { const next = v === "lado"; setSideBySide(next); try { localStorage.setItem("keryx.sync.sideBySide", next ? "1" : "0"); } catch { /* preference is optional */ } }} options={[["sobre", "Sobrepostos"], ["lado", "Lado a lado"]]} />}
                         <Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} />
                     </>} bodyStyle={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)" }}>
+                        <CutsNotes vc={vc} count={byLine ? slideOf.length : n} offer={cutsOffer && !cutSug && rec === null}
+                            onUse={takeCuts} onDismiss={() => setCutsOffer(false)}
+                            cropping={Boolean(cropping)} onCrop={() => { setCropping(vc.crop || CROP_START); pause(); }} onCropRead={readCrop} onCropCancel={() => setCropping(null)}
+                            result={cutSug ? { dashed: starts.filter((_, i) => cutCarried(i)).length, lows: starts.filter((_, i) => cutLow(i)).length } : null}
+                            onCheckNext={checkNextCut} onKeep={() => setCutSug(null)} onUndo={undoCuts} />
                         {sug && (
                             <div className="sync-note is-ask" role="status">
                                 <span className="sync-step" aria-hidden="true">1</span>
@@ -890,7 +981,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </div>
                         )}
                         {media && failedUrl === media && <span className="kx-warn" role="alert">Não foi possível reproduzir o arquivo. Confira a Mídia ou escolha outro arquivo.</span>}
-                        <div className={`sync-stage ${video ? "is-video" : ""} ${video && n > 0 && !mediaOnly && sideBySide ? "is-side-by-side" : ""}`}>
+                        <div className={`sync-stage ${video ? "is-video" : ""} ${video && n > 0 && !mediaOnly && sideBySide ? "is-side-by-side" : ""} ${cropping ? "is-cropping" : ""}`}>
                             {video && <video ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} onError={() => setFailedUrl(media)} />}
                             {!video && !live && <audio ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} onError={() => setFailedUrl(media)} />}
                             {!video && <span className="sync-src"><Icon name={live ? "clock" : mediaOnly ? "volume" : "music"} />{live ? "Relógio ao vivo" : mediaOnly ? "Áudio" : "Playback"}</span>}
@@ -918,6 +1009,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             {byLine
                                 ? slideNow >= 0 && !sug && <span className="sync-now">Slide {slideNow + 1}{slideOf[slideNow].label ? ` · ${slideOf[slideNow].label}` : ""}</span>
                                 : playingIdx >= 0 && !sug && <span className="sync-now">Slide {playingIdx + 1}{slides[playingIdx]?.label ? ` · ${slides[playingIdx].label}` : ""}</span>}
+                            {video && cropping && <CropBox videoRef={mediaRef} value={cropping} onChange={setCropping} />}
                         </div>
                         <div className="sync-ctl">
                             <IconBtn name="skip-back" title={inicio ? "Voltar ao Início marcado" : "Voltar ao início"} onClick={() => seek(zero)} />
@@ -940,12 +1032,12 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         <SyncTimeline duration={duration} t={t} from={from} span={span} laneRef={laneRef} media={live ? "" : media} tip={dragTip}
                             markers={starts.flatMap((v, i) => (isMark(v) ? [{
                                 key: i, v,
-                                cls: `${byLine && !slideStartLines.has(i) ? "is-line" : ""} ${i === playingIdx && !sug ? "is-air" : ""} ${i === sel ? "is-sel" : ""} ${picked.has(rowOfLine(i)) ? "is-marked" : ""} ${sug ? "is-sug" : ""}`,
-                                title: `Slide ${byLine ? slideAt(i) + 1 : i + 1} · ${fmtTime(v)} · arraste para ajustar · Ctrl ou Shift seleciona vários`,
+                                cls: `${byLine && !slideStartLines.has(i) ? "is-line" : ""} ${i === playingIdx && !sug ? "is-air" : ""} ${i === sel ? "is-sel" : ""} ${picked.has(rowOfLine(i)) ? "is-marked" : ""} ${sug || cutCarried(i) ? "is-sug" : ""} ${cutLow(i) ? "is-low" : ""}`,
+                                title: `Slide ${byLine ? slideAt(i) + 1 : i + 1} · ${fmtTime(v)}${cutLow(i) ? " · confira" : ""} · arraste para ajustar · Ctrl ou Shift seleciona vários`,
                                 label: byLine ? (slideStartLines.has(i) ? slideOf.findIndex((g) => i >= g.first && i < g.end) + 1 : "") : i + 1,
                                 onPointerDown: dragMarker(i), onPointerMove: moveMarker, onPointerUp: dropMarker,
                             }] : []))}
-                            overviewMarks={starts.filter(isMark)}
+                            overviewMarks={starts.filter(isMark)} cuts={cutsHere || []}
                             end={live ? null : end} endFade={endFade} onEndDown={dragEnd} onEndMove={moveEnd} onEndUp={dropEnd} onEndKey={onEndKey}
                             start={inicio} onStartDown={dragStart} onStartMove={moveStart} onStartUp={dropStart} onStartKey={onStartKey}
                             onSeekStart={seekFromRuler} onSeekMove={seekFromRuler} onSeekEnd={() => {}}

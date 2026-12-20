@@ -3897,6 +3897,46 @@ concat, the playback's sound, H.264 + AAC 1080p30; progress over
 in Editar vídeo** (owner 2026-12-07; MediaEditor.jsx, above: "Sincronizar
 com uma letra…" there took the place of the menus' "Marcar os tempos com uma
 letra…"; `songPick.js`, tested, still lists the songs using the file first).
+**Achar os cortes da letra** (owner 2026-12-16, mockup "Marcas sem IA",
+quadro D: D1 = C, D2 = B, M = A — no menu-bar item: it is a step inside
+Marcar os tempos, on a video already open there; no AI): for a VIDEO OF THE
+COMPUTER that already carries the lyrics, a button in the video panel's
+header (never by itself: pressing it says the video has the lyrics, so
+snapping is right; a YouTube link, an audio and a page with no slides say
+why not, `cutsWhy`) has main read where the picture changes at once —
+`electron/videoCuts.cjs` (tested against ffmpeg 9.0.2 output in
+`electron/fixtures/videoCuts/`: two synthetic lyric videos, a still and a
+moving background, plus the moving one cropped) runs the installer's ffmpeg
+(the YouTube tools' folder, as lyricVideo.cjs) with `fps=10,scale=320:-2,
+[crop],select='gte(scene,0)',metadata=print:file=-` and keeps the frames
+that are the strongest within `MIN_GAP` 0,4 s, above `NOISE_K` × the video's
+90th percentile (never under `ABS_MIN`) and at least `PEER_K` of the typical
+cut (`pickCuts`); a job is start → poll → cancel over `keryx:videoCuts`
+(preload `videoCuts.call`; the preview server runs the same module at
+`/__keryx/video-cuts` when `npm run youtube:tools` brought ffmpeg). The page
+(`VideoCuts.jsx`: `useVideoCuts`, `CutsButton`, `CutsNotes`, `CropBox`;
+rules in `src/lib/console/videoCuts.js`, tested) draws each cut as a light
+triangle on the ruler and a dotted line down the lane (SyncTimeline `cuts`,
+only between the Início and the Fim), says "18 cortes" in the header, and:
+Espaço while recording SNAPS to the nearest cut within `SNAP` 0,5 s, never
+onto an earlier slide's mark ("grudou no corte · −0,35 s" over the lane;
+Alt + Espaço marks exactly); a marker dragged within 8 px of a cut snaps too
+(Alt: exactly). The band after a reading (`cutsBand`): as many cuts as
+slides = gold "Usar os cortes"; more = orange, the N strongest in order, the
+doubtful (under twice the strongest left out) orange; fewer = orange, the
+missing slides by estimate (`cutsPlan`'s `less`: a DP that keeps the slides
+as even as the video's usual gap), orange; no cut = says so. **The band of
+the text** (D1 = C: the whole picture first, a rectangle only when the count
+does not match — "Marcar a faixa do texto…" on the "more" and "none"
+bands): a white rectangle over the picture (its content box), body and
+corners drag, arrows move it, "Ler os cortes nesta faixa" reads again only
+there; kept while the page is open, nothing stored. Used cuts come in like
+the marks of another recording (fase 1): dashed gold, the doubtful ORANGE
+with "confira", replacing marks asks first, Salvar waits for **Usar as
+marcas** or **Desfazer** (back to the marks before), touching a mark makes
+only it ordinary (`cutSug` = { values, low, before }; the same classes
+`is-sug`/`is-low`/`sync-chk` as fase 1's `sug.aligned`, to be one state when
+both are in). A new file forgets the cuts.
 **The song's video or playback is a
 Mídia row** (owner 2026-11-10): the editor's "Vídeo ou playback…" opens
 `PlaybackPicker.jsx` (Vídeos · Áudios, a search, the Mídia's rows through

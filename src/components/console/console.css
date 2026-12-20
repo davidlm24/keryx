@@ -2969,6 +2969,34 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-empty { position: relative; z-index: var(--z-screen); max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; color: var(--fg-2); font-size: var(--fs-content); line-height: 1.5; padding: var(--space-3); }
 .console .sync .sync-empty-b { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .console .sync .sync-lyric > .kx-meta { font-size: var(--fs-ui); font-weight: 400; text-shadow: none; }
+/* Achar os cortes da letra (owner 2026-12-16, mockup "Marcas sem IA",
+   quadro D; VideoCuts.jsx): each cut a light triangle at the ruler's foot and
+   a dotted line down the lane, under the marks; the header's count; the band
+   of the text (D1 = C), a white rectangle over the picture with the rest
+   dimmed. The marks used from the cuts are the dashed gold of Buscar marcas,
+   the doubtful ones orange with a "confira" chip — the same rules as the
+   marks carried from another recording (fase 1), kept identical. */
+.console .sync .sync-cut { position: absolute; bottom: 0; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--fg-2); pointer-events: none; }
+.console .sync .sync-cutl { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dotted color-mix(in srgb, var(--fg-3) 70%, transparent); }
+.console .sync .sync-cuts-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.console .sync .sync-stage.is-cropping > :is(.sync-lyric, .sync-empty, .sync-now) { visibility: hidden; }
+.console .sync .sync-crop-area { position: absolute; z-index: var(--z-screen); pointer-events: none; }
+.console .sync .sync-crop { position: absolute; box-sizing: border-box; border: 2px solid var(--fg-1); border-radius: 4px; box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg-0) 55%, transparent); cursor: move; pointer-events: auto; touch-action: none; }
+.console .sync .sync-crop:focus-visible { outline: 2px solid var(--prev); outline-offset: 2px; }
+.console .sync .sync-crop-l { position: absolute; left: 6px; top: 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--fg-1); pointer-events: none; }
+.console .sync .sync-crop-h { position: absolute; width: 12px; height: 12px; border-radius: 2px; background: var(--fg-1); }
+.console .sync .sync-crop-h.is-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.console .sync .sync-crop-h.is-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.console .sync .sync-crop-h.is-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.console .sync .sync-crop-h.is-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.console .sync .sync-mk.is-sug.is-low { border-left-color: var(--warn); }
+.console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: var(--warn); color: var(--bg-0); box-shadow: none; font-weight: 700; }
+.console .sync .sync-time.is-sug.is-low { color: var(--warn-fg); outline-color: var(--warn); }
+.console .sync .sync-chk { flex: none; height: 18px; padding: 0 7px; border-radius: 99px; display: inline-flex; align-items: center; font-size: var(--fs-meta); font-weight: 600; color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn); }
+.console .sync .sync-note.is-warn { background: color-mix(in srgb, var(--warn) 16%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent); }
+.console .sync .sync-warn { flex: none; color: var(--warn-fg); }
+.console .sync .sync-bar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--bg-0); overflow: hidden; }
+.console .sync .sync-bar > i { display: block; height: 100%; background: var(--fg-2); transition: width var(--dur-fold) linear; }
 /* Its dialog (SyncMarks.jsx), on the Importar músicas frame. */
 .console .dialog.confirm-dialog.import-dialog.sync-marks { width: min(620px, calc(100% - 32px)); }
 .console .sync-marks .sm-head { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-3) var(--space-2); }
@@ -3063,6 +3091,13 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* The Editor de temas' snap marks (T1/T2 = A): the third and column as a ring, the limit solid. */
   .console .le-zone { background: transparent; box-shadow: inset 0 0 0 1px Highlight; }
   .console .le-safe.is-limit { border-style: solid; border-color: Highlight; box-shadow: none; }
+  /* Marcar os tempos' cuts: the triangle and the band of the text in system colours; the doubtful marks' orange is a background, so a dashed edge. */
+  .console .sync .sync-cut { border-bottom-color: CanvasText; }
+  .console .sync .sync-crop { border-color: Highlight; box-shadow: none; }
+  .console .sync .sync-crop-h { background: Highlight; }
+  .console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: Canvas; color: CanvasText; outline: 2px dashed CanvasText; outline-offset: -2px; }
+  .console .sync .sync-chk { outline: 1px dashed CanvasText; outline-offset: -1px; }
+  .console .sync .sync-bar > i { background: Highlight; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }

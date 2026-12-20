@@ -13,6 +13,9 @@ import { peaks, columns, leadSilence, BUCKETS } from "@/lib/console/waveform";
 //   - the lane: only the marks (a flag per slide with its number, the Fim in
 //     red with its fade band, past it hatched; the Início in white, before
 //     it hatched — owner 2026-11-28, C1 A), over the sound's wave.
+// The cuts of a lyric video (owner 2026-12-16, quadro D; `cuts`, read by
+// "Achar os cortes da letra"): a light triangle on the ruler and a dotted
+// line down the lane each, under the marks.
 // The wheel slides the window, Ctrl + the wheel zooms (onWheel). The marks'
 // drags are SyncView's (laneRef maps the pointer to a time).
 
@@ -86,7 +89,7 @@ function WaveCanvas({ wave, from, span, t }) {
     return <canvas ref={ref} className="sync-wave" aria-hidden="true" />;
 }
 
-export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
+export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], cuts = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
     const { wave } = useWaveform(media || "");
     const pct = (x) => `${fracOf(x, from, span) * 100}%`;
     const whole = (x) => `${duration ? Math.min(100, Math.max(0, (x / duration) * 100)) : 0}%`;
@@ -159,6 +162,7 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
                             {k.label && <span className="sync-tlab" style={{ left: pct(k.t) }}>{k.label}</span>}
                         </React.Fragment>
                     ))}
+                    {cuts.filter((c) => c.t >= from && c.t <= from + span).map((c) => <i key={c.t} className="sync-cut" style={{ left: pct(c.t) }} />)}
                     <i className="sync-grip" style={{ left: pct(t) }} />
                 </div>
                 <div className="sync-lane" ref={laneRef} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onLaneClick?.(e.clientX); }}>
@@ -166,6 +170,7 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
                     {wave && <WaveCanvas wave={wave} from={from} span={span} t={t} />}
                     {Number.isFinite(end) && <i className="sync-fade" style={{ left: pct(end), width: `${((endFade || 0) / span) * 100}%` }} />}
                     {endTo !== null && duration > endTo && <i className="sync-after" style={{ left: pct(endTo) }} />}
+                    {cuts.filter((c) => c.t >= from && c.t <= from + span).map((c) => <i key={c.t} className="sync-cutl" style={{ left: pct(c.t) }} />)}
                     {Number.isFinite(start) && <i className="sync-before" style={{ right: `${(1 - Math.max(0, Math.min(1, fracOf(start, from, span)))) * 100}%` }} />}
                     {markers.map((m) => (
                         <span key={m.key} className={`sync-mk ${m.cls || ""}`} style={{ left: pct(m.v) }} title={m.title}
