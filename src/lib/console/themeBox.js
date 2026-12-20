@@ -108,3 +108,70 @@ export function marginFromEdge(xPct) {
     const m = Math.round(clamp(Math.min(Number(xPct) || 0, 100 - (Number(xPct) || 0)), 0, MARGIN_MAX));
     return m === MARGIN_DEFAULT ? "" : m;
 }
+
+// ---- Where the text itself sits (owner 2026-12-20: the box jumped up when
+// a drag began, and the text leapt when it crossed from Alto to Meio) ----
+// The renderer does not place a third of the safe area: it puts the TEXT's
+// top under the area's top (Alto, screen.css: 2cqw more padding), its centre
+// on the screen's centre (Meio) or its foot over the area's foot (Baixo, 1cqw
+// more), then moves it by the nudge (% of the screen's height), never out of
+// that position's padding box (ScreenRenderer useFit, clampShift). With the
+// text's measured height those are exact, so a drag can put the text where
+// the pointer says and pick the fields that draw it there.
+const CQW_H = 100 / SCREEN_H; // 1cqw in % of the screen's height
+const TOP_EXTRA = 2 * CQW_H;
+const BOTTOM_EXTRA = 1 * CQW_H;
+export const NUDGE_STEP = 0.5;
+// Within this of a position's own place (no nudge), the text lands on it.
+export const NUDGE_SNAP = 1.5;
+const NUDGE_MAX = 20;
+const roundStep = (n) => Math.round(n / NUDGE_STEP) * NUDGE_STEP;
+
+// The text's top with no nudge in each position, and the tops each one can
+// reach with one: { top, middle, bottom } of { at, lo, hi } (% of the height).
+// h: the text's height (% of the screen's height), as drawn.
+export function textAnchors(h, margin = MARGIN_DEFAULT) {
+    const a = safeArea(margin);
+    const hh = clamp(Number(h) || 0, 0, a.h);
+    const box = {
+        top: [a.y + TOP_EXTRA, a.y + a.h],
+        middle: [a.y, a.y + a.h],
+        bottom: [a.y, a.y + a.h - BOTTOM_EXTRA],
+    };
+    const at = { top: a.y + TOP_EXTRA, middle: 50 - hh / 2, bottom: a.y + a.h - BOTTOM_EXTRA - hh };
+    const out = {};
+    for (const p of POSITIONS) {
+        const [areaTop, areaBottom] = box[p];
+        // The nudge moves it at most 20 % either way, and never out of its box.
+        const lo = Math.max(areaTop, at[p] - NUDGE_MAX), hi = Math.min(areaBottom - hh, at[p] + NUDGE_MAX);
+        out[p] = { at: at[p], lo: Math.min(lo, at[p]), hi: Math.max(hi, at[p]) };
+    }
+    return out;
+}
+
+// The fields that draw a text of height h with its top at `top` (or as near
+// as the screen allows): the position whose third of the safe area holds the
+// text's centre, else the one that gets closest, and the rest as the nudge,
+// in steps of 0.5 %, landing on the position itself within 1.5 %. Moving the
+// pointer a little never moves the text more than that: the tops on both
+// sides of a change of position are the same. -> { text_position,
+// text_nudge, top } ("" = the factory Meio / no nudge; top = where it lands).
+export function placeText(top, h, margin = MARGIN_DEFAULT) {
+    const a = safeArea(margin);
+    const anchors = textAnchors(h, margin);
+    const want = Number(top) || 0;
+    const centre = want + (Number(h) || 0) / 2;
+    const third = centre < a.y + a.h / 3 ? "top" : centre > a.y + (2 * a.h) / 3 ? "bottom" : "middle";
+    const reach = (p) => clamp(want, anchors[p].lo, anchors[p].hi);
+    const gap = (p) => Math.abs(reach(p) - want);
+    const best = Math.min(...POSITIONS.map(gap));
+    const pos = gap(third) <= best + 0.01 ? third : POSITIONS.find((p) => gap(p) <= best + 0.01);
+    let nudge = roundStep(reach(pos) - anchors[pos].at);
+    if (Math.abs(nudge) < NUDGE_SNAP) nudge = 0;
+    nudge = clamp(nudge, -NUDGE_MAX, NUDGE_MAX);
+    return {
+        text_position: pos === "middle" ? "" : pos,
+        text_nudge: nudge === 0 ? "" : nudge,
+        top: round1(clamp(anchors[pos].at + nudge, anchors[pos].lo, anchors[pos].hi)),
+    };
+}

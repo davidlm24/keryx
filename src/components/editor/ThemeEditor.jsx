@@ -24,7 +24,7 @@ import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
 import { useChurchFonts } from "../console/useConsoleData";
-import { themeBoxRect, rectToTheme, MIN_WIDTH, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
+import { themeBoxRect, rectToTheme, placeText, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
@@ -255,8 +255,10 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // The gold box hugs the text as it is drawn (owner 2026-11-12, P3 = A):
     // its top and height follow the rendered slide — so changing the size
     // visibly moves the box — while the width stays the theme largura the
-    // handles edit. While dragging, the model box (the 9 positions) leads;
-    // before the first measure (fonts still coming) it stands in whole.
+    // handles edit. Dragging too (owner 2026-12-20: it jumped to the model's
+    // third when a drag began): the drag moves the TEXT (placeText) and the
+    // box keeps hugging it. Before the first measure (fonts still coming) the
+    // model box stands in whole.
     const [measured, setMeasured] = useState(null);
     useLayoutEffect(() => {
         const screen = screenRef.current;
@@ -279,7 +281,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         document.fonts?.addEventListener?.("loadingdone", later);
         return () => { cancelAnimationFrame(raf); ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", later); };
     }, [doc, sample, slide]);
-    const shownRect = rect && measured && !dragging ? { ...rect, y: measured.y, h: measured.h } : rect;
+    const shownRect = rect && measured ? { ...rect, y: measured.y, h: measured.h } : rect;
     // The theme's Margem (owner 2026-10-30, M = A): the dashed safe area.
     const margin = viewDraft ? marginOf(viewDraft) : 8;
     const SAFE = safeArea(margin);
@@ -288,16 +290,23 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (!r || !r.width) return { x: 0, y: 0 };
         return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 };
     };
+    // A press starts nothing until the pointer has moved 3 px (a click on the
+    // box is not a step of the history). The text's top and height as drawn
+    // are where the move starts from (shownRect: what the operator grabbed).
     const startDrag = (e, handle = null) => {
         e.preventDefault(); e.stopPropagation();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { handle, from: pct(e), rect0: rect, pending: null, margin, safe: SAFE };
-        history.begin(`drag:${Date.now()}`); // the whole drag is one step
-        setDragging(true);
+        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin, safe: SAFE };
     };
     const onMove = (e) => {
         const d = drag.current;
         if (!d) return;
+        if (!d.started) {
+            if (Math.hypot(e.clientX - d.px.x, e.clientY - d.px.y) < 3) return;
+            d.started = true;
+            history.begin(`drag:${Date.now()}`); // the whole drag is one step
+            setDragging(true);
+        }
         const p = pct(e);
         const dx = p.x - d.from.x, dy = p.y - d.from.y;
         // A corner of the safe area: the Margem follows the pointer.
@@ -310,6 +319,12 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - d.safe.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
         else r = { ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy };
         d.pending = rectToTheme(r, { box: draft.text_box, margin: d.margin });
+        // Moving: the column from the box, the height from the text itself,
+        // so the text lands where the pointer puts it (themeBox.js placeText).
+        if (!d.handle && d.text0) {
+            const { text_position, text_nudge } = placeText(d.text0.top + dy, d.text0.h, d.margin);
+            d.pending = { ...d.pending, text_position, text_nudge };
+        }
         }
         if (!dragFrame.current) dragFrame.current = requestAnimationFrame(() => {
             dragFrame.current = 0;
@@ -322,6 +337,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (dragFrame.current) cancelAnimationFrame(dragFrame.current);
         dragFrame.current = 0;
         drag.current = null;
+        if (!current.started) return; // a click: nothing moved
         setDragPatch(null);
         if (!cancel && current.pending) set(current.pending);
         history.end();
@@ -418,8 +434,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             </span>
                             <span className="k">Ajuste fino</span>
                             <span className="nv-inline">
-                                <input type="range" className="le-range" min={-20} max={20} step={1} value={Number(draft.text_nudge) || 0} onChange={(e) => set({ text_nudge: Number(e.target.value) === 0 ? "" : Number(e.target.value) })} aria-label="Ajuste fino vertical" />
-                                <span className="kx-meta">{Number(draft.text_nudge) || 0}%</span>
+                                <input type="range" className="le-range" min={-20} max={20} step={NUDGE_STEP} value={Number(draft.text_nudge) || 0} onChange={(e) => set({ text_nudge: Number(e.target.value) === 0 ? "" : Number(e.target.value) })} aria-label="Ajuste fino vertical" />
+                                <span className="kx-meta">{String(Number(draft.text_nudge) || 0).replace(".", ",")} %</span>
                             </span>
                             <span className="k">Margem</span>
                             <span className="nv-inline">
