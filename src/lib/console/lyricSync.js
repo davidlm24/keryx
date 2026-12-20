@@ -261,6 +261,26 @@ export function shiftMarks(starts, lines, delta) {
     return out;
 }
 
+// Which slides are picked after a click with Ctrl or Shift on row `k` (owner
+// 2026-12-19: "selecionando o primeiro, clicando shift e depois o último, os
+// outros no meio selecionam também" — a plain click kept no anchor, so Shift
+// only took the last). Shift: from the anchor to `k`, both ends in, in place
+// of what was picked (Ctrl + Shift adds the range); the anchor is the row
+// clicked last without Shift, else `from` (the gold row), else `k` itself.
+// Ctrl: that row in or out, and it becomes the anchor.
+// -> { picked: Set, anchor }
+export function pickRange(picked, anchor, k, { shift = false, ctrl = false, from = null } = {}) {
+    if (!shift) {
+        const next = new Set(picked);
+        if (next.has(k)) next.delete(k); else next.add(k);
+        return { picked: next, anchor: k };
+    }
+    const a = anchor ?? from ?? k;
+    const next = new Set(ctrl ? picked : []);
+    for (let x = Math.min(a, k); x <= Math.max(a, k); x++) next.add(x);
+    return { picked: next, anchor: a };
+}
+
 // The line Espaço marks next (the gold one) after line `i` was marked: the
 // next line with no mark, never past a gap the operator left; -1 = all
 // marked from there on.

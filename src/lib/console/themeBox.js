@@ -108,3 +108,138 @@ export function marginFromEdge(xPct) {
     const m = Math.round(clamp(Math.min(Number(xPct) || 0, 100 - (Number(xPct) || 0)), 0, MARGIN_MAX));
     return m === MARGIN_DEFAULT ? "" : m;
 }
+
+// ---- Where the text itself sits (owner 2026-12-20: the box jumped up when
+// a drag began, and the text leapt when it crossed from Alto to Meio) ----
+// The renderer does not place a third of the safe area: it puts the TEXT's
+// top under the area's top (Alto, screen.css: 2cqw more padding), its centre
+// on the screen's centre (Meio) or its foot over the area's foot (Baixo, 1cqw
+// more), then moves it by the nudge (% of the screen's height), never out of
+// that position's padding box (ScreenRenderer useFit, clampShift). With the
+// text's measured height those are exact, so a drag can put the text where
+// the pointer says and pick the fields that draw it there.
+const CQW_H = 100 / SCREEN_H; // 1cqw in % of the screen's height
+const TOP_EXTRA = 2 * CQW_H;
+const BOTTOM_EXTRA = 1 * CQW_H;
+export const NUDGE_STEP = 0.5;
+// Within this of a position's own place (no nudge), the text lands on it.
+export const NUDGE_SNAP = 1.5;
+const NUDGE_MAX = 20;
+const roundStep = (n) => Math.round(n / NUDGE_STEP) * NUDGE_STEP;
+
+// The text's top with no nudge in each position, and the tops each one can
+// reach with one: { top, middle, bottom } of { at, lo, hi } (% of the height).
+// h: the text's height (% of the screen's height), as drawn.
+export function textAnchors(h, margin = MARGIN_DEFAULT) {
+    const a = safeArea(margin);
+    const hh = clamp(Number(h) || 0, 0, a.h);
+    const box = {
+        top: [a.y + TOP_EXTRA, a.y + a.h],
+        middle: [a.y, a.y + a.h],
+        bottom: [a.y, a.y + a.h - BOTTOM_EXTRA],
+    };
+    const at = { top: a.y + TOP_EXTRA, middle: 50 - hh / 2, bottom: a.y + a.h - BOTTOM_EXTRA - hh };
+    const out = {};
+    for (const p of POSITIONS) {
+        const [areaTop, areaBottom] = box[p];
+        // The nudge moves it at most 20 % either way, and never out of its box.
+        const lo = Math.max(areaTop, at[p] - NUDGE_MAX), hi = Math.min(areaBottom - hh, at[p] + NUDGE_MAX);
+        out[p] = { at: at[p], lo: Math.min(lo, at[p]), hi: Math.max(hi, at[p]) };
+    }
+    return out;
+}
+
+// The fields that draw a text of height h with its top at `top` (or as near
+// as the screen allows): the position whose third of the safe area holds the
+// text's centre, else the one that gets closest, and the rest as the nudge,
+// in steps of 0.5 %, landing on the position itself within 1.5 %. Moving the
+// pointer a little never moves the text more than that: the tops on both
+// sides of a change of position are the same. -> { text_position,
+// text_nudge, top, limit } ("" = the factory Meio / no nudge; top = where it
+// lands; limit = it was asked past what the screen allows).
+export function placeText(top, h, margin = MARGIN_DEFAULT) {
+    const a = safeArea(margin);
+    const anchors = textAnchors(h, margin);
+    const want = Number(top) || 0;
+    const centre = want + (Number(h) || 0) / 2;
+    const third = centre < a.y + a.h / 3 ? "top" : centre > a.y + (2 * a.h) / 3 ? "bottom" : "middle";
+    const reach = (p) => clamp(want, anchors[p].lo, anchors[p].hi);
+    const gap = (p) => Math.abs(reach(p) - want);
+    const best = Math.min(...POSITIONS.map(gap));
+    const pos = gap(third) <= best + 0.01 ? third : POSITIONS.find((p) => gap(p) <= best + 0.01);
+    let nudge = roundStep(reach(pos) - anchors[pos].at);
+    if (Math.abs(nudge) < NUDGE_SNAP) nudge = 0;
+    nudge = clamp(nudge, -NUDGE_MAX, NUDGE_MAX);
+    return {
+        text_position: pos === "middle" ? "" : pos,
+        text_nudge: nudge === 0 ? "" : nudge,
+        top: round1(clamp(anchors[pos].at + nudge, anchors[pos].lo, anchors[pos].hi)),
+        limit: best > 0.01,
+    };
+}
+
+// ---- What the canvas shows and the keys do (owner 2026-12-20, mockup
+// "Editor de temas · arrastar a letra", T1–T4 = A) ----
+const posOf = (style) => (POSITIONS.includes(style?.text_position) ? style.text_position : "middle");
+const alignOf = (style) => (ALIGNS.includes(style?.text_align) ? style.text_align : "center");
+const nudgeOf = (style) => clamp(Number(style?.text_nudge) || 0, -NUDGE_MAX, NUDGE_MAX);
+
+// T1: the lines the text snaps to while it is dragged — the text's top in
+// Alto, the screen's centre (Meio), the text's foot in Baixo, and the three
+// columns —, each `on` while the text sits on it; the third of the safe area
+// of its position and its column, lightly marked. % of the screen.
+export function snapGuides(style = {}, margin = MARGIN_DEFAULT) {
+    const a = safeArea(margin);
+    const pos = posOf(style), align = alignOf(style), at = nudgeOf(style) === 0;
+    const band = style.text_box === "band";
+    return {
+        rows: [
+            { y: a.y + TOP_EXTRA, on: at && pos === "top", label: "Alto" },
+            { y: 50, on: at && pos === "middle", label: "Meio" },
+            { y: a.y + a.h - BOTTOM_EXTRA, on: at && pos === "bottom", label: "Baixo" },
+        ],
+        cols: band ? [] : [
+            { x: a.x, on: align === "left" }, { x: 50, on: align === "center" }, { x: a.x + a.w, on: align === "right" },
+        ],
+        zone: { x: a.x, y: a.y + (POSITIONS.indexOf(pos) * a.h) / 3, w: a.w, h: a.h / 3 },
+        column: band ? null : { x: a.x + (ALIGNS.indexOf(align) * a.w) / 3, y: a.y, w: a.w / 3, h: a.h },
+    };
+}
+
+// T2: the label beside the box — what the theme will keep, in the words of
+// the Posição group. kind: "move" | "width" | "margin".
+const POS_WORD = { top: "Alto", middle: "Meio", bottom: "Baixo" };
+const ALIGN_WORD = { left: "Esq.", center: "Centro", right: "Dir." };
+const pct = (n) => `${String(n).replace(".", ",")} %`;
+export function boxReadout(style = {}, kind = "move", { limit = false } = {}) {
+    if (kind === "width") return `Largura ${pct(style.text_box === "band" ? 100 : Number(style.text_max_width) || 100)}`;
+    if (kind === "margin") return `Margem ${marginOf(style)}`;
+    const n = nudgeOf(style);
+    const parts = [POS_WORD[posOf(style)], style.text_box === "band" ? null : ALIGN_WORD[alignOf(style)], n ? pct(n > 0 ? `+${n}` : n) : null, limit ? "no limite" : null];
+    return parts.filter(Boolean).join(" · ");
+}
+
+// T4: ↑/↓ on the focused box move the text by `delta` % of the height (0,5,
+// Shift 2,5) — in its own position while it reaches, else through the next
+// one (placeText) —, never snapping back to the position it is leaving.
+export function stepText(style = {}, h, margin = MARGIN_DEFAULT, delta = 0) {
+    const anchors = textAnchors(h, margin);
+    const pos = posOf(style);
+    const { at, lo, hi } = anchors[pos];
+    const top = clamp(at + nudgeOf(style), lo, hi);
+    const want = top + (Number(delta) || 0);
+    if (want >= lo - 0.001 && want <= hi + 0.001) {
+        const nudge = clamp(roundStep(want - at), -NUDGE_MAX, NUDGE_MAX);
+        return { text_position: pos === "middle" ? "" : pos, text_nudge: nudge === 0 ? "" : nudge, limit: false };
+    }
+    const { text_position, text_nudge, limit } = placeText(want, h, margin);
+    return { text_position, text_nudge, limit };
+}
+// ←/→: the column next to it ("" = Centro); the same one at either end.
+export function stepColumn(style = {}, dir = 1) {
+    const i = clamp(ALIGNS.indexOf(alignOf(style)) + (dir > 0 ? 1 : -1), 0, ALIGNS.length - 1);
+    return ALIGNS[i] === "center" ? "" : ALIGNS[i];
+}
+// The double click: back to the factory place (Meio, Centro, no nudge); the
+// width stays.
+export const PLACE_DEFAULT = { text_align: "", text_position: "", text_nudge: "" };

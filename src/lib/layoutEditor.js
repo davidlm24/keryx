@@ -5,7 +5,7 @@
 // (ScreenLayout rows: "Salvar como modelo", beside the factory ones in
 // "Começar de um modelo…" — owner's choice 2026-10-22, the old catalog's rows
 // become the church's models). Pure (tested in layoutEditor.test.mjs).
-import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS } from "./layouts.js";
+import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine, whenLabel } from "./layouts.js";
 
 // One line per element type in the Adicionar picker.
 export const ELEMENT_HINTS = {
@@ -164,6 +164,124 @@ export function gridRect(rect, step, handle = null) {
     if (handle.includes("n")) { const ny = Math.min(toGrid(y, step), y + h - step); h += y - ny; y = ny; }
     return clampRect({ x, y, w, h });
 }
+
+// ---- One state at a time (owner 2026-12-16, mockup "Editor de telas ·
+// revisão", E1–E5 = A) ----
+// The canvas draws only what shows in the state "Mostrar com" picks; the rest
+// is an outline with its name ("Contornos") or nothing ("Esconder"), and the
+// magnet is a switch. Both are this computer's, never the design's.
+export const OTHERS_MODES = [["contornos", "Contornos"], ["esconder", "Esconder"]];
+export const DEFAULT_CANVAS = { others: "contornos", snap: true };
+export function cleanCanvas(v) {
+    return { others: OTHERS_MODES.some(([k]) => k === v?.others) ? v.others : DEFAULT_CANVAS.others, snap: v?.snap !== false };
+}
+
+// The "Mostrar com" state where an element shows (null: any — Sempre). A
+// Próximo slide that shows only the page needs a PDF on air.
+const WHEN_SOURCE = { content: "sample", tool: "tool", idle: "idle", blank: "idle", video: "video" };
+export const homeSource = (el) => (el?.type === "next" && el.props?.show === "page" ? "pdf" : WHEN_SOURCE[el?.when] || null);
+// Where a click on an element takes "Mostrar com" (E2 = A): to the state it
+// shows in, when it does not show in this one; null = stay (shown, or hidden
+// by its eye, or with nothing to say in any state).
+export function targetSource(el, state, source) {
+    if (state === "shown" || state === "off") return null;
+    const home = homeSource(el);
+    return home && home !== source ? home : null;
+}
+// Which elements belong to this state and which to others (the list's two
+// groups, E3 = A): another state's is one left out by its rule, or one with
+// nothing to say here that would have something in another state.
+export const inOtherState = (el, state, source) => Boolean(targetSource(el, state, source));
+// The chip of a row: its rule, only where it is not the common one ("Com algo
+// no ar"); a row of another state always says where it shows.
+export function rowChip(el, other) {
+    if (other) return homeSource(el) === "pdf" ? "Com PDF no ar" : whenLabel(el.when);
+    return el.when === "content" ? "" : whenLabel(el.when);
+}
+
+// The names the editor gives the elements (E3 = A): by their role, so the
+// Palco's list never says "Faixa" twice — the strip on top and the bar at the
+// bottom, the big clock, the next page, the video, a Texto fixo by its words.
+// What is still the same name after that is numbered in the list's order.
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+function roleName(el) {
+    const t = typeOf(el.type);
+    if (!t) return "";
+    if (el.type === "band") return el.y <= 0.5 ? "Faixa de cima" : el.y + el.h >= 99.5 ? "Faixa de baixo" : t.name;
+    if (el.type === "text") { const s = oneLine(el.props?.text || ""); return s ? clip(s, 32) : t.name; }
+    if (el.type === "next" && el.props?.show === "page") return "Próxima página";
+    if (el.type === "screen" && el.when === "video") return "Vídeo no ar";
+    if (el.label && el.label !== (t.label || "")) return `${t.name} · ${el.label}`;
+    return t.name;
+}
+// -> Map id -> name, for `elements` in drawing order (the list shows them top first).
+export function elementNames(elements) {
+    const els = (elements || []).slice().reverse();
+    const names = new Map(els.map((e) => [e.id, roleName(e)]));
+    const byName = new Map();
+    for (const e of els) { const n = names.get(e.id); byName.set(n, [...(byName.get(n) || []), e]); }
+    for (const [n, same] of byName) {
+        if (same.length < 2) continue;
+        // Two clocks: the biggest is the "Hora grande".
+        if (same.every((e) => e.type === "clock")) {
+            const top = Math.max(...same.map((e) => e.size));
+            const big = same.filter((e) => e.size === top);
+            if (big.length === 1) { names.set(big[0].id, `${n} grande`); same.splice(same.indexOf(big[0]), 1); }
+        }
+        if (same.length > 1) same.forEach((e, i) => { if (i) names.set(e.id, `${n} ${i + 1}`); });
+    }
+    return names;
+}
+
+// ---- Precision (E5 = A) ----
+// What the canvas measures in, a 1920 × 1080 screen.
+const PX = { x: 19.2, y: 10.8 };
+export const toPx = (pct, axis) => Math.round(pct * PX[axis]);
+// Arrows 0,1 % (about 2 px), Shift 1 %; the fields step the same.
+export const NUDGE = { step: 0.1, big: 1 };
+// What a drag says beside the element: where it is (moving) or its size
+// (resizing) in px, and the gap to the nearest neighbour or edge on each axis
+// (`others`: what is drawn now). Gaps: [{ axis, from, to, at, px }] in %,
+// `at` the line's place across it.
+const overlap = (a0, a1, b0, b1) => a0 < b1 - 0.01 && b0 < a1 - 0.01;
+export function dragMeasure(rect, others = [], handle = null) {
+    const label = handle ? `L ${toPx(rect.w, "x")} × A ${toPx(rect.h, "y")} px` : `X ${toPx(rect.x, "x")} · Y ${toPx(rect.y, "y")} px`;
+    const gap = (axis) => {
+        const [p, s, q, t] = axis === "x" ? ["x", "w", "y", "h"] : ["y", "h", "x", "w"];
+        const r0 = rect[p], r1 = rect[p] + rect[s], mid = rect[q] + rect[t] / 2;
+        let best = { d: r0, from: 0, to: r0, at: mid };
+        if (100 - r1 < best.d) best = { d: 100 - r1, from: r1, to: 100, at: mid };
+        for (const o of others) {
+            if (!overlap(o[q], o[q] + o[t], rect[q], rect[q] + rect[t])) continue;
+            const at = (Math.max(o[q], rect[q]) + Math.min(o[q] + o[t], rect[q] + rect[t])) / 2;
+            if (o[p] >= r1 - 0.01 && o[p] - r1 < best.d) best = { d: o[p] - r1, from: r1, to: o[p], at };
+            if (o[p] + o[s] <= r0 + 0.01 && r0 - (o[p] + o[s]) < best.d) best = { d: r0 - (o[p] + o[s]), from: o[p] + o[s], to: r0, at };
+        }
+        return best.d >= 0.05 ? { axis, from: best.from, to: best.to, at: best.at, px: toPx(best.d, axis) } : null;
+    };
+    return { label, gaps: [gap("x"), gap("y")].filter(Boolean) };
+}
+
+// Alt + clique picks the element under another (E5 = A): what takes the
+// click at a point, top first, and the one below the current pick (the one
+// under the top first; past the last, the top again).
+export const stackAt = (elements, p, canHit = () => true) =>
+    (elements || []).filter((e) => canHit(e) && p.x >= e.x && p.x <= e.x + e.w && p.y >= e.y && p.y <= e.y + e.h).reverse();
+export function nextBelow(stack, current) {
+    if (!stack.length) return null;
+    if (stack.length === 1) return stack[0].id;
+    const i = stack.findIndex((e) => e.id === current);
+    return stack[i < 0 ? 1 : (i + 1) % stack.length].id;
+}
+
+// Zoom from 100 to 400 %: the − and + steps, and Ctrl + the wheel.
+export const ZOOM = { min: 1, max: 4 };
+export const ZOOM_STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4];
+export function zoomStep(z, dir) {
+    if (dir > 0) return ZOOM_STEPS.find((s) => s > z + 0.001) ?? ZOOM.max;
+    return [...ZOOM_STEPS].reverse().find((s) => s < z - 0.001) ?? ZOOM.min;
+}
+export const zoomWheel = (z, deltaY) => Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, z * (deltaY < 0 ? 1.1 : 1 / 1.1))) * 100) / 100;
 
 // ---- The church's models (ScreenLayout rows) ----
 // The rows as models, by name; an unnamed one is "Modelo sem nome".

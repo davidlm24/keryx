@@ -91,6 +91,24 @@
       },
       "description": "As p\u00e1ginas de um PDF como imagens, na ordem, feitas pelo console ao importar (Apresenta\u00e7\u00f5es)"
     },
+    "takes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "O id da versão dentro da linha" },
+          "key": { "type": "string", "description": "O tom da versão, como o KERYX escreve o tom (G, A, Bb); vazio = sem tom" },
+          "vocal": { "type": "string", "enum": ["", "back", "noback"], "description": "Com back vocal, sem back vocal, ou vazio = não diz" },
+          "file_url": { "type": "string", "description": "O arquivo da versão (na pasta de mídia)" },
+          "duration": { "type": "number", "description": "Duração em segundos" }
+        }
+      },
+      "description": "Versões de um playback (2026-12-19, src/lib/console/mediaTakes.js): os arquivos da mesma gravação em outros tons, com ou sem back vocal, numa linha só da Mídia. Todas dividem a letra, as marcas, o Início e o Fim da linha. Vazio = uma mídia de um arquivo só, como sempre"
+    },
+    "take_id": {
+      "type": "string",
+      "description": "A versão padrão (o id dentro de takes): a que toca quando o item da Setlist não escolhe outra; file_url é sempre o arquivo dela"
+    },
     "description": {
       "type": "string",
       "description": "Descri\u00e7\u00e3o da m\u00eddia"

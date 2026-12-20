@@ -29,8 +29,25 @@ function outputKeyForUrl(url, origin) {
     try {
         const parsed = new URL(url);
         if (parsed.origin !== origin) return null;
+        // A training window ("Simular numa janela", ?treino=1) is never the
+        // output itself: it is not tracked, placed or counted.
+        if (parsed.searchParams.get("treino") === "1") return null;
         const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
         return outputForKey(pathname) ? pathname : null;
+    } catch {
+        return null;
+    }
+}
+
+// The output a training window shows (owner 2026-12-16, "uma janela só"):
+// the output's own page with ?treino=1, opened by the console's "Simular
+// numa janela"; it reads the console's practice copy (src/api/trainingLive.js).
+function trainingKeyForUrl(url, origin) {
+    try {
+        const parsed = new URL(url);
+        if (parsed.origin !== origin || parsed.searchParams.get("treino") !== "1") return null;
+        const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+        return Object.prototype.hasOwnProperty.call(NAMES, pathname) ? pathname : null;
     } catch {
         return null;
     }
@@ -226,6 +243,7 @@ module.exports = {
     OUTPUTS,
     outputForKey,
     outputKeyForUrl,
+    trainingKeyForUrl,
     displayRef,
     findDisplay,
     autoScreens,

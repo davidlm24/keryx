@@ -22,6 +22,7 @@ import { heard } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
+import { filesOfMedia, defaultTake, takesOf } from "./mediaTakes.js";
 
 // What the song editor offers for its media: "switch" (a video file: the
 // switch "Só o som do vídeo"), "youtube" (a YouTube link never plays
@@ -43,22 +44,32 @@ export function syncedToMarks(song, slides = song?.slides) {
 
 // The file may be used by more than one song. Returning every match lets the
 // caller ask for a choice instead of silently playing a different lyric.
+// A row with versions (mediaTakes.js): a song on any of its files is its lyric.
 export function syncedSongsForMedia(media, songs = []) {
     if (!media?.file_url || !["video", "audio"].includes(media.type)) return [];
-    return songs.filter((song) => song.audio_url === media.file_url);
+    const files = filesOfMedia(media);
+    return songs.filter((song) => files.includes(song.audio_url));
 }
 
 // Read the file cut on both routes, including libraries made before the
 // timeline wrote the cut to both records. Never mutate the query cache.
+// A song on a row with versions (owner 2026-12-19) plays the row's DEFAULT
+// one wherever it is sent from — its file is the row's `file_url`, so the
+// song's `audio_url` reads as that — and carries its key as `playKey`
+// (stageFromSong transposes the Palco's chords by it). A Setlist item that
+// picked another version swaps both again (songForTake).
 export function songsForPlayback(songs, files) {
-    const byUrl = new Map(files.map((file) => [file.file_url, file]));
+    const byUrl = new Map();
+    for (const file of files) for (const url of filesOfMedia(file)) if (!byUrl.has(url)) byUrl.set(url, file);
     return songs.map((song) => {
         if (!song.audio_url || isYouTubeUrl(song.audio_url)) return song;
         const file = byUrl.get(song.audio_url);
         if (!file) return song;
         const patch = cutPatch(song, cutFor(file, song));
-        if (file.missing === undefined && !Object.keys(patch).length) return song;
-        return { ...song, ...patch, mediaMissing: Boolean(file.missing), mediaSyncing: Boolean(file.syncing) };
+        const take = takesOf(file).length ? defaultTake(file) : null;
+        const versions = take ? { ...(song.audio_url !== file.file_url ? { audio_url: file.file_url } : {}), ...(take.key ? { playKey: take.key } : {}) } : {};
+        if (file.missing === undefined && !Object.keys(patch).length && !Object.keys(versions).length) return song;
+        return { ...song, ...patch, ...versions, ...(file.missing !== undefined ? { mediaMissing: Boolean(file.missing), mediaSyncing: Boolean(file.syncing) } : {}) };
     });
 }
 

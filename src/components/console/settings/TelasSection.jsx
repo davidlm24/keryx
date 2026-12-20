@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import SimulateMenu from "../SimulateMenu";
 import Icon from "../Icon";
 import { Btn, Empty, Seg } from "../kx";
 import { Switch, desktopOnly, CfgKey, Reading, FormRow, CfgGroup } from "./parts";
@@ -384,8 +385,8 @@ export default function TelasSection({ c, onOpenScreen }) {
                 cards of its outputs (I2 = A): one list, not a map over a grid. */}
             <CfgGroup id="telas.telas" k="Telas" fold={false}>
                 {displays && <div className="sim-action">
-                    <Btn kind="outline" onClick={() => c.openSimulation ? c.openSimulation() : relaySend("janela", "simulation.open")}>{c.training ? "Mostrar simulação" : "Adicionar tela de simulação"}</Btn>
-                    <span className="kx-meta">Abre o treino em uma janela. Os envios ficam no computador até você sair do treino.</span>
+                    <SimulateMenu onPick={(path) => (c.openSimulation ? c.openSimulation(path) : relaySend("janela", "simulation.open", { path }))} />
+                    <span className="kx-meta">Abre a saída numa janela com o ar do treino. Os envios ficam neste computador até você sair do treino.</span>
                 </div>}
                 <OutputsMap list={list} outs={active} displays={displays} apply={apply} say={c.say} menu={menu} onOpenScreen={onOpenScreen} onIdentify={identify} onRemove={removeOutput}
                     card={(o, extra) => {

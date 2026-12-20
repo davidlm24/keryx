@@ -3,7 +3,8 @@ import React, { useMemo, useRef } from "react";
 import { dblSends } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
-import { Row, Btn, IconBtn, Empty, SelBar, RowMark, SingerTag } from "./kx";
+import { Row, Btn, IconBtn, Empty, SelBar, RowMark, SingerTag, TakeTag } from "./kx";
+import { itemTakes, takeLabel, takeChoice } from "@/lib/console/mediaTakes";
 import { singerOf, PEDIDO_MAX } from "@/lib/console/pedidos";
 
 // Who sings, at most the phone's pedido length (the contract's).
@@ -237,6 +238,11 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
             onSay?.(`${it.title || typeLabel(it.type)} · ao terminar: ${END_LABEL[action].toLowerCase()}.`);
         } catch (err) { onSay?.(err?.message || "Não foi possível salvar."); }
     };
+    // The version of its playback this item plays ("" = the row's default). An
+    // item on air keeps playing what it started with: it counts from the next send.
+    const setTake = (it, vers, t) => keryx.entities.ServiceItem.update(it.id, { take_id: t.id === vers.def.id ? "" : t.id })
+        .then(() => onSay?.(`${it.title || "Item"}: ${t.id === vers.def.id ? "versão padrão" : `versão ${takeLabel(t) || "trocada"}`}${it.id === airItemId ? " · vale no próximo envio" : ""}.`))
+        .catch((err) => onSay?.(err?.message || "Não foi possível."));
     const endItems = (it) => {
         const choice = endChoice(it);
         const alone = autoplay?.endsAlone ? autoplay.endsAlone(it) : true;
@@ -292,6 +298,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const song = it.type === "SONG" ? songs.find((s) => s.id === it.contentId) : versions.length === 1 ? versions[0] : null;
                 const summary = versions.length > 1 ? "Escolher letra" : playbackSummary(song);
                 const ytWarn = linkNote(linked) ? "não toca pelo YouTube · Baixar para a Mídia" : "";
+                // The versions of its playback (V3 = A): the tag only off the default, the choice in its menu.
+                const vers = itemTakes(it, { songs, media });
                 return (
                     <Row
                         key={it.id}
@@ -320,6 +328,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                                 : linked && onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${linked.id}`) }),
                             menuItem("enviarAoAr", { air: true, onSelect: () => onGo(it, i) }),
                             ...singerItems([it]),
+                            vers && { label: "Versão", icon: "layers", sub: vers.takes.map((t) => ({ label: takeChoice(t, t.id === vers.def.id), checked: t.id === vers.cur.id, onSelect: () => setTake(it, vers, t) })) },
                             isYouTubeRow(linked) && menuItem("baixarParaMidia", { onSelect: () => downloadToMedia(linked, { askText, say: onSay }) }),
                             ...endItems(it),
                             menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(it.id) }),
@@ -332,6 +341,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         time={chip ? null : timeCell}
                         actions={<><Btn onClick={(e) => { e.stopPropagation(); onGo(it, i); }} title="Enviar ao ar" aria-label={`Enviar ao ar · ${it.title || typeLabel(it.type)}`}><span className="kx-act-i"><Icon name="play" /></span><span className="kx-act-l">Enviar ao ar</span></Btn>{onPlan && <IconBtn name="edit" title="Editar no planejador" aria-label={`Editar ${it.title || typeLabel(it.type)} no planejador`} onClick={(e) => { e.stopPropagation(); onPlan(it); }} />}</>}
                     >
+                        <TakeTag label={vers?.own ? takeLabel(vers.cur) || "outra versão" : ""} />
                         <SingerTag name={singerOf(it)} />
                         {end && <span className="rund-end" title={END_TIP[end]} aria-label={END_TIP[end]}><Icon name={END_ICON[end]} /></span>}
                         {chip}

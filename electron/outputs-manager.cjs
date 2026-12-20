@@ -9,6 +9,7 @@
 const {
     OUTPUTS, staysOnTop, inPlace, outputForKey, outputKeyForUrl, displayRef, autoScreens, resolvePlacement, OUTPUT_RATIO, fitOutputWindow, windowedBounds, normalizeAssignment, canRemove, identifyHtml, identifyPlan,
 } = require("./outputs.cjs");
+const OUTPUT_NAMES = require("../shared/outputNames.json");
 
 const SETTINGS_KEY = "outputs";
 const HIDE_CURSOR_CSS = "html, body, * { cursor: none !important; }";
@@ -496,8 +497,45 @@ function createOutputManager({
     // The popover's old name: the same thing now.
     const identifyOutputs = (names = {}, durationMs = 3000) => identify(names, durationMs);
 
+    // A training window (owner 2026-12-16, "uma janela só": the console's
+    // "Simular numa janela", ?treino=1): drawn as an output in a window —
+    // framed, 16:9, over the console, out of the taskbar, silent — but never
+    // tracked: no placement, health, Abrir ao iniciar nor display blocker of
+    // the output's. Its page reads the console's practice copy, never main's
+    // (src/api/trainingLive.js). One per output; each next one steps aside.
+    const trainingWindowOptions = () => ({ skipTaskbar: true, type: "toolbar", minWidth: 320, minHeight: 180 });
+    const trainings = new Set();
+    function dressTraining(win, key) {
+        if (!win || win.isDestroyed()) return;
+        trainings.add(win);
+        win.on("closed", () => trainings.delete(win));
+        win.webContents.setAudioMuted(true);
+        win.setMaximizable(false);
+        win.setAspectRatio(OUTPUT_RATIO);
+        const parent = operatorWindow();
+        if (parent && !parent.isDestroyed()) {
+            const b = parent.getBounds();
+            const fit = fitOutputWindow(b, frameOf(win), Math.min(800, b.width * 0.62));
+            const step = 28 * (trainings.size - 1);
+            win.setBounds({ ...fit, x: fit.x + step, y: fit.y + step });
+            win.setParentWindow(parent);
+        }
+        const title = `${outputForKey(key)?.label || OUTPUT_NAMES[key] || "Saída"} · Treino`;
+        win.setTitle(title);
+        win.on("page-title-updated", (event) => event.preventDefault());
+        // Like an output: Ctrl+W closes it.
+        win.webContents.on("before-input-event", (event, input) => {
+            if (input.type === "keyDown" && input.control && !input.shift && !input.alt && input.key.toLowerCase() === "w") {
+                event.preventDefault();
+                win.close();
+            }
+        });
+    }
+
     return {
         windowOptions,
+        trainingWindowOptions,
+        dressTraining,
         track,
         identifyOutputs,
         list,

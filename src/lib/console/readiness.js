@@ -3,6 +3,7 @@
 // already knows — the screens, the culto and its Setlist, the files the
 // Setlist needs, a Bíblia installed — each pendência with the button that
 // fixes it. It never says "pronto" without being so: no box to tick.
+import { filesOfMedia, mediaOfFile, withTake } from "./mediaTakes.js";
 
 const MEDIA_TYPES = new Set(["VIDEO", "AUDIO", "IMAGE", "PDF", "POWERPOINT"]);
 
@@ -28,21 +29,22 @@ export function readiness({ outputs = [], service = null, shared = false, items 
     const byId = new Map(media.map((m) => [m.id, m]));
     const multiple = playable.filter((item) => {
         if (!["VIDEO", "AUDIO"].includes(item.type)) return false;
-        const url = byId.get(item.contentId)?.file_url;
-        return url && songs.filter((song) => song.audio_url === url).length > 1;
+        const files = filesOfMedia(byId.get(item.contentId));
+        return files.length > 0 && songs.filter((song) => files.includes(song.audio_url)).length > 1;
     });
     if (multiple.length) rows.push({ id: "versoes", ok: false, title: "Escolha a letra na Setlist", text: multiple.map((item) => item.title).join(", ") });
-    const needs = playable.filter((it) => MEDIA_TYPES.has(it.type) && it.contentId);
+    // Each item with the file it plays: the version it picked (ServiceItem.take_id,
+    // mediaTakes.js), else the row's default.
+    const needs = playable.filter((it) => MEDIA_TYPES.has(it.type) && it.contentId).map((it) => { const row = byId.get(it.contentId); return { ...it, file: row && withTake(row, it.take_id || "") }; });
     for (const it of playable.filter((entry) => entry.type === "SONG" && entry.contentId)) {
         const song = songs.find((entry) => entry.id === it.contentId);
         if (!song?.audio_url || /^https?:.*(?:youtube\.com|youtu\.be)/i.test(song.audio_url)) continue;
-        const file = media.find((entry) => entry.file_url === song.audio_url);
-        const contentId = file?.id || `song-media:${it.contentId}`;
-        if (!file && song.mediaMissing !== undefined) byId.set(contentId, { missing: song.mediaMissing, syncing: song.mediaSyncing });
-        needs.push({ ...it, contentId, songId: it.contentId });
+        const row = mediaOfFile(media, song.audio_url);
+        const file = row ? withTake(row, it.take_id || "") : song.mediaMissing !== undefined ? { missing: song.mediaMissing, syncing: song.mediaSyncing } : null;
+        needs.push({ ...it, contentId: row?.id || `song-media:${it.contentId}`, songId: it.contentId, file });
     }
-    const gone = needs.filter((it) => { const m = byId.get(it.contentId); return !m || (m.missing && !m.syncing); });
-    const coming = needs.filter((it) => byId.get(it.contentId)?.syncing);
+    const gone = needs.filter((it) => !it.file || (it.file.missing && !it.file.syncing));
+    const coming = needs.filter((it) => it.file?.syncing);
     if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: String(gone[0].contentId).startsWith("song-media:")
         ? { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" }
         : { kind: "media", id: gone[0].contentId, label: "Localizar…" } });

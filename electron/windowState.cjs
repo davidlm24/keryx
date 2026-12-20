@@ -114,7 +114,6 @@ function janelaKind(url, origin) {
 
 // The minimum and default size of a kind of detached window (restoreWindow's opts).
 function janelaSpec(kind) {
-    if (kind === "simulacao") return { min: { width: 360, height: 240 }, size: { width: 640, height: 440 }, maximize: false };
     if (typeof kind !== "string" || !kind.startsWith("panel")) return JANELA;
     return kind === "panel-camadas" || kind === "panel-temas" ? PANEL_SMALL : PANEL_JANELA;
 }

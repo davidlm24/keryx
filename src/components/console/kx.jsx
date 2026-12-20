@@ -411,6 +411,13 @@ export function SingerTag({ name }) {
     return <span className="rund-who" title={`Quem canta: ${name}`}><Icon name="user" /><span>{name}</span></span>;
 }
 
+// The version of its playback a Setlist item picked, when it is not the
+// default (owner 2026-12-19, V3 = A; mediaTakes.js itemTakes): "A · sem back".
+export function TakeTag({ label }) {
+    if (!label) return null;
+    return <span className="rund-who rund-take" title={`Versão do playback: ${label} · não é a padrão`}><span>{label}</span></span>;
+}
+
 export function RowMark() {
     return <span className="kx-pick" aria-hidden="true"><Icon name="check" size={12} /></span>;
 }

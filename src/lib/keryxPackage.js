@@ -149,7 +149,10 @@ export function packageFor({ kind, rows = [], data = {}, mediaBase = "" }) {
     // background library and not as bare files.
     const primary = new Set(items.media.map((m) => m.id));
     const named = new Set(filesIn([items.songs, items.themes, items.notices, items.materials]));
-    const behind = allMedia.filter((m) => !primary.has(m.id) && !isFont(m) && named.has(fileOf(m.file_url)));
+    // (Any of its files: a row may hold several versions of one playback,
+    // mediaTakes.js, and a song may name any of them.)
+    const filesOf = (m) => [m.file_url, ...(Array.isArray(m.takes) ? m.takes.map((t) => t?.file_url) : [])].filter(Boolean);
+    const behind = allMedia.filter((m) => !primary.has(m.id) && !isFont(m) && filesOf(m).some((url) => named.has(fileOf(url))));
     const seen = new Set(primary);
     for (const m of [...fonts, ...behind]) if (!seen.has(m.id)) { seen.add(m.id); items.media.push(clean(m, "Media")); }
 

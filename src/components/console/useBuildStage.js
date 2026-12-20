@@ -5,6 +5,7 @@ import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 import { useCallback } from "react";
 import { keryx } from "@/api/keryxClient";
 import { stageFromSong, stageFromPassage, stageFromMedia, stageFromPiece, stageFromMaterial, stageFromText, stageFromTool } from "@/lib/console/stage";
+import { mediaOfFile, songForTake } from "@/lib/console/mediaTakes";
 
 export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], media = [] }) {
     return useCallback(async (item, index, { interactive = true } = {}) => {
@@ -16,12 +17,17 @@ export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], m
         if (type === "SECTION") throw new Error(`"${item.title}" é uma seção da setlist.`);
         if (type === "MATERIAL") { const s = stageFromMaterial(await keryx.entities.BibleMaterial.get(item.contentId)); return { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...ref } } }; }
         if (type === "ANNOUNCEMENT" && item.contentId) { const s = stageFromPiece(await keryx.entities.CommunicationVideo.get(item.contentId)); return { ...s, args: { ...s.args, ref } }; }
-        if (type === "SONG") return stageFromSong(songs.find((song) => song.id === item.contentId) || await keryx.entities.Song.get(item.contentId), ref, themes);
+        if (type === "SONG") {
+            const song = songs.find((entry) => entry.id === item.contentId) || await keryx.entities.Song.get(item.contentId);
+            // The version of its playback this item picked (ServiceItem.take_id; none = the default).
+            const file = item.take_id ? mediaOfFile(media, song?.audio_url) : null;
+            return stageFromSong(file ? songForTake(song, file, item.take_id) : song, ref, themes);
+        }
         if (type === "BIBLE") return stageFromPassage(await keryx.entities.BiblePassage.get(item.contentId), ref);
         // A PDF's presentation keeps its own ref (mediaId: the lists mark it on air).
         if (["VIDEO", "IMAGE", "PDF", "POWERPOINT", "AUDIO"].includes(type)) {
             const row = media.find((entry) => entry.id === item.contentId) || await keryx.entities.Media.get(item.contentId);
-            const s = stageFromMedia(row, { songs, themes, ref });
+            const s = stageFromMedia(row, { songs, themes, ref, takeId: item.take_id || "" });
             if (s.versions) {
                 if (!interactive) throw new Error(s.blocked);
                 const chosen = await chooseSongVersion(s);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, spliceMarks, clampEnd, remapMarks } from "./lyricSync.js";
+import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, spliceMarks, clampEnd, remapMarks } from "./lyricSync.js";
 import { sungLines, slidesFromLyrics } from "../songImport.js";
 import { applyOp, emptyState, followIndex } from "../../../shared/live-state.mjs";
 
@@ -251,4 +251,24 @@ test("the Início: clampStart, followStarts from it, clampEnd after it (2026-11-
     assert.deepEqual(followStarts([{}, { start: 10 }], { from: 12 }), [0, 10], "an Início past the mark is ignored");
     assert.deepEqual(withFollowStarts([{}, { start: 10 }], { source: "audio" }, 4).map((s) => s.start), [4, 10]);
     assert.equal(clampEnd([], 3, null, 5), 5.1, "the Fim after the Início");
+});
+
+test("Shift + clique takes every slide from the one clicked first to this one (owner 2026-12-19)", () => {
+    const none = new Set();
+    // A plain click leaves its row as the anchor; Shift on another takes the range, both ends in.
+    const a = pickRange(none, 1, 5, { shift: true });
+    assert.deepEqual([...a.picked], [1, 2, 3, 4, 5]);
+    assert.equal(a.anchor, 1, "the anchor stays: another Shift click re-draws the range from it");
+    assert.deepEqual([...pickRange(a.picked, a.anchor, 3, { shift: true }).picked], [1, 2, 3]);
+    assert.deepEqual([...pickRange(none, 5, 2, { shift: true }).picked], [2, 3, 4, 5], "upwards too");
+    // No anchor yet: from the gold row, else only the row itself.
+    assert.deepEqual([...pickRange(none, null, 3, { shift: true, from: 1 }).picked], [1, 2, 3]);
+    assert.deepEqual([...pickRange(none, null, 3, { shift: true }).picked], [3]);
+    // Ctrl: one row in or out, and it becomes the anchor; Ctrl + Shift adds the range.
+    const c = pickRange(new Set([0]), null, 4, { ctrl: true });
+    assert.deepEqual([...c.picked], [0, 4]);
+    assert.equal(c.anchor, 4);
+    assert.deepEqual([...pickRange(c.picked, c.anchor, 4, { ctrl: true }).picked], [0]);
+    assert.deepEqual([...pickRange(c.picked, c.anchor, 6, { shift: true, ctrl: true }).picked], [0, 4, 5, 6]);
+    assert.deepEqual([...pickRange(c.picked, c.anchor, 6, { shift: true }).picked], [4, 5, 6], "Shift alone replaces what was picked");
 });

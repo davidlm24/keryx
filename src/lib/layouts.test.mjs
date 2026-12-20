@@ -233,11 +233,11 @@ test("elementState tells the editor's three ghosts apart (Rodada G2)", () => {
     assert.equal(whenLabel("content"), "Com algo no ar");
     // The tooltip says the cause and the way out.
     const hora = idle.find((e) => e.type === "clock");
-    assert.equal(ghostReason(hora, "rule"), "Esmaecido: aparece só sem letra nem timer. Veja em “Sem nada no ar” ou troque Aparece para Sempre.");
-    assert.match(ghostReason({ when: "tool" }, "rule"), /com relógio ou timer no ar\. Veja em “Timer”/);
-    assert.match(ghostReason({ when: "content" }, "rule"), /Veja em “Exemplo \(letra\)”/);
+    assert.equal(ghostReason(hora, "rule"), "Fora deste estado: aparece só sem letra nem timer. Um clique no contorno mostra a tela em “Sem nada no ar”, ou troque Aparece para Sempre.");
+    assert.match(ghostReason({ when: "tool" }, "rule"), /com relógio ou timer no ar\. Um clique no contorno mostra a tela em “Timer”/);
+    assert.match(ghostReason({ when: "content" }, "rule"), /mostra a tela em “Exemplo \(letra\)”/);
     assert.match(ghostReason(hora, "off"), /olho/);
-    assert.match(ghostReason(hora, "empty"), /nada para mostrar/);
+    assert.match(ghostReason(hora, "empty"), /Sem nada para mostrar/);
     assert.equal(ghostReason(hora, "shown"), "");
 });
 
@@ -407,7 +407,7 @@ test("factory:pastor: a strip, the monitor 16:9, the next items, stable ids", ()
     assert.ok(pastor.elements.every((e) => !e.box), "no cards");
     const mon = pastor.elements.find((e) => e.id === "pastor_monitor");
     assert.equal(mon.w, mon.h, "on a 16:9 screen, equal % keep the monitor 16:9");
-    assert.deepEqual(mon.props, { chords: false, labels: false, video: false });
+    assert.deepEqual(mon.props, { chords: false, labels: false, annotations: false, video: false });
 });
 
 test("progress: the context carries how far the slide is through its time; the Palco's bar is a line (2026-11-14)", () => {
@@ -471,4 +471,39 @@ test("a video on air takes the lyrics' place on the Palco (owner 2026-11-15, V1�
     assert.equal(videoOnAir(clip), null);
     // Something covering the projector (Tela preta, a timer): no video.
     assert.equal(videoOnAir(applyOp(yt, "screen.set", { mode: "black" }, T0)), null);
+});
+
+test("a Faixa's and a Caixa's fill, corners and border (owner 2026-12-16, E6 = A)", async () => {
+    const { fillLook, FILL_CLEAR } = await import("./layouts.js");
+    const band = normalizeElement({ type: "band" });
+    assert.equal(band.fill, "");
+    assert.equal(band.fill_clear, "");
+    assert.equal(band.corners, "");
+    assert.equal(band.border, true);
+    // Nothing chosen: the stylesheet's, as before.
+    assert.equal(fillLook(band), null);
+    // A colour of before stays solid; a new one takes the Faixa's transparency.
+    assert.equal(fillLook({ ...band, color: "#112233" }).background, "color-mix(in srgb, #112233 100%, transparent)");
+    assert.equal(fillLook({ ...band, fill: "#112233" }).background, `color-mix(in srgb, #112233 ${Math.round((1 - FILL_CLEAR.band) * 100)}%, transparent)`);
+    assert.equal(fillLook({ ...band, fill_clear: 0.5 }).background, "color-mix(in srgb, var(--bg-1) 50%, transparent)");
+    const tom = normalizeElement({ type: "song_key" });
+    assert.equal(tom.box, true);
+    assert.equal(fillLook(tom), null);
+    assert.deepEqual(fillLook({ ...tom, corners: "none", border: false }), { borderRadius: "0", boxShadow: "none" });
+    assert.equal(fillLook({ ...tom, fill: "#ff0000" }).background, "color-mix(in srgb, #ff0000 85%, transparent)");
+    // No box: nothing to fill.
+    assert.equal(fillLook({ ...tom, box: false, fill: "#ff0000" }), null);
+    // Checked on the way in.
+    const odd = normalizeElement({ type: "song_key", fill: "red", fill_clear: 3, corners: "xl", border: "no" });
+    assert.deepEqual([odd.fill, odd.fill_clear, odd.corners, odd.border], ["", 0.9, "", true]);
+});
+
+test("a picture's fit, the lyrics' and the monitor's annotations are kept (E6 = A)", () => {
+    assert.equal(normalizeElement({ type: "image" }).props.fit, "cover");
+    assert.equal(normalizeElement({ type: "image", props: { fit: "contain" } }).props.fit, "contain");
+    assert.equal(normalizeElement({ type: "image", props: { fit: "stretch" } }).props.fit, "cover");
+    assert.equal(normalizeElement({ type: "current" }).props.annotations, true);
+    assert.equal(normalizeElement({ type: "current", props: { annotations: false } }).props.annotations, false);
+    const mon = normalizeElement({ type: "monitor", props: { annotations: true, video: true } });
+    assert.deepEqual(mon.props, { chords: false, labels: false, annotations: true, video: true });
 });

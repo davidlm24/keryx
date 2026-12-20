@@ -37,12 +37,12 @@ import { useStamp, useToast, useLiveOps, THEME_IN_USE_KEY } from "@/components/c
 import { useLibrary } from "@/components/console/useConsoleData";
 import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
-import SimulationWindow from "@/components/console/SimulationWindow";
 import { useWindowTitle } from "@/hooks/useChurch";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
 import { LibraryContext } from "@/components/console/library/libraryContext";
 import ConfirmDialog, { ConfirmContext } from "@/components/console/ConfirmDialog";
+import FileDrop from "@/components/console/FileDrop";
 import PromptDialog from "@/components/console/PromptDialog";
 import ReportDialog, { ReportContext } from "@/components/console/ReportDialog";
 import Toast from "@/components/console/Toast";
@@ -128,7 +128,7 @@ const firstStack = () => {
 };
 
 export default function Janela() {
-    return new URLSearchParams(location.search).get("page") === "simulacao" ? <SimulationWindow /> : <DetachedPage />;
+    return <DetachedPage />;
 }
 
 function DetachedPage() {
@@ -340,6 +340,8 @@ function DetachedPage() {
             <PromptDialog ask={ask} onAnswer={answerAsk} />
             <ReportDialog open={Boolean(reporting)} mail={reporting?.subject ? reporting : null} onClose={() => setReporting(false)} say={c.say} />
             {pkg.element}
+            {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
+            <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
             <Toast c={c} />
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={() => setCtxMenu(null)} />

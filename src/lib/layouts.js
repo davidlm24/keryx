@@ -27,6 +27,12 @@ export const ALIGNS = [["left", "Esq."], ["center", "Centro"], ["right", "Dir."]
 export const VALIGNS = [["top", "Topo"], ["middle", "Meio"], ["bottom", "Base"]];
 // What a Próximo slide element shows: the text and a PDF's page, or one of them.
 export const NEXT_SHOWS = [["both", "Texto e página"], ["text", "Só texto"], ["page", "Só página"]];
+// How a picture fills its box (owner 2026-12-16, E6 = A): whole, or covering it.
+export const IMAGE_FITS = [["contain", "Conter"], ["cover", "Preencher"]];
+// The corners of a Caixa ("" = M, as it always was) and each fill's own
+// transparency when none is chosen (the Faixa's 12 %, the Caixa's 15 %).
+export const CORNERS = [["none", "Retos"], ["s", "P"], ["m", "M"], ["l", "G"]];
+export const FILL_CLEAR = { band: 0.12, box: 0.15 };
 export const SIZE_RANGE = [1, 30];
 export const MIN_SIDE = 2;
 export const MAX_ELEMENTS = 40;
@@ -47,7 +53,7 @@ export const ELEMENT_TYPES = [
     { id: "air_title", name: "O que está no ar", icon: "eye", group: "setlist", w: 40, h: 6, size: 3, when: "always", label: "No ar", props: {} },
     { id: "church", name: "Igreja", icon: "logo", group: "tela", w: 40, h: 8, size: 2.6, when: "always", props: {} },
     { id: "title", name: "Título da música", icon: "music", group: "musica", w: 50, h: 10, size: 4.2, weight: "bold", when: "content", props: { artist: true } },
-    { id: "current", name: "Letra atual", icon: "text", group: "musica", w: 60, h: 50, size: 7.4, weight: "bold", align: "center", valign: "middle", when: "content", props: { chords: true } },
+    { id: "current", name: "Letra atual", icon: "text", group: "musica", w: 60, h: 50, size: 7.4, weight: "bold", align: "center", valign: "middle", when: "content", props: { chords: true, annotations: true } },
     { id: "next", name: "Próximo slide", icon: "list", group: "musica", w: 94, h: 12, size: 3, when: "content", label: "Próximo", props: { show: "both" } },
     { id: "part", name: "Nome da parte", icon: "music", group: "musica", w: 13, h: 8, size: 3, weight: "bold", when: "content", label: "Parte", props: {} },
     { id: "next_items", name: "Próximos da Setlist", icon: "list", group: "setlist", w: 30, h: 60, size: 2.8, when: "always", label: "Próximo", props: { count: 3 } },
@@ -56,11 +62,11 @@ export const ELEMENT_TYPES = [
     { id: "song_time", name: "Tempo na música", icon: "clock", group: "musica", w: 12, h: 10, size: 3.4, weight: "bold", when: "content", label: "Na música", box: true, props: {} },
     { id: "chords", name: "Cifra", icon: "music", group: "musica", w: 31, h: 50, size: 2.2, font: "mono", when: "content", label: "Cifra", box: true, props: {} },
     { id: "notes", name: "Notas para músicos", icon: "edit", group: "musica", w: 94, h: 8, size: 2.4, when: "content", props: {} },
-    { id: "monitor", name: "Monitor da projeção", icon: "projector", group: "tela", w: 60, h: 58, size: 2, when: "always", props: { chords: false, labels: false, video: false } },
+    { id: "monitor", name: "Monitor da projeção", icon: "projector", group: "tela", w: 60, h: 58, size: 2, when: "always", props: { chords: false, labels: false, annotations: false, video: false } },
     { id: "progress", name: "Progresso dos slides", icon: "dot", group: "setlist", w: 94, h: 3, size: 1, when: "content", props: { line: false } },
     { id: "logo", name: "Logo da igreja", icon: "logo", group: "tela", w: 10, h: 16, size: 2, when: "always", props: {} },
     { id: "text", name: "Texto fixo", icon: "text", group: "tela", w: 40, h: 8, size: 3, when: "always", props: { text: "Texto" } },
-    { id: "image", name: "Imagem", icon: "image", group: "tela", w: 30, h: 30, size: 2, when: "always", props: { url: "" } },
+    { id: "image", name: "Imagem", icon: "image", group: "tela", w: 30, h: 30, size: 2, when: "always", props: { url: "", fit: "cover" } },
     // A strip from edge to edge behind other elements (owner 2026-11-12,
     // "Editor de telas · Palco"): drawn only while it carries something.
     { id: "band", name: "Faixa", icon: "rows", group: "tela", w: 100, h: 10, size: 2, when: "content", props: {} },
@@ -101,6 +107,7 @@ export function normalizeElement(raw) {
         else props[k] = typeof v === "string" ? v.slice(0, k === "url" ? 2000 : 400) : t.props[k];
     }
     if (t.id === "next" && !NEXT_SHOWS.some(([k]) => k === props.show)) props.show = "both";
+    if (t.id === "image" && !IMAGE_FITS.some(([k]) => k === props.fit)) props.fit = "cover";
     return {
         id: typeof raw.id === "string" && raw.id ? raw.id.slice(0, 40) : newId(),
         type: t.id,
@@ -116,6 +123,13 @@ export function normalizeElement(raw) {
         align: oneOf(raw.align, ALIGNS, t.align || "left"),
         valign: oneOf(raw.valign, VALIGNS, t.valign || "top"),
         box: onOff(raw.box, Boolean(t.box)),
+        // The fill of a Faixa or a Caixa (owner 2026-12-16, E6 = A): its colour
+        // ("" = the screen's dark; a Faixa still reads its old `color`), how
+        // transparent ("" = FILL_CLEAR), and the Caixa's corners and border.
+        fill: typeof raw.fill === "string" && HEX6.test(raw.fill) ? raw.fill.toLowerCase() : "",
+        fill_clear: optNum(raw.fill_clear, 0, 0.9),
+        corners: oneOf(raw.corners, CORNERS, ""),
+        border: onOff(raw.border, true),
         // "Rótulo ao lado": RÓTULO valor on one line, "…" past the box.
         inline: onOff(raw.inline, false),
         // "Ocupa o lugar vazio": on the screen it takes the room of the
@@ -499,6 +513,24 @@ export function elementLabel(el, ctx) {
     return el.label;
 }
 
+// A Faixa's or a Caixa's fill as the renderer draws it (owner 2026-12-16, E6 =
+// A): the colour at its transparency, the Caixa's corners and border; null =
+// the stylesheet's, as before. A Faixa given a colour before (`color`) stays solid.
+const CORNER_R = { none: "0", s: ".7cqmin", m: "1.4cqmin", l: "2.8cqmin" };
+export function fillLook(el) {
+    const band = el?.type === "band";
+    if (!el || (!band && !el.box)) return null;
+    const base = el.fill || (band ? el.color : "");
+    const out = {};
+    if (base || el.fill_clear !== "") {
+        const clear = el.fill_clear !== "" ? Number(el.fill_clear) : band && !el.fill ? 0 : FILL_CLEAR[band ? "band" : "box"];
+        out.background = `color-mix(in srgb, ${base || "var(--bg-1)"} ${Math.round((1 - clear) * 100)}%, transparent)`;
+    }
+    if (!band && el.corners) out.borderRadius = CORNER_R[el.corners];
+    if (!band && el.border === false) out.boxShadow = "none";
+    return Object.keys(out).length ? out : null;
+}
+
 // The next Setlist items an element lists.
 export const elementItems = (el, ctx) => ctx.upcoming.slice(0, Math.max(1, el.props.count || 1));
 
@@ -612,12 +644,13 @@ export function elementState(el, ctx, extra) {
 export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
 // The editor's "Mostrar com" state where a rule shows its element.
 export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
-// Why the editor draws an element faint, and what to do about it; "" when
-// it is drawn (the canvas's tooltip and the line under it).
+// Why the editor outlines an element instead of drawing it, and what to do
+// about it; "" when it is drawn (the canvas's tooltip and the line under it;
+// owner 2026-12-16, E1 = A: it was drawn faint).
 export function ghostReason(el, state) {
-    if (state === "off") return "Esmaecido: escondido pelo olho na lista. Ligue o olho para ele voltar.";
-    if (state === "rule") return `Esmaecido: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Veja em “${WHEN_STATE[el.when] || "No ar"}” ou troque Aparece para Sempre.`;
-    if (state === "empty") return "Esmaecido: nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
+    if (state === "off") return "Escondido pelo olho na lista. Ligue o olho para ele voltar.";
+    if (state === "rule") return `Fora deste estado: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Um clique no contorno mostra a tela em “${WHEN_STATE[el.when] || "No ar"}”, ou troque Aparece para Sempre.`;
+    if (state === "empty") return "Sem nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
     return "";
 }
 

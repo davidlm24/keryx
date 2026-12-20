@@ -23,6 +23,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
 import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
 import { useOutputLooks } from "@/hooks/useOutputPref";
+import SimulateMenu from "./SimulateMenu";
 import { Switch } from "./settings/parts";
 import { useDialogFocus } from "./useDialogFocus";
 import { mediaIcon } from "@/lib/console/libraryRows";
@@ -213,8 +214,8 @@ export function Outputs({ onSimulate, training, open, setOpen, health, locked, o
                 {openKeys.length > 0 && <Btn small onClick={() => closeAll(openKeys)} title={`Fechar ${openKeys.length === 1 ? "a saída aberta" : `as ${openKeys.length} saídas abertas`} neste computador`}>Fechar todas…</Btn>}
             </div>
             {onSimulate && <div className="sim-action">
-                <Btn kind="outline" onClick={() => { setOpen(null); onSimulate(); }}>{training ? "Mostrar simulação" : "Adicionar tela de simulação"}</Btn>
-                <span className="kx-meta">Treino local · sem projetar</span>
+                <SimulateMenu onPick={(path) => { setOpen(null); onSimulate(path); }} />
+                <span className="kx-meta">{training ? "Em treino · as telas não recebem nada" : "Treino local · sem projetar"}</span>
             </div>}
             {byGroup(rows, (r) => (r.local ? r.key : r.screen)).map((g) => {
                 const stOf = (r) => rowStatus(r, { locked });

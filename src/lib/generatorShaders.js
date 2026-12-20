@@ -16,7 +16,18 @@ import { GENERATOR_IDS } from "../../shared/generators.mjs";
 // 1 left → right, 2 top → bottom, 3 diagonal, 4 two patches drifting);
 // u_bpos/u_bwid place the turn (G4: Posição, Largura; 0.5/0.8 = the
 // smoothstep(0.1, 0.9) of before; Mover keeps its own).
-const PRELUDE = `
+//
+// Sharp edges (owner 2026-12-16, "Vidro largo" in steps): one sample per
+// pixel draws a hard switch — a pane, a row, a block, a wall chosen with
+// floor() or a branch — as a staircase, and MSAA does nothing here (it only
+// smooths triangle edges, and the screen is one triangle). Such an edge is
+// filtered analytically instead: kxFw(x) is how much x changes across one
+// screen pixel (fwidth, from OES_standard_derivatives; 0 without it, so the
+// edge stays hard, as before) and kxCover(d, w) the share of the pixel on
+// the positive side of an edge at signed distance d. A body evaluates both
+// sides only in the pixel the edge crosses (a helper in HELPERS), so away
+// from the edge every pixel is exactly what it was, and so is every look.
+const HEAD = `
 precision highp float;
 uniform vec2 u_res;
 uniform float u_time, u_speed, u_scale, u_intensity, u_spacing, u_persistence, u_contrast, u_audio, u_bpos, u_bwid;
@@ -67,29 +78,78 @@ vec3 ramp(float x, int n, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
     return y5 < 1.0 ? mix(a, b, y5) : (y5 < 2.0 ? mix(b, c, y5 - 1.0) : (y5 < 3.0 ? mix(c, d, y5 - 2.0) : mix(d, e, y5 - 3.0)));
 }
 vec3 palette(float x) { return ramp(x, u_ncol, u_c0, u_c1, u_c2, u_c3, u_c4); }
+#ifdef KX_DERIVATIVES
+float kxFw(float x) { return fwidth(x); }
+#else
+float kxFw(float x) { return 0.0; }
+#endif
+float kxCover(float d, float w) { return clamp(d / max(w, 1e-5) + 0.5, 0.0, 1.0); }
+// Half a level of 8-bit dither, fixed per pixel: a slow dark gradient
+// otherwise shows its 256 steps as bands on a projector.
+vec3 kxDither(vec3 c) { return c + (hash(gl_FragCoord.xy) + hash(gl_FragCoord.yx + 41.3) - 1.0) / 255.0; }
+// The colour of a value v here: the palette, the áudio-reativo (the sound's
+// level, 0..1, smoothed on the screen, pushes the pattern out and brightens
+// it) and the degradê pela tela.
+vec3 kxShade(float v, vec2 uv, float t) {
+    float s = (mix(0.5, v, min(1.0, u_intensity * (1.0 + u_audio * 0.7))) - 0.5) * (1.0 + u_contrast * 3.0) + 0.5 + u_audio * 0.18;
+    vec3 col = palette(s);
+    if (u_blend > 0 && u_ncol2 > 0) {
+        float g = uv.x;
+        if (u_blend == 2) g = 1.0 - uv.y;
+        else if (u_blend == 3) g = (uv.x + 1.0 - uv.y) * 0.5;
+        else if (u_blend == 4) g = smoothstep(0.25, 0.75, noise(vec2(uv.x * 1.6 + t * 0.12, uv.y * 1.6 - t * 0.09)));
+        float k = u_blend == 4 ? smoothstep(0.1, 0.9, g) : smoothstep(u_bpos - u_bwid * 0.5, u_bpos + u_bwid * 0.5, g);
+        col = mix(col, ramp(s, u_ncol2, u_d0, u_d1, u_d2, u_d3, u_d4), k);
+    }
+    return col;
+}
+`;
+const MAIN = `
 void main() {
     vec2 uv = gl_FragCoord.xy / u_res;
     vec2 p = vec2(uv.x * u_res.x / u_res.y, uv.y) * u_scale;
     float t = u_time * u_speed;
+    // A body on an edge: the share of the pixel that is v's (kxOwn) and the
+    // value across the edge (kxOther); the coda mixes their colours.
+    float kxOwn = 1.0;
+    float kxOther = 0.0;
 `;
 const CODA = `
-    // Áudio-reativo: the sound's level (0..1, smoothed on the screen) pushes
-    // the pattern out and brightens it.
-    float s = (mix(0.5, v, min(1.0, u_intensity * (1.0 + u_audio * 0.7))) - 0.5) * (1.0 + u_contrast * 3.0) + 0.5 + u_audio * 0.18;
-    vec3 kxCol = palette(s);
-    if (u_blend > 0 && u_ncol2 > 0) {
-        float kxG = uv.x;
-        if (u_blend == 2) kxG = 1.0 - uv.y;
-        else if (u_blend == 3) kxG = (uv.x + 1.0 - uv.y) * 0.5;
-        else if (u_blend == 4) kxG = smoothstep(0.25, 0.75, noise(vec2(uv.x * 1.6 + t * 0.12, uv.y * 1.6 - t * 0.09)));
-        float kxT = u_blend == 4 ? smoothstep(0.1, 0.9, kxG) : smoothstep(u_bpos - u_bwid * 0.5, u_bpos + u_bwid * 0.5, kxG);
-        kxCol = mix(kxCol, ramp(s, u_ncol2, u_d0, u_d1, u_d2, u_d3, u_d4), kxT);
-    }
+    vec3 kxCol = kxShade(v, uv, t);
+    if (kxOwn < 1.0) kxCol = mix(kxShade(kxOther, uv, t), kxCol, kxOwn);
     float edge = smoothstep(0.25, 0.75, length(uv - 0.5));
     kxCol *= 1.0 - edge * u_vignette * 0.65;
-    gl_FragColor = vec4(clamp(kxCol, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(kxDither(kxCol), 0.0, 1.0), 1.0);
 }
 `;
+
+// Functions a body calls (declared before main): those that draw an edge
+// twice, once on each side, to filter it.
+export const HELPERS = {
+    // One pane of glass, extended past its edges (f outside 0..1) so the
+    // pixel on an edge mixes the two panes it covers.
+    wideglass: `
+        float wideglassPane(float pane, float f, vec2 uv, float t) {
+            float lens = sin(clamp(f, 0.0, 1.0) * 3.14159);
+            float offset = hash(vec2(pane, 4.0)) - 0.5;
+            float refracted = uv.y + lens * 0.24 + offset * 0.38;
+            float band = (refracted - 0.55 - 0.26 * sin(t * 0.32 + uv.x * 3.0)) * 4.8;
+            float sweep = exp(-band * band);
+            float frost = fbm(vec2(pane * 0.27 + f * 0.7, uv.y * 2.1) + vec2(t * 0.08, 2.5));
+            float seam = exp(-min(abs(f), abs(1.0 - f)) * 42.0);
+            return clamp(0.12 + lens * (0.13 + sweep * 0.52 + frost * 0.12) + seam * sweep * 0.25, 0.0, 1.0);
+        }`,
+    // A row's block coordinate at x, and one block's value.
+    mosaic: `
+        float mosaicB(float row, float x, float t) {
+            float r1 = hash(vec2(row, 1.0));
+            return (x + t * (0.08 + r1 * 0.2) * (r1 < 0.5 ? -1.0 : 1.0)) * 30.0;
+        }
+        float mosaicV(float row, float bx) {
+            float r2 = hash(vec2(row, 7.0));
+            return smoothstep(0.15, 0.85, noise(vec2(bx * 0.11 + r2 * 40.0, row * 0.07))) * (r2 < 0.12 ? 0.05 : 1.0);
+        }`,
+};
 
 export const BODIES = {
     eclipse: `
@@ -238,16 +298,29 @@ export const BODIES = {
             float kx = abs(c.x) / bw.x, ky = abs(c.y) / bw.y;
             float k = max(kx, ky);
             float light = fbm(c * 3.0 / max(k, 1.0) + vec2(t * 0.15, -t * 0.1));
-            float v;
-            if (k <= 1.0) {
-                v = 0.8 + 0.1 * (1.0 - length(c / bw) * 0.5) + (light - 0.5) * 0.15;
-            } else {
-                float depth = 1.0 / k;
-                float wall = kx > ky ? 0.45 + 0.35 * depth : (c.y < 0.0 ? 0.95 - 0.25 * (1.0 - depth) : 0.55 + 0.25 * depth);
-                float crease = exp(-abs(kx - ky) * 18.0) * 0.25;
-                v = wall + crease + (light - 0.5) * 0.12 * depth;
-            }
-            v = clamp(v + exp(-abs(k - 1.0) * 60.0) * 0.12, 0.0, 1.0);`,
+            // The back wall, and the side walls, floor and ceiling around it.
+            // Their edges (k = 1, and the creases kx = ky) are filtered to the
+            // pixel: the nearer one mixes the two sides' colours.
+            float line = exp(-abs(k - 1.0) * 60.0) * 0.12;
+            float back = clamp(0.8 + 0.1 * (1.0 - length(c / bw) * 0.5) + (light - 0.5) * 0.15 + line, 0.0, 1.0);
+            float depth = 1.0 / max(k, 1.0);
+            float sides = 0.45 + 0.35 * depth;
+            float plane = c.y < 0.0 ? 0.95 - 0.25 * (1.0 - depth) : 0.55 + 0.25 * depth;
+            float rest = exp(-abs(kx - ky) * 18.0) * 0.25 + (light - 0.5) * 0.12 * depth + line;
+            float wallSide = clamp(sides + rest, 0.0, 1.0);
+            float wallPlane = clamp(plane + rest, 0.0, 1.0);
+            float around = kx > ky ? wallSide : wallPlane;
+            float v = k <= 1.0 ? back : around;
+            float boxOwn = kxCover(abs(1.0 - k), kxFw(k));
+            float creaseW = kxFw(kx - ky);
+            float creaseOwn = k <= 1.0 ? 1.0 : kxCover(abs(kx - ky), creaseW);
+            if (boxOwn < creaseOwn) {
+                kxOwn = boxOwn;
+                kxOther = k <= 1.0 ? around : back;
+            } else if (creaseOwn < 1.0) {
+                kxOwn = creaseOwn;
+                kxOther = kx > ky ? wallPlane : wallSide;
+            }`,
     refraction: `
             vec2 q = (uv - vec2(0.89, 0.54)) * vec2(u_res.x / u_res.y, 1.0) * u_scale / 3.0;
             float a = sin(t * 0.17) * 0.18;
@@ -291,16 +364,13 @@ export const BODIES = {
             float v = clamp(band * rib + 0.04 * rib, 0.0, 1.0);`,
     wideglass: `
             float k = p.x * 1.22 + 0.20 * sin(p.x * 0.57) + 0.12 * p.y;
+            float kw = kxFw(k);
             float pane = floor(k);
             float f = fract(k);
-            float lens = sin(f * 3.14159);
-            float offset = hash(vec2(pane, 4.0)) - 0.5;
-            float refracted = uv.y + lens * 0.24 + offset * 0.38;
-            float band = (refracted - 0.55 - 0.26 * sin(t * 0.32 + uv.x * 3.0)) * 4.8;
-            float sweep = exp(-band * band);
-            float frost = fbm(vec2(pane * 0.27 + f * 0.7, uv.y * 2.1) + vec2(t * 0.08, 2.5));
-            float seam = exp(-min(f, 1.0 - f) * 42.0);
-            float v = clamp(0.12 + lens * (0.13 + sweep * 0.52 + frost * 0.12) + seam * sweep * 0.25, 0.0, 1.0);`,
+            float v = wideglassPane(pane, f, uv, t);
+            kxOwn = kxCover(min(f, 1.0 - f), kw);
+            float across = f < 0.5 ? -1.0 : 1.0;
+            if (kxOwn < 1.0) kxOther = wideglassPane(pane + across, f - across, uv, t);`,
     watercolor: `
             vec2 q1 = vec2(fbm(p + vec2(0.0, t * 0.08)), fbm(p + vec2(5.2, 1.3) - t * 0.06));
             float w1 = fbm(p * 0.8 + 2.5 * q1);
@@ -316,14 +386,27 @@ export const BODIES = {
     mosaic: `
             float rows = floor(u_scale * 8.0);
             float ry = uv.y + (noise(vec2(uv.y * 7.0, 3.0)) - 0.5) * 0.09;
-            float row = floor(ry * rows);
-            float r1 = hash(vec2(row, 1.0));
-            float r2 = hash(vec2(row, 7.0));
-            float way = r1 < 0.5 ? -1.0 : 1.0;
-            float xs = uv.x * (u_res.x / u_res.y) / 1.78 + t * (0.08 + r1 * 0.2) * way;
-            float bx = floor(xs * 30.0);
-            float g = noise(vec2(bx * 0.11 + r2 * 40.0, row * 0.07));
-            float v = smoothstep(0.15, 0.85, g) * (r2 < 0.12 ? 0.05 : 1.0);`,
+            float ya = ry * rows;
+            float yw = kxFw(ya);
+            float row = floor(ya);
+            float fy = fract(ya);
+            float x = uv.x * (u_res.x / u_res.y) / 1.78;
+            float bw = kxFw(x * 30.0);
+            float b = mosaicB(row, x, t);
+            float bx = floor(b);
+            float fb = fract(b);
+            float v = mosaicV(row, bx);
+            // The nearer edge, a block's side or the row's, is the one filtered.
+            float xOwn = kxCover(min(fb, 1.0 - fb), bw);
+            float yOwn = kxCover(min(fy, 1.0 - fy), yw);
+            if (xOwn < yOwn) {
+                kxOwn = xOwn;
+                kxOther = mosaicV(row, bx + (fb < 0.5 ? -1.0 : 1.0));
+            } else if (yOwn < 1.0) {
+                float nr = row + (fy < 0.5 ? -1.0 : 1.0);
+                kxOwn = yOwn;
+                kxOther = mosaicV(nr, floor(mosaicB(nr, x, t)));
+            }`,
     blocks: `
             vec2 q = mat2(0.91, -0.42, 0.42, 0.91) * (p - vec2(p.x * 0.07, 0.1 * t));
             float row = floor(q.y * 0.94);
@@ -359,7 +442,11 @@ export const BODIES = {
                 float f = fract(cx) - 0.5;
                 float r = hash(vec2(id, fi * 7.0 + 1.0));
                 float y = fract(uv.y * (0.5 + fi * 0.2) + t * (0.25 + r * 0.5) * (1.0 - fi * 0.2) + r * 10.0);
-                v += pow(1.0 - y, 6.0) * exp(-f * f * (60.0 + fi * 40.0)) * step(0.35, r) * (0.9 - fi * 0.25);
+                // The drop's head is where y wraps: filtered across one pixel
+                // (a pixel is (0.5 + 0.2 i) / height of y).
+                float yw = (0.5 + fi * 0.2) / u_res.y;
+                float drop = pow(1.0 - y, 6.0) * kxCover(y, yw) + 1.0 - kxCover(1.0 - y, yw);
+                v += drop * exp(-f * f * (60.0 + fi * 40.0)) * step(0.35, r) * (0.9 - fi * 0.25);
             }
             v = clamp(v + 0.04 * (1.0 - uv.y), 0.0, 1.0);`,
     prism: `
@@ -417,7 +504,13 @@ export const BODIES = {
 };
 
 export const VERTEX_SOURCE = "attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }";
-export const fragmentSource = (id) => PRELUDE + (BODIES[id] || BODIES[GENERATOR_IDS[0]]) + CODA;
+// `derivatives`: the context has OES_standard_derivatives (nearly every
+// WebGL 1 one does); without it the edges stay hard, as they always were.
+const DERIVATIVES = "#extension GL_OES_standard_derivatives : enable\n#define KX_DERIVATIVES 1\n";
+export const fragmentSource = (id, { derivatives = false } = {}) => {
+    const body = BODIES[id] ? id : GENERATOR_IDS[0];
+    return (derivatives ? DERIVATIVES : "") + HEAD + (HELPERS[body] || "") + MAIN + BODIES[body] + CODA;
+};
 
 // Blur highlights across the image.
 export const GLOW_SOURCE = `

@@ -566,6 +566,79 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   asks "Já está na Mídia": Pular (Enter, Esc) or Adicionar mesmo assim; the
   new ones of a pick go in either way, the toast says how many stayed out.
   Compared only with `useLibrary().media` (no backgrounds, no fonts).
+  **Files dragged from Windows only enter the Mídia** (owner 2026-12-19,
+  mockup "Mídia · soltar arquivos e versões", D1 = A): `FileDrop.jsx`, mounted
+  once in the console and in a detached /Janela, hears the window's
+  dragover/drop for a drag that carries `Files` (the console's own drags carry
+  their own types), draws a veil over the whole window ("Solte para adicionar
+  à Mídia", `.drop-veil`) and on the drop runs the door of "Do computador…"
+  (`pickRepeats` → `importMediaFiles` → `importSummary`): never a Setlist
+  item, never the Prévia. What is not media stays out by name (`dropPlan`,
+  `othersSay` in `src/lib/console/fileDrop.js`, tested); with a question or a
+  menu on top it takes nothing. A place on screen that takes files itself
+  answers first (`useDropTarget`, the last opened wins): the Mídia page, into
+  its category chip, and the background library, as fundos (pictures and
+  videos only). A new place that takes files registers the same way.
+  **Versões de um playback** (owner 2026-12-19, mockup "Mídia · soltar
+  arquivos e versões", V1–V4 = A; rules in `src/lib/console/mediaTakes.js`,
+  tested): ONE Media row may hold several files of the same playback — its
+  keys, with or without backing vocals — as `Media.takes` (`[{ id, key, vocal:
+  "" | back | noback, file_url, duration }]`) with `Media.take_id` the default;
+  **`Media.file_url` is always the default take's file**, so whatever reads
+  one file per row keeps working, and a row with no takes is as it always
+  was. In the code they are "takes" (`versions` already means several LYRICS
+  on one file: `stage.versions`, chooseSongVersion); on screen, Versões. The
+  owner's rules: every take shares the row's one lyric, marks, Início and
+  Fim (the same recording in another key keeps its time; another arrangement
+  is another Media row); the default plays everywhere but in a Setlist item
+  that picked another (`ServiceItem.take_id`, "" = the default; a media item
+  or a song whose playback has takes: `useBuildStage` → `stageFromMedia`'s
+  `takeId` / `songForTake`); and the Palco shows the take's key and its
+  chords in it — `songsForPlayback` gives a song on such a row the default's
+  file and `playKey`, and `stageFromSong` passes the content through
+  `contentInKey` (the key, the chords block and the chorded twins transposed
+  by `semitonesBetween`; a song with no key only shows the take's; the live
+  state and the outputs know nothing of it). A song is its row's lyric on ANY
+  of its files (`filesOfMedia`: `syncedSongsForMedia`, `songsUsing`, the
+  Fim's lookup, readiness, the .keryx package's `behind`), each take's file
+  is checked on disk (`useMediaFiles` marks `missing`/`syncing` per take, so
+  a version not here is refused like any missing file) and travels with the
+  row (the sync finds files inside lists; `churchInABox` fills one). The
+  screens write only through `addTake`, `setTake`, `setDefaultTake` and
+  `removeTake`, which keep `file_url` in step and turn a row with one file
+  left back into a plain row.
+  **On screen** (V1–V4 = A; `MediaTakes.jsx`: `TakesList`, `useTakeActions`,
+  `JoinTakesDialog`): the group **Versões** in the Mídia's side panel and in
+  Editar vídeo (`mediaedit.versoes`, between Corte and Letra) is one row a
+  take — the default's radio, Tom (a select), Com back | Sem back, Ouvir and
+  a ⋯ menu (Localizar…, Separar versão, Tirar da mídia… via useConfirm) — and
+  "Adicionar versão…" (`uploadFile`, the key and the vocals read from the
+  file's name by `guessTake`; the row's own file takes its name's key, else
+  its lyric's); a row with one file shows only that button; only a video or
+  an audio file of the computer (`canHaveTakes`). Every change is written at
+  once on the row read fresh. In Editar vídeo what changes WHICH file is the
+  row's (a new default, the default located or taken out) is refused with
+  unsaved changes and then reopens the page on that file; a lyric on any of
+  the row's files already uses it (never "não salvo" on open). Lists say
+  "n versões" (the Biblioteca's and the Mídia's rows, the tile, the side
+  panel's Tipo; the takes in the tooltip, `takesTip`; the phone's row in its
+  `sub`). **The Setlist item** (`itemTakes`): a tag with the take's words
+  only when it is not the default (`TakeTag`, "A · sem back"), its right
+  click › **Versão** (a submenu, the default first as "Padrão · G · com
+  back") and "Versão" in Planejar o culto's details; an item on air keeps
+  what it started with (the next send takes the change); copies and templates
+  keep `take_id`, Trocar música… goes back to the default. **Juntar como
+  versões…** (the Mídia with 2+ files of one kind marked: the side panel and
+  the selection's right click): the dialog lists every file with its Tom and
+  back, one radio a row for the principal (the row with a lyric at first) and
+  an orange line for a lyric that will be left with no playback (`joinRows`,
+  `joinTakes`, `joinSongs`); joining writes the main row, repoints the
+  Setlist items of the others to it with the take of their file, deletes the
+  other rows (never a file) and clears the playback of the lyrics it warned
+  about. **Separar versão** is the way back (`splitTake`: a Media row of its
+  own, "<nome> · A · sem back", the Setlist items that picked it following).
+  A song whose file leaves a row (Tirar, Separar, Localizar) is repointed to
+  the row's file, so the row keeps its one lyric.
   **The background library is separate from the Mídia** (2026-10-13): files
   sent there are Media rows of category "background" (`isBackgroundMedia`),
   left out of `useLibrary().media` (Biblioteca, media library, editors) and
@@ -757,7 +830,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   `layout.libShowArtist` off, `libShowKey`/`libShowLength` on, per
   computer); the artist is always in the tooltip; sincronizada, parece repetida
   and baixando are small badges at the row's end that the hover buttons
-  replace (`songRow` in `src/lib/console/libraryRows.js`, tested). **Menus
+  replace (`songRow` in `src/lib/console/libraryRows.js`, tested); **a row
+wearing "No ar" or "Prévia" drops the "Com tempos" badge** (`tagged`; owner
+2026-12-19: in a narrow column the badge and the tag together wrapped the
+line under the title, so the row grew on air and shrank under the pointer;
+the warnings stay). **Menus
   from a button stay inside the window** (the (+) menus, the tabs' (+), the
   Bíblia's lists): `placeBox` (contextMenu.js, tested) + `usePlaced`
   (Menu.jsx) put them under the button, turned to its other edge or above
@@ -1908,7 +1985,24 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   every command that changes something is refused with
   `messages.training` (`remoteRunner` exec). Only in memory: a reload ends
   it; leaving leaves nothing on any screen. Detached windows still show the
-  real air. The top bar's
+  real air. **Simular numa janela ▾** (owner 2026-12-16, "uma janela só":
+  the old `/Janela?page=simulacao` page, with its own header and output
+  select, is gone — don't bring a second layout back): a menu of the
+  outputs in the Saídas popover, Configurações › Telas e saídas and the
+  TREINO banner (`SimulateMenu.jsx`); choosing one starts the training and
+  opens THAT output's own page with `?treino=1` (`openSimulation(path)`
+  in Console.jsx, one window per output), drawn as an output "Sempre numa
+  janela" is — framed, 16:9, over the console, silent (`dressTraining` /
+  `trainingWindowOptions` in outputs-manager.cjs) — but never the output:
+  `outputKeyForUrl` ignores it (`trainingKeyForUrl`), so it has no
+  placement, health or Abrir ao iniciar. Its live client reads the
+  console's practice copy over the janela relay, never main's
+  (`src/api/trainingLive.js`, loaded on demand; `isTrainingWindow` in
+  trainingWindow.js; `simulation.ready` → `simulation.state` with
+  `trainingRaw()` and the console's clock), and what the page itself
+  changes (its screen keys, a video's end) comes back as `simulation.op`,
+  run on the copy only while training. Sair do treino closes them all.
+  The top bar's
   service clock counts from the service's scheduled time (`serviceClock`
   in `src/lib/console/timeline.js`; never a default hour). Keys follow Holyrics: ←/→ move what is on air, ↑/↓ move the
   selection (green), Enter or a double click projects it; one Bible verse
@@ -2320,7 +2414,25 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   screen folder). Drawn inside the renderer's background (moving on an
   output and on the Programa monitor, one still frame elsewhere). A new
   generator is an entry in `GENERATORS`, its body in `BODIES` (it leaves
-  `v`), its id in `GENERATOR_IDS`, and a preset. **The worship loops**
+  `v`), its id in `GENERATOR_IDS`, and a preset. **Sharp, in the screen's
+  pixels** (owner 2026-12-16, after the Vidro largo showed its panes in
+  steps): the canvas is the box × `devicePixelRatio`, up to 1920 wide
+  (`canvasSize` in generatorCanvas.js, loaded with the shaders, tested;
+  it was 960 CSS pixels, so a 1080p projector stretched every frame 2×
+  and a console at 150 % 1.5×);
+  a window whose frames fall under ~22 a second steps down by itself to
+  75 %, then 50 % — never under the 960 of before (`tooSlow`, `QUALITY`).
+  A hard switch inside a body (a pane, a row, a block, a wall picked by
+  `floor()` or a branch) is filtered to the pixel: `kxFw(x)` (fwidth from
+  OES_standard_derivatives, 0 without it = the hard edge of before; never
+  call fwidth in a body, and only at the top level, out of a branch) and
+  `kxCover`; a body on an edge sets `kxOwn` (its share of the pixel) and
+  `kxOther` (the value across) and the coda mixes their COLOURS (`kxShade`;
+  mixing values drew a third colour of the ramp in the seam), and a helper
+  that draws one side lives in `HELPERS[id]`. Away from an edge every pixel
+  is what it was: a new body with a hard edge does the same. MSAA does
+  nothing here (one triangle); WebGL 2 brought no gain, so it stays WebGL 1.
+  The coda dithers half a level (`kxDither`) against banding. **The worship loops**
   (owner's mockup "Fundos em loop", 2026-11-12, three rounds; in the style
   of CMG's SundayScreens, our own looks): twenty more generators (Túnel de
   luz … Grade de luz), each with the owner's numbers and colourways in
@@ -3285,10 +3397,37 @@ ar e há quanto tempo, o Monitor da projeção 16:9 (seus `props.chords` /
 `labels` = a Cifra e o Nome da parte do Pastor) e os Próximos em lista;
 `PASTOR_PARTS` liga Relógio e Próximos itens ("Não" esconde, senão é a
 contagem); `PAGE_PARTS` (layoutEditor.js) diz ao Editor as partes e os nomes
-das chaves de cada tela. **No canvas do Editor só o que aparece no estado
-escolhido pega o clique** (owner 2026-11-12, E = A: `le-hit.is-asleep`); o
-resto fica mais apagado e se escolhe pela lista ou trocando Mostrar com;
-o escolhido na lista mantém as alças. **Numa tela pequena** (os cards de
+das chaves de cada tela. **O canvas do Editor desenha um estado de cada
+vez** (owner 2026-12-16, mockup "Editor de telas · revisão", E1–E5 = A; antes
+o de outros estados ficava apagado, com o conteúdo, por cima): o
+`LayoutRenderer ghost` desenha só o que aparece no estado de Mostrar com (o
+retângulo editado, sem `grow`), e o resto é um contorno com o nome
+(`.le-ghost`, pontilhado quando o olho ou Ajustes o desligam; uma Faixa só
+diz o nome sob o ponteiro) — ou nada, com **Outros estados › Esconder**
+(`keryx.editor.canvas` { others, snap }, deste computador). O contorno pega o
+clique só na borda e no nome, e o clique leva Mostrar com ao estado dele e o
+escolhe (`targetSource`/`homeSource` em layoutEditor.js, testado; o estado
+**PDF**, `samplePdf`, existe para a Próxima página); a linha da lista também.
+A lista tem dois grupos, **Neste estado** e **Em outros estados · n**
+(dobrado; `inOtherState`), o chip só onde a regra não é "Com algo no ar"
+(`rowChip`) e nomes pelo papel (`elementNames`: Faixa de cima/de baixo, Hora
+grande, Próxima página, Vídeo no ar, o Texto fixo pelo próprio texto; o que
+ainda repete ganha "2", "3"); o mouse numa linha marca na tela e vice-versa.
+As propriedades ficam sob a lista, cada parte rolando sozinha, com um divisor
+(`keryx.editor.props`, deste computador). Precisão: setas 0,1 % e Shift 1 %
+(`NUDGE`), os campos de 0,1 em 0,1, o botão **Ímã** (Alt ainda solta no
+arraste), zoom de 100 a 400 % por − / + e Ctrl + roda no ponto do mouse
+(`zoomStep`, `zoomWheel`), Espaço + arrastar move a vista, o arraste mostra
+X · Y ou L × A em px de 1920 × 1080 e a distância ao vizinho mais perto em
+cada eixo (`dragMeasure`), e **Alt + clique** pega o elemento de baixo, e o
+seguinte a cada clique (`stackAt`, `nextBelow`). **Os controles de cada
+elemento** (E6 = A): a Faixa tem Cor e Transparência (`fill`, `fill_clear`; o
+`color` de antes continua sólido) e não oferece Rótulo; a Caixa tem Cor,
+Transparência, Cantos (`corners`, "" = M) e Borda (`border`) — `fillLook` em
+layouts.js, testado; o Monitor tem as próprias chaves Cifra, Nome da parte,
+Anotações e Vídeo tocando (`props.annotations` entrou no tipo), a Letra atual
+liga as Anotações, a Imagem escolhe Conter | Preencher (`props.fit`) e o
+tamanho do texto diz "% da altura". **Numa tela pequena** (os cards de
 Telas e saídas, o Multiview, um tablet estreito: `.kl` abaixo de 520 px) as
 fichas `inline` mostram só o valor (M = A). O catálogo
 "Layouts das telas", o select de Layout, "Usar em…", "Ver como", `?for=` e
@@ -3410,9 +3549,37 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     a caixa do canvas mapeia por `src/lib/console/themeBox.js` (testado);
     **a caixa dourada abraça o texto desenhado** (owner 2026-11-12, P3 =
     A): o topo e a altura vêm da medida do slide no canvas (um efeito no
-    ThemeEditor; arrastando, e antes da primeira medida, vale a caixa do
-    modelo), a largura continua a do tema — mudar o tamanho da fonte move
-    a caixa na hora.
+    ThemeEditor; só antes da primeira medida vale a caixa do modelo), a
+    largura continua a do tema — mudar o tamanho da fonte move a caixa na
+    hora. **Arrastando também** (owner 2026-12-20: ela pulava para o terço
+    do modelo quando o arraste começava, e a letra saltava ao trocar de
+    Alto para Meio): o arraste move a LETRA — `placeText`/`textAnchors` em
+    themeBox.js (testados) acham, pela altura medida, a posição e o ajuste
+    fino (passos de 0,5 %, encaixe de 1,5 % no lugar da própria posição) que
+    desenham o topo da letra onde o ponteiro pede, com as contas do
+    screen.css (Alto = área + 2cqw, Meio = centro, Baixo = pé − 1cqw) e o
+    limite do clampShift; a horizontal continua as três colunas de
+    `rectToTheme`. Nada começa antes de 3 px de movimento (um clique não é
+    passo do histórico).
+    **O que o canvas mostra e as teclas** (owner 2026-12-20, mockup "Editor
+    de temas · arrastar a letra", T1–T4 = A; themeBox.js, testados):
+    arrastando, as guias são as linhas onde a letra encaixa — o topo no Alto,
+    o centro no Meio, o pé no Baixo e as três colunas —, fracas e
+    tracejadas, douradas onde a letra está, com o terço e a coluna dela
+    levemente marcados (`snapGuides`, `.le-snap`, `.le-zone`; nunca os
+    terços); uma etiqueta no estilo do `le-measure` diz o que o tema guarda
+    com as palavras do grupo Posição (`boxReadout`: "Meio · Centro · +3,5 %",
+    "Largura 80 %", "Margem 12", "· no limite"), e o tracejado acende
+    (`.le-safe.is-limit`) enquanto a letra é empurrada além do que a tela
+    deixa (o lugar onde isso aconteceu: qualquer outra mudança apaga). A
+    horizontal fica em três colunas (T3 = A: posição livre pediria um campo
+    novo e mexeria no desenho de todas as saídas). A caixa recebe o foco
+    (um clique ou Tab; `role="group"`): ↑/↓ andam 0,5 % (Shift 2,5 %,
+    `stepText`, sem grudar na posição que deixa), ←/→ trocam a coluna
+    (`stepColumn`), uma sequência é um passo do Desfazer (`history.mark`),
+    Esc tira o foco, dois cliques voltam a Meio, Centro, sem ajuste
+    (`PLACE_DEFAULT`; a largura fica). As setas são pegas na captura do
+    editor, então nunca chegam às teclas do ar do console.
     **O formulário é em grupos** (Rodada HF3, owner 2026-10-20: `CfgGroup`, ids
     `tema.*`, fold per computer; Nome e padrão fixo, Fundo aberto, Caixa do
     texto, Posição e Transição fechados com resumo de `boxSummary`…`transitionSummary`
@@ -3690,7 +3857,10 @@ errors become wrong splits); the last slide pauses and says "Todos os
 slides marcados"; **several marks move together** (owner 2026-11-11):
 Ctrl/Shift + click on rows or markers, or a row's right click "Selecionar
 daqui até o fim" / "Selecionar todos", selects slides (the blue of
-selecionar vários; Esc clears it first); dragging a marker of one of them
+selecionar vários; Esc clears it first; **Shift takes the range from the
+row clicked last** — a plain click is the anchor, else the gold row —, both
+ends in, in place of what was picked, Ctrl + Shift adding it: `pickRange` in
+lyricSync.js, tested; owner 2026-12-19); dragging a marker of one of them
 or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
 mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`); the

@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GENERATORS, GENERATOR_IDS, PARAM_IDS, PARAM_LABELS, PRESETS, presetsOf, startArgs, matchingPreset, cssFallback, generatorOf, generatorCatalog, presetSwatch } from "./generators.js";
-import { BODIES, fragmentSource } from "./generatorShaders.js";
+import { BODIES, HELPERS, fragmentSource } from "./generatorShaders.js";
+import { canvasSize, tooSlow, PACE_SAMPLE, movingSize, stillSize, pacer } from "./generatorCanvas.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,4 +86,68 @@ test("the shaders stay out of the outputs' first load", () => {
     }
     const bg = fs.readFileSync(path.join(screen, "GeneratorBackground.jsx"), "utf8");
     assert.match(bg, /import\(["']@\/lib\/generatorShaders["']\)/);
+    assert.match(bg, /import\(["']@\/lib\/generatorCanvas["']\)/);
+    assert.doesNotMatch(bg, /from\s+["']@\/lib\/generatorCanvas["']/);
+});
+
+test("sharp edges: the derivatives only when the context has them, through kxFw", () => {
+    // The extension line must come first, and only when asked for: a
+    // context without OES_standard_derivatives compiles the hard edges of before.
+    for (const id of GENERATOR_IDS) {
+        const sharp = fragmentSource(id, { derivatives: true });
+        assert.ok(sharp.startsWith("#extension GL_OES_standard_derivatives : enable\n"), id);
+        assert.match(sharp, /#define KX_DERIVATIVES 1/);
+        const plain = fragmentSource(id);
+        assert.doesNotMatch(plain, /#extension|KX_DERIVATIVES 1/, id);
+        // A body or helper never calls fwidth/dFdx itself (only kxFw, which falls back to 0).
+        assert.doesNotMatch(BODIES[id] + (HELPERS[id] || ""), /\b(fwidth|dFdx|dFdy)\s*\(/, id);
+    }
+    for (const id of Object.keys(HELPERS)) assert.ok(GENERATOR_IDS.includes(id), `helper ${id} has a generator`);
+    // An unknown id draws the first generator, with its helper.
+    assert.equal(fragmentSource("zzz"), fragmentSource(GENERATOR_IDS[0]));
+});
+
+test("the canvas is drawn in the screen's pixels, and steps down only to the 960 of before", () => {
+    const projector = { width: 1920, height: 1080 };
+    assert.deepEqual(canvasSize(projector, 1920, { floorW: 960 }), { w: 1920, h: 1080 });
+    // a console at 150 %: the sample's 548 CSS pixels are 822 of the screen's
+    assert.deepEqual(canvasSize({ width: 548, height: 308.25 }, 1920, { dpr: 1.5 }), { w: 822, h: 462 });
+    // a 4K screen: capped at 1920 (scaled up 2×)
+    assert.deepEqual(canvasSize({ width: 1920, height: 1080 }, 1920, { dpr: 2 }), { w: 1920, h: 1080 });
+    // a slow GPU: 75 %, then 50 % — and never under min(960, box)
+    assert.equal(canvasSize(projector, 1920, { scale: 0.75, floorW: 960 }).w, 1440);
+    assert.equal(canvasSize(projector, 1920, { scale: 0.5, floorW: 960 }).w, 960);
+    assert.equal(canvasSize({ width: 1200, height: 675 }, 1920, { scale: 0.5, floorW: 960 }).w, 960);
+    assert.equal(canvasSize({ width: 600, height: 337.5 }, 1920, { scale: 0.5, floorW: 960 }).w, 600);
+    assert.deepEqual(canvasSize({ width: 1, height: 1 }, 1920), { w: 2, h: 2 });
+});
+
+test("a GPU is too slow only when the median frame gap stays under ~22 a second", () => {
+    const gaps = (ms, n = PACE_SAMPLE) => Array(n).fill(ms);
+    assert.equal(tooSlow(gaps(33.3)), false, "60 Hz, every other frame");
+    assert.equal(tooSlow(gaps(40)), false, "50 Hz");
+    assert.equal(tooSlow(gaps(41.7)), false, "24 Hz");
+    assert.equal(tooSlow(gaps(50)), true);
+    assert.equal(tooSlow(gaps(50, PACE_SAMPLE - 1)), false, "not before a full sample");
+    assert.equal(tooSlow([...gaps(33.3, 30), ...gaps(200, 15)]), false, "a few hitches are not a slow GPU");
+});
+
+test("a slow window steps its moving canvases down twice, to the 960 of before, and stays", () => {
+    const projector = { width: 1920, height: 1080 };
+    assert.equal(stillSize({ width: 800, height: 450 }, 1.5).w, 960, "stills cap at 960 pixels");
+    assert.equal(movingSize(projector, 1).w, 1920);
+    let slower = 0;
+    const pace = pacer(() => { slower += 1; });
+    const feed = (ms, n = PACE_SAMPLE) => { for (let i = 0; i < n; i++) pace.add(ms); };
+    feed(33.3);
+    assert.equal(slower, 0);
+    feed(50, PACE_SAMPLE - 1); pace.add(1000); feed(50, PACE_SAMPLE - 1);
+    assert.equal(slower, 0, "a throttled frame (a hidden pane: 1 a second) starts the sample over");
+    pace.add(50);
+    assert.equal(slower, 1);
+    assert.equal(movingSize(projector, 1).w, 1440);
+    feed(50); feed(50);
+    assert.equal(slower, 2, "no third step");
+    assert.equal(movingSize(projector, 1).w, 960);
+    assert.equal(movingSize({ width: 960, height: 540 }, 2).w, 960, "a 2× screen at the last step draws what it drew before");
 });

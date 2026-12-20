@@ -7,11 +7,11 @@ test("an aviso as a Setlist item", () => {
     assert.deepEqual(noticeItem({ id: "n2", text: "Atenção", duration: 0 }), { type: "ANNOUNCEMENT", title: "Atenção", contentId: "n2", duration: 60 }, "no duration: a minute");
 });
 
-test("replacing a planned song changes its content and duration only", () => {
+test("replacing a planned song changes its content and duration only (and goes back to the default version of its playback)", () => {
     const original = { id: "planned", order: 4, requested_by: "Ana", notes: "intro", end_action: "stop", enabled: false };
     const patch = songReplacement({ type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
-    assert.deepEqual(patch, { type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
-    assert.deepEqual({ ...original, ...patch }, { id: "planned", order: 4, requested_by: "Ana", notes: "intro", end_action: "stop", enabled: false, type: "SONG", title: "Nova", contentId: "song-2", duration: 240 });
+    assert.deepEqual(patch, { type: "SONG", title: "Nova", contentId: "song-2", duration: 240, take_id: "" });
+    assert.deepEqual({ ...original, ...patch }, { id: "planned", order: 4, requested_by: "Ana", notes: "intro", end_action: "stop", enabled: false, type: "SONG", title: "Nova", contentId: "song-2", duration: 240, take_id: "" });
 });
 
 const items = [

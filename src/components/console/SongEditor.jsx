@@ -35,6 +35,7 @@ import { CfgGroup } from "./settings/parts";
 // a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
 const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
 import { songInfoSummary } from "@/lib/console/pageGroups";
+import { mediaOfFile, filesOfMedia } from "@/lib/console/mediaTakes";
 
 const CATEGORIES = [["worship", "Adoração"], ["praise", "Louvor"], ["hymn", "Hino"], ["contemporary", "Contemporâneo"], ["other", "Outro"]];
 // The slide previews' size, remembered on this computer.
@@ -170,7 +171,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const slides = useMemo(() => {
         if (!song) return [];
         // The same as "Editar este slide…" in the console (slideEdit.js).
-        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs, total: libMedia.find((m) => m.file_url === song.audio_url)?.duration || song.duration || null });
+        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs, total: mediaOfFile(libMedia, song.audio_url)?.duration || song.duration || null });
     }, [song, baseSlides, starts, secs, libMedia]);
 
     // 2/4 linhas / Outro rewrite the lyrics as the slides read (owner
@@ -434,7 +435,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     if (!song) return <><WinBar title="Editor de música" /><div className="win-body"><div className="col center"><Panel noHead><Empty title="Abrindo…" /></Panel></div></div></>;
 
     const media = song.audio_url || "";
-    const file = libMedia.find((row) => row.file_url === media);
+    // The Mídia row of the song's file: any of its versions (mediaTakes.js).
+    const file = mediaOfFile(libMedia, media);
     const draftSong = { ...song, slides: slidesToSave(slides), line_starts: lineStarts, lines_per_slide: split };
     const advance = followModeOf(draftSong, slides);
     const openSync = () => {
@@ -448,12 +450,12 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         const leave = (all) => { if (autoSync || all) onClose(all); else setTimeline(false); };
         const apply = async (marks, extra, nextCut, all) => {
             const url = extra.audio_url ?? media;
-            const source = pickedFile.current?.file_url === url ? pickedFile.current : libMedia.find((row) => row.file_url === url);
+            const source = pickedFile.current?.file_url === url ? pickedFile.current : mediaOfFile(libMedia, url);
             const filePatch = source && cutPatch(source, nextCut);
             const patch = { ...marksPatch(draftSong, marks, extra, { total: source?.duration }), ...cutPatch(song, nextCut) };
             const fileChanges = [];
             if (filePatch && Object.keys(filePatch).length) {
-                const others = librarySongs.filter((s) => s.audio_url === url && s.id !== songId);
+                const others = librarySongs.filter((s) => filesOfMedia(source).includes(s.audio_url) && s.id !== songId);
                 fileChanges.push(timelineFile(source, filePatch), ...sharedCutChanges(others, nextCut));
             }
             if (!(await save(patch, fileChanges))) return false;

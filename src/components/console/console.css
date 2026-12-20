@@ -1919,6 +1919,29 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-info .pl-pick { width: 100%; }
 .console .mv-info .mv-side-acts { margin-top: var(--space-1); }
 .console .mv-info-hint { margin-top: var(--space-1); }
+/* Versões de um playback (MediaTakes.jsx; owner 2026-12-19, V1 = A): one row a
+   take — the default's radio, the key, the vocals, Ouvir and its menu. The
+   same list in the Mídia's side panel, in Editar vídeo and in Juntar. */
+.console .mv-takes { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--line-soft); }
+.console .tk { display: flex; flex-direction: column; gap: var(--space-2); }
+.console .tk-list, .console .tk-join-list { display: flex; flex-direction: column; gap: 2px; }
+.console .tk-row { display: flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-1); border-radius: var(--radius-control); }
+.console .tk-row.is-def { background: var(--bg-3); }
+.console .tk-radio { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-round); }
+.console .tk-radio > i { width: 12px; height: 12px; border-radius: var(--radius-round); box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.console .tk-radio:hover > i { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
+.console .tk-radio[aria-checked="true"] > i { box-shadow: inset 0 0 0 4px var(--fg-1); }
+.console .tk-row .tk-key { flex: none; width: 56px; }
+.console .tk-row .tk-vocal { flex: 1 1 0; min-width: 0; }
+.console .tk-len { flex: none; }
+.console .tk-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); color: var(--fg-1); }
+.console .tk-add { display: flex; }
+.console .me-takes { padding: var(--space-1) var(--space-3) var(--space-2); }
+.console .dialog.confirm-dialog.tk-join { width: min(560px, calc(100% - 32px)); top: 50%; max-height: calc(100% - 48px); display: flex; flex-direction: column; gap: var(--space-2); }
+.console .tk-join-list { overflow-y: auto; min-height: 0; }
+.console .tk-join .tk-row .tk-vocal { flex: none; width: 104px; }
+.console .tk-join-warn { display: flex; align-items: flex-start; gap: var(--space-1); margin: 0; font-size: var(--fs-meta); }
+.console .tk-join-warn > svg { flex: none; margin-top: 2px; }
 @media (max-width: 900px) { .console .mv-side { flex-basis: 240px; } }
 .console .mv-up { flex: none; border-top: 1px solid var(--line); padding-bottom: var(--space-1); }
 .console .mv-up-row { display: flex; align-items: center; gap: var(--space-2); height: 24px; padding: 0 var(--space-2); }
@@ -2480,7 +2503,36 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .le-hit { position: absolute; cursor: move; touch-action: none; user-select: none; }
 .console .le-hit:hover { outline: 1px solid color-mix(in srgb, var(--brand) 60%, transparent); outline-offset: -1px; }
 .console .le-hit.is-sel { outline: 2px solid var(--brand); outline-offset: -1px; }
-.console .le-hit.is-asleep { pointer-events: none; }
+/* One state at a time (owner 2026-12-16, mockup "Editor de telas · revisão", E1–E5 = A):
+   the canvas draws only the state of Mostrar com; another state's element is an
+   outline with its name (dotted when its eye or Ajustes turn it off), taking the
+   click on its edge and its name only, so it never steals one from what is drawn. */
+.console .le-hit.is-hover:not(.is-sel) { outline: 2px solid var(--fg-1); outline-offset: -1px; }
+.console .le-hit.is-sel.is-out { outline-style: dashed; }
+.console .le-ghost { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--fg-1) 42%, transparent); background: color-mix(in srgb, var(--fg-1) 3%, transparent); pointer-events: none; }
+.console .le-ghost.is-off { border-style: dotted; }
+.console .le-ghost.is-hover { border: 2px solid var(--fg-1); }
+.console .le-ghost-e { position: absolute; pointer-events: auto; cursor: pointer; }
+.console .le-ghost-e.t { left: 0; right: 0; top: -3px; height: 6px; } .console .le-ghost-e.b { left: 0; right: 0; bottom: -3px; height: 6px; }
+.console .le-ghost-e.l { top: 0; bottom: 0; left: -3px; width: 6px; } .console .le-ghost-e.r { top: 0; bottom: 0; right: -3px; width: 6px; }
+.console .le-ghost-tag { position: absolute; left: var(--space-1); top: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--bg-0) 82%, transparent); color: var(--fg-2); font-size: var(--fs-meta); line-height: 16px; pointer-events: auto; cursor: pointer; }
+.console .le-ghost-tag.is-r { left: auto; right: var(--space-1); }
+.console .le-ghost-tag.is-b { top: auto; bottom: var(--space-1); }
+.console .le-ghost.is-hover .le-ghost-tag { background: var(--fg-1); color: var(--bg-0); }
+/* Espaço + arrastar moves the view; while dragging, where and how far (px of 1920 × 1080). */
+.console .le-stage.is-pan, .console .le-stage.is-pan * { cursor: grab !important; }
+.console .le-measure { position: absolute; margin-top: 6px; padding: 2px var(--space-2); border-radius: 6px; background: color-mix(in srgb, var(--bg-0) 90%, transparent); box-shadow: inset 0 0 0 1px var(--brand); color: var(--fg-1); font-size: var(--fs-meta); line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.console .le-measure.is-above { margin-top: 0; transform: translateY(calc(-100% - 6px)); }
+.console .le-gap { position: absolute; background: var(--brand); pointer-events: none; }
+.console .le-gap.x { height: 1px; } .console .le-gap.y { width: 1px; }
+.console .le-gap > b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 4px; border-radius: 4px; background: var(--brand); color: var(--bg-0); font-size: var(--fs-meta); font-weight: 600; line-height: 14px; white-space: nowrap; }
+.console .le-zoom-n { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+/* The list in two groups, the properties under it (E3 = A, E4 = A). */
+.console .le-list { display: flex; flex-direction: column; }
+.console button.le-group.is-fold { appearance: none; border: 0; background: none; width: 100%; font: inherit; color: inherit; cursor: pointer; gap: var(--space-1); text-align: left; }
+.console button.le-group.is-fold:focus-visible { outline: var(--bar) solid var(--brand); outline-offset: -2px; }
+.console .le-els .kx-row.is-hover:not(.is-selected):not(.is-marked) { background: var(--bg-3); }
+.console .le-props-none { flex: none; border-top: 1px solid var(--line-soft); }
 /* The optional grid (Rodada P, P8-3): lines every --le-grid of the screen,
    only in the editor (never drawn on an output). */
 .console .le-over.has-grid { background-image: linear-gradient(to right, color-mix(in srgb, var(--fg-1) 16%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--fg-1) 16%, transparent) 1px, transparent 1px); background-size: var(--le-grid) var(--le-grid); }
@@ -2505,6 +2557,20 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The safe area's corners move the theme's Margem (owner 2026-10-30, M = A): hollow, beside the box's solid handles. */
 .console .le-safe-h { background: var(--bg-0); border-color: var(--brand); cursor: ew-resize; }
 .console .le-safe { position: absolute; border: 1px dashed var(--chrome-pressed); border-radius: 2px; pointer-events: none; }
+/* The Editor de temas while the text moves (owner 2026-12-20, T1–T4 = A;
+   themeBox.js snapGuides): the lines it snaps to, faint and dashed, solid
+   gold where it sits; the third and the column it is in, lightly marked; the
+   dashed area lit when the text is pushed past it; the label at a corner. */
+.console .le-safe.is-limit { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
+.console .le-zone { position: absolute; background: color-mix(in srgb, var(--brand) 7%, transparent); pointer-events: none; }
+.console .le-snap { position: absolute; pointer-events: none; z-index: var(--z-guide); border: 0 dashed color-mix(in srgb, var(--brand) 40%, transparent); }
+.console .le-snap.y { left: 0; right: 0; height: 0; border-top-width: 1px; }
+.console .le-snap.x { top: 0; bottom: 0; width: 0; border-left-width: 1px; }
+.console .le-snap.is-on { border-style: solid; border-color: var(--brand); }
+.console .le-snap-l { position: absolute; right: var(--space-1); transform: translateY(-100%); padding-bottom: 2px; font-size: var(--fs-meta); line-height: 14px; color: color-mix(in srgb, var(--brand) 70%, transparent); pointer-events: none; z-index: var(--z-guide); }
+.console .le-snap-l.is-on { color: var(--brand); }
+.console .le-measure.is-corner { transform: translateX(-100%); }
+.console .tb-box:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 3px; }
 .console .le-guide.x { top: 0; bottom: 0; width: 1px; } .console .le-guide.y { left: 0; right: 0; height: 1px; }
 .console .le-types { max-height: 320px; }
 .console .le-nums label { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--fg-3); }
@@ -2994,6 +3060,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    bundle.css, the outputs in screen.css) and the colour swatches. */
 .console :is(.cfg-prev, .le-screen, .swatches button, .lib-swatch, .bgchip-t, .lyr-gen i, .lyr-dot, .cp-swatch, .cp-cell, .cp-big) { forced-color-adjust: none; }
 @media (forced-colors: active) {
+  /* The Editor de temas' snap marks (T1/T2 = A): the third and column as a ring, the limit solid. */
+  .console .le-zone { background: transparent; box-shadow: inset 0 0 0 1px Highlight; }
+  .console .le-safe.is-limit { border-style: solid; border-color: Highlight; box-shadow: none; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }
@@ -3141,21 +3210,25 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 .console .arr-help { flex-basis: 100%; color: var(--fg-2); padding-block: 4px; line-height: 1.5; }
 .console .sim-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 8px; }
-.console.sim-window { padding: 0; gap: 0; }
-.sim-window > header { display: flex; align-items: center; gap: 12px; padding: 7px 12px; background: var(--bg-1); }
-.sim-window > header strong { color: var(--brand); }
-.sim-window > header select { min-width: 0; flex: 1; background: var(--bg-3); color: var(--fg-1); border-radius: 6px; padding: 5px 8px; }
-.sim-window > header .kx-meta { white-space: nowrap; }
-.sim-window .sim-space { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
-.sim-window .sim-screen { contain: layout paint; width: min(100cqw, 177.777cqh); aspect-ratio: 16 / 9; background: black; position: relative; overflow: hidden; container-type: size; isolation: isolate; }
-.sim-window .sim-screen > .kp-out { position: absolute; inset: 0; }
-.sim-window .sim-screen > [role="status"] { display: grid; place-items: center; height: 100%; }
+/* Simular numa janela ▾ (2026-12-16): a button over a native select, as the Saídas' Destino. */
+.console .sim-pick { position: relative; gap: var(--space-1); }
+.console .sim-pick.is-small { height: 24px; padding: 0 6px; }
+.console .sim-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.console .sim-pick:has(select:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* The edit command and display options share one place in the top bar. */
 .console .topbar .tb-panels { border-radius: var(--radius-control); background: var(--bg-1); }
 .console .topbar .tb-edit-panels { height: 32px; gap: 6px; padding-inline: 8px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
 .console .topbar .tb-edit-panels[aria-pressed="true"] { color: var(--brand); background: var(--bg-3); }
 .console .topbar .tb-panels .tb-ver { width: 26px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+
+/* Files dragged from Windows (owner 2026-12-19, mockup "Mídia · soltar arquivos e
+   versões", D1 = A): a veil over the whole window while they hover it. It takes
+   no pointer: the window itself hears the drop. */
+.console .drop-veil { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; background: var(--scrim-dim); pointer-events: none; }
+.console .drop-veil-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-6) calc(var(--space-6) * 2); border: 2px dashed var(--fg-1); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--bg-1) 88%, transparent); color: var(--fg-1); text-align: center; }
+.console .drop-veil-card > b { font-size: var(--fs-clock); font-weight: 600; }
+.console .drop-veil-card > span { font-size: var(--fs-ui); color: var(--fg-2); }
 
 /* Keep text and status stable as the pointer moves between narrow rows.
    The title stays ONE line ending in "…" here too (the owner's rule for a

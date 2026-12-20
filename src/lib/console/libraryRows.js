@@ -25,14 +25,18 @@ const isSynced = (song) => (song?.slides || []).some((x) => Number.isFinite(x?.s
 
 // song: the Song row; duplicate: it looks repeated (shared/syncDuplicates.mjs);
 // syncing: its playback has not arrived from the sync yet; showArtist,
-// showKey, showLength: the options.
-export function songRow(song, { duplicate = false, syncing = false, showArtist = false, showKey = true, showLength = true } = {}) {
+// showKey, showLength: the options; tagged: the row wears its state as a word
+// ("No ar", "Prévia") — then "Com tempos" stays out (owner 2026-12-19: in a
+// narrow column the badge and the tag together wrapped the line under the
+// title, and the row grew when it went on air; that line already says
+// "13/14 marcados"). The warnings stay.
+export function songRow(song, { duplicate = false, syncing = false, showArtist = false, showKey = true, showLength = true, tagged = false } = {}) {
     const s = song || {};
     const artist = String(s.artist || "").trim();
     const meta = [showArtist && artist, showKey && s.song_key, showLength && s.duration && mmss(s.duration)].filter(Boolean).join(" · ");
     const badges = [
         syncing && SONG_BADGES.syncing,
-        isSynced(s) && SONG_BADGES.synced,
+        isSynced(s) && !tagged && SONG_BADGES.synced,
         duplicate && SONG_BADGES.duplicate,
     ].filter(Boolean);
     const title = s.title || "";

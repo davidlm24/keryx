@@ -6,7 +6,10 @@
 // and, new, where the text sits on the screen: the lyrics box is dragged on
 // the canvas (src/lib/console/themeBox.js maps it to text_align /
 // text_position / text_max_width / text_nudge, "" = factory), with the 3×3
-// zones as guides while dragging.
+// zones as guides while dragging. Since 2026-12-20 (mockup "Editor de temas
+// · arrastar a letra", T1–T4 = A) the drag moves the text itself, the guides
+// are the lines it snaps to, a label says what the theme will keep, and the
+// focused box takes the arrows (themeBox.js snapGuides, boxReadout, stepText).
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +27,7 @@ import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
 import { useChurchFonts } from "../console/useConsoleData";
-import { themeBoxRect, rectToTheme, MIN_WIDTH, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
+import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
@@ -92,8 +95,17 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const askCtx = useContext(ConfirmContext);
     const churchFonts = useChurchFonts();
     const [busy, setBusy] = useState(false);
+    // What is being dragged: "move" (the box), "width" (its handles),
+    // "margin" (the safe area's corners), or false.
     const [dragging, setDragging] = useState(false);
     const [dragPatch, setDragPatch] = useState(null);
+    // The text asked past what the screen allows (the dashed area lights up):
+    // the place where that happened, so any other change puts the light out.
+    const [atLimit, setAtLimit] = useState(false);
+    const placeKey = (d) => `${d?.text_position || ""}|${d?.text_nudge || ""}`;
+    // The box has the focus: the arrows move it and its label shows.
+    const [boxFocus, setBoxFocus] = useState(false);
+    const boxRef = useRef(null);
     // Which sample the canvas dresses, and its slide.
     const [sample, setSample] = useState("lyrics");
     const [slide, setSlide] = useState(0);
@@ -196,7 +208,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // still asks; the (x) ("all") leaves the whole stack the same way.
     // leaveRef is the detached footer's guarded Fechar. Anything over the
     // editor (the library, a confirm) takes the keys first.
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else leave(mode === "all"); };
+    // Esc on the focused box only takes the focus off it (the arrows stop).
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else leave(mode === "all"); };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
@@ -210,10 +223,33 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (document.querySelector(".console .ctx-scrim, .console .confirm-scrim")) return;
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft) save(); return; }
+        // The focused box (T4 = A): ↑/↓ move the text 0,5 % (Shift 2,5 %),
+        // ←/→ change its column; a run of presses is one step of Desfazer.
+        if (draft && !typing && document.activeElement === boxRef.current && !drag.current && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const up = e.key === "ArrowUp", down = e.key === "ArrowDown";
+            const side = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+            if (up || down) {
+                e.preventDefault(); e.stopPropagation();
+                const h = measured?.h ?? themeBoxRect(themeStyle(draft)).h;
+                const r = stepText(draft, h, marginOf(draft), (up ? -1 : 1) * (e.shiftKey ? 5 : 1) * NUDGE_STEP);
+                history.mark("theme-box-key", 1200);
+                setAtLimit(r.limit ? placeKey(r) : false);
+                set({ text_position: r.text_position, text_nudge: r.text_nudge });
+                return;
+            }
+            if (side && draft.text_box !== "band") {
+                e.preventDefault(); e.stopPropagation();
+                history.mark("theme-box-key", 1200);
+                setAtLimit(false);
+                set({ text_align: stepColumn(draft, side) });
+                return;
+            }
+        }
         const hk = draft ? historyKey(e, hasOwnUndo(e.target)) : null;
         if (hk) { e.preventDefault(); e.stopPropagation(); setConfirm(null); history[hk](); return; }
         if (e.key === "Escape") {
             if (drag.current) { e.preventDefault(); e.stopPropagation(); endDrag(true); return; }
+            if (!escRef && document.activeElement === boxRef.current) { e.preventDefault(); e.stopPropagation(); boxRef.current.blur(); return; }
             if (escRef) return; // the console routes it
             e.preventDefault(); e.stopPropagation();
             if (typing) { e.target.blur(); return; }
@@ -255,8 +291,10 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // The gold box hugs the text as it is drawn (owner 2026-11-12, P3 = A):
     // its top and height follow the rendered slide — so changing the size
     // visibly moves the box — while the width stays the theme largura the
-    // handles edit. While dragging, the model box (the 9 positions) leads;
-    // before the first measure (fonts still coming) it stands in whole.
+    // handles edit. Dragging too (owner 2026-12-20: it jumped to the model's
+    // third when a drag began): the drag moves the TEXT (placeText) and the
+    // box keeps hugging it. Before the first measure (fonts still coming) the
+    // model box stands in whole.
     const [measured, setMeasured] = useState(null);
     useLayoutEffect(() => {
         const screen = screenRef.current;
@@ -279,7 +317,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         document.fonts?.addEventListener?.("loadingdone", later);
         return () => { cancelAnimationFrame(raf); ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", later); };
     }, [doc, sample, slide]);
-    const shownRect = rect && measured && !dragging ? { ...rect, y: measured.y, h: measured.h } : rect;
+    const shownRect = rect && measured ? { ...rect, y: measured.y, h: measured.h } : rect;
+    const limitOn = Boolean(atLimit) && viewDraft && atLimit === placeKey(viewDraft);
     // The theme's Margem (owner 2026-10-30, M = A): the dashed safe area.
     const margin = viewDraft ? marginOf(viewDraft) : 8;
     const SAFE = safeArea(margin);
@@ -288,16 +327,26 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (!r || !r.width) return { x: 0, y: 0 };
         return { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 };
     };
+    // A press starts nothing until the pointer has moved 3 px (a click on the
+    // box is not a step of the history). The text's top and height as drawn
+    // are where the move starts from (shownRect: what the operator grabbed).
     const startDrag = (e, handle = null) => {
         e.preventDefault(); e.stopPropagation();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        drag.current = { handle, from: pct(e), rect0: rect, pending: null, margin, safe: SAFE };
-        history.begin(`drag:${Date.now()}`); // the whole drag is one step
-        setDragging(true);
+        // The box (or its handles) takes the focus: the arrows go on from there.
+        if (handle !== "m") boxRef.current?.focus({ preventScroll: true });
+        setAtLimit(false);
+        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin, safe: SAFE };
     };
     const onMove = (e) => {
         const d = drag.current;
         if (!d) return;
+        if (!d.started) {
+            if (Math.hypot(e.clientX - d.px.x, e.clientY - d.px.y) < 3) return;
+            d.started = true;
+            history.begin(`drag:${Date.now()}`); // the whole drag is one step
+            setDragging(d.handle === "m" ? "margin" : d.handle ? "width" : "move");
+        }
         const p = pct(e);
         const dx = p.x - d.from.x, dy = p.y - d.from.y;
         // A corner of the safe area: the Margem follows the pointer.
@@ -310,10 +359,17 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - d.safe.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
         else r = { ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy };
         d.pending = rectToTheme(r, { box: draft.text_box, margin: d.margin });
+        // Moving: the column from the box, the height from the text itself,
+        // so the text lands where the pointer puts it (themeBox.js placeText).
+        if (!d.handle && d.text0) {
+            const { text_position, text_nudge, limit } = placeText(d.text0.top + dy, d.text0.h, d.margin);
+            d.pending = { ...d.pending, text_position, text_nudge };
+            d.limit = limit;
+        }
         }
         if (!dragFrame.current) dragFrame.current = requestAnimationFrame(() => {
             dragFrame.current = 0;
-            if (drag.current?.pending) setDragPatch(drag.current.pending);
+            if (drag.current?.pending) { setDragPatch(drag.current.pending); setAtLimit(drag.current.limit ? placeKey(drag.current.pending) : false); }
         });
     };
     const endDrag = (cancel = false) => {
@@ -322,10 +378,12 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (dragFrame.current) cancelAnimationFrame(dragFrame.current);
         dragFrame.current = 0;
         drag.current = null;
+        if (!current.started) return; // a click: nothing moved
         setDragPatch(null);
         if (!cancel && current.pending) set(current.pending);
         history.end();
         setDragging(false);
+        setAtLimit(false);
     };
 
     const wrap = (inner) => (hosted ? <><WinBar title="Editor de temas" sub="" detach={onDetach} /><div className="win-body is-ed">{inner}</div></> : inner);
@@ -418,8 +476,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             </span>
                             <span className="k">Ajuste fino</span>
                             <span className="nv-inline">
-                                <input type="range" className="le-range" min={-20} max={20} step={1} value={Number(draft.text_nudge) || 0} onChange={(e) => set({ text_nudge: Number(e.target.value) === 0 ? "" : Number(e.target.value) })} aria-label="Ajuste fino vertical" />
-                                <span className="kx-meta">{Number(draft.text_nudge) || 0}%</span>
+                                <input type="range" className="le-range" min={-20} max={20} step={NUDGE_STEP} value={Number(draft.text_nudge) || 0} onChange={(e) => set({ text_nudge: Number(e.target.value) === 0 ? "" : Number(e.target.value) })} aria-label="Ajuste fino vertical" />
+                                <span className="kx-meta">{String(Number(draft.text_nudge) || 0).replace(".", ",")} %</span>
                             </span>
                             <span className="k">Margem</span>
                             <span className="nv-inline">
@@ -500,26 +558,50 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                         <IconBtn name="chevron-right" small title="Próximo slide do exemplo" disabled={slide >= slides - 1} onClick={() => setSlide((n) => Math.min(slides - 1, n + 1))} />
                     </>}
                     {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
-                    <IconBtn name="help" small aria-label="Como usar a tela" title="Como usar: a caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha · arraste para as 9 posições · as alças mudam a largura e os cantos do tracejado, a margem · um slide que não cabe diminui até caber." />
+                    <IconBtn name="help" small aria-label="Como usar a tela" title="Como usar: a caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha · arraste a letra para onde quiser: perto de Alto, Meio e Baixo ela encaixa · com a caixa em foco, ↑ ↓ ajustam 0,5 % (Shift 2,5 %) e ← → trocam a coluna · dois cliques voltam ao Meio · as alças mudam a largura e os cantos do tracejado, a margem · um slide que não cabe diminui até caber." />
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="le-stage">
                         <div ref={screenRef} className="le-screen">
                             {doc && <ScreenRenderer key={slides > 1 ? "canvas" : `demo-${demo.n}`} fill state={doc} now={madeAt.current} preview motion={demo.on} audio={false} />}
                             <div className="le-over" onPointerMove={onMove} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)} onLostPointerCapture={() => endDrag(true)}>
                                 {/* The safe area the slide always fits (owner 2026-10-29, F2 = A),
-                                    and the 3×3 zones inside it, as guides while dragging. */}
-                                <i className="le-safe" style={{ left: `${SAFE.x}%`, top: `${SAFE.y}%`, width: `${SAFE.w}%`, height: `${SAFE.h}%` }} aria-hidden="true" />
+                                    lit when the text is pushed past what the screen allows (T2 = A). */}
+                                <i className={`le-safe ${limitOn ? "is-limit" : ""}`} style={{ left: `${SAFE.x}%`, top: `${SAFE.y}%`, width: `${SAFE.w}%`, height: `${SAFE.h}%` }} aria-hidden="true" />
                                 {/* Its corners move the Margem (M = A); the box keeps its own side handles. */}
                                 {[[SAFE.x, SAFE.y], [SAFE.x + SAFE.w, SAFE.y], [SAFE.x, SAFE.y + SAFE.h], [SAFE.x + SAFE.w, SAFE.y + SAFE.h]].map(([x, y], i) => (
                                     <i key={i} className="le-h le-safe-h" style={{ left: `${x}%`, top: `${y}%` }} title={`Margem ${margin} % · arraste para mudar`} onPointerDown={(e) => startDrag(e, "m")} />
                                 ))}
-                                {dragging && [1, 2].map((n) => <React.Fragment key={n}><i className="le-guide x" style={{ left: `${SAFE.x + (SAFE.w * n) / 3}%` }} /><i className="le-guide y" style={{ top: `${SAFE.y + (SAFE.h * n) / 3}%` }} /></React.Fragment>)}
+                                {/* While the text moves: the lines it snaps to, lit where it sits, and
+                                    the third and the column it is in (T1 = A, T3 = A; snapGuides). */}
+                                {dragging === "move" && (() => {
+                                    const g = snapGuides(viewDraft, margin);
+                                    return <>
+                                        <i className="le-zone" style={{ left: `${g.zone.x}%`, top: `${g.zone.y}%`, width: `${g.zone.w}%`, height: `${g.zone.h}%` }} />
+                                        {g.column && <i className="le-zone" style={{ left: `${g.column.x}%`, top: `${g.column.y}%`, width: `${g.column.w}%`, height: `${g.column.h}%` }} />}
+                                        {g.rows.map((r) => <React.Fragment key={r.label}><i className={`le-snap y ${r.on ? "is-on" : ""}`} style={{ top: `${r.y}%` }} /><span className={`le-snap-l ${r.on ? "is-on" : ""}`} style={{ top: `${r.y}%` }}>{r.label}</span></React.Fragment>)}
+                                        {g.cols.map((c) => <i key={c.x} className={`le-snap x ${c.on ? "is-on" : ""}`} style={{ left: `${c.x}%` }} />)}
+                                    </>;
+                                })()}
                                 {shownRect && (
-                                    <div className="le-hit is-sel tb-box" style={{ left: `${shownRect.x}%`, top: `${shownRect.y}%`, width: `${shownRect.w}%`, height: `${shownRect.h}%` }}
-                                        title="A caixa da letra" onPointerDown={(e) => startDrag(e)}>
+                                    <div ref={boxRef} className="le-hit is-sel tb-box" style={{ left: `${shownRect.x}%`, top: `${shownRect.y}%`, width: `${shownRect.w}%`, height: `${shownRect.h}%` }}
+                                        tabIndex={0} role="group" aria-label={`Caixa da letra: ${boxReadout(viewDraft)}`}
+                                        title="A caixa da letra · arraste para mover; em foco, ↑ ↓ ← → · dois cliques: de volta ao Meio, Centro"
+                                        onFocus={() => setBoxFocus(true)} onBlur={() => { setBoxFocus(false); setAtLimit(false); }}
+                                        onDoubleClick={() => { if (["text_align", "text_position", "text_nudge"].some((k) => draft[k])) set(PLACE_DEFAULT); }}
+                                        onPointerDown={(e) => startDrag(e)}>
                                         {!band && <><i className="le-h e" onPointerDown={(e) => startDrag(e, "e")} /><i className="le-h w" onPointerDown={(e) => startDrag(e, "w")} /></>}
                                     </div>
                                 )}
+                                {/* What the theme will keep (T2 = A): the place while it moves
+                                    or has the focus, the width on its handles, the Margem on the
+                                    dashed area's corners — below the box, above it near the foot. */}
+                                {shownRect && dragging === "margin" && (
+                                    <span className="le-measure is-corner" style={{ left: `${SAFE.x + SAFE.w}%`, top: `${SAFE.y + SAFE.h}%` }}>{boxReadout(viewDraft, "margin")}</span>
+                                )}
+                                {shownRect && (dragging === "move" || dragging === "width" || (!dragging && boxFocus)) && (() => {
+                                    const above = shownRect.y + shownRect.h > 88;
+                                    return <span className={`le-measure ${above ? "is-above" : ""}`} style={{ left: `${shownRect.x}%`, top: `${above ? shownRect.y : shownRect.y + shownRect.h}%` }} role="status">{boxReadout(viewDraft, dragging === "width" ? "width" : "move", { limit: limitOn })}</span>;
+                                })()}
                             </div>
                         </div>
                     </div>

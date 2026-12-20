@@ -11,6 +11,8 @@ import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
 import { usePackages } from "./packages";
 import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { useDropTarget } from "./FileDrop";
+import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import { codecFields } from "@/lib/videoCodec";
 import { playsInSequence } from "@/lib/presentation";
@@ -36,11 +38,14 @@ import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouT
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
 import { cleanSourceUrl, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
 import { getYouTubeId } from "@/utils/youtube";
+import TakesList, { JoinTakesDialog, useTakeActions } from "./MediaTakes";
+import { canHaveTakes, canJoin, defaultTake, takesOf, takesCount, takesTip } from "@/lib/console/mediaTakes";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
 const inCat = (m, cat) => cat === "todas" || (cat === "image" ? m.type === "image" || m.type === "gif" : cat === "doc" ? m.type === "pdf" || m.type === "powerpoint" : m.type === cat);
 const KIND = { video: "Vídeo", image: "Imagem", gif: "GIF", pdf: "PDF", powerpoint: "PowerPoint", audio: "Áudio" };
 const ALL = "__all";
+const JOIN_TIP = "Os arquivos marcados viram versões de uma mídia só (os tons, com ou sem back vocal)";
 const isYouTube = (m) => m.type === "video" && /youtu/.test(m.file_url || "");
 // A thumbnail with a picture: the image itself, a local video's frame, or a
 // PDF's first page once its pages are made (Rodada F3).
@@ -83,6 +88,9 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     const ytLine = (m) => jobMeta(jobs.get(m.id)) || linkNote(m);
     const locateRef = useRef(null);
     const locating = useRef(null);
+    // Versões de um playback (mediaTakes.js): Juntar como versões… on the marked rows.
+    const takeActs = useTakeActions({ say: c.say });
+    const [joining, setJoining] = useState(null);
     const ql = q.trim().toLowerCase();
     const airId = liveStageId(c.cur);
 
@@ -174,6 +182,10 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         c.say(importSummary(result, "", skipped));
         if (created.length) ms.set(created.map((r) => r.id));
     };
+    // Files dropped from Windows while the Mídia is the page on screen come
+    // in here, into the category chip that is on, as "Do computador…" does
+    // (owner 2026-12-19, D1).
+    useDropTarget(active ? { label: category === ALL ? DROP_TITLE : `${DROP_TITLE} · ${category}`, onFiles: upload } : null);
     // Link do YouTube… (the bar): the url comes from one question
     // (PromptDialog), not a field always on screen (Rodada C, fase b).
     // Opened from the menu bar (Mídia › Do computador… / Link do YouTube…):
@@ -265,6 +277,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // the file under the pointer (on all the marked ones when it is one of
     // several, M7); what goes on air is last.
     const fileMenu = (m) => (e) => (picked.length > 1 && ms.has(m.id) ? menu(e, { title: selectionCount(picked.length), items: [
+        canJoin(picked) && { label: "Juntar como versões…", icon: "layers", title: JOIN_TIP, onSelect: () => setJoining(picked) },
         menuItem("exportar", { label: `Exportar ${picked.length}…`, onSelect: () => exportRows(picked) }),
         menuItem("excluir", { label: `Excluir ${picked.length}…`, kbd: keyHint("delete"), onSelect: () => remove(picked) }),
         { label: "Limpar a seleção", icon: "x", onSelect: ms.clear },
@@ -290,6 +303,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         const m = locating.current;
         locating.current = null;
         if (!m || !file) return;
+        // A row with versions: the file missing is its default's (MediaTakes.jsx).
+        if (takesOf(m).length) { await takeActs.locate(m, defaultTake(m).id, file); return; }
         try {
             // A video that may freeze is refused here too (uploadFile).
             const { file_url, codec } = await uploadFile(file);
@@ -320,7 +335,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // to a dialog over the page (its own scrim does not count) and sleep
     // while another page covers this one; the console's B and L still
     // reach the screens.
-    if (escRef) escRef.current = (mode) => { if (mode !== "esc") onClose(mode === "all"); else if (editCats) setEditCats(false); else if (renaming) setRenaming(null); else if (ms.count || ms.picking) ms.clear(); else onClose(); };
+    if (escRef) escRef.current = (mode) => { if (mode !== "esc") onClose(mode === "all"); else if (joining) setJoining(null); else if (editCats) setEditCats(false); else if (renaming) setRenaming(null); else if (ms.count || ms.picking) ms.clear(); else onClose(); };
     const keysRef = useRef(null);
     keysRef.current = (e) => {
         if (e.key === "Escape" || !active || e.target.closest?.("dialog[open]")) return;
@@ -422,6 +437,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                                     </button>
                                     {renaming === m.id ? renameField(m) : <span className="mv-title" onDoubleClick={() => setRenaming(m.id)}>{m.title}</span>}
                                     {isDoc(m) && !m.missing && <span className="kx-meta mv-sub"><PagesMeta row={m} /></span>}
+                                    {takesCount(m) && <span className="kx-meta mv-sub" title={takesTip(m)}>{takesCount(m)}</span>}
                                     {isYouTube(m) && ytLine(m) && <span className={`kx-meta mv-sub ${linkNote(m) && !jobs.get(m.id) || jobs.get(m.id)?.phase === "failed" ? "kx-warn" : ""}`}>{ytLine(m)}</span>}
                                     {m.type === "video" && <CodecMark row={m} />}
                                     {m.missing && !m.syncing && <Btn small kind="outline" onClick={() => locate(m)}>Localizar…</Btn>}
@@ -445,7 +461,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                             <span className="kx-glyph"><Icon name={mediaIcon(m)} /></span>
                             <div className="kx-row-main">
                                 {renaming === m.id ? renameField(m) : <div className="kx-row-title" title={m.title}>{m.title}</div>}
-                                <div className={`kx-row-meta ${(m.missing && !m.syncing) || (isYouTube(m) && ((linkNote(m) && !jobs.get(m.id)) || jobs.get(m.id)?.phase === "failed")) ? "kx-warn" : ""}`}>{m.syncing ? `${KIND[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar…" : isDoc(m) ? <PagesMeta row={m} kind={[KIND[m.type], mediaCategoryOf(m), bytes(m.size)].filter(Boolean).join(" · ")} /> : <>{[isYouTube(m) ? "YouTube" : KIND[m.type], mediaCategoryOf(m), bytes(m.size), isYouTube(m) ? ytLine(m) || "link" : m.source_url ? "baixado do YouTube" : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}</div>
+                                <div className={`kx-row-meta ${(m.missing && !m.syncing) || (isYouTube(m) && ((linkNote(m) && !jobs.get(m.id)) || jobs.get(m.id)?.phase === "failed")) ? "kx-warn" : ""}`}>{m.syncing ? `${KIND[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar…" : isDoc(m) ? <PagesMeta row={m} kind={[KIND[m.type], mediaCategoryOf(m), bytes(m.size)].filter(Boolean).join(" · ")} /> : <>{[isYouTube(m) ? "YouTube" : KIND[m.type], takesCount(m), mediaCategoryOf(m), bytes(m.size), isYouTube(m) ? ytLine(m) || "link" : m.source_url ? "baixado do YouTube" : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}</div>
                             </div>
                             <span className="kx-row-time kx-hide-on-hover">{m.duration ? mmss(m.duration) : ""}</span>
                             <span className="kx-row-acts">
@@ -465,7 +481,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                 onPrev={(m) => c.setPrev(stageFromMedia(m, { songs, themes }))} onSend={send} onLocate={locate}
                 onCategory={recategorise} onInfo={saveInfo} onUnlink={unlink} onExport={exportRows} onRemove={remove} onPlay={sequence} onClear={ms.clear} onAll={ms.all} total={shown.length}
                 job={picked.length === 1 ? jobs.get(picked[0].id) : null} onDownload={download} onCancelDownload={cancelDownload} onOpenYouTube={openYouTube}
-                onEdit={onEdit} songs={songs} onAddToSetlist={onAddToSetlist} />
+                onEdit={onEdit} songs={songs} onAddToSetlist={onAddToSetlist} say={c.say} onJoin={() => setJoining(picked)} />
+            {joining && <JoinTakesDialog rows={joining} songs={songs} say={c.say} onClose={() => setJoining(null)} onDone={(row) => { setJoining(null); ms.set([row.id]); }} />}
         </div>
         </>
     );
@@ -475,7 +492,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
 // B3-2 = C): the file chosen — its picture, what it is, its length and size,
 // its category, and what can be done with it —; with several marked, how
 // many and what can be done with them all; with none, where to start.
-function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onEdit = null, songs = [], onAddToSetlist = null }) {
+function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, onLocate, onCategory, onInfo, onUnlink, onExport, onRemove, onPlay, onClear, onAll, total, job, onDownload, onCancelDownload, onOpenYouTube, onEdit = null, songs = [], onAddToSetlist = null, say = () => {}, onJoin = null }) {
     const catSelect = (value, rows) => (
         <select className="pl-pick" value={value} onChange={(e) => e.target.value && onCategory(e.target.value, rows)} aria-label="Categoria">
             {!value && <option value="">Mudar para…</option>}
@@ -491,6 +508,7 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 <div className="mv-side-t">{selectionCount(picked.length)}</div>
                 <div className="mv-meta"><span className="k">Categoria</span>{catSelect("", picked)}</div>
                 <div className="mv-side-acts">
+                    {onJoin && canJoin(picked) && <Btn small kind="brand" onClick={onJoin} title={JOIN_TIP}><Icon name="layers" />Juntar como versões…</Btn>}
                     <Btn small onClick={onPlay} title="Toca os marcados, um após o outro">Tocar todos</Btn>
                     <Btn small onClick={() => onExport(picked)} title="Exportar num pacote do KERYX, com os arquivos">Exportar…</Btn>
                     <Btn small onClick={() => onRemove(picked)} title="Excluir da Mídia · Delete"><Icon name="trash" />Excluir…</Btn>
@@ -514,7 +532,7 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                     : <span className="mv-th-t"><Icon name={m.syncing ? "download" : mediaIcon(m)} size={28} />{m.syncing ? "Baixando…" : m.missing ? "Arquivo não encontrado" : kind(m)}</span>}
             </div>
             <div className="mv-meta">
-                <span className="k">Tipo</span><span>{[kind(m), m.duration > 0 && length(m.duration), size(m.size)].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</span>
+                <span className="k">Tipo</span><span title={takesTip(m) || undefined}>{[kind(m), m.duration > 0 && length(m.duration), size(m.size), takesCount(m)].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</span>
                 {(m.type === "pdf" || m.type === "powerpoint") && !m.missing && <><span className="k">Páginas</span><span><PagesMeta row={m} /></span></>}
                 {yt && <><span className="k">Link</span><span className={(linkNote(m) && !job) || job?.phase === "failed" ? "kx-warn" : ""}>{jobMeta(job) || linkNote(m) || "toca pela internet"}</span></>}
             </div>
@@ -534,6 +552,12 @@ function MediaDetail({ picked, categories, kind, length, size, onPrev, onSend, o
                 {m.missing && !m.syncing && <Btn small kind="outline" onClick={() => onLocate(m)}><Icon name="folder" />Localizar…</Btn>}
                 <Btn small onClick={() => onRemove([m])} title="Excluir da Mídia · Delete"><Icon name="trash" />Excluir…</Btn>
             </div>
+            {canHaveTakes(m) && (
+                <section className="mv-takes" aria-label="Versões">
+                    <div className="mv-info-t">Versões</div>
+                    <TakesList m={m} say={say} />
+                </section>
+            )}
             <MediaInfo key={m.id} m={m} downloaded={Boolean(m.source_url) && !yt} category={catSelect(mediaCategoryOf(m), [m])} onInfo={onInfo} onUnlink={onUnlink} onOpenYouTube={onOpenYouTube} />
         </aside>
     );

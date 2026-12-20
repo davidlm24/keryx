@@ -6,7 +6,8 @@ import { useChurch } from "@/hooks/useChurch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, rowKeyDown, SelectManyBtn, SelBar, RowMark, SingerTag } from "./kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, rowKeyDown, SelectManyBtn, SelBar, RowMark, SingerTag, TakeTag } from "./kx";
+import { itemTakes, takeLabel, takeChoice } from "@/lib/console/mediaTakes";
 import { singerOf } from "@/lib/console/pedidos";
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
@@ -668,6 +669,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 );
                             }
                             const open = sel === it.id;
+                            // The versions of its playback (V3 = A; mediaTakes.js).
+                            const vers = itemTakes(it, { songs: data.songs, media: data.media });
                             // Only the row itself drags (owner 2026-11-14): the
                             // open details' fields select text with the mouse.
                             // The wrapper keeps the slot, so the open card moves whole.
@@ -698,6 +701,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             ...step.menuItems(i),
                                             ...(it.type === "SONG" ? [{ label: "Trocar música…", icon: "music", onSelect: () => replaceSong(it) }] : []),
                                         ] }))}>
+                                        <TakeTag label={vers?.own ? takeLabel(vers.cur) || "outra versão" : ""} />
                                         <SingerTag name={singerOf(it)} />
                                         <span className="kx-row-time">{at != null ? clockAt(at) : ""}<br />{it.duration ? span(it.duration) : ""}</span>
                                     </Row>
@@ -708,6 +712,12 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                                 <span className="k">Duração</span><input key={`d${it.id}${it.duration}`} className="pl-input pl-dur" defaultValue={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const s = parseDuration(e.target.value); if (s !== null && s !== it.duration) updateItem(it.id, { duration: s }); }} />
                                                 {/* Who sings (ServiceItem.requested_by; a pedido brings it, Rodada Q S13, and the Setlist's right click sets it, 2026-11-10): editable, "" = none. */}
                                                 <span className="k">Quem canta</span><input key={`r${it.id}${it.requested_by || ""}`} className="pl-input" defaultValue={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = singerOf({ requested_by: e.target.value }); if (v !== (it.requested_by || "")) updateItem(it.id, { requested_by: v }); }} />
+                                                {vers && <>
+                                                    <span className="k">Versão</span>
+                                                    <select className="pl-pick" value={vers.cur.id} aria-label="Versão do playback" title="O arquivo do playback que este item toca neste culto" onChange={(e) => updateItem(it.id, { take_id: e.target.value === vers.def.id ? "" : e.target.value })}>
+                                                        {vers.takes.map((t) => <option key={t.id} value={t.id}>{takeChoice(t, t.id === vers.def.id)}</option>)}
+                                                    </select>
+                                                </>}
                                                 <span className="k">Ao terminar</span><Seg small label="Ao terminar" value={endChoice(it)} options={END_ACTIONS.map((a) => [a, END_LABEL[a]])} onChange={(a) => updateItem(it.id, { end_action: a })} />
                                                 <span className="k">{it.type === "TEXT" ? "Texto" : "Notas"}</span>
                                                 <textarea className="ed-text" style={{ height: 64 }} defaultValue={it.notes || ""} onBlur={(e) => { if (e.target.value !== (it.notes || "")) updateItem(it.id, { notes: e.target.value }); }} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />

@@ -15,7 +15,8 @@ import { FundoDetail, useSaveBackgroundPref } from "../settings/FundosGallery";
 import { useBackgrounds, useLibrary, useThemes } from "../useConsoleData";
 import { SAMPLE_SLIDES } from "../settings/sample";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
-import { failureReason, importMediaFiles, refusedSummary } from "@/lib/mediaImport";
+import { failureReason, importMediaFiles, mediaTypeOf, refusedSummary } from "@/lib/mediaImport";
+import { useDropTarget } from "../FileDrop";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
 import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, backgroundActions, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
@@ -180,6 +181,19 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
         } catch (err) { c.say(err?.message || "Não foi possível enviar."); }
         setUploading(false);
     };
+    // Files dropped from Windows while this library is on screen are fundos
+    // (owner 2026-12-19, D1): the pictures and videos it takes, like its own
+    // "Do computador…".
+    const fileKinds = kinds.filter((k) => k === "image" || k === "video");
+    useDropTarget(fileKinds.length ? {
+        label: "Solte para adicionar aos fundos",
+        kinds: fileKinds.length === 2 ? "imagens e vídeos" : fileKinds[0] === "image" ? "imagens" : "vídeos",
+        onFiles: (files) => {
+            const ok = files.filter((f) => { const t = mediaTypeOf(f); return fileKinds.includes(t === "gif" ? "image" : t); });
+            if (!ok.length) { c.say(`Aqui entram só ${fileKinds.length === 2 ? "imagens e vídeos" : fileKinds[0] === "image" ? "imagens" : "vídeos"}.`); return undefined; }
+            return upload(ok);
+        },
+    } : null);
 
     // Trazer da Mídia: the Mídia's images or videos of this tab not already
     // here; a click copies the row (the same file) into the backgrounds.

@@ -1,9 +1,9 @@
-import React, { useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "../console/Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar } from "../console/kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split } from "../console/kx";
 import { MenuButton } from "../console/Menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextBar from "./TextBar";
@@ -14,11 +14,12 @@ import { mainLayer, emptyState } from "@shared/live-state.mjs";
 import {
     ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, WHEN, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
     normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, snapRect, resizeRect, moveRect, FACTORY_LAYOUTS, seedLayoutId,
-    layoutContext, elementState, designRow, whenLabel, ghostReason, NEXT_SHOWS,
+    layoutContext, elementState, designRow, whenLabel, ghostReason, NEXT_SHOWS, IMAGE_FITS, CORNERS, FILL_CLEAR,
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
     churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason,
+    OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
@@ -26,7 +27,7 @@ import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stag
 import { usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { fold } from "@/lib/bibleSearch";
-import { sampleLive, sampleNotice, sampleAlert, sampleTimer, sampleVideo, SAMPLE_ITEMS } from "../console/settings/sample";
+import { sampleLive, sampleNotice, sampleAlert, sampleTimer, sampleVideo, samplePdf, SAMPLE_ITEMS } from "../console/settings/sample";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
 import useSortable from "../console/useSortable";
 import { moveTo } from "@/lib/console/dropOrder";
@@ -40,13 +41,22 @@ import IdleEditor from "./IdleEditor";
 const HANDLES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 // Arrow presses this close together are one Desfazer step.
 const NUDGE_WINDOW = 1000;
+// What the canvas draws of the other states and the magnet (owner 2026-12-16,
+// E1 = A, E5 = A): this computer's, as the grid.
+const CANVAS_KEY = "keryx.editor.canvas";
+const readCanvas = () => { try { return cleanCanvas(JSON.parse(localStorage.getItem(CANVAS_KEY) || "null")); } catch { return cleanCanvas(null); } };
+// The properties' height under the list (E4 = A), this computer's.
+const PROPS_KEY = "keryx.editor.props";
+const PROPS_H = 280;
+const readPropsH = () => { const n = Number(localStorage.getItem(PROPS_KEY)); return Number.isFinite(n) && n >= 120 ? n : PROPS_H; };
 // The optional grid (Rodada P, P8-3): this computer's, never the design's.
 const GRID_KEY = "keryx.editor.grid";
 const readGrid = () => { try { return cleanGrid(JSON.parse(localStorage.getItem(GRID_KEY) || "null")); } catch { return cleanGrid(null); } };
 // "Mostrar com" (Rodada G2): the states the canvas can draw the screen in,
 // so an element shown only without anything on air or with a timer can be
 // seen where it appears. "No ar" is the real live state (else the example).
-const SOURCES = [["sample", "Exemplo (letra)"], ["idle", "Sem nada no ar"], ["tool", "Timer"], ["video", "Vídeo"], ["auto", "No ar"]];
+// "PDF" (owner 2026-12-16, E2 = A): the Palco's Próxima página shows only with one on air.
+const SOURCES = [["sample", "Exemplo (letra)"], ["idle", "Sem nada no ar"], ["tool", "Timer"], ["video", "Vídeo"], ["pdf", "PDF"], ["auto", "No ar"]];
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // The screens the Editor edits (every page with settings; Transmissão has
 // no canvas, only its settings). Each starts from its page's ready design
@@ -127,6 +137,19 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [adding, setAdding] = useState(false);
     const [elementSearch, setElementSearch] = useState("");
     const [zoom, setZoom] = useState(1);
+    // The other states on the canvas (Contornos | Esconder) and the magnet
+    // (owner 2026-12-16, E1 = A, E5 = A).
+    const [canvas, setCanvasState] = useState(readCanvas);
+    const setCanvas = (patch) => setCanvasState((c) => { const next = cleanCanvas({ ...c, ...patch }); try { localStorage.setItem(CANVAS_KEY, JSON.stringify(next)); } catch { /* this computer only */ } return next; });
+    // The element under the pointer, in the list or on the canvas: marked on both (E3 = A).
+    const [hover, setHover] = useState(null);
+    const leaveHover = (id) => setHover((h) => (h === id ? null : h));
+    const [othersOpen, setOthersOpen] = useState(false);
+    // The properties under the list, their height this computer's (E4 = A).
+    const [propsH, setPropsHState] = useState(readPropsH);
+    const setPropsH = useCallback((n) => { setPropsHState(n); try { localStorage.setItem(PROPS_KEY, String(Math.round(n))); } catch { /* this computer only */ } }, []);
+    const listScrollRef = useRef(null);
+    const clampProps = useCallback((v) => Math.max(120, Math.min(v, (listScrollRef.current?.parentElement?.clientHeight || 720) - 160)), []);
     const previewRef = useRef(null);
     const [confirm, setConfirm] = useState(null); // "reset" | "discard" (detached only)
     // Both windows (the console's, a detached /Janela) provide the
@@ -142,12 +165,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [tab, setTab] = useState("ajustes");
     const [starting, setStarting] = useState(null); // "model" | "copy": the pickers at the drawing's tail
     const [pickBgImage, setPickBgImage] = useState(false);
-    // The element list (top first, the reverse of the drawing order): the
-    // rows around make room for a lit slot (useSortable, owner 2026-10-15/16).
-    const elSort = useSortable({
-        keys: (draft?.elements || []).map((el) => el.id).reverse(),
-        onDrop: (from, over) => setDraft((d) => ({ ...d, elements: moveTo(d.elements.slice().reverse(), from, over).slice().reverse() })),
-    });
     const fileRef = useRef(null);
     const bgFileRef = useRef(null);
     const screenRef = useRef(null);
@@ -299,6 +316,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         e.stopPropagation();
         setTab("desenho");
         if (!handle && (e.ctrlKey || e.metaKey || e.shiftKey)) { pickEl(el.id, e); return; }
+        // Alt + clique: the element under it, and the next one down on another (E5 = A).
+        if (!handle && e.altKey) { const id = nextBelow(stackAt(draft.elements, pct(e), (o) => stateOf(o) === "shown"), sel); if (id) setSel(id); return; }
         if (el.locked) { setSel(el.id); return; }
         const movingSelection = !handle && many && marked.includes(el.id);
         const ids = movingSelection
@@ -312,6 +331,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             pointer: e.pointerId, target: e.currentTarget, id: el.id, handle, ids,
             start: { x: e.clientX, y: e.clientY }, box, rect: el, elements: draft.elements,
             others: draft.elements.filter((layer) => !ids.includes(layer.id)), event: null, preview: null,
+            // What the drag measures its gaps against: what is drawn now.
+            shown: draft.elements.filter((layer) => !ids.includes(layer.id) && stateOf(layer) === "shown"),
         };
     };
     const prepareDrag = (current) => {
@@ -321,13 +342,17 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         const dy = (event.y - start.y) * 100 / box.height;
         if (!current.preview && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) return null;
         const raw = handle ? resizeRect(rect, handle, dx, dy) : moveRect(rect, dx, dy);
+        // Alt lets go of the grid and the magnet while dragging; the Ímã
+        // button turns the magnet off for good (E5 = A).
         const snapped = event.alt ? { rect: raw, guides: [] }
             : grid.on ? { rect: gridRect(raw, grid.step, handle), guides: [] }
-                : snapRect(raw, current.others, { resize: handle, margin: 5 });
+                : canvas.snap ? snapRect(raw, current.others, { resize: handle, margin: 5 }) : { rect: raw, guides: [] };
         const next = ids.length > 1
             ? moveElements(elements, ids, snapped.rect.x - rect.x, snapped.rect.y - rect.y)
             : elements.map((layer) => layer.id === current.id ? { ...layer, ...snapped.rect } : layer);
-        return { elements: next, guides: snapped.guides };
+        // Where it is (or its size) in px, and the nearest gap on each side.
+        const lead = next.find((layer) => layer.id === current.id);
+        return { elements: next, guides: snapped.guides, measure: lead ? { rect: lead, ...dragMeasure(lead, current.shown, handle) } : null };
     };
     const onMove = (e) => {
         const current = drag.current;
@@ -364,6 +389,11 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // instead (keys.js ESC_ORDER "window"), stepping out the same way; the
     // (x) ("all") leaves the whole stack through the guard. leaveRef is
     // the detached footer's guarded Fechar.
+    // Espaço held over the canvas: a drag moves the view (E5 = A).
+    const spaceRef = useRef(false);
+    const [spaceOn, setSpaceOn] = useState(false);
+    const overStage = useRef(false);
+    const pan = useRef(null);
     if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
@@ -391,8 +421,11 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             leave();
             return;
         }
+        // Espaço + arrastar moves the view of a zoomed canvas (E5 = A).
+        if (e.key === " " && !typing && overStage.current && !e.repeat) { e.preventDefault(); e.stopPropagation(); spaceRef.current = true; setSpaceOn(true); return; }
+        if (e.key === " " && spaceRef.current) { e.preventDefault(); return; }
         if (typing || !selected || drag.current) return;
-        const step = e.shiftKey ? 5 : 1;
+        const step = e.shiftKey ? NUDGE.big : NUDGE.step;
         const nudge = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
         if (nudge) { e.preventDefault(); e.stopPropagation(); setConfirm(null); history.mark(`nudge:${marked.join(",")}`, NUDGE_WINDOW); onElements((els) => moveElements(els, marked, nudge[0], nudge[1])); return; }
         if (e.key === "Delete") { e.preventDefault(); e.stopPropagation(); removeMarked(); return; }
@@ -400,9 +433,42 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     };
     useEffect(() => {
         const onKey = (e) => keysRef.current(e);
+        const offSpace = (e) => { if ((!e || e.key === " ") && spaceRef.current) { spaceRef.current = false; setSpaceOn(false); } };
         window.addEventListener("keydown", onKey, true);
-        return () => window.removeEventListener("keydown", onKey, true);
+        window.addEventListener("keyup", offSpace, true);
+        window.addEventListener("blur", offSpace);
+        return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("keyup", offSpace, true); window.removeEventListener("blur", offSpace); };
     }, []);
+    // ---- The view: zoom to 400 % at the pointer, Espaço + arrastar (E5 = A) ----
+    const [stageEl, setStageEl] = useState(null);
+    const zoomAnchor = useRef(null);
+    const zoomRef = useRef(zoom);
+    zoomRef.current = zoom;
+    // A new zoom keeps the point under the pointer (else the stage's middle) where it was.
+    const zoomAt = useCallback((next, x = null, y = null) => {
+        const z = stageEl?.querySelector(".le-zoom");
+        if (z) {
+            const r = z.getBoundingClientRect();
+            const s = stageEl.getBoundingClientRect();
+            const ax = x ?? s.left + s.width / 2, ay = y ?? s.top + s.height / 2;
+            zoomAnchor.current = { fx: (ax - r.left) / (r.width || 1), fy: (ay - r.top) / (r.height || 1), x: ax, y: ay };
+        }
+        setZoom(next);
+    }, [stageEl]);
+    useLayoutEffect(() => {
+        const a = zoomAnchor.current;
+        zoomAnchor.current = null;
+        const r = a && stageEl?.querySelector(".le-zoom")?.getBoundingClientRect();
+        if (!r) return;
+        stageEl.scrollLeft += r.left + a.fx * r.width - a.x;
+        stageEl.scrollTop += r.top + a.fy * r.height - a.y;
+    }, [zoom, stageEl]);
+    useEffect(() => {
+        if (!stageEl) return undefined;
+        const onWheel = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoomAt(zoomWheel(zoomRef.current, e.deltaY), e.clientX, e.clientY); };
+        stageEl.addEventListener("wheel", onWheel, { passive: false });
+        return () => stageEl.removeEventListener("wheel", onWheel);
+    }, [stageEl, zoomAt]);
 
     // What the canvas shows ("Mostrar com", Rodada G2): a sample song 42
     // minutes into a service with a Setlist, nothing on air, a timer on air,
@@ -411,7 +477,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const madeAt = useRef(keryx.live.now());
     const sampleDoc = useMemo(() => {
         const session = { startedAt: madeAt.current - 42 * 60000 };
-        return { sample: { ...sampleLive(madeAt.current), session }, idle: { ...emptyState(madeAt.current), session }, video: { ...sampleVideo(madeAt.current), session } };
+        return { sample: { ...sampleLive(madeAt.current), session }, idle: { ...emptyState(madeAt.current), session }, video: { ...sampleVideo(madeAt.current), session }, pdf: { ...samplePdf(madeAt.current), session } };
     }, []);
     // The timer starts again each time "Timer" is picked, so it never sits
     // at 00:00:00 in an editor left open.
@@ -419,7 +485,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const toolDoc = useMemo(() => ({ ...sampleTimer(toolAt), session: sampleDoc.idle.session }), [toolAt, sampleDoc]);
     const pickSource = (v) => { if (v === "tool") setToolAt(keryx.live.now()); setSource(v); };
     const liveOn = liveState && mainLayer(liveState) !== "none" ? liveState : null;
-    const shown = source === "tool" ? toolDoc : source === "idle" ? sampleDoc.idle : source === "video" ? sampleDoc.video : source === "sample" || !liveOn ? sampleDoc.sample : { ...liveOn, session: liveOn.session || sampleDoc.sample.session };
+    const shown = source === "tool" ? toolDoc : source === "idle" ? sampleDoc.idle : source === "video" ? sampleDoc.video : source === "pdf" ? sampleDoc.pdf : source === "sample" || !liveOn ? sampleDoc.sample : { ...liveOn, session: liveOn.session || sampleDoc.sample.session };
     // A screen that shows only avisos (Comunicação) gets an example aviso
     // when none is on air, as Telas e saídas' still does: a song would
     // leave it on the idle look. "Sem nada no ar" and "Timer" mean just that.
@@ -450,6 +516,47 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // A part of the Palco's default drawing switched off in its Ajustes says so.
     const reasonOf = (el, st) => switchReason(el, path, own) || ghostReason(el, st);
     const selState = selected ? stateOf(selected) : "shown";
+    // The names by role (E3 = A: "Faixa de cima", "Hora grande"…).
+    const names = useMemo(() => elementNames(draft?.elements || []), [draft?.elements]);
+    const nameOfEl = (el) => names.get(el.id) || typeOf(el.type)?.name || "";
+    // The list in two groups (E3 = A): what this state draws (its eye off
+    // included), and what only another state does, folded.
+    const listEls = draft ? draft.elements.slice().reverse() : [];
+    const otherIds = new Set(listEls.filter((el) => inOtherState(el, stateOf(el), source)).map((el) => el.id));
+    const hereEls = listEls.filter((el) => !otherIds.has(el.id));
+    const otherEls = listEls.filter((el) => otherIds.has(el.id));
+    const hereIds = useRef([]);
+    hereIds.current = hereEls.map((el) => el.id);
+    // Dragging a row of this state's group changes who draws on top among
+    // them (top first); the other states' keep their places.
+    const elSort = useSortable({
+        keys: hereEls.map((el) => el.id),
+        onDrop: (from, over) => setDraft((d) => {
+            const ids = hereIds.current;
+            const top = d.elements.slice().reverse();
+            const moved = moveTo(top.filter((e) => ids.includes(e.id)), from, over);
+            let k = 0;
+            return { ...d, elements: top.map((e) => (ids.includes(e.id) ? moved[k++] : e)).reverse() };
+        }),
+    });
+    // A pick of an element another state draws takes "Mostrar com" there (E2 = A).
+    const showStateOf = (el, e) => { if (e?.ctrlKey || e?.metaKey || e?.shiftKey) return; const to = targetSource(el, stateOf(el), source); if (to) pickSource(to); };
+    const pickRow = (el, e) => { showStateOf(el, e); pickEl(el.id, e); };
+    const pickGhost = (el, e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        setTab("desenho");
+        if (e.ctrlKey || e.metaKey || e.shiftKey) { pickEl(el.id, e); return; }
+        showStateOf(el, e);
+        setSel(el.id);
+    };
+    // A pick on the canvas brings its row into view (E4 = A), opening its group.
+    useEffect(() => {
+        if (!sel || tab !== "desenho") return undefined;
+        if (otherIds.has(sel)) setOthersOpen(true);
+        const frame = requestAnimationFrame(() => listScrollRef.current?.querySelector(`[data-el-row="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: "nearest" }));
+        return () => cancelAnimationFrame(frame);
+    }, [sel, tab, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const upload = async (file, apply) => {
         if (!file) return;
@@ -499,8 +606,59 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (askCtx && !(await askCtx(deleteQuestion("o modelo", m.name)))) return;
         try { await keryx.entities.ScreenLayout.delete(m.id); say(`Modelo "${m.name}" excluído. As telas que começaram dele não mudam.`); } catch (err) { say(err?.message || "Não foi possível excluir o modelo."); }
     };
+    // A row of the element list: its name by role, its rule as a chip only
+    // where it is not the common one (another state's always says where it
+    // shows), and the lock, the eye and Tirar. `di`: its place among this
+    // state's rows (they drag), null for another state's.
+    const elRow = (el, di, other) => {
+        const t = typeOf(el.type);
+        const st = stateOf(el);
+        const nm = nameOfEl(el);
+        const chip = el.hidden && switchReason(el, path, own) ? "Desligado em Ajustes" : rowChip(el, other);
+        return (
+            <Row key={el.id} single icon={t.icon} title={nm}
+                className={`${marked.includes(el.id) ? (many ? "is-marked" : "is-selected") : ""} ${st !== "shown" ? "is-dim" : ""} ${hover === el.id ? "is-hover" : ""}`}
+                onClick={(e) => pickRow(el, e)} onMouseEnter={() => setHover(el.id)} onMouseLeave={() => leaveHover(el.id)}
+                dragProps={di === null ? { "data-el-row": el.id } : { ...elSort.rowProps(di, { label: nm, icon: t.icon }), style: elSort.rowStyle(di), "data-el-row": el.id }}
+                actions={<>
+                    <IconBtn name={el.locked ? "lock" : "unlock"} small title={el.locked ? "Desbloquear posição" : "Bloquear posição"} aria-label={`${el.locked ? "Desbloquear" : "Bloquear"} posição de ${nm}`} onClick={(e) => { e.stopPropagation(); setEl(el.id, { locked: !el.locked }); }} />
+                    <IconBtn name={el.hidden ? "eye-off" : "eye"} small className={st === "rule" || st === "empty" ? "le-eye-ghost" : ""} title={el.hidden ? "Mostrar o elemento" : st === "shown" ? "Esconder o elemento (ele fica no lugar)" : `${reasonOf(el, st)} O olho esconde o elemento.`} aria-label={`${el.hidden ? "Mostrar" : "Esconder"} ${nm}`} onClick={(e) => { e.stopPropagation(); setEl(el.id, { hidden: !el.hidden }); }} />
+                    <IconBtn name="x" small title="Tirar da tela" aria-label={`Tirar ${nm} da tela`} onClick={(e) => { e.stopPropagation(); remove(el.id); }} />
+                </>}>
+                {chip && <span className={`le-rule ${other ? "is-out" : ""}`} title={other ? `Aparece ${chip.toLowerCase()} · um clique mostra a tela nesse estado` : `Aparece: ${chip}`}>{chip}</span>}
+                {di !== null && <span className="kx-glyph" title="Arraste para mudar quem desenha por cima"><Icon name="grip" /></span>}
+            </Row>
+        );
+    };
     const tabs = isStream ? null : <Seg small value={tab} onChange={setTab} label="Editar tela" options={[["desenho", "Composição"], ["ajustes", "Ajustes"]]} />;
 
+    // The colour and transparency of a Faixa or a Caixa (owner 2026-12-16, E6 =
+    // A); a Faixa coloured before keeps its old colour, solid, until changed.
+    const fillRows = (el, kind, of) => {
+        const base = el.fill || (kind === "band" ? el.color : "");
+        const clear = el.fill_clear !== "" ? Number(el.fill_clear) : kind === "band" && !el.fill && el.color ? 0 : FILL_CLEAR[kind];
+        const pct = Math.round(clear * 100);
+        return <>
+            <span className="k">Cor</span>
+            <span className="nv-inline">
+                <input type="color" className="ed-color" value={base || "#171716"} onChange={(e) => setEl(el.id, { fill: e.target.value })} aria-label={`Cor ${of}`} title={`Cor ${of}`} />
+                {base && <Btn small onClick={() => setEl(el.id, { fill: "", ...(kind === "band" ? { color: "" } : {}) })}>Cor padrão</Btn>}
+            </span>
+            <span className="k">Transparência</span>
+            <span className="nv-inline">
+                <input type="range" className="le-range" min={0} max={90} step={1} value={pct} onChange={(e) => setEl(el.id, { fill_clear: Number(e.target.value) / 100 })} aria-label={`Transparência ${of}`} />
+                <span className="kx-meta">{pct} %</span>
+            </span>
+        </>;
+    };
+    // A drawn element's box on the canvas: it takes the click, drags, and wears the handles when picked.
+    const hitOf = (el) => (
+        <div key={el.id} data-element-id={el.id} className={`le-hit ${marked.includes(el.id) ? "is-sel" : ""} ${stateOf(el) !== "shown" ? "is-out" : ""} ${hover === el.id ? "is-hover" : ""}`} style={{ left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%` }}
+            title={[nameOfEl(el), reasonOf(el, stateOf(el))].filter(Boolean).join(" · ")} onPointerDown={(e) => startDrag(e, el)} onDoubleClick={() => setSel(el.id)}
+            onPointerEnter={() => setHover(el.id)} onPointerLeave={() => leaveHover(el.id)}>
+            {!el.locked && !many && sel === el.id && HANDLES.map((h) => <i key={h} className={`le-h ${h}`} onPointerDown={(e) => startDrag(e, el, h)} />)}
+        </div>
+    );
     const body = (
         <>
             {screensMenu}
@@ -514,7 +672,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     {!isStream && tab === "desenho" && barEl && (
                         <TextBar value={elementBar(barEl)} onChange={(p) => setLook(barToElement(p))} center="center" colorReset="Cor padrão" spacing
                             font={<select className="pl-input" style={{ width: "auto" }} value={barEl.font} onChange={(e) => setLook({ font: e.target.value })} aria-label="Fonte">{FONTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select>}
-                            size={{ value: barEl.size, min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 0.1, unit: "", onChange: (n) => setLook({ size: n }) }} />
+                            size={{ value: barEl.size, min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 0.1, unit: "% da altura", onChange: (n) => setLook({ size: n }) }} />
                     )}
                     <div className="nv-scroll cfg">
                         {isStream && <div className="listhead"><span className="kx-meta">A Transmissão é uma legenda sobre a transmissão ao vivo, sem canvas: só os ajustes abaixo.</span></div>}
@@ -571,131 +729,24 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                             </div>
                         )}
                         {!draft.elements.length && !adding && <div className="listhead"><span className="kx-meta">Use Adicionar para inserir o primeiro elemento.</span></div>}
-                        {/* Topmost first; dragging a row changes who draws on
-                            top (dropOrder.js moveTo); the eye hides the element
-                            without losing its place (Rodada C, fase d2). */}
-                        <div className={`le-els ${elSort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Elementos da tela" {...elSort.listProps}>
-                        {draft.elements.slice().reverse().map((el, di) => {
-                            const t = typeOf(el.type);
-                            // Its rule as a chip (none for Sempre); dimmed, with
-                            // a dashed eye, while it is not drawn in this state.
-                            const st = stateOf(el);
-                            const rule = whenLabel(el.when);
-                            return (
-                                <Row key={el.id} single icon={t.icon} title={`${t.name}${el.label && el.label !== t.label ? ` · ${el.label}` : ""}`}
-                                    className={`${marked.includes(el.id) ? (many ? "is-marked" : "is-selected") : ""} ${st !== "shown" ? "is-dim" : ""}`}
-                                    onClick={(e) => pickEl(el.id, e)}
-                                    dragProps={{ ...elSort.rowProps(di, { label: t.name, icon: t.icon }), style: elSort.rowStyle(di) }}
-                                    actions={<>
-                                        <IconBtn name={el.locked ? "lock" : "unlock"} small title={el.locked ? "Desbloquear posição" : "Bloquear posição"} aria-label={`${el.locked ? "Desbloquear" : "Bloquear"} posição de ${t.name}`} onClick={(e) => { e.stopPropagation(); setEl(el.id, { locked: !el.locked }); }} />
-                                        <IconBtn name={el.hidden ? "eye-off" : "eye"} small className={st === "rule" || st === "empty" ? "le-eye-ghost" : ""} title={el.hidden ? "Mostrar o elemento" : st === "shown" ? "Esconder o elemento (ele fica no lugar)" : `${reasonOf(el, st)} O olho esconde o elemento.`} aria-label={`${el.hidden ? "Mostrar" : "Esconder"} ${t.name}`} onClick={(e) => { e.stopPropagation(); setEl(el.id, { hidden: !el.hidden }); }} />
-                                        <IconBtn name="x" small title="Tirar da tela" aria-label={`Tirar ${t.name} da tela`} onClick={(e) => { e.stopPropagation(); remove(el.id); }} />
-                                    </>}>
-                                    {rule && <span className={`le-rule ${st === "rule" ? "is-out" : ""}`} title={`Aparece: ${rule}`}>{rule}</span>}
-                                    <span className="kx-glyph" title="Arraste para mudar quem desenha por cima"><Icon name="grip" /></span>
-                                </Row>
-                            );
-                        })}
+                        {/* Two groups (owner 2026-12-16, E3 = A): what this state draws, topmost
+                            first — dragging a row changes who draws on top (dropOrder.js moveTo) —
+                            and, folded, what only another state draws; a pick there shows that
+                            state. The eye hides an element without losing its place. */}
+                        <div ref={listScrollRef} className="le-list">
+                        {otherEls.length > 0 && <div className="listhead le-group"><span className="kx-section">Neste estado <span className="kx-count">· {hereEls.length}</span></span></div>}
+                        <div className={`le-els ${elSort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Elementos deste estado" {...elSort.listProps}>
+                            {hereEls.map((el, di) => elRow(el, di, false))}
+                        </div>
+                        {otherEls.length > 0 && <>
+                            <button type="button" className="listhead le-group is-fold" aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)}>
+                                <Icon name={othersOpen ? "chevron-down" : "chevron-right"} size={12} />
+                                <span className="kx-section">Em outros estados <span className="kx-count">· {otherEls.length}</span></span>
+                            </button>
+                            {othersOpen && <div className="le-els" role="list" aria-label="Elementos de outros estados">{otherEls.map((el) => elRow(el, null, true))}</div>}
+                        </>}
                         </div>
 
-                        {many && (
-                            <>
-                                <div className="listhead"><span className="kx-section">{marked.length} elementos marcados</span><span style={{ flex: 1 }} /><Btn small onClick={removeMarked} title="Delete"><Icon name="x" />Tirar da tela</Btn></div>
-                                <div className="frm nv-frm">
-                                    <span className="k">Alinhar</span>
-                                    <span className="nv-inline">
-                                        <MenuButton label="Alinhar os elementos marcados" flip={false} trigger={(open, toggle) => <Btn small on={open} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>Alinhar<Icon name="chevron-down" size={12} /></Btn>}
-                                            items={ALIGN_ACTIONS.map(([how, label]) => ({ label, onSelect: () => onElements((els) => alignElements(els, marked, how)) }))} />
-                                        <span className="kx-meta">pela caixa em volta deles</span>
-                                    </span>
-                                    <span className="k">Distribuir</span>
-                                    <span className="nv-inline">
-                                        <Btn small disabled={marked.length < 3} title={marked.length < 3 ? "Marque três ou mais" : "Espaços iguais entre eles, da esquerda para a direita"} onClick={() => onElements((els) => distributeElements(els, marked, "x"))}>Na horizontal</Btn>
-                                        <Btn small disabled={marked.length < 3} title={marked.length < 3 ? "Marque três ou mais" : "Espaços iguais entre eles, de cima para baixo"} onClick={() => onElements((els) => distributeElements(els, marked, "y"))}>Na vertical</Btn>
-                                    </span>
-                                    <span className="k" />
-                                    <span className="kx-meta">Arraste ou use as setas para mover o grupo.</span>
-                                </div>
-                            </>
-                        )}
-                        {!many && selected && type && (
-                            <>
-                                <div className="listhead"><span className="kx-section">{type.name}</span><span style={{ flex: 1 }} />
-                                    <MenuButton label="Alinhar na tela" flip={false} trigger={(open, toggle) => <Btn small on={open} aria-haspopup="menu" aria-expanded={open} title="Alinhar este elemento na tela · Ctrl + clique marca outros para alinhar entre eles" onClick={toggle}>Alinhar<Icon name="chevron-down" size={12} /></Btn>}
-                                        items={ALIGN_ACTIONS.map(([how, label]) => ({ label, onSelect: () => onElements((els) => alignElements(els, [selected.id], how)) }))} />
-                                    <Btn small onClick={() => duplicateEl(selected)} title="Ctrl+D"><Icon name="copy" />Duplicar</Btn></div>
-                                <div className="frm nv-frm">
-                                    <span className="kx-section le-prop-heading">Posição</span>
-                                    <span className="k">Posição bloqueada</span>
-                                    <Switch on={Boolean(selected.locked)} onChange={(on) => setEl(selected.id, { locked: on })} label="Bloquear posição e tamanho" />
-                                    <span className="k">Posição</span>
-                                    <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                        <label>X<input className="pl-input le-num" type="number" min={0} max={100} step={0.5} value={selected.x} onChange={(e) => num(selected, "x", e.target.value, 0, 100 - selected.w)} /></label>
-                                        <label>Y<input className="pl-input le-num" type="number" min={0} max={100} step={0.5} value={selected.y} onChange={(e) => num(selected, "y", e.target.value, 0, 100 - selected.h)} /></label>
-                                        <span className="kx-meta">% da tela</span>
-                                    </span>
-                                    <span className="k">Tamanho</span>
-                                    <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                        <label>L<input className="pl-input le-num" type="number" min={2} max={100} step={0.5} value={selected.w} onChange={(e) => num(selected, "w", e.target.value, 2, 100 - selected.x)} /></label>
-                                        <label>A<input className="pl-input le-num" type="number" min={2} max={100} step={0.5} value={selected.h} onChange={(e) => num(selected, "h", e.target.value, 2, 100 - selected.y)} /></label>
-                                    </span>
-                                    <span className="kx-section le-prop-heading">Visibilidade</span>
-                                    <span className="k">Aparece</span>
-                                    <select className="pl-input" value={selected.when} onChange={(e) => setEl(selected.id, { when: e.target.value })} aria-label="Quando aparece">
-                                        {WHEN.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                                    </select>
-                                    {/* Every element takes these (the renderer
-                                        always drew the label; Rodada C d2). */}
-                                    <span className="kx-section le-prop-heading">Aparência</span>
-                                    <span className="k">Rótulo</span><Field label="Rótulo" icon={null} value={selected.label} onChange={(v) => setEl(selected.id, { label: v.slice(0, 24) })} placeholder="Ex.: Próximo (opcional)" />
-                                    <span className="k">Opacidade</span>
-                                    <span className="nv-inline">
-                                        <input type="range" className="le-range" min={10} max={100} step={1} value={Math.round((Number(selected.opacity) || 1) * 100)} onChange={(e) => setEl(selected.id, { opacity: Number(e.target.value) / 100 })} aria-label="Opacidade do elemento" />
-                                        <span className="kx-meta">{Math.round((Number(selected.opacity) || 1) * 100)}%</span>
-                                    </span>
-                                    {/* The font, size, N I S, Aa, alignment, colour,
-                                        outline and spacing are the text bar's, over
-                                        the column (Rodada P, P8-3). */}
-                                    {LOOK_TYPES.has(selected.type) && <details className="le-advanced">
-                                        <summary>Opções avançadas</summary>
-                                        <div className="frm nv-frm">
-                                            <span className="k">Vertical</span><Seg small label="Vertical" value={selected.valign} options={VALIGNS} onChange={(v) => setEl(selected.id, { valign: v })} />
-                                            <span className="k">Caixa</span>
-                                            <Switch on={selected.box} onChange={(on) => setEl(selected.id, { box: on })} label="Caixa atrás do elemento" />
-                                            <span className="k">Rótulo ao lado</span>
-                                            <Switch on={selected.inline} onChange={(on) => setEl(selected.id, { inline: on })} label="Rótulo ao lado do valor" />
-                                            <span className="k">Ocupa o lugar vazio</span>
-                                            <Switch on={selected.grow} onChange={(on) => setEl(selected.id, { grow: on })} label="Ocupa o lugar vazio" />
-                                        </div>
-                                    </details>}
-                                    {selected.type === "next" && <><span className="k">Mostra</span><Seg small label="O que o Próximo mostra" value={selected.props.show || "both"} options={NEXT_SHOWS} onChange={(v) => setProp(selected.id, "show", v)} /></>}
-                                    {(selected.type === "monitor" || selected.type === "logo" || selected.type === "image") && <>
-                                        <span className="k">Alinhar</span><Seg small label="Alinhar" value={selected.align} options={ALIGNS} onChange={(v) => setEl(selected.id, { align: v })} />
-                                        <span className="k">Vertical</span><Seg small label="Vertical" value={selected.valign} options={VALIGNS} onChange={(v) => setEl(selected.id, { valign: v })} />
-                                    </>}
-                                    {selected.type === "clock" && <><span className="k">Segundos</span><Switch on={selected.props.seconds} onChange={(on) => setProp(selected.id, "seconds", on)} label="Mostrar os segundos" /></>}
-                                    {selected.type === "progress" && <><span className="k">Linha</span><span className="nv-inline"><Switch on={selected.props.line} onChange={(on) => setProp(selected.id, "line", on)} label="Linha no topo do elemento" /><span className="kx-meta">os segmentos na borda de cima e o tempo que falta à direita</span></span></>}
-                                    {selected.type === "title" && <><span className="k">Artista</span><Switch on={selected.props.artist} onChange={(on) => setProp(selected.id, "artist", on)} label="Mostrar o artista" /></>}
-                                    {selected.type === "current" && <><span className="k">Cifra</span><span className="nv-inline"><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra sobre a letra" /><span className="kx-meta">os acordes sobre as sílabas, quando a letra os tem</span></span></>}
-                                    {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={0} max={10} step={1} value={selected.props.count} onChange={(e) => setProp(selected.id, "count", Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
-                                    {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
-                                    {selected.type === "image" && <>
-                                        <span className="k">Imagem</span>
-                                        <span className="nv-inline">
-                                            {selected.props.url ? <span className="nv-chip" style={{ flex: 1 }}><Icon name="image" /><span>{nameOf(selected.props.url)}</span><IconBtn name="x" small title="Tirar a imagem" onClick={() => setProp(selected.id, "url", "")} /></span> : null}
-                                            <Btn small on={pickImage} onClick={() => setPickImage(!pickImage)}><Icon name="image" />Escolher…</Btn>
-                                        </span>
-                                    </>}
-                                </div>
-                                {pickImage && selected.type === "image" && (
-                                    <div className="nv-pick">
-                                        <div className="listhead"><span className="kx-section">Imagem</span><span style={{ flex: 1 }} /><Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn></div>
-                                        {!pictures.length && <div className="listhead"><span className="kx-meta">Nada na Mídia ainda · use Do computador…</span></div>}
-                                        {pictures.slice(0, 40).map((m) => <Row key={m.id} single icon="image" title={m.title} onClick={() => { setProp(selected.id, "url", m.file_url); setPickImage(false); }} />)}
-                                    </div>
-                                )}
-                            </>
-                        )}
                         {/* The drawing's tail: ready starting points and the
                             way back (Rodada C, fase d2 — the factory models
                             had no door since the catalog died). */}
@@ -727,6 +778,135 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                             drawing's draft — their own half since Rodada C. */}
                         {(isStream || tab === "ajustes") && <><div className="listhead"><span className="kx-meta">Os ajustes da saída são aplicados ao alterar.</span></div><OutputAjustes output={{ key: path, label: name }} row={row} themes={themes} c={cLike} alertSample={Boolean(alertSample)} onAlertSample={showAlertSample} /></>}
                     </div>
+                    {/* The properties under the list, each half scrolling on its own
+                        (owner 2026-12-16, E4 = A); the splitter between them is this computer's. */}
+                    {!isStream && tab === "desenho" && draft && !many && !selected && <div className="listhead le-props-none"><span className="kx-meta">Escolha um elemento na lista ou na tela.</span></div>}
+                    {!isStream && tab === "desenho" && draft && (many || selected) && <>
+                        <Split horizontal size={propsH} onSize={setPropsH} sign={-1} clamp={clampProps} onReset={() => setPropsH(PROPS_H)} name="Altura das propriedades" />
+                        <div className="nv-scroll cfg le-props" style={{ flex: `0 0 ${propsH}px` }}>
+                            {many && (
+                                <>
+                                    <div className="listhead"><span className="kx-section">{marked.length} elementos marcados</span><span style={{ flex: 1 }} /><Btn small onClick={removeMarked} title="Delete"><Icon name="x" />Tirar da tela</Btn></div>
+                                    <div className="frm nv-frm">
+                                        <span className="k">Alinhar</span>
+                                        <span className="nv-inline">
+                                            <MenuButton label="Alinhar os elementos marcados" flip={false} trigger={(open, toggle) => <Btn small on={open} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>Alinhar<Icon name="chevron-down" size={12} /></Btn>}
+                                                items={ALIGN_ACTIONS.map(([how, label]) => ({ label, onSelect: () => onElements((els) => alignElements(els, marked, how)) }))} />
+                                            <span className="kx-meta">pela caixa em volta deles</span>
+                                        </span>
+                                        <span className="k">Distribuir</span>
+                                        <span className="nv-inline">
+                                            <Btn small disabled={marked.length < 3} title={marked.length < 3 ? "Marque três ou mais" : "Espaços iguais entre eles, da esquerda para a direita"} onClick={() => onElements((els) => distributeElements(els, marked, "x"))}>Na horizontal</Btn>
+                                            <Btn small disabled={marked.length < 3} title={marked.length < 3 ? "Marque três ou mais" : "Espaços iguais entre eles, de cima para baixo"} onClick={() => onElements((els) => distributeElements(els, marked, "y"))}>Na vertical</Btn>
+                                        </span>
+                                        <span className="k" />
+                                        <span className="kx-meta">Arraste ou use as setas para mover o grupo.</span>
+                                    </div>
+                                </>
+                            )}
+                            {!many && selected && type && (
+                                <>
+                                    <div className="listhead"><span className="kx-section">{nameOfEl(selected)}</span><span style={{ flex: 1 }} />
+                                        <MenuButton label="Alinhar na tela" flip={false} trigger={(open, toggle) => <Btn small on={open} aria-haspopup="menu" aria-expanded={open} title="Alinhar este elemento na tela · Ctrl + clique marca outros para alinhar entre eles" onClick={toggle}>Alinhar<Icon name="chevron-down" size={12} /></Btn>}
+                                            items={ALIGN_ACTIONS.map(([how, label]) => ({ label, onSelect: () => onElements((els) => alignElements(els, [selected.id], how)) }))} />
+                                        <Btn small onClick={() => duplicateEl(selected)} title="Ctrl+D"><Icon name="copy" />Duplicar</Btn></div>
+                                    <div className="frm nv-frm">
+                                        <span className="kx-section le-prop-heading">Posição</span>
+                                        <span className="k">Posição bloqueada</span>
+                                        <Switch on={Boolean(selected.locked)} onChange={(on) => setEl(selected.id, { locked: on })} label="Bloquear posição e tamanho" />
+                                        <span className="k">Posição</span>
+                                        <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
+                                            <label>X<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.x} onChange={(e) => num(selected, "x", e.target.value, 0, 100 - selected.w)} /></label>
+                                            <label>Y<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.y} onChange={(e) => num(selected, "y", e.target.value, 0, 100 - selected.h)} /></label>
+                                            <span className="kx-meta">% da tela</span>
+                                        </span>
+                                        <span className="k">Tamanho</span>
+                                        <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
+                                            <label>L<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.w} onChange={(e) => num(selected, "w", e.target.value, 2, 100 - selected.x)} /></label>
+                                            <label>A<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.h} onChange={(e) => num(selected, "h", e.target.value, 2, 100 - selected.y)} /></label>
+                                        </span>
+                                        <span className="kx-section le-prop-heading">Visibilidade</span>
+                                        <span className="k">Aparece</span>
+                                        <select className="pl-input" value={selected.when} onChange={(e) => setEl(selected.id, { when: e.target.value })} aria-label="Quando aparece">
+                                            {WHEN.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                                        </select>
+                                        {/* Every element takes these (the renderer
+                                            always drew the label; Rodada C d2). */}
+                                        <span className="kx-section le-prop-heading">Aparência</span>
+                                        {/* A Faixa draws no label (owner 2026-12-16, E6 = A). */}
+                                        {selected.type !== "band" && <><span className="k">Rótulo</span><Field label="Rótulo" icon={null} value={selected.label} onChange={(v) => setEl(selected.id, { label: v.slice(0, 24) })} placeholder="Ex.: Próximo (opcional)" /></>}
+                                        <span className="k">Opacidade</span>
+                                        <span className="nv-inline">
+                                            <input type="range" className="le-range" min={10} max={100} step={1} value={Math.round((Number(selected.opacity) || 1) * 100)} onChange={(e) => setEl(selected.id, { opacity: Number(e.target.value) / 100 })} aria-label="Opacidade do elemento" />
+                                            <span className="kx-meta">{Math.round((Number(selected.opacity) || 1) * 100)}%</span>
+                                        </span>
+                                        {/* A Faixa's colour and transparency (owner 2026-12-16, E6 = A). */}
+                                        {selected.type === "band" && fillRows(selected, "band", "da faixa")}
+                                        {/* The Caixa behind an element that draws text: on or off, and
+                                            its colour, transparency, corners and border (E6 = A). */}
+                                        {LOOK_TYPES.has(selected.type) && <>
+                                            <span className="kx-section le-prop-heading">Caixa</span>
+                                            <span className="k">Caixa</span>
+                                            <Switch on={selected.box} onChange={(on) => setEl(selected.id, { box: on })} label="Caixa atrás do elemento" />
+                                            {selected.box && <>
+                                                {fillRows(selected, "box", "da caixa")}
+                                                <span className="k">Cantos</span><Seg small label="Cantos da caixa" value={selected.corners || "m"} options={CORNERS} onChange={(v) => setEl(selected.id, { corners: v === "m" ? "" : v })} />
+                                                <span className="k">Borda</span><Switch on={selected.border !== false} onChange={(on) => setEl(selected.id, { border: on })} label="Borda da caixa" />
+                                            </>}
+                                        </>}
+                                        {/* The font, size, N I S, Aa, alignment, colour,
+                                            outline and spacing are the text bar's, over
+                                            the column (Rodada P, P8-3). */}
+                                        {LOOK_TYPES.has(selected.type) && <details className="le-advanced">
+                                            <summary>Opções avançadas</summary>
+                                            <div className="frm nv-frm">
+                                                <span className="k">Vertical</span><Seg small label="Vertical" value={selected.valign} options={VALIGNS} onChange={(v) => setEl(selected.id, { valign: v })} />
+                                                <span className="k">Rótulo ao lado</span>
+                                                <Switch on={selected.inline} onChange={(on) => setEl(selected.id, { inline: on })} label="Rótulo ao lado do valor" />
+                                                <span className="k">Ocupa o lugar vazio</span>
+                                                <Switch on={selected.grow} onChange={(on) => setEl(selected.id, { grow: on })} label="Ocupa o lugar vazio" />
+                                            </div>
+                                        </details>}
+                                        {selected.type === "next" && <><span className="k">Mostra</span><Seg small label="O que o Próximo mostra" value={selected.props.show || "both"} options={NEXT_SHOWS} onChange={(v) => setProp(selected.id, "show", v)} /></>}
+                                        {(selected.type === "monitor" || selected.type === "logo" || selected.type === "image") && <>
+                                            <span className="k">Alinhar</span><Seg small label="Alinhar" value={selected.align} options={ALIGNS} onChange={(v) => setEl(selected.id, { align: v })} />
+                                            <span className="k">Vertical</span><Seg small label="Vertical" value={selected.valign} options={VALIGNS} onChange={(v) => setEl(selected.id, { valign: v })} />
+                                        </>}
+                                        {selected.type === "clock" && <><span className="k">Segundos</span><Switch on={selected.props.seconds} onChange={(on) => setProp(selected.id, "seconds", on)} label="Mostrar os segundos" /></>}
+                                        {selected.type === "progress" && <><span className="k">Linha</span><span className="nv-inline"><Switch on={selected.props.line} onChange={(on) => setProp(selected.id, "line", on)} label="Linha no topo do elemento" /><span className="kx-meta">os segmentos na borda de cima e o tempo que falta à direita</span></span></>}
+                                        {selected.type === "title" && <><span className="k">Artista</span><Switch on={selected.props.artist} onChange={(on) => setProp(selected.id, "artist", on)} label="Mostrar o artista" /></>}
+                                        {selected.type === "current" && <><span className="k">Cifra</span><span className="nv-inline"><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra sobre a letra" /><span className="kx-meta">os acordes sobre as sílabas, quando a letra os tem</span></span>
+                                        <span className="k">Anotações</span><span className="nv-inline"><Switch on={selected.props.annotations !== false} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações dos músicos" /><span className="kx-meta">as anotações da letra para a banda</span></span></>}
+                                    {/* The Monitor's own switches (owner 2026-12-16, E6 = A): before, only the Pastor's Ajustes set them. */}
+                                    {selected.type === "monitor" && <>
+                                        <span className="kx-section le-prop-heading">O que mostra</span>
+                                        <span className="k">Cifra</span><Switch on={selected.props.chords} onChange={(on) => setProp(selected.id, "chords", on)} label="Cifra no monitor" />
+                                        <span className="k">Nome da parte</span><Switch on={selected.props.labels} onChange={(on) => setProp(selected.id, "labels", on)} label="Nome da parte no monitor" />
+                                        <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
+                                        <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
+                                    </>}
+                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={0} max={10} step={1} value={selected.props.count} onChange={(e) => setProp(selected.id, "count", Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
+                                        {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
+                                        {selected.type === "image" && <>
+                                            <span className="k">Imagem</span>
+                                            <span className="nv-inline">
+                                                {selected.props.url ? <span className="nv-chip" style={{ flex: 1 }}><Icon name="image" /><span>{nameOf(selected.props.url)}</span><IconBtn name="x" small title="Tirar a imagem" onClick={() => setProp(selected.id, "url", "")} /></span> : null}
+                                                <Btn small on={pickImage} onClick={() => setPickImage(!pickImage)}><Icon name="image" />Escolher…</Btn>
+                                            </span>
+                                            <span className="k">Ajuste</span><span className="nv-inline"><Seg small label="Como a imagem enche a caixa" value={selected.props.fit || "cover"} options={IMAGE_FITS} onChange={(v) => setProp(selected.id, "fit", v)} /><span className="kx-meta">{selected.props.fit === "contain" ? "a imagem inteira" : "cobre a caixa e corta as bordas"}</span></span>
+                                        </>}
+                                    </div>
+                                    {pickImage && selected.type === "image" && (
+                                        <div className="nv-pick">
+                                            <div className="listhead"><span className="kx-section">Imagem</span><span style={{ flex: 1 }} /><Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn></div>
+                                            {!pictures.length && <div className="listhead"><span className="kx-meta">Nada na Mídia ainda · use Do computador…</span></div>}
+                                            {pictures.slice(0, 40).map((m) => <Row key={m.id} single icon="image" title={m.title} onClick={() => { setProp(selected.id, "url", m.file_url); setPickImage(false); }} />)}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </>}
                     {draft && !isStream && !hosted && (
                         <div className="nv-foot">
                             <Btn onClick={leave}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
@@ -739,16 +919,22 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             <div className="col center">
                 <Panel className="is-head-wrap" title={<>Tela <span className="kx-count">· 16:9</span></>} actions={!isStream && <>
                     {/* The optional grid (Rodada P, P8-3): moves and resizes land on it. */}
-                    <Btn small on={grid.on} aria-pressed={grid.on} title="Grade: mover e redimensionar caem nas linhas (Alt ignora)" onClick={() => setGrid({ on: !grid.on })}>Grade</Btn>
-                    <Btn small onClick={() => setZoom(1)} title="Ajustar à tela">Ajustar</Btn>
-                    <label className="nv-inline"><span className="kx-meta">Zoom</span>
-                        <input type="range" min="1" max="2" step="0.1" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom do canvas" />
-                        <span className="kx-meta">{Math.round(zoom * 100)}%</span>
-                    </label>
+                    <Btn small on={grid.on} aria-pressed={grid.on} title="Grade: mover e redimensionar caem nas linhas (Alt solta durante o arraste)" onClick={() => setGrid({ on: !grid.on })}>Grade</Btn>
                     {grid.on && <Seg small label="Passo da grade" value={String(grid.step)} options={GRID_STEPS} onChange={(v) => setGrid({ step: Number(v) })} />}
+                    {/* The magnet as a switch (owner 2026-12-16, E5 = A): Alt still lets go while dragging. */}
+                    {!grid.on && <Btn small on={canvas.snap} aria-pressed={canvas.snap} title="Ímã: mover e redimensionar encostam nas bordas, no meio e nos outros elementos (Alt solta durante o arraste)" onClick={() => setCanvas({ snap: !canvas.snap })}>Ímã</Btn>}
+                    {/* Zoom to 400 % (E5 = A): − and +, Ctrl + the wheel at the pointer, Espaço + arrastar moves the view. */}
+                    <span className="nv-inline le-zoomer">
+                        <IconBtn name="minus" small disabled={zoom <= 1} aria-label="Diminuir o zoom" title="Diminuir o zoom (Ctrl + roda)" onClick={() => zoomAt(zoomStep(zoom, -1))} />
+                        <span className="kx-meta le-zoom-n" aria-live="polite">{Math.round(zoom * 100)} %</span>
+                        <IconBtn name="plus" small disabled={zoom >= 4} aria-label="Aumentar o zoom" title="Aumentar o zoom (Ctrl + roda)" onClick={() => zoomAt(zoomStep(zoom, 1))} />
+                    </span>
+                    <Btn small disabled={zoom === 1} onClick={() => zoomAt(1)} title="A tela inteira à vista">Ajustar</Btn>
                     <Seg small label="Mostrar com" value={source} options={SOURCES} onChange={pickSource} />
+                    {/* What the canvas draws of the other states (owner 2026-12-16, E1 = A): their outlines with the name, or nothing. */}
+                    <Seg small label="Outros estados" value={canvas.others} options={OTHERS_MODES} onChange={(v) => setCanvas({ others: v })} />
                     {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
-                    {draft && !isStream && <IconBtn name="help" small aria-label="Como usar a tela" title={`Como usar: arraste para mover, alças para redimensionar · setas ajustam 1 % (Shift 5 %) · Alt ignora o ímã e a grade · Ctrl ou Shift + clique marca vários · Delete tira o elemento · Ctrl+Z desfaz. Esmaecido = não aparece neste estado: tracejado pela regra Aparece ou por falta do que mostrar, pontilhado pelo olho; ele não pega o clique na tela (escolha-o na lista, ou troque o estado em Mostrar com).${path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}`} />}
+                    {draft && !isStream && <IconBtn name="help" small aria-label="Como usar a tela" title={`Como usar: arraste para mover, alças para redimensionar · setas ajustam 0,1 % (Shift 1 %) · Alt solta o ímã e a grade durante o arraste · Alt + clique pega o elemento de baixo · Ctrl + roda dá zoom, Espaço + arrastar move a vista · Ctrl ou Shift + clique marca vários · Delete tira o elemento · Ctrl+Z desfaz. A tela desenha só o estado de Mostrar com; o que aparece em outros estados é um contorno com o nome (pontilhado: desligado pelo olho ou em Ajustes), e um clique nele mostra a tela nesse estado.${path === "/VideoProjection" ? " Com um vídeo tocando, a saída Vídeo mostra só o vídeo, sem o desenho." : ""}`} />}
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {isStream || !draft ? (
                         <Empty icon={isStream ? "text" : "monitor"} title={isStream ? "Sem canvas" : "Abrindo a tela…"}>
@@ -756,7 +942,16 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                         </Empty>
                     ) : (
                         <CanvasPreview previewRef={previewRef}>{(preview) => (
-                        <div className="le-stage" style={{ overflow: "auto" }}>
+                        <div ref={setStageEl} className={`le-stage ${spaceOn ? "is-pan" : ""}`} style={{ overflow: "auto" }}
+                            onPointerEnter={() => { overStage.current = true; }} onPointerLeave={() => { overStage.current = false; }}
+                            onPointerDownCapture={(e) => {
+                                if (!spaceRef.current || e.button !== 0) return;
+                                e.preventDefault(); e.stopPropagation();
+                                pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };
+                                e.currentTarget.setPointerCapture?.(e.pointerId);
+                            }}
+                            onPointerMove={(e) => { const p = pan.current; if (!p || p.id !== e.pointerId) return; e.currentTarget.scrollLeft = p.l - (e.clientX - p.x); e.currentTarget.scrollTop = p.t - (e.clientY - p.y); }}
+                            onPointerUp={(e) => { if (pan.current?.id === e.pointerId) pan.current = null; }}>
                           <div className="le-zoom" style={{ "--le-zoom": zoom }}>
                             <div ref={screenRef} className="le-screen" style={{ width: "100%" }} onPointerDown={() => setSel(null)}
                                 onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-keryx-element")) e.preventDefault(); }}
@@ -767,15 +962,40 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                 <div className={`le-over ${grid.on ? "has-grid" : ""}`} style={grid.on ? { "--le-grid": `${grid.step}%` } : undefined} onPointerMove={onMove} onPointerUp={(e) => endDrag(false, e)} onPointerCancel={(e) => endDrag(true, e)} onLostPointerCapture={(e) => endDrag(true, e)}>
                                     {preview && <i className="le-safe" style={{ left: "5%", top: "5%", width: "90%", height: "90%", pointerEvents: "none" }} aria-hidden="true" />}
                                     {preview?.guides.map((g, i) => <i key={i} className={`le-guide ${g.axis}`} style={g.axis === "x" ? { left: `${g.at}%` } : { top: `${g.at}%` }} />)}
-                                    {/* Only what shows in the state chosen (Mostrar com) takes the click (owner
-                                        2026-11-12, E = A): the rest stays faint, picked from the list or
-                                        by showing its state; one picked in the list keeps its handles. */}
-                                    {(preview?.elements || draft.elements).map((el) => (
-                                        <div key={el.id} data-element-id={el.id} className={`le-hit ${marked.includes(el.id) ? "is-sel" : ""} ${!marked.includes(el.id) && stateOf(el) !== "shown" ? "is-asleep" : ""}`} style={{ left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%` }}
-                                            title={[typeOf(el.type)?.name, reasonOf(el, stateOf(el))].filter(Boolean).join(" · ")} onPointerDown={(e) => startDrag(e, el)} onDoubleClick={() => setSel(el.id)}>
-                                            {!el.locked && !many && sel === el.id && HANDLES.map((h) => <i key={h} className={`le-h ${h}`} onPointerDown={(e) => startDrag(e, el, h)} />)}
-                                        </div>
-                                    ))}
+                                    {/* What this state draws takes the click; one picked in the list from
+                                        another state keeps its handles, outlined. The outlines' edges and
+                                        names lie over them: only those take another state's click. */}
+                                    {(preview?.elements || draft.elements).filter((el) => marked.includes(el.id) || stateOf(el) === "shown").map(hitOf)}
+                                    {/* What only another state draws (owner 2026-12-16, E1 = A): an outline
+                                        with its name, dotted when its eye or Ajustes turn it off; it takes the
+                                        click only on its edge and its name, and a click shows that state and
+                                        picks it (E2 = A). "Esconder" draws none but the one under the pointer. */}
+                                    {(preview?.elements || draft.elements).map((el, i, all) => {
+                                        const st = stateOf(el);
+                                        if (st === "shown" || marked.includes(el.id) || (canvas.others === "esconder" && hover !== el.id)) return null;
+                                        const off = st === "off";
+                                        // Its name moves off what is drawn at the same corner (the Cifra's
+                                        // label, the notes) and off another outline's name there.
+                                        const at = (o) => o.id !== el.id && Math.abs(o.x - el.x) < 2 && Math.abs(o.y - el.y) < 2;
+                                        const twins = (all.some((o) => at(o) && stateOf(o) === "shown") ? 2 : 0) + all.slice(0, i).filter((o) => at(o) && stateOf(o) !== "shown").length;
+                                        const nm = nameOfEl(el);
+                                        const tip = [nm, reasonOf(el, st)].filter(Boolean).join(" · ");
+                                        const over = { onPointerDown: (e) => pickGhost(el, e), onPointerEnter: () => setHover(el.id), onPointerLeave: () => leaveHover(el.id), title: tip };
+                                        return (
+                                            <div key={`o-${el.id}`} className={`le-ghost ${off ? "is-off" : ""} ${hover === el.id ? "is-hover" : ""}`} style={{ left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%` }}>
+                                                {["t", "b", "l", "r"].map((side) => <i key={side} className={`le-ghost-e ${side}`} {...over} />)}
+                                                {/* A band holds other outlines: its name only under the pointer. */}
+                                                {(el.type !== "band" || hover === el.id) && <span className={`le-ghost-tag ${twins === 1 ? "is-r" : twins > 1 ? "is-b" : ""}`} {...over}>{off && switchReason(el, path, own) ? `${nm} · desligado` : nm}</span>}
+                                            </div>
+                                        );
+                                    })}
+                                    {/* While dragging: where it is (or its size) in px of 1920 × 1080 and the gap to its nearest neighbours (E5 = A). */}
+                                    {preview?.measure && <>
+                                        {preview.measure.gaps.map((g) => (
+                                            <i key={g.axis} className={`le-gap ${g.axis}`} style={g.axis === "x" ? { left: `${g.from}%`, width: `${g.to - g.from}%`, top: `${g.at}%` } : { top: `${g.from}%`, height: `${g.to - g.from}%`, left: `${g.at}%` }}><b>{g.px} px</b></i>
+                                        ))}
+                                        <span className={`le-measure ${preview.measure.rect.y + preview.measure.rect.h > 90 ? "is-above" : ""}`} style={{ left: `${preview.measure.rect.x}%`, top: `${preview.measure.rect.y + preview.measure.rect.h > 90 ? preview.measure.rect.y : preview.measure.rect.y + preview.measure.rect.h}%` }}>{preview.measure.label}</span>
+                                    </>}
                                 </div>
                             </div>
                           </div>
@@ -794,8 +1014,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                             {/* The selected element's state in words (the G2 mockup's line). */}
                             <span className="kx-meta le-why" aria-live="polite">
                                 {!selected ? "Clique num elemento da lista ou da tela." : selState !== "shown"
-                                    ? <><b>{typeOf(selected.type)?.name}</b> está {reasonOf(selected, selState).replace(/^E/, "e").replace(/^D/, "d")}</>
-                                    : <><b>{typeOf(selected.type)?.name}</b> aparece agora ({(whenLabel(selected.when) || "Sempre").toLowerCase()}).</>}
+                                    ? <><b>{nameOfEl(selected)}</b> está {reasonOf(selected, selState).replace(/^./, (c) => c.toLowerCase())}</>
+                                    : <><b>{nameOfEl(selected)}</b> aparece agora ({(whenLabel(selected.when) || "Sempre").toLowerCase()}).</>}
                             </span>
                         </div>
                     )}
