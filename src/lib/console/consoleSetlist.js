@@ -67,7 +67,7 @@ export function mergedOrders(keptItems, movedItems) {
 // The items a culto gets from the shared Setlist ("Guardar no culto…",
 // U3 = A): copies, in order, after what the culto already has. Sections,
 // notes and who sings come along; the ids are new (the store gives them).
-const COPIED = ["type", "title", "contentId", "duration", "notes", "end_action", "enabled", "requested_by"];
+const COPIED = ["type", "title", "contentId", "duration", "notes", "end_action", "enabled", "requested_by", "take_id"];
 export function copyItems(items, serviceId, after = 0) {
     return [...(items || [])]
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))

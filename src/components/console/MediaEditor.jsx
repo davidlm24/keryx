@@ -14,6 +14,8 @@ import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCate
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
 import { syncInputFor, marksPatch } from "@/lib/console/songMarks";
+import TakesList from "./MediaTakes";
+import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
 import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, timelineFile, mediaRevision, sharedCutChanges } from "@/lib/console/mediaEdit";
 
 const same = (a, b) => String(a) === String(b);
@@ -117,9 +119,25 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         () => (song ? { props: syncInputFor(song, { duration: row.duration || null, media: row.file_url }), stamp: song.updated_date || "" } : null),
         [linkId, rev, Boolean(song)], // eslint-disable-line react-hooks/exhaustive-deps
     );
-    const linkDirty = Boolean(song && song.audio_url !== row.file_url) || removed.size > 0;
+    // The row as the Mídia has it now, and every file of it: a lyric on any of
+    // its versions already uses this media (mediaTakes.js).
+    const liveRow = media.find((m) => same(m.id, row.id)) || row;
+    const files = filesOfMedia(liveRow);
+    const linkDirty = Boolean(song && !files.includes(song.audio_url)) || removed.size > 0;
     const hostDirty = Object.keys(infoPatch(row, info)).length > 0 || linkDirty || Object.keys(cutPatch(row, cut0)).length > 0;
     const pageNow = () => peek.current?.() || {};
+    // Versões (mediaTakes.js): the list works on the row as the Mídia has it now
+    // and saves at once, as in the Mídia's side panel. Which file is the row's
+    // (a new default, the default located or taken out) changes only with
+    // nothing unsaved here, and then the page opens on that file.
+    const fileGuard = () => (pageNow().dirty || hostDirty ? "Salve ou descarte as mudanças antes de trocar o arquivo desta mídia." : "");
+    const fileMoved = (next) => {
+        setRow(next);
+        setInfo(infoOf(next));
+        const { adopted: _a, ...cut } = cutFor(next, song);
+        setCut0(cut);
+        setRev((r) => r + 1);
+    };
 
     // The song saved elsewhere (the Editor de música opened from here, another
     // computer) while nothing here changed: read it again.
@@ -157,7 +175,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     const pick = async (s) => {
         setPicking(false);
         if (!s || same(s.id, linkId)) return;
-        const uses = s.audio_url === row.file_url && !removed.has(String(s.id));
+        const uses = files.includes(s.audio_url) && !removed.has(String(s.id));
         if (!uses && s.audio_url && !(await ask({ title: `Trocar o vídeo ou playback de "${s.title || "Música"}"?`, text: `Ela passa a usar "${row.title || "este arquivo"}". As marcas ficam, para você conferir.`, ok: "Trocar" }))) return;
         swapTo(s.id, uses);
     };
@@ -188,7 +206,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
             for (const sid of removed) {
                 if (same(sid, linkId)) continue;
                 const was = await keryx.entities.Song.get(sid);
-                if (was?.audio_url === row.file_url) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
+                if (files.includes(was?.audio_url)) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
             }
             if (song) {
                 // The page's extra says what changed there; the cut goes as it IS now.
@@ -196,7 +214,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
                 const patch = {
                     ...(cut.marksDirty ? marksPatch(fresh, marks, own, { total: row.duration || null }) : {}),
                     ...cutPatch(fresh, cut),
-                    ...(fresh.audio_url !== row.file_url ? { audio_url: row.file_url } : {}),
+                    ...(!files.includes(fresh.audio_url) ? { audio_url: row.file_url } : {}),
                 };
                 if (Object.keys(patch).length) changes.push({ entity: "Song", id: song.id, stamp: fresh.updated_date, patch });
             }
@@ -240,6 +258,11 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         dirty: hostDirty,
         peek,
         info: <InfoGroup fromSong={fromSong} row={row} info={info} setInfo={setInfo} cats={cats} />,
+        versions: canHaveTakes(liveRow) && !fromSong ? (
+            <CfgGroup id="mediaedit.versoes" defaultOpen={false} title="Versões" summary={takesSummary(liveRow)}>
+                <div className="me-takes"><TakesList m={liveRow} say={c.say} guard={fileGuard} onFile={fileMoved} /></div>
+            </CfgGroup>
+        ) : null,
         letraHead: song ? <Btn small kind="outline" onClick={letraMenu} aria-haspopup="menu" title="A letra que anda com este arquivo · trocar, tirar ou abrir no editor">{song.title || "Sem título"}<Icon name="chevron-down" size={12} /></Btn> : null,
         letraEmpty: (
             <div className="me-empty">

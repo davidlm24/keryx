@@ -103,6 +103,7 @@ test("a file's name suggests its key and its backing vocals", () => {
     assert.deepEqual(guessTake("Santo Pra Sempre - A - sem back.mp3"), { key: "A", vocal: "noback" });
     assert.deepEqual(guessTake("Santo Pra Sempre (Tom Bb) com back.wav"), { key: "Bb", vocal: "back" });
     assert.deepEqual(guessTake("Santo_G.mp3"), { key: "G", vocal: "" });
+    assert.deepEqual(guessTake("Santo Pra Sempre · C · com back"), { key: "C", vocal: "back" }, "as Separar versão names a row");
     assert.deepEqual(guessTake("Santo [F#m].mp3"), { key: "F#", vocal: "" });
     assert.deepEqual(guessTake("Santo tom de D.mp3"), { key: "D", vocal: "" });
     assert.deepEqual(guessTake("Santo playback sem vocal.mp3"), { key: "", vocal: "noback" });
@@ -148,4 +149,104 @@ test("taking a take out: the default hands its place on, and one file left is a 
     const two = { ...row, takes: [G, A] };
     assert.deepEqual(removeTake(two, "a"), { takes: [], take_id: "" });
     assert.deepEqual(removeTake(two, "g"), { takes: [], take_id: "", file_url: A.file_url, duration: 276 });
+});
+
+// ---- What the screens ask (V1–V4) ----
+import { canHaveTakes, takesSummary, takeChoice, itemTakes, joinRows, joinTakes, joinSongs, canJoin, splitTake } from "./mediaTakes.js";
+
+test("only a video or an audio file of the computer holds versions", () => {
+    assert.equal(canHaveTakes({ type: "audio", file_url: "keryx-media://a.mp3" }), true);
+    assert.equal(canHaveTakes({ type: "video", file_url: "https://youtu.be/abc" }), false);
+    assert.equal(canHaveTakes({ type: "image", file_url: "keryx-media://a.jpg" }), false);
+    assert.equal(canHaveTakes({ type: "video", file_url: "keryx-media://a.mp4", category: "background" }), false);
+});
+
+test("the group's summary and a take's choice", () => {
+    assert.equal(takesSummary({ file_url: "x" }), "um arquivo só");
+    assert.equal(takesSummary(row), "3 versões · padrão G · com back");
+    assert.equal(takeChoice(Ano, false), "A · sem back");
+    assert.equal(takeChoice(G, true), "Padrão · G · com back");
+    assert.equal(takeChoice({ file_url: "x" }, false), "sem tom");
+});
+
+test("the first version added names the row's own file too", () => {
+    const one = { id: "m", type: "audio", file_url: "keryx-media://g.mp3", duration: 200 };
+    const p = addTake(one, { file_url: "keryx-media://a.mp3", key: "A", vocal: "noback", duration: 201 }, { key: "G", vocal: "back" });
+    assert.deepEqual(p.takes.map((t) => [t.key, t.vocal, t.file_url]), [["G", "back", "keryx-media://g.mp3"], ["A", "noback", "keryx-media://a.mp3"]]);
+    assert.equal(p.take_id, p.takes[0].id);
+    assert.equal(p.file_url, undefined, "the row's own file stays the default");
+    // A row that already has takes keeps what it says.
+    const again = addTake({ ...one, ...p }, { file_url: "keryx-media://b.mp3", key: "B" }, { key: "C" });
+    assert.equal(again.takes[0].key, "G");
+});
+
+test("a Setlist item's versions: its media row's, or its song's playback's", () => {
+    const media = [row, { id: "m1", type: "audio", file_url: "keryx-media://um.mp3" }];
+    const songs = [{ id: "s1", audio_url: A.file_url }, { id: "s2", audio_url: "keryx-media://um.mp3" }];
+    const plain = itemTakes({ type: "AUDIO", contentId: row.id }, { songs, media });
+    assert.equal(plain.cur.id, "g");
+    assert.equal(plain.own, false);
+    const picked = itemTakes({ type: "SONG", contentId: "s1", take_id: "a" }, { songs, media });
+    assert.equal(picked.row.id, row.id);
+    assert.equal(picked.cur.id, "a");
+    assert.equal(picked.own, true);
+    assert.deepEqual(itemTakes({ type: "AUDIO", contentId: row.id }, { songs, media: [{ ...row, take_id: "a" }] }).takes.map((t) => t.id), ["a", "g", "a2"], "the default first");
+    assert.equal(itemTakes({ type: "SONG", contentId: "s1", take_id: "gone" }, { songs, media }).own, false, "a take that left reads as the default");
+    assert.equal(itemTakes({ type: "SONG", contentId: "s2" }, { songs, media }), null, "one file: nothing to choose");
+    assert.equal(itemTakes({ type: "TIMER" }, { songs, media }), null);
+});
+
+const R1 = { id: "r1", type: "audio", title: "Santo Pra Sempre", file_url: "keryx-media://s-g.mp3", duration: 276, category: "Louvor" };
+const R2 = { id: "r2", type: "audio", title: "Santo Pra Sempre - A", file_url: "keryx-media://s-a.mp3", duration: 275 };
+const R3 = { id: "r3", type: "audio", title: "Santo Pra Sempre - B sem back", file_url: "keryx-media://s-b.mp3", duration: 274 };
+
+test("Juntar: the dialog's rows, the main first, the key and vocals read from the names", () => {
+    const list = joinRows([R1, R2, R3], "r2");
+    assert.deepEqual(list.map((x) => [x.rowId, x.key, x.vocal]), [["r2", "A", ""], ["r1", "", ""], ["r3", "B", "noback"]]);
+    assert.equal(canJoin([R1, R2]), true);
+    assert.equal(canJoin([R1]), false);
+    assert.equal(canJoin([R1, { ...R2, type: "video" }]), false);
+    assert.equal(canJoin([R1, { ...R2, missing: true }]), false);
+});
+
+test("Juntar: the files become takes of the main row, whose own file stays the default", () => {
+    const { patch, remove, moves } = joinTakes([R1, R2, R3], "r1", { [R1.file_url]: { key: "G", vocal: "back" }, [R2.file_url]: { key: "A", vocal: "back" }, [R3.file_url]: { key: "B", vocal: "noback" } });
+    assert.deepEqual(patch.takes.map((t) => [t.key, t.vocal, t.file_url, t.duration]), [["G", "back", R1.file_url, 276], ["A", "back", R2.file_url, 275], ["B", "noback", R3.file_url, 274]]);
+    assert.equal(patch.take_id, patch.takes[0].id);
+    assert.equal(patch.file_url, undefined);
+    assert.deepEqual(remove, ["r2", "r3"]);
+    assert.equal(moves.r2[""], patch.takes[1].id, "an item on the other row goes on playing its file");
+    assert.equal(moves.r3[""], patch.takes[2].id);
+    assert.equal(joinTakes([R1], "r1"), null);
+});
+
+test("Juntar: a row that already has versions brings them all, and its items keep their take", () => {
+    const { patch, moves } = joinTakes([R1, row], "r1");
+    assert.equal(patch.takes.length, 4);
+    assert.equal(patch.take_id, patch.takes[0].id);
+    const byFile = Object.fromEntries(patch.takes.map((t) => [t.file_url, t.id]));
+    assert.equal(moves[row.id].a, byFile[A.file_url]);
+    assert.equal(moves[row.id][""], byFile[G.file_url], "its default");
+    // Into a row with versions: its own ids stay, so its items do too.
+    const into = joinTakes([row, R1], row.id);
+    assert.deepEqual(into.patch.takes.slice(0, 3).map((t) => t.id), ["g", "a", "a2"]);
+    assert.equal(into.patch.take_id, "g");
+});
+
+test("Juntar: with a lyric on the main row, a lyric on another is left with no playback", () => {
+    const sMain = { id: "s1", audio_url: R1.file_url };
+    const sOther = { id: "s2", audio_url: R2.file_url };
+    assert.deepEqual(joinSongs([R1, R2], "r1", [sMain, sOther]), { keep: [sMain], lose: [sOther] });
+    // The main row has none: the other's lyric becomes the row's.
+    assert.deepEqual(joinSongs([R1, R2], "r1", [sOther]), { keep: [sOther], lose: [] });
+    assert.deepEqual(joinSongs([R1, R2], "r1", []), { keep: [], lose: [] });
+});
+
+test("Separar versão: the take becomes a row of its own and leaves the first", () => {
+    const { patch, row: made } = splitTake(row, "a");
+    assert.equal(patch.takes.length, 2);
+    assert.equal(patch.take_id, "g");
+    assert.deepEqual(made, { title: "Santo Pra Sempre · A · com back", type: "audio", file_url: A.file_url, duration: 276, category: "Outros" });
+    assert.equal(splitTake({ ...row, takes: [] }, "a"), null);
+    assert.equal(splitTake(row, "nope"), null);
 });

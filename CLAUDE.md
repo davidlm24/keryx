@@ -607,6 +607,38 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   screens write only through `addTake`, `setTake`, `setDefaultTake` and
   `removeTake`, which keep `file_url` in step and turn a row with one file
   left back into a plain row.
+  **On screen** (V1–V4 = A; `MediaTakes.jsx`: `TakesList`, `useTakeActions`,
+  `JoinTakesDialog`): the group **Versões** in the Mídia's side panel and in
+  Editar vídeo (`mediaedit.versoes`, between Corte and Letra) is one row a
+  take — the default's radio, Tom (a select), Com back | Sem back, Ouvir and
+  a ⋯ menu (Localizar…, Separar versão, Tirar da mídia… via useConfirm) — and
+  "Adicionar versão…" (`uploadFile`, the key and the vocals read from the
+  file's name by `guessTake`; the row's own file takes its name's key, else
+  its lyric's); a row with one file shows only that button; only a video or
+  an audio file of the computer (`canHaveTakes`). Every change is written at
+  once on the row read fresh. In Editar vídeo what changes WHICH file is the
+  row's (a new default, the default located or taken out) is refused with
+  unsaved changes and then reopens the page on that file; a lyric on any of
+  the row's files already uses it (never "não salvo" on open). Lists say
+  "n versões" (the Biblioteca's and the Mídia's rows, the tile, the side
+  panel's Tipo; the takes in the tooltip, `takesTip`; the phone's row in its
+  `sub`). **The Setlist item** (`itemTakes`): a tag with the take's words
+  only when it is not the default (`TakeTag`, "A · sem back"), its right
+  click › **Versão** (a submenu, the default first as "Padrão · G · com
+  back") and "Versão" in Planejar o culto's details; an item on air keeps
+  what it started with (the next send takes the change); copies and templates
+  keep `take_id`, Trocar música… goes back to the default. **Juntar como
+  versões…** (the Mídia with 2+ files of one kind marked: the side panel and
+  the selection's right click): the dialog lists every file with its Tom and
+  back, one radio a row for the principal (the row with a lyric at first) and
+  an orange line for a lyric that will be left with no playback (`joinRows`,
+  `joinTakes`, `joinSongs`); joining writes the main row, repoints the
+  Setlist items of the others to it with the take of their file, deletes the
+  other rows (never a file) and clears the playback of the lyrics it warned
+  about. **Separar versão** is the way back (`splitTake`: a Media row of its
+  own, "<nome> · A · sem back", the Setlist items that picked it following).
+  A song whose file leaves a row (Tirar, Separar, Localizar) is repointed to
+  the row's file, so the row keeps its one lyric.
   **The background library is separate from the Mídia** (2026-10-13): files
   sent there are Media rows of category "background" (`isBackgroundMedia`),
   left out of `useLibrary().media` (Biblioteca, media library, editors) and

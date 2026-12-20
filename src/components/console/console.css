@@ -1919,6 +1919,29 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .mv-info .pl-pick { width: 100%; }
 .console .mv-info .mv-side-acts { margin-top: var(--space-1); }
 .console .mv-info-hint { margin-top: var(--space-1); }
+/* Versões de um playback (MediaTakes.jsx; owner 2026-12-19, V1 = A): one row a
+   take — the default's radio, the key, the vocals, Ouvir and its menu. The
+   same list in the Mídia's side panel, in Editar vídeo and in Juntar. */
+.console .mv-takes { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--line-soft); }
+.console .tk { display: flex; flex-direction: column; gap: var(--space-2); }
+.console .tk-list, .console .tk-join-list { display: flex; flex-direction: column; gap: 2px; }
+.console .tk-row { display: flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-1); border-radius: var(--radius-control); }
+.console .tk-row.is-def { background: var(--bg-3); }
+.console .tk-radio { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-round); }
+.console .tk-radio > i { width: 12px; height: 12px; border-radius: var(--radius-round); box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.console .tk-radio:hover > i { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
+.console .tk-radio[aria-checked="true"] > i { box-shadow: inset 0 0 0 4px var(--fg-1); }
+.console .tk-row .tk-key { flex: none; width: 56px; }
+.console .tk-row .tk-vocal { flex: 1 1 0; min-width: 0; }
+.console .tk-len { flex: none; }
+.console .tk-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); color: var(--fg-1); }
+.console .tk-add { display: flex; }
+.console .me-takes { padding: var(--space-1) var(--space-3) var(--space-2); }
+.console .dialog.confirm-dialog.tk-join { width: min(560px, calc(100% - 32px)); top: 50%; max-height: calc(100% - 48px); display: flex; flex-direction: column; gap: var(--space-2); }
+.console .tk-join-list { overflow-y: auto; min-height: 0; }
+.console .tk-join .tk-row .tk-vocal { flex: none; width: 104px; }
+.console .tk-join-warn { display: flex; align-items: flex-start; gap: var(--space-1); margin: 0; font-size: var(--fs-meta); }
+.console .tk-join-warn > svg { flex: none; margin-top: 2px; }
 @media (max-width: 900px) { .console .mv-side { flex-basis: 240px; } }
 .console .mv-up { flex: none; border-top: 1px solid var(--line); padding-bottom: var(--space-1); }
 .console .mv-up-row { display: flex; align-items: center; gap: var(--space-2); height: 24px; padding: 0 var(--space-2); }

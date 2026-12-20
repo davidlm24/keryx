@@ -963,6 +963,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                         {hostCut}
                                     </CfgGroup>
                                 )}
+                                {host.versions}
                                 <CfgGroup id="mediaedit.letra" title="Letra" summary={mediaOnly ? "sem letra" : `${title} · ${byLine ? slidesMarked : marked}/${byLine ? slideOf.length : n} slides marcados`} actions={host.letraHead}>
                                     {mediaOnly ? host.letraEmpty : <>
                                         {host.song && <div className="ed-syncstat">

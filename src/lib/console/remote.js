@@ -1,4 +1,5 @@
 import { playbackSummary, syncedSongsForMedia } from "./videoSound.js";
+import { takesCount } from "./mediaTakes.js";
 // The controle remoto (a phone on the church network, electron/lan.cjs):
 // what the console tells it and says about it. The console runs each command
 // as its own keys would (remoteRunner.js, useRemote.js); this is the pure
@@ -242,7 +243,7 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
                 const versions = syncedSongsForMedia(m, songs).map((s) => ({
                     id: s.id, title: s.title || "Sem título", sub: [s.artist, playbackSummary(s)].filter(Boolean).join(" · "),
                 }));
-                return { ...(versions.length ? { versions } : {}), id: m.id, title: m.title || "", sub: MEDIA_LABEL[youtube ? "youtube" : m.type] || m.type || "", dur: m.duration || null, fav: false, st: mediaStatus(m), thumb: m.type === "video" && !youtube ? relativeMedia(m.thumbnail_url) : null, ...pagesField(m.id, progressOf) };
+                return { ...(versions.length ? { versions } : {}), id: m.id, title: m.title || "", sub: [MEDIA_LABEL[youtube ? "youtube" : m.type] || m.type || "", takesCount(m)].filter(Boolean).join(" · "), dur: m.duration || null, fav: false, st: mediaStatus(m), thumb: m.type === "video" && !youtube ? relativeMedia(m.thumbnail_url) : null, ...pagesField(m.id, progressOf) };
             });
     } else if (tab === "pieces") {
         ready = loaded.pieces !== false;

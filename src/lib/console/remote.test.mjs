@@ -224,3 +224,10 @@ test("remote media exposes versions to choose from without sending file paths or
     assert.match(rows[0].versions[0].sub, /Só o som/);
     assert.doesNotMatch(JSON.stringify(rows), /private/);
 });
+
+test("the phone's row of a playback with versions says how many (mediaTakes.js)", () => {
+    const takes = [{ id: "g", key: "G", file_url: "keryx-media://g.mp3" }, { id: "a", key: "A", file_url: "keryx-media://a.mp3" }];
+    const media = [{ id: "m", type: "audio", title: "Santo", file_url: "keryx-media://g.mp3", take_id: "g", takes }, { id: "n", type: "audio", title: "Um só", file_url: "keryx-media://um.mp3" }];
+    const rows = libraryPage({ tab: "media", media, kind: "audio" }).rows;
+    assert.deepEqual(rows.map((r) => [r.id, r.sub]), [["m", "Áudio · 2 versões"], ["n", "Áudio"]]);
+});
