@@ -3561,6 +3561,25 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     limite do clampShift; a horizontal continua as três colunas de
     `rectToTheme`. Nada começa antes de 3 px de movimento (um clique não é
     passo do histórico).
+    **O que o canvas mostra e as teclas** (owner 2026-12-20, mockup "Editor
+    de temas · arrastar a letra", T1–T4 = A; themeBox.js, testados):
+    arrastando, as guias são as linhas onde a letra encaixa — o topo no Alto,
+    o centro no Meio, o pé no Baixo e as três colunas —, fracas e
+    tracejadas, douradas onde a letra está, com o terço e a coluna dela
+    levemente marcados (`snapGuides`, `.le-snap`, `.le-zone`; nunca os
+    terços); uma etiqueta no estilo do `le-measure` diz o que o tema guarda
+    com as palavras do grupo Posição (`boxReadout`: "Meio · Centro · +3,5 %",
+    "Largura 80 %", "Margem 12", "· no limite"), e o tracejado acende
+    (`.le-safe.is-limit`) enquanto a letra é empurrada além do que a tela
+    deixa (o lugar onde isso aconteceu: qualquer outra mudança apaga). A
+    horizontal fica em três colunas (T3 = A: posição livre pediria um campo
+    novo e mexeria no desenho de todas as saídas). A caixa recebe o foco
+    (um clique ou Tab; `role="group"`): ↑/↓ andam 0,5 % (Shift 2,5 %,
+    `stepText`, sem grudar na posição que deixa), ←/→ trocam a coluna
+    (`stepColumn`), uma sequência é um passo do Desfazer (`history.mark`),
+    Esc tira o foco, dois cliques voltam a Meio, Centro, sem ajuste
+    (`PLACE_DEFAULT`; a largura fica). As setas são pegas na captura do
+    editor, então nunca chegam às teclas do ar do console.
     **O formulário é em grupos** (Rodada HF3, owner 2026-10-20: `CfgGroup`, ids
     `tema.*`, fold per computer; Nome e padrão fixo, Fundo aberto, Caixa do
     texto, Posição e Transição fechados com resumo de `boxSummary`…`transitionSummary`
