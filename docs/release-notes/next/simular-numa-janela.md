@@ -1,2 +1,0 @@
-- **Simular numa janela** substitui a tela de simulação. Em **Saídas** (e em Configurações › Telas e saídas), escolha a saída — Projeção, Palco… — e ela abre numa janela igual à de uma saída "Sempre numa janela", com o ar do treino. Dá para abrir uma janela por saída. As telas da igreja não recebem nada do treino, e **Sair do treino** fecha as janelas.
-![O menu Simular numa janela em Saídas](img/simular-numa-janela.png)
