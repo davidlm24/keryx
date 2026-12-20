@@ -78,6 +78,10 @@ test("alignBand: the band's words", () => {
     assert.equal(alignBand(a).title, "3 marcas ajustadas · 1 para conferir");
     assert.equal(alignBand({ ...a, door: "other" }).title, "3 marcas trazidas de “ao vivo.mp4” · 1 para conferir");
     assert.equal(alignBand({ ...a, low: [] }).text, "Tracejadas até você usar. Toque e confira.");
+    const cuts = alignBand({ ...a, door: "cuts", from: "os cortes do vídeo" });
+    assert.equal(cuts.title, "3 marcas dos cortes do vídeo · 1 para conferir", "Usar os cortes (quadro D) waits the same way");
+    assert.match(cuts.text, /trocas duvidosas ou estimadas/);
+    assert.equal(alignBand({ ...a, door: "cuts", dashed: [4], low: [] }).title, "1 marca dos cortes do vídeo");
     const bad = alignBand({ ...a, match: false }, { play: "playback.mp3" });
     assert.equal(bad.tone, "warn");
     assert.equal(bad.title, "As duas gravações não batem");

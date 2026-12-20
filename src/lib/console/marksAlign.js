@@ -3,7 +3,7 @@
 // dialog decide, pure. The harmony itself is audioAlign.js (in a worker);
 // the page is SyncView.jsx, the dialog AlignDialog.jsx.
 // `aligned` is the result while it waits on the page, dashed as the LRCLIB
-// marks are: { from, door: "swap" | "other", dashed: [line], low: [line],
+// marks are: { from, door: "swap" | "other" | "cuts", dashed: [line], low: [line],
 // match, before } — `dashed` the marks not used yet (a mark the operator
 // touches leaves it, and orange with it), `low` the ones to check
 // ("confira"), `before` the marks there were (Desfazer).
@@ -110,9 +110,11 @@ export function alignBand(aligned, { play = "" } = {}) {
         return { tone: "warn", title: "As duas gravações não batem",
             text: `Quase nada se parece entre ${q(aligned.from)}${play ? ` e ${q(play)}` : " e o playback"}: a ordem das partes pode ser outra, ou a gravação é de outra música. Confira tudo, ou desfaça.` };
     }
-    const what = aligned.door === "swap" ? `${n} ${n === 1 ? "marca ajustada" : "marcas ajustadas"}` : `${n} ${n === 1 ? "marca trazida" : "marcas trazidas"} de ${q(aligned.from)}`;
+    // "Usar os cortes" (quadro D, videoCuts.js) waits the same way.
+    const cuts = aligned.door === "cuts";
+    const what = cuts ? `${n} ${n === 1 ? "marca" : "marcas"} dos cortes do vídeo` : aligned.door === "swap" ? `${n} ${n === 1 ? "marca ajustada" : "marcas ajustadas"}` : `${n} ${n === 1 ? "marca trazida" : "marcas trazidas"} de ${q(aligned.from)}`;
     return { tone: "ask", title: check ? `${what} · ${check} para conferir` : what,
-        text: check ? "Tracejadas até você usar. As laranja ficaram onde as gravações menos se parecem: toque um pouco antes e confira." : "Tracejadas até você usar. Toque e confira." };
+        text: check ? (cuts ? "Tracejadas até você usar. As laranja são trocas duvidosas ou estimadas: toque um pouco antes e confira." : "Tracejadas até você usar. As laranja ficaram onde as gravações menos se parecem: toque um pouco antes e confira.") : "Tracejadas até você usar. Toque e confira." };
 }
 
 // The band while it is offered after a swap, and while it runs.

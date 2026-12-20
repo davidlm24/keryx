@@ -288,6 +288,9 @@ export function createPreviewBridge() {
         // Procurar letra na internet: the preview server asks LRCLIB and
         // letras.mus.br with the app's own module (electron/lyrics.cjs).
         lyrics: { call: (op, args) => request("lyrics", { method: "POST", body: { op, args } }) },
+        // Achar os cortes da letra: the preview server runs the app's module
+        // (electron/videoCuts.cjs) with the ffmpeg of `npm run youtube:tools`.
+        videoCuts: { call: (op, args) => request("video-cuts", { method: "POST", body: { op, args } }) },
         // YouTube links: the preview server runs the app's module
         // (electron/youtube.cjs) with the tools of `npm run youtube:tools`.
         youtube: {

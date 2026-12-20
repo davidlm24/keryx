@@ -10,6 +10,7 @@ const { createSettings } = require("./settings.cjs");
 const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
 const { createSoundEngine, ROUTE: SOUND_ROUTE } = require("./soundEngine.cjs");
 const { createLyricVideo, registerLyricVideo } = require("./lyricVideo.cjs");
+const { createVideoCuts, registerVideoCuts } = require("./videoCuts.cjs");
 const { registerSoundOut } = require("./soundOut.cjs");
 const { createLogger, captureConsole } = require("./logger.cjs");
 const { createRendererLog } = require("./rendererLog.cjs");
@@ -128,6 +129,7 @@ let gerarWasPublishing = false;
 let youtube = null;
 // The hidden window that plays every sound (electron/soundEngine.cjs).
 let soundEngine = null;
+let videoCuts = null; // "Achar os cortes da letra" (electron/videoCuts.cjs)
 // running.json while KERYX runs (electron/runMarker.cjs): found at start, the
 // last run died instead of quitting.
 let runMarker = null;
@@ -1072,6 +1074,14 @@ app.whenReady().then(async () => {
             log: logger,
         }),
     });
+    // "Achar os cortes da letra" (electron/videoCuts.cjs): the same ffmpeg
+    // reads where a lyric video's picture changes, for Marcar os tempos.
+    videoCuts = createVideoCuts({
+        toolsDir: app.isPackaged ? path.join(process.resourcesPath, "youtube") : path.join(__dirname, "..", "vendor", "youtube"),
+        mediaDir,
+        log: logger,
+    });
+    registerVideoCuts({ ipcMain, isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url), cuts: videoCuts, log: logger });
     win.once("ready-to-show", () => soundEngine.start());
     if (SMOKE) require("./smoke.cjs").runSmokeTest(win, { dev: Boolean(DEV_URL), outputs, screen, system, settings, network, live, dataDir, importOutcome });
 });
@@ -1079,6 +1089,7 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
     if (soundEngine) soundEngine.stop();
+    if (videoCuts) videoCuts.stop();
     if (sync) sync.stop();
     if (gerarInbox) gerarInbox.stop();
     if (gerarOutbox) gerarOutbox.stop();
