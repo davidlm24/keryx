@@ -3549,9 +3549,18 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     a caixa do canvas mapeia por `src/lib/console/themeBox.js` (testado);
     **a caixa dourada abraça o texto desenhado** (owner 2026-11-12, P3 =
     A): o topo e a altura vêm da medida do slide no canvas (um efeito no
-    ThemeEditor; arrastando, e antes da primeira medida, vale a caixa do
-    modelo), a largura continua a do tema — mudar o tamanho da fonte move
-    a caixa na hora.
+    ThemeEditor; só antes da primeira medida vale a caixa do modelo), a
+    largura continua a do tema — mudar o tamanho da fonte move a caixa na
+    hora. **Arrastando também** (owner 2026-12-20: ela pulava para o terço
+    do modelo quando o arraste começava, e a letra saltava ao trocar de
+    Alto para Meio): o arraste move a LETRA — `placeText`/`textAnchors` em
+    themeBox.js (testados) acham, pela altura medida, a posição e o ajuste
+    fino (passos de 0,5 %, encaixe de 1,5 % no lugar da própria posição) que
+    desenham o topo da letra onde o ponteiro pede, com as contas do
+    screen.css (Alto = área + 2cqw, Meio = centro, Baixo = pé − 1cqw) e o
+    limite do clampShift; a horizontal continua as três colunas de
+    `rectToTheme`. Nada começa antes de 3 px de movimento (um clique não é
+    passo do histórico).
     **O formulário é em grupos** (Rodada HF3, owner 2026-10-20: `CfgGroup`, ids
     `tema.*`, fold per computer; Nome e padrão fixo, Fundo aberto, Caixa do
     texto, Posição e Transição fechados com resumo de `boxSummary`…`transitionSummary`
