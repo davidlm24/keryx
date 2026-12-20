@@ -3233,17 +3233,16 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Keep text and status stable as the pointer moves between narrow rows.
    The title stays ONE line ending in "…" here too (the owner's rule for a
    row with hover buttons, above; 0.2.37 had let it wrap into two lines
-   beside the state tag): only the line under it may take two. */
+   beside the state tag), and so does the line under it (owner
+   2026-12-20: "Música · Na / prévia" made the card taller). */
 .console .kx-acts-list { container: console-items / inline-size; }
 .console .kx-row .kx-row-more { display: none; }
 @container console-items (max-width: 260px) {
     .console .kx-acts-list .kx-row { min-height: var(--row-comfortable); height: auto; gap: 4px; }
     .console .kx-acts-list .kx-row .kx-row-meta {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         color: var(--fg-2);
         font-size: max(11px, var(--fs-meta));
         line-height: 1.35;
