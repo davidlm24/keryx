@@ -25,6 +25,7 @@ import { importMediaFiles, importSummary, pickRepeats } from "@/lib/mediaImport"
 import { useExportVideo } from "./ExportVideoDialog";
 import { editsInWindow } from "@/lib/console/mediaEdit";
 import { syncedSongsForMedia, playbackSummary } from "@/lib/console/videoSound";
+import { takesCount, takesTip } from "@/lib/console/mediaTakes";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
 import { stageFromSong, stageFromMedia, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
@@ -367,7 +368,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         className={inFolder}
                         icon={mediaIcon(m)}
                         title={m.title}
-                        meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
+                        tip={takesTip(m) ? `${m.title} · ${takesTip(m)}` : undefined}
+                        meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), takesCount(m), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
                         metaClass={job?.phase === "failed" || (!jobLine && m.missing && !m.syncing) ? "kx-warn" : ""}
                         state={`${songAir || c.cur?.audio?.id === m.id ? "is-air" : state(`media:${m.id}`) || (songPrev ? "is-prev" : "")} ${marked(m.id)}`}
                         lead={mark}

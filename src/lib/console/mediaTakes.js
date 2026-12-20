@@ -136,11 +136,12 @@ export function guessTake(fileName) {
     const flat = name.normalize("NFD").replace(/[̀-ͯ]/g, "");
     const vocal = /\b(sem|s\/)\s*(back|bv|vocal|voz)/i.test(flat) ? "noback" : /\bcom\s*(back|bv|vocal|voz)/i.test(flat) ? "back" : "";
     // Without the words about the vocals, so "… - A - sem back" ends in its key.
-    const bare = flat.replace(/[\s_\-–([]*\b(sem|com|s\/)\s*(back(ing)?(\s*vocals?)?|bv|vocal|voz)\b[\s)\]]*/gi, " ").trim();
+    // ("·" too: Separar versão names a row "Santo · A · sem back".)
+    const bare = flat.replace(/[\s_\-–·([]*\b(sem|com|s\/)\s*(back(ing)?(\s*vocals?)?|bv|vocal|voz)\b[\s)\]]*/gi, " ").replace(/[\s_\-–·]+$/, "");
     const K = "([A-G](?:#|b)?)m?";
     const m = new RegExp(`\\btom\\s*(?:de\\s+|em\\s+)?${K}(?![\\w#])`, "i").exec(bare)
         || new RegExp(`[([]\\s*${K}\\s*[)\\]]`).exec(bare)
-        || new RegExp(`(?:^|[\\s_\\-–])${K}$`).exec(bare);
+        || new RegExp(`(?:^|[\\s_\\-–·])${K}$`).exec(bare);
     const raw = m ? m[1] : "";
     const key = raw ? raw[0].toUpperCase() + raw.slice(1) : "";
     return { key: noteOf(key) === null ? "" : key, vocal };
@@ -171,8 +172,11 @@ function editable(m) {
     if (takes.length) return takes;
     return m?.file_url ? [{ id: newId(), key: "", vocal: "", file_url: m.file_url, duration: Number(m.duration) || 0 }] : [];
 }
-export function addTake(m, { file_url, key = "", vocal = "", duration = 0 }) {
-    const takes = editable(m);
+// `first`: what the row's own file is called when this is its second one
+// ({ key, vocal }, read from its name or the lyric's key by the screen).
+export function addTake(m, { file_url, key = "", vocal = "", duration = 0 }, first = {}) {
+    const had = takesOf(m).length > 0;
+    const takes = editable(m).map((t, i) => (!had && i === 0 ? { ...t, key: str(first.key), vocal: first.vocal || "" } : t));
     if (!file_url || takes.some((t) => t.file_url === file_url)) return null;
     const def = defaultTake({ ...m, takes }) || takes[0];
     return patchOf(m, [...takes, { id: newId(), key, vocal, file_url, duration }], def?.id);
@@ -188,4 +192,114 @@ export function removeTake(m, takeId) {
     const def = defaultTake(m);
     const left = takesOf(m).filter((t) => t.id !== takeId);
     return patchOf(m, left, def && def.id !== takeId ? def.id : left[0]?.id);
+}
+
+// ---- What the screens ask (2026-12-19, V1–V4) ----
+const YOUTUBE = /(?:youtube\.com|youtu\.be)\//i;
+// A row that may hold versions: a video or an audio file of the computer.
+export const canHaveTakes = (m) => Boolean(m && (m.type === "audio" || m.type === "video") && str(m.file_url) && !YOUTUBE.test(m.file_url) && m.category !== "background");
+// The group's one line while closed: "4 versões · padrão G · com back".
+export function takesSummary(m) {
+    const n = takesOf(m).length;
+    if (n < 2) return "um arquivo só";
+    const label = takeLabel(defaultTake(m));
+    return `${n} versões${label ? ` · padrão ${label}` : ""}`;
+}
+// A take in a menu or a select: "A · sem back", the default as "Padrão · G · com back".
+export const takeChoice = (t, isDefault) => `${isDefault ? "Padrão · " : ""}${takeLabel(t) || "sem tom"}`;
+
+// The versions a Setlist item may play: its media row's, or the row of its
+// song's playback. null for an item with nothing to choose. `own`: it picked
+// one that is not the default (the tag on its row, V3 = A).
+export function itemTakes(item, { songs = [], media = [] } = {}) {
+    const type = str(item?.type).toUpperCase();
+    let row = null;
+    if (type === "VIDEO" || type === "AUDIO") row = media.find((m) => m && String(m.id) === String(item.contentId)) || null;
+    else if (type === "SONG") {
+        const song = songs.find((s) => s && String(s.id) === String(item.contentId));
+        row = song?.audio_url ? mediaOfFile(media, song.audio_url) : null;
+    }
+    if (!row || !hasTakes(row)) return null;
+    const def = defaultTake(row);
+    const cur = takeFor(row, str(item.take_id));
+    // The default first, as the menu and the select list them.
+    return { row, takes: [def, ...takesOf(row).filter((t) => t.id !== def.id)], def, cur, own: cur.id !== def.id };
+}
+
+// Juntar como versões… (V4 = A): the files of the marked rows as the dialog
+// lists them, the main row's first, each with the key and the vocals its
+// take says or its name suggests. -> [{ rowId, takeId, file_url, title, key, vocal, duration }]
+export function joinRows(rows, mainId) {
+    const main = rows.find((r) => String(r.id) === String(mainId)) || rows[0];
+    const out = [];
+    for (const r of [main, ...rows.filter((x) => x !== main)]) {
+        if (!r) continue;
+        const takes = takesOf(r);
+        const list = takes.length ? takes : [{ id: "", key: "", vocal: "", file_url: r.file_url, duration: Number(r.duration) || 0 }];
+        for (const t of list) {
+            if (!t.file_url || out.some((x) => x.file_url === t.file_url)) continue;
+            const guess = takes.length ? {} : guessTake(r.title);
+            out.push({ rowId: r.id, takeId: t.id, file_url: t.file_url, title: takes.length ? `${r.title || ""}${takeLabel(t) ? ` · ${takeLabel(t)}` : ""}` : r.title || "", key: t.key || guess.key || "", vocal: t.vocal || guess.vocal || "", duration: t.duration });
+        }
+    }
+    return out;
+}
+// The join itself. `marks`: { [file_url]: { key, vocal } } as the dialog left
+// them. -> { patch, remove, moves }: the main row's patch (its own default
+// stays the default), the rows that stop being rows (their files stay), and
+// for each of them `{ [its take id, "" = its default]: the take's id in the
+// main row }`, so a Setlist item that pointed at one goes on playing its file.
+export function joinTakes(rows, mainId, marks = {}) {
+    const main = rows.find((r) => String(r.id) === String(mainId));
+    if (!main || rows.length < 2) return null;
+    const others = rows.filter((r) => r !== main);
+    const list = [];
+    const moves = {};
+    const idOf = {};
+    for (const r of [main, ...others]) {
+        const takes = takesOf(r);
+        const own = takes.length ? takes : [{ id: "", key: "", vocal: "", file_url: r.file_url, duration: Number(r.duration) || 0 }];
+        const def = takes.length ? defaultTake(r) : own[0];
+        const map = {};
+        for (const t of own) {
+            if (!t.file_url) continue;
+            if (!idOf[t.file_url]) {
+                const mark = marks[t.file_url] || {};
+                const id = r === main && t.id ? t.id : newId();
+                idOf[t.file_url] = id;
+                list.push({ id, key: str(mark.key ?? t.key), vocal: mark.vocal ?? t.vocal ?? "", file_url: t.file_url, duration: t.duration });
+            }
+            map[t.id] = idOf[t.file_url];
+        }
+        map[""] = idOf[def.file_url];
+        if (r !== main) moves[r.id] = map;
+    }
+    return { patch: patchOf(main, list, idOf[main.file_url]), remove: others.map((r) => r.id), moves };
+}
+// The songs a join touches, by the files they name (`songs` with their own
+// audio_url): `lose` are those on another row's file while the main row has
+// a lyric of its own — after the join the main's lyric is the row's, and
+// they are left with no playback (the dialog warns first).
+export function joinSongs(rows, mainId, songs = []) {
+    const main = rows.find((r) => String(r.id) === String(mainId));
+    if (!main) return { keep: [], lose: [] };
+    const mine = filesOfMedia(main);
+    const theirs = rows.filter((r) => r !== main).flatMap(filesOfMedia).filter((url) => !mine.includes(url));
+    const keep = songs.filter((s) => mine.includes(s.audio_url));
+    const other = songs.filter((s) => theirs.includes(s.audio_url));
+    return keep.length ? { keep, lose: other } : { keep: other, lose: [] };
+}
+// Rows that can be joined: two or more files of the computer of one kind.
+export const canJoin = (rows) => rows.length > 1 && rows.every((r) => canHaveTakes(r) && !r.missing && r.type === rows[0].type);
+
+// Separar versão: the take becomes a Media row of its own (the join's way
+// back). -> { patch, row }: the row's patch and the new row's fields.
+export function splitTake(m, takeId) {
+    const t = takesOf(m).find((x) => x.id === takeId);
+    if (!t || takesOf(m).length < 2) return null;
+    const label = takeLabel(t);
+    return {
+        patch: removeTake(m, takeId),
+        row: { title: `${m.title || "Arquivo"}${label ? ` · ${label}` : ""}`, type: m.type, file_url: t.file_url, duration: t.duration || 0, category: m.category || "Outros" },
+    };
 }
