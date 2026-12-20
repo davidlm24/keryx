@@ -2973,9 +2973,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    quadro D; VideoCuts.jsx): each cut a light triangle at the ruler's foot and
    a dotted line down the lane, under the marks; the header's count; the band
    of the text (D1 = C), a white rectangle over the picture with the rest
-   dimmed. The marks used from the cuts are the dashed gold of Buscar marcas,
-   the doubtful ones orange with a "confira" chip — the same rules as the
-   marks carried from another recording (fase 1), kept identical. */
+   dimmed. The marks used from the cuts wait as the marks carried from
+   another recording do (their rules below: dashed gold, the doubtful ones
+   orange with "confira"). */
 .console .sync .sync-cut { position: absolute; bottom: 0; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--fg-2); pointer-events: none; }
 .console .sync .sync-cutl { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dotted color-mix(in srgb, var(--fg-3) 70%, transparent); }
 .console .sync .sync-cuts-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -2989,14 +2989,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-crop-h.is-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
 .console .sync .sync-crop-h.is-ne { right: -7px; top: -7px; cursor: nesw-resize; }
 .console .sync .sync-crop-h.is-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
-.console .sync .sync-mk.is-sug.is-low { border-left-color: var(--warn); }
-.console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: var(--warn); color: var(--bg-0); box-shadow: none; font-weight: 700; }
-.console .sync .sync-time.is-sug.is-low { color: var(--warn-fg); outline-color: var(--warn); }
-.console .sync .sync-chk { flex: none; height: 18px; padding: 0 7px; border-radius: 99px; display: inline-flex; align-items: center; font-size: var(--fs-meta); font-weight: 600; color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn); }
-.console .sync .sync-note.is-warn { background: color-mix(in srgb, var(--warn) 16%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent); }
-.console .sync .sync-warn { flex: none; color: var(--warn-fg); }
-.console .sync .sync-bar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--bg-0); overflow: hidden; }
-.console .sync .sync-bar > i { display: block; height: 100%; background: var(--fg-2); transition: width var(--dur-fold) linear; }
 /* Its dialog (SyncMarks.jsx), on the Importar músicas frame. */
 .console .dialog.confirm-dialog.import-dialog.sync-marks { width: min(620px, calc(100% - 32px)); }
 .console .sync-marks .sm-head { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-3) var(--space-2); }
@@ -3029,6 +3021,36 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync-marks .sm-chip.is-ok { color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync-marks .sm-chip.is-warn { color: var(--warn-fg); background: var(--warn-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent); }
 .console .sync-marks .sm-check { display: flex; flex-direction: column; gap: var(--space-2); color: var(--fg-2); line-height: 1.5; padding: var(--space-2) 0; }
+/* Marcas de outra gravação (owner 2026-12-16, mockup "Marcas sem IA", A1 =
+   B, B1 = B, C1 = A): the result dashed in gold as the LRCLIB marks are, the
+   ones to check orange (warn: the flag filled, the time dashed, a "confira"
+   chip); the gold band's progress; the warning band when the two files do
+   not match, Desfazer filled in orange. Its dialog (AlignDialog.jsx) on the
+   Buscar marcas frame, the chosen file with the white ring of a gallery. */
+.console .sync .sync-mk.is-sug.is-low { border-left-color: var(--warn); }
+.console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: var(--warn); color: var(--bg-0); font-weight: 700; box-shadow: none; }
+.console .sync .sync-time.is-sug.is-low { color: var(--warn-fg); outline-color: var(--warn); }
+.console .sync .sync-check { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--warn); color: var(--warn-fg); font-size: var(--fs-meta); font-weight: 600; }
+.console .sync .sync-now-check { color: var(--warn-fg); font-weight: 600; }
+.console .sync .sync-note.is-warn { background: color-mix(in srgb, var(--warn) 14%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent); }
+.console .sync .sync-warn { flex: none; color: var(--warn-fg); }
+.console .sync .kx-btn.kx-btn-warn { background: var(--warn); color: var(--bg-0); font-weight: 600; }
+.console .sync .kx-btn.kx-btn-warn:hover { background: var(--warn-fg); }
+.console .sync .sync-bar { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--bg-0); overflow: hidden; }
+.console .sync .sync-bar > i { display: block; height: 100%; background: var(--fg-2); transition: width var(--dur-fold) linear; }
+.console .dialog.confirm-dialog.import-dialog.sync-marks.align-dialog { width: min(640px, calc(100% - 32px)); }
+.console .align-dialog .al-lab { font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); margin-top: var(--space-1); }
+.console .align-dialog .al-find { display: flex; gap: var(--space-2); align-items: center; }
+.console .align-dialog .al-find .kx-field { flex: 1; min-width: 0; }
+.console .align-dialog .al-files { max-height: 220px; overflow: auto; }
+.console .align-dialog .al-file { align-items: center; }
+.console .align-dialog .al-src { display: flex; flex-direction: column; gap: var(--space-1); }
+.console .align-dialog .al-opt { box-shadow: inset 0 0 0 1px var(--line); }
+.console .align-dialog .sm-row.is-pick { background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--fg-1); }
+.console .align-dialog .sm-row.is-pick .sm-radio { box-shadow: inset 0 0 0 4px var(--fg-1); }
+.console .align-dialog .al-opt .sm-main b { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
+.console .align-dialog .al-recs { margin-left: var(--space-4); border-top: 0; padding-top: 0; }
+@media (prefers-reduced-motion: reduce) { .console .sync .sync-bar > i { transition: none; } }
 .console .sync-marks .sm-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--bg-3); }
 .console .sync-marks .sm-src { flex: 1; }
 
@@ -3096,7 +3118,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-crop { border-color: Highlight; box-shadow: none; }
   .console .sync .sync-crop-h { background: Highlight; }
   .console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: Canvas; color: CanvasText; outline: 2px dashed CanvasText; outline-offset: -2px; }
-  .console .sync .sync-chk { outline: 1px dashed CanvasText; outline-offset: -1px; }
   .console .sync .sync-bar > i { background: Highlight; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -3147,7 +3168,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
      note that asks for Espaço and the chips keep an edge. */
   .console .sync-marks .sm-row.is-prev { outline: 2px dashed LinkText; outline-offset: -2px; }
   .console .sync-marks .sm-row.is-prev .sm-radio { background: LinkText; }
-  .console :is(.sync .sync-note, .sync-marks .sm-chip) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console :is(.sync .sync-note, .sync-marks .sm-chip, .sync .sync-check) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .align-dialog .sm-row.is-pick { outline: 2px solid Highlight; outline-offset: -2px; }
   /* Marcar os tempos' Início and Fim flags (lines drawn as backgrounds). */
   .console .sync .sync-mk:is(.is-start, .is-end), .console .sync .sync-mk:is(.is-start, .is-end) > .sync-mk-n { background: CanvasText; color: Canvas; }
   /* Floating surfaces lose their shadow: an edge instead. */
@@ -3268,17 +3290,16 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Keep text and status stable as the pointer moves between narrow rows.
    The title stays ONE line ending in "…" here too (the owner's rule for a
    row with hover buttons, above; 0.2.37 had let it wrap into two lines
-   beside the state tag): only the line under it may take two. */
+   beside the state tag), and so does the line under it (owner
+   2026-12-20: "Música · Na / prévia" made the card taller). */
 .console .kx-acts-list { container: console-items / inline-size; }
 .console .kx-row .kx-row-more { display: none; }
 @container console-items (max-width: 260px) {
     .console .kx-acts-list .kx-row { min-height: var(--row-comfortable); height: auto; gap: 4px; }
     .console .kx-acts-list .kx-row .kx-row-meta {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-        overflow-wrap: anywhere;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         color: var(--fg-2);
         font-size: max(11px, var(--fs-meta));
         line-height: 1.35;

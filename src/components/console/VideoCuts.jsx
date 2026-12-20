@@ -79,9 +79,10 @@ export function CutsButton({ vc }) {
 }
 
 // The bands over the stage: reading (with Cancelar), what was found (Usar os
-// cortes, Marcar a faixa do texto…, Dispensar), the band of the text being
-// marked, and the marks used (tracejadas until Usar as marcas or Desfazer).
-export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop, onCropRead, onCropCancel, result, onCheckNext, onKeep, onUndo }) {
+// cortes, Marcar a faixa do texto…, Dispensar) and the band of the text being
+// marked. The marks used wait on the page's band for the marks of another
+// recording (`aligned`, door "cuts", in SyncView).
+export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop, onCropRead, onCropCancel }) {
     if (vc.reading) {
         return (
             <div className="sync-note" role="status">
@@ -112,20 +113,6 @@ export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop
                 </span>
                 <Btn small kind="brand" onClick={onCropRead}>Ler os cortes nesta faixa</Btn>
                 <Btn small onClick={onCropCancel}>Cancelar</Btn>
-            </div>
-        );
-    }
-    if (result) {
-        const { dashed, lows } = result;
-        return (
-            <div className="sync-note is-ask" role="status">
-                <span className="sync-note-t">
-                    <b>{dashed} {dashed === 1 ? "marca" : "marcas"} dos cortes do vídeo{lows ? ` · ${lows} para conferir` : ""}</b>
-                    <span>{lows ? "Tracejadas até você usar. As laranja são as trocas duvidosas ou estimadas: toque um pouco antes e confira." : "Tracejadas até você usar. Toque e confira; mexer numa marca muda só ela."}</span>
-                </span>
-                {lows > 0 && <Btn small onClick={onCheckNext}>Conferir a próxima</Btn>}
-                <Btn small kind="brand" onClick={onKeep}>Usar as marcas</Btn>
-                <Btn small onClick={onUndo}>Desfazer</Btn>
             </div>
         );
     }
