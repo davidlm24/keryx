@@ -17,6 +17,8 @@
 //   POST /__keryx/bible-own-read?name= (bytes) reads a file for an edition of the church's own
 //   POST /__keryx/bible-own { op: install|remove, … } installs that reading, or deletes one
 //   POST /__keryx/lyrics       { op: search | get | recordings, args } lyrics from the web (electron/lyrics.cjs)
+//   POST /__keryx/video-cuts   { op, args } Achar os cortes da letra (electron/videoCuts.cjs, the
+//                              ffmpeg of vendor/youtube; without it the page says why)
 //   POST /__keryx/youtube      { op, args } YouTube links: check, Baixar para a Mídia (electron/youtube.cjs,
 //                              with vendor/youtube and this Node as the runtime); jobs on the
 //                              event stream as "youtube" events
@@ -62,6 +64,7 @@ const bible = require("../../electron/bible.cjs");
 const { createSystemFonts } = require("../../electron/systemFonts.cjs");
 const { createLyrics } = require("../../electron/lyrics.cjs");
 const { createYouTube } = require("../../electron/youtube.cjs");
+const { createVideoCuts } = require("../../electron/videoCuts.cjs");
 const { createPackages } = require("../../electron/keryxPackage.cjs");
 const { importMedia } = require("../../electron/mediaImport.cjs");
 
@@ -144,6 +147,8 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
         emit: (job) => broadcast(`event: youtube\ndata: ${JSON.stringify(job)}\n\n`),
         log,
     });
+    // Achar os cortes da letra with the same ffmpeg (electron/videoCuts.cjs).
+    const videoCuts = createVideoCuts({ toolsDir: path.join(ROOT, "vendor", "youtube"), mediaDir, log: { warn: log, error: log } });
     const ping = setInterval(() => broadcast(": ping\n\n"), KEEPALIVE_MS);
     ping.unref?.();
 
@@ -232,6 +237,11 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 const { op, args } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
                 if (!["search", "get", "recordings"].includes(op)) return json(res, 200, failure({ message: `Operação desconhecida: ${op}.`, status: 400 }));
                 try { return json(res, 200, { data: await lyrics[op](args) }); } catch (err) { return json(res, 200, failure(err)); }
+            }
+            if (route === "video-cuts" && req.method === "POST") {
+                const { op, args } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
+                if (!Object.prototype.hasOwnProperty.call(videoCuts.ops, op)) return json(res, 200, failure({ message: `Operação desconhecida: ${op}.`, status: 400 }));
+                try { return json(res, 200, { data: await videoCuts.ops[op](args || {}) }); } catch (err) { return json(res, 200, failure(err)); }
             }
             if (route === "youtube" && req.method === "POST") {
                 const { op, args } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
@@ -346,6 +356,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
         dataDir: dir,
         close() {
             youtube.stop();
+            videoCuts.stop();
             clearInterval(ping);
             offStore();
             offLive();

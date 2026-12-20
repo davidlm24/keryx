@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { snapToCut, snapWord, cutsInRange, cutsPlan, cutsBand, cutsCount, cutsWhy, SNAP } from "./videoCuts.js";
+
+const cut = (t, score = 0.01) => ({ t, score });
+
+test("snapToCut: the nearest cut within half a second, else nothing", () => {
+    const cuts = [cut(61.2), cut(65.8), cut(79.6)];
+    assert.deepEqual(snapToCut(79.95, cuts), { t: 79.6, delta: -0.35 }, "the mockup's mark 9");
+    assert.deepEqual(snapToCut(65.5, cuts), { t: 65.8, delta: 0.3 });
+    assert.equal(snapToCut(70, cuts), null);
+    assert.deepEqual(snapToCut(61.7, cuts), { t: 61.2, delta: -0.5 }, "exactly half a second still snaps");
+    assert.equal(snapToCut(61.71, cuts), null);
+    assert.deepEqual(snapToCut(63.6, [cut(63.2), cut(63.9)]), { t: 63.9, delta: 0.3 }, "the nearer of two");
+    assert.equal(snapToCut(10, []), null);
+    assert.equal(snapToCut(NaN, cuts), null);
+    assert.equal(SNAP, 0.5);
+});
+
+test("snapWord: the tip says which way and how far", () => {
+    assert.equal(snapWord(-0.35), "grudou no corte · −0,35 s");
+    assert.equal(snapWord(0.3), "grudou no corte · +0,30 s");
+});
+
+test("cutsInRange: only between the Início and the Fim", () => {
+    const cuts = [cut(1), cut(5), cut(10), cut(200)];
+    assert.deepEqual(cutsInRange(cuts, { from: 4, to: 150 }).map((c) => c.t), [5, 10]);
+    assert.deepEqual(cutsInRange(cuts).map((c) => c.t), [1, 5, 10, 200]);
+    assert.deepEqual(cutsInRange(cuts, { from: null, to: null }).length, 4);
+});
+
+test("cutsPlan: as many cuts as slides, one each, in order", () => {
+    const p = cutsPlan([cut(10), cut(2), cut(6)], 3);
+    assert.equal(p.kind, "equal");
+    assert.deepEqual(p.values, [2, 6, 10]);
+    assert.deepEqual(p.low, [false, false, false]);
+});
+
+test("cutsPlan: more cuts, the strongest in order, the doubtful in orange", () => {
+    // Six text changes and one change of the background (8.3, weak).
+    const cuts = [cut(2.1, 0.0058), cut(6.6, 0.0078), cut(8.3, 0.0042), cut(11.3, 0.0073), cut(15, 0.0091), cut(19.8, 0.0071), cut(24.4, 0.0062)];
+    const p = cutsPlan(cuts, 6);
+    assert.equal(p.kind, "more");
+    assert.deepEqual(p.values, [2.1, 6.6, 11.3, 15, 19.8, 24.4]);
+    assert.deepEqual(p.low, [true, true, true, false, true, true], "under twice the one left out (0,0042): to check; 15 s (0,0091) is clear");
+    const clear = cutsPlan([cut(2, 0.05), cut(4, 0.001), cut(6, 0.04)], 2);
+    assert.deepEqual(clear.values, [2, 6]);
+    assert.deepEqual(clear.low, [false, false]);
+    const tie = cutsPlan([cut(2, 0.05), cut(4, 0.03), cut(6, 0.02)], 2);
+    assert.deepEqual(tie.low, [false, true]);
+});
+
+test("cutsPlan: fewer cuts, the missing slide where a gap is twice the others", () => {
+    // Slides every 4 s from 10; the video joined slides 4 and 5 (no cut at 26).
+    const cuts = [10, 14, 18, 22, 30, 34].map((t) => cut(t));
+    const p = cutsPlan(cuts, 7, { left: 0, right: 40 });
+    assert.equal(p.kind, "less");
+    assert.deepEqual(p.values, [10, 14, 18, 22, 26, 30, 34]);
+    assert.deepEqual(p.low, [false, false, false, false, true, false, false]);
+});
+
+test("cutsPlan: fewer cuts, a slide before the first cut or after the last at the usual pace", () => {
+    const first = cutsPlan([14, 18, 22, 26].map((t) => cut(t)), 5, { left: 0, right: 40 });
+    assert.equal(first.values.length, 5);
+    assert.equal(first.low.filter(Boolean).length, 1);
+    // Either end is as even; the values keep the order and stay in the file.
+    assert.ok(first.values.every((v, i) => i === 0 || v > first.values[i - 1]));
+    assert.ok(first.values.every((v) => v >= 0 && v <= 40));
+    const squeezed = cutsPlan([cut(3), cut(13), cut(23)], 5, { left: 0, right: 26 });
+    assert.ok(squeezed.values.every((v, i) => i === 0 || v > squeezed.values[i - 1]));
+    assert.ok(squeezed.values.every((v) => v >= 0 && v <= 26));
+    const one = cutsPlan([cut(5)], 3, { left: 0, right: 30 });
+    assert.equal(one.values.length, 3);
+    assert.equal(one.low.filter((x) => !x).length, 1);
+});
+
+test("cutsPlan: nothing to use", () => {
+    assert.deepEqual(cutsPlan([], 4), { kind: "none", values: [], low: [] });
+    assert.deepEqual(cutsPlan([cut(1)], 0), { kind: "none", values: [], low: [] });
+});
+
+test("cutsBand: the words of quadro D, the band of the text only when the count does not match", () => {
+    const eq = cutsBand(18, 18);
+    assert.equal(eq.title, "O vídeo troca a letra 18 vezes, e a música tem 18 slides");
+    assert.equal(eq.use, "Usar os cortes");
+    assert.equal(eq.warn, false);
+    assert.equal(eq.crop, false);
+    const more = cutsBand(23, 18);
+    assert.equal(more.title, "O vídeo troca a imagem 23 vezes para 18 slides");
+    assert.match(more.text, /as 18 trocas mais fortes viram marcas, na ordem; as duvidosas ficam em laranja/);
+    assert.equal(more.use, "Usar mesmo assim");
+    assert.equal(more.crop, true);
+    const less = cutsBand(14, 18);
+    assert.equal(less.title, "O vídeo troca a imagem 14 vezes para 18 slides");
+    assert.match(less.text, /os 4 que faltam entram por estimativa, em laranja/);
+    assert.equal(less.crop, false);
+    assert.match(cutsBand(5, 6).text, /o 1 que falta entra por estimativa/);
+    assert.equal(cutsBand(1, 1).title, "O vídeo troca a letra 1 vez, e a música tem 1 slide");
+    const none = cutsBand(0, 6);
+    assert.equal(none.use, "");
+    assert.equal(none.crop, true);
+    assert.equal(cutsBand(7, 6, { cropped: true }).title, "O vídeo troca a imagem 7 vezes na faixa do texto para 6 slides");
+});
+
+test("cutsCount and cutsWhy", () => {
+    assert.equal(cutsCount(18), "18 cortes");
+    assert.equal(cutsCount(1), "1 corte");
+    const ok = { video: true, slides: 4 };
+    assert.equal(cutsWhy(ok), "");
+    assert.match(cutsWhy({ ...ok, video: false }), /Só um vídeo/);
+    assert.match(cutsWhy({ ...ok, youtube: true }), /YouTube/);
+    assert.match(cutsWhy({ ...ok, slides: 0 }), /letra/);
+    assert.match(cutsWhy({ ...ok, mediaOnly: true }), /letra/);
+    assert.match(cutsWhy({ ...ok, bridge: false }), /computador/);
+    assert.match(cutsWhy({ ...ok, ffmpeg: false }), /ffmpeg/);
+    assert.match(cutsWhy({ ...ok, failed: true }), /reproduzir/);
+});

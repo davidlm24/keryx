@@ -254,6 +254,11 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
             return () => videoListeners.delete(listener);
         },
     },
+    // Achar os cortes da letra (electron/videoCuts.cjs): status, start,
+    // poll and cancel a reading of where a lyric video's picture changes.
+    videoCuts: {
+        call: (op, args) => ipcRenderer.invoke("keryx:videoCuts", { op, args }),
+    },
     // YouTube links: may it play here, Baixar para a Mídia (electron/youtube.cjs).
     youtube: {
         call: (op, args) => ipcRenderer.invoke("keryx:youtube", { op, args }),
