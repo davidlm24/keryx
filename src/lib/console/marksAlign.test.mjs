@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { hearable, fileName, refRows, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+
+const media = [
+    { id: "a", type: "video", title: "Graça que alcança · ao vivo", file_url: "http://127.0.0.1:7700/media/ao-vivo.mp4", duration: 252, category: "Louvor" },
+    { id: "b", type: "audio", title: "Graça que alcança · playback", file_url: "http://127.0.0.1:7700/media/playback.mp3", duration: 238 },
+    { id: "c", type: "video", title: "Graça (clipe)", file_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { id: "d", type: "audio", title: "Ensaio", file_url: "http://127.0.0.1:7700/media/ensaio.mp3", missing: true },
+    { id: "e", type: "image", title: "Foto", file_url: "http://127.0.0.1:7700/media/f.jpg" },
+];
+
+test("hearable: a file of the computer, never a YouTube link nor nothing", () => {
+    assert.equal(hearable(media[0].file_url), true);
+    assert.equal(hearable(media[2].file_url), false);
+    assert.equal(hearable(""), false);
+});
+
+test("fileName: the Mídia's title, else the file's name", () => {
+    assert.equal(fileName(media[1].file_url, media), "Graça que alcança · playback");
+    assert.equal(fileName("http://127.0.0.1:7700/media/ao%20vivo.mp4", []), "ao vivo.mp4");
+});
+
+test("refRows: videos and audios, the song's own file, YouTube and a missing file off, the usable first", () => {
+    const rows = refRows(media, { current: media[1].file_url });
+    assert.deepEqual(rows.map((r) => r.id), ["a", "b", "c", "d"]);
+    assert.deepEqual(rows.map((r) => r.off), ["", "é o arquivo desta música", "link do YouTube · baixe para a Mídia", "o arquivo não está neste computador"]);
+    assert.equal(rows[0].sub, "4:12 · Louvor");
+    assert.deepEqual(refRows(media, { tab: "audio" }).map((r) => r.id), ["b", "d"]);
+    assert.deepEqual(refRows(media, { query: "graca" }).map((r) => r.id), ["a", "b", "c"]);
+    // Named like the song: first among the ones that can be chosen.
+    const more = [{ id: "z", type: "audio", title: "Outra música", file_url: "http://127.0.0.1:7700/media/z.mp3" }, ...media];
+    assert.equal(refRows(more, { current: media[1].file_url, prefer: "Graça que alcança" })[0].id, "a");
+});
+
+test("changedMarks: the indexes that moved, appeared or went", () => {
+    assert.deepEqual(changedMarks([1, null, 3, 4], [1, 2, 3.5, 4]), [1, 2]);
+    assert.deepEqual(changedMarks([1, 2], [1, 2]), []);
+});
+
+const res = { starts: [10, null, 20, 30], low: [false, false, true, false], match: true };
+
+test("alignedFrom: the marks dashed, the orange ones; every one orange when they do not match", () => {
+    const a = alignedFrom(res, { from: "ao vivo", door: "swap", before: [1, null, 2, 3] });
+    assert.deepEqual(a.dashed, [0, 2, 3]);
+    assert.deepEqual(a.low, [2]);
+    assert.deepEqual(alignedFrom({ ...res, match: false }, { from: "x", door: "other" }).low, [0, 2, 3]);
+});
+
+test("touchAligned: a mark touched is ordinary; none dashed = done", () => {
+    const a = alignedFrom(res, { from: "ao vivo", door: "swap", before: [] });
+    const b = touchAligned(a, [2]);
+    assert.deepEqual(b.dashed, [0, 3]);
+    assert.deepEqual(b.low, []);
+    assert.equal(touchAligned(b, [0, 3]), null);
+    assert.equal(touchAligned(null, [1]), null);
+});
+
+test("shiftAligned: a part inserted moves the lines after it", () => {
+    const a = alignedFrom(res, { from: "x", door: "swap", before: [1, null, 2, 3] });
+    const b = shiftAligned(a, 2);
+    assert.deepEqual(b.dashed, [0, 3, 4]);
+    assert.deepEqual(b.low, [3]);
+    assert.deepEqual(b.before, [1, null, null, 2, 3]);
+});
+
+test("nextToCheck: 3 s before the next orange one, from the first again", () => {
+    const a = { dashed: [0, 2, 3], low: [0, 3], match: true };
+    const starts = [10, null, 20, 30];
+    assert.deepEqual(nextToCheck(starts, a, 0), { i: 0, at: 7 });
+    assert.deepEqual(nextToCheck(starts, a, 8), { i: 3, at: 27 });
+    assert.deepEqual(nextToCheck(starts, a, 40), { i: 0, at: 7 });
+    assert.equal(nextToCheck(starts, { dashed: [0], low: [], match: true }, 0), null);
+});
+
+test("alignBand: the band's words", () => {
+    const a = alignedFrom(res, { from: "ao vivo.mp4", door: "swap", before: [] });
+    assert.equal(alignBand(a).title, "3 marcas ajustadas · 1 para conferir");
+    assert.equal(alignBand({ ...a, door: "other" }).title, "3 marcas trazidas de “ao vivo.mp4” · 1 para conferir");
+    assert.equal(alignBand({ ...a, low: [] }).text, "Tracejadas até você usar. Toque e confira.");
+    const bad = alignBand({ ...a, match: false }, { play: "playback.mp3" });
+    assert.equal(bad.tone, "warn");
+    assert.equal(bad.title, "As duas gravações não batem");
+    assert.match(bad.text, /entre “ao vivo.mp4” e “playback.mp3”/);
+    assert.equal(alignBand(null), null);
+});
+
+test("the offer and the run", () => {
+    assert.equal(offerWords(18, "ao vivo.mp4").title, "As 18 marcas são de “ao vivo.mp4”");
+    assert.equal(runWords(0.62, "ao vivo.mp4", "playback.mp3").title, "Ajustando as marcas ao novo arquivo… 62%");
+    assert.equal(runWords(0.3, "ao vivo.mp4", "playback.mp3", "other").title, "Ajustando as marcas a este arquivo… 30%");
+});
+
+test("otherWhy: what the door needs", () => {
+    assert.equal(otherWhy({ media: "", slides: 3 }), "Escolha o vídeo ou playback primeiro");
+    assert.match(otherWhy({ media: media[2].file_url, slides: 3 }), /YouTube/);
+    assert.equal(otherWhy({ media: media[0].file_url, slides: 3 }), "");
+});

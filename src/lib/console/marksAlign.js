@@ -1,0 +1,134 @@
+// Marcar os tempos › the marks of another recording (owner 2026-12-16,
+// mockup "Marcas sem IA", A1 = B, B1 = B, C1 = A): what the page and its
+// dialog decide, pure. The harmony itself is audioAlign.js (in a worker);
+// the page is SyncView.jsx, the dialog AlignDialog.jsx.
+// `aligned` is the result while it waits on the page, dashed as the LRCLIB
+// marks are: { from, door: "swap" | "other", dashed: [line], low: [line],
+// match, before } — `dashed` the marks not used yet (a mark the operator
+// touches leaves it, and orange with it), `low` the ones to check
+// ("confira"), `before` the marks there were (Desfazer).
+import { mediaIcon, mmss } from "./libraryRows.js";
+import { getYouTubeId } from "../../utils/youtube.js";
+
+const isMark = (v) => Number.isFinite(v);
+const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// A file KERYX can hear (decode): a file of the computer, never a YouTube
+// link that was not downloaded, nor the live clock.
+export const hearable = (url) => Boolean(url) && !getYouTubeId(String(url));
+
+// The name a file goes by on the page: its Mídia title, else its file name.
+export function fileName(url, media = []) {
+    const row = (media || []).find((m) => m.file_url === url);
+    if (row?.title) return row.title;
+    const tail = String(url || "").split(/[\\/]/).pop().split("?")[0];
+    try { return decodeURIComponent(tail) || "o arquivo"; } catch { return tail || "o arquivo"; }
+}
+
+// The dialog's list: the Mídia's videos and audios (tab "all" | "video" |
+// "audio", searched without accents), each with why it cannot be the
+// reference (`off`): the song's own file, a YouTube link, a file that is
+// not here. The ones that can come first, and among them the ones named
+// like the song (`prefer`: its title), so the one chosen at first is
+// likely the recording the marks were made against.
+// -> [{ id, row, title, sub, icon, off }]
+export function refRows(media, { current = "", tab = "all", query = "", prefer = "", limit = 60 } = {}) {
+    const want = fold(query);
+    const like = fold(prefer);
+    const rows = (media || []).filter((m) => (m.type === "video" || m.type === "audio")
+        && (tab === "all" || m.type === tab)
+        && (!want || fold(m.title).includes(want)));
+    return rows.map((m) => {
+        const off = m.file_url && m.file_url === current ? "é o arquivo desta música"
+            : getYouTubeId(String(m.file_url || "")) ? "link do YouTube · baixe para a Mídia"
+            : m.missing ? "o arquivo não está neste computador"
+            : m.syncing ? "o arquivo ainda está chegando"
+            : !m.file_url ? "sem arquivo" : "";
+        const sub = [m.duration > 0 ? mmss(m.duration) : "", m.category || ""].filter(Boolean).join(" · ");
+        return { id: m.id, row: m, title: m.title || "Sem título", sub, icon: mediaIcon(m), off, like: Boolean(like) && fold(m.title).includes(like) };
+    }).sort((a, b) => (Boolean(a.off) - Boolean(b.off)) || (b.like - a.like)).slice(0, limit);
+}
+
+// The marks that differ between two lists (indexes).
+export function changedMarks(a, b) {
+    const out = [];
+    const n = Math.max(a?.length || 0, b?.length || 0);
+    for (let i = 0; i < n; i++) {
+        const x = a?.[i] ?? null;
+        const y = b?.[i] ?? null;
+        if (x !== y && !(isMark(x) && isMark(y) && Math.abs(x - y) < 1e-6)) out.push(i);
+    }
+    return out;
+}
+
+// A mark the operator touched leaves the dashed (and the orange); with none
+// dashed any more the result is ordinary marks (null).
+export function touchAligned(aligned, lines) {
+    if (!aligned || !lines?.length) return aligned;
+    const out = new Set(lines);
+    const dashed = aligned.dashed.filter((i) => !out.has(i));
+    if (!dashed.length) return null;
+    return { ...aligned, dashed, low: aligned.low.filter((i) => !out.has(i)) };
+}
+
+// The waiting result after a part with no lyrics went in at line `at`:
+// the lines from there on move one down.
+export function shiftAligned(aligned, at, by = 1) {
+    if (!aligned) return aligned;
+    const move = (i) => (i >= at ? i + by : i);
+    return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move), before: aligned.before ? [...aligned.before.slice(0, at), ...Array(by).fill(null), ...aligned.before.slice(at)] : aligned.before };
+}
+
+// The result of audioAlign's mapMarks as it waits on the page. When the
+// two files do not match (C1 = A) every mark is orange.
+export function alignedFrom(res, { from, door, before }) {
+    const dashed = (res.starts || []).flatMap((v, i) => (isMark(v) ? [i] : []));
+    const low = res.match ? dashed.filter((i) => res.low[i]) : dashed.slice();
+    return { from, door, dashed, low, match: Boolean(res.match), before: (before || []).slice() };
+}
+
+// "Conferir a próxima": the next orange mark still dashed after `t` (from
+// the first again after the last), and where to play from: 3 s before it.
+// -> { i, at } | null
+export function nextToCheck(starts, aligned, t = 0) {
+    if (!aligned) return null;
+    const low = new Set(aligned.low);
+    const list = aligned.dashed.filter((i) => low.has(i) && isMark(starts[i])).sort((a, b) => starts[a] - starts[b]);
+    if (!list.length) return null;
+    const i = list.find((k) => starts[k] > t + 3.05) ?? list[0];
+    return { i, at: Math.max(0, Math.round((starts[i] - 3) * 100) / 100) };
+}
+
+const q = (s) => `“${s}”`;
+// The band over the stage for a result waiting (A1 = B, C1 = A).
+// -> { tone: "ask" | "warn", title, text }
+export function alignBand(aligned, { play = "" } = {}) {
+    if (!aligned) return null;
+    const n = aligned.dashed.length;
+    const check = aligned.low.length;
+    if (!aligned.match) {
+        return { tone: "warn", title: "As duas gravações não batem",
+            text: `Quase nada se parece entre ${q(aligned.from)}${play ? ` e ${q(play)}` : " e o playback"}: a ordem das partes pode ser outra, ou a gravação é de outra música. Confira tudo, ou desfaça.` };
+    }
+    const what = aligned.door === "swap" ? `${n} ${n === 1 ? "marca ajustada" : "marcas ajustadas"}` : `${n} ${n === 1 ? "marca trazida" : "marcas trazidas"} de ${q(aligned.from)}`;
+    return { tone: "ask", title: check ? `${what} · ${check} para conferir` : what,
+        text: check ? "Tracejadas até você usar. As laranja ficaram onde as gravações menos se parecem: toque um pouco antes e confira." : "Tracejadas até você usar. Toque e confira." };
+}
+
+// The band while it is offered after a swap, and while it runs.
+export const offerWords = (count, from) => ({
+    title: `${count === 1 ? "A marca é" : `As ${count} marcas são`} de ${q(from)}`,
+    text: "Ajuste ao novo arquivo: o KERYX ouve os dois e leva cada marca ao mesmo ponto da música.",
+});
+export const runWords = (progress, from, play, door = "swap") => ({
+    title: `Ajustando as marcas ${door === "swap" ? "ao novo arquivo" : "a este arquivo"}… ${Math.round((progress || 0) * 100)}%`,
+    text: `Comparando a harmonia de ${q(from)}${play ? ` e ${q(play)}` : ""}.`,
+});
+
+// Why "De outra gravação da Mídia…" cannot run on this page (or "").
+export function otherWhy({ media, slides }) {
+    if (!slides) return "Escreva a letra no editor primeiro";
+    if (!media) return "Escolha o vídeo ou playback primeiro";
+    if (!hearable(media)) return "O KERYX não ouve um link do YouTube: baixe-o para a Mídia";
+    return "";
+}
