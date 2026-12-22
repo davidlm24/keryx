@@ -109,3 +109,29 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - **Duas versões (ponto 1 A):** a 0.2.39 leva os graves e os vizinhos; a segunda leva de correções e as marcas vão na 0.2.40.
 
 **Os graves que faltavam (#552):** o vídeo que não abre (FUNC-003), os Próximos do Pastor e do Palco (DEZ-235), a Biblioteca com muitas músicas (PERF-001), e três que os revisores da primeira leva acharam fora do registro: a capa diferente em dois computadores (EXT-005), a resposta ao GERAR e as portas do celular com o disco recusando gravar (EXT-002, EXT-003). Entraram junto o Desfazer durante o fade do Fim (EXT-001, 004 e 006).
+
+## 7. A segunda leva (22/12)
+
+**Mais 179 achados em 18 grupos**, cada um corrigido por um agente e revisado por outro, juntados em quatro partes. Cinco leituras do conjunto não acharam nada acima de P3; o que acharam foi corrigido na última parte.
+
+| PR | Parte |
+|---|---|
+| #555 | Desfazer, relógio e PC que dorme, Escola bíblica, Planejar o culto, Setlist |
+| #556 | Mídia, versões, avisos e som, rascunhos dos editores, Marcar os tempos |
+| #557 | telas e alertas, atualização, painéis em janela, temas, desempenho |
+| #558 | textos, e o que a revisão do conjunto achou |
+
+- **Mudou uma regra de antes:** o Desfazer do Esc traz um vídeo de volta no segundo em que ele parou (voltava do começo). O dono foi avisado.
+- **A função `relato`** mudou só no código (limite por dia, sem identificação é recusado). Vale depois de publicada de novo no Supabase, com o ok do dono.
+- **Um computador ainda na 0.2.39** pode deixar um item da Setlist em outro lugar, se o item foi apagado num computador e editado no outro ao mesmo tempo. Nenhum item nem texto se perde. A nota pede para atualizar todos.
+
+**Ficou para o dono decidir** (hoje tudo continua como era):
+
+- Onde o Painel mora numa tela com menos de 1400 px: hoje, na bandeja (UX-007).
+- As palavras do rodapé dos Slides depois do Esc; proposta: "Marcar anterior" e "Marcar próximo" (UX-020).
+- O Aviso rápido aparecer por cima do Logo; hoje ele espera a tela ser liberada (DEZ-390).
+- O chip do Aviso rápido na pílula mudar quando nenhuma tela o recebe (DEZ-298).
+- O "Copiando o arquivo…" na linha da Sequência de um aviso (DEZ-164).
+- O sino no Timer de discussão da Escola (DEZ-350).
+- A presença da mesma turma marcada em dois computadores antes de sincronizar: hoje fica a de um só. Precisa de uma tabela nova (DEZ-336).
+- Renomear uma categoria para o nome de outra que já existe, juntando as duas; hoje é recusado (DEZ-445).
