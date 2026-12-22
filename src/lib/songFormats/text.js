@@ -52,31 +52,45 @@ function chordProRows(text) {
 const letters = (s) => String(s || "").normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
 
 // What a cifra writes above its first part: "Artista: …", "Tom: G",
-// "Capotraste na 2ª casa".
-const HEADER = /^\s*(t[ií]tulo|m[úu]sica|artista|banda|cantor(?:a|es)?|int[ée]rprete|autor(?:a|es)?|compositor(?:a|es)?|composi[çc][ãa]o|tom|tonalidade|capo(?:traste)?|afina[çc][ãa]o|bpm|ritmo)\s*:\s*(.*)$/i;
+// "Letra e música: …", "Capotraste na 2ª casa".
+const HEADER = /^\s*(t[ií]tulo|m[úu]sica|letra\s+e\s+m[úu]sica|letra(?=\s*:\s*$)|artista|banda|cantor(?:a|es)?|int[ée]rprete|autor(?:a|es)?|compositor(?:a|es)?|composi[çc][ãa]o|tom|tonalidade|capo(?:traste)?|afina[çc][ãa]o|bpm|ritmo)\s*:\s*(.*)$/i;
 const CAPO = /^\s*capo(traste)?\s+(na\s+)?\d/i;
 
 // Takes the heading off the first blocks (they change here) -> { title,
 // artist, key }. Only what is clearly a heading goes: those rows, and a
 // block that says no more than the title and the artist the song is known
-// by. In doubt a row stays: an extra slide is seen, a missing stanza is not.
-function takeHeading(blocks, { title, artist }) {
+// by, each once ("Santo" three times, or under "Título: Santo", is sung).
+// In doubt a row stays: an extra slide is seen, a missing stanza is not.
+function takeHeading(blocks, { title, artist }, own) {
     const out = {};
-    while (blocks.length && !blocks[0].head && blocks[0].rows.length) {
-        const [top] = blocks;
-        const left = top.rows.filter((row) => {
+    const said = new Set([letters(own.title), letters(own.artist)]);
+    // A title KERYX does not know stays, and the rows go from the block under
+    // it too ("Outro nome", blank line, "Tom: G").
+    let i = 0;
+    while (blocks[i] && !blocks[i].head && blocks[i].rows.length) {
+        const left = blocks[i].rows.filter((row) => {
             const m = HEADER.exec(row);
             if (!m) return !CAPO.test(row);
-            const field = /^(t|m)[^o]/i.test(m[1]) ? "title" : /^(tom|tona)/i.test(m[1]) ? "key" : /^(capo|afin|bpm|ritmo)/i.test(m[1]) ? "" : "artist";
-            if (field && m[2].trim()) out[field] = out[field] || m[2].trim();
+            // "Música: Fulano" is who wrote it as often as it is the title.
+            const what = letters(m[1]);
+            const field = what === "titulo" || (what === "musica" && !title) ? "title" : /^ton?[am]/.test(what) ? "key" : /^(capo|afin|bpm|ritmo|letra|musica)/.test(what) ? "" : "artist";
+            if (field && m[2].trim()) { out[field] = out[field] || m[2].trim(); said.add(letters(m[2])); }
             return false;
         });
         const known = [out.title || title, out.artist || artist].map(letters);
         known.push(known.join(""), [...known].reverse().join(""));
-        const is = (row) => { const k = letters(row); return !k || known.includes(k); };
-        const more = blocks.length > 1 && (left.every(is) || is(left.join(" ")));
-        if (left.length && !more) { top.rows = left; break; }
-        blocks.shift();
+        const keys = left.map(letters).filter(Boolean);
+        const all = letters(left.join(" "));
+        const heading = !i && blocks.length > 1 && (keys.every((k) => known.includes(k)) || known.includes(all))
+            && new Set(keys).size === keys.length && !keys.some((k) => said.has(k));
+        if (!left.length || heading) {
+            for (const k of known) if (all.includes(k)) said.add(k);
+            blocks.splice(i, 1);
+            continue;
+        }
+        blocks[i].rows = left;
+        if (i || left.some((row) => isChordLine(row) || hasInlineChords(row))) break;
+        i = 1;
     }
     return out;
 }
@@ -94,7 +108,7 @@ export function parseSongText(raw, { title = "", artist = "" } = {}) {
     const own = pro ? { title: directive(text, "title", "t"), artist: directive(text, "artist", "subtitle", "st"), key: directive(text, "key") } : {};
     const blocks = readBlocks(pro ? chordProRows(text) : text, { bare: true });
     const isCifra = blocks.some((b) => b.head || b.rows.some((r) => isChordLine(r) || hasInlineChords(r)));
-    const heading = isCifra ? takeHeading(blocks, { title: own.title || title, artist: own.artist || artist }) : {};
+    const heading = isCifra ? takeHeading(blocks, { title: own.title || title, artist: own.artist || artist }, own) : {};
 
     const out = [];
     let label = "";

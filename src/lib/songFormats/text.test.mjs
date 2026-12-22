@@ -51,6 +51,27 @@ test("a cifra's heading never becomes a slide; what may be sung stays", () => {
     assert.equal(file("Hino de exemplo\n\nlinha a").slides.length, 2);
 });
 
+// The review of DEZ-087: a stanza that only sings the title went as a heading.
+test("the title sung again is a stanza, never a heading", () => {
+    const words = (text, name) => file(text, name).slides.map((s) => s.text);
+    assert.deepEqual(words("Santo\nSanto\nSanto\n\nRefrão:\ncanto a", "Santo.txt"), ["Santo\nSanto\nSanto", "canto a"]);
+    assert.deepEqual(words("Aleluia\n\nAleluia\n\nRefrão:\ncanto a", "Aleluia.txt"), ["Aleluia", "canto a"], "the first is the title");
+    assert.deepEqual(words("Aleluia - Fulano\n\nAleluia\n\nRefrão:\ncanto a", "Aleluia - Fulano.txt"), ["Aleluia", "canto a"]);
+    assert.deepEqual(words("Título: Aleluia\nTom: G\n\nAleluia\n\nRefrão:\ncanto a", "x.txt"), ["Aleluia", "canto a"]);
+    assert.deepEqual(words("{title: Aleluia}\nAleluia\n\n{soc}\ncanto a\n{eoc}", "x.cho"), ["Aleluia", "canto a"]);
+    assert.deepEqual(parseChords("Santo\nSanto\n\n[Refrão]\ncanto a", { title: "Santo" }).map((s) => s.text), ["Santo\nSanto", "canto a"], "Só a letra");
+});
+
+test("the rows of a heading go from under a title KERYX does not know; who wrote it is not the title", () => {
+    const song = file("Outro nome\nFulano\n\nTom: G\nCapotraste: 2ª casa\n\n[Intro] G  D\n\n[Primeira Parte]\nG\nlinha a", "cifra 1.txt");
+    assert.deepEqual(read(song), [["Outro nome\nFulano", "", false], ["linha a", "Primeira Parte", false]]);
+    assert.equal(song.song_key, "G");
+    // A new Tom after a stanza sung is not the song's.
+    assert.equal("song_key" in file("G\nlinha a\n\nTom: A\nA\nlinha b"), false);
+    const credits = file("Letra e música: Beltrano\nMúsica: Beltrano\n\nG\nlinha a", "Hino.txt");
+    assert.deepEqual([credits.title, read(credits)], ["Hino", [["linha a", "", false]]]);
+});
+
 // Audit DEZ-302 and FUNC-009: names, chords and parts of a cifra kept.
 test("a cifra in a .txt: the chords and the parts come in, the projector sees the words", () => {
     const cifra = "[Intro] G  D/F#  Em  C\n\n[Primeira Parte]\nG         D\nSanto é o Senhor\nEm      C7+\nDeus de toda a terra\n\n[Refrão] (2x)\nG  D  Em  C\nSanto\n\n[Solo] G  D\n\n[Segunda Parte]\nG\nOutra linha\n\n[Final] G  D";

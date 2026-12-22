@@ -43,6 +43,7 @@ test("a part's name or a note under the chords is never written into", () => {
     assert.equal(chordLinesToInline("G  D\n[Refrão]\nSanto"), "[Refrão]\nSanto");
     assert.equal(chordLinesToInline("G  D\nRefrão:\nSanto"), "Refrão:\nSanto");
     assert.equal(chordLinesToInline("G  D\n// suave\nSanto"), "// suave\n[G]San[D]to");
+    assert.equal(chordLinesToInline("G       D\nSanto // suave"), "[G]Santo[D] // suave", "nor into the note after the words");
 });
 
 test("the chord keeps its parentheses; the row's own and its bars go", () => {
