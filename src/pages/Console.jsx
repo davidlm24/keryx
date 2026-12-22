@@ -694,7 +694,7 @@ export default function Console() {
     const kept = useSetlistPlace(serviceId, items, c.cur?.session);
     const stepNb = useMemo(() => neighbours(kept, airItemId), [kept, airItemId]);
     // Sections (Pré-culto, Culto…) are headers and disabled items are
-    // skipped: never prepared, never next (the phone's "Próximo" too).
+    // skipped: never prepared, never next (neighbours; the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
     const nextItem = stepNb.next;
     const setPlan = useMemo(() => plan(service, items), [service, items]);
@@ -983,16 +983,20 @@ export default function Console() {
     // version chosen in the Bíblia (readChapter: online when not installed,
     // an installed one when that fails; said so). The controle remoto may ask
     // for another edition. pair: the Bíblia's 2ª versão of that chapter, when
-    // it can be read (else null: one edition, never the first one twice).
-    const referenceVerses = async (ref, edition = null) => {
+    // it can be read (else null: one edition, never the first one twice);
+    // pairMs: how long that one is waited for (the phone, which gives up).
+    const referenceVerses = async (ref, edition = null, { pairMs = 0 } = {}) => {
         const wanted = edition || bibleVersionWanted();
-        // The two editions at once: read from the internet, each may take seconds.
+        // The two editions at once: read from the internet, each may take
+        // seconds (pairMs counts from here: past it, only a 2ª that came
+        // before the first one still goes).
         const w2 = getPrefs().bible_version_2;
         const second = w2 && w2 !== wanted ? readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
+        const late = second && pairMs ? new Promise((r) => { setTimeout(r, pairMs, null); }) : null;
         const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
         if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
         else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
-        const two = w2 !== version ? await second : null;
+        const two = w2 !== version ? await (late ? Promise.race([second, late]) : second) : null;
         return { version, verses, pair: two && two.version === w2 ? { version: w2, verses: two.verses } : null };
     };
     // Its verses as a stage (one verse: its chapter from there, as in the
@@ -1055,7 +1059,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prevItem: stepNb.prev, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1878,7 +1882,7 @@ export default function Console() {
             // console ends the air, as its own Esc does; its Desfazer, or the
             // window's (air.undo), puts it back.
             case "air.end": Promise.resolve(c.end()).then((undo) => relaySend("console", "console.ended", { undo: Boolean(undo) })); break;
-            case "air.undo": if (c.toastAction?.undo) c.toastAction.run(); else c.say("Nada para desfazer."); break;
+            case "air.undo": if (!c.undoAir()) c.say("Nada para desfazer."); break;
             case "last.move": c.moveLast(m.d); break;
             case "pages.retry": retryPages(m.id); break;
             default: break;

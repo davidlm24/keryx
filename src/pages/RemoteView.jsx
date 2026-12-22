@@ -54,7 +54,7 @@ export default function RemoteView() {
     const church = useChurch();
     const stale = useStale();
     const { state, gate, setGate, refresh } = usePhoneState(live);
-    const cmd = useCommands({ setGate });
+    const cmd = useCommands({ setGate, refresh });
     const awake = useKeepAwake();
     const [tab, setTab] = useState("library");
     const [telas, setTelas] = useState(false);
@@ -133,7 +133,7 @@ export default function RemoteView() {
                 <div className="rm-pane">
                     <Suspense fallback={<div className="rm-main" aria-busy="true" />}>
                         {pane("library", <MediaTab live={live} caps={caps} c={c} setGate={setGate} active={shown === "library"} />)}
-                        {pane("present", <PresentTab live={live} state={state} caps={caps} c={c} onLibrary={() => setTab("library")} />)}
+                        {pane("present", <PresentTab live={live} state={state} caps={caps} c={c} onLibrary={() => setTab("library")} active={shown === "present"} />)}
                         {pane("setlist", <SetlistTab live={live} state={state} caps={caps} c={c} onRefresh={refresh} onBible={() => setTab("bible")} active={shown === "setlist"} />)}
                         {pane("bible", <BibleTab live={live} state={state} caps={caps} c={c} active={shown === "bible"} />)}
                         {pane("more", <MoreTab live={live} state={state} caps={caps} c={c} awake={awake} touchLock={{ on: touchLocked, lock: () => setTouchLocked(true) }} onRefresh={again} />)}

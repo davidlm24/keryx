@@ -8,6 +8,7 @@ import {
     threadRows,
 } from "@/lib/network/remoteView";
 import { Sheet, TabBar, Toast, useBottomBars } from "./parts";
+import { useScrollToAir } from "./useScrollToAir";
 import { SWAP_TO } from "@/lib/network/remoteView";
 
 // The Equipe (Rodada Q PR4; the owner's mockup, S8 = A): the same /Remote
@@ -90,7 +91,7 @@ export default function EquipeView({ live, state, stale, cmd }) {
                         )}
                     </div>
                     <div className="rm-sect" hidden={shown !== "songs"}><SongsTab onAsk={askSong} /></div>
-                    <div className="rm-sect" hidden={shown !== "setlist"}><TeamSetlist state={state} service={service} onAsk={askSong} /></div>
+                    <div className="rm-sect" hidden={shown !== "setlist"}><TeamSetlist state={state} service={service} onAsk={askSong} active={shown === "setlist"} /></div>
                 </div>
                 <TabBar tabs={tabs} shown={shown} onTab={setTab} label="Seções da equipe" dots={{ chat: unseen }} />
             </div>
@@ -320,6 +321,8 @@ function PedidoSheet({ initial, name, busy, onSend, onClose }) {
     const [note, setNote] = useState("");
     const [picking, setPicking] = useState(false);
     const [error, setError] = useState(null);
+    // The field refused, tied to its message for a screen reader (DEZ-223).
+    const wrong = (field) => (error?.error === field ? { "aria-invalid": true, "aria-describedby": "rm-ped-err" } : null);
     const go = async () => {
         const v = pedidoArgs({ from: name, singer, song, songId, mediaId, note, link });
         if (v.error) return setError(v);
@@ -358,18 +361,18 @@ function PedidoSheet({ initial, name, busy, onSend, onClose }) {
                             <button type="button" className="rm-picked-x" aria-label="Escrever outro" onClick={() => { setSongId(""); setMediaId(""); setSong(""); }}><Icon name="x" size={16} /></button>
                         </div>
                     )
-                    : <input id="rm-ped-song" className={`rm-in ${error?.error === "song" ? "is-bad" : ""}`} value={song} onChange={(e) => setSong(e.target.value)} maxLength={PEDIDO_LIMITS.song} autoComplete="off" />}
+                    : <input id="rm-ped-song" className={`rm-in ${error?.error === "song" ? "is-bad" : ""}`} value={song} onChange={(e) => setSong(e.target.value)} maxLength={PEDIDO_LIMITS.song} autoComplete="off" {...wrong("song")} />}
                 <button type="button" className="rm-lib" onClick={() => setPicking(true)}><Icon name="search" size={15} />Escolher da biblioteca · ou escreva o nome</button>
             </div>
             <label className="rm-f">
                 <span>Link do YouTube (opcional)</span>
-                <input type="url" className={`rm-in ${error?.error === "link" ? "is-bad" : ""}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="youtu.be/… · para o operador ver ou tocar" maxLength={PEDIDO_LIMITS.link} autoCapitalize="none" autoCorrect="off" inputMode="url" />
+                <input type="url" className={`rm-in ${error?.error === "link" ? "is-bad" : ""}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="youtu.be/… · para o operador ver ou tocar" maxLength={PEDIDO_LIMITS.link} autoCapitalize="none" autoCorrect="off" inputMode="url" {...wrong("link")} />
             </label>
             <label className="rm-f">
                 <span>Observação (opcional)</span>
                 <input className="rm-in" value={note} onChange={(e) => setNote(e.target.value)} maxLength={PEDIDO_LIMITS.note} autoComplete="off" />
             </label>
-            {error && <p className="rm-err" role="alert">{error.message}</p>}
+            {error && <p id="rm-ped-err" className="rm-err" role="alert">{error.message}</p>}
             <p className="rm-hint">Vai assinado como {name}. O operador vê no console e pode pôr na prévia ou na setlist.</p>
             <button type="button" className={`rm-b is-go is-wide ${busy ? "is-busy" : ""}`} aria-busy={busy || undefined} onClick={go}>Enviar pedido</button>
         </Sheet>
@@ -537,7 +540,7 @@ function SongView({ song, back, onBack, onAsk }) {
                 {parts.map((p, i) => (
                     <section key={i} className="rm-part" aria-label={p.name || undefined}>
                         {p.name && <h3>{p.name}</h3>}
-                        {p.lines.map((l, k) => <p key={k}>{l.chords && <span className="rm-ch">{l.chords}</span>}{l.text}{l.note && <em className="rm-note">{l.text ? ` ${l.note}` : l.note}</em>}</p>)}
+                        {p.lines.map((l, k) => <p key={k}>{l.chords && <span className="rm-ch">{l.chords}</span>}{l.text}{l.note && <em className="rm-ln-note">{l.text ? ` ${l.note}` : l.note}</em>}</p>)}
                     </section>
                 ))}
                 {text?.truncated && <p className="rm-hint">A letra continua no computador.</p>}
@@ -551,15 +554,12 @@ function SongView({ song, back, onBack, onAsk }) {
 
 // ---- Setlist: the order of the culto, to read -------------------------------
 
-function TeamSetlist({ state, service, onAsk }) {
+function TeamSetlist({ state, service, onAsk, active }) {
     const [open, setOpen] = useState(null);
     const rows = teamSetlistRows(state);
     const list = useRef(null);
     const airId = state?.airItemId || null;
-    useEffect(() => {
-        if (!airId || open) return;
-        list.current?.querySelector(`[data-id="${CSS.escape(airId)}"]`)?.scrollIntoView({ block: "center" });
-    }, [airId, open]);
+    useScrollToAir(list, airId && `[data-id="${CSS.escape(airId)}"]`, airId, active && !open);
     if (open) return <SongView song={open} back="Setlist" onBack={() => setOpen(null)} onAsk={onAsk} />;
     if (!state) return <div className="rm-main"><p className="rm-empty">Lendo a setlist…</p></div>;
     if (!rows.length) return <div className="rm-main"><p className="rm-empty">{service ? `${service}: nenhum item na setlist.` : "Nenhum culto escolhido no console."}</p></div>;

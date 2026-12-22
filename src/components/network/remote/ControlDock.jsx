@@ -61,7 +61,7 @@ export default function ControlDock({ live, state, caps, c, mode, setMode, ended
             {arrows && (
                 <div className="rm-dk2">
                     <Cmd c={c} action="prev" className="rm-dk-arr" label="Slide anterior"><Icon name="chevron-left" size={24} />{label.prev}</Cmd>
-                    <Cmd c={c} action="next" className="rm-dk-arr" label={n?.reveal ? "Revelar" : "Próximo slide"}>{n?.reveal ? "Revelar" : label.next}<Icon name="chevron-right" size={24} /></Cmd>
+                    <Cmd c={c} action="next" className="rm-dk-arr" label={n?.reveal || "Próximo slide"}>{n?.reveal || label.next}<Icon name="chevron-right" size={24} /></Cmd>
                 </div>
             )}
             {asPlayer && caps.has("player") && <PlayerPad p={p} state={state} caps={caps} c={c} />}

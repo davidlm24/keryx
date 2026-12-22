@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { createPortal } from "react-dom";
 import Icon from "@/components/console/Icon";
 import { allowed } from "@/lib/network/remoteView";
+import { sheetGivesBack, sheetTakesFocus } from "@/lib/network/sheetFocus";
 
 // A button that sends one command. Only it is busy while its answer is on the
 // way (a second tap is ignored); it is off while the screens are locked or
@@ -75,14 +76,24 @@ export function HoldButton({ ms, label, holding: holdingLabel = "Continue segura
 }
 
 // A sheet from the bottom over the page: Esc, the scrim or Cancelar closes it.
+// onClose is a new function each time the page behind draws (each change on
+// air), so it is read when used: in the effect's deps it took the focus out
+// of the field being typed in (sheetFocus.js). By title: one sheet may turn
+// into another in place (the pedido's and its library).
 export function Sheet({ title, onClose, children }) {
     const box = useRef(null);
+    const close = useRef(onClose);
+    close.current = onClose;
+    const [opener] = useState(() => document.activeElement);
+    useEffect(() => { if (sheetTakesFocus(box.current, document.activeElement)) box.current.focus(); }, [title]);
     useEffect(() => {
-        const key = (e) => { if (e.key === "Escape") onClose(); };
+        const key = (e) => { if (e.key === "Escape") close.current(); };
         document.addEventListener("keydown", key);
-        box.current?.focus();
-        return () => document.removeEventListener("keydown", key);
-    }, [onClose]);
+        return () => {
+            document.removeEventListener("keydown", key);
+            if (sheetGivesBack(opener, document.activeElement, document.body)) opener.focus({ preventScroll: true });
+        };
+    }, [opener]);
     return (
         <>
             <div className="rm-scrim" onClick={onClose} aria-hidden="true" />
@@ -107,16 +118,22 @@ export function Toggle({ title, sub, on, onChange, disabled = false, busy = fals
 
 // What the last command said; after Encerrar tudo it holds Desfazer for 8 s.
 // docked (the Controle, vistoria 2026-11-07): right above the dock, never
-// over it; the Equipe's sits under its strip.
+// over it; the Equipe's sits under its strip. A screen reader hears it from a
+// region that is always on the page (one born with its words in it is often
+// skipped: DEZ-225); the key says the same refusal again.
 export function Toast({ toast, onUndo, onClose, canUndo, docked = false }) {
-    if (!toast) return null;
     return (
-        <div className={`rm-toast ${docked ? "is-docked" : ""} ${toast.bad ? "is-bad" : ""}`} role="status" aria-live="polite" key={toast.id}>
-            <span>{toast.text}</span>
-            {toast.undo && canUndo
-                ? <button type="button" className="rm-toast-act" onClick={() => { onClose(); onUndo(); }}>Desfazer</button>
-                : <button type="button" className="rm-toast-x" onClick={onClose} aria-label="Fechar"><Icon name="x" size={16} /></button>}
-        </div>
+        <>
+            <span className="rm-sr" role="status" aria-live={toast?.bad ? "assertive" : "polite"}>{toast && <span key={toast.id}>{toast.text}</span>}</span>
+            {toast && (
+                <div className={`rm-toast ${docked ? "is-docked" : ""} ${toast.bad ? "is-bad" : ""}`} key={toast.id}>
+                    <span>{toast.text}</span>
+                    {toast.undo && canUndo
+                        ? <button type="button" className="rm-toast-act" onClick={() => { onClose(); onUndo(); }}>Desfazer</button>
+                        : <button type="button" className="rm-toast-x" onClick={onClose} aria-label="Fechar"><Icon name="x" size={16} /></button>}
+                </div>
+            )}
+        </>
     );
 }
 

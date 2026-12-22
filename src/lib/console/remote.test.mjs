@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { teamState, youtubeLink, cleanText, songTextOf, remoteRoleAllows, TEAM_CAPS, remoteState, remoteSay, passagePreview, remoteKind, remoteOps, EMERGENCY, REMOTE_CAPS, PROTOCOL, libraryPage, refFromArgs, backItemOf, relativeMedia, itemStatus } from "./remote.js";
+import { PRESET_MAX } from "./alertPresets.js";
 import { WHILE_LOCKED } from "../../../shared/live-state.mjs";
 
 test("the phone's view of the service: on air, the Setlist, the next item", () => {
@@ -66,7 +67,7 @@ test("state v2: caps, the version, the service per request version, capped lists
     const items = Array.from({ length: 230 }, (_, i) => ({ id: `i${i}`, type: i === 0 ? "SECTION" : "VIDEO", title: "t".repeat(120), contentId: "m1", duration: 60 }));
     const media = [{ id: "m1", type: "video", file_url: "http://127.0.0.1:7700/media/a.mp4", missing: true, syncing: true }];
     const service = { id: "s", title: "Culto", date: "2026-10-19" };
-    const st = remoteState({ v: 2, app: "0.2.20", service, items, media, timers: [{ id: null, minutes: 5 }, { id: "t1", minutes: 7 }], alerts: [{ id: "a", message: "m".repeat(120) }], bible: { version: "NVI", installed: ["NVI"] } });
+    const st = remoteState({ v: 2, app: "0.2.20", service, items, media, timers: [{ id: null, minutes: 5 }, { id: "t1", minutes: 7 }], alerts: [{ id: "a", message: "m".repeat(260) }], bible: { version: "NVI", installed: ["NVI"] } });
     assert.equal(st.v, 2);
     assert.equal(st.app, "0.2.20");
     assert.deepEqual(st.caps, REMOTE_CAPS);
@@ -230,4 +231,15 @@ test("the phone's row of a playback with versions says how many (mediaTakes.js)"
     const media = [{ id: "m", type: "audio", title: "Santo", file_url: "keryx-media://g.mp3", take_id: "g", takes }, { id: "n", type: "audio", title: "Um só", file_url: "keryx-media://um.mp3" }];
     const rows = libraryPage({ tab: "media", media, kind: "audio" }).rows;
     assert.deepEqual(rows.map((r) => [r.id, r.sub]), [["m", "Áudio · 2 versões"], ["n", "Áudio"]]);
+});
+
+test("an aviso pronto reaches the phone whole: what it previews is what goes on the screens (DEZ-069)", () => {
+    const message = "Carro prata com o farol aceso no estacionamento. ".repeat(5).slice(0, PRESET_MAX);
+    assert.equal(message.length, PRESET_MAX);
+    const alerts = Array.from({ length: PROTOCOL.limits.alerts }, (_, i) => ({ id: `a${i}`, message }));
+    const st = remoteState({ v: 2, items: [], alerts });
+    assert.equal(st.alerts[0].message, message);
+    // Edited on the phone it goes as a message: that one takes as many.
+    assert.ok(PROTOCOL.actions.alert.args.message.max >= PRESET_MAX);
+    assert.ok(JSON.stringify(st.alerts).length < PROTOCOL.limits.stateBytes / 4, "room for the Setlist");
 });

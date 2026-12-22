@@ -4,6 +4,7 @@ import { createRemoteRunner, REMOTE_HANDLERS } from "./remoteRunner.js";
 import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
 import { createAsks } from "./sendChain.js";
+import { rememberPlace, withPlace } from "./setlistPlace.js";
 
 const M = PROTOCOL.messages;
 
@@ -18,16 +19,18 @@ function fakeConsole(over = {}) {
         { id: "a", type: "SONG", title: "Hino", contentId: "s1" },
         { id: "t", type: "TEXT", title: "Avisos" },
     ];
+    // The order things were asked for, as useConsole keeps it (createAsks).
+    const asks = createAsks();
     const d = {
-        cur: { screen: "show", locked: false, content: { kind: "lyrics", title: "Hino", slides: [{ text: "a" }, { text: "b" }], index: 0 }, history: [] },
+        ask: asks.ask,
+        mayGo: asks.may,
+        cur: { screen: "show", locked: false, content: { kind: "lyrics", title: "Hino", slides: [{ text: "a" }, { text: "b" }], index: 0, ref: { serviceItemId: "a" } }, session: { itemId: "a" }, history: [] },
         live: () => d.cur,
         now: () => 1000,
         lockedSay: LOCKED_SAY,
         service: { id: "svc", title: "Culto", date: "2026-10-19" },
         items,
         rows: null,
-        airItemId: "a",
-        airNow: { id: "a" },
         prefs: { bible_verses_per_slide: "auto" },
         playerPick: null,
         songs: [{ id: "s1", title: "Hino", artist: "X" }],
@@ -41,11 +44,11 @@ function fakeConsole(over = {}) {
         app: () => "0.2.20",
         bible: async () => ({ version: "ARA", installed: ["ARA"] }),
         reportedDuration: () => 120,
-        callOp: async (op, args) => { calls.push(["callOp", op, args]); },
-        liveOp: async (op, args) => { calls.push(["liveOp", op, args]); },
-        clearText: async () => { calls.push(["clearText"]); },
+        callOp: async (op, args) => { asks.heard(op, args); calls.push(["callOp", op, args]); },
+        liveOp: async (op, args) => { asks.heard(op, args); calls.push(["liveOp", op, args]); },
+        clearText: async () => { asks.heard("text.clear"); calls.push(["clearText"]); },
         say: (message, action) => said.push([message, action]),
-        end: async (opts) => { calls.push(["end", opts]); return true; },
+        end: async (opts) => { asks.heard("clear"); calls.push(["end", opts]); return true; },
         undo: () => { calls.push(["undo"]); return d.canUndo; },
         canUndo: true,
         // The console's send: the real checks (sendBlock), then on air.
@@ -68,12 +71,13 @@ function fakeConsole(over = {}) {
         },
         ...over,
     };
-    if (!("nextItem" in over)) d.nextItem = d.items[2];
     d.calls = calls;
     d.said = said;
     return d;
 }
 const run = (d, action, args, v = 2) => createRemoteRunner(d).run({ action, args, v });
+// The Setlist item sent last (null: none yet), still on air or not.
+const sent = (d, itemId, onAir = true) => { d.cur = { ...d.cur, session: { itemId }, content: onAir ? { ...d.cur.content, ref: { serviceItemId: itemId } } : null }; return d; };
 const lock = (d) => { d.cur = { ...d.cur, locked: true }; return d; };
 const playing = (d, extra = {}) => { d.cur = { ...d.cur, media: { kind: "video", url: "http://x/media/v.mp4", title: "Vinheta", playback: { paused: false, position: 30, at: 1000 }, shownAt: 5, ...extra } }; return d; };
 
@@ -82,7 +86,8 @@ test("there is a handler for every action of the contract, and nothing else", ()
 });
 
 test("state: v2 for a v2 page, the title string for a v1 page", async () => {
-    const d = fakeConsole({ cur: { screen: "show", content: null, history: [{ data: { ref: { serviceItemId: "t" } } }] } });
+    const d = fakeConsole();
+    d.cur.history = [{ data: { ref: { serviceItemId: "t" } } }];
     const r = await run(d, "state");
     assert.equal(r.ok, true);
     assert.equal(r.data.v, 2);
@@ -99,7 +104,7 @@ test("state: v2 for a v2 page, the title string for a v1 page", async () => {
     assert.equal(v1.data.service, "Culto");
     assert.equal(v1.data.serviceId, "svc");
     // Nothing of the Setlist on air: no item marked.
-    assert.equal((await run(fakeConsole({ airNow: null }), "state")).data.airItemId, null);
+    assert.equal((await run(sent(fakeConsole(), "a", false), "state")).data.airItemId, null);
 });
 
 test("library: a page of the console's own lists", async () => {
@@ -164,7 +169,7 @@ test("undo: the console's Desfazer, refused locked, 409 with nothing to undo", a
 
 test("a locked action that puts something on air gets 423 before any 404 or 409", async () => {
     // Nothing on air, no next item, an id that is not there: unlocked these are 404s and 409s.
-    const d = lock(fakeConsole({ nextItem: null }));
+    const d = lock(sent(fakeConsole(), "t"));
     d.cur = { ...d.cur, content: null };
     const cases = [["next"], ["prev"], ["goto", { index: 9 }], ["play"], ["sendNext"], ["sendItem", { itemId: "nope" }], ["sendMedia", { kind: "song", id: "nope" }],
         ["bibleSend", { ref: "xyz 3" }], ["player", { do: "toggle" }], ["follow", { do: "start" }], ["layer", { which: "text", on: true }],
@@ -192,7 +197,22 @@ test("sendNext: the next item, or 409 with none", async () => {
     const d = fakeConsole();
     assert.equal((await run(d, "sendNext")).message, 'Celular: enviou "Avisos".');
     assert.deepEqual(d.calls[0][1], { id: "t", title: "Avisos", index: 2 });
-    assert.equal((await run(fakeConsole({ nextItem: null }), "sendNext")).code, "nothing");
+    assert.equal((await run(sent(fakeConsole(), "t"), "sendNext")).code, "nothing");
+});
+
+test("the item on air that left the Setlist keeps its place for the phone (DEZ-268)", async () => {
+    const all = ["a", "b", "c", "d"].map((id) => ({ id, type: "TEXT", title: id.toUpperCase() }));
+    const at = { serviceId: "svc", airItemId: "b" };
+    const items = all.filter((i) => i.id !== "b");
+    const kept = withPlace(items, rememberPlace(null, { ...at, items: all }), at);
+    const d = sent(fakeConsole({ items, kept }), "b");
+    const { data } = await run(d, "state");
+    assert.deepEqual([data.prevItemId, data.airItemId, data.nextItemId], ["a", null, "c"]);
+    assert.deepEqual(data.items.map((i) => i.id), ["a", "c", "d"], "never drawn");
+    await run(d, "sendNext");
+    assert.deepEqual(d.calls.find((c) => c[0] === "sendStage")[1], { id: "c", title: "C", index: 1 });
+    // The one sent since is in the list: around it, whatever still holds a place.
+    assert.equal((await run(sent(d, "c"), "state")).data.prevItemId, "a");
 });
 
 test("a song whose playback is not here goes with its lyrics, and the console says it went without it", async () => {
@@ -582,6 +602,22 @@ test("chat.send / request.send: a row of the culto, quietly; the same again with
     assert.equal(none.made[0].serviceId, "draft");
 });
 
+test("request.send: the same louvor for another singer, or another file of that name, is another pedido (DEZ-064)", async () => {
+    const d = planConsole();
+    d.songs = [{ id: "s1", title: "Hino" }, { id: "s2", title: "Hino" }];
+    const runner = createRemoteRunner(d);
+    const ask = async (args) => (await runner.answer({ action: "request.send", args: { from: "Lucas", song: "Hino", ...args }, v: 2, role: "team" })).data.id;
+    const ana = await ask({ singer: "Ana", songId: "s1" });
+    assert.notEqual(await ask({ singer: "Bia", songId: "s1" }), ana, "who sings");
+    assert.notEqual(await ask({ singer: "Ana", songId: "s2" }), ana, "which song");
+    assert.notEqual(await ask({ singer: "Ana", mediaId: "m1" }), ana, "a video of that name");
+    assert.equal(d.made.length, 4);
+    assert.equal(await ask({ singer: "Ana", songId: "s1" }), ana, "a retry is still the row made");
+    // A song gone from the library loses its id before the check: a retry is the same.
+    const gone = await ask({ singer: "Caio", songId: "gone" });
+    assert.equal(await ask({ singer: "Caio", songId: "gone" }), gone);
+});
+
 test("requests: a page back from the newest; songText: a song's parts with chords", async () => {
     const messages = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, kind: i % 2 ? "pedido" : "chat", sender: "Ana", text: `t${i}`, song: i % 2 ? "Hino" : "", status: i === 1 ? "done" : "open", sentAt: new Date(Date.UTC(2026, 9, 23, 22, i)).toISOString() }));
     const d = planConsole({ messages: [...messages].reverse() });
@@ -654,12 +690,12 @@ test("state: prevItemId is the playable item before the one sent last, in Setlis
         { id: "off", type: "TEXT", title: "Desligado", enabled: false },
         { id: "t", type: "TEXT", title: "Avisos" },
     ];
-    const d = fakeConsole({ items, airItemId: "t", airNow: { id: "t" } });
+    const d = sent(fakeConsole({ items }), "t");
     assert.equal((await run(d, "state")).data.prevItemId, "a", "the disabled one is skipped");
-    assert.equal((await run(fakeConsole({ items, airItemId: "a", airNow: { id: "a" } }), "state")).data.prevItemId, null, "the first has none before");
+    assert.equal((await run(sent(fakeConsole({ items }), "a"), "state")).data.prevItemId, null, "the first has none before");
     // As the console's footer: around the item sent last, even off the air (after Esc, a video).
-    assert.equal((await run(fakeConsole({ items, airItemId: "t", airNow: null }), "state")).data.prevItemId, "a", "the last sent, off the air");
-    assert.equal((await run(fakeConsole({ items, airItemId: null, airNow: null }), "state")).data.prevItemId, null, "nothing sent yet");
+    assert.equal((await run(sent(fakeConsole({ items }), "t", false), "state")).data.prevItemId, "a", "the last sent, off the air");
+    assert.equal((await run(sent(fakeConsole({ items }), null, false), "state")).data.prevItemId, null, "nothing sent yet");
 });
 
 test("player: the phone never seeks before the song's Início (2026-11-28)", async () => {
@@ -694,6 +730,7 @@ test("a send of the phone still waiting its turn does not go on air after an Enc
     const went = [];
     const d = fakeConsole({
         ask: asks.ask,
+        mayGo: asks.may,
         end: async () => { asks.heard("clear"); return true; },
         buildStage: async (item) => { if (item.id === "a") await gate; return { id: item.id, title: item.title }; },
         sendStage: async (stage, opts) => { if (!asks.may(opts.asked)) return false; went.push(stage.id); return true; },
@@ -719,4 +756,175 @@ test("a tap made for the item before is refused, and says why (DEZ-412)", async 
     assert.deepEqual(d.calls.at(-1), ["callOp", "content.next", { of: 900 }], "main checks it once more");
     assert.equal((await run(d, "goto", { index: 1, of: 900 })).ok, true);
     assert.deepEqual(d.calls.at(-1), ["callOp", "content.goTo", { index: 1, of: 900 }]);
+});
+
+test("training: the phones' Setlist follows the real air, never the item practised (DEZ-067)", async () => {
+    // `live` is what main holds (nothing sent yet); the console's own marks are of its copy.
+    const d = sent(planConsole({ airItemId: "t", airNow: true, nextItem: null }), null, false);
+    d.training = () => true;
+    const mine = (await run(d, "state")).data;
+    assert.equal(mine.airItemId, null);
+    assert.equal(mine.nextItemId, "a", "nothing on air: the first item is the next");
+    assert.equal(mine.prevItemId, null);
+    assert.equal((await asTeam(d, "state", {})).data.airItemId, null, "the Equipe's too");
+});
+
+// -- A slow command (DEZ-059, DEZ-060) ---------------------------------------
+// The clock and the timers are the test's: `wait` lets that long go by.
+const slowConsole = (t, over = {}) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const verses = [{ number: 16, text: "Versículo 16" }];
+    const after = (ms, value) => new Promise((r) => { setTimeout(r, ms, value); });
+    const d = fakeConsole(over);
+    d.after = after;
+    d.readMs = 4000;
+    d.referenceVerses = () => after(d.readMs, { version: "NAA", verses });
+    d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 10 } };
+    d.addPassage = async ({ ref }) => { d.calls.push(["addPassage"]); return { title: `${ref.book} ${ref.chapter}` }; };
+    d.did = (name) => d.calls.some((c) => c[0] === name || c[1] === name);
+    // Tela preta and Logo are on air as soon as they are asked for, as in the live state.
+    const { liveOp } = d;
+    d.liveOp = async (op, args) => { await liveOp(op, args); if (op === "screen.set") d.cur = { ...d.cur, screen: args.mode }; };
+    const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    d.wait = async (ms) => { await settle(); t.mock.timers.tick(ms); await settle(); };
+    return d;
+};
+const JOHN = { book: "João", chapter: 3, verseStart: 16, verseEnd: 16 };
+
+test("bibleSend: a chapter that comes late never goes on air, and the phone is told before its wait is over", async (t) => {
+    const d = slowConsole(t);
+    d.readMs = 10000;
+    const sent = createRemoteRunner(d).answer({ action: "bibleSend", args: JOHN, v: 2 });
+    await d.wait(PROTOCOL.limits.slowTimeoutMs - 1);
+    const r = await Promise.race([sent, Promise.resolve("no answer yet")]);
+    assert.equal(r.code, "busy", "a definite refusal, not the 504's \"Não sei se foi\"");
+    await d.wait(5000);
+    assert.equal(d.did("sendStage"), false);
+});
+
+test("bibleSend: what is on air changed during the read, so the passage stays out; a slide moved is no change", async (t) => {
+    const during = async (what, over) => {
+        const d = slowConsole(t, over);
+        const runner = createRemoteRunner(d);
+        const sent = runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+        await d.wait(500);
+        await what(d, runner);
+        await d.wait(4000);
+        const r = await sent;
+        t.mock.timers.reset();
+        return { r, went: d.did("sendStage") };
+    };
+    const ended = await during((d, runner) => runner.answer({ action: "end", v: 2 }));
+    assert.equal(ended.went, false, "Encerrar on the phone");
+    assert.equal(ended.r.code, "blocked");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: null }; })).went, false, "Esc on the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 500 } }; })).went, false, "the next song from the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, media: { kind: "video", shownAt: 500 } }; })).went, false, "a video from the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, screen: "black" }; })).went, false, "Tela preta on the console: a send would lift it");
+    assert.equal((await during((d, runner) => runner.answer({ action: "black", args: { on: true }, v: 2 }))).went, false, "Tela preta on the phone");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: { ...d.cur.content, index: 1 } }; })).went, true, "only the slide moved");
+    assert.equal((await during((d, runner) => runner.answer({ action: "alertClear", v: 2 }))).went, true, "an aviso rápido taken off");
+    assert.equal((await during(() => {})).went, true);
+});
+
+test("bibleSend: what the air does not show is heard too: Encerrar with nothing on air, a newer send of the console", async (t) => {
+    const during = async (what) => {
+        const d = slowConsole(t);
+        const asks = createAsks();
+        Object.assign(d, { ask: asks.ask, mayGo: asks.may, end: async () => { asks.heard("clear"); return true; } });
+        d.cur = { ...d.cur, content: null, session: null };
+        const runner = createRemoteRunner(d);
+        const going = runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+        await d.wait(500);
+        await what(asks, runner);
+        await d.wait(4000);
+        const r = await going;
+        t.mock.timers.reset();
+        return { r, asked: d.calls.find((c) => c[0] === "sendStage")?.[2].asked };
+    };
+    const ended = await during((asks, runner) => runner.answer({ action: "end", v: 2 }));
+    assert.deepEqual([ended.r.ok, ended.r.code, ended.r.message], [false, "blocked", "Não foi ao ar: a projeção mudou enquanto carregava."]);
+    assert.equal(ended.asked, undefined);
+    const newer = await during((asks) => { asks.went(asks.ask()); });
+    assert.deepEqual([newer.r.ok, newer.asked], [false, undefined], "the console sent something after it was asked for");
+    // The ticket goes with the send, which checks it once more (useConsole's send).
+    const went = await during(() => {});
+    assert.deepEqual([went.r.ok, went.asked?.seq], [true, 1]);
+});
+
+test("setlist.add: a passage whose chapter comes late is not added after the phone was told", async (t) => {
+    const d = slowConsole(t);
+    d.readMs = 10000;
+    const runner = createRemoteRunner(d);
+    const added = runner.answer({ action: "setlist.add", args: JOHN, v: 2 });
+    const next = runner.answer({ action: "next", v: 2 });
+    await d.wait(0);
+    assert.equal((await next).ok, true, "the slides never wait behind the Setlist");
+    await d.wait(PROTOCOL.limits.slowTimeoutMs - 1);
+    assert.equal((await added).code, "busy");
+    await d.wait(5000);
+    assert.equal(d.did("addPassage"), false);
+    assert.ok(PROTOCOL.limits.slowActions.includes("setlist.add"), "the phone waits for it as for the Bíblia's");
+});
+
+test("the Equipe's messages wait in a line of their own: the slides go on at once", async (t) => {
+    const d = slowConsole(t);
+    d.youtubeTitle = () => new Promise(() => {});
+    d.createMessage = async (row) => ({ id: "m", ...row });
+    const runner = createRemoteRunner(d);
+    for (const id of ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"]) runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" });
+    const next = runner.answer({ action: "next", v: 2 });
+    await d.wait(0);
+    assert.equal(d.did("content.next"), true);
+    assert.equal((await next).ok, true);
+});
+
+test("setlist.add: the passage goes into the Setlist as it is once the chapter came, not as it was at the tap", async (t) => {
+    const d = slowConsole(t);
+    // The console draws again while the chapter loads: another item came in, or another culto was chosen.
+    let page = d;
+    const added = createRemoteRunner(() => page).answer({ action: "setlist.add", args: JOHN, v: 2 });
+    await d.wait(500);
+    const into = [];
+    page = { ...d, addPassage: async ({ ref }) => { into.push(ref.book); return { title: "João 3:16" }; } };
+    await d.wait(4000);
+    assert.equal((await added).ok, true);
+    assert.deepEqual(into, ["João"]);
+    assert.equal(d.did("addPassage"), false, "never the list of 4 s ago");
+});
+
+test("a pedido that waited behind slow links still goes in: the Equipe's page has no word for one lost", async (t) => {
+    const d = slowConsole(t, { service: { id: "svc" } });
+    const made = [];
+    d.now = () => Date.now();
+    d.youtubeTitle = () => new Promise(() => {});
+    d.createMessage = async (row) => { made.push(row.link); return { id: `m${made.length}`, ...row }; };
+    const runner = createRemoteRunner(d);
+    const all = ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"].map((id) => runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" }));
+    for (let i = 0; i < 3; i++) await d.wait(2000);
+    assert.equal(made.length, 3, "the third waited 4 s, its phone 3");
+    assert.deepEqual((await Promise.all(all)).map((r) => r.ok), [true, true, true]);
+});
+
+test("a tap that waited past what its phone waits for is dropped, never run later", async (t) => {
+    const d = slowConsole(t);
+    const runner = createRemoteRunner(d);
+    runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+    const old = runner.answer({ action: "next", v: 2 });
+    await d.wait(2000);
+    const fresh = runner.answer({ action: "next", v: 2 });
+    await d.wait(2000);
+    assert.equal((await old).code, "busy", "waited 4 s: its phone gave up at 3 s");
+    assert.equal((await fresh).ok, true, "waited 2 s");
+    assert.equal(d.calls.filter((c) => c[1] === "content.next").length, 1, "one slide, never two at once");
+    // A send still waiting when somebody ends the projection never goes after it.
+    d.calls.length = 0;
+    d.readMs = 1500;
+    runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+    const item = runner.answer({ action: "sendItem", args: { itemId: "t" }, v: 2 });
+    await d.wait(500);
+    await runner.answer({ action: "end", v: 2 });
+    await d.wait(1000);
+    assert.equal((await item).code, "blocked");
+    assert.equal(d.did("sendStage"), false);
 });

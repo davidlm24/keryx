@@ -58,7 +58,7 @@ export default function MoreTab({ live, state, caps, c, touchLock, awake, onRefr
             <div className="rm-row2">
                 <span className="rm-row2-t">
                     <b>KERYX {state?.app || ""}</b>
-                    {!device && <small>Ligado com o código da igreja. <a href="/lan/remote-code">Digitar o código de novo</a></small>}
+                    {!device && <small>Ligado com o código do controle. <a href="/lan/remote-code">Digitar o código de novo</a></small>}
                 </span>
                 <button type="button" className="rm-b is-sm" onClick={onRefresh}><Icon name="refresh" size={18} />Atualizar</button>
             </div>

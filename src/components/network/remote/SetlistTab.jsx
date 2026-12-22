@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
 import { moveToIndex } from "@/lib/console/dropOrder";
-import { addToSetlistArgs, allowed, canRun, chipOf, dragShift, dragTarget, emptyList, joinPage, libraryArgs, mediaRow, SEARCH_DEBOUNCE_MS, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
+import { allowed, canRun, chipOf, dragShift, dragTarget, emptyList, joinPage, libraryArgs, SEARCH_DEBOUNCE_MS, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
+import { libraryRows, rowPlanArgs } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet, Toggle } from "./parts";
+import { useScrollToAir } from "./useScrollToAir";
 
 // The Setlist (owner's pick "escolher"): a tap picks an item, then the sticky
 // "Enviar ao ar · título" sends it — never a send by a stray tap. Sections
@@ -30,10 +32,7 @@ export default function SetlistTab({ live, state, caps, c, onRefresh, onBible, a
     const picked = rows.find((r) => r.id === pick && !r.section) || null;
     const airId = state?.airItemId || null;
     useEffect(() => { setOrder(null); }, [state?.rev]);
-    useEffect(() => {
-        if (!airId) return;
-        scroller.current?.querySelector(`[data-id="${CSS.escape(airId)}"]`)?.scrollIntoView({ block: "center" });
-    }, [airId]);
+    useScrollToAir(scroller, airId && `[data-id="${CSS.escape(airId)}"]`, airId, active, Boolean(drag || picked));
     // What was picked and then left the Setlist is no longer picked.
     useEffect(() => { if (pick && !rows.some((r) => r.id === pick)) setPick(null); }, [pick, rows]);
 
@@ -187,7 +186,7 @@ function AddSheet({ c, onClose, onAdded, onBible }) {
         more(fresh);
     }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- key is the chip and the search
     const meta = chipOf(chip);
-    const rows = page.rows.map(mediaRow);
+    const rows = libraryRows(page.rows);
     return (
         <Sheet title="Adicionar à setlist" onClose={onClose}>
             <label className="rm-field">
@@ -199,7 +198,7 @@ function AddSheet({ c, onClose, onAdded, onBible }) {
             </div>
             <ul className="rm-list" role="list" aria-busy={loading || undefined}>
                 {rows.map((r) => {
-                    const args = addToSetlistArgs(chip, r.id);
+                    const args = rowPlanArgs(chip, r);
                     const done = added.has(`${chip}:${r.id}`);
                     return (
                         <li key={r.id} className="rm-item rm-addrow">
