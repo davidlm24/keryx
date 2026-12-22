@@ -136,3 +136,10 @@ test("a list is searched with Buscar (UX-112)", () => {
         [/placeholder="Música, artista ou culto"/, "Buscar música, artista ou culto"],
     ]), []);
 });
+
+test("whose a setting is reads the same in the search and in the sync's scope (UX-118)", () => {
+    const at = read("src/lib/console/settingsSearch.js");
+    const local = /LOCAL_USER_FIELDS[\s\S]*?console_density/.test(read("electron/db/syncScope.cjs"));
+    assert.equal(local, true, "each computer has its own density");
+    assert.match(/e\("console", "Densidade", "([^"]+)"/.exec(at)[1], /deste computador/);
+});

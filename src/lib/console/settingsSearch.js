@@ -97,7 +97,7 @@ export const SETTINGS_INDEX = [
     e("culto", "Pausa entre itens", "com o Autoplay ligado, quanto a Setlist espera antes de mandar o próximo", ["avançar sozinho", "autoplay", "setlist automática", "pausa", "próximo", "automático", "segundos", "contagem"]),
 
     e("console", "Módulos", "Biblioteca, Slides, Painel, Camadas, Temas e No ar · deste computador", ["biblioteca", "slides", "painel", "camadas", "temas", "no ar", "mostrar", "esconder", "ocultar"]),
-    e("console", "Densidade", "automática, confortável ou compacta · da igreja, viaja no backup", ["automática", "compacta", "confortável", "linhas", "altura", "notebook", "tela pequena"]),
+    e("console", "Densidade", "automática, confortável ou compacta · deste computador", ["automática", "compacta", "confortável", "linhas", "altura", "notebook", "tela pequena"]),
     e("console", "Painéis", "restaurar os painéis, a densidade e as colunas · deste computador", ["escopo", "Restaurar", "restaurar painéis", "restaurar disposição", "disposição", "layout", "colunas", "tamanhos", "padrão"]),
     e("console", "Este computador", "zoom, ao fechar e iniciar com o Windows · deste computador", ["máquina", "zoom", "fechar", "iniciar", "windows"]),
     e("console", "Esc com algo no ar", "Encerra na hora, pergunta antes ou não encerra · da igreja", ["esc", "encerrar", "perguntar", "confirmar", "desfazer", "sem querer", "acidente"]),

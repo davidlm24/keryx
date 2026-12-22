@@ -15,7 +15,7 @@ import { mediaFromYouTube } from "@/lib/mediaImport";
 import { getPrefs } from "@/hooks/useUser";
 import { serviceFundo } from "@/lib/console/defaultFundo";
 import { lookFields, lookOf } from "@/lib/console/serviceLook";
-import { CONSOLE_KIND, consoleSetlistOf, consoleSetlistRow, copyItems } from "@/lib/console/consoleSetlist";
+import { CONSOLE_KIND, consoleSetlistOf, consoleSetlistRow, copyItems, wallpaperWords } from "@/lib/console/consoleSetlist";
 import { AUTOPLAY_SAY, gapLabel } from "@/lib/console/autoplay";
 import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { stageItem } from "@/lib/console/setlist";
@@ -60,20 +60,21 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         } catch (err) { say(err?.message || "Não foi possível salvar."); }
     }, [serviceId, ensureService, say]);
 
-    // Today's papel de parede, the ONE live door (Rodada B 2026-10-14,
+    // The papel de parede of the list on screen, the ONE live door (Rodada B 2026-10-14,
     // "Papel de parede × Tema"): Camadas' Fundo pencil and Planejar o culto
     // call this. The library picks it, saved as the service's background;
     // the console's papel de parede effect then sends background.default —
     // and background.set with nothing on air — so the screen follows at once.
     const pickServiceFundo = useCallback(async () => {
         const before = serviceFundo(service);
-        const r = await pickFromLibrary({ accept: ["image", "video", "generator", "color"], title: service ? "Papel de parede do culto" : "Papel de parede de hoje", value: before || null, allowNone: Boolean(before), noneLabel: "Sem papel de parede próprio (o de qualquer outro culto)" });
+        const words = wallpaperWords(service);
+        const r = await pickFromLibrary({ accept: ["image", "video", "generator", "color"], title: words.title, value: before || null, allowNone: Boolean(before), noneLabel: "Sem papel de parede próprio (o de qualquer outro culto)" });
         if (!r || (!r.spec && !r.none)) return;
         try {
             const sid = serviceId || await ensureService();
             const row = services.find((x) => x.id === sid) || {};
             await keryx.entities.Service.update(sid, lookFields({ ...lookOf(row), background: r.none ? null : r.spec }));
-            say(r.none ? "O culto volta ao papel de parede da igreja." : "Papel de parede do culto salvo.");
+            say(r.none ? words.back : words.saved);
         } catch (err) { say(err?.message || "Não foi possível salvar o papel de parede."); }
     }, [service, services, serviceId, ensureService, pickFromLibrary, say]);
 
