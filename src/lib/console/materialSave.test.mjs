@@ -53,6 +53,30 @@ test("a question put before it: the one on air stays, and none opens already rev
     assert.deepEqual(kind.live.content.revealed, {});
 });
 
+test("a new question that only begins like an old one opens hidden, and the screens do not jump to it", () => {
+    const [negou, roma, nasceu] = [q("Quem negou Jesus?"), q("Quem foi a Roma?"), q("Onde nasceu Paulo?", 0, { options: ["Tarso", "Roma"] })];
+    const corinto = q("Quem foi a Corinto?", 0, { options: ["Apolo", "Tito"] });
+    // The second was revealed; the third is on air when the second is taken
+    // out and another one written at the end.
+    let live = onAir(quiz([negou, roma, nasceu]), 1, 1);
+    live = applyOp(live, "content.goTo", { index: 2 }, T0);
+    const other = saved(live, quiz([negou, nasceu, corinto]));
+    assert.equal(other.live.content.index, 1, "still Onde nasceu Paulo?");
+    assert.deepEqual(other.live.content.revealed, {}, "the new one is not answered yet");
+    // The one on air taken out: what came after it, never the look-alike.
+    assert.equal(saved(onAir(quiz([negou, roma, nasceu]), 1, 1), quiz([negou, nasceu, corinto])).live.content.index, 1);
+    // Another question in its place: hidden. The same one mended: as it was.
+    const swapped = saved(onAir(quiz([negou, roma, nasceu]), 1, 1), quiz([negou, corinto, nasceu]));
+    assert.equal(swapped.live.content.index, 1);
+    assert.deepEqual(swapped.live.content.revealed, {});
+    const mended = saved(onAir(quiz([negou, roma, nasceu]), 1, 1), quiz([negou, q("Quem foi preso a Roma?", 0, { options: ["Pedro", "João", "Tiago Maior"] }), nasceu]));
+    assert.deepEqual(mended.live.content.revealed, { 1: { step: 1, at: T0 } });
+    // A question that looks like the one on air, put right before it.
+    const before = saved(onAir(quiz([negou, roma]), 1, 1), quiz([negou, corinto, q("Quem foi preso a Roma?")]));
+    assert.equal(before.live.content.index, 2);
+    assert.deepEqual(before.live.content.revealed, { 2: { step: 1, at: T0 } });
+});
+
 test("only that material, on air as slides; its colours follow when they changed", () => {
     const live = onAir(quiz(Q.map((t) => q(t))), 1);
     assert.equal(materialSavedOnAir(live, quiz([], { id: "m2" }), { stamp }), null);

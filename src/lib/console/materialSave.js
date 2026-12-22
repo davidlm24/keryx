@@ -9,25 +9,30 @@ import { fundoOps } from "./backgroundSpec.js";
 
 // For each of the slides now, which of the old ones it is (-1: a new one):
 // the same words and picture (a repeated one: the same copy), else the one it
-// shares most of its words with, at least half.
+// shares most of its words with, at least half, still beside one of the
+// neighbours it had: a new question that only begins like one taken out from
+// elsewhere ("Quem foi a…") is not that one.
 const lower = (s) => wordsOf(s?.text).map((w) => w.toLowerCase());
 const same = (a, b) => (a?.text || "") === (b?.text || "") && (a?.image_url || "") === (b?.image_url || "");
+const beside = (kept, i) => [kept.slice(0, i).findLast((k) => k >= 0), kept.slice(i + 1).find((k) => k >= 0)];
 export function keptSlides(old, now) {
     const was = old || [];
     const free = new Set(was.keys());
-    const take = (i) => { free.delete(i); return i; };
-    const from = (now || []).map((s) => { const i = [...free].find((k) => same(was[k], s)); return i === undefined ? -1 : take(i); });
-    return from.map((k, i) => {
-        if (k >= 0) return k;
-        const words = lower(now[i]);
-        let best = -1, most = 0.5;
+    const from = (now || []).map((s) => { const k = [...free].find((o) => same(was[o], s)); free.delete(k); return k ?? -1; });
+    const still = was.map((_, o) => (free.has(o) ? -1 : o));
+    const pairs = [];
+    from.forEach((k, i) => {
+        if (k >= 0) return;
+        const words = lower(now[i]), sides = beside(from, i);
         for (const o of free) {
             const left = lower(was[o]), all = Math.max(left.length, words.length);
             const shared = words.filter((w) => { const at = left.indexOf(w); if (at >= 0) left.splice(at, 1); return at >= 0; }).length;
-            if (all && shared / all >= most) { if (shared / all > most || best < 0) best = o; most = shared / all; }
+            if (all && shared / all >= 0.5 && beside(still, o).some((n, side) => n === sides[side])) pairs.push([shared / all, i, o]);
         }
-        return best < 0 ? -1 : take(best);
     });
+    // The closest two first, each slide once.
+    for (const [, i, o] of pairs.sort((a, b) => b[0] - a[0])) if (from[i] < 0 && free.delete(o)) from[i] = o;
+    return from;
 }
 
 // The slide on air among the new ones; taken out, the one now in its place.
@@ -38,6 +43,12 @@ function placeOf(from, index) {
     from.forEach((k, i) => { if (k >= 0 && k < index) after = i; });
     return Math.max(0, Math.min(after + 1, from.length - 1));
 }
+
+// Whether what was revealed of `a` is still known of `b`: the same kind of
+// activity in the same words, or, on air, those words mended. A quiz question
+// with other words and none of its options is another question.
+const stillKnown = (a, b, onAir) => a.activity?.kind === b.activity?.kind
+    && (a.text === b.text || (onAir && (!a.activity?.options || a.activity.options.some((o) => b.activity.options.includes(o)))));
 
 // -> null (it is not what is on air, or it is a video or a picture now: those
 // are sent again by hand), or { index, ops }: the slide it stays on and the
@@ -51,8 +62,8 @@ export function materialSavedOnAir(live, row, { stamp, restyled = false } = {}) 
     if (stage.op !== "content.show") return null;
     const kept = keptSlides(on.slides, stage.slides);
     const index = placeOf(kept, on.index);
-    // Another kind of activity in the same words: nothing of it was revealed.
-    const from = kept.map((k, i) => (k >= 0 && on.slides[k].activity?.kind === stage.slides[i].activity?.kind ? k : -1));
+    // Any other starts hidden: no answer shows before it is given.
+    const from = kept.map((k, i) => (k >= 0 && stillKnown(on.slides[k], stage.slides[i], i === index) ? k : -1));
     const ops = restyled ? fundoOps("content.show", stamp("content.show", { ...stage.args, index }), live) : [["content.show", stage.args]];
     const { slides, title, stage: notes, style } = ops.pop()[1];
     return { index, ops: [...ops, ["content.update", { slides, title, stage: notes, index, from, ...(restyled ? { style } : {}) }]] };
