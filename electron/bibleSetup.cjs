@@ -35,6 +35,8 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
         const here = count();
         return { ...m.setupStatus(read(m), here), installing, installed: here };
     }
+    // Every window hears it (useBibleSetup): also when an edition was installed
+    // by hand (data-ipc.cjs), maybe in a Configurações in a window of its own.
     const push = async () => { try { onChange(await state()); } catch (err) { logger.warn(`[keryx-biblias] ${err.message}`); } };
 
     // Every waiting edition, one at a time (never two passes at once).
@@ -113,7 +115,7 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
     }
     function stop() { if (timer) clearTimer(timer); timer = null; }
 
-    return { state, choose, dismiss, flush, start, stop };
+    return { state, push, choose, dismiss, flush, start, stop };
 }
 
 module.exports = { createBibleSetup, SETTINGS_KEY };

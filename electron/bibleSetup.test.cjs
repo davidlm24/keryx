@@ -130,3 +130,11 @@ test("one pass at a time: a second flush while one runs waits for it", async () 
     await a;
     assert.deepEqual(r.log, ["NVI"]);
 });
+
+test("an edition installed by hand is told to every window", async () => {
+    const r = rig({ here: { NVI: 31000 }, initial: { [SETTINGS_KEY]: { asked: "2026-10-27T12:00:00Z", wanted: ["NVI"] } } });
+    r.installed.ARC = 31000;
+    await r.setup.push();
+    assert.deepEqual(r.pushed.map((s) => s.installed), [{ NVI: 31000, ARC: 31000 }]);
+    assert.equal(r.notes.length, 0, "no bell: whoever installed it was told there");
+});
