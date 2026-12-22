@@ -121,11 +121,17 @@ const shownBy = (live, item) => (!itemOnAir(live, [item]) ? null : TYPE(item) ==
 // When the item last went on air (the live clock, ms): sent from the Setlist
 // (session.itemAt), or shown again from the Biblioteca or the search, which
 // writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
-// it is not a send. 0 = not known (restoreState).
-function sentAt(live, item, song) {
-    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? airedAt(l) || 0 : 0));
+// it is not a send. `moved`: nor is a song's clip that went on as sound for
+// what was put over it (movedUnder). 0 = not known (restoreState).
+function sentAt(live, item, song, moved = null) {
+    const own = itemMedia(live, item, song)?.[1];
+    const starts = [shownBy(live, item), own && airedAt(own) !== moved ? own : null].map((l) => (l && !l.playlist ? airedAt(l) || 0 : 0));
     return Math.max(Number(live.session.itemAt) || 0, ...starts);
 }
+// The start of a song's own file while something else is on the screens: its
+// clip becomes sound in the same change that puts a verse or an aviso there
+// (videoSound.js), so it begins with them and they would not be over it.
+const movedUnder = (live, item, song) => (TYPE(item) !== "SONG" || itemOnAir(live, [item]) ? null : airedAt(itemMedia(live, item, song)?.[1]) || null);
 // When something playing passed `length` seconds (the live clock, ms), or
 // null; `slack` seconds early counts, as now.
 function passedAt(playback, length, now, slack = 0) {
@@ -202,7 +208,7 @@ function uncovered(live, item) {
 //   training: the air is the training's copy; coming or going, it is another air.
 // A song counts as it was sent, with its playback or its lyrics alone
 // (songAsSent), whatever its file does meanwhile. `base`: the lists already
-// playing when it was sent (putOver). What came back on air with
+// playing when it was sent, `own`: the layer its file plays on (putOver). What came back on air with
 // the item (a Desfazer: the song under the timer, the music) is not new.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
@@ -213,7 +219,7 @@ export const AWAY_MS = 120_000;
 export function onClock(noted, live) {
     const ms = (live?.clockMoved || 0) - (noted?.clockMoved || 0);
     if (!noted || !ms) return noted;
-    const moved = ["itemAt", "sent", "from", "seen", "since", "until"].filter((k) => Number.isFinite(noted[k])).map((k) => [k, noted[k] + ms]);
+    const moved = ["itemAt", "sent", "moved", "from", "seen", "since", "until"].filter((k) => Number.isFinite(noted[k])).map((k) => [k, noted[k] + ms]);
     return { ...noted, ...Object.fromEntries(moved), clockMoved: live.clockMoved };
 }
 export function watchStep(before, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
@@ -221,11 +227,13 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     const itemAt = live.session.itemAt || null;
     const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
     // Covered by something else, what was sent is not sent again when it is back.
-    const sent = Math.max(sentAt(live, item, same ? songAsSent(song, watch.gone) : song), same ? watch.sent : 0);
+    const asSent = same ? songAsSent(song, watch.gone) : song;
+    const moved = movedUnder(live, item, asSent) ?? (same ? watch.moved : null);
+    const sent = Math.max(sentAt(live, item, asSent, moved), same ? watch.sent : 0);
     const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
     song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), base: same && sent === watch.sent ? watch.base : listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
+    const w = { id: item.id, itemAt, training, sent, moved, own: itemMedia(live, item, asSent)?.[0] || null, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), base: same && sent === watch.sent ? watch.base : listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.
@@ -266,7 +274,7 @@ export const heldSay = ({ cover, nextId, fromId }) => `${cover}: ${nextId && nex
 export function putOver(live, item, watch) {
     const layer = ["video", "tool", "communication", "media", "content"].find((k) => live?.[k]);
     const top = layer && live[layer];
-    if (!top || !watch || !(airedAt(top) > watch.sent)) return null;
+    if (!top || !watch || layer === watch.own || !(airedAt(top) > watch.sent)) return null;
     if (item?.contentId && [top, ...(top.playlist || [])].some((x) => x.id === item.contentId)) return null;
     return TYPE(item) === "AUDIO" && top.playlist && listsOn(live)[layer] === watch.base?.[layer] ? null : layer;
 }

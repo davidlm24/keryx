@@ -10,6 +10,8 @@ import {
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
 import { undoEndOps } from "./restore.js";
+import { sendOps } from "./sendChain.js";
+import { stageFromMedia, stageFromPassage, stageFromPiece, stageFromSong, stageOp } from "./stage.js";
 import { applyBatch } from "../../../shared/live-batch.mjs";
 import { shift } from "../../../electron/liveClock.cjs";
 
@@ -698,6 +700,35 @@ test("with a verse, an aviso, a timer or a picture put over it, the Setlist wait
     const url = "keryx-media://v.mp4";
     const under = atItsEnd(clip, null, [["media.show", { kind: "video", url, id: "m2" }], onAir("i1")], [["media.toAudio", {}, T0 + 90_000], [...VERSE, T0 + 90_000]], ["audio.ended", { url }, T0 + 180_000]);
     assert.deepEqual([under.step.act, under.over], [true, "content"]);
+});
+
+test("a song's clip that goes on as sound for what is put over it is not the song sent again", () => {
+    const url = "keryx-media://clipe.mp4";
+    const item = { id: "i1", type: "SONG", contentId: "s1" };
+    const row = { id: "s1", title: "Hino", lyrics: "um\n\ndois", audio_url: url, playback_mode: "video" };
+    const send = (live, stage, now) => { const [op, args] = stageOp(stage); return applyBatch(applyOp, live, sendOps(stage, { op, args, live, now }), now); };
+    const sung = send(emptyState(T0), stageFromSong(row, { serviceItemId: "i1", serviceItemIndex: 0 }), T0);
+    assert.equal(sung.video.url, url);
+    const verse = stageFromPassage({ id: "p1", reference: "João 3:16", text: "Porque Deus" });
+    const picture = stageFromMedia({ id: "m9", type: "image", title: "Foto", file_url: "keryx-media://f.jpg" });
+    for (const [stage, layer] of [[verse, "content"], [stageFromPiece({ id: "n", title: "Almoço" }), "communication"], [picture, "media"]]) {
+        const over = send(sung, stage, T0 + 60_000);
+        assert.deepEqual([over.video, over.audio.url, over.audio.shownAt], [null, url, T0 + 60_000]);
+        let step = watchStep(null, { live: sung, item, song: row, now: T0 + 250 });
+        step = watchStep(step.watch, { live: over, item, song: row, now: T0 + 60_250 });
+        const live = applyOp(over, "audio.ended", { url }, T0 + 180_000);
+        step = watchStep(step.watch, { live, item, song: row, now: T0 + 180_250 });
+        assert.deepEqual([step.act, putOver(live, item, step.watch)], [true, layer], "the Setlist never takes it off");
+        // Taken off: the end is not said a second time.
+        const bare = layer === "content" ? null : applyOp(live, `${layer}.clear`, {}, T0 + 200_000);
+        if (bare) assert.deepEqual([bare.content.title, watchStep(step.watch, { live: bare, item, song: row, now: T0 + 200_250 }).late], ["Hino", false]);
+    }
+    // Its own clip back on the screens (Mostrar o vídeo), seen at its length
+    // before the output takes it off: nothing is over it.
+    const shown = applyOp(send(sung, stageFromPiece({ id: "n", title: "Almoço" }), T0 + 60_000), "audio.toMedia", {}, T0 + 90_000);
+    let step = watchStep(null, { live: sung, item, song: row, now: T0 + 250, reported: () => 180 });
+    step = watchStep(step.watch, { live: shown, item, song: row, now: T0 + 180_250, reported: () => 180 });
+    assert.deepEqual([step.act, putOver(shown, item, step.watch)], [true, null]);
 });
 
 test("a length that runs out under an aviso or a timer is an end there: taking it off sends nothing", () => {
