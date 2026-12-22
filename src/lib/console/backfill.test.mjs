@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { airBusy, nextFile, createStrikes, startLater, GIVES_UP } from "./backfill.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
@@ -94,4 +95,18 @@ test("startLater: after the pause, in a free moment, and it can be called off", 
     startLater(() => { ran += 1; }, 300);
     t.mock.timers.tick(300);
     assert.equal(ran, 1);
+});
+
+// The rules above do nothing by themselves: the hooks and the console apply them.
+test("the three backfills wait for the church's air, and the heavy ones count each start", () => {
+    const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const page = read("pages/Console.jsx");
+    assert.match(page, /const airHold = useAirHold\(realAir\);/, "the real air, never the practice's");
+    for (const name of ["usePosterBackfill", "useCodecBackfill", "usePagesBackfill"]) {
+        assert.match(page, new RegExp(`${name}\\([^)]+, airHold\\)`), name);
+        const hook = read(`hooks/${name}.js`);
+        assert.match(hook, /return startLater\(/, name);
+        if (name === "useCodecBackfill") continue; // a few range reads
+        assert.ok(hook.indexOf("strikes.begin(stillKey(row))") > 0 && hook.indexOf("strikes.begin(") < hook.indexOf("strikes.done(stillKey(row))"), name);
+    }
 });

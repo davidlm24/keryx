@@ -59,8 +59,9 @@ export function retryPages(id) {
     wakeWork();
 }
 
-// The PDFs somebody waits for, by who (the Prévia, the Setlist, a send that
-// was refused): made even with something on air, where the others wait.
+// The PDFs somebody waits for, by who (the Prévia, the Setlist, each send that
+// was refused: the next one refused never takes its turn away): made even with
+// something on air, where the others wait.
 const wanted = new Map();
 export function wantPages(who, ids) {
     const next = ids.filter(Boolean);
