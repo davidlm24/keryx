@@ -223,3 +223,12 @@ test("the slide's state ring survives a resting pointer while the keys walk", ()
         assert.equal(keyed, rest, cls);
     }
 });
+
+// DEZ-460: a closed group's title is read before its summary: the summary
+// takes only the room the title and the actions leave.
+test("a group's summary never takes room from its title", () => {
+    const head = inside(...CONSOLE, "section.kx-group", "h3.kx-group-h");
+    assert.equal(won(elem("span.kx-group-s", head), "flex"), "1 1 0");
+    assert.equal(won(elem("span.kx-group-s", head), "min-width"), "0");
+    assert.equal(won(elem("button.kx-group-t", head), "max-width"), "100%"); // alone too long, it still ends in "…"
+});

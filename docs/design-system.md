@@ -202,7 +202,8 @@ compositions), it is given.
 - **Anatomy.** `kx-group-h` (an h3, 28 px) › `kx-group-t` (the button: the
   12 px `kx-group-chev` and the title, 13 px, `fg-1`, 600, in sentence case) ·
   `kx-group-s`
-  (the one-line summary of what is chosen, only while closed) ·
+  (the one-line summary of what is chosen, only while closed; it takes the
+  room the title leaves and ends in "…" first) ·
   `kx-group-acts` (actions, right); `kx-group-b` › `kx-group-in` (the body).
 - **Variants.** Folding (the chevron down when open, −90° closed) or static
   (`fold={false}`, `.is-static`: a page's first area, no chevron, its title

@@ -256,7 +256,8 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 /* ---- Group (kx-group; the app's CfgGroup, settings/parts.jsx, old name .cfg-group): an area that opens and closes ----
    An h3 header (kx-group-h) 28 px tall whose button (kx-group-t) carries the chevron (kx-group-chev, turned −90°
    while closed) and the title: 13 px, fg-1, at 600, in sentence case (Rodada O, O10 — under the panel's small grey
-   caps, above the fields); the one-line summary of what is chosen (kx-group-s) only while closed; the actions
+   caps, above the fields); the one-line summary of what is chosen (kx-group-s) only while closed, in the room the
+   title leaves (it ends in "…" first); the actions
    (kx-group-acts) on the right. The body (kx-group-b › kx-group-in) is always mounted, folded to 0fr and hidden
    (inert) when closed, in the fold's time — none with reduced motion, none for a search jump (.is-instant). A
    static group (fold={false}, .is-static) has no chevron: its title starts where the fields do (12 px). The first
@@ -274,7 +275,7 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 .kx .kx-group-t .kx-section { font-size: var(--fs-content); line-height: 18px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kx .kx-group-chev { flex: none; width: 12px; height: 12px; color: var(--fg-3); transition: transform var(--dur-fold) var(--ease-fold); }
 .kx .kx-group:not(.is-open) .kx-group-chev { transform: rotate(-90deg); }
-.kx .kx-group-s { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kx .kx-group-s { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kx .kx-group-acts { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); flex: none; }
 .kx .kx-group-b { display: grid; grid-template-rows: 1fr; min-width: 0; transition: grid-template-rows var(--dur-fold) var(--ease-fold), visibility 0s; }
 .kx .kx-group:not(.is-open) > .kx-group-b { grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--dur-fold) var(--ease-fold), visibility 0s var(--dur-fold); }
