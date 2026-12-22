@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { createPortal } from "react-dom";
 import Icon from "@/components/console/Icon";
 import { allowed } from "@/lib/network/remoteView";
+import { sheetGivesBack, sheetTakesFocus } from "@/lib/network/sheetFocus";
 
 // A button that sends one command. Only it is busy while its answer is on the
 // way (a second tap is ignored); it is off while the screens are locked or
@@ -75,14 +76,24 @@ export function HoldButton({ ms, label, holding: holdingLabel = "Continue segura
 }
 
 // A sheet from the bottom over the page: Esc, the scrim or Cancelar closes it.
+// onClose is a new function each time the page behind draws (each change on
+// air), so it is read when used: in the effect's deps it took the focus out
+// of the field being typed in (sheetFocus.js). By title: one sheet may turn
+// into another in place (the pedido's and its library).
 export function Sheet({ title, onClose, children }) {
     const box = useRef(null);
+    const close = useRef(onClose);
+    close.current = onClose;
+    const [opener] = useState(() => document.activeElement);
+    useEffect(() => { if (sheetTakesFocus(box.current, document.activeElement)) box.current.focus(); }, [title]);
     useEffect(() => {
-        const key = (e) => { if (e.key === "Escape") onClose(); };
+        const key = (e) => { if (e.key === "Escape") close.current(); };
         document.addEventListener("keydown", key);
-        box.current?.focus();
-        return () => document.removeEventListener("keydown", key);
-    }, [onClose]);
+        return () => {
+            document.removeEventListener("keydown", key);
+            if (sheetGivesBack(opener, document.activeElement, document.body)) opener.focus({ preventScroll: true });
+        };
+    }, [opener]);
     return (
         <>
             <div className="rm-scrim" onClick={onClose} aria-hidden="true" />
