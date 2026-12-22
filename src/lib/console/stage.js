@@ -190,9 +190,12 @@ export function stageFromMaterial(m) {
 }
 
 // A history entry (live.history[i]) back as a stage, for "Voltar ao anterior"
-// (restore.js historyStage, what the lists call).
+// (restore.js historyStage, what the lists call). The Fundo it was over, when
+// it was not the papel de parede (entry.background, live-batch.mjs), goes back
+// with it as a send's does (fundoOps: the padlock holds).
 export function stageFromHistory(entry, restoreArgs, startOf) {
-    const [op, args] = restoreArgs(entry, startOf);
+    const [op, restored] = restoreArgs(entry, startOf);
+    const args = entry.background && (op === "content.show" || op === "tool.show") ? { ...restored, fundo: { ...entry.background } } : restored;
     const slides = entry.layer === "content" ? entry.data.slides : [];
     const kind = entry.layer === "content" ? entry.data.kind : entry.layer === "communication" ? "piece" : entry.layer;
     return { kind, id: `history:${entry.at}`, title: entry.title, meta: "Esteve no ar", slides, index: entry.layer === "content" ? entry.data.index : 0, op, args };

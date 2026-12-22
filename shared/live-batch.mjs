@@ -66,5 +66,16 @@ export function applyBatch(applyOp, state, ops, now = Date.now()) {
     return fresh.length < 2 ? next : { ...next, history: history.map((h) => (fresh.includes(h) ? { ...h, at: h.at - fresh.indexOf(h) } : h)) };
 }
 
+// What just went into the history says the Fundo it was over (`background`),
+// for the lists that put it back (stageFromHistory): the one before the whole
+// change, since a send puts its own on first and the song came back over the
+// Bíblia's picture (audit DEZ-009). Over the papel de parede, nothing.
+function overItsFundo(before, after) {
+    const bg = before.background;
+    if (!bg || after.history === before.history || JSON.stringify(bg) === JSON.stringify(before.defaultBackground ?? null)) return after;
+    const old = before.history || [];
+    return { ...after, history: after.history.map((h) => (old.includes(h) || h.data !== before[h.layer] ? h : { ...h, background: bg })) };
+}
+
 // applyOp as the holder uses it: the rules' own, and the batch.
-export const withBatch = (applyOp) => (state, op, args, now) => (op === BATCH ? applyBatch(applyOp, state, args?.ops, now) : applyOp(state, op, args, now));
+export const withBatch = (applyOp) => (state, op, args, now) => overItsFundo(state, op === BATCH ? applyBatch(applyOp, state, args?.ops, now) : applyOp(state, op, args, now));

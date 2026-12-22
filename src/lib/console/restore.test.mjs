@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyOp, emptyState, followIndex, followPosition, toolTime } from "../../../shared/live-state.mjs";
-import { applyBatch } from "../../../shared/live-batch.mjs";
+import { applyBatch, withBatch } from "../../../shared/live-batch.mjs";
 import { historyStage, restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
 import { stageFromHistory, stageOp } from "./stage.js";
 import { withManualIntro } from "./content.js";
+import { fundoOps } from "./backgroundSpec.js";
 import { discussionTime } from "../activity.js";
 import { startLookup } from "./mediaEnd.js";
 import { movedUnder } from "./airActions.js";
@@ -421,4 +422,30 @@ test("every list of what was on air goes back through historyStage, with the Mí
         assert.match(text, /historyStage\((h|back), (data\.)?media\)/, file);
         assert.doesNotMatch(text, /stageFromHistory/, file);
     }
+});
+
+// DEZ-009: the Bíblia's Voltar brought the song back over the Bíblia's picture.
+test("Voltar: the song comes back over the Fundo it was over; a timer too; never past the padlock", () => {
+    const live = withBatch(applyOp);
+    const image = (name) => ({ kind: "image", value: `keryx-media://${name}.jpg`, title: name });
+    const send = (s, op, args, at) => live(s, "batch", { ops: fundoOps(op, args, s).map(([o, a]) => ({ op: o, args: a })) }, at);
+    const start = live(live(emptyState(T), "background.default", { background: image("parede") }, T), "background.set", image("parede"), T);
+    const verse = (s) => send(s, "content.show", { kind: "bible", title: "João 3", slides: ["16"], fundo: image("biblia") }, T + 60_000);
+    const voltar = (s) => send(s, ...stageOp(historyStage(s.history[0], [])), T + 90_000);
+    for (const [op, args] of [["content.show", { kind: "lyrics", title: "Canto", slides: ["um", "dois"], index: 1 }], ["tool.show", { mode: "timer", durationMs: 60_000, style: { text_color: "#ffffff" } }]]) {
+        const over = verse(send(start, op, { ...args, fundo: image("canto") }, T + 1000));
+        assert.equal(over.background.title, "biblia");
+        assert.equal(voltar(over).background.value, "keryx-media://canto.jpg", op);
+        const held = live(over, "layers.lock", { layer: "background", locked: true }, T + 61_000);
+        assert.equal(voltar(held).background.title, "biblia", `${op}: the padlock holds the Fundo`);
+        // After an Esc too: the papel de parede came in meanwhile.
+        const gone = live(send(start, op, { ...args, fundo: image("canto") }, T + 1000), "clear", {}, T + 2000);
+        assert.equal(gone.background.title, "parede");
+        assert.equal(voltar(gone).background.title, "canto");
+    }
+    // One with no Fundo of its own keeps the one on the screens, as a send does.
+    assert.equal("fundo" in historyStage(verse(send(start, "content.show", { title: "Oração", slides: ["a"] }, T + 1000)).history[0], []).args, false);
+    // A picture or an aviso covers the whole screen: no Fundo to bring.
+    const aviso = verse(live(live(start, "background.set", image("canto"), T + 500), "communication.show", { item: { text: "Culto às 19h" } }, T + 1000));
+    assert.equal("fundo" in historyStage(aviso.history[0], []).args, false);
 });
