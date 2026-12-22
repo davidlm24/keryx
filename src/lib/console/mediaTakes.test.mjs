@@ -269,6 +269,21 @@ test("Juntar: with a lyric on the main row, a lyric on another is left with no p
     assert.deepEqual(joinSongs([R1, R2], "r1", []), { keep: [], lose: [] });
 });
 
+// The file's name is what tells it from a new one when it is picked again
+// (mediaRepeats.js): a joined row's went with the row (DEZ-154).
+test("each version keeps its file's name: added, joined, located, and as the default changes", () => {
+    const one = { id: "m", title: "Santo G", type: "audio", file_url: "keryx-media://g.mp3", duration: 200 };
+    const added = { ...one, ...addTake(one, { file_url: "keryx-media://a.mp3", key: "A", title: "Santo A" }) };
+    assert.deepEqual(added.takes.map((t) => t.title), ["Santo G", "Santo A"]);
+    const [, second] = added.takes;
+    assert.deepEqual(setDefaultTake(added, second.id).takes.map((t) => t.title), ["Santo G", "Santo A"]);
+    assert.equal(setTake(added, second.id, { file_url: "keryx-media://b.mp3", title: "Santo A novo" }).takes[1].title, "Santo A novo");
+    assert.equal(setTake(added, second.id, { key: "Bb" }).takes[1].title, "Santo A");
+    // Joined: each row's name; one that already had versions brings theirs, and its own for the default saved with none.
+    const old = { id: "o", title: "Santo antigo", type: "audio", file_url: "keryx-media://d.mp3", take_id: "d", takes: [{ id: "c", key: "C", file_url: "keryx-media://c.mp3" }, { id: "d", key: "D", file_url: "keryx-media://d.mp3" }] };
+    assert.deepEqual(joinTakes([one, R2, added, old], "m").patch.takes.map((t) => t.title), ["Santo G", R2.title, "Santo A", undefined, "Santo antigo"]);
+});
+
 test("Separar versão: the take becomes a row of its own and leaves the first", () => {
     const { patch, row: made } = splitTake(row, "a");
     assert.equal(patch.takes.length, 2);

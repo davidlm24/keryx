@@ -14,7 +14,8 @@ import { Btn, IconBtn } from "./kx";
 import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { useDialogFocus } from "./useDialogFocus";
-import { uploadFile } from "@/lib/mediaImport";
+import { uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { titleOfFile } from "@/lib/mediaRepeats";
 import { mmss } from "@/lib/console/libraryRows";
 import {
     TAKE_KEYS, TAKE_VOCALS, takesOf, defaultTake, takeLabel, takesCount, guessTake, canHaveTakes,
@@ -60,6 +61,8 @@ export function useTakeActions({ say }) {
     const write = (m, patch) => keryx.entities.Media.update(m.id, { ...patch, ...fileReset(m, patch) });
     return {
         add: (m, file) => run(async () => {
+            // One of this row's own files asks first, before it is copied (`m`: as the lists have it, with the sizes).
+            if (!(await pickRepeats([file], [m], confirm)).list.length) return null;
             const { file_url } = await uploadFile(file);
             const duration = await lengthOf(file_url);
             const row = await fresh(m);
@@ -69,7 +72,7 @@ export function useTakeActions({ say }) {
                 first = guessTake(row.title);
                 if (!first.key) first = { ...first, key: (await songsOn(row.file_url)).find((s) => s.song_key)?.song_key || "" };
             }
-            const take = { file_url, duration, ...guessTake(file.name) };
+            const take = { file_url, duration, title: titleOfFile(file), ...guessTake(file.name) };
             const patch = addTake(row, take, first);
             if (!patch) { say("Esse arquivo já é uma versão desta mídia."); return null; }
             const saved = await write(row, patch);
@@ -87,7 +90,7 @@ export function useTakeActions({ say }) {
         locate: (m, takeId, file) => run(async () => {
             const { file_url } = await uploadFile(file);
             const duration = await lengthOf(file_url);
-            const saved = await together(async () => { const row = await fresh(m); return locateEdits(row, takeId, { file_url, duration }, await usesOf([row])); });
+            const saved = await together(async () => { const row = await fresh(m); return locateEdits(row, takeId, { file_url, duration, title: titleOfFile(file) }, await usesOf([row])); });
             if (!saved) return null;
             const row = saved(m.id);
             say(`${row.title}: arquivo encontrado.`);

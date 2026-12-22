@@ -4,7 +4,9 @@
 // per file. In the code they are `takes` ("versions" already means several
 // lyrics on one file: stage.versions, chooseSongVersion); on screen, Versões.
 //
-//   Media.takes   = [{ id, key, vocal: "" | "back" | "noback", file_url, duration }]
+//   Media.takes   = [{ id, key, vocal: "" | "back" | "noback", file_url, duration, title }]
+//                   (title: the file's own name, as a Media row's: it finds the
+//                   file picked again, mediaRepeats.js; none before 2026-12-22)
 //   Media.take_id = the default one (the one that plays when nobody picks)
 //   Media.file_url stays the DEFAULT take's file, so everything that reads one
 //   file per row keeps working; a row with no takes is as it always was.
@@ -169,7 +171,7 @@ export function guessTake(fileName) {
 // Every change returns the patch for the Media row: `takes`, `take_id` and,
 // when the default changes, the row's `file_url` and `duration` with it.
 const newId = () => `t_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-const stored = ({ id, key, vocal, file_url, duration }) => ({ id, key, vocal, file_url, duration });
+const stored = ({ id, key, vocal, file_url, duration, title }) => ({ id, key, vocal, file_url, duration, ...(str(title) ? { title } : {}) });
 function patchOf(m, takes, defId) {
     const list = takes.map(cleanTake).filter(Boolean);
     // One file left: the row is a plain row again.
@@ -192,16 +194,16 @@ export const settledTakes = (m) => patchOf(m, takesOf(m), m.take_id);
 function editable(m) {
     const takes = takesOf(m);
     if (takes.length) return takes;
-    return m?.file_url ? [{ id: newId(), key: "", vocal: "", file_url: m.file_url, duration: Number(m.duration) || 0 }] : [];
+    return m?.file_url ? [{ id: newId(), key: "", vocal: "", file_url: m.file_url, duration: Number(m.duration) || 0, title: m.title }] : [];
 }
 // `first`: what the row's own file is called when this is its second one
 // ({ key, vocal }, read from its name or the lyric's key by the screen).
-export function addTake(m, { file_url, key = "", vocal = "", duration = 0 }, first = {}) {
+export function addTake(m, { file_url, key = "", vocal = "", duration = 0, title = "" }, first = {}) {
     const had = takesOf(m).length > 0;
     const takes = editable(m).map((t, i) => (!had && i === 0 ? { ...t, key: str(first.key), vocal: first.vocal || "" } : t));
     if (!file_url || takes.some((t) => t.file_url === file_url)) return null;
     const def = defaultTake({ ...m, takes }) || takes[0];
-    return patchOf(m, [...takes, { id: newId(), key, vocal, file_url, duration }], def?.id);
+    return patchOf(m, [...takes, { id: newId(), key, vocal, file_url, duration, title }], def?.id);
 }
 export function setTake(m, takeId, change) {
     const def = defaultTake(m);
@@ -289,7 +291,7 @@ export function joinTakes(rows, mainId, marks = {}) {
                 const mark = marks[t.file_url] || {};
                 const id = r === main && t.id ? t.id : newId();
                 idOf[t.file_url] = id;
-                list.push({ id, key: str(mark.key ?? t.key), vocal: mark.vocal ?? t.vocal ?? "", file_url: t.file_url, duration: t.duration });
+                list.push({ id, key: str(mark.key ?? t.key), vocal: mark.vocal ?? t.vocal ?? "", file_url: t.file_url, duration: t.duration, title: t.title || (t.id === def.id ? r.title : "") });
             }
             map[t.id] = idOf[t.file_url];
         }
