@@ -26,10 +26,11 @@ import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChang
 import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
-import { useChurchFonts } from "../console/useConsoleData";
+import { useBackgroundPrefs, useChurchFonts } from "../console/useConsoleData";
 import { themeBoxRect, rectToTheme, resizeWidth, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
+import { bgInForce, withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
 import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
@@ -135,6 +136,12 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const bg = bgSpec(draft || {});
     const setBg = (patch) => set(bgFields(patch && bg ? { ...bg, ...patch } : patch));
+    // The picture's own settings (the background library) fill what the theme
+    // does not say, here as at send (DEZ-108): the controls show what is in
+    // force, and a choice is always written, Cobrir, Centro and Sem included,
+    // or the picture's would win on air (DEZ-434).
+    const bgPrefs = useBackgroundPrefs();
+    const bgLook = bgInForce(bg, bgPrefs);
     // A theme is saved with a background from the library (owner 2026-10-14,
     // themeHasBackground): Salvar waits for one, an old theme without one
     // included; Ctrl+S without one opens the library.
@@ -271,13 +278,13 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (!draft) return null;
         try {
             let st = emptyState(madeAt.current);
-            const b = themeBackgroundArgs(viewDraft);
+            const b = withBackgroundDefaults("background.set", themeBackgroundArgs(viewDraft), bgPrefs);
             if (b) st = applyOp(st, "background.set", b, madeAt.current);
             const s = SAMPLES[sample].args;
             st = applyOp(st, "content.show", { ...s, style: { ...themeStyle(viewDraft), title: viewDraft.show_item_title !== false ? "show" : "hide" } }, madeAt.current);
             return slide && st.content.slides.length > slide ? { ...st, content: { ...st.content, index: slide } } : st;
         } catch { return null; }
-    }, [viewDraft, sample, slide]);
+    }, [viewDraft, sample, slide, bgPrefs]);
     const slides = SAMPLES[sample].args.slides.length;
     useEffect(() => {
         if (!demo.n) return undefined;
@@ -489,7 +496,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             <span className="kx-meta">{draft.overflow === "split" ? "Bíblia e Texto viram mais slides; a música diminui a letra." : "A letra diminui até o slide caber inteiro na tela."}</span>
                             </div>
                         </CfgGroup>
-                        <CfgGroup id="tema.fundo" k="tema.fundo" title="Fundo" summary={fundoSummary(draft)}>
+                        <CfgGroup id="tema.fundo" k="tema.fundo" title="Fundo" summary={fundoSummary(draft, bgPrefs)}>
                             <div className="frm nv-frm">
                             <span className="k">Fundo</span>
                             <span className="nv-inline">
@@ -498,24 +505,24 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             </span>
                             {bg && bg.kind !== "color" && bg.kind !== "generator" && <>
                                 <span className="k">Ajuste do fundo</span>
-                                <Seg small label="Ajuste do fundo" value={bg.fit || "cover"} options={[["cover", "Cobrir"], ["contain", "Conter"]]} onChange={(v) => setBg({ fit: v === "cover" ? undefined : v })} />
+                                <Seg small label="Ajuste do fundo" value={bgLook.fit} options={[["cover", "Cobrir"], ["contain", "Conter"]]} onChange={(v) => setBg({ fit: v })} />
                                 {/* Which part of the picture stays on screen
                                     (the spec always carried it; no UI until
                                     Rodada C, fase d). */}
                                 <span className="k">Posição do fundo</span>
-                                <Seg small label="Posição do fundo" value={bg.position || "center"} options={[["top", "Topo"], ["center", "Centro"], ["bottom", "Base"]]} onChange={(v) => setBg({ position: v === "center" ? undefined : v })} />
+                                <Seg small label="Posição do fundo" value={bgLook.position} options={[["top", "Topo"], ["center", "Centro"], ["bottom", "Base"]]} onChange={(v) => setBg({ position: v })} />
                             </>}
                             {bg && bg.kind !== "color" && <>
                                 <span className="k">Escurecer</span>
                                 <span className="nv-inline">
-                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100)} onChange={(e) => setBg({ dim: Number(e.target.value) / 100 })} aria-label="Escurecer o fundo" />
-                                    <span className="kx-meta">{Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100)}%</span>
+                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round(bgLook.dim * 100)} onChange={(e) => setBg({ dim: Number(e.target.value) / 100 })} aria-label="Escurecer o fundo" />
+                                    <span className="kx-meta">{Math.round(bgLook.dim * 100)}%</span>
                                 </span>
                                 {bg.kind !== "generator" && <>
                                     <span className="k">Desfoque</span>
                                     <span className="nv-inline">
-                                        <input type="range" className="le-range" min={0} max={20} step={1} value={Number(bg.blur) || 0} onChange={(e) => setBg({ blur: Number(e.target.value) === 0 ? undefined : Number(e.target.value) })} aria-label="Desfoque do fundo" />
-                                        <span className="kx-meta">{Number(bg.blur) ? `${bg.blur} px` : "Sem"}</span>
+                                        <input type="range" className="le-range" min={0} max={20} step={1} value={bgLook.blur} onChange={(e) => setBg({ blur: Number(e.target.value) })} aria-label="Desfoque do fundo" />
+                                        <span className="kx-meta">{bgLook.blur ? `${bgLook.blur} px` : "Sem"}</span>
                                     </span>
                                 </>}
                             </>}

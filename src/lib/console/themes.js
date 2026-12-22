@@ -3,6 +3,7 @@
 // selected. Shared by Camadas (apply/save) and Configurações › Temas e fundos (the
 // editor). Pure, so node --test checks it.
 import { bgSpec, cleanSpec } from "./backgroundSpec.js";
+import { bgInForce } from "./backgroundPrefs.js";
 import { themeBackgroundArgs, defaultTheme } from "./themeCore.js";
 import { SIZE_PRESETS, sameSize, sizeCqw } from "../textSize.js";
 import { TRANSITIONS, NATURAL_MS } from "./look.js";
@@ -258,11 +259,13 @@ export function placeSummary(t) {
     return `${POS_NAMES[t?.text_position] || "Meio"} · ${pctOf(width)}${margin != null && margin !== 8 ? ` · margem ${pctOf(margin)}` : ""}${t?.overflow === "split" ? " · divide" : ""}`;
 }
 
-export function fundoSummary(t) {
+// prefs: the pictures' own settings (BackgroundPref), which fill what the
+// theme does not say (bgInForce).
+export function fundoSummary(t, prefs = []) {
     const bg = bgSpec(t || {});
     if (!bg) return "Falta escolher";
     const kind = { image: "Imagem", video: "Vídeo", generator: "Gerado", color: "Cor" }[bg.kind] || "Fundo";
-    const dim = bg.kind === "color" ? null : Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100);
+    const dim = bg.kind === "color" ? null : Math.round(bgInForce(bg, prefs).dim * 100);
     return dim ? `${kind} · escurecer ${dim} %` : kind;
 }
 

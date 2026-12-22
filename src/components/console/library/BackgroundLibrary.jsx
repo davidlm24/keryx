@@ -13,14 +13,14 @@ import { codecHint, codecOfRow } from "@/lib/videoCodec";
 import { codecOf } from "@/lib/videoFiles";
 import GeneratorPanel, { GeneratorTiles } from "../GeneratorPanel";
 import { FundoDetail, useSaveBackgroundPref } from "../settings/FundosGallery";
-import { useBackgrounds, useLibrary, useThemes } from "../useConsoleData";
+import { useBackgroundPrefs, useBackgrounds, useLibrary, useThemes } from "../useConsoleData";
 import { SAMPLE_SLIDES } from "../settings/sample";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import { failureReason, importMediaFiles, mediaTypeOf, refusedSummary } from "@/lib/mediaImport";
 import { useDropTarget } from "../FileDrop";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
-import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, backgroundActions, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
+import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, backgroundActions, withBackgroundDefaults, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
 import FundoCategories from "./FundoCategories";
 import FilterChips from "./FilterChips";
 import { cleanSpec, bgArgs, bgSpec, bgLabel, sameBg } from "@/lib/console/backgroundSpec";
@@ -290,9 +290,10 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
 
     const entry = sel && (sel.kind === "image" || sel.kind === "video") ? list.find((b) => b.source === sourceOf(sel.value)) || null : null;
 
-    // The sample: the choice as it goes on air (the picture's own dim and
-    // blur from its settings; a theme's text look on a theme).
-    const previewArgs = themeMode ? themeBackgroundArgs(selTheme) : sel ? { ...bgArgs(sel, ""), ...(entry && sel.dim === undefined && entry.dim !== null ? { dim: entry.dim } : {}), ...(entry && sel.blur === undefined && entry.blur !== null ? { blur: entry.blur } : {}) } : null;
+    // The sample: the choice as it goes on air (the picture's own settings
+    // where it says nothing; a theme's text look on a theme).
+    const bgPrefs = useBackgroundPrefs();
+    const previewArgs = withBackgroundDefaults("background.set", themeMode ? themeBackgroundArgs(selTheme) : sel ? bgArgs(sel, "") : null, bgPrefs);
     const doc = useMemo(() => sampleDoc(keryx.live.now(), previewArgs, themeMode && selTheme ? themeStyle(selTheme) : {}), [JSON.stringify(previewArgs), selTheme]); // eslint-disable-line react-hooks/exhaustive-deps
     // Gerados: the background alone, big and moving.
     const big = tab === "generator";
@@ -481,7 +482,8 @@ export function FactoryThumb() {
 
 export function ThemeThumb({ theme }) {
     const waiting = themePending(theme, usePendingMedia());
-    const doc = useMemo(() => (waiting ? null : sampleDoc(keryx.live.now(), themeBackgroundArgs(theme), themeStyle(theme))), [theme, waiting]);
+    const bgPrefs = useBackgroundPrefs();
+    const doc = useMemo(() => (waiting ? null : sampleDoc(keryx.live.now(), withBackgroundDefaults("background.set", themeBackgroundArgs(theme), bgPrefs), themeStyle(theme))), [theme, waiting, bgPrefs]);
     if (waiting) return <span className="lib-thumb is-wait"><SyncWait /></span>;
     return doc ? <span className="lib-thumb"><ScreenRenderer state={doc} preview /></span> : null;
 }

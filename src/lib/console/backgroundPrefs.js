@@ -181,6 +181,14 @@ export function backgroundLook(prefs, url) {
     return { dim, blur, fit, position };
 }
 
+// What a background's controls show (the Editor de temas) and what goes on
+// air with it: its own choice, else the picture's from the library
+// (withBackgroundDefaults), else the screens' own (ScreenRenderer bgLook).
+export function bgInForce(bg, prefs) {
+    const b = withBackgroundDefaults("background.set", bg, prefs) || {};
+    return { dim: b.dim ?? (b.kind === "image" ? 0.45 : 0), blur: b.blur ?? 0, fit: b.fit || "cover", position: b.position || "center" };
+}
+
 // The arguments of an op that puts a background on the screens, with that
 // background's dim and blur filled in where the item has none of its own:
 //   content.show   style.background_image  -> style.background_dim/_blur
