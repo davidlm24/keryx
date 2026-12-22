@@ -573,6 +573,22 @@ test("chat.send / request.send: a row of the culto, quietly; the same again with
     assert.equal(none.made[0].serviceId, "draft");
 });
 
+test("request.send: the same louvor for another singer, or another file of that name, is another pedido (DEZ-064)", async () => {
+    const d = planConsole();
+    d.songs = [{ id: "s1", title: "Hino" }, { id: "s2", title: "Hino" }];
+    const runner = createRemoteRunner(d);
+    const ask = async (args) => (await runner.answer({ action: "request.send", args: { from: "Lucas", song: "Hino", ...args }, v: 2, role: "team" })).data.id;
+    const ana = await ask({ singer: "Ana", songId: "s1" });
+    assert.notEqual(await ask({ singer: "Bia", songId: "s1" }), ana, "who sings");
+    assert.notEqual(await ask({ singer: "Ana", songId: "s2" }), ana, "which song");
+    assert.notEqual(await ask({ singer: "Ana", mediaId: "m1" }), ana, "a video of that name");
+    assert.equal(d.made.length, 4);
+    assert.equal(await ask({ singer: "Ana", songId: "s1" }), ana, "a retry is still the row made");
+    // A song gone from the library loses its id before the check: a retry is the same.
+    const gone = await ask({ singer: "Caio", songId: "gone" });
+    assert.equal(await ask({ singer: "Caio", songId: "gone" }), gone);
+});
+
 test("requests: a page back from the newest; songText: a song's parts with chords", async () => {
     const messages = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, kind: i % 2 ? "pedido" : "chat", sender: "Ana", text: `t${i}`, song: i % 2 ? "Hino" : "", status: i === 1 ? "done" : "open", sentAt: new Date(Date.UTC(2026, 9, 23, 22, i)).toISOString() }));
     const d = planConsole({ messages: [...messages].reverse() });
