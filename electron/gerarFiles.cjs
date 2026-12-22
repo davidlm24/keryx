@@ -105,9 +105,9 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
 
     // KERYX 0.2.33 to 0.2.38 took every copy for a failure, so no attachment
     // ever came and the queue forgot it: the requests THIS computer brought
-    // (its links in the GERAR) whose card says "arquivo não veio"
-    // (failedBefore: their GERAR ids) go through the queue again, once
-    // (`filesAgain`).
+    // (its links in the GERAR) whose card says "arquivo não veio", or still
+    // "baixando…" (failedBefore: their GERAR ids), go through the queue again,
+    // once (`filesAgain`).
     async function again() {
         if (!failedBefore || !cfg().device || cfg().filesAgain) return;
         try {
@@ -167,7 +167,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         }
         if (waits) return true;
         // The card's last word: with no answer it is said again at the next pass.
-        if (now().told || (now().done || []).length) {
+        if (todo.length || now().told || (now().done || []).length) {
             const said = await tell(requestId, now().failed ? "failed" : "");
             if (!said || (said.error && said.error !== "refused")) return false;
         }
@@ -196,6 +196,9 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
             })().finally(() => { running = null; });
             return running;
         },
+        // Desconectar…: the queue goes with the session, so no card is left
+        // saying "baixando…" (a file on its way still arrives, and says so).
+        leaving() { for (const e of list()) if (e.told) tell(e.requestId, "failed"); },
         pending: () => list().length,
     };
 }

@@ -961,8 +961,8 @@ app.whenReady().then(async () => {
         deliver: gerarDeliver,
         importFile: ({ sourcePath, name }) => importMedia({ mediaDir, sourcePath, name }, { log: (m) => logger.warn(m) }),
         tmpDir: path.join(dataDir, "gerar-anexos"),
-        failedBefore: () => store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido", gerar_file: "failed" }, "sentAt"])
-            .filter((r) => r.external_id && r.gerar_status !== "cancelled" && r.gerar_status !== "declined").map((r) => String(r.external_id)),
+        failedBefore: () => store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido" }, "sentAt"])
+            .filter((r) => r.external_id && r.gerar_file && r.gerar_status !== "cancelled" && r.gerar_status !== "declined").map((r) => String(r.external_id)),
         fetchImpl: googleFetch,
         log: (m) => logger.warn(m),
     });
@@ -979,7 +979,7 @@ app.whenReady().then(async () => {
     // Desfazer, Excluir and the operator's reply, queued until they can go.
     gerarOutbox = createGerarOutbox({ link: gerar, settings, store, log: (m) => logger.warn(m) });
     gerar.setPending(() => gerarOutbox.pending());
-    gerar.setLeaving(() => gerarOutbox.leaving());
+    gerar.setLeaving(() => { gerarOutbox.leaving(); gerarFiles.leaving(); });
     // The KERYX library in the GERAR (contract C8, gerarLibrary.cjs): published
     // by the computer that receives, again 30 s after the Mídia stops changing.
     gerarLibrary = createGerarLibrary({ link: gerar, store, settings, log: (m) => logger.warn(m) });

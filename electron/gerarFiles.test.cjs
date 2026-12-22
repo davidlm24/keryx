@@ -183,6 +183,23 @@ test("a file taken out of the GERAR after the card said \"baixando…\": the car
     assert.equal(t.files.pending(), 0);
 });
 
+test("Desconectar: a card that said \"baixando…\" says the file did not come; one not started yet says nothing", async () => {
+    const t = setup({ atts: [att("a1", "a.mp4")], body: () => broken("VID") });
+    t.files.queue("r1");
+    await t.files.run();
+    t.files.queue("r2");
+    t.files.leaving();
+    t.data.gerar = null;
+    assert.deepEqual(says(t), ["r1:downloading", "r1:failed"]);
+});
+
+test("Desconectar while a file comes down: that one still arrives, and its card says so", async () => {
+    const t = setup({ atts: [att("a1", "a.mp3")], storage: { "u1/live_request/r1/a.mp3": "MP3" }, token: async () => { t.files.leaving(); t.data.gerar = null; return "tok"; } });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "r1:failed", "file:r1:a.mp3", "r1:"]);
+});
+
 test("a file the console refuses to write is tried five times, then said", async () => {
     const t = setup({ atts: [att("a1", "a.mp3")], storage: { "u1/live_request/r1/a.mp3": "MP3" }, answer: (it) => (it.type === "file" ? { error: "refused" } : { results: [] }) });
     t.files.queue("r1");
