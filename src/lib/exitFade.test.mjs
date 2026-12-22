@@ -54,6 +54,14 @@ test("exit fade: a video a new sound stopped fades out on the projector and on t
     assert.equal(videoExitMs(clip, applyOp(clip, "transport", { layer: "video", action: "pause" }, T0 + 5)), 0, "the same clip");
 });
 
+test("exit fade: a clip under the Tela preta or the Logo was not on the screen: nothing of it fades (DEZ-096)", () => {
+    for (const mode of ["black", "logo"]) {
+        const under = run([["video.show", CLIP], ["screen.set", { mode }]]);
+        assert.equal(videoExitMs(under, applyOp(under, "clear", { fade: 300 }, T0 + 5)), 0, mode);
+        assert.equal(videoExitMs(under, applyOp(under, "video.clear", { fade: 300 }, T0 + 5)), 0, mode);
+    }
+});
+
 test("exit fade: the eye — Tirar o vídeo fades the picture out, Mostrar o vídeo fades it in, the end of a video too", () => {
     const media = run([["content.show", song], ["media.show", CLIP]]);
     const off = applyOp(media, "media.toAudio", { fade: 300 }, T0 + 5);

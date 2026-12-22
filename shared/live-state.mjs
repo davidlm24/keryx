@@ -937,8 +937,9 @@ const OPS = {
     // `url`: the screens show what is under it, never YouTube's error page.
     "media.clear": (s, a, now) => (s.media && refusedHere(s.media, a) ? { ...remember(s, now, "media"), media: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("media", s.media, now) : {}), ...refusedPatch("media", s.media, a, now) } : null),
 
-    // The video channel: video screens and tablets (VideoProjection). It does
-    // not cover the main projector.
+    // The video channel: a clip full screen over whatever else is on air, on
+    // the projector, Letras and Vídeo (TabletVideoReceiver); only Tela preta
+    // and the Logo go over it, never a text sent after it.
     "video.show": (s, a, now) => {
         const video = { ...mediaItem(a), shownAt: now, playback: playbackFor(a, now) };
         return { ...hush(s, "video", video, a.transition, now), video, fade: exitFade(a.fade, now) };

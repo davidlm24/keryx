@@ -2,6 +2,7 @@ import React from "react";
 import OutputScreen from "@/components/screen/OutputScreen";
 import TabletVideoReceiver from "@/components/projection/TabletVideoReceiver";
 import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useOutputPref } from "@/hooks/useOutputPref";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 
@@ -14,11 +15,12 @@ export default function LyricProjection() {
     const live = useLiveState();
     const now = useLiveNow(1000);
     const logo = useChurchLogo();
+    const prefs = useOutputPref("/LyricProjection");
     useScreenKeys(live);
     return (
         <>
-            <TabletVideoReceiver muted />
-            <OutputScreen page="/LyricProjection" live={live} now={now} logoUrl={logo} audio={false} />
+            <TabletVideoReceiver page="/LyricProjection" live={live} pref={prefs.pref} muted />
+            <OutputScreen page="/LyricProjection" live={live} prefs={prefs} now={now} logoUrl={logo} audio={false} />
         </>
     );
 }
