@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks, typedBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -38,6 +38,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
     const fileRef = useRef(null);
+    const typing = useRef(null);
     const turmas = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data;
     const classes = turmas ?? EMPTY;
     const materials = useQuery({ queryKey: MATERIALS, queryFn: () => keryx.entities.BibleMaterial.list("-created_date") }).data ?? EMPTY;
@@ -152,6 +153,12 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const setQ = (i, patch) => set({ quiz_questions: qs.map((q, k) => (k === i ? { ...q, ...patch } : q)) });
     const vs = draft.slides || [];
     const setV = (i, patch) => set({ slides: vs.map((v, k) => (k === i ? { ...v, ...patch } : v)) });
+    // Typing in a verse of Complete a frase: its blanks stay on their words.
+    const typeVerse = (i, text) => {
+        if (draft.type !== "blanks") { setV(i, { text }); return; }
+        typing.current = typedBlanks(typing.current, vs[i], text);
+        setV(i, { text, blanks: typing.current.out });
+    };
     const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
     const upload = async (file) => {
         if (!file) return;
@@ -306,7 +313,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                                     <div className="sv-q-head"><b className="kx-meta">{i + 1}.</b><span style={{ flex: 1 }} />{tools("slides", vs, i, verseNames[draft.type][0])}</div>
                                                     <div className="sv-tf">
                                                         <textarea className="ed-text" rows={draft.type === "discussion" ? 2 : 3} value={v.text || ""} placeholder={verseNames[draft.type][2]} aria-label={verseNames[draft.type][2]}
-                                                            onChange={(e) => setV(i, { text: e.target.value, ...(draft.type === "blanks" ? { blanks: remapBlanks(v.text, e.target.value, blanks) } : {}) })} />
+                                                            onChange={(e) => typeVerse(i, e.target.value)} />
                                                     </div>
                                                     {draft.type === "blanks" && (
                                                         <>

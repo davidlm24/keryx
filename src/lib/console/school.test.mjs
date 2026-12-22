@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -197,6 +197,33 @@ test("Complete a frase: the blanks follow their words when the verse is edited",
     assert.deepEqual(remapBlanks(before, "Deus amou o mundo e o mundo", [4]), [6], "the second mundo stays the second");
     assert.deepEqual(remapBlanks(before, "o mundo", [1, 4]), [1], "a word gone takes its blank");
     assert.deepEqual(remapBlanks("Porque Deus amou", "Porque Deus amou, amém", [1]), [1]);
+});
+
+// DEZ-348: the blank went at the first letter deleted, or to an equal word before it.
+test("a blank stays on its word while the phrase is corrected", () => {
+    // Key by key, as the editor does: each step from the verse as last drawn.
+    const type = (v, texts) => {
+        let base = null;
+        for (const text of texts) { base = typedBlanks(base, v, text); v = { ...v, text, blanks: base.out }; }
+        return v.blanks;
+    };
+    const keys = (a, b, tail) => [...Array.from({ length: a.length }, (_, i) => a.slice(0, a.length - 1 - i)), ...Array.from({ length: b.length }, (_, i) => b.slice(0, i + 1))].map((w) => `Deus ${w}${tail}`);
+    const v = { text: "Deus amuo o mundo", blanks: [1] };
+    assert.deepEqual(type(v, keys("amuo", "amou", " o mundo")), [1], "wiped and typed again");
+    assert.deepEqual(type({ text: "amuo", blanks: [0] }, ["amu", "am", "amo", "amou"]), [0], "a phrase of one word");
+    const start = "Deus fez o mundo. ";
+    assert.deepEqual(type({ text: "Deus amou o mundo", blanks: [3] }, Array.from({ length: start.length }, (_, i) => `${start.slice(0, i + 1)}Deus amou o mundo`)), [7], "an equal word typed before it");
+    // A chip clicked in between: the count starts again from there.
+    const first = typedBlanks(null, { text: "um dois três", blanks: [0] }, "um dois três!");
+    assert.deepEqual(typedBlanks(first, { text: "um dois três!", blanks: [0, 2] }, "um dois três?").out, [0, 2]);
+    // Whole edits: a word added and another corrected; one taken out; a piece moved; another verse pasted.
+    assert.deepEqual(editedBlanks("a b c d e", "x a bb c dd e", [1, 3]), [2, 4]);
+    assert.deepEqual(editedBlanks("a b c", "a c", [1, 2]), [1]);
+    assert.deepEqual(editedBlanks("Deus amou o mundo porque quis", "o mundo porque quis Deus amou", [1, 3]), [1, 5]);
+    assert.deepEqual(editedBlanks("a b c", "x y z", [1]), [], "nothing of it is left");
+    assert.deepEqual(editedBlanks("a b", "", [1]), []);
+    // The same verses edited as Slides and back.
+    assert.deepEqual(slidesFromEdit([{ text: "a b c d", blanks: [3] }], "x y a b c d"), [{ text: "x y a b c d", blanks: [5] }]);
 });
 
 test("slides and text; blank slides dropped; images kept", () => {

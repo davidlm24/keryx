@@ -229,9 +229,53 @@ export function revealNote(activity, step, max) {
     return "revelada";
 }
 
-// Complete a frase: the blanks chosen follow their words when the verse is
-// edited (the second "mundo" stays the second "mundo"); a word that is gone
-// takes its blank with it.
+// The longest run two lists have in common, in order: [[i, j], …].
+function commonRun(a, b) {
+    const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const pairs = [];
+    for (let i = 0, j = 0; i < a.length && j < b.length;) {
+        if (a[i] === b[j]) pairs.push([i++, j++]); else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    return pairs;
+}
+
+// Complete a frase, a verse corrected by hand: each blank stays on its word.
+// The words that did not change hold their places; between two of them, as
+// many words as before are the same words being corrected; a word moved
+// elsewhere takes its blank along, and one that is gone loses it (DEZ-348).
+export function editedBlanks(before, after, blanks) {
+    const a = wordsOf(before);
+    const b = wordsOf(after);
+    const pairs = commonRun(a, b);
+    const to = new Map(pairs);
+    const taken = new Set(to.values());
+    const bounds = [[-1, -1], ...pairs, [a.length, b.length]];
+    // With nothing in common it is another text, unless it is one word long.
+    if (pairs.length || a.length === 1) for (let k = 0; k + 1 < bounds.length; k++) {
+        const [i0, j0] = bounds[k];
+        const [i1, j1] = bounds[k + 1];
+        if (i1 - i0 === j1 - j0) for (let d = 1; i0 + d < i1; d++) { to.set(i0 + d, j0 + d); taken.add(j0 + d); }
+    }
+    for (const k of blanks || []) {
+        if (a[k] === undefined || to.has(k)) continue;
+        const j = b.findIndex((w, i) => w === a[k] && !taken.has(i));
+        if (j >= 0) { to.set(k, j); taken.add(j); }
+    }
+    return [...new Set((blanks || []).filter((k) => to.has(k)).map((k) => to.get(k)))].sort((x, y) => x - y);
+}
+// The same while it is typed: always from the phrase as it was before the
+// typing (`base`, what the last key answered), so a word wiped to be typed
+// again gets its blank back. `v`: the verse as drawn; anything else that
+// changed it (a word clicked, the Bíblia's text) starts from there.
+export function typedBlanks(base, v, text) {
+    const from = base && base.last === v.text && base.out === v.blanks ? base : { text: v.text, blanks: v.blanks };
+    return { text: from.text, blanks: from.blanks, last: text, out: editedBlanks(from.text, text, from.blanks) };
+}
+
+// Complete a frase, its whole text replaced (the Bíblia's): the blanks chosen
+// follow their words (the second "mundo" stays the second "mundo"); a word
+// that is gone takes its blank with it.
 export function remapBlanks(before, after, blanks) {
     const a = wordsOf(before);
     const b = wordsOf(after);
@@ -273,14 +317,9 @@ export function slidesFromEdit(old, text) {
     const textual = prior.filter((s) => String(s.text || "").trim());
     const a = textual.map((s) => String(s.text).trim());
     const b = blocks.map((s) => s.text);
-    // Longest common subsequence of the texts.
-    const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
     const match = new Array(b.length).fill(-1);
-    const pairs = [];
-    for (let i = 0, j = 0; i < a.length && j < b.length;) {
-        if (a[i] === b[j]) { match[j] = i; pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
-    }
+    const pairs = commonRun(a, b);
+    for (const [i, j] of pairs) match[j] = i;
     // Between two matches, the changed blocks take the replaced slides in order.
     const bounds = [[-1, -1], ...pairs, [a.length, b.length]];
     for (let k = 0; k + 1 < bounds.length; k++) {
@@ -301,7 +340,7 @@ export function slidesFromEdit(old, text) {
     const out = [...(after.get(-1) || [])];
     blocks.forEach((blk, j) => {
         const was = match[j] >= 0 ? textual[match[j]] : null;
-        out.push(was ? { ...was, text: blk.text } : blk);
+        out.push(was ? { ...was, text: blk.text, ...(was.blanks ? { blanks: editedBlanks(was.text, blk.text, was.blanks) } : {}) } : blk);
         if (was) out.push(...(after.get(match[j]) || []));
     });
     return out;
