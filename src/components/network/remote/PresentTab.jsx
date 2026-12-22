@@ -39,7 +39,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                 <b>Nada no ar</b>
                 <span>O que for ao ar aparece aqui, com todos os slides para tocar.</span>
                 <div className="rm-pstack">
-                    <SetlistStrip state={state} caps={caps} c={c} />
+                    <SetlistStrip live={live} state={state} caps={caps} c={c} />
                     {canRun(caps, "library") && <button type="button" className="rm-b" onClick={onLibrary}><Icon name="media" size={20} />Abrir a Biblioteca</button>}
                 </div>
             </div>
@@ -90,7 +90,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                     <div className="rm-pair">
                         <button type="button" className="rm-b is-sm" aria-pressed={all} onClick={() => setAll((v) => !v)}><Icon name={all ? "monitor" : "list"} size={18} />{all ? "Slide no ar" : "Slides"}</button>
                     </div>
-                    <SetlistStrip state={state} caps={caps} c={c} />
+                    <SetlistStrip live={live} state={state} caps={caps} c={c} />
                 </div>
             </div>
         );
@@ -126,7 +126,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                 {!rows.length && setlist.length > 0 && <p className="rm-hint">{picked ? "Toque de novo para desmarcar." : "Toque num item para escolher."}</p>}
             </div>
             <div className="rm-foot">
-                <SetlistStrip state={state} caps={caps} c={c} picked={picked} onSent={() => setPick(null)} />
+                <SetlistStrip live={live} state={state} caps={caps} c={c} picked={picked} onSent={() => setPick(null)} />
             </div>
         </div>
     );
