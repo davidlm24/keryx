@@ -69,7 +69,7 @@ export function remember(seen, { outputs = [], clients = null }, now) {
     for (const cl of screenClients(clients)) {
         const id = netId(cl);
         present.add(id);
-        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", failedAt: cl.failed ? next[id]?.failedAt || now : null, missingAt: null, droppedAt: null });
+        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", failedAt: cl.failed ? seen[id]?.failedAt || now : null, missingAt: null, droppedAt: null });
     }
     // An id that turned out to be two windows' (electron/lan.cjs): its row is
     // now theirs, by address and page; it did not drop.

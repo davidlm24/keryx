@@ -375,6 +375,9 @@ test("a network screen that stopped drawing is Falhou, a problem, never a connec
     assert.deepEqual([rowStatus(row).text, rowStatus(row).tone], ["Falhou", "warn"]);
     const later = remember(seen, { clients: [{ ...tv, failed: true }] }, at(19, 6));
     assert.equal(later, seen, "the same failure: the alert rings once");
+    // Its stream from before the reload still listed beside the new one.
+    const both = remember(seen, { clients: [tv, { ...tv, failed: true }] }, at(19, 6));
+    assert.equal(both[netId(tv)].failedAt, seen[netId(tv)].failedAt);
     seen = remember(seen, { clients: [tv] }, at(19, 7));
     assert.equal(outputHealth({ outputs: [proj(true)], seen }).problems, 0);
 });

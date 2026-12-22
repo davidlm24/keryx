@@ -12,9 +12,9 @@
 //     chose ("" = none: the screen stays where it is); a page picked on the
 //     device itself, from its start page, becomes the remembered one too.
 //   - shared: two windows of one browser (a PC with two TVs, two OBS sources)
-//     say the same id. Found together on different pages (lan.cjs findShared), no page is kept
-//     for it and each is known by its address and page, until SHARED_MS after
-//     they were last seen together.
+//     say the same id. Found together on different pages (lan.cjs
+//     findShared), no page is kept for it and each is known by its address
+//     and page, until SHARED_MS after they were last seen together.
 //   - lastSeen moves in memory and is saved at most every 10 minutes per
 //     screen; a screen not seen for 180 days leaves by itself; 30 at most
 //     (the oldest seen goes first).
