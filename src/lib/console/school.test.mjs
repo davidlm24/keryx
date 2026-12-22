@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, teacherNotes, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -94,6 +94,10 @@ test("Salvar waits for the file being copied, and says when a video or an image 
     assert.equal(materialSaveBlock(d), "");
     assert.equal(materialSaveBlock(d, { copying: true }), "O arquivo ainda está sendo copiado. Espere terminar para salvar.");
     assert.equal(materialSaveBlock({ ...d, title: "  " }), "Dê um título ao material.");
+    // Its right option left empty (DEZ-329): said by the same door.
+    const noRight = { title: "Reis", type: "quiz", quiz_questions: [{ question: "Quem?", options: ["", "Davi", "Saul"], correct: 0 }] };
+    assert.equal(materialSaveBlock(noRight), rightEmptySay(noRight));
+    assert.match(materialSaveBlock(noRight), /^A opção marcada como certa está vazia/);
     const say = (m) => savedSay(m, stageFromMaterial({ id: "m", ...m }));
     assert.equal(say(d), "Material salvo sem o arquivo: escolha o vídeo antes de projetar.");
     assert.equal(say({ ...d, type: "image" }), "Material salvo sem o arquivo: escolha a imagem antes de projetar.");
@@ -109,7 +113,7 @@ test("a material or a class out of shape shows what it can and never breaks a li
             assert.deepEqual(materialStage(m), { slides: [], slideNotes: [] }, `${type} ${JSON.stringify(bad)}`);
             assert.equal(typeof materialMeta(m), "string");
         }
-        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: 0 });
+        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: null });
         assert.equal(materialSlides({ type: "quiz", quiz_question: "Velha?", quiz_options: bad })[0].text, "Velha?");
         assert.equal(materialSlides({ type: "blanks", slides: [{ text: "um dois", blanks: bad }] })[0].activity, undefined);
         assert.equal(textFromSlides(bad), "");
@@ -122,8 +126,24 @@ test("a material or a class out of shape shows what it can and never breaks a li
 
 test("quiz options: up to eight, empty ones left out, the right one followed", () => {
     assert.deepEqual(cleanOptions({ options: ["a", "", "c", "d"], correct: 2 }), { options: ["a", "c", "d"], correct: 1 });
-    assert.deepEqual(cleanOptions({ options: ["a", "b", ""], correct: 2 }), { options: ["a", "b"], correct: 0 }, "the right one empty: the first");
+    assert.deepEqual(cleanOptions({ options: ["a", "b", ""], correct: 2 }), { options: ["a", "b"], correct: null }, "the right one empty: none is");
     assert.equal(cleanOptions({ options: Array.from({ length: 10 }, (_, i) => `o${i}`), correct: 0 }).options.length, 8);
+});
+
+test("the option marked right left empty: no other one is shown as the answer, and Salvar says which question (DEZ-329)", () => {
+    const q = (options, correct, question = "Quem negou Jesus?") => ({ question, options, correct });
+    const m = (...qs) => ({ type: "quiz", quiz_questions: qs });
+    const hole = q(["Pedro", "João", "", "Tiago"], 2);
+    const [s] = materialSlides(m(hole));
+    assert.equal(s.activity, undefined, "an open question: nothing to light");
+    assert.equal(s.text, "Quem negou Jesus?");
+    assert.equal(materialSlides(m(q(["Pedro", "João", ""], 1)))[0].activity.correct, 1, "another one empty changes nothing");
+    assert.equal(rightEmptySay(m(hole)), "A opção marcada como certa está vazia. Escreva essa opção ou marque outra.");
+    assert.equal(rightEmptySay(m(q(["a", "b"], 1), hole)), "Pergunta 2: a opção marcada como certa está vazia. Escreva essa opção ou marque outra.");
+    // Nothing to answer yet: an open question, or one the screens leave out.
+    assert.equal(rightEmptySay(m(q(["", ""], 0), q(["a", ""], 1), q(["a", "b", ""], 2, " "), q(["a", "b"], 0))), "");
+    assert.equal(rightEmptySay({ ...m(hole), type: "truefalse" }), "");
+    assert.equal(rightEmptySay({ type: "quiz", quiz_questions: null }), "");
 });
 
 test("Verdadeiro ou falso, Complete a frase, Memorizar and Discussão become activity slides", () => {
@@ -169,6 +189,8 @@ test("a material the screens would refuse says which question is too long, and o
         { type: "slides", title: long, slides: [{ text: "a" }] },
         { type: "slides", slides: [] },
         { type: "discussion", slides: [{ text: "um", minutes: 5 }], description: "z".repeat(200001) },
+        { type: "image", image_url: "keryx-media://m.jpg", description: "Mostrar o mapa" },
+        { type: "video", video_url: "keryx-media://v.mp4", description: "z".repeat(200001) },
     ];
     for (const m of cases) {
         const stage = stageFromMaterial({ id: "m", title: "T", ...m });
@@ -307,4 +329,20 @@ test("the question on air is the class's only while nothing covers it, a clip of
     for (const [op, args] of [["video.show", { kind: "youtube", url: "https://youtu.be/x" }], ["media.show", { kind: "video", url: "keryx-media://v.mp4" }], ["tool.show", { mode: "timer", durationMs: 60000 }], ["communication.show", { item: { text: "Oi" } }]]) assert.equal(seenContent(applyOp(quiz, op, args, 1)), null, op);
     assert.equal(seenContent(null), null);
     assert.equal(seenContent(emptyState(0)), null);
+});
+
+test("the teacher's notes on the console: the Prévia's, else those of what covers the screen, never the covered item's (DEZ-340)", () => {
+    const lesson = { title: "Quiz", index: 1, slides: [{ text: "Um" }, { text: "Dois", label: "Pergunta" }], stage: { notes: "Falar baixo", slide_notes: ["", "Atos 9"] } };
+    const quiz = { title: "Quiz", notes: "Falar baixo", slide: { label: "Pergunta", text: "Atos 9" } };
+    assert.deepEqual(teacherNotes(null, { content: lesson }), quiz);
+    const map = { kind: "image", title: "Viagens de Paulo", notes: "Mostrar Antioquia" };
+    assert.deepEqual(teacherNotes(null, { content: lesson, media: map }), { title: "Viagens de Paulo", notes: "Mostrar Antioquia", slide: null });
+    assert.deepEqual(teacherNotes(null, { media: map }), { title: "Viagens de Paulo", notes: "Mostrar Antioquia", slide: null });
+    assert.equal(teacherNotes(null, { content: lesson, media: { kind: "image", title: "Foto" } }), null, "a picture of the Mídia over the quiz: not the quiz's notes");
+    assert.equal(teacherNotes(null, { content: lesson, video: { kind: "youtube", title: "Clipe" } }), null);
+    // The Prévia first, a slide with no name by its number.
+    const prev = { title: "Outro", notes: "", index: 0, slides: [{ text: "A" }], slideNotes: ["Nota A"] };
+    assert.deepEqual(teacherNotes(prev, { content: lesson }), { title: "Outro", notes: "", slide: { label: "Slide 1", text: "Nota A" } });
+    assert.deepEqual(teacherNotes({ title: "Hino", slides: [], index: 0 }, { content: lesson }), quiz);
+    assert.equal(teacherNotes(null, null), null);
 });

@@ -45,11 +45,13 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 // `motion`: an embedded drawing plays its Projeção element (a video Fundo, a
 // moving generator, the transitions) only when asked — the Multiview's
 // moving tile; every other preview is a still frame (owner 2026-11-09).
-export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
+// `teacher`: the Palco's or the Pastor's drawing, with an Escola question's
+// answer; left out, it is the class's (layoutContext, DEZ-343).
+export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService, church = null, scale = 1, teacher = false, embed = false, motion = false, ghost = false, audio = false, children }) {
     const ownNow = useLiveNow(1000, givenNow === undefined && layoutTicks(layout, live, stage));
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
-    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements }), scale, givenNow }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements]);
+    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements, teacher }), scale, givenNow }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements, teacher]);
     const base = screenState === undefined ? live : screenState;
     const screen = useMemo(() => {
         let s = base?.tool && layoutHasTimer(layout) ? { ...base, tool: null } : base;
@@ -161,13 +163,13 @@ function CurrentBody({ el, ctx, song, embed, transpose, setTranspose, cut = "" }
     // The musicians' notes ("// suave") show unless the element says no (an
     // old design never named them: the Letra atual is the musicians').
     const chorded = !intro ? twinFor(song, ctx.index, ctx.current.text, { chords: el.props.chords, annotations: el.props.annotations !== false }) : null;
-    const answer = intro ? [] : stageLines(ctx.current?.activity);
+    const answer = intro ? [] : stageLines(ctx.current?.activity, ctx.step);
     const ref = useRef(null);
     // A song's line stays one line, as on the projection (a passage wraps).
     // Chords ride over the syllables and may wrap; a twin with notes only keeps the rule.
     const withChords = Boolean(chorded) && hasInlineChords(chorded);
     const oneLine = !intro && !withChords && (ctx.content?.kind ?? "lyrics") === "lyrics";
-    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}`, true, oneLine);
+    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}:${answer}`, true, oneLine);
     return (
         <>
             <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>

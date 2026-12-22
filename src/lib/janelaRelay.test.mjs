@@ -11,6 +11,9 @@ test("a detached page sends what goes to the Prévia or on air; the console runs
     assert.ok(checkMessage({ type: "prev.send" }, "janela"));
     assert.ok(checkMessage({ type: "prev.step", d: -1 }, "janela"));
     assert.ok(checkMessage({ type: "song.saved", song: { id: "s1", title: "Hino", slides: [] } }, "janela"));
+    assert.ok(checkMessage({ type: "material.saved", material: { id: "m1", type: "quiz" }, restyled: false }, "janela"));
+    assert.equal(checkMessage({ type: "material.saved", material: { title: "sem id" }, restyled: true }, "janela"), null);
+    assert.equal(checkMessage({ type: "material.saved", material: { id: "m1" }, restyled: "sim" }, "janela"), null);
     assert.ok(checkMessage({ type: "setlist.material", material: { id: "m1", title: "Lição 1" } }, "janela"));
     assert.ok(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "Retiro", duration: 20 } }, "janela"));
     assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1" } }, "janela"), null, "an aviso has its title");

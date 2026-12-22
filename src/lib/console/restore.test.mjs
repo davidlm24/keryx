@@ -178,6 +178,14 @@ test("a history entry still restores as before (Voltar ao anterior)", () => {
     assert.throws(() => restoreArgs({ layer: "nada", data: {} }));
 });
 
+test("a video material's notes come back with it, playing as sound only too (DEZ-340)", () => {
+    const on = applyOp(emptyState(T), "media.show", { kind: "video", url: "keryx-media://filme.mp4", title: "Filme", notes: "Parar aos 2 min" }, T);
+    assert.equal(run(applyOp(on, "clear", {}, T + 2), undoEndOps(on)).media.notes, "Parar aos 2 min");
+    const sound = applyOp(on, "media.toAudio", {}, T + 1);
+    const back = run(applyOp(sound, "clear", {}, T + 2), undoEndOps(sound));
+    assert.equal(applyOp(back, "audio.toMedia", {}, T + 9).media.notes, "Parar aos 2 min", "the eye, Esc, Desfazer, the eye again");
+});
+
 test("Desfazer after Esc also puts back the Fundo the item was over (Esc put the Fundo padrão)", () => {
     let before = applyOp(emptyState(T), "background.default", { background: { kind: "color", value: "#101010" } }, T);
     before = applyOp(before, "background.set", { kind: "generator", value: "aurora", title: "Aurora" }, T);

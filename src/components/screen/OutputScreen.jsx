@@ -39,7 +39,7 @@ export default function OutputScreen({ page, live, prefs, now, logoUrl, audio, s
     const state = instant ? instantLyricsState(prepared) : prepared;
     const vars = prefVars(pref);
     const screen = layout
-        ? <LayoutRenderer embed={simulation} motion={simulation} layout={layout} live={live} screenState={state} alert={state?.alert ?? null} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
+        ? <LayoutRenderer teacher={instant} embed={simulation} motion={simulation} layout={layout} live={live} screenState={state} alert={state?.alert ?? null} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
         : <ScreenRenderer fill preview={simulation} motion={simulation} state={state} now={now} logoUrl={logoUrl} audio={audio} />;
     return vars ? <div className={prefClass(pref)} style={vars}>{screen}</div> : screen;
 }

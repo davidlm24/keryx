@@ -11,7 +11,7 @@
 // → on air) walks the activity without changing slide. The teacher's notes
 // (the material's description, and each question's own) stay in the
 // console and on the stage screen, never on the projector.
-import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
+import { wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
 import { applyOp, emptyState, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -91,10 +91,11 @@ export function leftOutSay(m) {
     return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
 }
 // Why Salvar cannot run now ("" = it can): the file still being copied would
-// stay out of the material, and nothing would point at it (DEZ-334).
+// stay out of the material, and nothing would point at it (DEZ-334); a quiz
+// question whose right option is empty has no answer to light (DEZ-329).
 export function materialSaveBlock(draft, { copying = false } = {}) {
     if (copying) return "O arquivo ainda está sendo copiado. Espere terminar para salvar.";
-    return trim(draft?.title) ? "" : "Dê um título ao material.";
+    return trim(draft?.title) ? rightEmptySay(draft) : "Dê um título ao material.";
 }
 // The toast of a save. `stage`: what it became in the Prévia (stageFromMaterial).
 export function savedSay(m, stage) {
@@ -104,17 +105,41 @@ export function savedSay(m, stage) {
 }
 const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
-// A question's options without the empty ones, the right one followed.
+// A question's options without the empty ones, the right one followed; the one
+// marked right left empty = null: no other one takes its place (DEZ-329).
 export function cleanOptions(q) {
     const all = listOf(q?.options).slice(0, MAX_OPTIONS).map((o) => String(o ?? "").trim());
     const right = Number(q?.correct) || 0;
     const options = all.filter(Boolean);
-    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : 0;
+    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : null;
     return { options, correct };
+}
+// Why Salvar refuses a quiz: a question with options to choose from whose right
+// one is empty ("" when none).
+export function rightEmptySay(m) {
+    const qs = m?.type === "quiz" ? listOf(m.quiz_questions) : [];
+    const i = qs.findIndex((q) => { if (!trim(q?.question)) return false; const { options, correct } = cleanOptions(q); return options.length >= 2 && correct === null; });
+    if (i < 0) return "";
+    return `${qs.length > 1 ? `Pergunta ${i + 1}: a` : "A"} opção marcada como certa está vazia. Escreva essa opção ou marque outra.`;
 }
 
 const trim = (v) => String(v ?? "").trim();
 const counted = (list, i, name) => `${name}${list.length > 1 ? ` ${i + 1}` : ""}`;
+
+// A fixed shuffle of a verse's words, the order they go away in: the same
+// verse always goes the same way (a small generator seeded by the text).
+export function memorizeOrder(text) {
+    const n = wordCount(text);
+    let seed = 7;
+    for (const ch of String(text || "")) seed = (Math.imul(seed, 31) + ch.codePointAt(0)) >>> 0;
+    const order = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+}
 
 // -> the slides a material shows ([{ text, label, image_url?, activity?,
 // notes? }]); [] for video and image. `notes` is the teacher's note of that
@@ -126,8 +151,8 @@ export function materialSlides(m) {
         return quizQuestions(m).map((q, i, all) => {
             const { options, correct } = cleanOptions(q);
             const slide = { text: trim(q.question), label: counted(all, i, "Pergunta") };
-            // Fewer than two options: an open question, plain text.
-            if (options.length >= 2) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
+            // Fewer than two options, or none marked right: an open question, plain text.
+            if (options.length >= 2 && correct !== null) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
             return withNotes(slide, q.notes);
         });
     }
@@ -173,9 +198,9 @@ export function materialStage(m) {
 // Why a material's slides cannot go on air ("" = they can): the live state
 // takes all of them or none, and its own words do not say which question to
 // shorten, so that is said here with the number the editor shows (DEZ-342).
-// `args`: its content.show (stageFromMaterial), tried for whatever else the
-// live state refuses, in its words.
-export function materialProblem(m, args) {
+// `args`: its content.show (stageFromMaterial; `op`: a video's or a picture's
+// own), tried for whatever else the live state refuses, in its words.
+export function materialProblem(m, args, op = "content.show") {
     const quiz = QUESTION_TYPES.includes(m.type);
     const items = quiz || VERSE_TYPES.includes(m.type) ? materialDraft(m)[quiz ? "quiz_questions" : "slides"] : [];
     const long = (s) => String(s || "").length > MAX_ACTIVITY_TEXT;
@@ -184,7 +209,7 @@ export function materialProblem(m, args) {
         const what = slide?.activity?.options?.some(long) ? "uma opção" : long(slide?.activity?.explain) ? (quiz ? "a explicação" : "a referência") : "";
         if (what) return `${counted(items, i, slide.label)}: ${what} passa de ${MAX_ACTIVITY_TEXT} letras. Encurte antes de projetar.`;
     }
-    try { applyOp(emptyState(0), "content.show", args, 0); return ""; } catch (err) { return err.message; }
+    try { applyOp(emptyState(0), op, args, 0); return ""; } catch (err) { return err.message; }
 }
 
 // The grey line under a material in a list.
@@ -204,6 +229,21 @@ export function materialMeta(m) {
 // The text on air while the class sees it: not under a video (the video
 // channel's too), a timer or an aviso (DEZ-331, EXT-004).
 export const seenContent = (live) => (live?.content && !live.tool && !live.communication && !live.media && !live.video ? live.content : null);
+
+// The notes for the teacher that the console shows (TeacherNotes): the Prévia's
+// material and its question in hand, else those of what is on air. A video or
+// a picture over the text brings its own, or none: never those of the lesson
+// it covers (DEZ-340). -> { title, notes, slide: { label, text } | null } | null
+export function teacherNotes(prev, live) {
+    const slide = (list, i, slides) => (list?.[i] ? { label: slides?.[i]?.label || `Slide ${i + 1}`, text: list[i] } : null);
+    const said = (title, notes, note) => (notes || note ? { title, notes, slide: note } : null);
+    const own = prev && said(prev.title, prev.notes, slide(prev.slideNotes, prev.index, prev.slides));
+    if (own) return own;
+    const over = live?.media || live?.video;
+    if (over) return said(over.title, over.notes, null);
+    const c = live?.content;
+    return c ? said(c.title, c.stage?.notes, slide(c.stage?.slide_notes, c.index, c.slides)) : null;
+}
 
 // The Escola's Revelar button for the slide on air: what a click does now
 // (`to`: the step it goes to) — one step on, and from the last back to the

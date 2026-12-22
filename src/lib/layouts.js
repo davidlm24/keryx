@@ -10,7 +10,8 @@
 // w, h), each with a rule for when it shows, a text look (size in cqmin,
 // font, weight, colour, alignment) and the options of its type. Pure (no
 // React, tested in layouts.test.mjs): the renderer and the editor only draw.
-import { toolTime, slideProgress, mainLayer, livePosition, airedAt } from "../../shared/live-state.mjs";
+import { toolTime, slideProgress, mainLayer, livePosition, airedAt, revealStep } from "../../shared/live-state.mjs";
+import { classText } from "./activity.js";
 import { captionParts, airFor } from "./console/caption.js";
 
 export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["publico", "Público"], ["outro", "Outros"]];
@@ -407,8 +408,11 @@ export function videoOnAir(live) {
 // 2026-11-15, V2 = A): what is on air reads as the video (its title, how
 // far it played, the Setlist's next item as the Próximo), so the lyrics,
 // chords and parts leave and the strip and the bar stay.
-export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null } = {}) {
-    const base = baseContext({ live, now, upcoming, hasService, church });
+// `teacher`: the Palco's and the Pastor's drawing. Any other is the class's: an
+// Escola item with the words its activity still hides as gaps, `step` for its
+// answer (stageLines) and none of the teacher's notes (DEZ-343).
+export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null, teacher = false } = {}) {
+    const base = baseContext({ live, now, upcoming, hasService, church, teacher });
     const video = videoOnAir(live);
     const videoTakes = Boolean(video) && (elements || []).some((e) => e.when === "video" && !e.hidden);
     if (!videoTakes) return { ...base, video };
@@ -417,13 +421,15 @@ export function layoutContext({ live, now, upcoming = [], hasService, church = n
     return {
         ...base, video, videoTakes,
         content: { kind: "video", title }, slides: [], index: 0, song: { title }, intro: false, progress: null, presentation: false,
-        current: null, next: nextItem ? { text: nextItem.title || "" } : null, slideNote: "",
+        current: null, next: nextItem ? { text: nextItem.title || "" } : null, slideNote: "", mediaNotes: "",
         elapsed: video.playback ? Math.max(0, Math.floor(livePosition(video.playback, now))) : 0,
     };
 }
 
-function baseContext({ live, now, upcoming, hasService, church }) {
-    const content = live?.content || null;
+const forClass = (c) => (c?.ref?.materialId ? { ...c, stage: {}, slides: c.slides.map((s, i) => ({ ...s, text: classText(s, revealStep(c, i)) })) } : c);
+
+function baseContext({ live, now, upcoming, hasService, church, teacher }) {
+    const content = (teacher ? live?.content : forClass(live?.content)) || null;
     const slides = content ? (content.slides?.length ? content.slides : [{ text: "" }]) : [];
     const index = content ? Math.min(content.index || 0, slides.length - 1) : 0;
     const song = content ? { title: content.title, artist: content.artist, background_image: content.style?.background_image, ...(content.stage || {}) } : null;
@@ -434,12 +440,15 @@ function baseContext({ live, now, upcoming, hasService, church }) {
     const intro = Boolean(content?.intro);
     return {
         live, now, content, slides, index, song, intro,
+        step: teacher ? 1 : revealStep(content),
         // How far the slide on air is through its time (null: nothing says).
         progress: slideProgress(live, now),
         presentation: content?.kind === "presentation",
         current: !content ? null : intro ? { text: "", label: "Introdução", intro: true } : slides[index] || null,
         next: !content ? null : intro ? slides[index] || null : slides[index + 1] || null,
         slideNote: content?.stage?.slide_notes?.[index] || "",
+        // An Escola picture's or video's own notes, for the teacher (DEZ-340).
+        mediaNotes: (teacher && live?.media?.notes) || "",
         elapsed: content?.startedAt ? Math.max(0, Math.floor((now - airedAt(content)) / 1000)) : 0,
         running: session?.startedAt ? Math.max(0, Math.floor((now - session.startedAt) / 1000)) : null,
         tool,
@@ -457,7 +466,7 @@ export const slidePage = (slide) => (slide && !slide.text && typeof slide.image_
 
 // Whether an element shows now, by its rule.
 export function elementVisible(el, ctx) {
-    if (el.when === "content") return Boolean(ctx.content);
+    if (el.when === "content") return Boolean(ctx.content || (el.type === "notes" && ctx.mediaNotes));
     if (el.when === "tool") return Boolean(ctx.tool);
     if (el.when === "idle") return !ctx.content && !ctx.tool;
     if (el.when === "blank") return mainLayer(ctx.live) === "none" && !ctx.live?.video;
@@ -498,7 +507,7 @@ export function elementText(el, ctx) {
         case "song_key": return song.song_key ? String(song.song_key) : "";
         case "bpm": return song.bpm ? String(song.bpm) : "";
         case "song_time": return ctx.content ? formatSpan(ctx.elapsed) : "";
-        case "notes": return [song.musician_notes, ctx.slideNote].filter(Boolean).join("\n");
+        case "notes": return ctx.mediaNotes || [song.musician_notes, ctx.slideNote].filter(Boolean).join("\n");
         case "text": return el.props.text || "";
         default: return undefined;
     }
@@ -651,19 +660,7 @@ export function elementState(el, ctx, extra) {
     if (!elementHasContent(el, ctx, extra)) return "empty";
     return "shown";
 }
-// The rule as the editor's list says it, "" for Sempre (the Aparece select's words).
-export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
-// The editor's "Mostrar com" state where a rule shows its element.
-export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
-// Why the editor outlines an element instead of drawing it, and what to do
-// about it; "" when it is drawn (the canvas's tooltip and the line under it;
-// owner 2026-12-16, E1 = A: it was drawn faint).
-export function ghostReason(el, state) {
-    if (state === "off") return "Escondido pelo olho na lista. Ligue o olho para ele voltar.";
-    if (state === "rule") return `Fora deste estado: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Um clique no contorno mostra a tela em “${WHEN_STATE[el.when] || "No ar"}”, ou troque Aparece para Sempre.`;
-    if (state === "empty") return "Sem nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
-    return "";
-}
+// (The words for each are the editor's: whenLabel, ghostReason in layoutEditor.js.)
 
 // ---- The editor's geometry (in % of the canvas) ----
 export const clampRect = (r) => {

@@ -383,13 +383,14 @@ function revealedWith(revealed, index, step, now) {
     return next;
 }
 // After a live edit, or put back with the item (content.show): only what fits
-// the slides now.
-function revealedFor(revealed, items) {
+// the slides now. `from`: which of the slides before each of them is, -1 a new
+// one (materialSave.js); none = by number.
+function revealedFor(revealed, items, from) {
     const out = {};
-    for (const [k, r] of Object.entries(revealed || {})) {
-        const max = activitySteps(items[Number(k)]);
-        if (max && r?.step > 0 && r.at > 0) out[k] = { ...r, step: Math.min(r.step, max) };
-    }
+    items.forEach((it, i) => {
+        const r = revealed?.[from ? from[i] : i], max = activitySteps(it);
+        if (max && r?.step > 0 && r.at > 0) out[i] = { ...r, step: Math.min(r.step, max) };
+    });
     return out;
 }
 
@@ -496,6 +497,8 @@ function mediaItem(value) {
     if (value.id !== undefined && value.id !== null) out.id = text(value.id, "Id", { max: 200 });
     // A still of a video (Media.thumbnail_url), for previews that do not play it.
     if (value.poster) out.poster = text(value.poster, "Miniatura", { max: MAX_URL });
+    // An Escola material's notes: the console and the Palco, never the projector.
+    if (value.notes) out.notes = text(value.notes, "Notas", { max: MAX_LOOSE });
     return out;
 }
 
@@ -549,6 +552,7 @@ function carried(item, now) {
     if (item.duration != null) out.duration = item.duration;
     if (item.id != null) out.id = item.id;
     if (item.poster) out.poster = item.poster;
+    if (item.notes) out.notes = item.notes;
     const pb = item.playback;
     out.playback = { paused: Boolean(pb?.paused), position: livePosition(pb, now), at: now, volume: pb?.volume ?? 1 };
     out.shownAt = now;
@@ -845,7 +849,7 @@ const OPS = {
         if (a.audio !== undefined) next.audio = text(a.audio, "Áudio", { max: MAX_URL }) || null;
         for (const [k, w] of [["ends", "Fim"], ["starts", "Início"]]) if (a[k] !== undefined) { delete next[k]; if (a[k]) next[k] = loose(a[k], w); }
         next.index = clampIndex(a.index ?? current.index, next.slides.length);
-        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides);
+        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides, a.from);
         // New marks (the song saved while on air): a follow still running keeps
         // its clock and offset; one the song no longer has goes.
         if (a.follow !== undefined) {

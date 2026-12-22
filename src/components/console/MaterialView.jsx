@@ -101,8 +101,10 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             const stage = stageFromMaterial(saved);
             c.setPrev(stage);
             c.say(savedSay(data, stage));
+            const was = JSON.parse(orig.current || "{}");
             orig.current = JSON.stringify(draft);
-            onSaved?.(saved);
+            // On air, the screens take it too, on the same question (DEZ-344).
+            onSaved?.(saved, ["text_color", "background_image", "background_color"].some((k) => (was[k] || "") !== (saved[k] || "")));
             ok = true;
         } catch (err) { c.say(err?.message || "Não foi possível."); }
         saving.current = false;

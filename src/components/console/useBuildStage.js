@@ -40,7 +40,7 @@ export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], m
             }
             return { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...ref } } };
         }
-        if (type === "TIMER") { const s = stageFromTool("timer", { minutes: Math.max(1, Math.round((item.duration || 300) / 60)) }); return { ...s, args: { ...s.args, ref } }; }
+        if (type === "TIMER") { const s = stageFromTool("timer", { seconds: item.duration || 300 }); return { ...s, args: { ...s.args, ref } }; }
         const s = stageFromText(item.title || "Texto", item.notes || item.title || "", fitFor("text"));
         return { ...s, args: { ...s.args, ref } };
     }, [serviceId, themes, fitFor, loaded?.songs, loaded?.media, songs, media]);

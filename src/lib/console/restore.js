@@ -22,7 +22,7 @@ export function restoreArgs(entry, startOf = null) {
     // `intro`: whether it was still in its beginning; past it, it does not
     // begin again (audit DEZ-431; "blank" is not kept on the live item).
     if (entry.layer === "content") return ["content.show", { kind: d.kind, ref: d.ref, title: d.title, artist: d.artist, slides: d.slides, index: d.index, style: d.style, stage: d.stage, audio: d.audio, follow: d.follow, ends: d.ends, starts: d.starts, introMode: d.intro ? d.introMode || "blank" : d.introMode, intro: Boolean(d.intro), revealed: d.revealed }];
-    if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster, ...startArgs({ url: d.url, at: startOf?.(d) }, d.url) }];
+    if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster, notes: d.notes, ...startArgs({ url: d.url, at: startOf?.(d) }, d.url) }];
     if (entry.layer === "communication") return d.playlist ? ["communication.show", { playlist: d.playlist, index: d.playlistIndex }] : ["communication.show", { item: d.item }];
     if (entry.layer === "tool") return ["tool.show", { mode: d.mode, text: d.text, style: d.style, durationMs: d.mode === "timer" ? Math.max(1, d.endsAt - d.startedAt) : undefined }];
     throw new Error(`Entrada de histórico desconhecida: ${entry.layer}`);
@@ -71,7 +71,7 @@ function goesOn(item, endedAt, from) {
 }
 function musicBack(a, endedAt) {
     const start = whereItWas(a, endedAt);
-    const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster });
+    const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster, notes: it.notes });
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
 }

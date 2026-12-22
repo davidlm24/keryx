@@ -7,6 +7,7 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
+import { materialSavedOnAir } from "@/lib/console/materialSave";
 import { readySay, refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
 import { mediaOfFile } from "@/lib/console/mediaTakes";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
@@ -739,6 +740,17 @@ export default function Console() {
         // (never over an item prepared meanwhile).
         if (prev?.airSlide && prev.id === `song:${row.id}` && c.inHand().prev === prev) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
     }, [c, data.media, data.songs, data.themes]);
+    // A material of the Escola saved while it is on air: the same, on the
+    // question it was, with what was revealed (materialSave.js); the Prévia,
+    // where the editor just put it, waits on that question too.
+    const materialSaved = async (row, restyled) => {
+        const { prev, live } = c.inHand();
+        const change = materialSavedOnAir(live, row, { stamp: c.stamp, restyled });
+        if (!change) return;
+        if (prev?.id === `material:${row.id}`) c.setPrev({ ...prev, index: change.index });
+        if (live.locked) { c.say("Telas travadas · o material no ar muda quando for enviado de novo."); return; }
+        try { await c.liveOps(change.ops); } catch { /* liveOps said why */ }
+    };
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after
@@ -1808,7 +1820,7 @@ export default function Console() {
         },
         sendNow: goStage,
         sendStage: goStage,
-        songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
+        songSaved, materialSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
         cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
         plannerFocus,
@@ -1863,6 +1875,7 @@ export default function Console() {
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
+            case "material.saved": materialSaved(m.material, m.restyled); break;
             case "setlist.media": {
                 const files = new Map(data.media.map((row) => [row.id, row]));
                 const stages = (m.mediaIds || [m.mediaId]).map((id) => files.get(id)).filter(Boolean)

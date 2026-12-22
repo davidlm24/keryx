@@ -13,6 +13,7 @@ import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
 import { START_FADE_MS } from "./songEnd.js";
 import { songForTake, takesOf, withTake } from "./mediaTakes.js";
+import { mmss } from "./libraryRows.js";
 
 // A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
 // its show op starts there with a short fade in, as a song's (songEnd.js
@@ -159,10 +160,13 @@ export function stageFromPieceList(list) {
     return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 } };
 }
 
-export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
-    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: `Timer ${minutes} min`, freetext: "Texto livre" };
+// `seconds`: a Setlist timer's own length, which need not be whole minutes
+// (DEZ-432: "Timer 1:30" counted from 2:00).
+export function stageFromTool(mode, { text = "", minutes = 5, seconds = minutes * 60 } = {}) {
+    minutes = seconds / 60;
+    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: seconds % 60 ? `Timer ${mmss(seconds)}` : `Timer ${minutes} min`, freetext: "Texto livre" };
     const args = { mode, text };
-    if (mode === "timer") args.durationMs = minutes * 60000;
+    if (mode === "timer") args.durationMs = seconds * 1000;
     return { kind: "tool", id: `tool:${mode}:${text}:${minutes}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
 }
 
@@ -171,7 +175,8 @@ export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
 // options and answer, revealed on the same slide: content.reveal), video and
 // image through the media layer. The teacher's notes ride along for the
 // console and the stage screen (content.stage.notes, and each question's in
-// content.stage.slide_notes), never the projector.
+// content.stage.slide_notes; a video's or a picture's on the media item,
+// DEZ-340), never the projector.
 export function stageFromMaterial(m) {
     const notes = String(m.description || "").trim();
     const meta = materialMeta(m);
@@ -179,7 +184,9 @@ export function stageFromMaterial(m) {
         const url = m.type === "video" ? m.video_url : m.image_url;
         if (!url) return { ...stageFromText(m.title || "Material", m.title || ""), id: `material:${m.id}`, meta, notes, missing: true };
         const s = stageFromMedia({ id: m.id, type: m.type, file_url: url, title: m.title || "" });
-        return { ...s, id: `material:${m.id}`, meta, notes };
+        const args = notes ? { ...s.args, notes } : s.args;
+        const blocked = materialProblem(m, args, s.op);
+        return { ...s, args, id: `material:${m.id}`, meta, notes, ...(blocked ? { blocked } : {}) };
     }
     const { slides, slideNotes } = materialStage(m);
     const style = { text_color: m.text_color || "", background_image: m.background_image || "", background_color: m.background_image ? "" : (m.background_color || "") };
