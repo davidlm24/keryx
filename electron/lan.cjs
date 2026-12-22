@@ -54,6 +54,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { MEDIA_PREFIX, BUNDLED_PREFIX, within, sendFile } = require("./server.cjs");
 const { deviceName, NAME_MAX } = require("./phoneDevices.cjs");
+const { airOnly } = require("./live.cjs");
 
 // Pages that work from the live state and the database alone (no
 // window.opener to talk to), under the outputs' factory names
@@ -781,7 +782,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             // Screens only watch; the operator changes the live state on the KERYX computer.
             if (req.method !== "GET") return json(res, 405, { error: { message: "Esta tela só pode ler os dados.", status: 405 } }, { Allow: "GET" });
             if (!live) return json(res, 503, { error: { message: "Projeção indisponível.", status: 503 } });
-            return json(res, 200, { data: live.get() });
+            return json(res, 200, { data: airOnly(live.get()) });
         }
 
         if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405, { Allow: "GET, HEAD" }).end();
@@ -827,10 +828,13 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 // its code, only the profile; the Equipe's, its messages too
                 // (Rodada Q).
                 const { entity } = change;
+                if (!clients.size) return;
                 broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (client.role === "team" && entity === "ServiceMessage") || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
             });
             if (live) {
-                unsubscribeLive = live.onChange((snapshot) => broadcast(`event: live\ndata: ${JSON.stringify(snapshot)}\n\n`));
+                unsubscribeLive = live.onChange((snapshot) => {
+                    if (clients.size) broadcast(`event: live\ndata: ${JSON.stringify(airOnly(snapshot))}\n\n`);
+                });
             }
             // The heartbeat (a named event): pages tell a quiet service from a
             // dead link by it (network.js lastEventAt; the remote is stale

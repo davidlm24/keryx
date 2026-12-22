@@ -249,6 +249,9 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     assert.equal(data.content.slides[0].text, "Santo, santo, santo");
     assert.equal(data.content.style.background_image, "keryx-media://fundo.png", "the screen maps media URLs itself");
     assert.equal(typeof data.serverNow, "number");
+    // What was on air before stays on the computer: 9 passages in a row made
+    // each frame 104 kB instead of 12 (PERF-004).
+    assert.equal("history" in data, false);
     for (const method of ["POST", "PUT", "DELETE"]) {
         const refused = await fetch(`${f.base}/api/live`, { method, headers: { "x-keryx": "1" }, body: method === "DELETE" ? undefined : "{}" });
         assert.equal(refused.status, 405, method);
@@ -264,7 +267,10 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     const lines = text.split("\n");
     const at = lines.indexOf("event: live");
     assert.ok(at >= 0, "named live event");
-    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, 2);
+    const shown = JSON.parse(lines[at + 1].slice(6));
+    assert.equal(shown.rev, 2);
+    assert.equal("history" in shown, false);
+    assert.equal(f.live.get().history.length, 1, "the console keeps it");
     controller.abort();
 });
 

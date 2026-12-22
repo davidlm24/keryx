@@ -187,6 +187,9 @@ the pages and node:test):
 
 **Plumbing (step 1, built):** `electron/live.cjs` holds it and broadcasts the
 whole snapshot after each change (a few KB; no diffs to get out of order).
+The outputs and the network screens get it without `history` (`airOnly` in
+`electron/live.cjs`): only the console and its pages read that, and it is
+most of the document.
 IPC `keryx:live:get` / `keryx:live:call` / `keryx:live-change`; network
 screens read `GET /api/live` and `event: live` on `/api/events`, never write.
 In the pages: `keryx.live` (`src/api/liveClient.js`), `useLiveState()` /

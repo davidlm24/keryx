@@ -10,12 +10,32 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const OUTPUT_NAMES = require("../shared/outputNames.json");
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const SAVE_DELAY_MS = 300;
 
 // ESM from CommonJS: loaded once at startup, before the first window opens.
 const loadLiveRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "live-state.mjs")).href);
+
+// What the screens get: the document without what was on air before (Voltar
+// ao anterior), which only the console and its pages read — eight passages
+// make it nine times the size, on every change (PERF-004).
+const DRAWS_ONLY = new Set([...Object.keys(OUTPUT_NAMES), "/Som", "/Render"]);
+function airOnly(snapshot) {
+    const air = { ...snapshot };
+    delete air.history;
+    return air;
+}
+// The snapshot for the app window at this address: a page not known to only
+// draw gets it whole.
+function snapshotFor(url, snapshot) {
+    try {
+        return DRAWS_ONLY.has(new URL(url).pathname.replace(/\/+$/, "")) ? airOnly(snapshot) : snapshot;
+    } catch {
+        return snapshot;
+    }
+}
 
 function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, afterCrash = false }) {
     const listeners = new Set();
@@ -49,10 +69,19 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
 
     const snapshot = () => ({ ...state, serverNow: now() });
 
+    // The document's size, each part measured once: an op keeps the parts it
+    // does not touch by reference.
+    const sizes = new WeakMap();
+    const sizeOf = (part) => {
+        if (part === null || typeof part !== "object") return String(part).length;
+        if (!sizes.has(part)) sizes.set(part, JSON.stringify(part).length);
+        return sizes.get(part);
+    };
+
     function call(op, args) {
         const next = rules.applyOp(state, op, args, now());
         if (next === state) return snapshot();
-        if (JSON.stringify(next).length > MAX_BYTES) {
+        if (Object.values(next).reduce((sum, part) => sum + sizeOf(part), 0) > MAX_BYTES) {
             throw new rules.LiveError("Conteúdo grande demais para projetar.", 413);
         }
         state = next;
@@ -85,4 +114,4 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
     };
 }
 
-module.exports = { createLive, loadLiveRules };
+module.exports = { createLive, loadLiveRules, airOnly, snapshotFor };
