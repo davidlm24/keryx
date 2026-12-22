@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Empty } from "./kx";
 import { editionCredit } from "@/lib/bibleEditions";
-import { useBibleEditions } from "./useBibleEditions";
+import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { getChapter, installedVersions } from "@/lib/bibleText";
 
 const KEY = "keryx.console.bible.compare";
@@ -18,7 +18,8 @@ export default function BibleCompareView({ book, chapter, version, sel, onSelect
     const editions = useBibleEditions();
     const [chosen, setChosen] = useState(() => loadChosen() || [version, version === "ACF" ? "NVI" : "ACF"]);
     const [cols, setCols] = useState({}); // version -> { verses } | { error } | { loading }
-    useEffect(() => { installedVersions().then(setInstalled).catch(() => {}); }, []);
+    const installRev = useInstalledRev();
+    useEffect(() => { installedVersions().then(setInstalled).catch(() => {}); }, [installRev]);
     useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(chosen)); } catch { /* not remembered */ } }, [chosen]);
     useEffect(() => {
         let alive = true;
@@ -30,6 +31,16 @@ export default function BibleCompareView({ book, chapter, version, sel, onSelect
         }
         return () => { alive = false; };
     }, [chosen, book, chapter]);
+
+    // An edition that was missing may have just come: its column is read again.
+    const place = useRef("");
+    place.current = `${book} ${chapter}`;
+    useEffect(() => {
+        const at = place.current;
+        for (const v of chosen) if (cols[v]?.error) {
+            getChapter(v, book, chapter).then((r) => { if (place.current === at) setCols((c) => (c[v]?.error ? { ...c, [v]: { verses: r.verses, source: r.source } } : c)); }).catch(() => {});
+        }
+    }, [installRev]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const toggle = (v) => setChosen((c) => (c.includes(v) ? (c.length > 1 ? c.filter((x) => x !== v) : c) : [...c, v].slice(-4)));
     const numbers = (() => {

@@ -78,14 +78,14 @@ test("the worship loops: the owner's first colours, a ramp and degradês each", 
 });
 
 test("the shaders stay out of the outputs' first load", () => {
-    // Only GeneratorBackground loads them, and only through import().
+    // Only GeneratorBackground loads them, with the WebGL that draws them, and only through import().
     const screen = path.join(here, "../components/screen");
     for (const name of fs.readdirSync(screen).filter((f) => /\.jsx?$/.test(f))) {
         const src = fs.readFileSync(path.join(screen, name), "utf8");
-        assert.doesNotMatch(src, /from\s+["']@\/lib\/(generators|generatorShaders)["']/, `${name} imports the generators statically`);
+        assert.doesNotMatch(src, /from\s+["']@\/lib\/(generators|generatorShaders|generatorRenderer)["']/, `${name} imports the generators statically`);
     }
     const bg = fs.readFileSync(path.join(screen, "GeneratorBackground.jsx"), "utf8");
-    assert.match(bg, /import\(["']@\/lib\/generatorShaders["']\)/);
+    assert.match(bg, /import\(["']@\/lib\/generatorRenderer["']\)/);
     assert.match(bg, /import\(["']@\/lib\/generatorCanvas["']\)/);
     assert.doesNotMatch(bg, /from\s+["']@\/lib\/generatorCanvas["']/);
 });
@@ -141,13 +141,54 @@ test("a slow window steps its moving canvases down twice, to the 960 of before, 
     const feed = (ms, n = PACE_SAMPLE) => { for (let i = 0; i < n; i++) pace.add(ms); };
     feed(33.3);
     assert.equal(slower, 0);
-    feed(50, PACE_SAMPLE - 1); pace.add(1000); feed(50, PACE_SAMPLE - 1);
-    assert.equal(slower, 0, "a throttled frame (a hidden pane: 1 a second) starts the sample over");
+    feed(1000, 100);
+    assert.equal(slower, 0, "a throttled window (a hidden pane: 1 a second) is not a slow GPU");
+    feed(50, PACE_SAMPLE - 1); pace.add(1000);
+    assert.equal(slower, 0);
     pace.add(50);
-    assert.equal(slower, 1);
+    assert.equal(slower, 1, "nor does one long frame start the sample over (DEZ-206)");
     assert.equal(movingSize(projector, 1).w, 1440);
     feed(50); feed(50);
     assert.equal(slower, 2, "no third step");
     assert.equal(movingSize(projector, 1).w, 960);
     assert.equal(movingSize({ width: 960, height: 540 }, 2).w, 960, "a 2× screen at the last step draws what it drew before");
+});
+
+test("the slowest graphics cards step down too, and soon (DEZ-206)", async () => {
+    // A module of its own per case: the step is the window's.
+    const run = async (tag, gapAt, seconds) => {
+        const m = await import(`./generatorCanvas.js?${tag}`);
+        const at = [];
+        let t = 0;
+        const pace = m.pacer(() => at.push(t / 1000));
+        for (let i = 0; t < seconds * 1000; i++) { const gap = gapAt(i); t += gap; pace.add(gap); }
+        return { at, w: m.movingSize({ width: 1920, height: 1080 }, 1).w };
+    };
+    const slowest = await run("a", () => 260, 7);
+    assert.equal(slowest.w, 960, "under 4 frames a second: both steps");
+    assert.ok(slowest.at[1] < 7, `both within seconds, not ${slowest.at}`);
+    assert.equal((await run("b", (i) => (i % 40 === 39 ? 260 : 120), 20)).w, 960, "a hitch now and then does not hide a slow GPU");
+    assert.equal((await run("c", (i) => (i % 20 === 19 ? 400 : 33.3), 60)).w, 1920, "nor does it make a good one slow");
+    assert.equal((await run("d", () => 1000, 60)).w, 1920);
+});
+
+test("a window's moving backgrounds share one clock: a copy goes on where the first one was (DEZ-205)", async () => {
+    const { makeClock } = await import("./generatorCanvas.js");
+    const clock = makeClock();
+    clock.take(5_000);
+    assert.equal(clock.time(5_000), 0, "the first one starts at 0");
+    assert.equal(clock.time(605_000), 600);
+    // A picture goes on air: the screen's canvas leaves and the fading copy's comes, in one commit.
+    clock.release(605_000);
+    clock.take(605_002);
+    assert.equal(clock.time(605_002), 600.002);
+    // The monitor beside the Prévia: a second canvas, the same moment.
+    clock.take(610_000);
+    clock.release(611_000);
+    assert.equal(clock.time(611_000), 606);
+    // Gone for more than a moment: the next one starts over, so the number never grows for a whole day.
+    clock.release(612_000);
+    clock.take(700_000);
+    assert.equal(clock.time(700_000), 0);
+    assert.equal(clock.time(699_990), 0, "a frame's time may be a little before its mount");
 });

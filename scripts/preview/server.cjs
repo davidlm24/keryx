@@ -12,6 +12,7 @@
 //   GET  /__keryx/outputs      the output pages (electron/outputs.cjs)
 //   GET  /__keryx/bible        installed Bible versions (rows per version)
 //   POST /__keryx/bible-online { code, book, chapter } one chapter from bolls.life (electron/bible.cjs)
+//   POST /__keryx/bible-search { version, terms, books, limit } verses with those words (electron/bibleSearch.cjs)
 //   POST /__keryx/bible-install { version } downloads an edition into the preview's store
 //   POST /__keryx/bible-file?version=&name= (bytes) installs an edition of the list from a file
 //   POST /__keryx/bible-own-read?name= (bytes) reads a file for an edition of the church's own
@@ -51,16 +52,18 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { pipeline } = require("node:stream");
 const crypto = require("node:crypto");
 const { createStore } = require("../../electron/db/store.cjs");
 const { createLive, loadLiveRules } = require("../../electron/live.cjs");
 const { OUTPUTS } = require("../../electron/outputs.cjs");
-const { within, sendFile } = require("../../electron/server.cjs");
+const { within, sendFile, mediaHeaders } = require("../../electron/server.cjs");
 const { remoteCommand, remoteReply, remoteTimeout } = require("../../electron/lan.cjs");
 const PROTOCOL = require("../../shared/remoteProtocol.json");
 const schema = require("../../electron/db/schema.json");
 const { seed } = require("./fixtures.cjs");
 const bible = require("../../electron/bible.cjs");
+const { createBibleSearch } = require("../../electron/bibleSearch.cjs");
 const { createSystemFonts } = require("../../electron/systemFonts.cjs");
 const { createLyrics } = require("../../electron/lyrics.cjs");
 const { createYouTube } = require("../../electron/youtube.cjs");
@@ -126,6 +129,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
     const systemFonts = createSystemFonts();
     const lyrics = createLyrics();
     const ownBible = bible.createOwnInstaller(store);
+    const bibleSearch = createBibleSearch(store, { books: bible.BOOK_NAMES });
     const live =createLive({ file: path.join(dir, "live.json"), rules: await loadLiveRules(), log });
     seed(store);
     const packages = createPackages({ root: path.join(dir, "pacotes"), mediaDir, importMedia, log });
@@ -224,7 +228,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 return json(res, 200, { data: Boolean(done) });
             }
             if (route === "outputs" && req.method === "GET") return json(res, 200, { data: OUTPUTS.map(({ key, label, windowName }) => ({ key, label, windowName })) });
-            if (route === "bible" && req.method === "GET") return json(res, 200, { data: store.countBy("BibleVerse", "version") });
+            if (route === "bible" && req.method === "GET") return json(res, 200, { data: bible.installedVersions(store) });
             // This PC's fonts, as the desktop's main process lists them.
             if (route === "fonts" && req.method === "GET") return json(res, 200, { data: await systemFonts.list() });
             if (route === "font" && req.method === "GET") {
@@ -257,6 +261,10 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 const { version } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
                 try { return json(res, 200, { data: await bible.installFromSource(store, version) }); } catch (err) { return json(res, 200, failure(err)); }
             }
+            if (route === "bible-search" && req.method === "POST") {
+                const args = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
+                try { return json(res, 200, { data: await bibleSearch(args) }); } catch (err) { return json(res, 200, failure(err)); }
+            }
             // "Do arquivo…" and Instalar uma edição própria… (the bytes the
             // browser picked), as the desktop's main process does them.
             if (route === "bible-file" && req.method === "POST") {
@@ -269,7 +277,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
             }
             if (route === "bible-own" && req.method === "POST") {
                 const { op, ...args } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
-                try { return json(res, 200, { data: op === "remove" ? ownBible.remove(args.sigla) : ownBible.install(args) }); } catch (err) { return json(res, 200, failure(err)); }
+                try { return json(res, 200, { data: op === "remove" ? await ownBible.remove(args.sigla) : await ownBible.install(args) }); } catch (err) { return json(res, 200, failure(err)); }
             }
             if (route === "media" && req.method === "POST") {
                 const bytes = await readBody(req, MAX_FILE);
@@ -292,7 +300,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 const got = exported.get(url.searchParams.get("token"));
                 if (!got) return json(res, 404, { error: { message: "Pacote não encontrado.", status: 404 } });
                 res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${got.name}"`, "Cache-Control": "no-store" });
-                return fs.createReadStream(got.file).pipe(res);
+                return pipeline(fs.createReadStream(got.file), res, () => {});
             }
             if (route === "package-open" && req.method === "POST") {
                 const bytes = await readBody(req, MAX_FILE);
@@ -346,7 +354,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
         let stat;
         try { stat = fs.statSync(file); } catch { return res.writeHead(404).end(); }
         if (!stat.isFile()) return res.writeHead(404).end();
-        return sendFile(req, res, file, stat, { "Cache-Control": "no-store" });
+        return sendFile(req, res, file, stat, { ...mediaHeaders(file), "Cache-Control": "no-store" });
     }
 
     return {

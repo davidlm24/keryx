@@ -3,7 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn } from "./kx";
 import { useDialogFocus, useDialogStart } from "./useDialogFocus";
-import { installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
+import { installedVersions, installedOrder, forgetInstalledVersions } from "@/lib/bibleText";
 import { BIBLE_VERSIONS, editionPlan } from "@/lib/bibleBooks";
 import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
@@ -109,6 +109,7 @@ export default function VerifyView({ c, items, data, media: rows = data.media, l
         if (keryx.isDesktop) {
             forgetInstalledVersions();
             const installed = await installedVersions({ refresh: true }).catch(() => ({}));
+            const order = await installedOrder().catch(() => []);
             const used = new Set();
             used.add(getPrefs().bible_version);
             // The version each reading was saved with (BiblePassage.version).
@@ -123,7 +124,7 @@ export default function VerifyView({ c, items, data, media: rows = data.media, l
             for (const v of used) {
                 const info = BIBLE_VERSIONS.find((b) => b.id === v);
                 const count = installed[v];
-                const plan = editionPlan(v, Object.keys(installed));
+                const plan = editionPlan(v, order);
                 const offline = plan.fallback ? `sem internet, os capítulos ainda não lidos vêm da ${plan.fallback}` : "sem internet, não aparece";
                 const fix = info?.install ? { label: installing === v ? "Instalando…" : "Instalar", run: () => installBible(v) } : null;
                 // An edition of the church's own: its file, never a download.

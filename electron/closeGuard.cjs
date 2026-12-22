@@ -1,8 +1,9 @@
 // Closing the console closes the KERYX and blanks every screen. With
 // "Perguntar antes de fechar" on (Configurações › Console) the X always asks
-// first, and says so when something is on air. Never in the way of a quit already decided: the updater,
-// an import or a restore (app.exit or app.quit, which say so through
-// before-quit), nor of the smoke run unless it is testing this.
+// first, and says so when something is on air. Never in the way of a quit already decided: the updater
+// (which let every page answer before it, letGo), an import or a restore
+// (app.exit or app.quit, which say so through before-quit), nor of the smoke
+// run unless it is testing this.
 
 // This computer's console preferences (settings.json "machine").
 const MACHINE_KEY = "machine";
@@ -51,35 +52,66 @@ const askLeave = (dialog, win) => (askLeaveFn ? askLeaveFn() : dialog.showMessag
 // What a window emits when the operator chose "Continuar editando".
 const KEPT_OPEN = "keryx:kept-open";
 
-// Closing KERYX: these windows (the Editor) close first, so one with unsaved
-// changes asks while the console is still up. -> resolves true once all of
-// them closed, false as soon as one stayed (it emitted KEPT_OPEN); the quit
-// then does not happen. A window that does neither within `wait` ms (a page
-// that hung) is destroyed; while a question is on screen the main process
-// waits for it, so that clock never runs out under it.
-function closeAll(windows, { wait = 3000 } = {}) {
-    const open = (windows || []).filter((w) => !w.isDestroyed());
-    if (!open.length) return Promise.resolve(true);
+// One window's page unloads. -> true once it closed, false when it stayed (it
+// emitted KEPT_OPEN). One that does neither within `wait` ms (a page that
+// hung) is destroyed; while its question is on screen the main process waits
+// for it, so that clock never runs out under it.
+function closeOne(w, wait) {
     return new Promise((resolve) => {
-        let left = open.length;
-        let settled = false;
-        const undo = [];
-        const finish = (ok) => {
-            if (settled) return;
-            settled = true;
-            for (const u of undo) u();
-            resolve(ok);
-        };
-        for (const w of open) {
-            const onClosed = () => { left -= 1; if (left === 0) finish(true); };
-            const onKept = () => finish(false);
-            const timer = setTimeout(() => { if (!settled && !w.isDestroyed()) w.destroy(); }, wait);
-            w.once("closed", onClosed);
-            w.once(KEPT_OPEN, onKept);
-            undo.push(() => { clearTimeout(timer); w.removeListener("closed", onClosed); w.removeListener(KEPT_OPEN, onKept); });
-        }
-        for (const w of open) if (!w.isDestroyed()) w.close();
+        const done = (ok) => { clearTimeout(timer); w.removeListener("closed", onClosed); w.removeListener(KEPT_OPEN, onKept); resolve(ok); };
+        const onClosed = () => done(true);
+        const onKept = () => done(false);
+        const timer = setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, wait);
+        w.once("closed", onClosed);
+        w.once(KEPT_OPEN, onKept);
+        w.close();
     });
 }
 
-module.exports = { MACHINE_KEY, machinePrefs, shouldConfirmClose, setAsk, askClose, setAskLeave, askLeave, KEPT_OPEN, closeAll };
+// Closing KERYX: these windows (the detached pages) close first, so one with
+// unsaved changes asks while the console is still up. -> resolves true once
+// all of them closed, false as soon as one stayed; the quit then does not
+// happen. One at a time, each with its own clock: the first one's question
+// holds the main process, and the clocks of the others ran out behind it.
+async function closeAll(windows, { wait = 3000 } = {}) {
+    for (const w of windows || []) if (!w.isDestroyed() && !(await closeOne(w, wait))) return false;
+    return true;
+}
+
+// Whether a page inside the console's own window has changes not saved
+// (src/lib/console/unsaved.js). One that does not answer has nothing to save.
+async function hasUnsaved(win, wait) {
+    if (!win || win.isDestroyed()) return false;
+    let timer = null;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, wait, false); });
+    try {
+        return Boolean(await Promise.race([win.webContents.executeJavaScript("Boolean(window.keryxUnsaved && window.keryxUnsaved())"), late]));
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// Before KERYX closes (the console's X) or restarts (Instalar e reiniciar):
+// the console's own pages answer for their changes, then the other windows
+// close. closing(): they are closing for the quit; keptOpen(): KERYX stays
+// after all. quiet: nobody clicked (the update's countdown), so with anything
+// unsaved, in a detached page too, KERYX stays and no question comes up by
+// itself. -> true when it may go.
+async function letGo({ dialog, win, others, closing = () => {}, keptOpen = () => {}, wait = 1500, quiet = false }) {
+    let ok = false;
+    try {
+        if (quiet) for (const w of others()) if (await hasUnsaved(w, wait)) return false;
+        ok = !(await hasUnsaved(win, wait)) || (!quiet && askLeave(dialog, win));
+        if (ok) {
+            closing();
+            ok = await closeAll(others());
+        }
+    } finally {
+        if (!ok) keptOpen();
+    }
+    return ok;
+}
+
+module.exports = { MACHINE_KEY, machinePrefs, shouldConfirmClose, setAsk, askClose, setAskLeave, askLeave, KEPT_OPEN, closeAll, letGo };

@@ -13,19 +13,23 @@ const CLIP = "http://m/clipe.mp4";
 function air(rows = []) {
     let doc = emptyState(T0);
     let at = T0;
+    let lookup = endLookup(rows);
     const sent = [];
     const changes = [];
     const tick = createAirWatch({
         live: () => doc,
         now: () => at,
         send: async (ops) => { changes.push(ops.map(([op]) => op)); sent.push(...ops); doc = applyBatch(applyOp, doc, ops.map(([op, args]) => ({ op, args })), at); },
-        endOf: endLookup(rows),
+        endOf: (item) => lookup(item),
     });
     return {
         sent,
         changes,
         get doc() { return doc; },
         act: (op, args) => { doc = applyOp(doc, op, args, at); },
+        rows: (list) => { lookup = endLookup(list); },
+        // Time that passed with nobody watching here (before the training).
+        wait: (sec) => { at = T0 + sec * 1000; },
         // Ten times a second, as the console's interval, up to `sec`.
         play: async (sec) => { while (at < T0 + sec * 1000) { at += 100; tick(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); } },
     };
@@ -73,7 +77,7 @@ test("a song's Fim takes it off the church's screens, once, when its media cross
     assert.equal(a.doc.content, null);
     assert.equal(a.doc.audio, null);
     assert.equal(a.doc.ended?.url, URL, "an end, for the Autoplay");
-    assert.deepEqual(a.sent.filter(([op]) => op === "clear"), [["clear", { ended: true, soundFade: 3000 }]]);
+    assert.deepEqual(a.sent.filter(([op]) => op === "clear"), [["clear", { ended: true, startedAt: T0, soundFade: 3000 }]]);
 });
 
 test("a song already past its Fim when the training starts plays on (as the console's own watcher)", async () => {
@@ -92,7 +96,31 @@ test("a Mídia file with an end of its own leaves there, locked or not", async (
     assert.ok(a.doc.media);
     await a.play(5);
     assert.equal(a.doc.media, null);
-    assert.deepEqual(a.sent, [["media.clear", { fade: 1000, ended: true }]]);
+    assert.deepEqual(a.sent, [["media.clear", { fade: 1000, soundFade: 1000, ended: true, shownAt: T0 }]]);
+});
+
+test("a file whose row left the Mídia meanwhile keeps the end it had, and one moved behind it plays on", async () => {
+    const rows = [{ id: "m1", type: "video", file_url: CLIP, end_at: "4", end_fade: "0" }];
+    const a = air(rows);
+    a.act("media.show", { kind: "video", url: CLIP, title: "Clipe", id: "m1" });
+    await a.play(1);
+    a.rows([]);
+    await a.play(5);
+    assert.equal(a.doc.media, null, "as the console's own watcher (createEndWatch)");
+    // Its Fim moved behind the playhead before the training: let play on then, and now.
+    const b = air([{ id: "m1", type: "video", file_url: CLIP, end_at: "4", end_fade: "0" }]);
+    b.act("media.show", { kind: "video", url: CLIP, title: "Clipe", id: "m1" });
+    b.wait(6);
+    await b.play(8);
+    assert.ok(b.doc.media);
+    assert.deepEqual(b.sent, []);
+    const c = air();
+    c.act("audio.show", { kind: "audio", url: URL, title: "Hino" });
+    c.act("content.show", song({ follow: undefined, ends: { url: URL, at: 5, fade: 0 } }));
+    c.wait(6);
+    await c.play(8);
+    assert.ok(c.doc.content && c.doc.audio);
+    assert.deepEqual(c.sent, []);
 });
 
 test("an audio file's end is one change, as the console's own watcher sends it", async () => {

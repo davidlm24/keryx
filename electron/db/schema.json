@@ -140,7 +140,8 @@
           "type": "text"
         },
         "phrases": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "event_date": {
           "type": "text"
@@ -349,19 +350,36 @@
           "type": "text"
         },
         "slides": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "image_url": "value",
+            "ref": "value",
+            "blanks": "list",
+            "rounds": "value",
+            "minutes": "value",
+            "notes": "value"
+          }
         },
         "quiz_question": {
           "type": "text"
         },
         "quiz_options": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "quiz_correct": {
           "type": "real"
         },
         "quiz_questions": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "question": "value",
+            "options": "list",
+            "correct": "value",
+            "explain": "value",
+            "notes": "value"
+          }
         },
         "video_url": {
           "type": "text"
@@ -465,7 +483,11 @@
           "type": "text"
         },
         "slides": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "duration": "value"
+          }
         },
         "version": {
           "type": "text",
@@ -528,7 +550,11 @@
           "type": "text"
         },
         "slides": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "image_url": "value"
+          }
         },
         "slide_index": {
           "type": "real",
@@ -538,13 +564,19 @@
           "type": "text"
         },
         "quiz_options": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "quiz_correct": {
           "type": "real"
         },
         "quiz_questions": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "question": "value",
+            "options": "list",
+            "correct": "value"
+          }
         },
         "quiz_index": {
           "type": "real",
@@ -581,7 +613,18 @@
           "default": "shadow"
         },
         "overlays": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "id": "value",
+            "type": "value",
+            "content": "value",
+            "x": "value",
+            "y": "value",
+            "width": "value",
+            "opacity": "value",
+            "z_index": "value",
+            "enabled": "value"
+          }
         },
         "timestamp": {
           "type": "real"
@@ -623,7 +666,13 @@
           "type": "text"
         },
         "students": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "name": "value",
+            "age": "value",
+            "parent_phone": "value",
+            "attendance": "list"
+          }
         },
         "meeting_time": {
           "type": "text"
@@ -760,7 +809,12 @@
           "type": "text"
         },
         "files": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "url": "value",
+            "type": "value",
+            "duration": "value"
+          }
         },
         "text_color": {
           "type": "text",
@@ -874,7 +928,11 @@
           "type": "text"
         },
         "slides": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "duration": "value"
+          }
         },
         "slide_index": {
           "type": "real",
@@ -903,7 +961,18 @@
           "default": "shadow"
         },
         "overlays": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "id": "value",
+            "type": "value",
+            "content": "value",
+            "x": "value",
+            "y": "value",
+            "width": "value",
+            "opacity": "value",
+            "z_index": "value",
+            "enabled": "value"
+          }
         },
         "status": {
           "type": "text",
@@ -972,10 +1041,22 @@
           "type": "real"
         },
         "pages": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "url": "value",
+            "w": "value",
+            "h": "value"
+          }
         },
         "takes": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "id": "value",
+            "key": "value",
+            "vocal": "value",
+            "file_url": "value",
+            "duration": "value"
+          }
         },
         "take_id": {
           "type": "text"
@@ -1031,6 +1112,7 @@
         },
         "hidden_kinds": {
           "type": "json",
+          "list": true,
           "default": []
         },
         "content_rule": {
@@ -1090,7 +1172,8 @@
           "default": "Culto de Celebração"
         },
         "songs": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "notes": {
           "type": "text"
@@ -1123,7 +1206,11 @@
           "type": "text"
         },
         "options": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "votes": "value"
+          }
         },
         "is_active": {
           "type": "boolean",
@@ -1210,7 +1297,13 @@
           "type": "text"
         },
         "items": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "device_id": "value",
+            "device_name": "value",
+            "content_type": "value",
+            "content_title": "value"
+          }
         },
         "is_active": {
           "type": "boolean",
@@ -1399,7 +1492,17 @@
           "type": "text"
         },
         "elements": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "id": "value",
+            "type": "value",
+            "x": "value",
+            "y": "value",
+            "width": "value",
+            "height": "value",
+            "z_index": "value",
+            "alignment": "value"
+          }
         },
         "is_default": {
           "type": "boolean",
@@ -1433,7 +1536,8 @@
           "type": "text"
         },
         "options": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "correct_index": {
           "type": "real"
@@ -1477,13 +1581,15 @@
           "type": "text"
         },
         "participants": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "winner": {
           "type": "text"
         },
         "runners_up": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "num_winners": {
           "type": "real",
@@ -1525,6 +1631,7 @@
         },
         "elements": {
           "type": "json",
+          "list": {},
           "default": []
         },
         "background": {
@@ -1592,10 +1699,22 @@
           "type": "text"
         },
         "worship_team": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "member_id": "value",
+            "member_name": "value",
+            "role": "value"
+          }
         },
         "items": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "type": "value",
+            "item_id": "value",
+            "title": "value",
+            "order": "value",
+            "notes": "value"
+          }
         },
         "notes": {
           "type": "text"
@@ -1789,7 +1908,15 @@
           "type": "json"
         },
         "items": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "type": "value",
+            "title": "value",
+            "contentId": "value",
+            "order": "value",
+            "duration": "value",
+            "notes": "value"
+          }
         },
         "isDefault": {
           "type": "boolean",
@@ -1872,10 +1999,19 @@
           "default": ""
         },
         "line_starts": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "slides": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "text": "value",
+            "label": "value",
+            "is_chorus": "value",
+            "chorded": "value",
+            "start": "value",
+            "duration": "value"
+          }
         },
         "category": {
           "type": "text",
@@ -2042,6 +2178,9 @@
         "bible_version": {
           "type": "text"
         },
+        "bible_version_here": {
+          "type": "text"
+        },
         "bible_book_names": {
           "type": "text"
         },
@@ -2100,16 +2239,20 @@
           "type": "text"
         },
         "console_hidden_modules": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "background_categories": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "media_categories": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "song_duplicates_kept": {
-          "type": "json"
+          "type": "json",
+          "list": true
         },
         "logo_corner": {
           "type": "text"
@@ -2333,7 +2476,14 @@
           "type": "text"
         },
         "assignments": {
-          "type": "json"
+          "type": "json",
+          "list": {
+            "role": "value",
+            "assignee_name": "value",
+            "assignee_phone": "value",
+            "confirmed": "value",
+            "notes": "value"
+          }
         },
         "status": {
           "type": "text",

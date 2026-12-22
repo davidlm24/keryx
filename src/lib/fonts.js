@@ -154,7 +154,7 @@ export function familyFromFileName(name) {
     return s || "Fonte";
 }
 // The face's weight and style from a file's name, the same words.
-export const faceFromFileName = (name) => weightOfStyle(String(name || "").replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/(?<=[a-z])(?=[A-Z])/g, " "));
+export const faceFromFileName = (name) => weightOfStyle(String(name || "").replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/([a-z])(?=[A-Z])/g, "$1 "));
 
 // "Esta fonte vem num arquivo de coleção…": the refusal for a .ttc.
 export const COLLECTION_HINT = "Esta fonte vem num arquivo de coleção (.ttc) que as telas não leem; escolha outra ou um arquivo .ttf/.otf.";

@@ -21,7 +21,9 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import useSortable from "./useSortable";
 import { setDragGhost } from "./dragGhost";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
-import { parseReference, formatReference } from "@/lib/bibleBooks";
+import { formatReference } from "@/lib/bibleBooks";
+import { referenceFrom } from "@/lib/console/quickRef";
+import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
 import { parseDuration, formatDuration } from "@/lib/songImport";
@@ -286,22 +288,24 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items), [svc, form?.startTime, items]);
 
     // -- Items ------------------------------------------------------------------
-    const add = async (row) => {
+    // note: what else its toast has to say (the edition that came instead).
+    const add = async (row, note = "") => {
         closeAdder();
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
         const over = insertionIndex(items, anchor);
         const created = over < items.length
-            ? await addAt(row, over)
-            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), `${row.title} na setlist.`);
+            ? await addAt(row, over, note)
+            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(row, note));
         if (anchor && created?.id) setAnchor(created.id);
         return created;
     };
     // A row of the Adicionar list dropped at a slot of the setlist (owner
     // 2026-11-17): it goes there, closed; the list stays open for the next.
-    const addAt = async (row, over) => {
+    const addedWords = (row, note) => [`${row.title} na setlist.`, note].filter(Boolean).join(" ");
+    const addAt = async (row, over, note = "") => {
         const list = items.slice();
-        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), `${row.title} na setlist.`);
+        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), addedWords(row, note));
         if (!created?.id) return null;
         list.splice(over, 0, created);
         await run(renumber(list));
@@ -375,21 +379,21 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     };
     const replaceSong = (it) => { setAdding("SONG"); setReplacingId(it.id); setPick(""); };
 
-    // The Bible button: a reference ("Jo 3:16-21") becomes a passage item.
+    // The Bible button: a reference ("Jo 3:16-21", "jo 3 16") becomes a
+    // passage item, built as the Bíblia's own (biblePassage.js).
     const addBible = async (text) => {
-        const r = parseReference(text);
+        const r = referenceFrom(text);
         if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return; }
         setBusy("bible");
         try {
             // The edition chosen in the Bíblia (online when not installed, an
-            // installed one when that fails).
-            const got = await readChapter(bibleVersionWanted(), r.book, r.chapter);
-            const version = got.version;
-            const verses = r.verseStart ? got.verses.filter((v) => v.number >= r.verseStart && v.number <= (r.verseEnd || r.verseStart)) : got.verses;
-            if (!verses.length) throw new Error(`${formatReference(r)} não existe na ${version}.`);
-            const reference = formatReference(r);
-            const row = await keryx.entities.BiblePassage.create({ reference: `${reference} · ${version}`, book: r.book, chapter: r.chapter, verses: r.verseStart ? `${r.verseStart}${r.verseEnd && r.verseEnd !== r.verseStart ? `-${r.verseEnd}` : ""}` : "", text: verses.map((v) => `${v.number} ${v.text}`).join("\n"), slides: verses.map((v) => ({ text: `${v.number} ${v.text}`, label: `v. ${v.number}` })), version });
-            await add({ type: "BIBLE", title: reference, contentId: row.id, duration: Math.max(60, verses.length * 20) });
+            // installed one when that fails; the toast says so).
+            const prefs = getPrefs();
+            const { note, ...got } = await readReference(r, { wanted: bibleVersionWanted(), second: prefs.bible_version_2 }, readChapter);
+            const passage = referencePassage({ ref: r, ...got, prefs, fitFor: c.fitFor });
+            if (!passage) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
+            const row = await keryx.entities.BiblePassage.create(passage);
+            await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar a passagem."); }
         setBusy("");
     };

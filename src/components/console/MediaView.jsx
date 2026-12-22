@@ -36,7 +36,7 @@ import FilterChips from "./library/FilterChips";
 import { MediaCategories } from "./library/FundoCategories";
 import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouTubeJobs";
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
-import { cleanSourceUrl, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
+import { cleanSourceUrl, sourceLink, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
 import { getYouTubeId } from "@/utils/youtube";
 import TakesList, { JoinTakesDialog, useTakeActions } from "./MediaTakes";
 import { canHaveTakes, canJoin, defaultTake, takesOf, takesCount, takesTip } from "@/lib/console/mediaTakes";
@@ -83,7 +83,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // Baixar para a Mídia (owner 2026-10-27): the downloads main runs, by row.
     const jobs = useYouTubeJobs();
     const download = (m) => downloadToMedia(m, { askText, say: c.say });
-    const openYouTube = (m) => window.open(m.source_url || m.file_url, "_blank", "noopener");
+    const openYouTube = (m) => { const link = sourceLink(m); if (link) window.open(link, "_blank", "noopener"); };
     // A YouTube row's line: the download, else what the check or the player found.
     const ytLine = (m) => jobMeta(jobs.get(m.id)) || linkNote(m);
     const locateRef = useRef(null);
@@ -292,7 +292,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         m.missing && !m.syncing && { label: "Localizar…", icon: "folder", onSelect: () => locate(m) },
         isYouTubeRow(m) && !jobActive(jobs.get(m.id)) && menuItem("baixarParaMidia", { onSelect: () => download(m) }),
         isYouTubeRow(m) && jobActive(jobs.get(m.id)) && { label: "Cancelar o download", icon: "x", onSelect: () => cancelDownload(m) },
-        (isYouTubeRow(m) || m.source_url) && menuItem("abrirNoYouTube", { onSelect: () => openYouTube(m) }),
+        (isYouTubeRow(m) || sourceLink(m)) && menuItem("abrirNoYouTube", { onSelect: () => openYouTube(m) }),
         onAddToSetlist && !m.missing && !m.syncing && m.type !== "powerpoint" && menuItem("adicionarSetlist", { onSelect: () => onAddToSetlist(m) }),
         !m.missing && menuItem("exportar", { onSelect: () => exportRows([m]) }),
         menuItem("excluir", { kbd: keyHint("delete"), onSelect: () => remove([m]) }),
@@ -314,10 +314,15 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             const patch = { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) };
             const linked = syncedSongsForMedia(m, songs);
             if (!linked.length) await keryx.entities.Media.update(m.id, patch);
-            else await keryx.entities.Media.saveTimeline([
-                { entity: "Media", id: m.id, stamp: m.updated_date, patch },
-                ...linked.map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
-            ]);
+            else {
+                // Read again after the copy (it may take minutes): a row written
+                // meanwhile (the star, a still, another computer) refused the new file.
+                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => keryx.entities.Song.get(song.id))]);
+                await keryx.entities.Media.saveTimeline([
+                    { entity: "Media", id: m.id, stamp: row.updated_date, patch },
+                    ...tied.filter((song) => song.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
+                ]);
+            }
             c.say(`${m.title}: arquivo encontrado.`);
         } catch (err) { fail(err); }
     };
@@ -599,7 +604,7 @@ function MediaInfo({ m, downloaded, category, onInfo, onUnlink, onOpenYouTube })
                         onChange={(e) => setSource(e.target.value)} onBlur={() => onInfo(m, { source_url: source })} onKeyDown={enter} aria-invalid={bad || undefined} />
                     {bad && <span className="kx-meta kx-warn">Não é um link (comece com https://). Nada foi salvo.</span>}
                     <div className="mv-side-acts">
-                        <Btn small onClick={() => onOpenYouTube(m)}><Icon name="youtube" />Abrir no YouTube</Btn>
+                        <Btn small disabled={!sourceLink(m)} onClick={() => onOpenYouTube(m)}><Icon name="youtube" />Abrir no YouTube</Btn>
                         <Btn small onClick={() => onUnlink(m)} title="O arquivo fica; saem o link e as marcas do YouTube">Desvincular do YouTube</Btn>
                     </div>
                 </>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, FUNDO_TITLES } from "./defaultFundo.js";
+import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, fundoWaits, FUNDO_TITLES } from "./defaultFundo.js";
 import { applyOp, emptyState, restoreState, LIVE_VERSION } from "../../../shared/live-state.mjs";
 
 const T = new Date(2026, 9, 11, 19, 0).getTime();
@@ -55,6 +55,24 @@ test("a Fundo found gone under a song, or with the telas travadas, goes as soon 
     assert.equal(fundoGone(run(["background.set", { kind: "image", value: "keryx-media://aqui.jpg" }]), gone), false);
     assert.equal(fundoGone(emptyState(T), () => true), false);
     assert.equal(fundoGone(null, gone), false);
+});
+
+test("a papel de parede the sync is still bringing waits while the one before can stay, else gives way", () => {
+    const service = { background: { kind: "image", value: "keryx-media://nova.jpg" } };
+    const files = (states) => ({ service, user, gone: (url) => ["missing", "syncing"].includes(states[url]), coming: (url) => states[url] === "syncing" });
+    const coming = files({ "keryx-media://nova.jpg": "syncing" });
+    const before = (value, bg = value) => [["background.default", { background: { kind: "image", value } }], ["background.set", { kind: "image", value: bg }]].reduce((s, [op, args]) => applyOp(s, op, args, T), emptyState(T));
+    const old = before("keryx-media://velha.jpg");
+    assert.equal(fundoWaits(old, coming), true, "from the old one to the new, never by the church's");
+    assert.equal(fundoWaits(old, files({})), false, "it is here: it goes now");
+    assert.equal(fundoWaits(old, files({ "keryx-media://nova.jpg": "missing" })), false, "gone: the church's takes its place");
+    // None before, or one the screens cannot draw either: it gives way.
+    assert.equal(fundoWaits(emptyState(T), coming), false);
+    assert.equal(fundoWaits(before("keryx-media://nova.jpg"), coming), false, "the very one still coming, black on the screens");
+    assert.equal(fundoWaits(before("keryx-media://velha.jpg", "keryx-media://some.jpg"), files({ "keryx-media://nova.jpg": "syncing", "keryx-media://some.jpg": "missing" })), false);
+    assert.equal(fundoWaits(null, coming), false);
+    // Nothing of its own: the church's still coming waits the same way.
+    assert.equal(fundoWaits(old, { ...files({ "keryx-media://igreja.webp": "syncing" }), service: null }), true);
 });
 
 test("rows from before: the standby picture still counts", () => {

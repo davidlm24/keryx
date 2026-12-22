@@ -7,20 +7,14 @@
 // (useRealAir). Pure: `live()` the document, `now()` its clock, `send([[op,
 // args]…])` the operations as ONE change (shared/live-batch.mjs, as the
 // console's liveOps), `endOf(item)` a file's end (mediaEnd.js endLookup).
-// The rules are the watchers': the slide only moves while the letra
-// automática runs and the screens are unlocked, and only for the item it was
-// read from (`of`, DEZ-412); an end works locked, once per item, only when
-// its media CROSSES the mark.
+// The rules are the watchers', and so are the functions (createEndWatch,
+// endKey): the slide only moves while the letra automática runs and the
+// screens are unlocked, and only for the item it was read from (`of`,
+// DEZ-412); an end works locked, once per item and per end, only when its
+// media CROSSES the mark.
 import { followIndex } from "../../../shared/live-state.mjs";
-import { endBefore, endDue, endArgs } from "./songEnd.js";
-import { layerEnds, beforeEnd, pastEnd, endOps } from "./mediaEnd.js";
-
-// Every end on this document, as { key, before, due, ops }.
-function endsOf(doc, at, endOf) {
-    const out = layerEnds(doc, endOf).map((e) => ({ key: e.key, before: beforeEnd(e, at), due: pastEnd(e, at), ops: () => endOps(e) }));
-    if (doc.content?.ends) out.push({ key: `song:${doc.content.startedAt}`, before: endBefore(doc, at), due: endDue(doc, at), ops: () => [["clear", endArgs(doc)]] });
-    return out;
-}
+import { endBefore, endDue, endArgs, endKey } from "./songEnd.js";
+import { createEndWatch, endOps } from "./mediaEnd.js";
 
 // The letra automática's next move, as content.goTo's arguments, or null.
 function followMove(doc, at) {
@@ -34,8 +28,9 @@ function followMove(doc, at) {
 }
 
 export function createAirWatch({ live, now, send, endOf }) {
-    const armed = new Set();
-    const done = new Set();
+    const files = createEndWatch({ opening: false });
+    // The song on air and its Fim, as the console's own watcher (useConsole).
+    let song = { key: null, armed: false, done: false };
     let asked = null;
     let busy = false;
     const run = async (ops) => {
@@ -46,13 +41,12 @@ export function createAirWatch({ live, now, send, endOf }) {
         const doc = live();
         if (busy || !doc) return;
         const at = now();
-        const ends = endsOf(doc, at, endOf);
-        // Forget what is no longer on air, so the sets stay small.
-        const keys = new Set(ends.map((e) => e.key));
-        for (const set of [armed, done]) for (const k of set) if (!keys.has(k)) set.delete(k);
-        for (const e of ends) if (e.before) armed.add(e.key);
-        const due = ends.find((e) => e.due && armed.has(e.key) && !done.has(e.key));
-        if (due) { done.add(due.key); run(due.ops()); return; }
+        const file = files(doc, endOf, at);
+        if (file) { run(endOps(file)); return; }
+        const key = endKey(doc);
+        if (key !== song.key) song = { key, armed: false, done: false };
+        if (endBefore(doc, at)) song.armed = true;
+        else if (song.armed && !song.done && endDue(doc, at)) { song.done = true; run([["clear", endArgs(doc)]]); return; }
         const move = followMove(doc, at);
         const want = move ? `${doc.content.startedAt}:${move.intro ? -1 : move.index}` : null;
         // Asked once: a move main refuses is not sent again on every tick.

@@ -15,6 +15,10 @@ test("one glyph per kind of media, everywhere it is listed", () => {
 
 const song = { title: "Grande é o Senhor", artist: "Adhemar de Campos", song_key: "G", duration: 245 };
 
+test("a row whose slides are not a list is still a row (DEZ-086)", () => {
+    for (const slides of ["texto", { a: 1 }, 5, [null]]) assert.deepEqual(songRow({ ...song, slides }).badges, songRow(song).badges, JSON.stringify(slides));
+});
+
 test("the second line is only the key and the length; the artist only when asked", () => {
     assert.equal(songRow(song).meta, "G · 4:05");
     assert.equal(songRow(song, { showArtist: true }).meta, "Adhemar de Campos · G · 4:05", "the artist starts the line");

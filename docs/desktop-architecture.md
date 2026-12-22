@@ -187,12 +187,15 @@ the pages and node:test):
 
 **Plumbing (step 1, built):** `electron/live.cjs` holds it and broadcasts the
 whole snapshot after each change (a few KB; no diffs to get out of order).
+The outputs and the network screens get it without `history` (`airOnly` in
+`electron/live.cjs`): only the console and its pages read that, and it is
+most of the document.
 IPC `keryx:live:get` / `keryx:live:call` / `keryx:live-change`; network
 screens read `GET /api/live` and `event: live` on `/api/events`, never write.
 In the pages: `keryx.live` (`src/api/liveClient.js`), `useLiveState()` /
 `useLiveNow()` (`src/hooks/useLiveState.js`), and the operator API
-`src/lib/projection.js` (`showLyrics`, `goTo`, `next`, `showMedia`,
-`transport.*`, `showTool`, `alert`, `setScreen`, `clear`, …). The web build
+`src/lib/projection.js` (only the calls pages still make: it is in every
+output's JavaScript; the console sends the rest with `keryx.live.call`). The web build
 runs the same rules in the browser (`backends/localLive.js`, localStorage +
 `storage` events: the operator tab and its own windows; no remote screens).
 
@@ -390,7 +393,7 @@ the times; the top bar's service clock stays.)
   (`slidesFromLyrics`, `withTimings` in `src/lib/songImport.js`, tested);
   a song keeps its saved slides until its lyrics change. On the desktop
   `/Home` redirects to the console. A live send of a song records
-  SongHistory and play_count.
+  SongHistory (and nothing on the Song itself: a play is not an edit).
 - **Bíblia environment, the rest** (phase 6): the centre panel reads
   (Ler), searches (Buscar) or compares (Comparar). Buscar is `searchBible`
   over the installed Bíblia: every word and "quoted phrase", accents and
@@ -719,14 +722,21 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   (`NETWORK_SCREENS`: Letras, Palco, Vídeo, Material bíblico, Anúncios, Saída
   configurada), injecting `window.keryxLan = true`. Operator pages get a 404.
   Assets and media are served; nothing outside `dist/` and `media/`.
-- `/api/db` is read-only except `ProjectionDevice.update` and
-  `VideoSync.update` (the writes screens make), needs an `X-Keryx` header
-  (blocks cross-site form posts), and caps the body. `/api/events` is
-  Server-Sent Events carrying every store change; `EventSource` reconnects
-  by itself and the page refetches on reconnect (it fires `online`).
+- `/api/db` is read-only and answers only the rows the screens' pages draw
+  from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,
+  ProjectionTheme, ServiceItem, Media, and the User row by `get`; a new one
+  goes there, `lan.test.cjs` checks it against the pages' code), needs an
+  `X-Keryx` header (blocks cross-site form posts), and caps the body.
+  `/api/events` is Server-Sent Events carrying those rows' changes only;
+  `EventSource` reconnects by itself and the page refetches on reconnect (it
+  fires `online`).
+- A request whose `Host` is a domain of the internet is refused (421,
+  `lanHost`): addresses, names with no domain and `.local`/`.lan`/`.home`
+  endings only, so a site cannot read this server by DNS rebinding.
 - Optional 4–8 digit PIN: a form at `/lan/pin`, an HMAC cookie for a year,
-  five wrong tries lock that address out for a minute, changing the PIN signs
-  every screen out.
+  five wrong tries lock that address out for a minute, 30 from all of them in
+  10 minutes close the form for 10 (`createCodeBudget`; the phones' codes have
+  their own count; the bell says so), changing the PIN signs every screen out.
 - In the browser, `src/api/backends/network.js` gives the desktop adapter the
   same bridge shape over HTTP/SSE, so pages are unchanged; `App.jsx` routes a
   network screen to the screen pages and a picker (`NetworkHome`).
@@ -761,22 +771,48 @@ Original plan, for reference:
   (`keryx-YYYY-MM-DD.db`), the newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
-  than skipping. **Media** (2026-10-09): in a folder the church chose (not the
+  than skipping. **Which copies go and where** (2026-12-22): this computer's
+  last copy made comes first, one dated after today last (`newestFirst`: a
+  wrong clock never costs the copy just made; the bell asks for the date).
+  With the disk full, this computer's oldest copies give their place one at a
+  time, never the newest and only if they make the room; if the chosen folder
+  still has none, the day's copy goes to the default one and the bell says so.
+  The opening copy and "Fazer backup agora" are written by a worker thread on
+  a connection of its own (`prepareBackup`, `system.backupSoon`), so main goes
+  on serving the outputs; closing, and a thread that fails, copy on main as
+  before. The backup is still the whole database in one file, installed
+  Bibles included. **Media** (2026-10-09): in a folder the church chose (not the
   default one, which is on the same disk) the media folder is mirrored into
   `<folder>/media` (`mirrorMedia`): in the background on launch, with
   "Fazer backup agora" and when the folder changes, never on close (it cannot
   wait). Only new or changed files are copied (size and mtime; copies keep the
   source's times), each under a temporary name first; files deleted in KERYX
-  stay in the mirror. Settings shows the files, size and last copy.
+  stay in the mirror; a file that would leave less than three copies of the
+  database free (512 MB at least) stays out, and the bell says how many. Settings shows the files, size and last copy.
 - **Restaurar um backup** (2026-10-09, `archive.stageRestore`): Settings
   lists the folder's daily backups; one is staged like an import (copied to
   `pending-import/`, `quick_check`ed), with a media folder made of today's
   files (hard links, a copy where linking fails) plus what only the backup's
   mirror still has; a native dialog asks once more, the app restarts, and
   `applyPendingImport` swaps it in, moving today's data to
-  `before-import-<time>/`.
+  `before-import-<time>/`. **Only what the operator said yes to goes in**
+  (2026-12-22, DEZ-037; the same for Importar): their answer writes
+  `pending-import/confirmed.json` (`confirmPendingImport`, with the sync's
+  choice inside) right before the restart. At launch, only the KERYX that
+  holds the single-instance lock looks at the staging: without that file it
+  is thrown away (KERYX closed during "Importando…"); with it, the staged
+  database is checked once more and swapped, a file another program holds
+  tried again for about 3 seconds. A swap that fails puts the old data back
+  **and ends there**: the staging goes too, and the box says to do it again.
+  One the power cut in the middle goes on at the next launch from the rename
+  it stopped at, in the same `before-import-<time>/`.
+  After one that worked the bell says where the old data is. A `-wal` beside
+  the file restored comes along and is folded in, as is the live one before
+  it is set aside; a read-only mark on the backup is taken off its copy.
 - **Exportar tudo / Importar** (`electron/archive.cjs`): a zip with a
-  manifest, the database and `media/`. Import validates the zip (only
+  manifest, the database and `media/` (`zipWrite.cjs`, one writer for the
+  three zips: a media file that cannot be read stays out, named in the
+  manifest's `left` and in the toast). Import validates the zip (only
   expected names, so a path-traversal entry is refused; the database must pass
   `quick_check` and have KERYX tables), unpacks to `pending-import/`, and the
   next launch swaps it in *before* the database opens (Windows cannot replace
@@ -955,10 +991,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    growth shows it was not still arriving; an entry naming another computer
    than its folder is ignored; a computer's folder deleted stops nothing,
    and this computer's own deleted folder starts at the next file number
-   (never reused, so no other cursor points into a new file). Media comes
-   in before its row is applied when it is there whole (the size the line
-   says); else the row goes in anyway and the file is retried every pass,
-   across restarts. The database keeps `keryx-media://` urls. No folder =
+   (never reused, so no other cursor points into a new file). Media came
+   in before its row when it was there whole; since 2026-12-22 the row goes
+   in first and the file comes in its own lane (item 13), retried every
+   pass, across restarts. The database keeps `keryx-media://` urls. No folder =
    off; a folder that is not there (Drive not running, a drive not
    mounted) = status `offline`, nothing created, the outbox kept. The main
    process runs a pass every 30 s and 3 s after a local change to a
@@ -1122,8 +1158,16 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      the main process can ring the bell): the same title and lyrics once
      case, accents, punctuation, chords and spacing are set aside. The
      section lists them; **Juntar em uma** keeps the newest copy, points
-     every setlist item, template item and history row at it and deletes
-     the others (`mergePlan`, after `useConfirm`); **Manter as duas**
+     every setlist item, template item, history row and pedido at it and
+     deletes the others (`mergePlan`, after `useConfirm`). The copy that
+     stays takes first what only the others had (`patch`, 2026-12-22,
+     DEZ-039): the lyrics with their chords, slides and marks as one block,
+     the playback with its Início, Fim and modes as another — both from the
+     same copy when it has marks, which belong to its file and its lines
+     (marks with no file take the playback another copy has) —,
+     the empty single fields, the old play counters added up; what two copies have
+     differently and only one keeps (`lost`) is said in the question
+     (`mergeText`). **Manter as duas**
      keeps them on every computer (`User.song_duplicates_kept`, a church
      field of pairs "a|b"). On a computer that syncs the Biblioteca says
      "parece repetida" in the row, and its menu has "Ver as repetidas…".
@@ -1140,10 +1184,23 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      computadores") — after the restart the restored database goes out as
      edits made now (`store.snapshot({ bump: true })` through
      `syncControl.afterImport("all")`), so its rows win on every computer
-     while what was made after stays; or **"Só este computador"** — it goes
-     back and leaves the sync (`afterImport("leave")`). The answer waits in
-     settings.json (`syncAfterImport`) and is applied only when the swap
-     really happened. Without sync nothing changes.
+     while what was made after stays (since 2026-12-22, DEZ-053, here too:
+     `store.adoptFrom` brings it from `before-import-<time>/keryx.db`, sent
+     or not, each column at the version it had there (item 12), and
+     `stateAfterRestore` keeps this computer's numbers on Drive, which the
+     older database did not know, so its own later objects were removed as
+     unfinished; an own object that is whole is never removed now); or
+     **"Só este computador"** — it goes back and leaves the sync
+     (`afterImport("leave")`). The answer goes in the swap's
+     `confirmed.json` and is carried out only when the swap really happened:
+     settings.json `syncAfterImport` holds it, with the folder the old data
+     went to and whether it was a backup or an import, from the swap until
+     it is carried out, before the sync's first pass (`start({ answer })`
+     in `syncControl.cjs`, tested). When the disk refuses it (the whole
+     church goes into the outbox) KERYX opens all the same: it is tried again
+     every minute, at Sincronizar agora and at the next start, and no pass
+     runs before it, or the others' newer rows would go over the restored
+     ones. Without sync nothing changes.
    - **The same PDF converted once** (`pagesWait` in `presentation.js`,
      tested; `usePagesBackfill`): the computer a PDF was sent on makes its
      pages at once (`madeHere` in `mediaImport.js`); every other one waits
@@ -1151,13 +1208,19 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      and makes them itself only if they do not (old rows go at once).
    - **Computers on different versions** (`_parked` in `store.cjs`,
      tested): a change of an entity this version does not know, and the
-     fields of a row its table lacks, are kept as they came (the newest per
-     row) and filled in when a version that knows them opens the database
-     (`replayParked`); and a remote row is written over what is here, so a
+     fields of a row its table lacks, are kept as they came (the newest of
+     each field, item 12) and filled in when a version that knows them opens
+     the database (`replayParked`); and a remote row is written over what is here, so a
      sender on an older version, which does not know a column, never
      erases it (a sender that knows a column always sends it, empty or
      not). Without this, an older computer would lose a newer one's values
-     and its next edit would erase them everywhere.
+     and its next edit would erase them everywhere. While something is
+     parked and another connected computer runs a newer version, the
+     status says `newer` ({ version, mine, kept }) and the bell once per
+     version (`sync-newer`; DEZ-419, 2026-12-22) — not for a new field
+     that comes empty, which every row edited there carries. A media file
+     named only by what is parked comes down too (`store.parkedRows`):
+     after the update nothing would ask for it.
    What only the real thing can confirm (docs/checklist-pc-igreja.md, item
    8): two PCs on Google Drive para computador, the first join of the
    church PC copying every media file into Drive while it projects, a code
@@ -1273,7 +1336,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      `putWhole` updates the oldest file of the name and removes the others,
      `putIfAbsent` is `firstWins`. Media goes up with the **resumable**
      protocol in 8 MB chunks, each given the time its size takes at 16 KB/s (a cut asks Drive what it has and goes on,
-     while the session lives in this run; an expired one starts over) and
+     while the session lives: in this run, and for a file of more than one
+     chunk in the next ones too — settings.json `syncUploads`, the address
+     sealed, six days at most, only Drive's own host, gone with the account;
+     an expired one starts over) and
      comes down by `Range` into the engine's `.partial`, tied by an `.id`
      file to the Drive file it came from. 429, 5xx and Drive's rate-limit
      403s are tried again (Retry-After, else 1, 2, 4… s, at most 32, five
@@ -1435,6 +1501,81 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     - Tests: `sync.test.cjs` and `syncControl.test.cjs` run every case on
       the fake Drive (server); the folder's own cases and the code's are
       gone, and a folder computer's migration has its test.
+
+12. **Dates and columns apart (audit of 2026-12-22; `electron/db/fieldVersions.cjs`,
+    `store.cjs`, tested):**
+    - **A write is dated after what it replaces** (`dateAfter`): now, or a
+      millisecond past the version here. The computers' clocks disagree; an
+      edit or a delete made on the one behind, over what it had just received,
+      was dropped by all the others as old. The log says once per computer
+      when a clock runs more than 5 minutes ahead.
+    - **Last edit still wins per row, but a column is not always as new as its
+      row.** `_version` keeps the row's version and, where they differ, a
+      column's (`<id>.<column>`), and the line carries the same beside the
+      whole row: `versions: { row: [at, pc], fields: { <column>: [at, pc] } }`
+      (absent = everything at the line's date). A receiver takes column by
+      column, the newer of each (`mergeRow`), so the order of arrival does not
+      matter. Three cases:
+      1. **What KERYX fills by itself** (`OWN_DATE_FIELDS` in syncScope.cjs:
+         the still, the codec, the length, a PDF's pages, the GERAR's state and
+         file, and a pedido's Atendido). A write of only these is no edit: the
+         row keeps its date (`updated_date` too), only those columns move.
+         Before, the whole row went with a new date and undid a rename or a
+         cut made elsewhere moments before. They go with their file
+         (`READ_FROM`): where the file was swapped, the old file's still loses.
+      2. **What the sender does not mention** (an older KERYX): the row moves
+         on, that column stays at the version it had, and an earlier change
+         that arrives later still fills it. What this version does not know is
+         parked even when the row here is newer.
+      3. **A column that has just arrived with an update** is at no version
+         (`["", ""]`): nobody here emptied it, so any value wins over it.
+    - **An older KERYX over a newer database** (the old installer run again, a
+      newer computer's backup): a column it does not know is never sent, and a
+      remote change updates only the columns it knows, so the newer ones stay
+      whole, at the version they had: what changed in them meanwhile is parked
+      and filled in by the next update. Versions up to 0.2.38 do send them, a JSON column as text: it is
+      read as what it holds (`healed`). **Accepted limit:** the empty value such
+      a version sends after a remote change cannot be told from a clearing.
+    - **An older receiver (up to 0.2.38)** ignores `versions` and takes a line
+      as before: the whole row at the line's date.
+    - A row's play counters are not written any more: what went on air is
+      SongHistory's.
+13. **The text first, the files in their own lanes (audit of 2026-12-22,
+    DEZ-050 and DEZ-051):** before, the outbox waited for every file its rows
+    named, a row that came in waited for its file, and one pass runs at a
+    time: a video the account had no room for (or a slow one) stopped every
+    text in both directions.
+    - **Out**: the line says the size of each file, and what is not in
+      `media/` yet waits in `sync.state.uploads` (`[{ name, size }]`), saved
+      before the outbox is pruned. **In**: a file that is not here is noted in
+      `missing` and the windows are told (`onFiles`) before the row is applied,
+      so it says "Baixando…". What the screens draw without asking (the
+      profile's pictures, the church's fonts, up to 8 MB) still travels before
+      its row; a papel de parede or a Tela ociosa still coming keeps the one
+      before on the screens until its file is here, while that one can be
+      drawn (`fundoWaits` in defaultFundo.js; else it gives way to the
+      church's, as a file that is gone does; useConsole.js for the Tela
+      ociosa).
+    - **Two lanes** beside the passes (`sendFiles`, `bringFiles`), one file at
+      a time each, the smallest first, started after every pass: a file that
+      fails waits for the next pass and never holds another; one no row names
+      any more is given up. A pass that comes while a video is on its way
+      runs; a file both want is downloaded once. `pass({ files: false })` answers when the text is done (the
+      buttons); without it, when the files are too (the tests).
+    - **A write Drive refuses never stops the reading**: `writeOut`,
+      `writeComputer` and `publish` keep the first error for the end of the
+      pass (state "error", the outbox kept). A full account ("quota") stops
+      only the lane that sends, asked again after 10 minutes or by Sincronizar
+      agora; the status says `full` and `unsentMedia`, the bell once
+      (`sync-full`), and the cloud stays amber until a file as big as the
+      one refused goes up (a small one that still fits says nothing of it).
+    - **This computer's disk** (DEZ-437): a file is begun only when its bytes
+      fit with 1 GB to spare (`DISK_RESERVE`, `freeSpaceOf`; what a cut left
+      counts), `download`'s `room()` asks again every 64 MB, and one that does
+      not fit gives back what it had (a full disk is "ENOSPC", never a cut to
+      go on from). The smaller ones still come, it is asked again every pass,
+      the status says `noRoom` ({ files, need, free, lacks }) and the bell once
+      (`sync-disk`).
 
 ## 9. Project layout after the change
 

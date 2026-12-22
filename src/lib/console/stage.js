@@ -7,7 +7,7 @@ import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
 import { materialStage, materialMeta } from "./school.js";
-import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "./bibleVerses.js";
+import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
 import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "../presentation.js";
 import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
@@ -73,7 +73,7 @@ export function stageRebuiltOnAir(onAir, { verses, version, how, pair = null, fi
     const verse = verseNear(verses, t.verse);
     const at = { verses, how, version, book: t.book, chapter: t.chapter, pair, fit };
     const st = t.nums ? rangeStage({ ...at, nums: t.nums }) : stageFromVerses({ ...at, nums: [verse] });
-    return st ? { ...st, index: slideWithVerse(st.slides, verse) } : null;
+    return st ? { ...st, index: rebuiltIndex(onAir, st.slides, verse) } : null;
 }
 
 // fit: the Texto theme's measure ({ limit, split }, textBudget.js): with

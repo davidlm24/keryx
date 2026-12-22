@@ -21,8 +21,11 @@ export function removeBack(r) {
 }
 
 // D7 = A: the operator's reply goes to the GERAR culto of the last message
-// the GERAR's team sent in this conversation; none = to the phones only.
-export function replyTarget(rows = []) {
+// the GERAR's team sent in this conversation; none = to the phones only. The
+// rows reach every computer of the church, but only the one connected to the
+// GERAR (`gerar`, its status: a device) sends: another one never says it will.
+export function replyTarget(rows = [], gerar = null) {
+    if (!gerar?.device) return null;
     let target = null;
     for (const r of rows) if (r?.kind !== "pedido" && fromGerar(r) && r.side !== "operator" && r.gerar_event?.id) target = r.gerar_event;
     return target;
@@ -35,9 +38,14 @@ export function replyBack(row, target, clientMessageId) {
     return { type: "chat", eventId: String(target.id), clientMessageId: String(clientMessageId), text: String(row.text).trim().slice(0, 280), rowId: String(row.id) };
 }
 
+// A reply the GERAR did not take, or that could not wait for it: what its row
+// keeps in gerar_status (electron/gerarOutbox.cjs writes the same word).
+export const REFUSED = "refused";
+
 // The line under an operator's bubble that goes to the GERAR: sent (its
-// GERAR id came back) or waiting.
+// GERAR id came back), refused, or waiting.
 export function replyLine(r) {
     if (r?.side !== "operator" || !r.gerar_event?.id) return null;
-    return r.external_id ? { tone: "ok", words: "enviada ao GERAR" } : { tone: "wait", words: "esperando para ir ao GERAR" };
+    if (r.external_id) return { tone: "ok", words: "enviada ao GERAR" };
+    return r.gerar_status === REFUSED ? { tone: "refused", words: "não foi ao GERAR" } : { tone: "wait", words: "esperando para ir ao GERAR" };
 }

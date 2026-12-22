@@ -147,6 +147,17 @@ export const detachSpec = (stack, at = {}) => {
         default: return null;
     }
 };
+// A detach under way (`request`: { spec, keys }, the levels still to leave)
+// asked page `key` to leave, and this is what the page answered: a promise,
+// settled once its guard is done. -> true when it is still there (Continuar,
+// a save that failed, or it only closed something of its own): the request is
+// over. Left pending, a Salvar made much later opened a window by surprise
+// (audit 2026-12-22, DEZ-141). A page that answers nothing is not judged.
+export async function staysPut(request, key, answer) {
+    if (typeof answer?.then !== "function") return false;
+    await answer;
+    return request.keys[request.keys.length - 1] === key;
+}
 // The detached page's window: one per kind of page (opening it again
 // navigates that one, whose unsaved guard still asks).
 export const janelaName = (page) => `keryx-janela-${page}`;

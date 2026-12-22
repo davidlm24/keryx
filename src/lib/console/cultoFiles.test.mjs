@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote } from "./cultoFiles.js";
+import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote, askedWhile, comingFiles } from "./cultoFiles.js";
 
 const base = "http://127.0.0.1:7700/media/";
 
@@ -68,4 +68,18 @@ test("a Setlist item whose content was deleted, judged only by a list that was r
     assert.equal(goneNote([]), "");
     assert.equal(goneNote([items[1]]), " “Jardim” não existe mais no KERYX: troque ou tire o item.");
     assert.equal(goneNote([items[1], items[2]]), " “Jardim” e “Retiro” não existem mais no KERYX: troque ou tire os itens.");
+});
+
+test("a file that left the sync's waiting list is still coming until the disk is asked again", () => {
+    const waiting = new Set(["v.mp4", "x.mp4"]);
+    const info = askedWhile({ "v.mp4": { exists: false }, "a.mp3": { exists: false }, "b.mp3": { exists: true, size: 9 } }, waiting);
+    assert.deepEqual([...comingFiles(info, waiting)].sort(), ["v.mp4", "x.mp4"]);
+    // It arrived: the old answer does not make it gone; the new one says it is here.
+    assert.deepEqual([...comingFiles(info, new Set())], ["v.mp4"]);
+    assert.deepEqual([...comingFiles(askedWhile({ "v.mp4": { exists: true } }, new Set()), new Set())], []);
+    // Nothing waiting: nothing changes, and a file really gone stays gone.
+    const plain = { "a.mp3": { exists: false } };
+    assert.equal(askedWhile(plain, new Set()), plain);
+    assert.equal(comingFiles(plain, waiting), waiting);
+    assert.equal(comingFiles(undefined, waiting), waiting);
 });

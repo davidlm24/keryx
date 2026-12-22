@@ -3,7 +3,8 @@ import { keryx } from "@/api/keryxClient";
 import { Btn } from "./kx";
 import { usePlaced } from "./Menu";
 import { useDialogFocus } from "./useDialogFocus";
-import { slideToEdit, editSlide, REFUSED_WORDS } from "@/lib/console/slideEdit";
+import { slideToEdit, editSlide, editSlideOver, REFUSED_WORDS } from "@/lib/console/slideEdit";
+import { songRevision, saveSongOver } from "@/lib/console/songRevision";
 
 // "Editar este slide…" (owner 2026-11-12, mockup "Editar o slide e só o som
 // com marcas", E1–E5): a small box anchored to a song's slide in the Slides
@@ -83,7 +84,18 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
         if (res.refused) { setOpen({ ...open, error: REFUSED_WORDS[res.refused] }); return; }
         setBusy(true);
         try {
-            const row = await keryx.entities.Song.update(songId, res.patch);
+            // Over the song as it is now: another window may have saved it while
+            // the box was open (editSlideOver keeps both changes, or says why).
+            let now = res;
+            const saved = await saveSongOver({
+                opened: songRevision(song),
+                read: () => keryx.entities.Song.get(songId),
+                overwrite: () => true,
+                changes: (fresh) => { now = editSlideOver(fresh, index, open.text, text); return now.patch ? [{ entity: "Song", id: songId, stamp: fresh.updated_date, patch: now.patch }] : null; },
+                write: async (rows) => rows && keryx.entities.Media.saveTimeline(rows),
+            });
+            if (!saved) { setOpen({ ...open, error: REFUSED_WORDS[now.refused] }); setBusy(false); return; }
+            const row = saved[0].data;
             c.say("Slide salvo na letra da música.");
             onSongSaved?.(row);
             onClose();

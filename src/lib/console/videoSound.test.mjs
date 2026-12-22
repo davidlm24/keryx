@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { normalizePref } from "../outputPrefs.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, soundModeValue, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays } from "./videoSound.js";
+import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, soundModeValue, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays, underClipSay } from "./videoSound.js";
 
 const T = 1_000_000;
 const VIDEO = "http://127.0.0.1:7700/media/louvor.mp4";
@@ -59,6 +60,17 @@ test("a song that follows its marks plays its video as sound only by itself (202
     assert.equal(songSoundWhy({ audio_url: VIDEO, slides: [] }, [{ start: 2 }]), "marks");
 });
 
+test("a song whose times are not a list has no marks and breaks nothing (DEZ-266)", () => {
+    const song = { audio_url: "http://127.0.0.1:7700/media/a.mp4", follow_mode: "marks", slides: [{ text: "a" }] };
+    for (const bad of [{ 0: 1.5 }, "1,2", 5, true]) {
+        assert.equal(syncedToMarks({ ...song, line_starts: bad }), false, JSON.stringify(bad));
+        assert.equal(syncedToMarks({ ...song, slides: bad, line_starts: null }), false);
+        assert.match(playbackSummary({ ...song, slides: bad, line_starts: bad }), /^Vídeo e letra · 0\/0 marcados$/);
+    }
+    assert.match(playbackSummary({ ...song, slides: [null, { text: "a", start: 2 }] }), /· 1\/2 marcados$/);
+    assert.equal(syncedToMarks({ ...song, line_starts: [null, 2] }), true);
+});
+
 test("the switch writes \"\" while it says what the song does by itself", () => {
     const marked = { audio_url: VIDEO, slides: [{ text: "um", start: 4 }] };
     const clip = { audio_url: VIDEO, slides: [{ text: "um" }] };
@@ -97,10 +109,30 @@ test("nothing to keep: no video, a picture, a silent, paused or YouTube video", 
     assert.equal(soundStays("content.show", lyrics, applyOp(emptyState(T), "media.show", { kind: "youtube", url: YT }, T)), false);
 });
 
-test("the video channel is never touched: a text on the projector does not hide it", () => {
+test("the video channel is not soundStays': a text sent after a clip goes on air under it", () => {
     const s = applyOp(emptyState(T), "video.show", { kind: "video", url: VIDEO }, T);
     assert.equal(soundStays("content.show", lyrics, s), false);
     assert.equal(applyOp(s, "content.show", text, T + 1).video.url, VIDEO);
+});
+
+test("what goes on air under a clip is said: the church still sees the clip (DEZ-099)", () => {
+    const clip = applyOp(emptyState(T), "video.show", { kind: "youtube", url: YT, title: "Pedido" }, T);
+    const say = (op, args, stage = {}, live = clip, pref = null) => underClipSay(op, stage, applyOp(live, op, args, T + 1), pref);
+    const words = "O vídeo “Pedido” continua por cima nas telas. Pare o vídeo para mostrar o que você enviou.";
+    assert.equal(say("content.show", text), words);
+    assert.equal(say("tool.show", { mode: "clock" }), words);
+    assert.equal(say("communication.show", { item: { type: "announcement", text: "Oi" } }), words);
+    assert.equal(say("media.show", { kind: "image", url: "a.jpg" }), words);
+    // The song that brought the clip, a slide of what is on air, a sound: nothing to say.
+    assert.equal(say("content.show", text, { video: YT }), "");
+    assert.equal(say("audio.show", { url: "a.mp3" }), "");
+    assert.equal(underClipSay("content.goTo", {}, applyOp(clip, "content.show", text, T + 1), null), "");
+    // No clip, one the item's own sound took off, or one this projector does not show.
+    assert.equal(say("content.show", text, {}, emptyState(T)), "");
+    assert.equal(say("media.show", { kind: "video", url: VIDEO, transition: { mode: "cut" } }), "");
+    assert.equal(say("content.show", text, {}, clip, normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["bible", "lyrics", "text"] } })), "");
+    // One with no name.
+    assert.match(say("content.show", text, {}, applyOp(emptyState(T), "video.show", { kind: "video", url: VIDEO }, T)), /^O vídeo continua por cima/);
 });
 
 test("the gesture: the video becomes sound at the same second, the text goes on air", () => {

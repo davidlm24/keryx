@@ -44,7 +44,7 @@ export function nextItems(items, session, count = 3) {
 const withAlert = (view, live) => (live?.alert ? { ...view, alert: live.alert } : view);
 
 // Vídeo: the clip on the video channel while there is one (the page plays it
-// full screen, whatever Tela preta says), else the idle look.
+// full screen; Tela preta covers it, clipOver.js), else the idle look.
 export const videoView = (live) => (live && live.video ? withAlert({ screen: "show", video: live.video, idle: live.idle, idleUrl: live.idleUrl, idleDim: live.idleDim, idleBlur: live.idleBlur, idleLook: live.idleLook }, live) : standbyView(live));
 
 // Avisos: only the aviso on air (and the Aviso rápido); nothing (null) when

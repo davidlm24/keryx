@@ -15,16 +15,22 @@
 //      (ffmpegArgs), and the playback's sound, into H.264 + AAC, 1080p30, at
 //      the path the save dialog gave.
 // Progress goes to every window as keryx:lyricVideo jobs; Cancelar kills
-// ffmpeg's tree; the temp folder goes at the end, failed or not.
+// ffmpeg's tree, and so does closing KERYX (stop); the temp folder goes at
+// the end, failed or not, and one a crash left goes at a later launch
+// (leftovers.cjs).
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
+const { retrying } = require("./retry.cjs");
 
 const FFMPEG = "ffmpeg.exe";
 const FPS = 30;
 const MIN_SEGMENT = 0.1;
+const WORK = "keryx-video-";
+// ffmpeg's files are still held for a moment after it is killed.
+const BUSY_WAITS = [50, 150, 300];
 
 // ---------- pure (tested) ----------
 
@@ -135,7 +141,10 @@ const fileNameFor = (title) => `${String(title || "Música").replace(/[\\/:*?"<>
 
 // ---------- the controller ----------
 
-function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir, mediaDir, emit = () => {}, log = console, tmpRoot = os.tmpdir() }) {
+const taskkill = (proc) => { try { spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true }); } catch { proc.kill(); } };
+
+// spawnProc and killTree are ffmpeg's, injected by the tests.
+function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir, mediaDir, emit = () => {}, log = console, tmpRoot = os.tmpdir(), spawnProc = spawn, killTree = taskkill }) {
     const jobs = new Map();
     const ffmpegPath = () => path.join(toolsDir, FFMPEG);
     const hasFfmpeg = () => { try { return fs.existsSync(ffmpegPath()); } catch { return false; } };
@@ -145,7 +154,16 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
     function cleanup(j) {
         if (j.win && !j.win.isDestroyed()) j.win.destroy();
         j.win = null;
-        try { fs.rmSync(j.dir, { recursive: true, force: true }); } catch { /* best effort */ }
+        try { retrying(() => fs.rmSync(j.dir, { recursive: true, force: true }), BUSY_WAITS); } catch { /* leftovers.cjs takes it another day */ }
+    }
+    // Canceled, or KERYX closing: nothing of it stays. The MP4 only once
+    // ffmpeg began to write it: before that, a file under that name is still
+    // the one the church had.
+    function abandon(j) {
+        tell(j, { phase: "canceled" });
+        if (j.proc) killTree(j.proc);
+        cleanup(j);
+        if (j.wrote) try { retrying(() => fs.rmSync(j.out, { force: true }), BUSY_WAITS); } catch { /* the half file */ }
     }
     function fail(j, message) {
         if (j.phase === "done" || j.phase === "failed" || j.phase === "canceled") return;
@@ -169,7 +187,7 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         });
         if (save.canceled || !save.filePath) return { canceled: true };
         const id = crypto.randomUUID();
-        const dir = fs.mkdtempSync(path.join(tmpRoot, "keryx-video-"));
+        const dir = fs.mkdtempSync(path.join(tmpRoot, WORK));
         const endAt = end && Number(end.at) > 0 && Number(end.at) < len ? { at: Number(end.at), fade: Math.max(0, Math.min(10, Number(end.fade) || 0)) } : null;
         const startAt = Number(from) > 0 && Number(from) < len ? Number(from) : 0;
         const j = { id, title: title || "Música", doc, total: len, fade: Number(fade) || 0, end: endAt, from: startAt, audio, out: save.filePath, dir, phase: "frames", pct: 0, frames: new Set(), win: null, proc: null };
@@ -196,8 +214,9 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         if (missing) return fail(j, "Um slide não foi desenhado.");
         const args = ffmpegArgs({ segs, fade: j.fade, frameFile, audio: j.audio, out: j.out, total: cut.total, end: cut.end, from: j.from });
         tell(j, { phase: "encode", pct: 0 });
-        const proc = spawn(ffmpegPath(), args, { windowsHide: true });
+        const proc = spawnProc(ffmpegPath(), args, { windowsHide: true });
         j.proc = proc;
+        j.wrote = true;
         let err = "";
         let buf = "";
         proc.stdout.on("data", (d) => {
@@ -231,10 +250,7 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         cancel: ({ id }) => {
             const j = jobs.get(id);
             if (!j || j.phase === "done" || j.phase === "failed") return { ok: false };
-            tell(j, { phase: "canceled" });
-            if (j.proc) { try { spawnSync("taskkill", ["/PID", String(j.proc.pid), "/T", "/F"], { windowsHide: true }); } catch { j.proc.kill(); } }
-            cleanup(j);
-            try { fs.rmSync(j.out, { force: true }); } catch { /* the half file */ }
+            abandon(j);
             return { ok: true };
         },
     };
@@ -259,7 +275,12 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         return { ok: true };
     }
 
-    return { ops, start, frame, drawn, hasFfmpeg, jobs };
+    // KERYX is closing: what is being made goes.
+    function stop() {
+        for (const j of jobs.values()) if (j.phase === "frames" || j.phase === "encode") abandon(j);
+    }
+
+    return { ops, start, frame, drawn, stop, hasFfmpeg, jobs };
 }
 
 // IPC: keryx:lyricVideo { op, args } — start (the console, the save dialog
@@ -282,4 +303,4 @@ function registerLyricVideo({ ipcMain, BrowserWindow, isTrusted, video, log = co
     });
 }
 
-module.exports = { segments, fadePlan, ffmpegArgs, trimmed, mediaPathOf, fileNameFor, createLyricVideo, registerLyricVideo, FPS };
+module.exports = { segments, fadePlan, ffmpegArgs, trimmed, mediaPathOf, fileNameFor, createLyricVideo, registerLyricVideo, FPS, WORK };

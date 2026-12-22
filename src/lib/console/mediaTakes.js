@@ -15,7 +15,7 @@
 // default plays everywhere but in a Setlist item that picked another; and the
 // Palco shows the take's key and transposes the chords by itself.
 // Pure; console only (never in the outputs' path).
-import { transposeChord, transposeChords, transposeInline } from "../chords.js";
+import { readKey, transposeKey, transposeChords, transposeInline } from "../chords.js";
 
 export const TAKE_KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 export const TAKE_VOCALS = [["", "Sem dizer"], ["back", "Com back"], ["noback", "Sem back"]];
@@ -57,6 +57,23 @@ export function takeFor(m, takeId = "") {
 export const filesOfMedia = (m) => [...new Set([str(m?.file_url), ...takesOf(m).map((t) => t.file_url)].filter(Boolean))];
 export const mediaOfFile = (media, url) => (url ? (media || []).find((m) => m && (m.file_url === url || takesOf(m).some((t) => t.file_url === url))) || null : null);
 
+// The row's takes with whether each one's file is here, as useMediaFiles marks
+// the row's own (`info`: FileInfo's answer by url; `pending`: the files the
+// sync is bringing). null = nothing to say of any. An entry with no file is no
+// take (one in a .keryx package took the console down: DEZ-152).
+export function takesHere(m, info, pending) {
+    if (!takesOf(m).length) return null;
+    let said = false;
+    const takes = m.takes.filter((t) => str(t?.file_url)).map((t) => {
+        const file = info?.[t.file_url];
+        const syncing = pending.has(t.file_url);
+        if (!file && !syncing) return t;
+        said = true;
+        return { ...t, ...(file ? { missing: !file.exists, size: file.size } : {}), ...(syncing ? { missing: true, syncing: true } : {}) };
+    });
+    return said ? takes : null;
+}
+
 // The row as a take plays it: that take's file and length, and whether THAT
 // file is here (useMediaFiles marks each take). The default (or a row with no
 // takes) is the row itself.
@@ -80,9 +97,7 @@ export function takesTip(m) {
 }
 
 // ---- The key ----
-const NOTE = /^([A-G])([#b]?)/;
-const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const noteOf = (key) => { const m = NOTE.exec(str(key).trim()); return m ? (SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + 12) % 12 : null; };
+const noteOf = (key) => { const k = readKey(str(key)); return k && (((k.root * 7) % 12) + 12) % 12; };
 // How far the take's key is from the song's, the short way round (−5…+6);
 // null when either is not a key.
 export function semitonesBetween(from, to) {
@@ -104,13 +119,15 @@ export function contentInKey(content, playKey) {
     if (n === null) return content.stage.song_key ? content : { ...content, stage: { ...content.stage, song_key: key } };
     if (n === 0) return content;
     const stage = content.stage;
+    // The chords spelled as the take's Tom is ("C#", "Db").
+    const acc = readKey(key).acc;
     return {
         ...content,
         stage: {
             ...stage,
-            song_key: transposeChord(String(stage.song_key).trim(), n),
-            chords: transposeChords(stage.chords || "", n),
-            ...(stage.chordedSlides ? { chordedSlides: stage.chordedSlides.map((s) => (typeof s === "string" ? transposeInline(s, n) : s)) } : {}),
+            song_key: transposeKey(stage.song_key, n, acc),
+            chords: transposeChords(stage.chords || "", n, stage.song_key, acc),
+            ...(stage.chordedSlides ? { chordedSlides: stage.chordedSlides.map((s) => (typeof s === "string" ? transposeInline(s, n, stage.song_key, acc) : s)) } : {}),
         },
     };
 }
@@ -166,6 +183,10 @@ function patchOf(m, takes, defId) {
         ...(def.file_url !== m.file_url ? { file_url: def.file_url, duration: def.duration || m.duration || 0 } : {}),
     };
 }
+// A row that came from outside, its takes as this church can play them: only
+// the ones whose file came, the default one of them, and a plain row when one
+// file is left.
+export const settledTakes = (m) => patchOf(m, takesOf(m), m.take_id);
 // The row's takes to edit: a row with one file starts with that file as its
 // first (and default) take.
 function editable(m) {

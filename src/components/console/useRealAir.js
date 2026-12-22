@@ -23,7 +23,7 @@ export function useRealAir(c, endOf) {
             live: () => keryx.live.real(),
             now: () => keryx.live.now(),
             send: (ops) => keryx.live.callReal(BATCH, { ops: ops.map(([op, args]) => ({ op, args: withTransitions(op, args, ref.current.prefs) })) }),
-            endOf: (item) => ref.current.endOf?.(item) || null,
+            endOf: (item) => ref.current.endOf(item),
         });
         const tick = () => { watch(); setDoc(keryx.live.real()); };
         tick();

@@ -10,6 +10,7 @@ import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
 import { mediaOfFile, songForTake, takesOf } from "./mediaTakes.js";
 import { playbackGone } from "./songStage.js";
+import { listOf } from "../rowShape.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -46,7 +47,7 @@ const fileOf = (song) => (playbackGone(song) ? null : song?.audio_url || null);
 // arrives while its lyrics are on air is not playing there, and its end, which
 // never comes, would hold the Setlist.
 export const songAsSent = (song, gone) => (song && playbackGone(song) !== gone ? { ...song, mediaMissing: gone, mediaSyncing: false } : song);
-const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
+const hasMarks = (song) => listOf(song?.slides).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
 // playback or clip. On the desktop the sound engine plays it, always

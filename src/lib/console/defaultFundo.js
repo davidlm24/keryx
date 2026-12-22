@@ -83,6 +83,19 @@ export function fundoGoesOnNow(live) {
 // there by an item (its theme's picture) with no papel de parede to follow it.
 export const fundoGone = (live, gone = () => false) => fundoGoesOnNow(live) && Boolean(live.background) && gone(live.background.value);
 
+// Whether the papel de parede chosen waits, the one before staying: only while
+// the sync is still bringing its file (`coming(url)`), and only when there is
+// one before and the screens can draw it. One changed on another computer in
+// the middle of a culto then goes from the old to the new, never by the
+// church's; with none before, or one that is not here either, it gives way
+// at once as one gone does (`gone`, which counts the ones coming too).
+export function fundoWaits(live, { service = null, user = null, gone = () => false, coming = () => false } = {}) {
+    const before = live?.defaultBackground;
+    if (!before || gone(before.value) || fundoGone(live, gone)) return false;
+    const chosen = defaultFundo({ service, user, gone: (url) => gone(url) && !coming(url) });
+    return Boolean(chosen && coming(chosen.spec.value));
+}
+
 // What a new papel de parede (background.set's arguments, null: none) does to
 // the Fundo now: [op, args], or null for nothing. With none left because its
 // file is gone, the picture that is not there leaves the screens too.

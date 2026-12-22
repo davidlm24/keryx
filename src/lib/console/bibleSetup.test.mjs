@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup } from "./bibleSetup.js";
+import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup, versionAfterSetup, installedChanged, keepsReading } from "./bibleSetup.js";
 import { BIBLE_VERSIONS } from "../bibleBooks.js";
 import { editionList } from "../bibleEditions.js";
 
@@ -70,10 +70,47 @@ test("the line in Bíblias instaladas: downloading, waiting, given up, or nothin
     assert.equal(setupLine({ ...base, done: DEFAULT_BIBLES, pending: [], finished: true }), null);
 });
 
+test("the church's version is ticked and on top, whatever the most used are", () => {
+    const rows = setupRows(BIBLE_VERSIONS, none, "NAA");
+    assert.deepEqual(rows.slice(0, 5).map((r) => [r.id, r.ticked]), [["NAA", true], ["NVI", true], ["ARA", true], ["ARC", true], ["NTLH", true]]);
+    assert.deepEqual(setupRows(BIBLE_VERSIONS, none, "NVI").map((r) => r.id), setupRows(BIBLE_VERSIONS, none).map((r) => r.id));
+    // An earlier answer without it stands; one of the church's own has no row.
+    assert.equal(setupRows(BIBLE_VERSIONS, { ...none, wanted: ["ARA"], pending: ["ARA"] }, "NAA").find((r) => r.id === "NAA").ticked, false);
+    assert.equal(setupRows(BIBLE_VERSIONS, none, "BKJ").length, BIBLE_VERSIONS.length);
+});
+
+test("the answer never changes the church's version: only this computer's, while the church has none", () => {
+    assert.equal(versionAfterSetup({ bible_version: "NAA" }, "NAA", ["NVI", "ARA"]), null);
+    assert.equal(versionAfterSetup({ bible_version: "NVI" }, "NVI", ["ARA"]), null);
+    assert.deepEqual(versionAfterSetup({ bible_version: null }, "NVI", ["ARA", "ARC"]), { bible_version_here: "ARA" });
+    assert.deepEqual(versionAfterSetup(null, "NVI", ["ARA"]), { bible_version_here: "ARA" });
+    assert.equal(versionAfterSetup({ bible_version: "" }, "NVI", ["NVI", "ARA"]), null);
+});
+
 test("the version in use after the answer", () => {
     assert.equal(defaultAfterSetup("NVI", ["NVI", "ARA"]), null);
     assert.equal(defaultAfterSetup("NVI", ["ARA", "ARC"]), "ARA");
     assert.equal(defaultAfterSetup("NVI", ["ARA"], { NVI: 31000 }), null);
     assert.equal(defaultAfterSetup("NVI", []), null);
     assert.equal(defaultAfterSetup("", ["ARA"]), "ARA");
+});
+
+test("installedChanged: each edition that arrives counts, not only the end of the downloads", () => {
+    const wanted = { ...none, asked: "2026-12-20T12:00:00Z", wanted: ["NVI", "ARA"], pending: ["NVI", "ARA"] };
+    const partial = { ...wanted, pending: ["ARA"], done: ["NVI"], installed: { NVI: 31105 }, finished: false };
+    assert.equal(installedChanged(wanted, partial), true, "the NVI came, the ARA still waits");
+    assert.equal(installedChanged(partial, { ...partial, installing: "ARA" }), false, "only the progress moved");
+    assert.equal(installedChanged(partial, { ...partial, installed: { ARA: 31104, NVI: 31105 } }), true);
+    assert.equal(installedChanged({ ...none, installed: { ARA: 1, NVI: 2 } }, { ...none, installed: { NVI: 2, ARA: 1 } }), false, "the order does not matter");
+    assert.equal(installedChanged(partial, { ...partial, installed: {} }), true, "one that left");
+    assert.equal(installedChanged(null, partial), false, "the first answer is not a change");
+});
+
+test("keepsReading: an install never changes the edition of the chapter being read", () => {
+    assert.equal(keepsReading("NAA", "NAA", "NVI"), true, "read online before, no internet now: the NAA stays");
+    assert.equal(keepsReading("NAA", "NAA", null), true, "nor when nothing answers");
+    assert.equal(keepsReading("NAA", "NAA", "NAA"), false, "the same edition, now from this computer");
+    assert.equal(keepsReading("NAA", "NVI", "NAA"), false, "it was the fallback, and the NAA arrived");
+    assert.equal(keepsReading("NAA", "NVI", "ACF"), false);
+    assert.equal(keepsReading("NAA", "", "NVI"), false, "nothing on screen yet: the fallback is better than nothing");
 });

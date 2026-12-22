@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { nextItems } from "@/lib/network/views";
+import { liveRead } from "@/lib/liveRead";
 
 // The service on air: the one of the item on air, else the session's (a
 // session that began before a service was picked keeps serviceId empty).
@@ -9,9 +10,7 @@ function useServiceId(session) {
     const itemId = session?.itemId || null;
     useEffect(() => {
         if (!itemId) { setFromItem(null); return undefined; }
-        let alive = true;
-        keryx.entities.ServiceItem.get(itemId).then((it) => { if (alive) setFromItem(it?.serviceId || null); }).catch(() => { if (alive) setFromItem(null); });
-        return () => { alive = false; };
+        return liveRead(() => keryx.entities.ServiceItem.get(itemId), (it) => setFromItem(it?.serviceId || null));
     }, [itemId]);
     return fromItem || session?.serviceId || null;
 }
@@ -21,15 +20,10 @@ function useServiceId(session) {
 function useServiceItems(serviceId) {
     const [items, setItems] = useState([]);
     useEffect(() => {
-        if (!serviceId) { setItems([]); return undefined; }
-        let alive = true;
-        const load = () => keryx.entities.ServiceItem.filter({ serviceId }, "order")
-            .then((rows) => { if (alive) setItems(rows || []); })
-            .catch(() => { if (alive) setItems([]); });
-        load();
-        const off = keryx.entities.ServiceItem.subscribe?.((change) => { if (change?.data?.serviceId === serviceId || change?.type === "delete") load(); });
-        window.addEventListener("online", load);
-        return () => { alive = false; off?.(); window.removeEventListener("online", load); };
+        setItems([]);
+        if (!serviceId) return undefined;
+        return liveRead(() => keryx.entities.ServiceItem.filter({ serviceId }, "order"), setItems,
+            (load) => keryx.entities.ServiceItem.subscribe((change) => { if (change?.data?.serviceId === serviceId || change?.type === "delete") load(); }));
     }, [serviceId]);
     return items;
 }

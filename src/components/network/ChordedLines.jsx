@@ -1,21 +1,18 @@
 import React from "react";
-import { parseChordLine, transposeInline, hasNote, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes } from "@/lib/chords";
+import { parseChordLine, byWords, transposeInline, hasNote, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes } from "@/lib/chords";
 import { semitoneLabel } from "@/utils/chordTranspose";
 
 // A slide's lines with their chords riding above the syllables (the Palco,
 // and a layout's "Letra atual"): `chorded` is the slide's chorded twin from
-// stage.chordedSlides, transposed by `transpose` semitones. Chord-less lines
+// stage.chordedSlides, transposed by `transpose` semitones (`songKey`, the
+// song's Tom, says how the new chords are spelled). Chord-less lines
 // render plain. Styles: net.css (.ns-chorded and friends), screen.css.
-// Each segment is cut into words (the chord rides on the first), so a long
-// line wraps between words where the screen lets it, never past the edge.
+// Each segment is cut into words (byWords), so a long line wraps between
+// words where the screen lets it, never past the edge.
 // A musicians' note ("// suave", chords.js) is drawn in italics where it was
 // written: alone on its row, or after the line.
-const byWords = (segs) => segs.flatMap((g) => {
-    const words = String(g.text).split(/(?<=\s)(?=\S)/);
-    return words.map((text, i) => ({ chord: i === 0 ? g.chord : "", text }));
-});
-export default function ChordedLines({ chorded, transpose = 0, effect = "" }) {
-    const lines = transposeInline(chorded, transpose).split("\n");
+export default function ChordedLines({ chorded, transpose = 0, songKey, effect = "" }) {
+    const lines = transposeInline(chorded, transpose, songKey).split("\n");
     return (
         <span className="ns-chorded">
             {lines.map((raw, i) => {

@@ -4,7 +4,9 @@
 // shared/live-state.mjs). `starts` is one entry per slide: seconds, or null
 // for a slide with no mark. Pure: the page (SyncView.jsx) keeps the media.
 
-import { sungLines, lineKey } from "../songImport.js";
+import { sungLines, slidesFromLyrics, lineKey } from "../songImport.js";
+import { marksWithoutNames } from "../songParts.js";
+import { listOf } from "../rowShape.js";
 
 export const STEP = 0.1;
 // The Fim's own step: a hundredth (Alt on its − / +, the flag's Alt + ← →).
@@ -141,15 +143,26 @@ export function spliceMarks(lineStarts, first, oldRows, newRows) {
 // old and new sung lines are matched by their text (lineKey: no chords,
 // case or accents; a part with no lyrics by its name) as a longest common
 // sequence; between two matched lines, the lines that changed take the old
-// ones' marks in order (a typo fixed keeps its time), an added line comes
-// unmarked and a removed one takes its mark away. Lines nothing changed
-// return the marks as they were.
-export function remapMarks(oldLyrics, newLyrics, marks) {
-    const m = (marks || []).map((v) => (isMark(v) ? v : null));
-    const key = (l) => (l.text ? lineKey(l.text) : `§${l.label}`);
-    const a = sungLines(oldLyrics).map(key);
-    const b = sungLines(newLyrics).map(key);
+// ones' marks in order (a typo fixed keeps its time; with lines added or
+// removed too, a stanza's first line goes to one first), an added line comes
+// unmarked and a removed one takes its mark away — or, with `firsts` (each
+// old slide's first line), hands it to the next line of its own slide still
+// there: a slide whose first line goes keeps its time (audit 2026-12-22,
+// DEZ-304). Lines nothing changed return the marks as they were.
+export function remapMarks(oldLyrics, newLyrics, marks, firsts = null) {
+    const m = marksWithoutNames(oldLyrics, (marks || []).map((v) => (isMark(v) ? v : null)));
+    const a = sungKeys(oldLyrics);
+    const b = sungKeys(newLyrics);
     if (a.length === b.length && a.every((k, i) => k === b[i])) return m;
+    return placeMarks(lineOrigins(a, b, stanzaFirsts(oldLyrics), stanzaFirsts(newLyrics)), m, firsts);
+}
+
+// What two sung lines are compared by.
+export const sungKeys = (lyrics) => sungLines(lyrics).map((l) => (l.text ? lineKey(l.text) : `§${l.label}`));
+const stanzaFirsts = (lyrics) => new Set(slideFirstLines(slidesFromLyrics(lyrics)));
+
+// Each new line's old one (null: it was added); `a` and `b`: sungKeys.
+function lineOrigins(a, b, aFirst, bFirst) {
     const n = a.length, k = b.length;
     // Too long to diff in full: the common start and end only.
     let pairs;
@@ -167,14 +180,48 @@ export function remapMarks(oldLyrics, newLyrics, marks) {
             if (a[i] === b[j]) { pairs.push([i, j]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++;
         }
     }
-    const out = Array(k).fill(null);
+    const from = Array(k).fill(null);
     let oi = 0, nj = 0;
     for (const [i, j] of [...pairs, [n, k]]) {
-        // The gap before this match: changed lines keep the old marks in order.
-        for (let g = 0; g < Math.min(i - oi, j - nj); g++) out[nj + g] = m[oi + g] ?? null;
-        if (i < n) out[j] = m[i] ?? null;
+        // The gap before this match: the lines that changed, in order.
+        gapPairs(oi, i, nj, j, aFirst, bFirst).forEach(([x, y]) => { from[y] = x; });
+        if (i < n) from[j] = i;
         oi = i + 1; nj = j + 1;
     }
+    return from;
+}
+
+// The changed lines oi..i against nj..j: as many pairs as there can be, in
+// order; not as many on both sides, the stanzas' first lines together.
+function gapPairs(oi, i, nj, j, aFirst, bFirst) {
+    const n = i - oi, k = j - nj;
+    if (n === k || !n || !k || n * k > 10000) return Array.from({ length: Math.min(n, k) }, (_, g) => [oi + g, nj + g]);
+    const pair = (x, y) => (aFirst.has(oi + x) === bFirst.has(nj + y) ? 1001 : 1000); // the most pairs first
+    const t = Array.from({ length: n + 1 }, () => Array(k + 1).fill(0));
+    for (let x = n - 1; x >= 0; x--) for (let y = k - 1; y >= 0; y--) t[x][y] = Math.max(t[x + 1][y + 1] + pair(x, y), t[x + 1][y], t[x][y + 1]);
+    const out = [];
+    for (let x = 0, y = 0; x < n && y < k;) {
+        if (t[x][y] === t[x + 1][y + 1] + pair(x, y)) out.push([oi + x++, nj + y++]);
+        else if (t[x + 1][y] >= t[x][y + 1]) x++; else y++;
+    }
+    return out;
+}
+
+// The marks on the lines as they are now: `from`, each one's old line (null:
+// a new one). See remapMarks for `firsts`.
+export function placeMarks(from, marks, firsts = null) {
+    const m = (marks || []).map((v) => (isMark(v) ? v : null));
+    const out = from.map((i) => (i === null ? null : m[i] ?? null));
+    const went = []; // each old line's place now
+    from.forEach((i, j) => { if (i !== null) went[i] = j; });
+    (firsts || []).forEach((first, s) => {
+        const end = firsts[s + 1] ?? m.length;
+        for (let i = first; i < end; i++) {
+            if (went[i] !== undefined || !isMark(m[i])) continue;
+            const next = went.slice(i, end).find((j) => j !== undefined);
+            if (next !== undefined && !isMark(out[next])) out[next] = m[i];
+        }
+    });
     return out;
 }
 
@@ -184,6 +231,19 @@ export function linesFromStarts(slides, starts) {
     const out = Array(lineCount(slides)).fill(null);
     slideFirstLines(slides).forEach((i, k) => { if (isMark(starts?.[k])) out[i] = starts[k]; });
     return out;
+}
+
+// The marks a saved song is read with: one per line (Song.line_starts) while
+// they still say what its slides say, else the slides', which are what goes on
+// air. A KERYX from before line_starts (0.2.29) writes only the slides, so a
+// song marked again there kept the old lines' times and the next save here
+// brought them back (audit DEZ-420). The slides' are rounded to a hundredth.
+export function savedMarks(slides, lineStarts) {
+    const lines = Array.isArray(lineStarts) ? lineStarts.map((v) => (isMark(v) ? v : null)) : [];
+    if (lines.length && !(slides || []).length) return lines;
+    const starts = marksOf(slides);
+    const agree = startsFromLines(slides, lines).every((v, k) => (isMark(v) && isMark(starts[k]) ? Math.abs(v - starts[k]) < 0.011 : isMark(v) === isMark(starts[k])));
+    return lines.length && agree ? lines : linesFromStarts(slides, starts);
 }
 
 // One press per slide (owner 2026-11-11, option 1): Espaço marks the start
@@ -302,7 +362,7 @@ export const SLIDE_SECONDS_RANGE = [1, 120];
 export function followModeOf(song, slides = song?.slides) {
     const m = song?.follow_mode;
     if (m === "off" || m === "marks" || m === "time") return m;
-    return (slides || []).some((s) => isMark(s?.start)) ? "marks" : "off";
+    return listOf(slides).some((s) => isMark(s?.start)) ? "marks" : "off";
 }
 
 // Seconds a slide, by the song's time (the default 8 s, kept in range).

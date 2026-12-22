@@ -8,7 +8,9 @@
 //   web build        backends/localLive.js (this browser only)
 //
 // Snapshots only move forward: one with an older rev than the one shown is
-// ignored, so a late event can't undo a newer reply.
+// ignored, so a late event can't undo a newer reply. Only inside one run of
+// KERYX (`run`, electron/live.cjs): a screen on the network keeps its page
+// through a restart, and what the new run says is always taken.
 //
 // O modo treino (owner 2026-11-30, mockup "Ensaiar, checklist, monitores…",
 // quadro 1 = C): train(applyOp) gives THIS window a copy of the document to
@@ -55,9 +57,13 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
 
     function adopt(raw) {
         if (!raw || typeof raw.rev !== "number") return current;
-        if (current && raw.rev <= current.rev) return current;
+        const newer = current && raw.run === current.run ? raw.rev - current.rev : 1;
+        if (newer < 0) return current;
         const { serverNow, ...doc } = raw;
+        // Even from the document it already has: a TV's own clock may have
+        // been put right since (network.js reads it again when it moved).
         if (typeof serverNow === "number") offset = serverNow - Date.now();
+        if (!newer) return current;
         current = fromStore(doc);
         // In training the real document is kept, never shown.
         if (!training) tell(current);

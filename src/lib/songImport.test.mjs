@@ -1,15 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseChords, songFromText, songsFromFile, songsFromJson, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
+import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, playbackName, playbackHere, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
 
-test("ChordPro: directives give title/artist, sections and no inline chords", () => {
+test("ChordPro: directives give title/artist and sections; the chords stay in the lyrics, never in the slides", () => {
     const raw = "{title: Algo Novo}\n{artist: Kemuel}\n{sov 1}\n[G]Vem me visitar [D]hoje aqui\n{eov}\n{soc}\nEspírito, [C]vem\n{eoc}";
     const s = songFromText(raw, { name: "algo.chordpro" });
     assert.equal(s.title, "Algo Novo");
     assert.equal(s.artist, "Kemuel");
     assert.deepEqual(s.slides.map((x) => x.text), ["Vem me visitar hoje aqui", "Espírito, vem"]);
     assert.equal(s.slides[1].is_chorus, true);
-    assert.equal(s.lyrics, "Vem me visitar hoje aqui\n\nEspírito, vem");
+    assert.equal(s.lyrics, "[Verso 1]\n[G]Vem me visitar [D]hoje aqui\n\n[Refrão]\nEspírito, [C]vem");
+    assert.deepEqual(s.slides.map((x) => [x.label, x.chorded]), [["Verso 1", "[G]Vem me visitar [D]hoje aqui"], ["Refrão", "Espírito, [C]vem"]]);
 });
 
 test("plain cifra: chord-only lines go, section markers split", () => {
@@ -33,6 +34,47 @@ test("JSON export of the songs page", () => {
     const rows = songsFromJson(JSON.stringify({ songs: [{ id: "x", title: "A", lyrics: "a", artist: "B" }, { title: "sem letra" }] }));
     assert.deepEqual(rows, [{ title: "A", lyrics: "a", artist: "B" }]);
     assert.throws(() => songsFromJson("{oops"), /JSON inválido/);
+});
+
+// DEZ-086: a JSON made by another program or by hand.
+test("a song whose slides or lyrics are not what they should be comes in readable, or stays out", () => {
+    const one = (extra) => songsFromJson(JSON.stringify([{ title: "Hino", lyrics: "Linha um\n\nLinha dois", ...extra }]));
+    const sung = (row) => songSlidesFor(row).slides.map((s) => s.text);
+    for (const slides of ["texto", [null], [3.5, null].slice(1), { a: 1 }, 5, true, [{ text: { a: 1 } }], [{}], [{ text: "" }]]) {
+        const [row] = one({ slides });
+        assert.equal("slides" in row, false, JSON.stringify(slides));
+        assert.equal(importRowSize(row), "");
+        assert.deepEqual(sung(row), ["Linha um", "Linha dois"]);
+    }
+    // Texts and numbers are slides; what has no text goes; a part with no lyrics stays.
+    assert.deepEqual(one({ slides: ["Linha um", "Linha dois"] })[0].slides, [{ text: "Linha um" }, { text: "Linha dois" }]);
+    assert.deepEqual(one({ slides: [{ text: "a", start: 3 }, { label: "x" }, { label: "Ministração" }, { text: 7 }] })[0].slides, [{ text: "a", start: 3 }, { label: "Ministração", text: "" }, { text: "7" }]);
+    assert.equal("line_starts" in one({ line_starts: "1,2" })[0], false);
+    assert.deepEqual(one({ line_starts: [1, null] })[0].line_starts, [1, null]);
+    // The lyrics as a list of stanzas; anything else is no lyrics.
+    assert.equal(one({ lyrics: ["a", "b"] })[0].lyrics, "a\n\nb");
+    for (const lyrics of [{ a: 1 }, [1, {}], 5, true]) assert.deepEqual(one({ lyrics }), []);
+    for (const title of [{ a: 1 }, ["x"]]) assert.deepEqual(one({ title }), []);
+    assert.equal("artist" in one({ artist: { nome: "B" } })[0], false);
+    assert.deepEqual(songsFromJson('[null, "x", 3, ["a"]]'), []);
+    assert.deepEqual(songsFromJson('{"songs": {"a": 1}}'), []);
+});
+
+test("cleanSongRow: a song with no lyrics keeps its slides and stays a song", () => {
+    const row = { title: "Só o playback", audio_url: "keryx-media://a.mp3" };
+    assert.deepEqual(cleanSongRow(row), row);
+    assert.deepEqual(cleanSongRow({ ...row, slides: [{ text: "" }] }).slides, [{ text: "" }]);
+    const synced = { title: "A", lyrics: "a\n\nb", slides: [{ text: "a", chorded: "[C]a", start: 1 }, { text: "b" }], line_starts: [1, 2] };
+    assert.deepEqual(cleanSongRow(synced), synced);
+    // A package's song may have no title: an empty one, never null (the
+    // editor's Salvar reads it as text and says "Dê um título à música").
+    for (const title of [undefined, null, { a: 1 }, ["x"]]) assert.equal(cleanSongRow({ title, lyrics: "a" }).title, "", String(title));
+});
+
+test("what is on screen never breaks on a row with slides out of shape", () => {
+    const song = { title: "A", lyrics: "[C]um\n\ndois" };
+    for (const slides of ["texto", [null], { a: 1 }, 5]) assert.deepEqual(songSlidesFor({ ...song, slides }).slides.map((s) => s.text), ["um", "dois"], JSON.stringify(slides));
+    for (const slides of ["texto", [null, { chorded: "x" }], { a: 1 }]) assert.doesNotThrow(() => importRowSize({ slides }));
 });
 
 test("Ao importar: long stanzas cut into slides of n lines; the lyrics stay whole", () => {
@@ -240,6 +282,28 @@ test("lrcMarks: each slide takes its first line's time, in order, a repeated cho
     assert.deepEqual(withTimings(song.slides, marks, 60).map((s) => [s.start, s.duration]), [[12, 8], [20, 20], [40, 10], [50, 10]]);
 });
 
+test("lrcMarks: a chorus the lyrics repeat once more than the recording stays unmarked, the rest keeps its times (DEZ-308)", async () => {
+    const { lrcMarks } = await import("./songImport.js");
+    const parts = {
+        V1: ["Primeira estrofe começa aqui", "com a segunda linha dela"], V2: ["Outra estrofe vem depois", "que também tem duas linhas"],
+        V3: ["A terceira estrofe chega", "e termina logo em seguida"], R: ["Este é o refrão do hino", "cantado por toda a igreja"], P: ["A ponte sobe devagar", "até o grande final"],
+    };
+    const recording = (order) => order.split(" ").flatMap((p, i) => parts[p].map((text, k) => ({ t: 20 * i + 10 * k + 10, text })));
+    const bySlide = (order) => order.split(" ").map((p) => ({ text: parts[p].join("\n") }));
+    const byLine = (order) => order.split(" ").flatMap((p) => parts[p].map((text) => ({ text })));
+    const cases = [
+        ["V1 V2 V3 R R P R", "V1 V2 V3 R P R", [10, 30, 50, 70, null, 90, 110]],
+        ["V1 R R V2 R P R", "V1 R V2 R P R", [10, 30, null, 50, 70, 90, 110]],
+        // The recording repeats more than the lyrics: the first of them, as before.
+        ["V1 R P R", "V1 R R P R", [10, 30, 70, 90]],
+    ];
+    for (const [song, rec, want] of cases) {
+        assert.deepEqual(lrcMarks(bySlide(song), recording(rec)), want, song);
+        // As Sincronizar asks: one entry per line.
+        assert.deepEqual(lrcMarks(byLine(song), recording(rec)), want.flatMap((v) => (v === null ? [null, null] : [v, v + 10])), `${song}, by line`);
+    }
+});
+
 test("reflowLyrics: 2/4 linhas rewrite the text as the slides read (back 2026-11-10)", () => {
     const lyrics = "[Verso]\num\ndois\ntrês\nquatro\ncinco\n\n[Refrão]\nseis\nsete";
     assert.equal(reflowLyrics(lyrics, 2), "[Verso]\num\ndois\n\ntrês\nquatro\n\ncinco\n\n[Refrão]\nseis\nsete");
@@ -300,6 +364,52 @@ test("insertParts: a Ministração between slides, the other lines where they we
     assert.equal(insertParts(song, []), song);
 });
 
+// Audit DEZ-309: a name with no blank line above it was a sung line.
+test("a part's name in the middle of a stanza names what follows; 2 and 4 linhas cut the same slides", () => {
+    const L = "Senhor te quero\nQuero ouvir tua voz\n[Refrão]\nEu quero mais\nMuito mais\n[Verso 2]\nOutra";
+    assert.deepEqual(slidesFromLyrics(L).map((s) => [s.text, s.label]), [["Senhor te quero\nQuero ouvir tua voz", ""], ["Eu quero mais\nMuito mais", "Refrão"], ["Outra", "Verso 2"]]);
+    assert.deepEqual(sungLines(L).map((l) => l.text), ["Senhor te quero", "Quero ouvir tua voz", "Eu quero mais", "Muito mais", "Outra"]);
+    for (const n of [1, 2, 4]) {
+        assert.deepEqual(sungLines(reflowLyrics(L, n)), sungLines(L), `${n} linhas`);
+        assert.deepEqual(slidesFromLyrics(reflowLyrics(L, n), { lines: n }), slidesFromLyrics(L, { lines: n }), `${n} linhas`);
+    }
+    // The name with its chords or its repeat note is still only a name (DEZ-302).
+    assert.deepEqual(slidesFromLyrics("[Intro] G  D/F#  Em  C\n\n[Primeira Parte]\num\n[Refrão] (2x)\ndois").map((s) => [s.text, s.label]), [["um", "Primeira Parte"], ["dois", "Refrão"]]);
+});
+
+test("a saved song with a part's name in a slide goes on air without it (DEZ-302)", () => {
+    const { slides } = songSlidesFor({ lyrics: "x", slides: [{ text: "Santo", is_chorus: true }, { text: "[Segunda Parte]\nOutra linha", is_chorus: true }, { text: "[Final] G  D" }] });
+    assert.deepEqual(slides, [{ text: "Santo", is_chorus: true }, { text: "Outra linha", label: "Segunda Parte" }, { text: "", label: "Final" }]);
+    assert.deepEqual(songSlidesFor({ lyrics: "[Intro] G  D\n\n[Verso]\num" }).slides.map((s) => s.text), ["um"]);
+});
+
+// Audit DEZ-303: insertParts and reflowLyrics did not see a name under a note.
+test("a note above the part's name: inserting and cutting count the same lines", () => {
+    const L = "x\ny\n\n// n\n[Refrão]\na\nb\nc\nd\n\n[Verso 2]\nz";
+    const texts = (t) => sungLines(t).map((l) => [l.text, l.label]);
+    const was = texts(L);
+    const got = insertParts(L, [{ before: 6, label: "Ministração" }]);
+    assert.deepEqual(texts(got), [...was.slice(0, 6), ["", "Ministração"], ...was.slice(6)]);
+    assert.deepEqual(slidesFromLyrics(reflowLyrics("// n\n[Refrão]\na\nb\nc\nd", 2), { lines: 2, chorded: true }), slidesFromLyrics("// n\n[Refrão]\na\nb\nc\nd", { lines: 2, chorded: true }));
+    // Before the stanza: its note and its name stay on it.
+    assert.equal(insertParts(L, [{ before: 2, label: "Solo" }]), "x\ny\n\n[Solo]\n\n// n\n[Refrão]\na\nb\nc\nd\n\n[Verso 2]\nz");
+    assert.equal(insertParts("a\n\n// suave\n\nb", [{ before: 1, label: "Solo" }]), "a\n\n[Solo]\n\n// suave\n\nb", "a note alone above the stanza too");
+});
+
+test("any lyrics: a part inserted anywhere moves no other line and no other name", () => {
+    let seed = 11;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed >> 8) % n; };
+    const rows = [() => `linha ${rnd(90)}`, () => `linha ${rnd(90)}`, () => `[G]linha [D]${rnd(90)}`, () => "// nota", () => `linha ${rnd(90)} // 2x`, () => "", () => "", () => "[Refrão]", () => `[Verso ${rnd(3)}]`, () => "[Solo]", () => "[Refrão] (2x)", () => "[G] [D]", () => "[Intro] G  D"];
+    for (let i = 0; i < 1500; i += 1) {
+        const L = Array.from({ length: 1 + rnd(14) }, () => rows[rnd(rows.length)]()).join("\n");
+        const was = sungLines(L);
+        const at = rnd(was.length + 1);
+        const got = sungLines(insertParts(L, [{ before: at, label: "Ministração" }]));
+        assert.deepEqual(got, [...was.slice(0, at), { text: "", label: "Ministração" }, ...was.slice(at)], JSON.stringify([L, at]));
+        for (const n of [1, 2, 4]) assert.deepEqual(slidesFromLyrics(reflowLyrics(L, n), { lines: n }), slidesFromLyrics(L, { lines: n }), JSON.stringify([L, n]));
+    }
+});
+
 // Musicians' notes (owner 2026-11-26): "// suave" rides only in the chorded
 // twin, where it was written; the projector's text never has it.
 test("notes: in the twin where written, never in the text", () => {
@@ -330,4 +440,21 @@ test("notes: songSlidesFor sends the twins; reflow and insertParts keep the note
     assert.equal(songSlidesFor({ slides: [{ text: "a // 2x" }] }).slides[0].text, "a");
     assert.equal(reflowLyrics("a\n// suave\nb\nc", 1), "a\n\n// suave\nb\n\nc");
     assert.equal(insertParts("a\n// suave\nb", [{ before: 1, label: "Solo" }]), "a\n\n[Solo]\n\n// suave\nb");
+});
+
+// "Só as letras" of an older KERYX named the playback by the other computer's
+// address: the song waited for a file that is not here (DEZ-089).
+test("a playback that is not on this computer does not come with the song", () => {
+    const song = { title: "Hino", lyrics: "um", playback_mode: "sound", start_at: "3", end_at: "200", end_fade: "3", line_starts: [12], slides: [{ text: "um", start: 12 }] };
+    for (const url of ["http://127.0.0.1:7700/media/play.mp3", "http://localhost:7701/media/play.mp3", "keryx-media://play.mp3"]) {
+        assert.equal(playbackName(url), "play.mp3", url);
+        // Its marks stay: they wait for a playback, as when one is taken off.
+        assert.deepEqual(playbackHere({ ...song, audio_url: url }, () => false), { title: "Hino", lyrics: "um", line_starts: [12], slides: [{ text: "um", start: 12 }] });
+        assert.deepEqual(playbackHere({ ...song, audio_url: url }, (name) => name === "play.mp3"), { ...song, audio_url: "keryx-media://play.mp3" }, "a church's own file: nothing is lost");
+    }
+    for (const url of ["https://youtu.be/abc", "https://site.org/media/a.mp3", "http://127.0.0.1:7700/media/bundled/a.webp", "", undefined, 5]) {
+        assert.equal(playbackName(url), null, String(url));
+        const row = { ...song, audio_url: url };
+        assert.equal(playbackHere(row, () => false), row);
+    }
 });

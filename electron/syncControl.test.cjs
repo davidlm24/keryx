@@ -11,13 +11,15 @@ const { createStore, PROFILE_ID } = require("./db/store.cjs");
 const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const schema = require("./db/schema.json");
 const { fakeDriveServer } = require("./fixtures/fakeDriveServer.cjs");
+const { stageRestore, stageImport, exportAll, confirmPendingImport, applyPendingImport } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-syncctl-"));
 
 // settings.json in memory, the way settings.cjs answers.
 function memorySettings() {
     const data = {};
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    const set = (k, v) => { data[k] = v; };
+    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set, keep: set };
 }
 
 // A protection that is not plain text, like Windows' (and one that a
@@ -55,10 +57,10 @@ function fakeGoogle(srv) {
 
 // A computer; with `srv` (a fake Drive server), on the church's account.
 function computer(name, opts = {}) {
-    const dir = tmp();
+    const dir = opts.dir || tmp();
     const mediaDir = path.join(dir, "media");
-    fs.mkdirSync(mediaDir);
-    const store = createStore({ file: path.join(dir, "keryx.db"), schema, log: () => {} });
+    fs.mkdirSync(mediaDir, { recursive: true });
+    const store = createStore({ file: path.join(dir, "keryx.db"), schema: opts.schema || schema, log: () => {} });
     const settings = opts.settings || memorySettings();
     const bell = [];
     const google = opts.google || (opts.srv ? fakeGoogle(opts.srv) : null);
@@ -68,16 +70,17 @@ function computer(name, opts = {}) {
         mediaDir,
         settings,
         protect: opts.protect || fakeProtection(),
-        describe: () => ({ name, version: "0.2.22" }),
+        describe: () => ({ name, version: opts.version || "0.2.22" }),
         notify: (n) => bell.push(n),
         dismiss: (key) => bell.push({ dismissed: key }),
         log: () => {},
         google,
         driveOptions,
+        engineOptions: { freeSpace: opts.freeSpace || (async () => Infinity) },
         ...(opts.now ? { now: opts.now } : {}),
     });
     const call = (op, args) => control.ops[op](null, args);
-    return { store, settings, control, call, bell, google, close: () => store.close() };
+    return { dir, store, mediaDir, settings, control, call, bell, google, close: () => store.close() };
 }
 
 const titles = (pc) => pc.store.call("Song", "list", []).map((s) => s.title).sort();
@@ -294,6 +297,282 @@ test("a backup restored here for everyone wins on the others; for this one only,
     assert.equal(st.paired, false);
     a.close();
     b.close();
+});
+
+// The start of KERYX after a restore: the whole church goes into the outbox,
+// and a full disk refused it. That stopped the start, and the next one had
+// forgotten the answer: the others' rows then went over the ones restored.
+test("a disk that refuses the restored church never stops the start: the sync waits for it, by itself or at Sincronizar agora", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    a.store.importRows("Song", [{ id: "hino", title: "Hino", created_date: "2026-10-01T00:00:00.000Z", updated_date: "2026-10-01T00:00:00.000Z" }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    b.store.call("Song", "update", ["hino", { title: "Hino (editado depois do backup)" }]);
+    await b.call("now");
+    const { snapshot } = a.store;
+    let tries = 0;
+    a.store.snapshot = () => { tries += 1; throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); };
+    let answered = 0;
+    a.control.start({ answer: { mode: "all" }, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(tries, 1);
+    assert.equal(answered, 0, "kept for the next start too");
+    await a.call("now");
+    assert.equal(tries, 2, "Sincronizar agora tries it");
+    await a.call("setPaused", { paused: true });
+    await a.call("setPaused", { paused: false });
+    await a.control.engine.pass({ flush: true });
+    assert.equal(a.store.call("Song", "get", ["hino"]).title, "Hino", "nothing of the others comes before it");
+    a.store.snapshot = snapshot;
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(answered, 1, "by itself, once there is room");
+    a.control.stop();
+    await settle([a, b], 2);
+    assert.equal(a.store.call("Song", "get", ["hino"]).title, "Hino");
+    assert.equal(b.store.call("Song", "get", ["hino"]).title, "Hino", "the backup wins everywhere");
+    a.close();
+    b.close();
+});
+
+test("Voltar todos: what was made after the backup stays, sent or not, here, on the others and on a new computer", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    const b = computer("B", { srv });
+    const old = a.store.call("Song", "create", [{ title: "Antes" }]);
+    const gone = a.store.call("Song", "create", [{ title: "Apagada antes do backup" }]);
+    a.store.call("Song", "delete", [gone.id]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    const backup = path.join(tmp(), "keryx-2026-12-18.db");
+    a.store.backupTo(backup);
+
+    // After it: two edits, a song B has read (and edited: A has not seen it),
+    // one that is only on Drive, and one that never left A.
+    a.store.call("Song", "update", [old.id, { title: "Antes (mudada depois)" }]);
+    const both = a.store.call("Song", "create", [{ title: "Depois, lida pelo outro" }]);
+    await settle([a, b], 1);
+    b.store.call("Song", "update", [both.id, { title: "Depois, editada no outro" }]);
+    a.store.call("Song", "create", [{ title: "Depois, só no Drive" }]);
+    await a.call("now");
+    a.store.call("Song", "create", [{ title: "Depois, nunca enviada" }]);
+
+    await stageRestore({ dataDir: a.dir, dbFile: backup, mediaDir: a.mediaDir });
+    confirmPendingImport(a.dir, { kind: "restore", day: "18/12/2026", sync: "all" });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    assert.deepEqual(titles(a), ["Antes"], "the backup");
+    a.control.afterImport(outcome.sync, { archived: outcome.archived, kind: outcome.kind });
+    await settle([a, b], 3);
+    const c = computer("C", { srv });
+    await c.call("googleSignIn");
+    await settle([c, a], 2);
+    const all = ["Antes", "Depois, editada no outro", "Depois, nunca enviada", "Depois, só no Drive"];
+    assert.deepEqual(titles(a), all);
+    assert.deepEqual(titles(b), all);
+    assert.deepEqual(titles(c), all);
+    for (const pc of [a, b, c]) pc.close();
+});
+
+// The restored church fits in the outbox and the disk fills up on what was made
+// after the backup: said to be done, those rows stayed only in before-import-*.
+test("Voltar todos with the disk full half-way: what was made after the backup still comes, when there is room", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    a.store.call("Song", "create", [{ title: "Antes" }]);
+    await a.call("googleSignIn");
+    await settle([a], 1);
+    const backup = path.join(tmp(), "keryx-2026-12-18.db");
+    a.store.backupTo(backup);
+    a.store.call("Song", "create", [{ title: "Depois do backup" }]);
+    await a.call("now");
+    await stageRestore({ dataDir: a.dir, dbFile: backup, mediaDir: a.mediaDir });
+    confirmPendingImport(a.dir, { kind: "restore", day: "18/12/2026", sync: "all" });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    const answer = { mode: outcome.sync, archived: outcome.archived, kind: outcome.kind };
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    const { adoptFrom } = a.store;
+    a.store.adoptFrom = () => { throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); };
+    let answered = 0;
+    a.control.start({ answer, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(answered, 0, "not done yet");
+    a.store.adoptFrom = adoptFrom;
+    await a.call("now");
+    assert.equal(answered, 1);
+    assert.deepEqual(titles(a), ["Antes", "Depois do backup"]);
+    a.control.stop();
+    // Old data that cannot be read is not the disk's doing: nothing waits for it.
+    a.store.adoptFrom = () => { throw new Error("file is not a database"); };
+    a.control.start({ answer, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(answered, 2);
+    a.control.stop();
+    a.close();
+});
+
+test("an import used on every computer never takes this one's changes off Drive", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    a.store.call("Song", "create", [{ title: "Primeira" }]);
+    await a.call("googleSignIn");
+    await settle([a], 1);
+    const zip = path.join(tmp(), "dados.zip");
+    await exportAll({ store: a.store, mediaDir: a.mediaDir, target: zip, appVersion: "0.2.22" });
+    a.store.call("Song", "create", [{ title: "Depois do arquivo" }]);
+    await settle([a], 1);
+    await stageImport({ dataDir: a.dir, zipFile: zip });
+    confirmPendingImport(a.dir, { kind: "import", sync: "all" });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    a.control.afterImport(outcome.sync, { archived: outcome.archived, kind: outcome.kind });
+    await settle([a], 3);
+    assert.deepEqual(titles(a), ["Primeira"], "the file's data here, as the question says");
+    const c = computer("C", { srv });
+    await c.call("googleSignIn");
+    await settle([c], 1);
+    assert.deepEqual(titles(c), ["Depois do arquivo", "Primeira"], "what was sent before is still there");
+    a.close();
+    c.close();
+});
+
+test("the account full: the texts go on, the bell says it once and takes it back, and Sincronizar agora does not wait for a video", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 1);
+    const resumable = (m, p, q) => m === "POST" && p === "/upload/drive/v3/files" && q.get("uploadType") === "resumable";
+    srv.fault(resumable, 403, { body: { error: { errors: [{ reason: "storageQuotaExceeded" }] } }, times: 2 });
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    a.store.call("Song", "create", [{ title: "Depois do vídeo" }]);
+    await a.control.engine.pass({ flush: true });
+    await a.control.engine.pass({ flush: true });
+    const notes = () => a.bell.filter((n) => n.key === "sync-full");
+    assert.equal(notes().length, 1, "once");
+    assert.match(notes()[0].title, /está cheia/);
+    let st = await a.call("status");
+    assert.equal(st.engine.full, true);
+    assert.equal(st.waiting, 1, "the file still has to go");
+    await b.call("now");
+    assert.deepEqual(titles(b), ["Depois do vídeo"]);
+
+    // Room again: the file goes by itself, held by a slow line; the button answers meanwhile.
+    srv.slowUpload = 400;
+    const t0 = Date.now();
+    st = await a.call("now");
+    assert.ok(Date.now() - t0 < 400, "the text alone");
+    assert.equal(st.engine.busy, true);
+    await a.control.engine.pass();
+    st = await a.call("status");
+    assert.equal(st.engine.full, false);
+    assert.equal(st.waiting, 0);
+    assert.ok(a.bell.some((n) => n.dismissed === "sync-full"));
+    await b.control.engine.pass();
+    assert.equal(fs.statSync(path.join(b.mediaDir, "culto.mp4")).size, 5000);
+    a.close();
+    b.close();
+});
+
+test("this computer's disk with no room: the bell says how much is missing, once, and takes it back when the file fits", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const GB = 1024 ** 3;
+    let free = 0.5 * GB;
+    const a = computer("A", { srv });
+    let b = computer("B", { srv, freeSpace: async () => free });
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    await a.control.engine.pass({ flush: true });
+    await b.control.engine.pass();
+    await b.control.engine.pass();
+    const notes = () => b.bell.filter((n) => n.key === "sync-disk");
+    assert.equal(notes().length, 1);
+    assert.equal(notes()[0].body, "Um arquivo da igreja espera para chegar aqui (4,9 KB). Libere 512 MB no disco: ele vem sozinho.");
+
+    // KERYX opened again: the note is not taken back before the disk is looked at.
+    b.close();
+    b = computer("B", { srv, dir: b.dir, settings: b.settings, google: b.google, freeSpace: async () => free });
+    await b.control.engine.pass();
+    assert.ok(!b.bell.some((n) => n.dismissed === "sync-disk"));
+    free = 4 * GB;
+    await b.control.engine.pass();
+    assert.ok(b.bell.some((n) => n.dismissed === "sync-disk"));
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "culto.mp4")));
+    a.close();
+    b.close();
+});
+
+test("what a newer KERYX sent and this one cannot use: the bell says so once, until this computer is updated", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    // 0.2.37 does not know the Setlist item's version of the playback.
+    const { take_id, ...columns } = schema.entities.ServiceItem.columns;
+    assert.ok(take_id);
+    const older = { entities: { ...schema.entities, ServiceItem: { ...schema.entities.ServiceItem, columns } } };
+    const casa = computer("CASA", { srv, version: "0.2.38" });
+    let igreja = computer("IGREJA", { srv, version: "0.2.37", schema: older });
+    await casa.call("googleSignIn");
+    await igreja.call("googleSignIn");
+    await settle([casa, igreja], 1);
+    const notes = () => igreja.bell.filter((n) => n.key === "sync-newer");
+    assert.equal(notes().length, 0, "a newer version alone says nothing");
+    casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Sem versão", order: 0 }]);
+    await settle([casa, igreja, igreja], 1);
+    assert.equal(notes().length, 0, "nor a new field nobody filled");
+    // The disk refuses settings.json from here on: the note goes out all the same.
+    const { set } = igreja.settings;
+    igreja.settings.set = (k, v) => { if (k.startsWith("syncNewer")) throw new Error("ENOSPC"); set(k, v); };
+    assert.equal((await igreja.call("status")).newer, null);
+    const item = casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Hino", order: 1, take_id: "a-sem-back" }]);
+    await settle([casa, igreja, igreja], 1);
+    assert.equal(notes().length, 1);
+    assert.match(notes()[0].body, /KERYX 0\.2\.38.*\(0\.2\.37\)/);
+    assert.equal(notes()[0].action, "settings:backup");
+    assert.deepEqual((await igreja.call("status")).newer, { version: "0.2.38", mine: "0.2.37", kept: 1 });
+    assert.equal((await casa.call("status")).newer, null);
+
+    // Updated: what was kept is used, and the note goes.
+    igreja.close();
+    igreja = computer("IGREJA", { srv, version: "0.2.38", dir: igreja.dir, settings: igreja.settings, google: igreja.google });
+    await settle([igreja], 1);
+    assert.equal(igreja.store.call("ServiceItem", "get", [item.id]).take_id, "a-sem-back");
+    assert.ok(igreja.bell.some((n) => n.dismissed === "sync-newer"));
+    casa.close();
+    igreja.close();
+});
+
+test("a video half sent goes on in the next run; its session is sealed, and goes with the account", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const settings = memorySettings();
+    const driveOptions = { api: srv.api, upload: srv.upload, freshMs: 0, chunk: 1000 };
+    const a = computer("A", { srv, settings, driveOptions });
+    await a.call("googleSignIn");
+    await a.control.engine.pass();
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    srv.cutUpload = 500;
+    await a.control.engine.pass({ flush: true });
+    srv.cutUpload = null;
+    const [kept] = Object.values(settings.data.syncUploads || {});
+    assert.ok(kept, "kept for the next run");
+    assert.ok(!JSON.stringify(settings.data.syncUploads).includes("/upload/session/"), "sealed");
+    await a.call("googleSignOut");
+    assert.equal(settings.data.syncUploads, null);
+    a.close();
 });
 
 test("sealWith: the system's protection, or a marked plain fallback", () => {

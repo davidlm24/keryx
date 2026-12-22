@@ -6,13 +6,13 @@ import { useLiveNow } from "@/hooks/useLiveState";
 import AlertBar from "./AlertBar";
 import ChordedLines, { twinFor, Transpose } from "@/components/network/ChordedLines";
 import { hasInlineChords } from "@/lib/chords";
-import { transposeChords, transposeChord } from "@/utils/chordTranspose";
+import { transposeChords, transposeKey } from "@/utils/chordTranspose";
 import { stageLines } from "@/lib/activity";
 import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -40,15 +40,16 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 // drawing in the screen's look, never inside the Projeção element; left
 // undefined (the Pastor), the element draws what its state has, as before.
 // Without `nowMs` (the console's previews and the editor's canvas) it keeps
-// its own ticking clock, so its clocks and timers count by themselves.
+// its own clock, ticking only while something in it counts (layoutTicks), so
+// its clocks and timers count by themselves and the rest is drawn once.
 // `motion`: an embedded drawing plays its Projeção element (a video Fundo, a
 // moving generator, the transitions) only when asked — the Multiview's
 // moving tile; every other preview is a still frame (owner 2026-11-09).
 export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService = false, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
-    const ownNow = useLiveNow(1000, givenNow === undefined);
+    const ownNow = useLiveNow(1000, givenNow === undefined && layoutTicks(layout, live, stage));
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
-    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements }), scale }), [live, nowMs, upcoming, hasService, church, scale, layout.elements]);
+    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements }), scale, givenNow }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements]);
     const base = screenState === undefined ? live : screenState;
     const screen = useMemo(() => {
         let s = base?.tool && layoutHasTimer(layout) ? { ...base, tool: null } : base;
@@ -146,7 +147,7 @@ function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, logoUrl, embed,
 function TextBody({ el, ctx, transpose }) {
     let text = elementText(el, ctx);
     // The Tom as the band plays it (the Cifra's transposition).
-    if (el.type === "song_key" && transpose) text = transposeChord(text, transpose);
+    if (el.type === "song_key" && transpose) text = transposeKey(text, transpose);
     if (!el.inline) return <div className="kl-v">{text}</div>;
     const [head, ...rest] = String(text).split("\n");
     return <div className="kl-v">{head}{rest.length > 0 && <span className="kl-sub">{rest.join(" · ")}</span>}</div>;
@@ -169,7 +170,7 @@ function CurrentBody({ el, ctx, song, embed, transpose, setTranspose, cut = "" }
     useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}`, true, oneLine);
     return (
         <>
-            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
+            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
             {withChords && !embed && <aside className="kl-trans ns-trans" aria-label="Transposição"><Transpose value={transpose} onChange={setTranspose} /></aside>}
         </>
     );
@@ -235,14 +236,14 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
     switch (el.type) {
         case "screen":
             if (el.when === "video" && ctx.video) return <PalcoVideo video={ctx.video} embed={embed} motion={motion} />;
-            return <ScreenRenderer fill state={screen} now={ctx.now} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
+            return <ScreenRenderer fill state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
         case "current":
             return <CurrentBody el={el} ctx={ctx} song={song} embed={embed} transpose={transpose} setTranspose={setTranspose} cut={cut} />;
         case "chords":
             return (
                 <>
                     {!embed && <div className="kl-trans-row ns-chords-h"><Transpose value={transpose} onChange={setTranspose} /></div>}
-                    <pre className="kl-pre">{transposeChords(song.chords, transpose)}</pre>
+                    <pre className="kl-pre">{transposeChords(song.chords, transpose, song.song_key)}</pre>
                 </>
             );
         case "next_items": {
@@ -265,7 +266,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
             // video plays, muted, when it asks too (the Pastor's Vídeo,
             // owner 2026-11-15), only on the screen itself.
             const live = ctx.live?.content && (el.props.chords || el.props.labels || el.props.annotations) ? { ...ctx.live, content: { ...ctx.live.content, show: { chords: Boolean(el.props.chords), labels: Boolean(el.props.labels), annotations: Boolean(el.props.annotations) } } } : ctx.live;
-            return <div className="kl-mon"><ScreenRenderer state={live} now={ctx.now} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
+            return <div className="kl-mon"><ScreenRenderer state={live} now={ctx.givenNow} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
         }
         case "progress":
             return <Progress el={el} ctx={ctx} embed={embed} />;

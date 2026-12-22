@@ -1495,7 +1495,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await sleep(800);
 
         // Cifras na letra: [G]Deus é [D]fiel projeta sem colchetes; o Palco
-        // de verdade mostra o acorde sobre a sílaba e transpõe para G#.
+        // de verdade mostra o acorde sobre a sílaba e transpõe para Ab.
         await js(`window.keryxDesktop.db.call("Song", "update", [${JSON.stringify(song.id)}, { lyrics: "[Verso]\\n[G]Deus é [D]fiel\\n[Em]Santo é [C]Ele", slides: [] }])`);
         await sleep(600);
         await dblclick(".kx-row", "Canto do console");
@@ -1513,7 +1513,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         step("stage in window (16:9) " + result.stageWindow);
         result.chordStage = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch') && seg.querySelector('.ns-ch').textContent === 'G'); })()").catch(() => false), 6000);
         if (stageWin) await stageWin.webContents.executeJavaScript("(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Subir meio tom'); if (b) b.click(); return true; })()").catch(() => {});
-        result.chordTranspose = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch').textContent === 'G#'); })()").catch(() => false), 4000);
+        result.chordTranspose = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch').textContent === 'Ab'); })()").catch(() => false), 4000);
         await js("window.keryxDesktop.displays.close('/StageView')");
         outputs.setAssignment("/StageView", { target: stageTarget });
         await js(`window.keryxDesktop.db.call("Song", "update", [${JSON.stringify(song.id)}, { lyrics: "Primeiro slide do console\\n\\nSegundo slide do console", slides: [{ text: "Primeiro slide do console" }, { text: "Segundo slide do console" }] }])`);
@@ -3621,7 +3621,7 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
             result.reducedMotion = await fallback.webContents.executeJavaScript(`(() => {
                 const el = document.querySelector(".ks-letter");
                 return matchMedia("(prefers-reduced-motion: reduce)").matches &&
-                    (!el || (getComputedStyle(el).animationName === "none" && getComputedStyle(el).filter === "none"));
+                    (!el || getComputedStyle(el).animationName === "ks-focus"); // an output plays it all the same (DEZ-136)
             })()`);
             step("LAN fallback " + [result.lanFallback, result.reducedMotion].join(","));
         } finally {

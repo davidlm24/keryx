@@ -110,6 +110,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
             return <NoticeEditor c={c} noticeId={p.id} logoUrl={h.logoUrl} media={data.media} onClose={onClose} onSaved={(row) => { if (p.id === "new" && row?.id) { if (p.addTo) addNoticeTo(row, p.addTo, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active} />;
         case "song":
             return <SongEditor c={c} songId={p.id} draft={p.draft || null} autoSync={Boolean(p.sync)} themes={data.themes} onClose={onClose} onSaved={(row) => { h.songSaved(row); if (p.id === "new" && row?.id) { if (p.addTo) addSongTo(row, p.addTo.serviceId, h); h.replaceTop({ id: row.id }); } }} escRef={escRef} active={active}
+                onTimeline={p.id === "new" ? null : (on) => h.replaceTop(on ? { ...p, sync: true } : { ...p, sync: undefined }, { keep: true })}
                 onFileSync={(file, id) => h.push({ page: "mediaedit", props: { id: file.id, song: id } }, "Editor de música")} />;
         // Editar vídeo (owner 2026-12-07): a Mídia file's one window. The lyric
         // in front rides in the entry's props (keep: no remount), so Destacar

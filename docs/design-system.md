@@ -11,7 +11,9 @@ as it ships, the behaviour rules and the layout. The system's files are in
   it is for.
 - `tokens.css` — **generated** from `tokens.json` by `npm run ds:tokens`
   (`scripts/ds-tokens.cjs`; `--format` also rewrites `tokens.json` in its
-  one-token-per-line layout). Never edit it by hand: `npm test` fails when it
+  one-token-per-line layout). A `color-mix` of two tokens is written there as
+  the colour it comes to: older phones have no `color-mix`, and a token made
+  with it would be no colour at all. Never edit it by hand: `npm test` fails when it
   is not what the script writes (`src/lib/designTokens.test.mjs`).
 - `components/bundle.css` — the `kx-` components **as they ship**, written
   only with tokens. Each is a section below, in the file's order.

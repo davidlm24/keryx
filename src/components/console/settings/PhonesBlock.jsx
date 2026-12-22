@@ -190,7 +190,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                     <span className="kx-meta cfg-devs-code"><Icon name="lock" />{codeLine(byCode)}</span>
                     {/* The settings search jumps here (settingsSearch.js): the Controle's comes first. */}
                     <CfgKey k="Conectar um aparelho" className="cfg-devs-acts">
-                        <Btn kind="brand" disabled={busy || !url} title={url ? "" : "Ligue as telas na rede para o celular encontrar o KERYX"} onClick={() => setPairing(true)}><Icon name="qr" />Conectar um aparelho…</Btn>
+                        <Btn kind="brand" disabled={busy || !url} title={url ? "" : "Primeiro ligue as telas em Configurações › Telas na rede"} onClick={() => setPairing(true)}><Icon name="qr" />Conectar um aparelho…</Btn>
                         <Btn kind={confirm === "drop" ? "air" : ""} disabled={busy || (!phones.length && !paired.length)} onClick={() => twice("drop", "Clique de novo para desconectar todos: os conectados por QR também.", () => run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código."))}>
                             {confirm === "drop" ? "Desconectar mesmo" : "Desconectar todos"}
                         </Btn>
@@ -231,7 +231,7 @@ export default function PhonesBlock({ c, network, info, setInfo, url, askText = 
                 </div>
             )}
             {on && info.running && <FirewallLine c={c} network={network} />}
-            {on && !info.running && <div className="listhead"><span className="kx-warn">Ligue as telas na rede (acima) para o celular encontrar o KERYX.</span></div>}
+            {on && !info.running && <div className="listhead"><span className="kx-warn">Primeiro ligue as telas em Configurações › Telas na rede.</span></div>}
             {on && (
                 <>
                     <div className="cfg-doors">

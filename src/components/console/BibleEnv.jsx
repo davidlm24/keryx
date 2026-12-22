@@ -13,20 +13,21 @@ import BibleSearchPanel, { useBibleSearch } from "./BibleSearchPanel";
 import BibleCompareView from "./BibleCompareView";
 import { useBibleNotes } from "./useBibleNotes";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
-import { bibleBooks, BIBLE_VERSIONS, parseReference } from "@/lib/bibleBooks";
+import { bibleBooks, BIBLE_VERSIONS } from "@/lib/bibleBooks";
 import { editionCredit, editionOption, versionGroups, installableEditions } from "@/lib/bibleEditions";
 import OwnBibleDialog from "./settings/OwnBibleDialog";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { itemDuration } from "@/lib/console/serviceDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
-import { useBibleEditions } from "./useBibleEditions";
+import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
 import { restoreArgs } from "@/lib/console/restore";
-import { backFromBible, backLabel } from "@/lib/console/bibleBack";
+import { backFromBible, backLabel, backToVideo } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
-import { verseNumbers } from "@/lib/verseMarks";
+import { rangeLabel, referenceNums, notePassage, copyText, missingWords, verseStep, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
+import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
+import { keepsReading } from "@/lib/console/bibleSetup";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
@@ -96,6 +97,8 @@ function ListMenu({ icon, label, unit, empty, rows }) {
 // groups (versionGroups), the closed box only the sigla — laid over the
 // select, which stays the control (the keyboard, the screen reader).
 // `none`: the label of an option "" (the 2ª versão's "Sem 2ª versão").
+// How long + Setlist waits for a 2ª versão still being read.
+const PAIR_WAIT_MS = 4000;
 // The version band's height on top of Livros (--band, console.css): added to
 // the measured books, so Livros' locked height holds both.
 const VBAND_H = 36;
@@ -183,8 +186,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const pickTheme = useLibraryPicker();
     // The same chooser as Música › Bíblia › Tema da Bíblia… (themeActions.js).
     const chooseTheme = () => chooseBibleTheme({ getC: () => live.current.c, pick: pickTheme, themes, touchAir: () => canTouchAir() });
-    // Bumped after an install, so the installed list and the version are read again.
-    const [installRev, setInstallRev] = useState(0);
+    // After an install, wherever it was made, the installed list, the version
+    // and the chapter are read again (DEZ-195).
+    const installRev = useInstalledRev();
     const [installed, setInstalled] = useState([]);
     useEffect(() => {
         let alive = true;
@@ -214,20 +218,35 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             return;
         }
         setBook(request.book); setChapter(request.chapter);
-        const nums = request.verseStart ? Array.from({ length: request.verseEnd - request.verseStart + 1 }, (_, i) => request.verseStart + i) : [];
+        const nums = referenceNums(request);
         setSel(nums);
         setAnchor(nums[0] ?? null);
     }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // The chapter being read, and the edition its text came in: read again
+    // only because an edition was installed, it stays on screen meanwhile,
+    // and for good when the answer is a worse one (keepsReading).
+    const reading = useRef({ key: "", came: "" });
     useEffect(() => {
         if (!version) return undefined;
         let alive = true;
-        setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
-        readChapter(version, book, chapter).then((r) => {
-            if (!alive) return;
-            setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
-            if (r.fellBack) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
-        }).catch((err) => { if (alive) setError(err?.message || "Não foi possível carregar o capítulo."); });
+        const key = `${wanted}|${book}|${chapter}`;
+        const again = reading.current.key === key;
+        if (!again) {
+            reading.current = { key, came: "" };
+            setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
+        }
+        // The one chosen, not `version`: which edition stands in for it depends
+        // on the book. `version`, what it gives now, says whether the text on
+        // screen is still the right one (an install, or an edition excluded,
+        // changes it, and this runs again).
+        readChapter(wanted, book, chapter).then((r) => {
+            if (!alive || keepsReading(version, reading.current.came, r.version)) return;
+            setError(""); setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
+            if (r.fellBack && !reading.current.came) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
+            reading.current.came = r.version;
+        }).catch((err) => { if (alive && !reading.current.came) setError(err?.message || "Não foi possível carregar o capítulo."); });
+        if (again) return () => { alive = false; };
         // Walking search results does not fill "Recentes".
         const recent = modeRef.current === "buscar" ? (mem.recent || []) : [[book, chapter], ...(mem.recent || []).filter(([b, ch]) => !(b === book && ch === chapter))].slice(0, 6);
         const { version: _v, bookNames: _n, ...kept } = mem;
@@ -246,12 +265,23 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const second = want2 && want2 !== ver ? want2 : "";
     const pairKey = `${second}|${book}|${chapter}`;
     const [pairRead, setPairRead] = useState(null); // { key, version, verses } | { key, failed }
+    // Since when this chapter's is asked for, and its answer on the way: a
+    // send does not wait for it (needsPair below), + Setlist does. came: when
+    // it was here (0: not yet).
+    const pairAsked = useRef({ key: "", at: 0, answer: null, came: 0 });
     useEffect(() => {
         if (!second || !ver) return undefined;
         let alive = true;
-        readChapter(second, book, chapter).then((r) => {
-            if (alive) setPairRead(r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true });
-        }).catch(() => { if (alive) setPairRead({ key: pairKey, failed: true }); });
+        const answer = readChapter(second, book, chapter)
+            .then((r) => (r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true }))
+            .catch(() => ({ key: pairKey, failed: true }));
+        const last = pairAsked.current;
+        pairAsked.current = { key: pairKey, at: last.key === pairKey && !last.came ? last.at : keryx.live.now(), answer, came: 0 };
+        answer.then((r) => {
+            if (!alive) return;
+            pairAsked.current.came = keryx.live.now();
+            setPairRead((was) => (was?.key === pairKey && keepsReading(second, was.version, r.version) ? was : r));
+        });
         return () => { alive = false; };
     }, [second, book, chapter, ver, installRev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pair = second && pairRead?.key === pairKey && !pairRead.failed ? pairRead : null;
@@ -271,8 +301,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const fitWith = useCallback((two) => (fitFor ? fitFor("bible", two ? look.pair || "side" : null) : null), [fitFor, look]);
     const fit = useMemo(() => fitWith(Boolean(pair)), [fitWith, pair]);
     const airHere = Boolean(onAir && (airIsChapter || String(onAir.ref?.reference || onAir.title).startsWith(`${book} ${chapter}:`)));
-    const airSlideText = onAir ? String(onAir.slides[onAir.index]?.text || "") : "";
-    const airVerseNums = useMemo(() => verseNumbers(airSlideText), [airSlideText]);
+    // A later piece of a verse cut in pieces is still that verse (DEZ-185).
+    const airOn = useMemo(() => airVerses(onAir).join(","), [onAir]);
+    const airVerseNums = useMemo(() => (airOn ? airOn.split(",").map(Number) : []), [airOn]);
     // The verse on air follows ←/→ in the list and in the grid (0.2.18): the
     // list moves at the next-to-last verse, as the Slides column does
     // (useKeepInView; several verses on one slide count as one span).
@@ -288,8 +319,11 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir, pair, look, fit }), [verses, how, ver, book, chapter, onAir, pair, look, fit]);
     const verseStage = useCallback((n) => stageFor([n]), [stageFor]);
     const picked = verses.filter((v) => sel.includes(v.number));
-    // A chapter that cannot load has nothing selected (C-48), whatever was asked.
-    const reference = sel.length && !error ? `${book} ${chapter}:${rangeLabel(sel)}` : "";
+    // Verses asked for that this edition leaves out (Mateus 17:21, DEZ-202).
+    const missing = error ? null : missingWords(verses, sel, { book, chapter, version: ver });
+    // A chapter that cannot load has nothing selected (C-48), whatever was
+    // asked; nor has one without any of the verses asked for.
+    const reference = sel.length && !error && !missing?.all ? `${book} ${chapter}:${rangeLabel(sel)}` : "";
     const stage = useMemo(() => stageFor(sel), [stageFor, sel]);
     // Selecionado: the slides that go out — a range's, or one verse's slide
     // of its chapter, grouped as the bar says (1/2/3/Auto).
@@ -306,18 +340,24 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setBook(r.book); setChapter(r.chapter);
         setSel([r.verse]); setAnchor(r.verse);
     }, []);
-    // A double click on a result: project from that verse right away.
+    // A double click on a result: project from that verse right away. Read
+    // from the internet it may take seconds: only the last one asked for
+    // goes out, over what is on air by then (live, below).
+    const sending = useRef(0);
     const sendResult = useCallback(async (r) => {
         pickResult(r);
+        const mine = ++sending.current;
         try {
             const got = await readChapter(version, r.book, r.chapter);
             // The 2ª versão of that chapter too, when it can be read.
             const two = want2 && want2 !== got.version ? await readChapter(want2, r.book, r.chapter).catch(() => null) : null;
+            if (mine !== sending.current) return;
             const both = two?.version === want2;
-            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
+            const now = live.current.c.cur?.content;
+            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: now?.kind === "bible" ? now : null, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
             if (st) onSend(st);
-        } catch (err) { c.say(err?.message || "Não foi possível abrir o capítulo."); }
-    }, [pickResult, version, want2, how, onAir, look, onSend, c, fitWith]);
+        } catch (err) { if (mine === sending.current) c.say(err?.message || "Não foi possível abrir o capítulo."); }
+    }, [pickResult, version, want2, how, look, onSend, c, fitWith]);
 
     // ↑/↓ from the console: move the selection one verse (in Buscar, one
     // result), keep it in view.
@@ -332,17 +372,18 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         }
         if (!verses.length) return;
         const at = sel.length ? (d > 0 ? Math.max(...sel) : Math.min(...sel)) : airHere && airVerseNums.length ? airVerseNums[0] : null;
-        const idx = at == null ? (d > 0 ? 0 : verses.length - 1) : Math.max(0, Math.min(verses.length - 1, verses.findIndex((v) => v.number === at) + d));
-        const n = verses[idx].number;
+        const n = verseStep(verses, at, d);
         setSel([n]);
         setAnchor(n);
         readingRef.current?.querySelector(`[data-verse="${n}"]`)?.scrollIntoView({ block: "nearest" });
     }, [mode, search.result, book, chapter, verses, sel, airHere, airVerseNums, pickResult]);
+    // Why Enter has nothing to send, when it is not that nothing was chosen.
+    const why = error ? `${book} ${chapter} indisponível nesta versão.` : !verses.length ? `Carregando ${book} ${chapter}…` : missing?.all ? `${missing.text}.` : "";
     useEffect(() => {
         if (!apiRef) return undefined;
-        apiRef.current = { move };
+        apiRef.current = { move, why };
         return () => { apiRef.current = null; };
-    }, [apiRef, move]);
+    }, [apiRef, move, why]);
 
     // Click: select that verse. Shift+click: a range from the last one.
     // Ctrl+click: add or remove one verse.
@@ -356,7 +397,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setSel([n]);
         setAnchor(n);
     };
-    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(r.verseStart ? Array.from({ length: r.verseEnd - r.verseStart + 1 }, (_, i) => r.verseStart + i) : []); setAnchor(r.verseStart || null); return true; };
+    // A favourite or a note, opened on its own verses (DEZ-197).
+    const goNote = (row) => { const r = notePassage(row); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return; } setBook(r.book); setChapter(r.chapter); setSel(r.nums); setAnchor(r.nums[0] ?? null); setMode("ler"); };
     // Installing downloads the edition: without internet the buttons say so
     // instead of failing after a click.
     const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
@@ -381,7 +423,6 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             // showing the old fallback), and the chapter with it.
             forgetInstalledVersions();
             setWanted(v);
-            setInstallRev((n) => n + 1);
         } catch (err) { c.say(err?.message || `Não foi possível instalar a ${v}.`); }
     };
     const toggleFav = async () => {
@@ -392,9 +433,20 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         } catch (err) { c.say(err?.message || "Não foi possível."); }
     };
     // Adds the selected verses as a passage (never the whole chapter).
+    const adding = useRef(false);
     const addToService = async () => {
-        const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair, fit });
-        if (!passage) { c.say("Selecione versículos do capítulo."); return; }
+        if (adding.current) return;
+        // The item keeps its slides: a 2ª versão still on its way is waited
+        // for, a little, or the passage would stay with one edition for good.
+        let two = pair;
+        if (picked.length && second && pairRead?.key !== pairKey && pairAsked.current.key === pairKey) {
+            adding.current = true;
+            const r = await Promise.race([pairAsked.current.answer, new Promise((ok) => { setTimeout(ok, PAIR_WAIT_MS, null); })]);
+            adding.current = false;
+            two = r && !r.failed ? r : null;
+        }
+        const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair: two, fit: fitWith(Boolean(two)) });
+        if (!passage) { c.say(why || "Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
             const item = { type: "BIBLE", title: reference, contentId: row.id, duration: itemDuration("BIBLE", 0, getPrefs()) };
@@ -411,7 +463,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // The 2ª versão rides too (none when it is that version).
     const sendVersion = (v, vs) => {
         const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir, pair, look, fit });
+        const gone = st ? null : missingWords(vs, sel, { book, chapter, version: v });
         if (st) onSend(st);
+        else if (gone) c.say(`${gone.text}.`);
     };
     const switchVersion = (v) => { chooseVersion(v); c.say(`Bíblia na ${v}.`); };
 
@@ -438,8 +492,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // Right-click on a verse (ContextMenu.jsx): select it, copy it, send it.
     const menu = useContextMenu();
     const copyVerse = (v) => {
-        const text = `${v.text} (${book} ${chapter}:${v.number}${version ? ` ${version}` : ""})`;
-        Promise.resolve(navigator.clipboard?.writeText(text)).then(() => c.say("Versículo copiado."), () => c.say("Não foi possível copiar o versículo."));
+        Promise.resolve(navigator.clipboard?.writeText(copyText({ verse: v, book, chapter, edition: ver }))).then(() => c.say("Versículo copiado."), () => c.say("Não foi possível copiar o versículo."));
     };
     const installHint = online ? "" : " · sem internet";
     // The edition, only when something is off (owner 2026-10-16: no line of
@@ -525,25 +578,28 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         const now = lookDefaults({ ...live.current.prefs, ...patch }).bible;
         live.current.c.callOp("content.update", { style: airStyle(on.style, now, on.slides.some((x) => x.pair)) }).catch(() => { /* callOp said why */ });
     };
-    const rebuildAir = async (patch) => {
-        if (!canTouchAir()) return;
-        const on = bibleOnAir();
-        const t = airPassage(on);
-        if (!t) return;
-        const next = { ...live.current.prefs, ...patch };
-        try {
-            const got = await readChapter(next.bible_version, t.book, t.chapter);
-            const w2 = next.bible_version_2;
-            const two = w2 && w2 !== got.version ? await readChapter(w2, t.book, t.chapter).catch(() => null) : null;
-            const both = two?.version === w2;
-            const st = stageRebuiltOnAir(on, { verses: got.verses, version: got.version, how: next.bible_verses_per_slide, pair: both ? { version: w2, verses: two.verses } : null, fit: live.current.c.fitFor?.("bible", both ? (next.bible_pair === "stack" ? "stack" : "side") : null) || null });
-            // Something else went on air meanwhile, or the screens locked: leave it.
+    // Which edition is read and which answer counts are airRebuild.js's: the
+    // edition on air stays unless the change is the version, and a slow
+    // answer never undoes a later change or a slide moved meanwhile.
+    const rebuilder = useRef(null);
+    if (!rebuilder.current) rebuilder.current = createAirRebuilder({
+        onAir: bibleOnAir, prefs: () => live.current.prefs, locked: () => live.current.c.locked,
+        read: readChapter, say: (text) => live.current.c.say(text),
+        put: async (on, { version: v, verses: vs, pair: two, how: by, place }) => {
             const cc = live.current.c;
-            if (!st || bibleOnAir()?.startedAt !== on.startedAt || cc.locked) return;
+            const st = stageRebuiltOnAir(on, { verses: vs, version: v, how: by, pair: two, fit: cc.fitFor?.("bible", two ? place : null) || null });
+            if (!st) return;
             const args = cc.stamp("content.show", { ...st.args, index: st.index });
             await cc.callOp("content.update", { title: args.title, slides: args.slides, style: args.style, ref: args.ref, index: st.index });
-        } catch (err) { if (err?.message) live.current.c.say(err.message); }
-    };
+        },
+    });
+    const rebuildAir = (patch) => { if (canTouchAir()) rebuilder.current(patch); };
+    // Sent while the 2ª versão was still being read: it joins once it comes
+    // (locked: the next send carries it, chapterOnAir).
+    useEffect(() => {
+        const { at: since, came } = pairAsked.current;
+        if (pair && !c.locked && needsPair(bibleOnAir(), { book, chapter, version2: pair.version, since, came })) rebuilder.current();
+    }, [pair, onAir?.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // What the No ar pill's dot says (the Programa's tones, ProgramaPill).
     const airCap = captionParts(c.cur).title;
@@ -692,6 +748,11 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // Console.jsx keeps it): each is built here apart from its place.
     // What the passage on air covered (bibleBack.js), to go back to.
     const back = backFromBible(c.cur);
+    const goBack = async () => {
+        const ops = backToVideo(c.cur, back);
+        if (!ops) { onSend(stageFromHistory(back, restoreArgs)); return; }
+        try { for (const [op, args] of ops) await c.liveOp(op, args); } catch { /* liveOp said why */ }
+    };
     const modules = {
         books: (
             <Panel className="bpick-books" title="Livros" actions={<>
@@ -759,9 +820,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     <ListMenu icon="history" label="Recentes" unit={["capítulo", "capítulos"]} empty="Os capítulos que você abrir aparecem aqui."
                         rows={(mem.recent || []).map(([b, ch]) => ({ key: `${b}${ch}`, icon: "history", title: `${b} ${ch}`, onPick: () => { setBook(b); setChapter(ch); setSel([]); setMode("ler"); } }))} />
                     <ListMenu icon="star" label="Favoritos" unit={["favorito", "favoritos"]} empty="Selecione versículos e use a estrela."
-                        rows={notesApi.favorites.map((fv) => ({ key: fv.id, icon: "star", title: fv.reference, onPick: () => { if (goRef(fv.reference)) setMode("ler"); } }))} />
+                        rows={notesApi.favorites.map((fv) => ({ key: fv.id, icon: "star", title: fv.reference, onPick: () => goNote(fv) }))} />
                     <ListMenu icon="text" label="Anotações" unit={["anotação", "anotações"]} empty="Selecione um versículo e escreva à direita."
-                        rows={notesApi.notes.map((n) => ({ key: n.id, icon: "text", title: n.reference, meta: n.note_text, onPick: () => { if (goRef(n.reference)) setMode("ler"); } }))} />
+                        rows={notesApi.notes.map((n) => ({ key: n.id, icon: "text", title: n.reference, meta: n.note_text, onPick: () => goNote(n) }))} />
                 </div>
                 <div className={`bread-b ${readNow === READ_DEFAULT ? "" : "is-sized"}`} ref={readRef} style={{ "--bread-k": readScale(readNow) }}>
                     {mode === "ler" && (
@@ -828,7 +889,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     place, 40 px; the slides that go out stay listed below, as
                     tall as what they hold. */}
                 <div className="bsend">
-                    <Btn kind="prev" className="kx-btn-live bsend-go" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={sendTip(c.locked)}><span className="bsend-t">{SEND_LABEL}{reference && <span className="bsend-ref"> · {reference}</span>}</span></Btn>
+                    <Btn kind="prev" className="kx-btn-live bsend-go" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={c.locked || !missing ? sendTip(c.locked) : missing.all ? missing.text : `${sendTip(false)} · ${missing.text}`}><span className="bsend-t">{SEND_LABEL}{reference && <span className="bsend-ref"> · {reference}</span>}</span></Btn>
                     <Btn disabled={!reference} onClick={addToService} title="Adicionar à setlist" aria-label="Adicionar à setlist"><Icon name="plus" />Setlist</Btn>
                     <Btn kind="icon" on={notesApi.isFavorite(reference)} disabled={!reference} onClick={toggleFav} title={notesApi.isFavorite(reference) ? "Tirar dos favoritos" : "Favoritar"}><Icon name="star" /></Btn>
                 </div>
@@ -839,11 +900,11 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     <div className="bback" role="group" aria-label="Voltar ao que estava no ar antes">
                         <Icon name="undo" />
                         <span className="bback-t" title={backLabel(back)}><span className="k">Antes:</span> {backLabel(back)}</span>
-                        <Btn small kind="outline" disabled={c.locked} onClick={() => onSend(stageFromHistory(back, restoreArgs))} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
+                        <Btn small kind="outline" disabled={c.locked} onClick={goBack} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
                     </div>
                 )}
                 <div className="kx-panel-h bsel-h">
-                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
+                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : missing?.all ? missing.text : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
                 </div>
                 <div className="vgroup bsel">
                     {!slides.length && !error && <p className="bsel-hint">Clique num versículo ou use ↑ ↓. Enter projeta.</p>}
@@ -865,7 +926,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             <DockView {...dockProps} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
             {/* Instalar uma edição própria… from the (+): the dialog of Configurações › Bíblia e músicas. */}
             <OwnBibleDialog open={ownOpen} taken={editions.map((v) => v.id)} bible={bibleBridge.current} say={c.say}
-                onInstalled={() => { forgetInstalledVersions(); setInstallRev((n) => n + 1); }} onClose={() => setOwnOpen(false)} />
+                onInstalled={forgetInstalledVersions} onClose={() => setOwnOpen(false)} />
         </>
     ) : null;
 

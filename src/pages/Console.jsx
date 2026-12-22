@@ -25,7 +25,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow } from "@/lib/console/defaultFundo";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits } from "@/lib/console/defaultFundo";
 import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
@@ -87,7 +87,7 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -100,7 +100,7 @@ import ReadyPop from "@/components/console/ReadyPop";
 import { readiness, opensByItself } from "@/lib/console/readiness";
 import { installedVersions } from "@/lib/bibleText";
 import { duplicateSongs } from "@shared/syncDuplicates.mjs";
-import { newServiceDefaults, defaultDuration } from "@/lib/console/serviceDefaults";
+import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
 import { useFocusReturn } from "@/components/console/Menu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
@@ -137,14 +137,17 @@ import { selections } from "@/lib/console/selectionStore";
 import { openLayers } from "@/lib/console/layerStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
-import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
+import { playerLayer, playerLayers, playedOut, clockFollow } from "@/lib/console/player";
+import { playerAct } from "@/lib/console/playerAct";
+import { reportedDuration } from "@/components/console/meterStore";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { withFileState } from "@/lib/console/songStage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
 import { sessionStale } from "@/lib/console/liveSession";
-import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
+import { referenceNums } from "@/lib/console/bibleVerses";
+import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { readChapter } from "@/lib/bibleText";
 import { formatReference } from "@/lib/bibleBooks";
@@ -223,7 +226,7 @@ export default function Console() {
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
     // The church's own air: c.live outside the modo treino; in it main's
     // document, which goes on moving meanwhile (useRealAir, DEZ-010).
-    const realAir = useRealAir(c, useMediaEnds(c, data.media));
+    const realAir = useRealAir(c, useMediaEnds(c, data));
     // A generated background following the sound: the console feeds the level.
     useAudioFeed(c.live, realAir);
     // Every video's still (Media.thumbnail_url), the background library's too.
@@ -592,7 +595,7 @@ export default function Console() {
         (async () => {
             for (const id of plan.drop) {
                 const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }));
+                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
                 for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
                 for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
                 await keryx.entities.Service.delete(id);
@@ -639,11 +642,14 @@ export default function Console() {
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
     const padraoGiven = useRef({});
+    // One the sync is still bringing: the one before stays meanwhile, when
+    // there is one the screens can draw (fundoWaits).
+    const padraoWaits = fundoWaits(c.live, { service, user: churchRow, ...cultoFiles });
     const liveReady = Boolean(c.live);
     // One found gone while something was on air, or the telas travadas, goes as soon as it can.
     const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
     useEffect(() => {
-        if (!liveReady) return;
+        if (!liveReady || padraoWaits) return;
         // In the modo treino it goes to the practice; leaving, one chosen
         // meanwhile goes to the church's screens too (DEZ-011).
         const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
@@ -652,7 +658,7 @@ export default function Console() {
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const now = fundoOpNow(keryx.live.current() || c.live, fundoPadrao, cultoFiles.gone);
         if (now) c.liveOp(...now).catch(() => {});
-    }, [liveReady, padraoKey, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
     // This page opened again in the middle of a training (a crash, a reload):
     // the air is the church's again, the practised item still in the Prévia.
     // It asks as soon as the air is read, and no key sends before the answer
@@ -763,7 +769,7 @@ export default function Console() {
     const [oneSend] = useState(onePerStage);
     const deliver = useCallback(async (given, opts) => {
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
-        if (!stage && env === "biblia") { c.say("Selecione versículos ou digite a referência."); return; }
+        if (!stage && env === "biblia") { c.say(bibleApiRef.current?.why || "Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
         // window is closed, without taking the keyboard from the console. The
         // outputs poll can be seconds old, so ask now (beside the send, which
@@ -786,12 +792,12 @@ export default function Console() {
         if (!opts?.keepPrev) handoffToLiveKeys();
         // What is practised never counts: no Histórico, no times of the culto.
         if (c.training) return true;
-        // A song on air counts for Histórico, Estatísticas and the CCLI report.
+        // A song on air counts for Histórico, Estatísticas and the CCLI report:
+        // one SongHistory row, never a write on the Song (songCounters.test.mjs).
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
             const songId = sent.id.slice(5);
             const song = data.songs.find((x) => x.id === songId);
-            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), operator_name: "Operador", ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
-            if (song) keryx.entities.Song.update(songId, { play_count: (song.play_count || 0) + 1, last_played_at: new Date().toISOString() }).catch(() => {});
+            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
         }
         // The item sent, never the one waiting in the Prévia.
         const itemId = sent?.args?.ref?.serviceItemId;
@@ -981,23 +987,13 @@ export default function Console() {
     const openReference = (ref) => { setBibleRequest({ ...ref, at: Date.now() }); setOpen(null); setEnv("biblia"); };
     // A reference from the palette, without leaving the console, in the
     // version chosen in the Bíblia (readChapter: online when not installed,
-    // an installed one when that fails; said so). The controle remoto may ask
-    // for another edition. pair: the Bíblia's 2ª versão of that chapter, when
-    // it can be read (else null: one edition, never the first one twice);
-    // pairMs: how long that one is waited for (the phone, which gives up).
+    // an installed one when that fails; said so: `note`, biblePassage.js).
+    // The controle remoto may ask for another edition. pairMs: how long the
+    // 2ª versão is waited for (the phone, which gives up).
     const referenceVerses = async (ref, edition = null, { pairMs = 0 } = {}) => {
-        const wanted = edition || bibleVersionWanted();
-        // The two editions at once: read from the internet, each may take
-        // seconds (pairMs counts from here: past it, only a 2ª that came
-        // before the first one still goes).
-        const w2 = getPrefs().bible_version_2;
-        const second = w2 && w2 !== wanted ? readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
-        const late = second && pairMs ? new Promise((r) => { setTimeout(r, pairMs, null); }) : null;
-        const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
-        if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
-        else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
-        const two = w2 !== version ? await (late ? Promise.race([second, late]) : second) : null;
-        return { version, verses, pair: two && two.version === w2 ? { version: w2, verses: two.verses } : null };
+        const got = await readReference(ref, { wanted: edition || bibleVersionWanted(), second: getPrefs().bible_version_2, pairMs }, readChapter);
+        if (got.note) c.say(got.note);
+        return got;
     };
     // Its verses as a stage (one verse: its chapter from there, as in the
     // Bíblia), null when it cannot be read (said so). The palette puts it
@@ -1039,18 +1035,19 @@ export default function Console() {
     // The passage takes the slot every door uses (Fase B); `end`: at the end
     // (the controle remoto). -> { title, at }
     const addPassage = async ({ ref, version, verses, pair, end = false }) => {
-        const passage = passageOf({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, pair, fit: c.fitFor("bible", pair ? lookDefaults(prefs).bible.pair || "side" : null) });
+        const passage = referencePassage({ ref, version, verses, pair, prefs, fitFor: c.fitFor });
         if (!passage) return null;
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
-        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) }, { end, silent: true });
+        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: itemDuration("BIBLE", 0, getPrefs()) }, { end, silent: true });
         return { title, at };
     };
     const addReference = async (ref) => {
         try {
-            const { version, verses, pair } = await referenceVerses(ref);
+            const { version, verses, pair, note } = await referenceVerses(ref);
             const added = await addPassage({ ref, version, verses, pair });
-            c.say(added ? saidAdded(added.title, added.at) : `${formatReference(ref)} não existe na ${version}.`);
+            // One toast: the next one would cover the note.
+            c.say(added ? [saidAdded(added.title, added.at), note].filter(Boolean).join(" ") : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
     // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
@@ -1104,6 +1101,14 @@ export default function Console() {
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
     const heldStepAt = useRef(-Infinity);
+    // A player button from Space, the menu or the palette: what the bar's
+    // does (playerAct.js). Whether there was something to do.
+    const playerDo = useRef(null);
+    playerDo.current = (layer, action) => {
+        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media });
+        if (op) c.callOp(op[0], op[1]).catch(() => {});
+        return Boolean(op);
+    };
     // Keys (src/lib/console/keys.js). A mouse click never leaves focus on a
     // control (see onMouseClick), so after clicking a song Enter sends it, as
     // in Holyrics; a control focused with Tab keeps its own Enter/Space.
@@ -1214,8 +1219,7 @@ export default function Console() {
             else if (action === "help") setOpen("atalhos");
             else if (action === "play") {
                 // Space: the player's Tocar/Pausar, for the layer it shows.
-                const op = playerOp(c.cur, playerLayer(c.cur, playerPick), "toggle");
-                if (op) { e.preventDefault(); c.callOp(op[0], op[1]).catch(() => {}); }
+                if (playerDo.current(playerLayer(c.cur, playerPick), "toggle")) e.preventDefault();
             }
         };
         window.addEventListener("keydown", onKey);
@@ -1716,7 +1720,7 @@ export default function Console() {
         desktop: desktopApp, helpKey: keyHint("help", letters), update: upd.update,
         services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked, training: c.training,
         songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && Boolean(c.cur.content.ref?.songId),
-        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused),
+        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused && !playedOut(c.cur, barLayer)),
         timers: timerChoices(data.timerPresets).map((t) => ({ minutes: t.minutes, label: minutesLabel(t.minutes) })),
         teamUnread, sync: { act: syncAct, running: syncRunning, signing: syncSigning }, gerar,
         act: {
@@ -1743,7 +1747,7 @@ export default function Console() {
             follow: (action) => c.callOp("content.follow", { action }).catch(() => {}),
             media: (intent) => openMedia(intent),
             backgrounds: () => pickFromLibrary({ manage: true, title: "Fundos" }),
-            playerToggle: () => { const op = playerOp(c.cur, barLayer, "toggle"); if (op) c.callOp(op[0], op[1]).catch(() => {}); },
+            playerToggle: () => { playerDo.current(barLayer, "toggle"); },
             notices: () => openNotices(),
             newNotice: () => openNotice("new"),
             // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
@@ -1769,14 +1773,7 @@ export default function Console() {
     // everything the menu bar holds (its model, so nothing is left out) and
     // Configurações' sections. Only built while the palette is open.
     // The player's ±10 s from the keyboard (HEUR-109): the palette's commands.
-    const skipPlayer = (direction) => {
-        const item = barLayer ? c.cur?.[barLayer] : null;
-        if (!item?.playback) return;
-        const pb = item.playback;
-        const pos = pb.paused ? pb.position : pb.position + Math.max(0, Date.now() - pb.at) / 1000;
-        const op = playerOp(c.cur, barLayer, direction, { pos, duration: item.duration });
-        if (op) c.callOp(op[0], op[1]).catch(() => {});
-    };
+    const skipPlayer = (direction) => playerDo.current(barLayer, direction);
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
@@ -1833,7 +1830,9 @@ export default function Console() {
     // guard asks, then calls its onClose, winCloser above).
     const leaveVia = (key) => {
         const fn = winRefs.current.get(key)?.current;
-        if (fn) fn("detach");
+        // A page that answers and stays ends the request (nav.js staysPut).
+        const d = detaching.current;
+        if (fn) staysPut(d, key, fn("detach")).then((stays) => { if (stays && detaching.current === d) detaching.current = null; }).catch(() => {});
         else { const e = win.find((x) => x.key === key); if (e) winCloser(e)(false); }
     };
     const detachTop = () => {
@@ -2095,7 +2094,7 @@ export default function Console() {
             })()}
             {quick !== null && env === "biblia" && (
                 <BibleQuickJump initial={quick} onCancel={() => setQuick(null)}
-                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, at: Date.now() }); }} />
+                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, verses: r.verses, at: Date.now() }); }} />
             )}
             {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
             <FileDrop media={data.media} confirm={askConfirm} say={c.say} />

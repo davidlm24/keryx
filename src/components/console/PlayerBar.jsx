@@ -2,13 +2,15 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "re
 import Icon from "./Icon";
 import { IconBtn, Seg } from "./kx";
 import { livePosition } from "@shared/live-state.mjs";
+import { keryx } from "@/api/keryxClient";
 import { useLiveNow } from "@/hooks/useLiveState";
-import { playerLayers, playerLayer, playerOp, videoSwap, LAYER_LABEL, clock, followsItem, clockFollow, followTicks, clockLength, seekAt, SEEK_KEY_SECONDS } from "@/lib/console/player";
+import { playerLayers, playerLayer, videoSwap, LAYER_LABEL, clock, followsItem, clockFollow, followTicks, clockLength, seekAt, SEEK_KEY_SECONDS } from "@/lib/console/player";
 import { levelsNow, useReportedDuration, useMeterFeed } from "./meterStore";
 import { useFramePreview } from "./useFramePreview";
 import { slideNameAt, tipLeft, tipPicture, FRAME_W, FRAME_H } from "@/lib/console/seekPreview";
 import { followLabel, followAction } from "@/lib/console/followWords";
-import { endLength, startFrom, fromOp } from "@/lib/console/songEnd";
+import { endLength, startFrom } from "@/lib/console/songEnd";
+import { playerAct, playerOver } from "@/lib/console/playerAct";
 import { endLookup, endLengthOf, startLookup } from "@/lib/console/mediaEnd";
 import { airTip } from "@/lib/console/airActions";
 import { useLibrary } from "./useConsoleData";
@@ -233,7 +235,7 @@ function Seek({ value, duration, from = 0, can, scrubbing, ticks, frames, cover,
 // drives (the live state; while the screens are locked its controls are refused).
 export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const library = useLibrary();
-    const mediaEndOf = useMemo(() => endLookup(library.media), [library.media]);
+    const mediaEndOf = useMemo(() => endLookup(library.media, library.songs), [library.media, library.songs]);
     const mediaStartOf = useMemo(() => startLookup(library.media), [library.media]);
     const { cur } = c;
     const layers = playerLayers(cur);
@@ -263,12 +265,14 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const now = useLiveNow(1000, Boolean(pb && !pb.paused));
     const filePos = pb ? livePosition(pb, now) : 0;
     const pos = Math.max(0, filePos - from);
+    // It plays now: a file that played out is not (Tocar starts it again).
+    const plays = Boolean(pb && !pb.paused && !(media && playerOver(cur, layer, now, reported || media.duration)));
     const followOp = (action) => c.callOp("content.follow", { action }).catch(() => {});
     const ticks = followsItem(follow, media) || clockOnly ? followTicks(cur.content.slides, from ? { ...follow, offset: (follow.offset || 0) + from } : follow, duration) : [];
     const run = (action, extra) => {
         // The live clock: its play/pause is the follow's.
         if (clockOnly) { if (action === "toggle") followOp(followAction(follow)); return; }
-        const op = fromOp(playerOp(cur, layer, action, { pos: filePos, duration: fileEnd, ...extra }), from);
+        const op = playerAct({ live: cur, layer, action, now: keryx.live.now(), reported, end: fileEnd, rows: library.media, ...extra });
         if (op) c.callOp(op[0], op[1]).catch(() => {});
     };
     const off = !item;
@@ -287,7 +291,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
         return () => clearTimeout(t);
     }, [scrub]);
     const seekTo = (t) => {
-        const op = canSeek ? fromOp(playerOp(cur, layer, "seek", { pos: t + from, duration: fileEnd }), from) : null;
+        const op = canSeek ? playerAct({ live: cur, layer, action: "seek", now: keryx.live.now(), pos: t + from, reported, end: fileEnd, rows: library.media }) : null;
         if (!op) { setScrub(null); return; }
         setScrub({ t: op[1].time - from, held: false, key: pbKey });
         c.callOp(op[0], op[1]).catch(() => setScrub(null));
@@ -340,7 +344,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
                 <span className="pl-btns">
                     <IconBtn name="skip-back" title={list && at > 0 ? "Anterior da lista" : "Voltar ao início"} disabled={off || clockOnly} onClick={() => run("prev")} />
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("back")} title="Voltar 10 segundos">−10</button>
-                    <IconBtn name={pb && !pb.paused ? "pause" : "play"} className="pl-play" title={pb && !pb.paused ? "Pausar · Espaço" : "Tocar · Espaço"} disabled={off} onClick={() => run("toggle")} />
+                    <IconBtn name={plays ? "pause" : "play"} className="pl-play" title={plays ? "Pausar · Espaço" : "Tocar · Espaço"} disabled={off} onClick={() => run("toggle")} />
                     <button type="button" className="kx-btn kx-t pl-skip" disabled={off || clockOnly} onClick={() => run("forward")} title="Avançar 10 segundos">+10</button>
                     {list && <IconBtn name="skip-fwd" title="Próximo da lista" disabled={off || at >= list.length - 1} onClick={() => run("next")} />}
                     {swap && <IconBtn name={soundOnly ? "eye-off" : "eye"} className={`pl-eye ${soundOnly ? "is-sound" : ""}`} title={swap.title} aria-label="Só o som" aria-pressed={soundOnly} disabled={swap.disabled} onClick={() => run(swap.action)} />}

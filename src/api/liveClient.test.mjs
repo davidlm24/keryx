@@ -155,3 +155,40 @@ test("callReal: in training an op goes to main and leaves the practice copy alon
     assert.equal(seen.length, 0, "nothing to draw");
     await assert.rejects(client.callReal("nope"), (err) => err.status === 400);
 });
+
+// DEZ-247: the rule both ways. Within one run of KERYX the document only
+// moves forward; another run's is always taken.
+test("snapshots only move forward inside a run; another run is always taken", async () => {
+    let listener;
+    const client = createLiveClient({ get: async () => ({ data: { rev: 5, run: "a", title: "five" } }), call: async () => ({}), onChange: (l) => { listener = l; } });
+    await client.load();
+    listener({ rev: 4, run: "a", title: "late" });
+    assert.equal(client.current().title, "five", "an older one is ignored");
+    listener({ rev: 5, run: "a", title: "again" });
+    assert.equal(client.current().title, "five", "an equal one too");
+    listener({ rev: 6, run: "a", title: "six" });
+    assert.equal(client.current().title, "six");
+    listener({ rev: 2, run: "b", title: "reopened" });
+    assert.equal(client.current().title, "reopened", "KERYX reopened: its number is its own");
+    listener({ rev: 3, run: "b", title: "next" });
+    assert.equal(client.current().title, "next");
+});
+
+// DEZ-322: a TV whose clock is corrected after its page opened.
+test("the clock follows the computer's from a document read again, whatever its rev", async (t) => {
+    let here = 1_000_000;
+    t.mock.method(Date, "now", () => here);
+    let listener;
+    let rev = 7;
+    const client = createLiveClient({ get: async () => ({ data: { rev, run: "a", serverNow: 5_000_000 } }), call: async () => ({}), onChange: (l) => { listener = l; } });
+    await client.load();
+    assert.equal(client.now(), 5_000_000);
+    here += 86_400_000; // the TV learned the date
+    assert.notEqual(client.now(), 5_000_000);
+    await client.load();
+    assert.equal(client.now(), 5_000_000, "the same document again sets the clock");
+    rev = 8;
+    here += 1000;
+    listener({ rev: 6, run: "a", serverNow: 1 });
+    assert.equal(client.now(), 5_001_000, "a late one never does");
+});

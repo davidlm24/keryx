@@ -204,14 +204,17 @@ export function passagePreview(reference, verses, nums, version = "", { whole = 
 }
 
 // The phone's Bíblia args as a reference: { ref } typed by hand ("jo 3 16",
-// "Jo 3:16", "jo 3"), or the picker's { book, chapter, verseStart?, verseEnd? }.
-// -> { book, chapter, verseStart, verseEnd } (verses null: the whole chapter) | null.
+// "Jo 3:16", "jo 3"), or the picker's { book, chapter, verseStart?, verseEnd?,
+// verses? } (verses: only those of a list typed there, "28,38-39").
+// -> { book, chapter, verseStart, verseEnd, verses? } (verses null: the whole
+// chapter) | null.
 export function refFromArgs(args = {}) {
     if (args.ref !== undefined) return referenceFrom(args.ref);
     const book = findBook(String(args.book || ""));
     const chapter = Number(args.chapter);
     if (!book || !Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) return null;
     if (args.verseStart == null) return { book: book.name, chapter, verseStart: null, verseEnd: null };
+    if (args.verses) return referenceFrom(`${book.name} ${chapter}:${args.verses}`);
     const max = book.verses[chapter - 1];
     const start = Number(args.verseStart);
     const end = args.verseEnd == null ? start : Number(args.verseEnd);

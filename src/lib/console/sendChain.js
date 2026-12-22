@@ -4,6 +4,7 @@ import { fundoOps } from "./backgroundSpec.js";
 import { airKey } from "./lastOnAir.js";
 import { sessionFor } from "./liveSession.js";
 import { startArgs } from "./songEnd.js";
+import { stillOf } from "../videoFiles.js";
 
 // The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
 // session (none running, another culto's, or a service hours ago: sessionFor,
@@ -20,7 +21,8 @@ export function sendOps(stage, { op, args, live, sound = null, serviceId = null,
     const start = sessionFor(live, { refServiceId: ref.serviceId, activeServiceId: serviceId }, now);
     if (start) list.push({ op: "session.start", args: start });
     if (sound) list.push({ op: "media.toAudio", args: {} });
-    if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, ...startArgs(starts, stage.video) } });
+    // Its still (Media.thumbnail_url) rides along, for the previews.
+    if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(starts, stage.video) } });
     // A song's playback: the audio channel, with the player (Rodada D4); a
     // video there when the song plays only its sound.
     if (stage.playback) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(starts, stage.playback) } });

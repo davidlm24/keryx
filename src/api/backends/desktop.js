@@ -35,10 +35,6 @@ function lazyTrainingBridge() {
     return { get: () => b.then((x) => x.get()), call: (op, args) => b.then((x) => x.call(op, args)), onChange: (l) => { b.then((x) => x.onChange(l)); } };
 }
 
-const notInDesktop = (what) => async () => {
-    throw new ClientError(`${what} não está disponível na versão desktop do KERYX.`, 501);
-};
-
 export function createDesktopBackend(bridge) {
     const mediaBase = bridge.mediaBaseUrl;
     const toStore = (v) => mapStrings(v, (s) => (s.startsWith(mediaBase) ? MEDIA_SCHEME + s.slice(mediaBase.length) : s));
@@ -100,7 +96,7 @@ export function createDesktopBackend(bridge) {
             // Whatever id a page passes, it means the local profile.
             entity.get = () => call("User", "get", [PROFILE_ID]);
             entity.update = (_id, data) => call("User", "update", [PROFILE_ID, data]);
-            entity.delete = notInDesktop("Excluir a conta");
+            entity.delete = undefined;
         }
         return entity;
     }
@@ -128,19 +124,6 @@ export function createDesktopBackend(bridge) {
     const auth = {
         me: async () => asUser(await call("User", "get", [PROFILE_ID])),
         isAuthenticated: async () => true,
-        updateMe: async (data) => asUser(await call("User", "update", [PROFILE_ID, data])),
-        onAuthStateChange: () => ({ unsubscribe() {} }),
-        logout: async () => {},
-        redirectToLogin() {},
-        setToken() {},
-        loginViaEmailPassword: notInDesktop("Login"),
-        loginWithProvider: notInDesktop("Login"),
-        register: notInDesktop("Cadastro"),
-        verifyOtp: notInDesktop("Cadastro"),
-        resendOtp: notInDesktop("Cadastro"),
-        resetPasswordRequest: notInDesktop("Recuperação de senha"),
-        resetPassword: notInDesktop("Recuperação de senha"),
-        deleteAccount: notInDesktop("Excluir a conta"),
     };
 
     async function UploadFile({ file } = {}) {
@@ -184,15 +167,9 @@ export function createDesktopBackend(bridge) {
             SystemFonts,
             SystemFontFile,
             // AI features are out of v1 (docs/desktop-architecture.md, section 11).
-            InvokeLLM: notInDesktop("A IA"),
-            SendEmail: notInDesktop("Envio de email"),
-            SendSMS: notInDesktop("Envio de SMS"),
-            GenerateImage: notInDesktop("Geração de imagens"),
-            ExtractDataFromUploadedFile: notInDesktop("Extração de dados de arquivos"),
+            InvokeLLM: async () => { throw new ClientError("A IA não está disponível na versão desktop do KERYX.", 501); },
         },
     };
-
-    const appLogs = { async logUserInApp() {} };
 
     // What is on screen: media in the document is keryx-media:// like in the
     // database, so each window and network screen gets URLs it can load.
@@ -204,5 +181,5 @@ export function createDesktopBackend(bridge) {
     // none on a network screen, which has no sync of its own.
     const pendingMedia = createPendingMedia(bridge.sync, mediaBase);
 
-    return { entities, auth, integrations, appLogs, live, pendingMedia };
+    return { entities, auth, integrations, live, pendingMedia };
 }

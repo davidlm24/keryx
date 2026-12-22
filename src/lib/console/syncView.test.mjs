@@ -131,6 +131,16 @@ test("deviceRows: this one first, a computer long gone holds the cleanup", () =>
     assert.ok(HOLD_DAYS >= 7);
 });
 
+test("the account full: never em dia while a file waits for room, the words of always", () => {
+    const st = { ...drive, waiting: 2, engine: { ...drive.engine, full: true, unsentMedia: 2 } };
+    assert.deepEqual(driveProgress(st, NOW), { tone: "wait", label: "Não sincronizou", detail: "A conta do Google Drive da igreja está cheia · 2 arquivos esperam por espaço" });
+    const cloud = cloudView(st, NOW);
+    assert.equal(cloud.tone, "wait");
+    assert.equal(cloud.act, "retry");
+    assert.match(cloud.text, /está cheia/);
+    assert.equal(driveProgress({ ...drive, engine: { ...drive.engine, full: false, unsentMedia: 1 } }, NOW).label, "Em dia");
+});
+
 test("cloudView: board 6 and its three variants", () => {
     const ok = cloudView({ ...drive, engine: { ...drive.engine, missingMedia: 1, computers: [{ pc: "a", name: "NOTEBOOK-PASTOR", seen: minus(2 * 3600000), verified: true }] }, arriving: { name: "abc.mp4", size: 100, got: 64 } }, NOW);
     assert.equal(ok.tone, "ok");

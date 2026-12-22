@@ -12,7 +12,7 @@ import { rankRecordings, autoPick, lengthChip, linesChip, fmtLength } from "@/li
 // What goes wrong has its own face: LRCLIB busy or offline (Tentar de novo),
 // nothing with times (search again), the lyrics of another song (Usar mesmo
 // assim, Voltar à lista). Windows order: the action, then Cancelar.
-export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], auto = true, onUse, onClose }) {
+export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, auto = true, onUse, onClose }) {
     const bridge = useRef(window.keryxDesktop?.lyrics || null);
     const [q, setQ] = useState(() => (artist ? `${title} – ${artist}` : title));
     const [state, setState] = useState({ loading: true });
@@ -28,7 +28,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
             if (!bridge.current) throw Object.assign(new Error("A busca na internet funciona no KERYX do computador."), { status: 400 });
             const res = await bridge.current.call("recordings", query.trim());
             if (res?.error) throw Object.assign(new Error(res.error.message), { status: res.error.status });
-            const ranked = rankRecordings(res.data.results, { slides, duration });
+            const ranked = rankRecordings(res.data.results, { slides, firsts, duration });
             const best = allowAuto ? autoPick(ranked) : null;
             if (best) { onUse(best); return; }
             setPick(0);
@@ -99,7 +99,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                 {searchRow}
                 <div className="sm-info kx-meta">
                     <span>Seu playback: <b>{fmtLength(duration) || "sem duração"}</b></span>
-                    <span>Letra: <b>{slides.length} slides</b></span>
+                    <span>Letra: <b>{(firsts || slides).length} slides</b></span>
                     <span style={{ flex: 1 }} />
                     <span>{ranked.length} {ranked.length === 1 ? "gravação encontrada" : "gravações encontradas"}</span>
                 </div>

@@ -11,11 +11,12 @@
 
 import { keryx } from "@/api/keryxClient";
 import { ClientError } from "@/api/errors";
-import { BIBLE_VERSIONS, bibleBooks, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
-import { editionList, missingTestament } from "@/lib/bibleEditions";
-import { searchTerms, anchorTerm, verseMatches } from "@/lib/bibleSearch";
+import { BIBLE_VERSIONS, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
+import { editionList, installedFor, missingTestament } from "@/lib/bibleEditions";
+import { searchTerms, anchorTerm } from "@/lib/bibleSearch";
+import { createChapterCache } from "@/lib/bibleCache";
 
-const ONLINE_CACHE_PREFIX = "bible_";
+const onlineCache = createChapterCache(() => localStorage);
 
 const versionInfo = (id) => BIBLE_VERSIONS.find((v) => v.id === id);
 
@@ -26,14 +27,21 @@ export async function installedVersions({ refresh = false } = {}) {
     if (!installedCache || refresh) {
         const res = await window.keryxDesktop.bible.status();
         installedCache = res.error ? {} : res.data;
+        onlineCache.tidy(Object.keys(installedCache));
     }
     return installedCache;
+}
+
+// The installed editions in the order to try them: the ones that have this
+// book first (no book: the whole Bibles; installedFor).
+export async function installedOrder(book = null) {
+    return installedFor(Object.keys(await installedVersions()), editionList(await ownEditions()), book);
 }
 
 // The edition to read for `wanted` (editionPlan in bibleBooks.js): itself
 // when installed or online, else the first installed one.
 export async function preferredVersion(wanted) {
-    return editionPlan(wanted, Object.keys(await installedVersions())).use;
+    return editionPlan(wanted, await installedOrder()).use;
 }
 
 // A chapter in the edition the operator chose: online when it is not
@@ -41,13 +49,21 @@ export async function preferredVersion(wanted) {
 // (`fellBack` names the edition that could not be read).
 // -> { verses, source, version, fellBack }
 export async function readChapter(wanted, book, chapter) {
-    const plan = editionPlan(wanted, Object.keys(await installedVersions()));
-    return readByPlan(plan, (edition) => getChapter(edition, book, chapter));
+    const here = await installedOrder(book);
+    return readByPlan(editionPlan(wanted, here), (edition) => getChapter(edition, book, chapter), here);
 }
 
+// What is installed here changed (a download that ended, Configurações, an
+// own file, another window): read it again, and whoever shows a chapter too.
+const installWatchers = new Set();
+export function onInstalledChange(fn) {
+    installWatchers.add(fn);
+    return () => { installWatchers.delete(fn); };
+}
 export function forgetInstalledVersions() {
     installedCache = null;
     ownCache = null;
+    for (const fn of installWatchers) fn();
 }
 
 // The editions the church installed from its own files (BibleEdition rows,
@@ -65,14 +81,10 @@ export async function editionInfo(id) {
 
 // One chapter from the internet: { verses } or { error } (why it could not
 // be read: no internet, the service down…), or null when the edition has no
-// online source. The cache's key changed with the source (bolls.life text,
-// without the old service's), so nothing read from the old one is reused.
+// online source. What was read before is kept here (bibleCache.js).
 async function fetchOnline(version, book, chapter) {
-    const key = `${ONLINE_CACHE_PREFIX}b_${version}_${book}_${chapter}`;
-    try {
-        const cached = JSON.parse(localStorage.getItem(key) || "null");
-        if (Array.isArray(cached) && cached.length) return { verses: cached };
-    } catch { /* ignore a bad cache entry */ }
+    const cached = onlineCache.read(version, book, chapter);
+    if (cached) return { verses: cached };
 
     const code = versionInfo(version)?.online;
     const number = bookNumber(book);
@@ -84,7 +96,7 @@ async function fetchOnline(version, book, chapter) {
         const res = await window.keryxDesktop.bible.onlineChapter(code, number, chapter);
         if (res.error) return { error: res.error.message.replace(/\.$/, "") };
         if (!res.data.length) return { error: "o capítulo não existe nesta edição" };
-        try { localStorage.setItem(key, JSON.stringify(res.data)); } catch { /* the cache is a convenience */ }
+        onlineCache.save(version, book, chapter, res.data);
         return { verses: res.data };
     } catch (err) {
         return { error: err?.message || "não respondeu" };
@@ -130,7 +142,7 @@ export async function searchVerses(query, version, limit = 20) {
     if (!keryx.isDesktop) return null;
     const q = String(query || "").trim();
     if (q.length < 3) return [];
-    const installed = Object.keys(await installedVersions());
+    const installed = await installedOrder();
     if (!installed.length) {
         throw new ClientError("Nenhuma Bíblia instalada. Instale uma em Configurações › Bíblia e músicas.", 404);
     }
@@ -142,27 +154,22 @@ export async function searchVerses(query, version, limit = 20) {
 // The console's word search: every verse of `version` (or of the first
 // installed one) holding all the words and quoted phrases of the query,
 // ignoring case and accents, in canonical order (book, chapter, verse), within `books` when given
-// (src/lib/bibleSearch.js reads the query). The database is asked for the
-// longest term; the rest is checked here.
+// (src/lib/bibleSearch.js reads the query). The main process looks, in turns
+// (electron/bibleSearch.cjs), and sends back only the verses asked for.
 // -> { version, terms, total, verses: [{ book, chapter, verse, text }] }
 // On this computer only: null on a network screen.
 export async function searchBible(query, version, { books = null, limit = 300 } = {}) {
     if (!keryx.isDesktop) return null;
     const terms = searchTerms(query);
     if (anchorTerm(terms).length < 3) return { version, terms, total: 0, verses: [], short: true };
-    const installed = Object.keys(await installedVersions());
+    const installed = await installedOrder(books?.[0]);
     if (!installed.length) {
         throw new ClientError("Nenhuma Bíblia instalada. Baixe uma em Configurações › Bíblia e músicas para buscar por palavra.", 404);
     }
     const target = installed.includes(version) ? version : installed[0];
-    const filter = { version: target, text: { $regex: anchorTerm(terms) } };
-    if (books) filter.book = books;
-    const rows = await keryx.entities.BibleVerse.filter(filter, "id");
-    // Canonical order (book, chapter, verse): row ids need not follow it.
-    const at = new Map(bibleBooks.map((b, i) => [b.name, i]));
-    const hits = rows.filter((r) => verseMatches(r.text, terms))
-        .sort((a, b) => (at.get(a.book) ?? 99) - (at.get(b.book) ?? 99) || a.chapter - b.chapter || a.verse - b.verse);
-    return { version: target, terms, total: hits.length, verses: hits.slice(0, limit).map((r) => ({ book: r.book, chapter: r.chapter, verse: r.verse, text: r.text })) };
+    const res = await window.keryxDesktop.bible.search({ version: target, terms, books, limit });
+    if (res.error) throw new ClientError(res.error.message, res.error.status);
+    return { version: target, terms, ...res.data };
 }
 
 export const versesToText = (verses) => verses.map((v) => `${v.number} ${v.text}`).join("\n");

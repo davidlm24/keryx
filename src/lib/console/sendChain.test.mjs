@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createAsks, createWanted, onePerStage, sendOps } from "./sendChain.js";
 import { stageFromSong, stageOp } from "./stage.js";
+import { setVideoFiles } from "../videoFiles.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { applyBatch } from "../../../shared/live-batch.mjs";
 
@@ -64,6 +65,13 @@ test("a text over a playing video, and a song with its clip", () => {
     const [show] = chain(clip, live);
     assert.equal(show.op, "video.show");
     assert.equal(show.args.position, 4);
+    // Its still goes with it (the previews show it instead of decoding the file).
+    assert.equal(show.args.poster, undefined, "none known yet");
+    setVideoFiles([{ type: "video", file_url: "keryx-media://c.mp4", thumbnail_url: "keryx-media://c.webp" }]);
+    const ops = chain(clip, live);
+    assert.equal(ops[0].args.poster, "keryx-media://c.webp");
+    assert.equal(run(live, ops, T + 1).video.poster, "keryx-media://c.webp");
+    setVideoFiles([]);
 });
 
 test("a send that waited for something does not go after an Esc, nor over a newer one", () => {

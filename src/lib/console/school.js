@@ -13,6 +13,7 @@
 // console and on the stage screen, never on the projector.
 import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
+import { listOf } from "../rowShape.js";
 
 export const AGE_GROUPS = [["children", "Crianças"], ["teens", "Adolescentes"], ["youth", "Jovens"], ["adults", "Adultos"], ["seniors", "Melhor idade"]];
 export const ageLabel = (g) => AGE_GROUPS.find(([k]) => k === g)?.[1] || "Turma";
@@ -47,14 +48,29 @@ export const blankVerse = (type) => ({ text: "", ref: "", notes: "", ...(type ==
 // The questions of a quiz; old rows kept one question in quiz_question.
 export function quizQuestions(m) {
     if (Array.isArray(m?.quiz_questions) && m.quiz_questions.length) return m.quiz_questions.filter((q) => q && String(q.question || "").trim());
-    if (m?.quiz_question) return [{ question: m.quiz_question, options: m.quiz_options || [], correct: m.quiz_correct ?? 0 }];
-    return [];
+    return oldQuestion(m);
 }
-const verses = (m) => (m?.slides || []).filter((s) => s && String(s.text || "").trim());
+const oldQuestion = (m) => (m?.quiz_question ? [{ question: m.quiz_question, options: listOf(m.quiz_options), correct: m.quiz_correct ?? 0 }] : []);
+
+// What the editor opens: every question as it was saved, the ones with no text
+// yet too (only the screens leave them out), and an old row's question moved
+// into the list, its own fields emptied — taken out there, it came back.
+export function materialDraft(m) {
+    const qs = listOf(m.quiz_questions).filter(Boolean);
+    return { ...blankMaterial(null), ...m, title: m.title || "", slides: listOf(m.slides), quiz_questions: qs.length ? qs : oldQuestion(m), quiz_question: "", quiz_options: [], quiz_correct: null };
+}
+// What saving says of the questions somebody started and gave no text.
+export function leftOutSay(m) {
+    const one = { quiz: "pergunta", truefalse: "afirmação" }[m.type];
+    const n = one ? listOf(m.quiz_questions).filter((q) => q && !trim(q.question) && [...listOf(q.options), q.explain, q.notes].some(trim)).length : 0;
+    if (!n) return "";
+    return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
+}
+const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
 // A question's options without the empty ones, the right one followed.
 export function cleanOptions(q) {
-    const all = (q?.options || []).slice(0, MAX_OPTIONS).map((o) => String(o ?? "").trim());
+    const all = listOf(q?.options).slice(0, MAX_OPTIONS).map((o) => String(o ?? "").trim());
     const right = Number(q?.correct) || 0;
     const options = all.filter(Boolean);
     const correct = all[right] ? all.slice(0, right).filter(Boolean).length : 0;
@@ -90,7 +106,7 @@ export function materialSlides(m) {
             const explain = trim(s.ref) ? { explain: trim(s.ref) } : {};
             const n = wordCount(text);
             if (m.type === "blanks") {
-                const blanks = [...new Set((s.blanks || []).filter((k) => Number.isInteger(k) && k >= 0 && k < n))].sort((a, b) => a - b);
+                const blanks = [...new Set(listOf(s.blanks).filter((k) => Number.isInteger(k) && k >= 0 && k < n))].sort((a, b) => a - b);
                 if (blanks.length) slide.activity = { kind: "blanks", blanks, ...explain };
             } else if (m.type === "memorize") {
                 if (n) slide.activity = { kind: "memorize", order: memorizeOrder(text), rounds: Number(s.rounds) || 4, ...explain };
@@ -101,7 +117,7 @@ export function materialSlides(m) {
         });
     }
     if (m.type === "slides" || m.type === "text") {
-        return (m.slides || [])
+        return listOf(m.slides)
             .filter((s) => s && (String(s.text || "").trim() || s.image_url))
             .map((s, i, all) => ({ text: String(s.text || ""), label: all.length > 1 ? `Slide ${i + 1}` : "", ...(s.image_url ? { image_url: s.image_url } : {}) }));
     }
@@ -186,7 +202,7 @@ export function moveItem(list, i, d) {
 // The slides as the editor writes them: blocks separated by a blank line.
 export const slidesFromText = (text) => String(text || "").split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean).map((t) => ({ text: t }));
 // A slide with only a picture has no block of its own.
-export const textFromSlides = (slides) => (slides || []).filter((s) => String(s?.text || "").trim()).map((s) => s.text).join("\n\n");
+export const textFromSlides = (slides) => listOf(slides).filter((s) => String(s?.text || "").trim()).map((s) => s.text).join("\n\n");
 
 // The slides after the text was edited: each block keeps what its slide had
 // (its picture) by matching the text (the longest run of blocks that did
@@ -196,7 +212,7 @@ export const textFromSlides = (slides) => (slides || []).filter((s) => String(s?
 // block of its own) stays after the slide it followed.
 export function slidesFromEdit(old, text) {
     const blocks = slidesFromText(text);
-    const prior = (old || []).filter((s) => s && (String(s.text || "").trim() || s.image_url));
+    const prior = listOf(old).filter((s) => s && (String(s.text || "").trim() || s.image_url));
     const textual = prior.filter((s) => String(s.text || "").trim());
     const a = textual.map((s) => String(s.text).trim());
     const b = blocks.map((s) => s.text);
@@ -237,18 +253,18 @@ export function slidesFromEdit(old, text) {
 // -- Attendance ---------------------------------------------------------------
 const two = (n) => String(n).padStart(2, "0");
 export const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-export const isPresent = (student, day) => (student?.attendance || []).includes(day);
+export const isPresent = (student, day) => listOf(student?.attendance).includes(day);
 export function toggleAttendance(student, day) {
-    const list = student.attendance || [];
+    const list = listOf(student.attendance);
     return { ...student, attendance: list.includes(day) ? list.filter((d) => d !== day) : [...list, day].sort() };
 }
 // "presente", "última vez dd/mm", "nunca veio"
 export function attendanceNote(student, day) {
     if (isPresent(student, day)) return "presente";
-    const before = (student?.attendance || []).filter((d) => d < day).sort();
+    const before = listOf(student?.attendance).filter((d) => d < day).sort();
     if (!before.length) return "sem presença";
     const [, m, dd] = before[before.length - 1].split("-");
     return `última vez ${dd}/${m}`;
 }
-export const presentCount = (cls, day) => (cls?.students || []).filter((s) => isPresent(s, day)).length;
+export const presentCount = (cls, day) => listOf(cls?.students).filter((s) => isPresent(s, day)).length;
 export { LETTERS };

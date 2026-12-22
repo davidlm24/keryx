@@ -1,7 +1,10 @@
 // node --test electron/db/store.test.cjs   (npm test)
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { createStore, PROFILE_ID } = require("./store.cjs");
 const { buildSchema } = require("./build-schema.cjs");
 const schema = require("./schema.json");
@@ -343,6 +346,31 @@ test("applyRemote: takes newer changes, emits events, never echoes them", () => 
     assert.throws(() => b.applyRemote("x"), { status: 400 });
 });
 
+test("applyRemote: a change that fails half-way leaves nothing of itself, and the next ones apply", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-half-"));
+    const file = path.join(dir, "keryx.db");
+    const s = createStore({ file, schema, log: () => {} });
+    const [edited, deleted] = s.call("Song", "bulkCreate", [[{ title: "Como estava" }, { title: "Fica" }]]);
+    // The row is written before its version: this makes the second write fail.
+    const other = new DatabaseSync(file);
+    other.exec(`CREATE TRIGGER quebra BEFORE INSERT ON _version WHEN NEW.id IN ('${edited.id}', '${deleted.id}') BEGIN SELECT RAISE(ABORT, 'quebrou'); END`);
+    const at = new Date(Date.now() + 1000).toISOString();
+    const pc = "outro";
+    const changes = [
+        { entity: "Song", id: edited.id, op: "upsert", row: { id: edited.id, title: "Pela metade" }, at, pc },
+        { entity: "Song", id: deleted.id, op: "delete", at, pc },
+        { entity: "Song", id: "nova", op: "upsert", row: { id: "nova", title: "Depois delas" }, at, pc },
+    ];
+    assert.deepEqual(s.applyRemote(changes), { applied: 1, skipped: 0, failed: 2 });
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Como estava", "Depois delas", "Fica"]);
+    assert.equal(s.tombstones().length, 0);
+    other.exec("DROP TRIGGER quebra");
+    other.close();
+    assert.deepEqual(s.applyRemote(changes), { applied: 2, skipped: 1, failed: 0 }, "and they apply when nothing is in the way");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("applyRemote: a tie on the date goes to the computer with the greater id", () => {
     const s = fresh();
     const song = s.call("Song", "create", [{ title: "here" }]);
@@ -469,6 +497,35 @@ test("meta: this database's own bookkeeping, JSON values, the computer's id not 
     assert.equal(s.outbox().length, 0, "nothing in the outbox");
 });
 
+test("the Bible question answered on a new computer never changes the church's version (DEZ-054)", async () => {
+    const { versionAfterSetup } = await import("../../src/lib/console/bibleSetup.js");
+    const { prefsOf } = await import("../../src/lib/prefs/schema.js");
+    const me = (s) => s.call("User", "get", [PROFILE_ID]);
+    const answer = (s) => { const u = me(s); const patch = versionAfterSetup(u, prefsOf(u).bible_version, ["ARA", "ARC"]); if (patch) s.call("User", "update", [PROFILE_ID, patch]); };
+    const church = fresh();
+    church.call("User", "update", [PROFILE_ID, { bible_version: "NAA", church_name: "Igreja" }]);
+    // Answered before the join (it knows no version of the church's yet)…
+    const before = fresh();
+    answer(before);
+    assert.equal(prefsOf(me(before)).bible_version, "ARA");
+    before.snapshot();
+    church.applyRemote(before.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    assert.ok(!me(church).bible_version_here, "one computer's answer stays on it");
+    // …and the church's wins there once it comes.
+    church.snapshot();
+    before.applyRemote(church.outbox());
+    assert.equal(prefsOf(me(before)).bible_version, "NAA");
+    // Answered after the join.
+    const after = fresh();
+    after.applyRemote(church.outbox());
+    after.setRecording(true);
+    answer(after);
+    church.applyRemote(after.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    assert.equal(prefsOf(me(after)).bible_version, "NAA");
+});
+
 test("snapshot: joining sends everything here, merging with what the others have", async () => {
     const a = fresh();
     const b = fresh();
@@ -524,6 +581,72 @@ test("snapshot with bump: the rows here win everywhere (a backup restored for ev
     b.applyRemote(a.outbox());
     assert.equal(b.call("Song", "get", ["s"]).title, "Do backup");
     assert.equal(a.snapshot(), a.outbox().length, "a second snapshot replaces the first");
+});
+
+test("adoptFrom: only the rows the replaced database had and this one lacks, as they were", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema, log: () => {} });
+    const old = before.call("Song", "create", [{ title: "Editada hoje" }]);
+    const late = before.call("Song", "create", [{ title: "Criada hoje" }]);
+    const removed = before.call("Song", "create", [{ title: "Apagada no backup" }]);
+    before.call("User", "update", ["local", { church_name: "Nome de hoje" }]);
+    before.close();
+    await tick();
+
+    const s = fresh();
+    s.importRows("Song", [{ ...old, title: "Do backup" }, removed]);
+    s.call("Song", "delete", [removed.id]);
+    s.pruneOutbox(Number.MAX_SAFE_INTEGER);
+    assert.equal(s.adoptFrom(file), 1);
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Criada hoje", "Do backup"]);
+    assert.equal(s.call("Song", "get", [late.id]).updated_date, late.updated_date, "its own date, so a newer edit elsewhere still wins");
+    assert.notEqual(s.call("User", "get", ["local"]).church_name, "Nome de hoje", "the profile is the backup's");
+    assert.deepEqual(s.outbox().map((c) => [c.id, c.op, c.at]), [[late.id, "upsert", late.updated_date]]);
+    assert.equal(s.adoptFrom(file), 0, "once");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("adoptFrom: each column keeps the version it had there, and the windows hear of the rows", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema: olderSchema({ withoutField: ["Media", "takes"] }), log: () => {} });
+    const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+    const [made, between] = [at(30), at(20)];
+    before.applyRemote([{ entity: "Media", id: "m1", op: "upsert", row: { id: "m1", title: "VID_2026", type: "video", file_url: "keryx-media://a.mp4", created_date: made }, at: made, pc: "other" }]);
+    before.call("Media", "update", ["m1", { thumbnail_url: "keryx-media://still.webp" }]);
+    const still = before.outbox().at(-1);
+    before.close();
+
+    const s = fresh();
+    const heard = [];
+    s.onChange((e) => heard.push([e.entity, e.type, e.id, e.data.title]));
+    assert.equal(s.adoptFrom(file), 1);
+    assert.deepEqual(heard, [["Media", "create", "m1", "VID_2026"]]);
+    assert.equal(s.call("Media", "get", ["m1"]).updated_date, made, "the still is no edit of the row");
+    const [line] = s.outbox();
+    assert.equal(line.at, still.at, "an older KERYX compares the line's date alone");
+    assert.deepEqual([line.versions.row, line.versions.fields.thumbnail_url, line.versions.fields.takes, line.versions.fields.title], [[made, "other"], [still.at, still.pc], ["", ""], undefined]);
+    // What was edited elsewhere between the two still wins over the row, not over the still.
+    s.applyRemote([{ entity: "Media", id: "m1", op: "upsert", row: { id: "m1", title: "Testemunho da Ana", type: "video", file_url: "keryx-media://a.mp4", thumbnail_url: null, takes: [{ id: "t" }] }, at: between, pc: "third" }]);
+    const row = s.call("Media", "get", ["m1"]);
+    assert.deepEqual([row.title, row.thumbnail_url, row.takes], ["Testemunho da Ana", "keryx-media://still.webp", [{ id: "t" }]]);
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("parkedRows: one entry per row, whatever fields of it wait, and none for a row that is not here", () => {
+    const { take_id, requested_by, ...columns } = schema.entities.ServiceItem.columns;
+    assert.ok(take_id && requested_by);
+    const s = createStore({ file: ":memory:", schema: { entities: { ...schema.entities, ServiceItem: { ...schema.entities.ServiceItem, columns } } }, log: () => {} });
+    const at = new Date().toISOString();
+    const item = (id) => ({ entity: "ServiceItem", id, op: "upsert", row: { id, title: "Hino", take_id: "a", requested_by: "Ana" }, at, pc: "newer" });
+    s.applyRemote([item("i1"), item("i2"), { entity: "Novidade", id: "n1", op: "upsert", row: { id: "n1", file_url: "keryx-media://n.mp4" }, at, pc: "newer" }]);
+    s.call("ServiceItem", "delete", ["i2"]);
+    assert.equal(s.parkedCount(), 5);
+    assert.deepEqual(s.parkedRows(), [{ requested_by: "Ana", take_id: "a" }, { id: "n1", file_url: "keryx-media://n.mp4" }]);
+    s.close();
 });
 
 test("recording: while this computer does not sync nothing goes to the outbox; versions are kept", async () => {
@@ -631,4 +754,176 @@ test("timeline accepts automatic poster updates and rejects conflicting cuts", (
     assert.equal(saved.data.thumbnail_url, "clip.jpg");
     assert.equal(saved.data.end_at, "12");
     assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
+});
+
+test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {
+    const a = fresh();
+    const b = fresh();
+    const add = (s, title) => s.call("ServiceItem", "create", [{ serviceId: "culto", title, order: 3 }]);
+    const first = add(a, "Ofertório");
+    await tick();
+    add(b, "Pregação");
+    const order = (s) => s.call("ServiceItem", "filter", [{ serviceId: "culto" }, "order"]).map((r) => r.title);
+    const fromA = carry(a, b);
+    const fromB = carry(b, a);
+    assert.deepEqual(order(a), ["Ofertório", "Pregação"], "the one added first comes first");
+    assert.deepEqual(order(b), order(a), "on both computers");
+    await tick();
+    b.call("ServiceItem", "update", [first.id, { requested_by: "Ana" }]);
+    carry(b, a, fromB);
+    carry(a, b, fromA);
+    assert.deepEqual(order(a), ["Ofertório", "Pregação"], "an edit moves nothing");
+    assert.deepEqual(order(b), order(a));
+    assert.deepEqual(a.call("ServiceItem", "filter", [{ serviceId: "culto" }, "-order"]).map((r) => r.title), ["Pregação", "Ofertório"]);
+});
+
+test("snapshot: a church preference cleared here goes as cleared, with recording off, waiting, or for a restore", async () => {
+    const a = fresh();
+    const b = fresh();
+    const colour = { kind: "color", value: "#405060" };
+    a.call("User", "update", [PROFILE_ID, { default_background: colour, text_theme_id: "t1" }]);
+    carry(a, b);
+    assert.deepEqual(b.call("User", "get", [PROFILE_ID]).default_background, colour);
+    await tick();
+    a.setRecording(false);
+    a.call("User", "update", [PROFILE_ID, { default_background: null }]);
+    a.setRecording(true);
+    a.snapshot();
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).default_background, null, "cleared before the join");
+    // Still waiting in the outbox when a snapshot takes its place.
+    await tick();
+    a.call("User", "update", [PROFILE_ID, { text_theme_id: null }]);
+    a.snapshot();
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).text_theme_id, null);
+    // A backup restored for everyone clears what it had cleared.
+    await tick();
+    b.call("User", "update", [PROFILE_ID, { default_background: colour }]);
+    await tick();
+    a.snapshot({ bump: true });
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).default_background, null);
+    const never = a.outbox().filter((c) => c.entity === "User").flatMap((c) => Object.keys(c.row));
+    assert.equal(never.includes("alert_look"), false, "a field nobody ever set is not sent as empty");
+});
+
+test("a computer whose clock is behind still wins with what it edits after receiving the other's", () => {
+    const logs = [];
+    const slow = createStore({ file: ":memory:", schema, log: (m) => logs.push(m) });
+    const fast = fresh();
+    const hour = 3600_000;
+    const real = Date;
+    // The fast computer's clock is an hour ahead.
+    const ahead = (fn) => {
+        global.Date = class extends real {
+            constructor(...a) { if (a.length) super(...a); else super(real.now() + hour); }
+            static now() { return real.now() + hour; }
+        };
+        try { return fn(); } finally { global.Date = real; }
+    };
+    const song = ahead(() => fast.call("Song", "create", [{ title: "v1", artist: "x" }]));
+    const other = ahead(() => fast.call("Song", "create", [{ title: "Sai" }]));
+    ahead(() => fast.call("User", "update", [PROFILE_ID, { active_service_id: "fast", church_name: "F" }]));
+    let fromFast = carry(fast, slow);
+    let fromSlow = 0;
+    const meet = () => { fromSlow = carry(slow, fast, fromSlow); fromFast = carry(fast, slow, fromFast); };
+
+    const edited = slow.call("Song", "update", [song.id, { title: "corrigida" }]);
+    assert.equal(slow.outbox().at(-1).at, edited.updated_date, "the row, its version and its line say one date");
+    slow.call("Song", "delete", [other.id]);
+    slow.call("User", "update", [PROFILE_ID, { active_service_id: "slow", song_themes: true, church_name: "S" }]);
+    meet();
+    assert.equal(fast.call("Song", "get", [song.id]).title, "corrigida");
+    assert.equal(fast.call("Song", "filter", [{ id: other.id }]).length, 0, "a delete too");
+    assert.equal(fast.call("User", "get", [PROFILE_ID]).active_service_id, "slow", "and each preference of one write");
+    assert.equal(fast.call("User", "get", [PROFILE_ID]).church_name, "S");
+
+    // The fast one then edits another field: the correction stays on both.
+    ahead(() => fast.call("Song", "update", [song.id, { artist: "y" }]));
+    meet();
+    for (const s of [slow, fast]) assert.equal(s.call("Song", "get", [song.id]).title, "corrigida");
+    // bulkUpdate and saveTimeline are edits like the others.
+    slow.call("Song", "bulkUpdate", [[{ id: song.id, title: "em lote" }]]);
+    meet();
+    assert.equal(fast.call("Song", "get", [song.id]).title, "em lote");
+    // A restore for everyone is an edit made now, of every row and field.
+    ahead(() => fast.call("Song", "update", [song.id, { title: "do rápido" }]));
+    ahead(() => fast.call("User", "update", [PROFILE_ID, { church_name: "F2" }]));
+    fromFast = carry(fast, slow, fromFast);
+    slow.importRows("Song", [{ ...slow.call("Song", "get", [song.id]), title: "do backup" }]);
+    slow.snapshot({ bump: true });
+    assert.equal(logs.filter((l) => l.includes(fast.pcId) && /relógio/.test(l)).length, 1, "the log says it once");
+    const church = (s) => s.outbox().filter((c) => c.entity === "User" && "church_name" in c.row).at(-1);
+    assert.ok(church(slow).at > church(fast).at, "past the version it replaces");
+    fast.applyRemote(slow.outbox());
+    assert.equal(fast.call("Song", "get", [song.id]).title, "do backup");
+});
+
+test("a clock that went back does not put this computer's new edits behind its own old ones", () => {
+    const s = fresh();
+    const song = s.call("Song", "create", [{ title: "A" }]);
+    const real = Date;
+    global.Date = class extends real {
+        constructor(...a) { if (a.length) super(...a); else super("2016-01-01T00:00:00.000Z"); }
+        static now() { return real.parse("2016-01-01T00:00:00.000Z"); }
+    };
+    let row;
+    try { row = s.call("Song", "update", [song.id, { title: "B" }]); } finally { global.Date = real; }
+    assert.ok(row.updated_date > song.updated_date);
+    const other = fresh();
+    other.applyRemote([s.outbox()[0]]);
+    assert.equal(other.applyRemote([s.outbox()[1]]).applied, 1);
+    assert.equal(other.call("Song", "get", [song.id]).title, "B");
+});
+
+// A .keryx package, a JSON or another computer can bring anything in a list
+// column, and one row read the wrong way took the whole console down with no
+// way back (DEZ-086, 261, 265, 266, 152): what is read is always a list.
+test("a list column is read as a list whatever was written in it", () => {
+    const s = fresh();
+    const read = (entity, field, value) => { const row = s.call(entity, "create", [{ title: "A", name: "A", [field]: value }]); return s.call(entity, "get", [row.id])[field]; };
+    for (const [entity, field] of [["Song", "slides"], ["Song", "line_starts"], ["CommunicationVideo", "files"], ["BibleMaterial", "slides"], ["BibleMaterial", "quiz_questions"], ["BibleMaterial", "quiz_options"], ["Media", "takes"], ["Media", "pages"], ["BibleSchoolClass", "students"]]) {
+        for (const bad of ["texto", 5, true, { a: 1 }]) assert.equal(read(entity, field, bad), null, `${entity}.${field} ${JSON.stringify(bad)}`);
+        assert.deepEqual(read(entity, field, []), []);
+        assert.equal(read(entity, field, null), null);
+    }
+    // A list of objects holds objects only; a list of values is as written.
+    assert.deepEqual(read("Song", "slides", [null, "Linha um", { text: "a" }, 3, ["x"]]), [{ text: "a" }]);
+    assert.deepEqual(read("Media", "takes", [null, { id: "a", file_url: "x.mp3" }]), [{ id: "a", file_url: "x.mp3" }]);
+    assert.deepEqual(read("Song", "line_starts", [1.5, null, 3]), [1.5, null, 3]);
+    assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", "b"]), ["a", "b"]);
+    assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", { toString: 1 }, "c"]), ["a", null, "c"]);
+});
+
+test("inside a list each declared field is one value, or the list it should be", () => {
+    const s = fresh();
+    const song = s.call("Song", "create", [{ title: "A", slides: [{ text: { a: 1 }, label: ["x"], start: 2, extra: { ok: 1 } }, { text: "b", start: null }] }]);
+    assert.deepEqual(song.slides, [{ start: 2, extra: { ok: 1 } }, { text: "b", start: null }]);
+    const quiz = s.call("BibleMaterial", "create", [{ title: "Q", quiz_questions: [{ question: "Quem?", options: "Pedro" }, { question: "Onde?", options: ["a", "b"], correct: 1 }, { question: "O quê?", options: ["a", {}] }], slides: [{ text: "x", blanks: 3 }] }]);
+    assert.deepEqual(quiz.quiz_questions, [{ question: "Quem?" }, { question: "Onde?", options: ["a", "b"], correct: 1 }, { question: "O quê?", options: ["a", null] }]);
+    assert.deepEqual(quiz.slides, [{ text: "x" }]);
+    const turma = s.call("BibleSchoolClass", "create", [{ name: "T", students: [{ name: "Ana", attendance: "sim" }, { name: "Bia", attendance: ["2026-12-20"] }] }]);
+    assert.deepEqual(turma.students, [{ name: "Ana" }, { name: "Bia", attendance: ["2026-12-20"] }]);
+});
+
+// What the jsonc does not declare comes back whole: where a passage's verse
+// numbers are, a list of pairs (src/lib/console/bibleVerses.js), among it.
+test("a passage of the Setlist keeps its slides' marks and its second edition", () => {
+    const s = fresh();
+    const slides = [{ text: "28 Porque 29 Pois", label: "v. 28–29", marks: [[28, 0], [29, 10]], pair: { text: "28 E 29 Mas", version: "ARA", marks: [[28, 0], [29, 5]] } }];
+    const row = s.call("BiblePassage", "create", [{ reference: "Romanos 8:28-29", text: "…", slides }]);
+    assert.deepEqual(row.slides, slides);
+    assert.deepEqual(s.call("BiblePassage", "list", [])[0].slides, slides);
+});
+
+test("a row that came by the sync, and the list and the events, read the same way", () => {
+    const s = fresh();
+    const events = [];
+    s.onChange((e) => events.push(e));
+    s.applyRemote([{ entity: "Song", id: "r1", op: "upsert", row: { id: "r1", title: "R", lyrics: "a", slides: "texto", line_starts: { 0: 1 } }, at: "2026-12-20T10:00:00.000Z", pc: "outro" }]);
+    const [row] = s.call("Song", "list", []);
+    assert.equal(row.slides, null);
+    assert.equal(row.line_starts, null);
+    assert.equal(events.at(-1).data.slides, null);
 });

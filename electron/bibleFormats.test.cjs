@@ -132,3 +132,30 @@ test("an old file in Windows-1252 reads its accents; a file says nothing of its 
     assert.equal((await readBible(Buffer.from(lines), "x.txt")).language, "Português");
     assert.equal((await readBible(fixture("sample_vpl.txt"), "x.txt")).language, null);
 });
+
+// A bridge ("2-3": two verses in one text), a verse in two pieces ("3a",
+// "3b") and a line repeated, in every format (DEZ-193). What the church's
+// file says is all there, once.
+const JOINED = [[1, "um"], [2, "dois e tres"], [4, "Disse Deus: haja luz"], [5, "cinco"]];
+const joined = {
+    "x_vpl.txt": "GEN 1:1 um\nGEN 1:2-3 dois e tres\nGEN 1:4a Disse Deus:\nGEN 1:4b haja luz\nGEN 1:5 cinco\nGEN 1:5 cinco\n",
+    "x_vpl.xml": '<?xml version="1.0"?><verseFile><v b="GEN" c="1" v="1">um</v><v b="GEN" c="1" v="2–3">dois e tres</v><v b="GEN" c="1" v="4a">Disse Deus:</v><v b="GEN" c="1" v="4b">haja luz</v><v b="GEN" c="1" v="5">cinco</v><v b="GEN" c="1" v="5">cinco</v></verseFile>',
+    "x.xml": '<XMLBIBLE biblename="X"><BIBLEBOOK bnumber="1"><CHAPTER cnumber="1"><VERS vnumber="1">um</VERS><VERS vnumber="2-3">dois e tres</VERS><VERS vnumber="4a">Disse Deus:</VERS><VERS vnumber="4b">haja luz</VERS><VERS vnumber="5">cinco</VERS><VERS vnumber="5">cinco</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>',
+    "x.osis": '<osis><osisText><verse osisID="Gen.1.1">um</verse><verse osisID="Gen.1.2 Gen.1.3">dois e tres</verse><verse osisID="Gen.1.4!a">Disse Deus:</verse><verse osisID="Gen.1.4!b">haja luz</verse><verse osisID="Gen.1.5">cinco</verse><verse osisID="Gen.1.5">cinco</verse></osisText></osis>',
+    "m.osis": '<osis><osisText><verse sID="Gen.1.1" osisID="Gen.1.1"/>um<verse eID="Gen.1.1"/><verse sID="b" osisID="Gen.1.2 Gen.1.3"/>dois e tres<verse eID="b"/><verse osisID="Gen.1.4!a" sID="c"/>Disse Deus:<verse eID="c"/><verse osisID="Gen.1.4!b" sID="d"/>haja luz<verse eID="d"/><verse osisID="Gen.1.5" sID="e"/>cinco<verse eID="e"/></osisText></osis>',
+    "x.usfm": "\\id GEN\n\\c 1\n\\v 1 um\n\\v 2-3 dois e tres\n\\v 4a Disse Deus:\n\\q \\v 4b haja luz\n\\v 5 cinco\n\\id GEN\n\\c 1\n\\v 5 cinco\n",
+};
+for (const [name, text] of Object.entries(joined)) {
+    test(`joined and lettered verses: ${name}`, async () => {
+        const r = await readBible(Buffer.from(text), name);
+        assert.deepEqual(r.verses.map((v) => [v.v, v.text]), JOINED);
+        assert.equal(r.unread, 0);
+    });
+}
+
+test("the verses a file has and KERYX could not read are counted", async () => {
+    const vpl = "GEN 1:1 um\nGEN 1:2 dois\nGEN 1:x tres\nGEN 1.3 tres\nGênesis\nGênesis 1\nos céus e a terra\n# um comentário\n\nTOB 1:1 fora\nGEN 1:4 quatro\nGEN 1:5 cinco\nGEN 1:6 seis\n" + [7, 8, 9, 10, 11, 12].map((n) => `GEN 1:${n} texto\n`).join("");
+    assert.equal((await readBible(Buffer.from(vpl), "x_vpl.txt")).unread, 2);
+    const zef = '<XMLBIBLE><BIBLEBOOK bnumber="1"><CHAPTER cnumber="1"><VERS vnumber="1">um</VERS><VERS vnumber="?">dois</VERS><VERS vnumber="3"></VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>';
+    assert.equal((await readBible(Buffer.from(zef), "x.xml")).unread, 1);
+});

@@ -197,6 +197,8 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
         onlineChapter: (code, book, chapter) => ipcRenderer.invoke("keryx:bible:online-chapter", { code, book, chapter }),
         install: (version) => ipcRenderer.invoke("keryx:bible:install", { version }),
         installFromFile: (version) => ipcRenderer.invoke("keryx:bible:install-file", { version }),
+        // Verses with every one of the folded `terms` -> { total, verses } (electron/bibleSearch.cjs).
+        search: (args) => ipcRenderer.invoke("keryx:bible:search", args),
         // Bíblias neste computador (electron/bibleSetup.cjs): the first
         // opening's question and the downloads it starts, in the background.
         setup: () => ipcRenderer.invoke("keryx:bible:setup", { op: "state" }),
@@ -284,6 +286,9 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
     // This window's errors into the daily log (src/lib/rendererLog.js; main
     // limits and writes them, electron/rendererLog.cjs).
     log: (entry) => ipcRenderer.send("keryx:log", entry),
+    // An output's page (or the sound engine's) threw while drawing, how many
+    // times in a row; 0: it draws again (src/lib/screenGuard.js).
+    screenFailed: (times) => ipcRenderer.send("keryx:screen-failed", times),
     system: {
         call: (op, args) => ipcRenderer.invoke("keryx:system", { op, args }),
         onUpdate(listener) {

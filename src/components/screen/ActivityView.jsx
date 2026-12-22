@@ -21,6 +21,9 @@ export default function ActivityView({ content, now, look, audio = false }) {
     const reveal = revealOf(content);
     const step = reveal?.step || 0;
     const text = look.text;
+    // In degradê the word given back comes in at once: a moving piece is out of
+    // the letters' own background, drawn in another word's place (slideText.js).
+    const pops = !text.backgroundImage;
     // A long question or verse shrinks until it fits the safe area (T = A);
     // measured again on each slide, each reveal step and the look, never on
     // the discussion timer's tick.
@@ -28,7 +31,7 @@ export default function ActivityView({ content, now, look, audio = false }) {
     useContentFit(boxRef, `${content.startedAt}:${content.index}:${step}:${slide.text || ""}:${look.size}:${look.upper}`);
     const words = (runs) => runs.map((r, i) => {
         if (r.blank) return <span key={i} className="ks-gap"><span>{r.text}</span></span>;
-        if (r.shown) return <span key={i} className={`ks-word-in ${r.last ? "is-new" : ""}`}>{r.text}</span>;
+        if (r.shown) return <span key={i} className={`ks-word-in ${r.last && pops ? "is-new" : ""}`}>{r.text}</span>;
         return <React.Fragment key={i}>{r.text}</React.Fragment>;
     });
     let body;

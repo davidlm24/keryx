@@ -16,8 +16,9 @@ import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
 import { movedUnder } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
-import { endDue, endArgs, END_SAY, endBefore } from "@/lib/console/songEnd";
-import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
+import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
+import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
+import { playedOut } from "@/lib/console/player";
 import { withTransitions } from "@/lib/console/transitions";
 import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -235,7 +236,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText, projPref };
 }
 
 export function useConsole() {
@@ -299,7 +300,7 @@ export function useConsole() {
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
-    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
+    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs, asks.heard);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -341,14 +342,17 @@ export function useConsole() {
     // ociosa saves User.idle_look, which also syncs between computers): this
     // console puts it on the screens, with the church's name written in for
     // "Nome da igreja", so a rename, an edit from a detached window or from
-    // another computer reaches the screens. Not before the profile is read.
+    // another computer reaches the screens. Not before the profile is read,
+    // nor while the sync still brings its picture: a screen that asked for the
+    // file too early would not ask again (the look before stays until then).
     const idleUser = useUser();
     const idleWanted = idleUser ? JSON.stringify(liveIdleLook(idleUser.idle_look, idleUser.church_name || "")) : null;
     const idleOnAir = JSON.stringify(live?.idleLook ?? null);
+    const idleComing = pendingUrls(idleUser?.idle_look, pending).length > 0;
     useEffect(() => {
-        if (idleWanted === null || !live || idleWanted === idleOnAir) return;
+        if (idleWanted === null || !live || idleComing || idleWanted === idleOnAir) return;
         keryx.live.call("idle.look", { look: JSON.parse(idleWanted) }).catch(() => {});
-    }, [idleWanted, idleOnAir, Boolean(live)]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [idleWanted, idleOnAir, idleComing, Boolean(live)]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The Fundo on air follows its picture's settings (the library is the one
     // place to set dim, blur, fit and position, 2026-10-13): when they change,
@@ -518,21 +522,25 @@ export function useConsole() {
         if (sound) {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
-        // A song whose playback is not here went with its lyrics alone (songStage.js).
-        } else if (stage.noPlayback) say(noPlaybackSay(stage, { sent: true }));
+        }
+        // A song whose playback is not here went with its lyrics alone
+        // (songStage.js), and a clip may still cover what went (videoSound.js).
+        const told = [noPlaybackSay(stage, { sent: true }), underClipSay(op, stage, shown, projPref)].filter(Boolean).join(" ");
+        if (told) say(told);
         return true;
-    }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, putPrev]);
+    }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, putPrev, projPref]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
-    // something on air is what the lock refuses.
-    const undoEnd = useCallback(async (before, endedAt) => {
+    // something on air is what the lock refuses. `kept`: what a song's Fim
+    // left on air (undoEndOps).
+    const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoEndOps(before, endedAt));
+            await liveOps(undoEndOps(before, endedAt, kept));
             // A fundo musical never stopped: only what left came back.
-            say(before?.audio && !before.audio.bed ? "Projeção e música de volta." : "Projeção de volta.");
+            say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
         } catch { /* liveOps said why */ }
     }, [locked, liveOps, say]);
 
@@ -548,14 +556,19 @@ export function useConsole() {
         const before = liveRef.current || live;
         let after;
         try { after = await callOp("clear", ended ? endArgs(before) : undefined); } catch (err) { if (by) throw err; return; }
+        // A Fim that arrived late (something else is on air already) ended nothing.
+        if (ended && after?.content) return;
         keepLast(before, after);
-        // A fundo musical plays on through Esc (owner 2026-12-01): the toast says so.
-        const what = before?.audio?.bed ? "projeção encerrada; o fundo musical continua." : before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
+        // A fundo musical plays on through Esc (owner 2026-12-01): the toast
+        // says so, unless it had already played out.
+        const plays = before?.audio?.bed && !playedOut(before, "audio");
+        const what = plays ? "projeção encerrada; o fundo musical continua." : before?.audio && !before.audio.bed ? "projeção encerrada e música parada." : "projeção encerrada.";
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
-        const undo = undoEndOps(before, endedAt).length > 0;
+        const kept = ended ? after : null;
+        const undo = undoEndOps(before, endedAt, kept).length > 0;
         if (undo) {
-            const run = () => { airUndo.forget(); undoEnd(before, endedAt); };
+            const run = () => { airUndo.forget(); undoEnd(before, endedAt, kept); };
             airUndo.keep(run);
             say(message, { label: "Desfazer", undo: true, air: true, run });
         } else say(message);
@@ -565,17 +578,19 @@ export function useConsole() {
 
     // The song's Fim (owner 2026-11-12): while its media plays, the console
     // ends it when it CROSSES the mark (seen before it, then at or past it),
-    // once per song sent (content.startedAt) — whether the letra automática
+    // once per song sent and per Fim (endKey) — whether the letra automática
     // runs or not, locked or not (an end works locked). Put back at or past
-    // the Fim (Desfazer of that end, a seek past it), the song plays on.
-    const ends = live?.content?.ends;
-    const endKey = ends ? live.content.startedAt : null;
+    // the Fim (Desfazer of that end, a seek past it), the song plays on. A
+    // page that has just opened (its first live state) also ends one that
+    // crossed it meanwhile (endMissed).
+    const fim = endKey(live);
     const endRef = useRef(end);
     endRef.current = end;
+    const opened = useRef(false);
     useEffect(() => {
-        if (!endKey) return undefined;
+        if (!fim) return undefined;
         let done = false;
-        let armed = false;
+        let armed = !opened.current && endMissed(liveRef.current, keryx.live.now());
         const tick = () => {
             if (done) return;
             const at = keryx.live.now();
@@ -587,7 +602,8 @@ export function useConsole() {
         tick();
         const id = setInterval(tick, 150);
         return () => clearInterval(id);
-    }, [endKey]);
+    }, [fim]);
+    useEffect(() => { if (live) opened.current = true; }, [live]);
 
     // O modo treino (owner 2026-11-30, quadro 1 = C): the whole console works
     // on a copy of the air (keryx.live.train, liveClient.js) that never

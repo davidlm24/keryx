@@ -493,11 +493,12 @@ export function prefViewKey(page, pref) {
     return PREF_CONTENTS.find((c) => c.id && c.id === pref?.content)?.view || page;
 }
 
-// The text look of a theme, only the keys it sets (a theme's empty key leaves
-// the operator's choice in place).
+// The text look of a theme, only the keys it sets: an empty one is the factory
+// look, so an output with a theme of its own drops the one stamped on air
+// (prefState, DEZ-107).
 const LOOK_KEYS = ["font_size", "font_family", "text_effect", "text_color", "text_color_2", "text_opacity", "text_max_width",
     "line_height", "text_case", "text_box", "text_box_color", "text_box_opacity", "text_nudge", "text_align", "text_position", "text_margin",
-    "font_weight", "font_style", "letter_spacing", "text_outline_px", "text_outline_color", "text_decoration", "text_justify"];
+    "font_weight", "font_style", "letter_spacing", "text_outline_px", "text_outline_color", "text_decoration", "text_justify", "transition", "transition_ms"];
 export const themeLook = (theme) => Object.fromEntries(LOOK_KEYS.filter((k) => theme?.[k] != null && theme[k] !== "").map((k) => [k, theme[k]]));
 
 // What the output draws: the live state through the output's rule (what it
@@ -506,6 +507,10 @@ export function prefState(page, live, pref, theme = null) {
     pref = pref || normalizePref(null);
     let state = applyRule(live, ruleOf(pref, page));
     if (!state) return state;
+    // A clip on the video channel covers Letras while it plays, by the page's
+    // default (its list has no videos); only what covers the console's screens
+    // (Tela preta, Logo) goes over it, never the rule's Sem item da lista.
+    if (live.video && page === "/LyricProjection") state = { ...state, video: live.video, screen: live.screen };
     // The Aviso rápido in this output's look (none set: the bar as always).
     if (state.alert) {
         const look = alertOptions(pref, page, state.alert.look);
@@ -517,8 +522,11 @@ export function prefState(page, live, pref, theme = null) {
         if (show.chords || show.labels || show.annotations) state ={ ...state, content: { ...state.content, show } };
     }
     if (ownsTheme(page) && pref.themeId && theme) {
-        // The output's theme wins over the song's parts too: their own looks go.
-        if (state.content) state = { ...state, content: { ...state.content, style: { ...state.content.style, ...themeLook(theme) }, slides: (state.content.slides || []).map(({ style: _own, ...s }) => s) } };
+        // The output's theme is the whole look (never a mix with the theme on
+        // air), over the song's parts too: their own looks go.
+        const style = { ...state.content?.style };
+        for (const k of LOOK_KEYS) delete style[k];
+        if (state.content) state = { ...state, content: { ...state.content, style: { ...style, ...themeLook(theme) }, slides: (state.content.slides || []).map(({ style: _own, ...s }) => s) } };
         const bg = themeBackgroundArgs(theme);
         if (bg) state = { ...state, background: bg };
     }

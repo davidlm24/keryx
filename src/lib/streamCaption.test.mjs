@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
-import { streamCaption, captionSize } from "./streamCaption.js";
+import { streamCaption, captionSize, bandStyles } from "./streamCaption.js";
 
 const T = 1_000_000;
 const show = (args) => applyOp(emptyState(T), "content.show", args, T);
@@ -26,9 +26,16 @@ test("a Bible slide: the text without its verse numbers, and the reference", () 
         (({ text, ref }) => ({ text, ref }))(streamCaption(passage)),
         { text: "Porque Deus amou Porque Deus enviou", ref: "João 3:16-17 · NVI" },
     );
+    const digits = show({ kind: "bible", title: "2 Samuel 10:6 · X", slides: [{ text: "5 Vieram 6 mil homens. 6 E foram.", marks: [[5, 0], [6, 23]] }] });
+    assert.equal(streamCaption(digits).text, "Vieram 6 mil homens. E foram.", "a number of the text stays");
     // A chapter goes out one verse per slide, each with its own reference.
     const chapter = show({ kind: "bible", title: "João 3 · NVI", slides: [{ text: "16 Porque Deus amou", ref: "João 3:16 · NVI" }] });
     assert.equal(streamCaption(chapter).ref, "João 3:16 · NVI");
+    // The slide's label says its verses: no number is left behind by a gap in
+    // the edition or by a piece that starts mid-verse (DEZ-186).
+    const gap = show({ kind: "bible", title: "Mateus 17", slides: [{ text: "20 Por causa da fé 22 Reunidos", label: "v. 20–22" }, { text: "na Galileia 23 e o matarão", label: "v. 22–23 (2/2)" }] });
+    assert.equal(streamCaption(gap).text, "Por causa da fé Reunidos");
+    assert.equal(streamCaption(applyOp(gap, "content.next", {}, T + 1)).text, "na Galileia e o matarão");
     // A number that is not a verse mark stays text.
     const years = show({ kind: "bible", title: "Gênesis 5:5 · NVI", slides: [{ text: "5 Adão viveu ao todo 930 anos" }] });
     assert.equal(streamCaption(years).text, "Adão viveu ao todo 930 anos");
@@ -67,4 +74,23 @@ test("the stream's reference follows the church's choice (ref_line)", () => {
     assert.equal(show(null).ref, "João 3:16 · NVI");
     assert.equal(show("plain").ref, "João 3:16");
     assert.equal(show("none").ref, "");
+});
+
+// DEZ-453: OBS 28 to 30 carry Chromium 103, which has no container units.
+test("the page's band is in the window's units, the preview's in its box's, the same numbers", () => {
+    for (const position of ["bottom", "middle", "top"]) {
+        for (const size of ["auto", "l", "m", "s"]) {
+            const page = JSON.stringify(bandStyles({ size, position, band: "#102030", band_opacity: 0.5 }, "curto", 1.2));
+            const preview = JSON.stringify(bandStyles({ size, position, band: "#102030", band_opacity: 0.5 }, "curto", 1.2, "cq"));
+            assert.doesNotMatch(page, /cq[a-z]/);
+            assert.doesNotMatch(preview, /\dv[wh]/);
+            assert.equal(preview.replaceAll("cq", "v"), page);
+        }
+    }
+    const { band, text, ref } = bandStyles({ size: "auto", position: "bottom", band: "#102030", band_opacity: 0.5 }, "x".repeat(150), 1);
+    assert.equal(band.left, "6vw");
+    assert.equal(band.bottom, "6vh");
+    assert.equal(band.background, "rgba(16, 32, 48, 0.5)");
+    assert.equal(text.fontSize, "calc(2.7vw * 1)", "Automático follows the text's length");
+    assert.equal(ref.fontSize, "calc(1.5vw * 1)");
 });

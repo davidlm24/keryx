@@ -22,7 +22,10 @@ import { heard } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
+import { clipOver } from "../clipOver.js";
+import { prefState } from "../outputPrefs.js";
 import { filesOfMedia, defaultTake, takesOf } from "./mediaTakes.js";
+import { listOf } from "../rowShape.js";
 
 // What the song editor offers for its media: "switch" (a video file: the
 // switch "Só o som do vídeo"), "youtube" (a YouTube link never plays
@@ -39,7 +42,7 @@ export function soundModeFor(url) {
 const isMark = (v) => Number.isFinite(v);
 export function syncedToMarks(song, slides = song?.slides) {
     if (followModeOf(song, slides) !== "marks") return false;
-    return (slides || []).some((s) => isMark(s?.start)) || (song?.line_starts || []).some(isMark);
+    return listOf(slides).some((s) => isMark(s?.start)) || listOf(song?.line_starts).some(isMark);
 }
 
 // The file may be used by more than one song. Returning every match lets the
@@ -93,8 +96,8 @@ export function playbackSummary(song) {
     if (song.mediaMissing) return "Arquivo indisponível";
     const { video, playbackKind } = songMedia(song);
     const mode = video ? "Vídeo e letra" : playbackKind === "video" ? "Só o som" : "Áudio e letra";
-    const slides = song.slides || [];
-    const marks = slides.filter((slide) => isMark(slide.start)).length;
+    const slides = listOf(song.slides);
+    const marks = slides.filter((slide) => isMark(slide?.start)).length;
     const advance = followModeOf(song);
     const status = advance === "time" ? "Por tempo" : advance === "off" ? "Manual"
         : marks === slides.length && marks ? "Sincronizada" : `${marks}/${slides.length} marcados`;
@@ -138,14 +141,28 @@ export function songMedia(song) {
 // the projector into sound only: a text (content.show) with no sound of its
 // own — a stage with a playback or a video of its own silences the one
 // playing, as always (live-state's hush) — over a video file (not YouTube,
-// which cannot play hidden) that is playing and can be heard. The video
-// channel is never touched: a text on the projector does not hide it. A song
+// which cannot play hidden) that is playing and can be heard. A clip on the
+// video channel is not this: it covers the screens over any text
+// (TabletVideoReceiver), and the console says so (underClipSay). A song
 // whose own playback is not here (`noPlayback`, songStage.js) is not one with
 // no sound of its own: it silences the video as it would have.
 export function soundStays(op, stage, live) {
     if (op !== "content.show" || !stage || stage.playback || stage.video || stage.noPlayback) return false;
     const media = live?.media;
     return Boolean(media && media.kind === "video" && heard(media) && !media.playback?.paused);
+}
+
+// What the console says when `op` put something on air under a clip of the
+// video channel (audit 2026-12-21, DEZ-099: the send succeeded, the Palco had
+// the verse and the church kept seeing the clip): the clip stays until it is
+// stopped or ends. `after`: the live state once it went; `projPref`: the
+// Projeção's settings (a clip it does not receive covers nothing there). ""
+// when nothing is covered, or the item brought the clip itself.
+const SHOWS = ["content.show", "tool.show", "communication.show", "media.show", "media.playlist"];
+export function underClipSay(op, stage, after, projPref) {
+    if (!SHOWS.includes(op) || stage?.video || !clipOver(prefState("/Projection", after, projPref)).clip) return "";
+    const name = after.video.title ? ` “${after.video.title}”` : "";
+    return `O vídeo${name} continua por cima nas telas. Pare o vídeo para mostrar o que você enviou.`;
 }
 
 // Desfazer of the gesture, on the live state now: the video back on the

@@ -18,6 +18,21 @@ const TYPE = (it) => String(it?.type || "").toUpperCase();
 // that ship with KERYX (bundled/) are always here.
 export const isLocalMedia = (url) => /^(?:keryx-media:\/\/|https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/media\/)(?!bundled\/)./i.test(String(url || ""));
 
+// The disk's answer about files the sync was bringing when it was asked
+// (`pending`): one not there then is still coming until the disk is asked
+// again, even once it left the waiting list — the question that finds it here
+// is on its way, and for that moment it is not gone (the papel de parede
+// would give way and come back, a song would say its file is missing).
+export function askedWhile(info, pending) {
+    if (!info || !pending?.size) return info;
+    return Object.fromEntries(Object.entries(info).map(([url, i]) => [url, i && !i.exists && pending.has(url) ? { ...i, coming: true } : i]));
+}
+// Every file still coming: the waiting list's, and those (askedWhile).
+export function comingFiles(info, pending) {
+    const more = Object.keys(info || {}).filter((url) => info[url]?.coming && !pending.has(url));
+    return more.length ? new Set([...pending, ...more]) : pending;
+}
+
 // What a file is, for the lists: "missing" (gone), "syncing" (coming),
 // "refused" (a link YouTube does not play here), "blocked" (a PowerPoint, a
 // PDF whose pages are not ready), "online" (needs the internet), "unknown" (a

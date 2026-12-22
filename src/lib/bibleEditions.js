@@ -26,6 +26,17 @@ export function missingTestament(edition, bookName) {
     return null;
 }
 
+// The installed siglas, the editions that have this book first (no book: the
+// whole Bibles first), so one that gives way or falls back never lands on the
+// BLT for a psalm while a whole Bible is here (DEZ-191).
+export function installedFor(installed, editions, bookName = null) {
+    const lacks = (id) => {
+        const e = editions.find((v) => v.id === id);
+        return (bookName ? missingTestament(e, bookName) : e?.nt || e?.ot) ? 1 : 0;
+    };
+    return [...installed].sort((a, b) => lacks(a) - lacks(b));
+}
+
 // An own edition's sigla: 2 to 8 letters or digits, none of the list's,
 // none retired (RENAMED), none of the church's other editions. Must say
 // the same as siglaProblem in electron/bible.cjs (a test checks).

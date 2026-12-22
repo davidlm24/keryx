@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from "react";
 import "./screen.css";
 import GeneratorBackground from "./GeneratorBackground";
 import VideoStill from "./VideoStill";
+import FundoVideo from "./FundoVideo";
 import AlertBar from "./AlertBar";
 import { mainLayer, currentSlide, nextSlide, toolTime, layerHidden, layerLocked, LAYER_ORDER } from "@shared/live-state.mjs";
 import { FONT_MAP, getTextEffect, typography } from "@/lib/deviceStyles";
@@ -14,16 +15,17 @@ import { ringBell } from "@/lib/bell";
 import { usePrefs } from "@/hooks/useUser";
 import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
-import { fitScale, fitSearch, clampShift, LINE_MIN } from "@/lib/screenFit";
+import { fitScale, fitSearch, clampShift, lineRoom, LINE_MIN } from "@/lib/screenFit";
+import { drawsText, lyricsEffect, cased } from "@/lib/slideText";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
-// stays in App.jsx's list).
-const ActivityView = lazy(() => import("./ActivityView"));
-import { useContentFit } from "@/hooks/useBoxFit";
+// stays in App.jsx's list). One that did not come draws the slide's text.
+const ActivityView = lazy(() => import("./ActivityView").catch(() => ({ default: ({ content }) => <Content content={content} showTitle={false} still /> })));
+import { useContentFit, watchFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";
-import { screenExitMs } from "@/lib/exitFade";
+import { screenExitMs, bgOf } from "@/lib/exitFade";
 import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLook.mjs";
 
 // The projected screen as a pure function of a live-state document (or a
@@ -36,7 +38,8 @@ import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLoo
 // frame. `preview` keeps media from playing (a poster instead) and
 // audio silent. `motion` is the console's Programa monitor: still a muted
 // preview, but videos (the media layer and the video channel) really play,
-// in step with the screens, so the monitor mirrors the projector.
+// in step with the screens, so the monitor mirrors the projector; every
+// other preview draws the clip's poster over the rest, as the clip is there.
 //
 // Transições (owner 2026-10-16, Rodada F2): what leaves the screen fades
 // out over what is under it — Esc and Limpar, Tela preta and Logo coming
@@ -126,8 +129,8 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
             {state.logo?.visible && logoUrl && layer !== "media" && !isPresentation(state, layer) && (
                 <div className="ks-z" style={{ zIndex: z("logo") }}><img className={`ks-logo ks-${state.logo.size} ks-${state.logo.corner}`} style={logoLook(state.logo)} src={logoUrl} alt="" /></div>
             )}
-            {preview && motion && state.video && !(ghost && under?.video?.shownAt === state.video.shownAt && !covered) && (
-                <div className="ks-vidcover"><LiveVideo item={state.video} muted className="ks-vidcover-v" /></div>
+            {preview && state.video && !(ghost && under?.video?.shownAt === state.video.shownAt && !covered) && (
+                <div className="ks-vidcover"><MediaPoster media={state.video} motion={motion} /></div>
             )}
             <Overlays overlays={state.overlays} z={z("overlays")} />
             {(!ghost || covered) && <AlertBar alert={ghost && state.alert ? { ...state.alert, look: { ...(state.alert.look || {}), entrance: "none" } } : state.alert} />}
@@ -143,7 +146,7 @@ function bgKey(state, layer) {
     // A presentation draws on black, as a picture of the Mídia (Background).
     if (layer === "media" || isPresentation(state, layer)) return "black";
     const hidden = layerHidden(state, "background");
-    if (layer === "none") return state.background && !hidden ? `fundo:${JSON.stringify(state.background)}` : `idle:${state.idle}:${state.idleUrl}:${state.idleDim}:${state.idleBlur}:${JSON.stringify(state.idleLook ?? null)}`;
+    if (layer === "none") return state.background && !hidden ? `fundo:${bgOf(state)}` : `idle:${state.idle}:${state.idleUrl}:${state.idleDim}:${state.idleBlur}:${JSON.stringify(state.idleLook ?? null)}`;
     if (hidden && layer === "content") return "black";
     const cs = layer === "content" ? slideStyle(state.content) : null;
     const own = layer === "content" ? (layerLocked(state, "background") ? null : cs.background_image || cs.background_color)
@@ -151,7 +154,7 @@ function bgKey(state, layer) {
         : (state.communication.item.background_image || state.communication.item.background_color);
     if (own) return `own:${own}:${cs?.background_dim ?? ""}:${cs?.background_blur ?? ""}`;
     if (hidden || layer === "communication") return "black";
-    return state.background ? `fundo:${JSON.stringify(state.background)}` : "default";
+    return state.background ? `fundo:${bgOf(state)}` : "default";
 }
 
 // Nothing on air: the operator's wallpaper (cover, no logo over it: it was
@@ -258,7 +261,7 @@ function Background({ state, layer, preview, motion }) {
         // A video plays the same way (Rodada O, item 11): on an output and the
         // Programa monitor; the Prévia, thumbnails and samples draw its still,
         // so one file is not decoded once per preview.
-        if (liveBg.kind === "video") return <>{!preview || motion ? <video className="ks-bg-video" style={look.media} src={liveBg.value} autoPlay loop muted playsInline /> : <VideoStill src={liveBg.value} style={look.media} />}{look.dim}</>;
+        if (liveBg.kind === "video") return <>{!preview || motion ? <FundoVideo src={liveBg.value} style={look.media} /> : <VideoStill src={liveBg.value} style={look.media} />}{look.dim}</>;
         return <><div className="ks-bg-img" style={{ backgroundImage: `url(${liveBg.value})`, ...look.image }} />{look.dim}</>;
     }
     return hidden ? <div className="ks-black" /> : <div className="ks-bg-default" />;
@@ -336,18 +339,18 @@ function textExtra(style) {
         out.boxDecorationBreak = "clone";
         out.WebkitBoxDecorationBreak = "clone";
         if (!style.text_color_2) out.backgroundColor = rgba(style.text_box_color, style.text_box_opacity ?? 0.55);
-        out.padding = style.text_box === "band" ? "1.4cqw 8cqw" : "1.2cqw 2.4cqw";
+        out.padding = style.text_box === "band" ? "1.4cqw var(--ks-br) 1.4cqw var(--ks-bl)" : "1.2cqw 2.4cqw";
         out.borderRadius = style.text_box === "band" ? 0 : "1cqw";
-        if (style.text_box === "band") { out.alignSelf = "stretch"; out.marginInline = "-8cqw"; out.maxWidth = "none"; }
+        if (style.text_box === "band") { out.alignSelf = "stretch"; out.marginInline = "calc(-1 * var(--ks-bl)) calc(-1 * var(--ks-br))"; out.maxWidth = "none"; }
     }
     return out;
 }
 
 // Bible slides carry "16 Porque Deus… 17 Porque…": the numbers become marks.
-// Only numbers in sequence are marks (src/lib/verseMarks.js): "930 anos" stays text.
-function verseNodes(text, numbers = "sup") {
-    if (numbers === "hide") return withoutVerseMarks(text);
-    const segs = verseSegments(text);
+// Which ones is src/lib/verseMarks.js (by: the slide's marks, else its label).
+function verseNodes(text, numbers, by) {
+    if (numbers === "hide") return withoutVerseMarks(text, by);
+    const segs = verseSegments(text, by);
     if (segs.length === 1 && segs[0].n === null) return text;
     return segs.flatMap((x, i) => (x.n === null ? [x.text] : [<sup key={i}>{x.n}</sup>, x.text]));
 }
@@ -385,19 +388,19 @@ function useFit(on, lines, size, nudge, deps) {
     const measure = React.useCallback(() => {
         const box = boxRef.current;
         if (!on || !box) return;
+        const text = textRef.current;
         const set = (h) => { box.style.setProperty("--ks-size", `${size * h}cqw`); box.style.setProperty("--ks-h", String(h)); };
         set(1);
         box.style.translate = "none";
         // Width: the song's longest line (as before the height).
         let scale = 1, wrap = false;
-        const text = textRef.current, probe = probeRef.current, span = probe?.previousElementSibling;
+        const probe = probeRef.current, span = probe?.previousElementSibling;
         if (lines && text && probe && span) {
             span.style.fontSize = "";
             text.classList.remove("is-wrap");
             const bs = getComputedStyle(box), ts = getComputedStyle(text);
             const contentW = box.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
-            const maxW = ts.maxWidth.endsWith("%") ? (contentW * parseFloat(ts.maxWidth)) / 100 : contentW;
-            const avail = Math.min(contentW, maxW) - parseFloat(ts.paddingLeft) - parseFloat(ts.paddingRight);
+            const avail = lineRoom(contentW, ts);
             const natural = probe.offsetWidth;
             scale = fitScale(avail, natural, FIT_MIN);
             wrap = natural * scale > avail + 1;
@@ -423,23 +426,9 @@ function useFit(on, lines, size, nudge, deps) {
         box.style.translate = shift ? `0 ${shift}px` : "";
         setFit((f) => (Math.abs(f.scale - scale) > 0.004 || f.wrap !== wrap || Math.abs(f.h - h) > 0.004 || f.shift !== shift ? { scale, wrap, h, shift } : f));
     }, [on, lines, size, nudge]);
-    React.useLayoutEffect(measure, [measure, ...deps]);
-    React.useEffect(() => {
-        if (!on) return undefined;
-        const box = boxRef.current;
-        // The box (a resize, the output's Margens) and the text itself (the
-        // output's Escala changes its size, not the box's).
-        const ro = typeof ResizeObserver === "function" && box ? new ResizeObserver(() => measure()) : null;
-        if (ro) { ro.observe(box); if (textRef.current) ro.observe(textRef.current); }
-        let alive = true;
-        document.fonts?.ready?.then(() => { if (alive) measure(); });
-        // A church font that arrives later (its @font-face is declared when
-        // the Media rows load, src/hooks/useFonts.js; its file when the sync
-        // brings it) changes the text's size: measure again.
-        const onLoaded = () => { if (alive) measure(); };
-        document.fonts?.addEventListener?.("loadingdone", onLoaded);
-        return () => { alive = false; ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", onLoaded); };
-    }, [on, measure, ...deps]);
+    // The box (a resize, the output's Margens) and the text itself (the
+    // output's Escala changes its size, not the box's).
+    React.useLayoutEffect(() => (on ? watchFit(measure, boxRef.current, textRef.current) : undefined), [on, measure, ...deps]);
     return { boxRef, textRef, probeRef, fit: on ? fit : NO_FIT };
 }
 
@@ -447,14 +436,11 @@ function useFit(on, lines, size, nudge, deps) {
 // the text without its transition; the Programa and the outputs keep it.
 // content.show (an output's own settings, prefState): `labels` draws the
 // part's name over the slide, `chords` the lyrics' chords over the syllables.
-function lyricsEffect(content, style, still) {
-    return !still && content.kind === "lyrics" && ["focus", "lines"].includes(style.transition) ? style.transition : "";
-}
-
 function Content({ content, showTitle = true, still = false }) {
     const style = slideStyle(content);
     // The item's own choice (Camadas) wins over the church's (showTitle).
-    const slide = currentSlide(content) || { text: "" };
+    const current = currentSlide(content); // null in the introduction
+    const slide = current || { text: "" };
     // A part with no lyrics (Ministração, a solo): only the background, no title.
     const silent = content.kind === "lyrics" && !slide.text && !slide.image_url;
     const titled = silent ? false : style.title === "hide" ? false : style.title === "show" ? true : showTitle;
@@ -474,14 +460,15 @@ function Content({ content, showTitle = true, still = false }) {
     const bible = content.kind === "bible";
     const lyrics = content.kind === "lyrics";
     const show = content.show || {};
-    const chorded = lyrics ? twinFor(content.stage, content.index, slide.text, { chords: show.chords, annotations: show.annotations }) : null;
+    const chorded = lyrics && current ? twinFor(content.stage, content.index, slide.text, { chords: show.chords, annotations: show.annotations }) : null;
     const reference = slide.ref || content.ref?.reference || content.title;
     const key = `${content.startedAt}:${content.index}`;
     // Two editions: each block says its sigla, so the reference drops it.
     const pair = bible && slide.pair?.text ? slide.pair : null;
     const refMode = pair && style.ref_line !== "none" ? "plain" : style.ref_line;
-    const { boxRef, textRef, probeRef, fit } = useFit(Boolean(slide.text || pair), lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
-    const body = bible ? verseNodes(slide.text, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
+    const words = drawsText(slide, pair || chorded);
+    const { boxRef, textRef, probeRef, fit } = useFit(words, lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
+    const body = bible ? verseNodes(slide.text, style.verse_numbers, slide.marks || slide.label) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
     // Before the first measure the nudge is as the theme says (cqw); then
     // the measured one, held inside the safe area (px).
     const shift = fit.shift === null ? (style.text_nudge ? `0 ${(style.text_nudge * 0.5625).toFixed(2)}cqw` : null) : fit.shift ? `0 ${fit.shift}px` : null;
@@ -514,14 +501,14 @@ function Content({ content, showTitle = true, still = false }) {
                         or under each other (style.pair), each with its sigla. */}
                     {pair ? (
                         <div className={`ks-pair is-${style.pair || "side"}`}>
-                            {[[body, refVersion(reference)], [verseNodes(pair.text, style.verse_numbers), pair.version]].map(([b, v], i) => (
+                            {[[body, refVersion(reference)], [verseNodes(pair.text, style.verse_numbers, pair.marks || slide.label), pair.version]].map(([b, v], i) => (
                                 <div key={i} className="ks-text" style={{ ...textStyle(style), ...textExtra(style) }}>{b}{v && <span className="ks-sigla">{v}</span>}</div>
                             ))}
                         </div>
-                    ) : (slide.text || !slide.image_url) && (
+                    ) : words && (
                         <div ref={textRef} className={`ks-text ${lyrics ? `ks-lines ${fit.wrap ? "is-wrap" : ""}` : ""}`} style={{ ...textStyle(style), ...textExtra(style) }}>
                             {lyrics ? <>
-                                <span className={`ks-fit ${textEffect ? "ks-lyrics-animated" : ""}`} style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{textEffect && !chorded ? <AnimatedLyrics text={slide.text} effect={textEffect} /> : body}</span>
+                                <span className={`ks-fit ${textEffect ? "ks-lyrics-animated" : ""}`} style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{textEffect && !chorded ? <AnimatedLyrics text={cased(slide.text, style.text_case)} effect={textEffect} /> : body}</span>
                                 <span ref={probeRef} className="ks-fit-probe" aria-hidden="true">{chorded ? <ChordedLines chorded={chorded} /> : body}</span>
                             </> : body}
                         </div>
@@ -619,7 +606,7 @@ function Communication({ comm, now, logoUrl, preview, motion, audio }) {
     return (
         <>
             {picture && <><div key={file.index} className="ks-bg-img" style={{ backgroundImage: `url(${picture})` }} /><div className="ks-bg-dim" /></>}
-            {video && <><video key={`${video}${file?.index ?? ""}`} className="ks-bg-video" src={video} autoPlay={playing} loop={!file} muted playsInline preload="metadata" /><div className="ks-bg-dim" /></>}
+            {video && <><video key={`${video}${file?.index ?? ""}`} className="ks-bg-video" src={video} autoPlay={playing} loop={!file || file.count === 1} muted playsInline preload="metadata" /><div className="ks-bg-dim" /></>}
             {audio && isUrl(item.background_audio) && <audio key={comm.startedAt} src={item.background_audio} autoPlay loop className="hidden" />}
             {audio && item.sound_alert && <Chime key={comm.startedAt} />}
             <div ref={boxRef} className={`ks-comm ks-comm-${item.type || "announcement"} ks-al-${item.text_position_h || "center"} ks-pos-${item.text_position_v || "middle"}`} style={{ "--ks-size": `calc(${NOTICE_CQW[item.font_size] || NOTICE_CQW.large} * var(--fit, 1))` }}>

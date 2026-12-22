@@ -4,7 +4,8 @@ import { Panel, Btn, Seg, WinBar } from "../console/kx";
 import { FormRow } from "../console/settings/parts";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import ScreensMenu, { IDLE_SCREEN } from "./ScreensMenu";
-import { emptyState, mainLayer } from "@shared/live-state.mjs";
+import { emptyState } from "@shared/live-state.mjs";
+import { onAirDoc } from "@/lib/console/caption";
 import { IDLE_LOOK_DEFAULT, IDLE_TEXT_MAX, idleLookOf, isDefaultIdleLook, liveIdleLook } from "@shared/idleLook.mjs";
 import { usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
@@ -77,7 +78,7 @@ export default function IdleEditor({ say, live: liveState, screens, onClose, onS
     // The canvas: an empty screen in this look (the church's name written in).
     const doc = useMemo(() => ({ ...emptyState(0), idle: black ? "black" : "logo", idleLook: liveIdleLook(look, church.name) }), [black, look, church.name]);
     // Something on air, or a papel de parede on the Fundo, covers the Tela ociosa now.
-    const covered = liveState && mainLayer(liveState) !== "none" ? "Agora há algo no ar; as telas voltam à tela ociosa quando nada estiver." : liveState?.background ? "Agora as telas mostram o papel de parede; a tela ociosa aparece quando não houver um." : "";
+    const covered = onAirDoc(liveState) ? "Agora há algo no ar; as telas voltam à tela ociosa quando nada estiver." : liveState?.background ? "Agora as telas mostram o papel de parede; a tela ociosa aparece quando não houver um." : "";
 
     const body = (
         <>

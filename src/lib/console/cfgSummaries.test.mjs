@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     somSummary, avisosSummary, enderecosSummary, phonesSummary, connectedSummary, themesSummary, fundosSummary, idleSummary, fontsSummary,
-    importSummary, biblesSummary, wallpaperSummary, templatesSummary, teamSummary, shortcutsSummary, machineSummary, dataSummary, updatesSummary,
+    importSummary, biblesSummary, wallpaperSummary, templatesSummary, teamSummary, shortcutsSummary, machineSummary, dataSummary, exportSaid, updatesSummary,
 } from "./cfgSummaries.js";
 
 test("Som e YouTube: the YouTube bar (the chime is in Avisos)", () => {
@@ -76,6 +76,13 @@ test("Console", () => {
     assert.equal(machineSummary({ zoom: 1.1, confirmClose: true, login: { on: true } }), "Zoom 110 % · pergunta ao fechar · abre com o Windows");
     assert.equal(machineSummary({ confirmClose: false }), "fecha sem perguntar");
     assert.equal(machineSummary(null), "");
+});
+
+test("Exportar tudo says what could not be read and stayed out", () => {
+    assert.equal(exportSaid(null), "", "the dialog was closed");
+    assert.equal(exportSaid({ media: 1, left: [] }, "12 MB"), "Exportado: 1 arquivo de mídia, 12 MB.");
+    assert.equal(exportSaid({ media: 40, left: ["Clipe"] }, "3 GB"), "Exportado: 40 arquivos de mídia, 3 GB. 1 não pôde ser lido e ficou de fora: Clipe.");
+    assert.equal(exportSaid({ media: 40, left: ["A", "B", "C", "D", "E"] }, "3 GB"), "Exportado: 40 arquivos de mídia, 3 GB. 5 não puderam ser lidos e ficaram de fora: A, B, C e mais 2.");
 });
 
 test("Backup e atualizações", () => {

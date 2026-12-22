@@ -58,6 +58,32 @@ export function frameBrightness(rgba) {
 // Below this a frame is a black tile (a fade, a dark scene): look further.
 export const DARK_FRAME = 10;
 
+// A video whose still may be a black one from before the capture looked past a
+// fade: looked at once per FILE (`stillKey`), not per still — the one another
+// computer made is not a new question, or two computers would remake a dark
+// video's still for ever, each after the other. Not while the still or the
+// file is still coming.
+export const stillKey = (row) => `${row.id}|${String(row.file_url || "").split("/").pop()}`;
+export function needsStillCheck(row, checked) {
+    if (row?.type !== "video" || row.missing || row.posterSyncing || !row.thumbnail_url) return false;
+    return String(row.file_url || "").startsWith("http") && !isYouTube(row.file_url) && !checked.has(stillKey(row));
+}
+
+// That look. isDark(url) -> true | false | null (it could not be read);
+// capture(url) -> { blob, light }; save(row, shot). A dark still is replaced
+// only by a frame that is not dark: a truly black clip keeps the one it has,
+// and nothing is written. done(): it was read, so never again.
+export async function renewDarkStill(row, { isDark, capture, save, done }) {
+    const dark = await isDark(row.thumbnail_url);
+    if (dark === null) return false;
+    done();
+    if (!dark) return false;
+    const shot = await capture(row.file_url);
+    if (shot.light < DARK_FRAME) return false;
+    await save(row, shot);
+    return true;
+}
+
 // The still's size: the video's shape, at most max px wide or high.
 export function posterSize(width, height, max = 480) {
     const w = Number(width) || 0;

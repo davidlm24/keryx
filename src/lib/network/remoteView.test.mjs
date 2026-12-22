@@ -110,6 +110,10 @@ test("the player card, volume in steps, Letra automática and the timer", () => 
     assert.equal(p.paused, false);
     assert.equal(p.volume, 100);
     assert.deepEqual(p.swap, { disabled: false, title: "Tirar o vídeo · o som continua", sound: false });
+    // Music that played out stays on its channel: the button is Tocar (DEZ-391).
+    const over = applyOp(applyOp(emptyState(T), "audio.show", { url: "http://x/a.mp3" }, T), "audio.ended", { url: "http://x/a.mp3" }, T + 9000);
+    assert.equal(playerInfo(over, T + 20_000).paused, true);
+    assert.equal(playerInfo(applyOp(over, "transport", { layer: "audio", action: "play", time: 0 }, T + 21_000), T + 22_000).paused, false);
     assert.equal(volumeStep(60, 10), 70);
     assert.equal(volumeStep(95, 10), 100);
     assert.equal(volumeStep(4, -10), 0);
@@ -328,8 +332,11 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
     assert.equal(coverOf(null), "");
     assert.equal(coverOf(applyOp(song(), "screen.set", { mode: "logo" }, T)), "Logo");
     // A song sent with its own clip (the video channel first): its lyrics are what is on air, as on the Palco.
-    const clip = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "http://x/c.mp4", title: "Tu és digno" }, T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno" }], index: 0 }, T + 5);
+    const clip = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "http://x/c.mp4", title: "Tu és digno" }, T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno" }], index: 0 }, T);
     assert.equal(coverOf(clip), "");
+    // A verse sent under a clip already playing: the church goes on seeing the clip (underClipSay).
+    const under = applyOp(clip, "content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], index: 0 }, T + 5);
+    assert.equal(coverOf(under), "Vídeo");
     // Nothing with slides under it: nothing is covered.
     assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
 });
@@ -599,12 +606,43 @@ test("N7: the passage on air controls itself from the Bíblia; the arrows name i
     assert.equal(air.slideOf(16), 2, "a split verse goes to its first part");
     assert.equal(air.slideOf(20), null);
     assert.deepEqual([13, 14, 15, 16].map(air.stateOf), [null, "air", "air", "next"]);
+    // Two verses cut in pieces: 17 is on the piece it starts on, and a piece
+    // with no number of its own is still the verse it goes on with (DEZ-185).
+    const cut = { ...content, index: 2, slides: [{ text: "16 Porque Deus", label: "v. 16–17 (1/3)" }, { text: "o mundo 17 Porque Deus", label: "v. 16–17 (2/3)" }, { text: "seja salvo", label: "v. 16–17 (3/3)" }, { text: "18 Quem crê", label: "v. 18" }] };
+    const parts = bibleOnAir(cut, { book: "Mateus", chapter: 5 });
+    assert.deepEqual([16, 17, 18].map(parts.slideOf), [0, 1, 3]);
+    assert.deepEqual([16, 17, 18].map(parts.stateOf), [null, "air", "next"]);
+    // 17 starts on the last of three pieces: until then 16 alone is on air.
+    const late = (index) => bibleOnAir({ ...content, index, slides: [{ text: "16 Porque Deus", label: "v. 16–17 (1/3)" }, { text: "o mundo de tal maneira", label: "v. 16–17 (2/3)" }, { text: "que deu 17 Porque Deus", label: "v. 16–17 (3/3)" }, { text: "18 Quem crê", label: "v. 18" }] }, { book: "Mateus", chapter: 5 });
+    assert.deepEqual([0, 1, 2, 3].map((i) => [16, 17, 18].map(late(i).stateOf)), [["air", null, null], ["air", "next", null], [null, "air", "next"], [null, null, "air"]]);
+    // The slides' own marks win over a number of the text (DEZ-190).
+    const loose = bibleOnAir({ ...content, index: 1, slides: [{ text: "16 Porque Deus", label: "v. 16–17 (1/3)", marks: [[16, 0]] }, { text: "eram 17 homens", label: "v. 16–17 (2/3)", marks: [[16]] }, { text: "e 17 Porque Deus", label: "v. 16–17 (3/3)", marks: [[16], [17, 2]] }] }, { book: "Mateus", chapter: 5 });
+    assert.deepEqual([16, 17].map(loose.slideOf), [0, 2]);
+    assert.deepEqual([16, 17].map(loose.stateOf), ["air", "next"]);
     assert.equal(bibleOnAir(content, { book: "Mateus", chapter: 6 }), null, "another chapter");
     assert.equal(bibleOnAir({ ...content, kind: "song" }, { book: "Mateus", chapter: 5 }), null);
     assert.equal(bibleOnAir(content, null), null);
     assert.deepEqual(arrowLabels(content), { prev: "v. 13", next: "v. 16" });
     assert.deepEqual(arrowLabels({ ...content, index: 0 }), { prev: "Anterior", next: "v. 14" });
     assert.deepEqual(arrowLabels({ kind: "song", slides: [{ label: "Refrão" }, {}], index: 0 }), { prev: "Anterior", next: "Próximo" });
+});
+
+test("a list of verses typed on the phone stays a list: marked, sent and put in the Setlist as it is (FUNC-007)", async () => {
+    const { bibleOnAir, arrowLabels } = await import("./remoteView.js");
+    const list = fieldRef("rm 8 28,38-39");
+    assert.deepEqual(list, { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" });
+    assert.equal(refLabel(list), "Romanos 8:28,38-39");
+    assert.deepEqual(verseRows([27, 28, 29, 37, 38, 39].map((n) => ({ n, text: "" })), list).map((r) => r.mark), ["", "sel", "", "", "sel", "sel"]);
+    const args = { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39", version: "ARA" };
+    assert.deepEqual([bibleArgs(list, "ARA"), biblePlanArgs(list, "ARA")], [args, args]);
+    // A tap starts again; Desmarcar and a send leave the chapter.
+    assert.deepEqual(tapVerse(list, 30), { book: "Romanos", chapter: 8, verseStart: 30, verseEnd: 30 });
+    assert.deepEqual(clearBibleSelection(list), { book: "Romanos", chapter: 8, verseStart: null, verseEnd: null });
+    // On air, a slide of verses picked apart holds only those.
+    const content = { kind: "bible", ref: { book: "Romanos", chapter: 8 }, index: 0, slides: [{ label: "v. 28,38–39" }, { label: "v. 41" }] };
+    const air = bibleOnAir(content, list);
+    assert.deepEqual([28, 29, 38, 39, 41].map(air.slideOf), [0, null, 0, 0, 1]);
+    assert.equal(arrowLabels({ ...content, index: 1 }).prev, "v. 28");
 });
 
 test("sending a marked passage clears the phone's selection for on-air verse navigation", () => {
@@ -641,4 +679,14 @@ test("pulpitView: the slide on air, the next, and why the arrows are off", () =>
     assert.match(pulpitView({ locked: true, content }).banner.text, /travadas/);
     assert.match(pulpitView({ content }, { stale: true }).banner.text, /Sem sinal/);
     assert.equal(pulpitView({ content }, { unknown: true }).banner.tone, "amber");
+});
+
+// DEZ-219: index.html is the phone's document too (WCAG 1.4.4).
+test("a phone or a tablet may enlarge the page with two fingers", () => {
+    const view = readFileSync(new URL("../../../index.html", import.meta.url), "utf8").match(/<meta name="viewport" content="([^"]*)"/)[1];
+    assert.doesNotMatch(view, /user-scalable\s*=\s*(no|0)/);
+    const max = view.match(/maximum-scale\s*=\s*([\d.]+)/);
+    assert.ok(!max || Number(max[1]) >= 2, view);
+    assert.match(view, /width=device-width/);
+    assert.match(view, /viewport-fit=cover/, "the phone's bars follow the safe areas");
 });

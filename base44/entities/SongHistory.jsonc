@@ -29,7 +29,7 @@
     },
     "operator_name": {
       "type": "string",
-      "description": "Nome do operador que projetou"
+      "description": "Legado: nada grava nem l\u00ea"
     }
   },
   "required": [

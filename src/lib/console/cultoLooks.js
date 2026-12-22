@@ -67,6 +67,9 @@ export function fileStates(rows) {
 // it gives way until it is here (defaultFundo.js). Never one nobody looked at.
 export const notHere = (states) => (url) => ["missing", "syncing"].includes(states.get(url));
 
+// Whether it is only still coming (fundoWaits: the one before may stay).
+export const stillComing = (states) => (url) => states.get(url) === "syncing";
+
 // The addresses no row of the library holds: the ones to ask the disk for.
 export function looseFiles(looks, rows) {
     const known = new Set((rows || []).flatMap((m) => filesOfMedia(m)));
