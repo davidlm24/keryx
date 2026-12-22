@@ -955,10 +955,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    growth shows it was not still arriving; an entry naming another computer
    than its folder is ignored; a computer's folder deleted stops nothing,
    and this computer's own deleted folder starts at the next file number
-   (never reused, so no other cursor points into a new file). Media comes
-   in before its row is applied when it is there whole (the size the line
-   says); else the row goes in anyway and the file is retried every pass,
-   across restarts. The database keeps `keryx-media://` urls. No folder =
+   (never reused, so no other cursor points into a new file). Media came
+   in before its row when it was there whole; since 2026-12-22 the row goes
+   in first and the file comes in its own lane (item 12), retried every
+   pass, across restarts. The database keeps `keryx-media://` urls. No folder =
    off; a folder that is not there (Drive not running, a drive not
    mounted) = status `offline`, nothing created, the outbox kept. The main
    process runs a pass every 30 s and 3 s after a local change to a
@@ -1272,7 +1272,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      `putWhole` updates the oldest file of the name and removes the others,
      `putIfAbsent` is `firstWins`. Media goes up with the **resumable**
      protocol in 8 MB chunks, each given the time its size takes at 16 KB/s (a cut asks Drive what it has and goes on,
-     while the session lives in this run; an expired one starts over) and
+     while the session lives: in this run, and for a file of more than one
+     chunk in the next ones too — settings.json `syncUploads`, the address
+     sealed, six days at most, only Drive's own host, gone with the account;
+     an expired one starts over) and
      comes down by `Range` into the engine's `.partial`, tied by an `.id`
      file to the Drive file it came from. 429, 5xx and Drive's rate-limit
      403s are tried again (Retry-After, else 1, 2, 4… s, at most 32, five
@@ -1434,6 +1437,32 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     - Tests: `sync.test.cjs` and `syncControl.test.cjs` run every case on
       the fake Drive (server); the folder's own cases and the code's are
       gone, and a folder computer's migration has its test.
+12. **The text first, the files in their own lanes (audit of 2026-12-22,
+    DEZ-050 and DEZ-051):** before, the outbox waited for every file its rows
+    named, a row that came in waited for its file, and one pass runs at a
+    time: a video the account had no room for (or a slow one) stopped every
+    text in both directions.
+    - **Out**: the line says the size of each file, and what is not in
+      `media/` yet waits in `sync.state.uploads` (`[{ name, size }]`), saved
+      before the outbox is pruned. **In**: a file that is not here is noted in
+      `missing` and the windows are told (`onFiles`) before the row is applied,
+      so it says "Baixando…". What the screens draw without asking (the
+      profile's pictures, the church's fonts, up to 8 MB) still travels before
+      its row; a papel de parede or a Tela ociosa still coming keeps the one
+      before on the screens until its file is here (Console.jsx,
+      useConsole.js).
+    - **Two lanes** beside the passes (`sendFiles`, `bringFiles`), one file at
+      a time each, the smallest first, started after every pass: a file that
+      fails waits for the next pass and never holds another; one no row names
+      any more is given up. A pass that comes while a video is on its way
+      runs. `pass({ files: false })` answers when the text is done (the
+      buttons); without it, when the files are too (the tests).
+    - **A write Drive refuses never stops the reading**: `writeOut`,
+      `writeComputer` and `publish` keep the first error for the end of the
+      pass (state "error", the outbox kept). A full account ("quota") stops
+      only the lane that sends, asked again after 10 minutes or by Sincronizar
+      agora; the status says `full` and `unsentMedia`, the bell once
+      (`sync-full`), and the cloud stays amber.
 
 ## 9. Project layout after the change
 

@@ -33,6 +33,15 @@
 // order harmless. A last line without its newline is left for the next pass,
 // never skipped.
 //
+// The text first, the files in their own lanes: a pass writes and reads the
+// changes and never waits for a media file. A row goes out saying the size of
+// the files it names, and those files wait in `uploads` (in the same state,
+// saved before the outbox is pruned, for nothing else would remember them);
+// a row that comes in notes its files as `missing` before it is applied. One
+// lane sends, another brings, a file at a time and the small ones first,
+// beside the passes. A write Drive refuses (an account that is full) never
+// stops the reading either.
+//
 // Only computers that entered with the church's account count (PCs
 // verificados, electron/syncPairing.cjs): the store holds the account's key
 // file, every line and every state object is signed with that key, and what
@@ -59,8 +68,16 @@ const BATCH = 500;
 // How long the first change of a burst waits for the rest before they go,
 // as one object (a pass comes 3 s after each change).
 const WRITE_WAIT_MS = 20 * 1000;
-// Media named by rows that has not arrived yet, retried every pass.
-const MISSING_LIMIT = 2000;
+// Media named by rows that has not arrived yet, retried every pass (a whole
+// library, on a computer that has just entered).
+const MISSING_LIMIT = 20000;
+// What the screens draw without asking whether it has arrived (the profile's
+// own pictures, the church's fonts) travels before its row, up to this size.
+const EAGER_BYTES = 8 * 1024 * 1024;
+// A full account is asked again for room this much later, or when someone asks.
+const FULL_RETRY_MS = 10 * 60 * 1000;
+// A lane working through many small files saves and says so this often.
+const LANE_SAY_MS = 1000;
 // computers/<pc>.json: { pc, name, version, bibles, at, sig } — who the
 // computer is (its Windows name, its KERYX version, the Bible editions
 // installed on it: their names only, never the text), signed like a line,
@@ -158,6 +175,21 @@ function coalesce(entries, pc) {
     return out;
 }
 
+// What a line's file is to the screens (EAGER_BYTES).
+const drawnAtOnce = (e) => e.entity === "User" || (e.entity === "Media" && e.row?.category === "font");
+
+// The answers that end a pass and a lane: Drive or the sign-in is gone.
+const stops = (err) => ["offline", "auth", "config"].includes(err && err.code);
+
+// The next file of a queue ([{ name, size }]): the smallest not tried yet.
+function nextFile(queue, tried) {
+    let best = null;
+    for (const f of queue) {
+        if (!tried.has(f.name) && (!best || (f.size ?? Infinity) < (best.size ?? Infinity))) best = f;
+    }
+    return best;
+}
+
 const isEntry = (e, pc) => e && typeof e === "object" && !Array.isArray(e)
     && typeof e.entity === "string" && (e.op === "upsert" || e.op === "delete")
     && String(e.pc || "").toLowerCase() === pc;
@@ -222,14 +254,19 @@ async function bestComputer(shared, objs, keys) {
     return best;
 }
 
+// A list of files kept in the state: [{ name, size }].
+const filesIn = (v) => (Array.isArray(v) ? v.filter((m) => m && typeof m.name === "string") : []);
+
 const emptyGc = () => ({ at: null, candidates: {}, marks: {}, collected: [] });
 
 // getStore() -> the sync store (syncStore/), or null (off). getPairing() ->
 // { id, key } (the account's key and its file's id, syncPairing.cjs), or
 // null (this computer has not joined yet). describe() -> { name, version,
-// bibles }: this computer as the others list it.
+// bibles }: this computer as the others list it. onStatus(status, done): after
+// every pass (done: it read everything, even when something it wrote was
+// refused); onFiles(): the files still to come, or to go, changed.
 function createSyncEngine({
-    store, mediaDir, getStore = null, getPairing = () => null, describe = null, log = console.warn, batch = BATCH, now = () => new Date(), onStatus = null,
+    store, mediaDir, getStore = null, getPairing = () => null, describe = null, log = console.warn, batch = BATCH, now = () => new Date(), onStatus = null, onFiles = null,
     gcEveryMs = GC_EVERY_MS, gcGraceMs = GC_GRACE_MS, writeWaitMs = WRITE_WAIT_MS,
     compactAgeMs = COMPACT_AGE_MS, compactEveryMs = COMPACT_EVERY_MS,
 }) {
@@ -239,12 +276,28 @@ function createSyncEngine({
     // arriving).
     const unreadable = new Map();
     let status = { state: "off", folder: null, pc };
-    // The media files rows here name and that have not arrived (keryx-media
-    // names), for the windows to say "Baixando…".
-    let missingNow = (() => {
+    // The state in use (loadState): the pass and the two lanes change the same
+    // object, each in one go, and save it. Before the first pass, what the
+    // last run left: the media files rows here name and that have not arrived,
+    // for the windows to say "Baixando…".
+    let live = (() => {
         const saved = store.getMeta(STATE_KEY);
-        return Array.isArray(saved?.missing) ? saved.missing.map((m) => m.name) : [];
+        return { missing: filesIn(saved?.missing), uploads: filesIn(saved?.uploads) };
     })();
+    // The two lanes under way (their promises), and whether a pass came since
+    // each last looked (then what it tried is tried again).
+    let sending = null;
+    let bringing = null;
+    let sendFresh = false;
+    let bringFresh = false;
+    // Files sent in this run: a listing that lags may not show them yet. And
+    // the ones a line of the log already said do not go up.
+    const sentNow = new Set();
+    const refused = new Set();
+    let sentTo = null; // the store they went to
+    // When the account was found full, and when the windows last heard.
+    let fullAt = null;
+    let toldAt = 0;
     // The media the rows here use, worked out again after a change.
     let refs = null;
     store.onChange((event) => {
@@ -255,6 +308,7 @@ function createSyncEngine({
     let lastLogged = "";
     let applying = false;
     let running = null;
+    let settled = null; // the pass under way and the files after it
     let again = false;
     let timer = null;
     let debounce = null;
@@ -276,14 +330,38 @@ function createSyncEngine({
         return getStore ? getStore() || null : null;
     }
 
-    const setStatus = (next) => {
+    const setStatus = (next, done = false) => {
         status = { pc, ...next };
         if (onStatus) {
             try {
-                onStatus(status);
+                onStatus(view(), done);
             } catch { /* a listener's problem */ }
         }
     };
+
+    // The status with what the lanes know now. `busy`: a pass runs or a file
+    // goes or comes (the cloud's dot pulses); full: the account has no room
+    // for what waits here.
+    const view = () => ({
+        ...status,
+        busy: Boolean(running || sending || bringing),
+        ...(status.missingMedia === undefined ? {} : { missingMedia: live.missing.length, unsentMedia: live.uploads.length, full: fullAt !== null }),
+    });
+
+    // The files still to come, or to go, changed: saved, and the windows told.
+    // Losing the last of them is harmless (a file that is here, or there, is
+    // taken off the list at the next try).
+    function filesChanged(atOnce = false) {
+        const t = Date.now();
+        if (!atOnce && t - toldAt < LANE_SAY_MS) return;
+        toldAt = t;
+        saveState(live);
+        if (onFiles) {
+            try {
+                onFiles();
+            } catch { /* a listener's problem */ }
+        }
+    }
 
     const logOnce = (message) => {
         if (message === lastLogged) return;
@@ -300,7 +378,7 @@ function createSyncEngine({
     // it starts over.
     function loadState(key, pairing) {
         const saved = store.getMeta(STATE_KEY);
-        const fresh = { store: key, pairing, seen: {}, part: {}, peers: {}, out: null, missing: [], me: null, removed: [], gc: emptyGc() };
+        const fresh = { store: key, pairing, seen: {}, part: {}, peers: {}, out: null, missing: [], uploads: [], me: null, removed: [], gc: emptyGc() };
         if (!saved || saved.store !== key) return fresh;
         const gc = saved.gc && typeof saved.gc === "object" ? saved.gc : {};
         const sameCode = saved.pairing === pairing;
@@ -316,7 +394,8 @@ function createSyncEngine({
             me: sameCode && saved.me && saved.me.pc === pc ? saved.me : null,
             removed: sameCode && Array.isArray(saved.removed) ? saved.removed : [],
             out,
-            missing: Array.isArray(saved.missing) ? saved.missing : [],
+            missing: filesIn(saved.missing),
+            uploads: filesIn(saved.uploads),
             gc: {
                 at: typeof gc.at === "string" ? gc.at : null,
                 candidates: gc.candidates && typeof gc.candidates === "object" ? gc.candidates : {},
@@ -335,19 +414,28 @@ function createSyncEngine({
 
     // -- Out: this computer's outbox to the store ------------------------------
 
-    // Copies the media a row names into media/; returns { file: size } for
-    // the files that are here, so a reader knows when one has arrived whole.
-    async function shipMedia(shared, media, row) {
+    // The media a row names and this computer has: { file: size }, so a reader
+    // knows when one has arrived whole. What is not in media/ yet waits in
+    // `uploads` for its lane; the little the screens draw at once goes now.
+    async function shipMedia(shared, media, state, line) {
         const sizes = {};
-        for (const name of mediaRefs(row)) {
+        for (const name of mediaRefs(line.row)) {
             const local = path.join(mediaDir, name);
             const size = await sizeOf(local);
             if (size < 0) continue;
-            if (!media.has(name)) {
-                const made = await shared.upload(mediaName(name), local);
-                media.set(name, made ? [made] : []);
-            }
             sizes[name] = size;
+            if (media.has(name) || sentNow.has(name) || state.uploads.some((u) => u.name === name)) continue;
+            if (drawnAtOnce(line) && size <= EAGER_BYTES) {
+                try {
+                    const made = await shared.upload(mediaName(name), local);
+                    media.set(name, made ? [made] : []);
+                    sentNow.add(name);
+                    continue;
+                } catch (err) {
+                    if (stops(err)) throw err;
+                }
+            }
+            state.uploads.push({ name, size });
         }
         return Object.keys(sizes).length ? sizes : undefined;
     }
@@ -395,7 +483,7 @@ function createSyncEngine({
             const lines = coalesce(entries, pc);
             for (const line of lines) {
                 if (line.op !== "upsert") continue;
-                const sizes = await shipMedia(shared, media, line.row);
+                const sizes = await shipMedia(shared, media, state, line);
                 if (sizes) line.media = sizes;
             }
             const text = lines.map((line) => keys.sign(JSON.stringify(line)) + "\n").join("") + endLine(lines.length);
@@ -457,9 +545,12 @@ function createSyncEngine({
     // size its row said; of two objects of the name, one that has it).
     // Through a hidden name, kept after a cut so the next try goes on from
     // it. Returns true when the file is here now.
+    // -> true when the file is here now; false when it did not come, "cut"
+    // when it stopped on its way.
     async function fetchFile(shared, media, name, expected) {
         const local = path.join(mediaDir, name);
         if ((await sizeOf(local)) >= 0) return true;
+        let cut = false;
         const objs = [];
         for (const o of media.get(name) || []) {
             if (o.size == null) {
@@ -476,7 +567,9 @@ function createSyncEngine({
             arriving = { name, size: o.size, tmp };
             try {
                 await shared.download(o.id, tmp);
-            } catch {
+            } catch (err) {
+                if (stops(err)) throw err;
+                if (err && err.code === "cut") cut = true;
                 continue; // cut or locked: retried, from where it stopped
             } finally {
                 arriving = null;
@@ -489,36 +582,35 @@ function createSyncEngine({
             await fsp.rm(tmp, { force: true }).catch(() => {});
             return true;
         }
-        return false;
+        return cut ? "cut" : false;
     }
 
-    async function fetchMedia(shared, media, state, entry) {
-        if (entry.op !== "upsert") return;
+    // The files a row names and that are not here: noted, for the lane that
+    // brings them, before the row is applied. The little the screens draw at
+    // once is fetched now.
+    async function noteMedia(shared, media, state, entry) {
+        if (entry.op !== "upsert") return false;
+        let noted = false;
         for (const name of mediaRefs(entry.row)) {
+            if ((await sizeOf(path.join(mediaDir, name))) >= 0) continue;
             const expected = entry.media && Number.isFinite(entry.media[name]) ? entry.media[name] : null;
-            let here = false;
-            try {
-                here = await fetchFile(shared, media, name, expected);
-            } catch { /* locked or offline: retried */ }
-            if (!here) noteMissing(state, name, expected);
+            if (expected != null && expected <= EAGER_BYTES && drawnAtOnce(entry)) {
+                try {
+                    if ((await fetchFile(shared, media, name, expected)) === true) continue;
+                } catch { /* locked or offline: retried */ }
+            }
+            noteMissing(state, name, expected);
+            noted = true;
         }
-    }
-
-    async function retryMissing(shared, media, state) {
-        const still = [];
-        for (const m of state.missing) {
-            let here = false;
-            try {
-                here = await fetchFile(shared, media, m.name, m.size);
-            } catch { /* retried */ }
-            if (!here) still.push(m);
-        }
-        state.missing = still;
+        return noted;
     }
 
     async function applyBatch(shared, media, state, entries, totals) {
         if (!entries.length) return;
-        for (const entry of entries) await fetchMedia(shared, media, state, entry);
+        let noted = false;
+        for (const entry of entries) noted = (await noteMedia(shared, media, state, entry)) || noted;
+        // Said before the rows are: "Baixando…", not "Arquivo não encontrado".
+        if (noted) filesChanged(true);
         applying = true;
         try {
             const r = store.applyRemote(entries);
@@ -967,13 +1059,11 @@ function createSyncEngine({
         const announced = [...gc.collected, ...[...manifests.values()].flatMap((m) => (m && Array.isArray(m.collected) ? m.collected : []))];
         for (const c of announced) {
             const name = c && typeof c.name === "string" ? c.name : null;
-            if (!name || media.has(name) || !names.has(name)) continue;
-            const local = path.join(mediaDir, name);
-            if ((await sizeOf(local)) < 0) continue;
-            try {
-                const made = await shared.upload(mediaName(name), local);
-                if (made) media.set(name, [made]);
-            } catch { /* next time */ }
+            if (!name || media.has(name) || !names.has(name) || state.uploads.some((u) => u.name === name)) continue;
+            const size = await sizeOf(path.join(mediaDir, name));
+            if (size < 0) continue;
+            sentNow.delete(name);
+            state.uploads.push({ name, size });
         }
 
         const used = new Set(names);
@@ -1005,6 +1095,7 @@ function createSyncEngine({
                 continue; // locked by the sync service: next time
             }
             media.delete(name);
+            sentNow.delete(name);
             delete gc.candidates[name];
             gc.collected.push({ name, at: at.toISOString() });
             removed += 1;
@@ -1033,6 +1124,109 @@ function createSyncEngine({
             media.get(name).push(o);
         }
         return media;
+    }
+
+    // -- The files, beside the passes ---------------------------------------------
+
+    // Whether a lane goes on: the same store, and a computer that still syncs.
+    function laneOn(shared) {
+        if (["off", "unpaired", "removed", "mismatch", "auth", "offline"].includes(status.state)) return false;
+        try {
+            return current()?.key === shared.key;
+        } catch {
+            return false;
+        }
+    }
+
+    // What this computer still owes media/ (`uploads`), one file at a time.
+    // One nobody uses any more, or already there, is let go; one Drive refuses
+    // stays for the next pass; a full account stops the lane (and only it).
+    async function sendFiles(shared) {
+        const tried = new Set();
+        let media = null;
+        for (;;) {
+            if (sendFresh) {
+                sendFresh = false;
+                tried.clear();
+                media = null;
+            }
+            const next = nextFile(live.uploads, tried);
+            if (!next || !laneOn(shared)) break;
+            const { name } = next;
+            tried.add(name);
+            media ||= await mediaIndex(shared);
+            const local = path.join(mediaDir, name);
+            if (liveRefs().has(name) && !media.has(name) && (await sizeOf(local)) >= 0) {
+                try {
+                    await shared.upload(mediaName(name), local);
+                } catch (err) {
+                    if (stops(err)) break;
+                    if (err && err.code === "quota") {
+                        fullAt = now().getTime();
+                        logOnce(`envio de mídia parado: ${err.message}`);
+                        break;
+                    }
+                    if (!refused.has(name)) log(`[keryx-sync] ${name} não subiu: ${err && err.message}`);
+                    refused.add(name);
+                    continue;
+                }
+                // Another account came in meanwhile: this file is owed there.
+                if (!laneOn(shared)) break;
+                sentNow.add(name);
+            }
+            live.uploads = live.uploads.filter((u) => u.name !== name);
+            fullAt = null;
+            filesChanged();
+        }
+    }
+
+    // What the rows here name and has not come (`missing`), one file at a
+    // time; one cut on its way goes on at once while it moves, then waits
+    // for the next pass like one that is not in media/ yet.
+    async function bringFiles(shared) {
+        const tried = new Set();
+        let media = null;
+        for (;;) {
+            if (bringFresh) {
+                bringFresh = false;
+                tried.clear();
+                media = null;
+            }
+            const next = nextFile(live.missing, tried);
+            if (!next || !laneOn(shared)) break;
+            const { name, size } = next;
+            tried.add(name);
+            media ||= await mediaIndex(shared);
+            let here = false;
+            try {
+                here = await fetchFile(shared, media, name, size);
+                if (here === "cut") here = await fetchFile(shared, media, name, size);
+            } catch (err) {
+                if (stops(err)) break;
+            }
+            if (here !== true) continue;
+            live.missing = live.missing.filter((m) => m.name !== name);
+            filesChanged();
+        }
+    }
+
+    // After a pass: each lane goes on, or starts. A full account waits.
+    function startFiles(shared, flush) {
+        const lane = (work) => work(shared)
+            .catch((err) => { logOnce(`arquivos: ${err && err.message}`); });
+        const ended = () => {
+            try {
+                filesChanged(true);
+            } catch { /* KERYX is closing: the database went first */ }
+        };
+        sendFresh = true;
+        bringFresh = true;
+        if (!sending && live.uploads.length && (flush || fullAt === null || now().getTime() - fullAt >= FULL_RETRY_MS)) {
+            sending = lane(sendFiles).then(ended).finally(() => { sending = null; });
+        }
+        if (!bringing && live.missing.length) {
+            bringing = lane(bringFiles).then(ended).finally(() => { bringing = null; });
+        }
     }
 
     // -- A pass ----------------------------------------------------------------
@@ -1090,7 +1284,7 @@ function createSyncEngine({
             }
             let state = null;
             if (code.state !== "ok" || (matches(code.file, keys) && !secretOf(code.file)?.equals(pairing.key))) {
-                state = loadState(shared.key, pairing.id);
+                state = live = loadState(shared.key, pairing.id);
                 if (code.state === "ok") state.removed = removedOf(code.file, keys) || state.removed;
                 const file = pairingFile(keys, pc, now(), state.removed, code.state === "ok" ? code.file.made : null, pairing.key);
                 if (code.state === "missing") await writePairing(shared, file);
@@ -1102,7 +1296,7 @@ function createSyncEngine({
                 return;
             }
             if (!state) {
-                state = loadState(shared.key, pairing.id);
+                state = live = loadState(shared.key, pairing.id);
                 state.removed = removedOf(code.file, keys) || [];
             }
             const me = state.removed.find((r) => r.pc === pc);
@@ -1112,31 +1306,50 @@ function createSyncEngine({
                 logOnce("este computador foi desconectado da sincronização");
                 return;
             }
+            if (sentTo !== shared.key) {
+                sentTo = shared.key;
+                sentNow.clear();
+                fullAt = null;
+            }
             const own = (await shared.list(`changes/${pc}/`, { quick: true })).filter((o) => parseChanges(o.name)?.pc === pc);
             const media = await mediaIndex(shared);
-            const sent = await writeOut(shared, state, own, media, flush);
-            await writeComputer(shared, state);
+            // What Drive refuses to take (an account that is full) waits, and
+            // is said at the end; reading does not depend on it.
+            let failed = null;
+            const writing = async (job) => {
+                try {
+                    return await job();
+                } catch (err) {
+                    if (stops(err)) throw err;
+                    failed = failed || err;
+                    return 0;
+                }
+            };
+            const sent = await writing(() => writeOut(shared, state, own, media, flush));
+            await writing(() => writeComputer(shared, state));
             const { totals, computers, present } = await readIn(shared, media, state);
             for (const o of own) present.add(o.id);
-            await retryMissing(shared, media, state);
-            // A file no row here names any more is not waited for.
+            // A file no row here names any more is neither waited for nor owed.
             const names = liveRefs();
             for (const m of state.missing) {
-                if (!names.has(m.name)) await fsp.rm(path.join(mediaDir, tempOf(m.name)), { force: true }).catch(() => {});
+                if (names.has(m.name) || arriving?.name === m.name) continue;
+                for (const f of [tempOf(m.name), `${tempOf(m.name)}.id`]) await fsp.rm(path.join(mediaDir, f), { force: true }).catch(() => {});
             }
             state.missing = state.missing.filter((m) => names.has(m.name));
+            state.uploads = state.uploads.filter((u) => names.has(u.name));
             compacted = 0;
             const collected = gcDue(state) ? await collect(shared, state, names, media, own, present) : 0;
             saveState(state);
-            await publish(shared, state, names);
-            missingNow = state.missing.map((m) => m.name);
+            await writing(() => publish(shared, state, names));
+            if (failed?.code === "quota") fullAt = now().getTime();
+            else if (!state.uploads.length) fullAt = null;
             const { bad, rejected, ...received } = totals;
             setStatus({
-                state: "ok",
+                state: failed ? "error" : "ok",
                 folder: where,
                 lastPass: at,
-                lastOk: at,
-                error: null,
+                lastOk: failed ? status.lastOk : at,
+                error: failed ? `Não foi possível sincronizar: ${failed.message || failed}` : null,
                 sent,
                 received,
                 bad,
@@ -1145,8 +1358,9 @@ function createSyncEngine({
                 collectedMedia: collected,
                 compactedObjects: compacted,
                 computers,
-            });
-            logOnce("");
+            }, true);
+            logOnce(failed ? `erro: ${failed.message || failed}` : "");
+            startFiles(shared, flush);
         } catch (err) {
             const message = err && err.message ? err.message : String(err);
             // Drive gone mid-pass (the internet, the sign-in): the states a
@@ -1164,27 +1378,29 @@ function createSyncEngine({
 
     // One pass at a time; asked for while one runs, another follows it.
     // { flush: true }: the outbox goes now, without waiting for the rest of
-    // a burst (Sincronizar agora, a join, leaving).
-    function pass({ flush = false } = {}) {
+    // a burst (Sincronizar agora, a join, leaving), and a full account is
+    // asked again. The answer comes when the files that were on their way
+    // are done too; { files: false }, as soon as the text has gone and come.
+    function pass({ flush = false, files = true } = {}) {
         flushAsked = flushAsked || flush;
-        if (running) {
-            again = true;
-            return running;
+        if (running) again = true;
+        else {
+            running = (async () => {
+                try {
+                    do {
+                        again = false;
+                        const flushNow = flushAsked;
+                        flushAsked = false;
+                        await once(flushNow);
+                    } while (again);
+                } finally {
+                    running = null;
+                }
+                return view();
+            })();
+            settled = running.then(() => Promise.all([sending, bringing])).then(view);
         }
-        running = (async () => {
-            try {
-                do {
-                    again = false;
-                    const flushNow = flushAsked;
-                    flushAsked = false;
-                    await once(flushNow);
-                } while (again);
-            } finally {
-                running = null;
-            }
-            return status;
-        })();
-        return running;
+        return files ? settled : running;
     }
 
     let debounceMs = 3000;
@@ -1225,7 +1441,7 @@ function createSyncEngine({
         } catch {
             return [];
         }
-        return [...missingNow];
+        return live.missing.map((m) => m.name);
     }
 
     // -> { name, size, got } while a media file comes down, else null.
@@ -1239,8 +1455,7 @@ function createSyncEngine({
         return { name: a.name, size: a.size, got };
     }
 
-    // `busy`: a pass is running now (the cloud's dot pulses).
-    return { pass, poke, start, stop, status: () => ({ ...status, busy: Boolean(running) }), missing, arriving: coming };
+    return { pass, poke, start, stop, status: view, missing, arriving: coming };
 }
 
 module.exports = { createSyncEngine, mediaRefs, coalesce, addRange, inRanges, endLine, STATE_KEY };

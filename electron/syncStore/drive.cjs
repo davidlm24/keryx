@@ -17,8 +17,9 @@
 //     name and removes the others (as fakeDrive does); putIfAbsent is
 //     firstWins (rules.cjs);
 //   - media goes up with Drive's resumable protocol (8 MB chunks; a cut
-//     goes on from what Drive says it has, while the session lives, in
-//     this run) and comes down by Range into the engine's `.partial` file,
+//     goes on from what Drive says it has, while the session lives: in this
+//     run, and for a file of more than one chunk also in the next ones, in
+//     `kept`) and comes down by Range into the engine's `.partial` file,
 //     which an `.id` beside it ties to the file it came from (another file:
 //     it starts over);
 //   - 429, 5xx and Drive's rate-limit 403s are tried again, waiting what
@@ -27,6 +28,8 @@
 //     "quota", a sign-in Google refuses "auth" (from googleAuth).
 //
 // auth: { accessToken() -> Promise<string>, invalidate() } (googleAuth.cjs).
+// kept: { get(k), set(k, url), delete(k) }, the upload sessions that outlive
+// this run (syncControl.cjs keeps them in settings.json); none = this run only.
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
@@ -107,7 +110,7 @@ function idleSignal(ms) {
 function createDriveStore({
     auth, fetchImpl = fetch, key = "drive", where = "Google Drive", api = API, upload: uploadUrl = UPLOAD,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), freshMs = FRESH_MS, chunk = CHUNK,
-    tries = TRIES, idleMs = IDLE_MS, minRate = MIN_RATE,
+    tries = TRIES, idleMs = IDLE_MS, minRate = MIN_RATE, kept = null,
 }) {
     let index = null; // Map id -> meta
     let pageToken = null;
@@ -115,6 +118,27 @@ function createDriveStore({
     let catching = null;
     // Resumable sessions by (name, file, size, mtime): Drive keeps one a week.
     const sessions = new Map();
+    // The access token goes to a session's address with every chunk: only
+    // Drive's own upload host, whoever kept the address.
+    const sameHost = (url) => {
+        try {
+            return new URL(url).origin === new URL(uploadUrl).origin;
+        } catch {
+            return false; // not a URL
+        }
+    };
+    const recall = (k) => {
+        const url = sessions.get(k) || (kept && kept.get(k)) || null;
+        return url && sameHost(url) ? url : null;
+    };
+    const remember = (k, url, total) => {
+        sessions.set(k, url);
+        if (kept && total > chunk) kept.set(k, url);
+    };
+    const letGo = (k) => {
+        sessions.delete(k);
+        if (kept) kept.delete(k);
+    };
 
     async function driveError(res) {
         const body = await bodyOf(res);
@@ -318,8 +342,12 @@ function createDriveStore({
             return { at };
         }
         if (res.ok) return { done: metaOf(await res.json()) };
-        await drain(res);
-        if (res.status === 404 || res.status === 410) return null;
+        // Gone (404, 410) or not an upload Drive knows (any other refusal of
+        // the address itself): it starts over, never the same answer for ever.
+        if (res.status >= 400 && res.status < 500 && ![401, 403, 408, 429].includes(res.status)) {
+            await drain(res);
+            return null;
+        }
         throw await driveError(res);
     }
 
@@ -328,17 +356,17 @@ function createDriveStore({
         const total = st.size;
         if (total === 0) return create(name, Buffer.alloc(0));
         const k = `${name}\u0000${fromFile}\u0000${total}\u0000${st.mtimeMs}`;
-        let session = sessions.get(k) || null;
+        let session = recall(k);
         let from = 0;
         if (session) {
             const was = await sessionState(session, total);
             if (was?.done) {
-                sessions.delete(k);
+                letGo(k);
                 return known(was.done);
             }
             if (was) from = was.at;
             else {
-                sessions.delete(k);
+                letGo(k);
                 session = null;
             }
         }
@@ -351,14 +379,8 @@ function createDriveStore({
             if (!res.ok) throw await driveError(res);
             session = res.headers.get("location");
             await drain(res);
-            // The access token goes to this address with every chunk: only
-            // Drive's own upload host.
-            let sameHost = false;
-            try {
-                sameHost = new URL(session).origin === new URL(uploadUrl).origin;
-            } catch { /* not a URL */ }
-            if (!session || !sameHost) throw fail("O Google Drive não abriu o envio.", "drive");
-            sessions.set(k, session);
+            if (!session || !sameHost(session)) throw fail("O Google Drive não abriu o envio.", "drive");
+            remember(k, session, total);
         }
         const fh = await fsp.open(fromFile, "r");
         try {
@@ -378,17 +400,17 @@ function createDriveStore({
                     continue;
                 }
                 if (res.ok) {
-                    sessions.delete(k);
+                    letGo(k);
                     return known(metaOf(await res.json()));
                 }
-                if (res.status === 404 || res.status === 410) sessions.delete(k);
+                if (res.status === 404 || res.status === 410) letGo(k);
                 // A 5xx: what Drive has is asked at the next try (the session stays).
                 throw await driveError(res);
             }
             // Every byte sent and no file yet: Drive says what it made.
             const was = await sessionState(session, total);
             if (was?.done) {
-                sessions.delete(k);
+                letGo(k);
                 return known(was.done);
             }
             throw fail("O envio ao Google Drive não terminou.", "drive");

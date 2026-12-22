@@ -77,7 +77,7 @@ function computer(name, opts = {}) {
         ...(opts.now ? { now: opts.now } : {}),
     });
     const call = (op, args) => control.ops[op](null, args);
-    return { store, settings, control, call, bell, google, close: () => store.close() };
+    return { store, mediaDir, settings, control, call, bell, google, close: () => store.close() };
 }
 
 const titles = (pc) => pc.store.call("Song", "list", []).map((s) => s.title).sort();
@@ -294,6 +294,68 @@ test("a backup restored here for everyone wins on the others; for this one only,
     assert.equal(st.paired, false);
     a.close();
     b.close();
+});
+
+test("the account full: the texts go on, the bell says it once and takes it back, and Sincronizar agora does not wait for a video", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 1);
+    const resumable = (m, p, q) => m === "POST" && p === "/upload/drive/v3/files" && q.get("uploadType") === "resumable";
+    srv.fault(resumable, 403, { body: { error: { errors: [{ reason: "storageQuotaExceeded" }] } }, times: 2 });
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    a.store.call("Song", "create", [{ title: "Depois do vídeo" }]);
+    await a.control.engine.pass({ flush: true });
+    await a.control.engine.pass({ flush: true });
+    const notes = () => a.bell.filter((n) => n.key === "sync-full");
+    assert.equal(notes().length, 1, "once");
+    assert.match(notes()[0].title, /está cheia/);
+    let st = await a.call("status");
+    assert.equal(st.engine.full, true);
+    assert.equal(st.waiting, 1, "the file still has to go");
+    await b.call("now");
+    assert.deepEqual(titles(b), ["Depois do vídeo"]);
+
+    // Room again: the file goes by itself, held by a slow line; the button answers meanwhile.
+    srv.slowUpload = 400;
+    const t0 = Date.now();
+    st = await a.call("now");
+    assert.ok(Date.now() - t0 < 400, "the text alone");
+    assert.equal(st.engine.busy, true);
+    await a.control.engine.pass();
+    st = await a.call("status");
+    assert.equal(st.engine.full, false);
+    assert.equal(st.waiting, 0);
+    assert.ok(a.bell.some((n) => n.dismissed === "sync-full"));
+    await b.control.engine.pass();
+    assert.equal(fs.statSync(path.join(b.mediaDir, "culto.mp4")).size, 5000);
+    a.close();
+    b.close();
+});
+
+test("a video half sent goes on in the next run; its session is sealed, and goes with the account", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const settings = memorySettings();
+    const driveOptions = { api: srv.api, upload: srv.upload, freshMs: 0, chunk: 1000 };
+    const a = computer("A", { srv, settings, driveOptions });
+    await a.call("googleSignIn");
+    await a.control.engine.pass();
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    srv.cutUpload = 500;
+    await a.control.engine.pass({ flush: true });
+    srv.cutUpload = null;
+    const [kept] = Object.values(settings.data.syncUploads || {});
+    assert.ok(kept, "kept for the next run");
+    assert.ok(!JSON.stringify(settings.data.syncUploads).includes("/upload/session/"), "sealed");
+    await a.call("googleSignOut");
+    assert.equal(settings.data.syncUploads, null);
+    a.close();
 });
 
 test("sealWith: the system's protection, or a marked plain fallback", () => {

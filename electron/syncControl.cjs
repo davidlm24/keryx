@@ -11,7 +11,9 @@
 //   { store: "drive", paused, drive: { email, id, key, joinedAt, accountNew },
 //     googleNoticed, folder }
 // key sealed by `protect` (Windows' own protection, DPAPI); it signs and
-// checks the lines. googleAuth.cjs keeps its own "google" entry.
+// checks the lines. googleAuth.cjs keeps its own "google" entry. Beside them,
+// "syncUploads": the videos half sent, for the next run to go on with them
+// (keptUploads).
 //
 // There is no church code (the owner's item 4, 27/10): entering with the
 // account joins this computer to the key in the account's hidden folder, or
@@ -47,6 +49,12 @@ const DUPLICATES_BELL = "sync-dups";
 const DUPLICATES_WATCH_MS = 15 * 60 * 1000;
 // The one notice for a computer that synced by the folder (G4).
 const GOOGLE_BELL = "sync-google";
+// The church's account full: the files wait, the bell says so once.
+const FULL_BELL = "sync-full";
+// The upload sessions kept for the next run (drive.cjs): Drive forgets one
+// after a week.
+const UPLOADS_KEY = "syncUploads";
+const UPLOAD_KEEP_MS = 6 * 24 * 60 * 60 * 1000;
 // A join with the account's key that failed (Drive not answering) is tried
 // again by the passes, at most this often.
 const DRIVE_JOIN_RETRY_MS = 60 * 1000;
@@ -80,6 +88,37 @@ function sealWith(safeStorage) {
     };
 }
 
+// The upload sessions of one account (`key`) as drive.cjs asks for them (its
+// `kept`), in settings.json: { [file]: { key, at, url } }, the address sealed
+// (whoever has it can write that file) and dropped once Drive has forgotten it.
+function keptUploads({ settings, protect, key, now }) {
+    const all = () => {
+        const v = settings.get(UPLOADS_KEY, null);
+        const alive = Object.entries(v && typeof v === "object" ? v : {}).filter(([, u]) => u && now() - Date.parse(u.at || "") < UPLOAD_KEEP_MS);
+        return Object.fromEntries(alive);
+    };
+    const save = (next) => {
+        try {
+            settings.set(UPLOADS_KEY, Object.keys(next).length ? next : null);
+        } catch { /* not written: the session is good for this run */ }
+    };
+    return {
+        get(k) {
+            const u = all()[k];
+            return u && u.key === key ? protect.open(u.url) : null;
+        },
+        set(k, url) {
+            save({ ...all(), [k]: { key, at: now().toISOString(), url: protect.seal(url) } });
+        },
+        delete(k) {
+            const next = all();
+            if (!next[k]) return;
+            delete next[k];
+            save(next);
+        },
+    };
+}
+
 // pt-BR for what updateRemoved answers.
 function listMessage(result) {
     switch (result.error) {
@@ -109,7 +148,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         const email = String(google.email() || "").toLowerCase();
         const key = `drive:${email}`;
         if (!driveStore || driveStore.key !== key) {
-            driveStore = createDriveStore({ auth: google, key, where: email ? `Google Drive (${email})` : "Google Drive", ...driveOptions });
+            driveStore = createDriveStore({ auth: google, key, where: email ? `Google Drive (${email})` : "Google Drive", kept: keptUploads({ settings, protect, key, now }), ...driveOptions });
         }
         return driveStore;
     }
@@ -174,6 +213,26 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (dismiss) dismiss(BELL);
         }
     }
+    // The account has no room for the files waiting here (the texts go on
+    // while they fit): once, and gone when they went. null: not known yet in
+    // this run (a note of the last one may still be there).
+    let fullTold = null;
+    function bellFull(state) {
+        if (!notify) return;
+        if (state.full && !fullTold) {
+            fullTold = true;
+            notify({
+                key: FULL_BELL,
+                kind: "warn",
+                title: "A conta do Google Drive da igreja está cheia",
+                body: "Vídeos novos podem parar de chegar aos outros computadores. Libere espaço na conta da igreja (Gmail, Drive) ou apague vídeos que não usa mais na Mídia.",
+                action: "settings:sincronizacao",
+            });
+        } else if (state.state === "ok" && !state.full && fullTold !== false) {
+            fullTold = false;
+            if (dismiss) dismiss(FULL_BELL);
+        }
+    }
     // Músicas repetidas after a join (shared/syncDuplicates.mjs): the bell
     // once, when the merged library has songs that look the same.
     let watchDuplicates = 0;
@@ -206,9 +265,10 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
-    function onStatus(state) {
+    // done: the pass read everything (what it wrote may have been refused).
+    function onStatus(state, done) {
         if (state.state === "ok") checkDuplicates();
-        if (state.state === "ok") {
+        if (done) {
             since.sent += state.sent || 0;
             for (const k of ["applied", "skipped", "failed"]) since[k] += state.received?.[k] || 0;
             since.rejected += state.rejected || 0;
@@ -221,6 +281,11 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         const rejoin = state.state === "unpaired" || state.state === "mismatch" || (state.state === "removed" && readmitPending);
         if (rejoin && onDrive() && google.status().signedIn) autoJoin();
         bell(state);
+        tell(state);
+    }
+    // After a pass, and as the files beside it go and come.
+    function tell(state) {
+        bellFull(state);
         if (told) {
             try {
                 told(state);
@@ -243,6 +308,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         log,
         now,
         onStatus,
+        onFiles: () => tell(engine.status()),
         ...engineOptions,
     });
 
@@ -318,7 +384,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             return out ? [...rest, { pc: who, at: at.toISOString(), by: me }] : rest;
         }, { pc: me, now: now() });
         if (list.error) throw fail(listMessage(list));
-        await engine.pass({ flush: true });
+        await engine.pass({ flush: true, files: false });
         return status();
     }
 
@@ -381,9 +447,10 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             name: me.name || null,
             version: me.version || null,
             since: { ...since },
-            // The changes here still to go, and the media file coming now
-            // ({ name, size, got }): the cloud's Esperando and Chegando.
-            waiting: store.outboxCount ? store.outboxCount() : 0,
+            // What is here still to go (the changes and the files they
+            // name), and the media file coming now ({ name, size, got }):
+            // the cloud's Esperando and Chegando.
+            waiting: (store.outboxCount ? store.outboxCount() : 0) + (eng.unsentMedia || 0),
             arriving: engine.arriving ? engine.arriving() : null,
             engine: eng,
         };
@@ -443,11 +510,12 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (!onDrive()) throw fail("Entre com a conta da igreja primeiro.");
             save({ ...cur, paused: Boolean(paused) });
             if (!paused) engine.poke();
-            else await engine.pass({ flush: true });
+            else await engine.pass({ flush: true, files: false });
             return status();
         },
+        // The text: a video on its way does not hold the button.
         now: async () => {
-            await engine.pass({ flush: true });
+            await engine.pass({ flush: true, files: false });
             return status();
         },
         // Entrar com Google: the system's browser on Google's page, waited
@@ -489,21 +557,27 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (!google) throw fail("O Google Drive não está disponível nesta versão.", 404);
             const out = await google.signOut();
             driveStore = null;
+            settings.set(UPLOADS_KEY, null);
             // A readmit still pending belonged to that sign-in.
             readmitPending = null;
-            if (onDrive()) await engine.pass();
+            if (onDrive()) await engine.pass({ files: false });
             return { ...status(), revoked: out.revoked };
         },
         // Sair da sincronização: this computer stops; nothing is deleted
         // here or in the account, and the others keep what it sent.
         leave: async () => {
             save(null);
+            settings.set(UPLOADS_KEY, null);
             forgetPairing();
             store.setRecording(false);
             store.pruneOutbox(Number.MAX_SAFE_INTEGER);
-            await engine.pass({ flush: true });
-            if (dismiss) dismiss(BELL);
+            await engine.pass({ flush: true, files: false });
+            if (dismiss) {
+                dismiss(BELL);
+                dismiss(FULL_BELL);
+            }
             belled = null;
+            fullTold = false;
             return status();
         },
     };
@@ -515,6 +589,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     function afterImport(mode) {
         if (mode === "leave") {
             save(null);
+            settings.set(UPLOADS_KEY, null);
             forgetPairing();
             store.setRecording(false);
             store.pruneOutbox(Number.MAX_SAFE_INTEGER);
@@ -544,4 +619,4 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     };
 }
 
-module.exports = { createSyncControl, sealWith, BELL };
+module.exports = { createSyncControl, sealWith, BELL, FULL_BELL };

@@ -1147,19 +1147,216 @@ test("media transfers that are cut go on from where they stopped", async () => {
     a.store.call("Media", "create", [{ title: "Grande", type: "video", file_url: "keryx-media://grande.mp4" }]);
 
     drive.cutNext("upload", 20000);
-    assert.equal((await a.engine.pass()).state, "error", "the upload was cut: the pass stops, the outbox waits");
-    assert.equal(a.store.outbox().length, 1);
-    assert.equal((await a.engine.pass()).state, "ok");
+    let status = await a.engine.pass();
+    assert.equal(status.state, "ok", "a file cut on its way stops nothing");
+    assert.equal(a.store.outbox().length, 0, "its row went");
+    assert.equal(status.unsentMedia, 1, "the file waits for the next pass");
+    status = await a.engine.pass();
+    assert.equal(status.unsentMedia, 0);
     assert.equal(drive.stats.uploaded, 50000, "the rest only, not the whole file again");
 
-    // Cut, then tried again in the same pass (the files still missing are),
-    // from the 10 000 bytes that came.
+    // Cut, then tried again at once, from the 10 000 bytes that came.
     drive.cutNext("download", 10000);
-    const status = await b.engine.pass();
+    status = await b.engine.pass();
     assert.equal(status.missingMedia, 0);
     assert.deepEqual(fs.readFileSync(path.join(b.mediaDir, "grande.mp4")), video);
     assert.equal(drive.stats.downloaded, 50000);
     assert.ok(!fs.existsSync(path.join(b.mediaDir, ".grande.mp4.sync.partial")));
+    a.close();
+    b.close();
+});
+
+// -- The text first, the files in their own lanes (DEZ-050, DEZ-051) --------------
+
+const video = (pc, name, bytes = 3000, title = name) => {
+    fs.writeFileSync(path.join(pc.mediaDir, name), crypto.randomBytes(bytes));
+    return pc.store.call("Media", "create", [{ title, type: "video", file_url: `keryx-media://${name}` }]);
+};
+const song = (pc, title) => pc.store.call("Song", "create", [{ title }]);
+const FULL = "A conta do Google Drive da igreja está cheia.";
+
+test("a file the account has no room for stops nothing: every text goes both ways, only the file waits, also after a restart", async () => {
+    const drive = createFakeDrive();
+    let a = computer(drive);
+    const b = computer(drive);
+    video(a, "culto.mp4");
+    song(a, "Depois do vídeo");
+    song(b, "Do outro");
+    drive.failNext("upload", 99, null, "quota", FULL);
+    await rounds([a, b]);
+    assert.deepEqual(titles(a), ["Depois do vídeo", "Do outro"]);
+    assert.deepEqual(titles(b), ["Depois do vídeo", "Do outro"]);
+    assert.equal(a.store.outbox().length, 0);
+    let status = await a.engine.pass();
+    assert.equal(status.full, true, "the account is said to be full");
+    assert.equal(status.unsentMedia, 1);
+    assert.deepEqual(b.engine.missing(), ["culto.mp4"], "the other one says Baixando…");
+
+    // KERYX closed and opened: the file is still owed.
+    a.close();
+    a = computer(drive, { dir: a.dir });
+    assert.equal((await a.engine.pass()).unsentMedia, 1);
+    drive.works();
+    status = await a.engine.pass({ flush: true });
+    assert.equal(status.unsentMedia, 0);
+    assert.equal(status.full, false);
+    await b.engine.pass();
+    assert.equal(fs.statSync(path.join(b.mediaDir, "culto.mp4")).size, 3000);
+    a.close();
+    b.close();
+});
+
+test("a full account is not asked again every pass, only a while later or when someone asks", async () => {
+    const drive = createFakeDrive();
+    let at = Date.parse("2026-12-20T10:00:00Z");
+    const a = computer(drive, { engine: { now: () => new Date(at) } });
+    video(a, "a.mp4");
+    let asked = 0;
+    drive.failNext("upload", 99, () => { asked += 1; return true; }, "quota", FULL);
+    await a.engine.pass();
+    await a.engine.pass();
+    await a.engine.pass();
+    assert.equal(asked, 1);
+    await a.engine.pass({ flush: true });
+    assert.equal(asked, 2, "Tentar agora");
+    at += 11 * 60 * 1000;
+    await a.engine.pass();
+    assert.equal(asked, 3);
+    a.close();
+});
+
+test("an account that takes nothing at all: this computer still receives, and keeps what it has to send", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    await rounds([a, b], 1);
+    for (const op of ["upload", "putNew", "putWhole"]) drive.failNext(op, 99, (name) => name.startsWith("media/") || name.includes(a.store.pcId), "quota", FULL);
+    video(a, "culto.mp4");
+    song(a, "Presa");
+    song(b, "Do outro");
+    await b.engine.pass();
+    const status = await a.engine.pass();
+    assert.equal(status.state, "error");
+    assert.match(status.error, /está cheia/);
+    assert.equal(status.full, true);
+    assert.deepEqual(titles(a), ["Do outro", "Presa"], "receiving does not depend on writing");
+    assert.equal(a.store.outbox().length, 2, "kept for when there is room");
+    drive.works();
+    await rounds([a, b]);
+    assert.deepEqual(titles(b), ["Do outro", "Presa"]);
+    a.close();
+    b.close();
+});
+
+test("a file still to go up is given up on when no row names it any more", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const row = video(a, "culto.mp4");
+    drive.failNext("upload", 99, null, "quota", FULL);
+    assert.equal((await a.engine.pass()).unsentMedia, 1);
+    await tick();
+    a.store.call("Media", "delete", [row.id]);
+    const status = await a.engine.pass();
+    assert.equal(status.unsentMedia, 0);
+    assert.equal(status.full, false, "nothing waits for the space");
+    a.close();
+});
+
+test("while a video goes up, what is made meanwhile goes and comes", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    video(a, "longo.mp4");
+    const go = drive.hold("upload");
+    await a.engine.pass({ files: false });
+    a.store.call("Service", "create", [{ title: "Culto de domingo", date: "2026-12-27" }]);
+    song(b, "Do outro");
+    await b.engine.pass();
+    const status = await a.engine.pass({ files: false });
+    assert.equal(status.state, "ok");
+    assert.equal(status.unsentMedia, 1, "the video is still going");
+    assert.equal(status.busy, true);
+    assert.deepEqual(titles(a), ["Do outro"]);
+    await b.engine.pass();
+    assert.equal(b.store.call("Service", "list", [])[0]?.title, "Culto de domingo");
+    assert.ok(!shared(drive, "longo.mp4"));
+    go();
+    await a.engine.pass();
+    assert.equal(inDrive(drive, "longo.mp4").length, 1, "sent once");
+    await b.engine.pass();
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "longo.mp4")));
+    a.close();
+    b.close();
+});
+
+test("while a video comes down, its row and the later ones are here, and the windows know the file is coming before they see the row", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    let missingAtRow = null;
+    let told = 0;
+    const b = computer(drive, { engine: { onFiles: () => { told += 1; } } });
+    b.store.onChange((e) => { if (e.entity === "Media") missingAtRow = { names: b.engine.missing(), told }; });
+    video(a, "longo.mp4");
+    song(a, "Junto");
+    await a.engine.pass();
+    const go = drive.hold("download");
+    await b.engine.pass({ files: false });
+    assert.deepEqual(titles(b), ["Junto"]);
+    assert.deepEqual(missingAtRow.names, ["longo.mp4"], "Baixando…, never Arquivo não encontrado");
+    assert.ok(missingAtRow.told >= 1, "said before the row");
+    song(a, "Depois");
+    await a.engine.pass();
+    await b.engine.pass({ files: false });
+    assert.deepEqual(titles(b), ["Depois", "Junto"], "a pass runs while the file comes");
+    for (let i = 0; i < 200 && !b.engine.arriving(); i++) await tick();
+    assert.equal(b.engine.arriving()?.name, "longo.mp4");
+    go();
+    assert.equal((await b.engine.pass()).missingMedia, 0);
+    assert.deepEqual(b.engine.missing(), []);
+    assert.equal(fs.statSync(path.join(b.mediaDir, "longo.mp4")).size, 3000);
+    a.close();
+    b.close();
+});
+
+test("the small files come first; a file is asked for once a pass", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    video(a, "grande.mp4", 9000);
+    video(a, "medio.mp4", 5000);
+    video(a, "foto.jpg", 100);
+    const order = [];
+    const up = drive.upload;
+    drive.upload = (name, ...rest) => { order.push(name); return up(name, ...rest); };
+    await a.engine.pass();
+    assert.deepEqual(order, ["media/foto.jpg", "media/medio.mp4", "media/grande.mp4"]);
+    drive.failNext("download", 99, (name) => name === "media/medio.mp4");
+    assert.equal((await b.engine.pass()).missingMedia, 1, "one that fails does not hold the next");
+    assert.deepEqual(b.engine.missing(), ["medio.mp4"]);
+    a.close();
+    b.close();
+});
+
+test("the profile's own pictures and the church's fonts travel before their row: a screen draws them without asking", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    fs.writeFileSync(path.join(a.mediaDir, "logo.png"), "logo");
+    fs.writeFileSync(path.join(a.mediaDir, "fonte.ttf"), "font");
+    a.store.call("User", "update", [PROFILE_ID, { logo_url: "keryx-media://logo.png" }]);
+    a.store.call("Media", "create", [{ title: "Igreja", type: "font", category: "font", file_url: "keryx-media://fonte.ttf" }]);
+    const goUp = drive.hold("upload");
+    const sending = a.engine.pass({ files: false });
+    await tick();
+    assert.equal(objectsOf(drive, a).length, 0, "the row waits for its small file");
+    goUp();
+    await sending;
+    assert.ok(shared(drive, "logo.png") && shared(drive, "fonte.ttf"));
+    let here = null;
+    b.store.onChange((e) => { if (e.entity === "User") here = fs.existsSync(path.join(b.mediaDir, "logo.png")); });
+    await b.engine.pass({ files: false });
+    assert.equal(here, true);
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "fonte.ttf")));
     a.close();
     b.close();
 });

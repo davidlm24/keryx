@@ -142,6 +142,11 @@ export function driveProgress(st, nowMs = Date.now()) {
     if (needsEntry(st)) return { tone: "need", label: "Parada", detail: `entre de novo com a conta da igreja${waiting ? ` · ${changes(waiting)} esperando` : ""}` };
     switch (e.state) {
         case "ok": {
+            // The texts go and come; the files wait for room in the account.
+            if (e.full) {
+                const n = Number(e.unsentMedia) || 0;
+                return { tone: "wait", label: "Não sincronizou", detail: `A conta do Google Drive da igreja está cheia${n ? ` · ${n} ${n === 1 ? "arquivo espera" : "arquivos esperam"} por espaço` : ""}` };
+            }
             const sent = Number(st?.since?.sent) || 0;
             const bits = [e.lastOk || e.lastPass ? `última passagem ${ago(e.lastOk || e.lastPass, nowMs)}` : "", sent ? `${sent} ${sent === 1 ? "mudança enviada" : "mudanças enviadas"} desde que o KERYX abriu` : ""];
             return { tone: "ok", label: "Em dia", detail: bits.filter(Boolean).join(" · ") };
@@ -234,7 +239,8 @@ export function cloudView(st, nowMs = Date.now()) {
     // busy: a pass runs or a file comes down now, so the cloud's dot pulses
     // (owner 2026-10-27; the status is polled, so a quick pass may slip by).
     const busy = Boolean(e.busy) || pct != null;
-    return { tone: prog.tone, label: prog.label, when: e.lastOk || e.lastPass ? ago(e.lastOk || e.lastPass, nowMs) : "", text: e.state === "error" ? prog.detail : "", act: e.state === "error" ? "retry" : "now", rows, busy };
+    const stuck = e.state === "error" || Boolean(e.full);
+    return { tone: prog.tone, label: prog.label, when: e.lastOk || e.lastPass ? ago(e.lastOk || e.lastPass, nowMs) : "", text: stuck ? prog.detail : "", act: stuck ? "retry" : "now", rows, busy };
 }
 
 // The cloud's dot (G5 = A: always in the bar, grey with no account): green

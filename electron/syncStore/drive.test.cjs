@@ -159,6 +159,50 @@ test("a resumable upload cut half-way goes on from what Drive has; an expired se
     assert.equal(srv.files.get(again.id).bytes.length, 600 * 1024);
 });
 
+test("an upload cut half-way goes on in the next run from the session kept; a small one is not kept, and another host never gets the token", async (t) => {
+    const srv = await fakeDrive();
+    t.after(() => srv.close());
+    const dir = tmp();
+    const file = path.join(dir, "culto.mp4");
+    const bytes = crypto.randomBytes(1024 * 1024 + 7);
+    fs.writeFileSync(file, bytes);
+    const kept = new Map();
+    const opts = { chunk: 256 * 1024, store: { kept } };
+    const opened = () => srv.requests.filter((r) => r.path === "/upload/drive/v3/files" && r.query.uploadType === "resumable").length;
+    const first = adapter(srv, opts).store;
+    srv.cutUpload = 100 * 1024;
+    await assert.rejects(first.upload("media/culto.mp4", file));
+    srv.cutUpload = null;
+    assert.equal(kept.size, 1);
+
+    // KERYX closed and opened again: another adapter, the same session.
+    const made = await adapter(srv, opts).store.upload("media/culto.mp4", file);
+    assert.ok(srv.files.get(made.id).bytes.equals(bytes));
+    assert.equal(opened(), 1, "one session in the two runs");
+    assert.equal(kept.size, 0, "forgotten once it is up");
+
+    // A file of one chunk is quicker sent again than kept.
+    const small = path.join(dir, "foto.jpg");
+    fs.writeFileSync(small, bytes.subarray(0, 1000));
+    srv.cutUpload = 10;
+    await assert.rejects(adapter(srv, opts).store.upload("media/foto.jpg", small));
+    srv.cutUpload = null;
+    assert.equal(kept.size, 0);
+
+    // What is kept but is not Drive's, or Drive no longer understands.
+    srv.cutUpload = 100;
+    await assert.rejects(adapter(srv, opts).store.upload("media/culto2.mp4", file));
+    srv.cutUpload = null;
+    const [k] = kept.keys();
+    kept.set(k, "http://127.0.0.1:9/upload/session/roubado");
+    assert.ok((await adapter(srv, opts).store.upload("media/culto2.mp4", file)).id, "a new session, never the other host");
+    srv.cutUpload = 100;
+    await assert.rejects(adapter(srv, opts).store.upload("media/culto3.mp4", file));
+    srv.cutUpload = null;
+    srv.fault((m, p) => m === "PUT" && p.startsWith("/upload/session/"), 400);
+    assert.ok((await adapter(srv, opts).store.upload("media/culto3.mp4", file)).id, "a session Drive refuses starts over");
+});
+
 test("a download cut half-way goes on by Range into the same .partial; another file's .partial starts over", async (t) => {
     const srv = await fakeDrive();
     t.after(() => srv.close());
