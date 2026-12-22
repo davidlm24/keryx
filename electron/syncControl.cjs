@@ -33,7 +33,8 @@
 
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { createSyncEngine } = require("./sync.cjs");
+const { DatabaseSync } = require("node:sqlite");
+const { createSyncEngine, stateAfterRestore, STATE_KEY } = require("./sync.cjs");
 const { createDriveStore } = require("./syncStore/drive.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
 
@@ -117,6 +118,20 @@ function keptUploads({ settings, protect, key, now }) {
             save(next);
         },
     };
+}
+
+// The engine's state in a database that is not the one open (the one a restore
+// replaced), or null.
+function stateIn(file) {
+    let db = null;
+    try {
+        db = new DatabaseSync(file, { readOnly: true });
+        return JSON.parse(db.prepare("SELECT value FROM _meta WHERE key = ?").get(STATE_KEY)?.value || "null");
+    } catch {
+        return null;
+    } finally {
+        if (db) db.close();
+    }
 }
 
 // pt-BR for what updateRemoved answers.
@@ -584,9 +599,12 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
 
     // After a backup restored or an export imported here (system.cjs asked
     // before the restart): "all" sends every row as an edit made now, so the
-    // restored copies win on every computer (what was made after stays);
-    // "leave" takes this computer out of the sync.
-    function afterImport(mode) {
+    // restored copies win on every computer; "leave" takes this computer out
+    // of the sync. `archived`: the folder the replaced data went to
+    // (archive.cjs); from it come this computer's numbers on Drive and, for a
+    // backup restored (`kind` "restore": "O que foi criado depois continua"),
+    // the rows made after the backup, sent or not.
+    function afterImport(mode, { archived = null, kind = null } = {}) {
         if (mode === "leave") {
             save(null);
             settings.set(UPLOADS_KEY, null);
@@ -598,7 +616,19 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
         if (mode === "all" && syncing()) {
             store.setRecording(true);
-            const n = store.snapshot({ bump: true });
+            const replaced = archived ? path.join(archived, "keryx.db") : null;
+            const next = replaced && stateAfterRestore(store.getMeta(STATE_KEY), stateIn(replaced), store.pcId);
+            if (next) store.setMeta(STATE_KEY, next);
+            let n = store.snapshot({ bump: true });
+            if (replaced && kind === "restore") {
+                try {
+                    const kept = store.adoptFrom(replaced);
+                    n += kept;
+                    if (kept) log(`[keryx-sync] ${kept} registros criados depois do backup continuam`);
+                } catch (err) {
+                    log(`[keryx-sync] o que foi criado depois do backup não pôde ser lido em ${archived}: ${err.message}`);
+                }
+            }
             log(`[keryx-sync] dados restaurados para todos os computadores: ${n} registros a enviar`);
             engine.poke();
         }

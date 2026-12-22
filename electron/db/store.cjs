@@ -642,6 +642,46 @@ function createStore({ file, schema, log = console.warn }) {
         });
     }
 
+    // What the database this one replaced (`file`: before-import-<time>/, after
+    // a backup restored for every computer) holds and this one does not: every
+    // row of the church's content made after the backup, taken as it was — its
+    // own date and version, so a newer edit from another computer still wins —
+    // and sent. A row deleted here after that date stays deleted. The profile
+    // is the backup's. -> how many came.
+    function adoptFrom(file) {
+        const from = new DatabaseSync(file, { readOnly: true });
+        try {
+            const tables = new Set(from.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
+            const versionOf = tables.has(VERSIONS) ? from.prepare(`SELECT at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND id = ?`) : null;
+            return transaction(() => {
+                let n = 0;
+                for (const entity of SYNC_ENTITIES) {
+                    const def = schema.entities[entity];
+                    if (!def || entity === "User" || !tables.has(def.table)) continue;
+                    const here = new Set(prepare(`SELECT id FROM ${quote(def.table)}`).all().map((r) => r.id));
+                    for (const { id } of from.prepare(`SELECT id FROM ${quote(def.table)}`).all()) {
+                        if (here.has(id)) continue;
+                        const row = decodeRow(def, from.prepare(`SELECT * FROM ${quote(def.table)} WHERE id = ?`).get(id));
+                        const v = versionOf?.get(entity, id);
+                        const version = v ? { at: v.at, pc: v.pc } : { at: toIso(row.updated_date) || new Date().toISOString(), pc: pcId };
+                        const deleted = prepare(`SELECT deleted_at FROM ${quote(TOMBSTONES)} WHERE entity = ? AND id = ?`).get(entity, id);
+                        if (deleted && deleted.deleted_at >= version.at) continue;
+                        const made = insert(entity, def, row, { keepSystem: true, replace: true });
+                        setVersion(entity, id, version.at, version.pc);
+                        if (recording) {
+                            prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc) VALUES (?, ?, ?, ?, ?, ?)`)
+                                .run(entity, id, "upsert", JSON.stringify(syncRow(entity, made)), version.at, pcId);
+                        }
+                        n += 1;
+                    }
+                }
+                return n;
+            });
+        } finally {
+            from.close();
+        }
+    }
+
     function snapshotProfile(def, put, bump, now) {
         const row = getRow(def, PROFILE_ID);
         if (!row) return 0;
@@ -860,6 +900,7 @@ function createStore({ file, schema, log = console.warn }) {
         outbox,
         pruneOutbox,
         snapshot,
+        adoptFrom,
         applyRemote,
         replayParked,
         parkedCount: () => Number(prepare(`SELECT COUNT(*) AS n FROM ${quote(PARKED)}`).get().n),

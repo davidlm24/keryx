@@ -1389,6 +1389,34 @@ test("an object this computer never finished writing never holds the cleanup bac
     b.close();
 });
 
+test("an own object that is whole is never taken off Drive, even when this computer does not know it was confirmed", async () => {
+    const drive = createFakeDrive();
+    let a = computer(drive);
+    song(a, "Uma");
+    await a.engine.pass();
+    const before = meta(a);
+    song(a, "Duas");
+    await a.engine.pass();
+    song(a, "Três");
+    await a.engine.pass();
+    // Its database from a backup made after "Uma" (or KERYX closed before it
+    // kept Drive's answer): numbers 2 and 3 are unknown here.
+    a.store.setMeta(STATE_KEY, before);
+    song(a, "Quatro");
+    await a.engine.pass();
+    a.close();
+    a = computer(drive, { dir: a.dir });
+    await a.engine.pass();
+    await a.engine.pass();
+    assert.equal(objectsOf(drive, a).length, 4, "nothing was removed");
+    assert.deepEqual(meta(a).out.whole, [[1, 4]], "they count as confirmed");
+    const c = computer(drive);
+    await c.engine.pass();
+    assert.deepEqual(titles(c), ["Duas", "Quatro", "Três", "Uma"], "a computer that joins later gets them all");
+    a.close();
+    c.close();
+});
+
 test("an end line that does not match the lines before it: what is there is taken, the object is not done", async () => {
     const drive = createFakeDrive();
     const b = computer(drive);

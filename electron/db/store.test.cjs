@@ -1,6 +1,8 @@
 // node --test electron/db/store.test.cjs   (npm test)
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { createStore, PROFILE_ID } = require("./store.cjs");
 const { buildSchema } = require("./build-schema.cjs");
@@ -524,6 +526,31 @@ test("snapshot with bump: the rows here win everywhere (a backup restored for ev
     b.applyRemote(a.outbox());
     assert.equal(b.call("Song", "get", ["s"]).title, "Do backup");
     assert.equal(a.snapshot(), a.outbox().length, "a second snapshot replaces the first");
+});
+
+test("adoptFrom: only the rows the replaced database had and this one lacks, as they were", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema, log: () => {} });
+    const old = before.call("Song", "create", [{ title: "Editada hoje" }]);
+    const late = before.call("Song", "create", [{ title: "Criada hoje" }]);
+    const removed = before.call("Song", "create", [{ title: "Apagada no backup" }]);
+    before.call("User", "update", ["local", { church_name: "Nome de hoje" }]);
+    before.close();
+    await tick();
+
+    const s = fresh();
+    s.importRows("Song", [{ ...old, title: "Do backup" }, removed]);
+    s.call("Song", "delete", [removed.id]);
+    s.pruneOutbox(Number.MAX_SAFE_INTEGER);
+    assert.equal(s.adoptFrom(file), 1);
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Criada hoje", "Do backup"]);
+    assert.equal(s.call("Song", "get", [late.id]).updated_date, late.updated_date, "its own date, so a newer edit elsewhere still wins");
+    assert.notEqual(s.call("User", "get", ["local"]).church_name, "Nome de hoje", "the profile is the backup's");
+    assert.deepEqual(s.outbox().map((c) => [c.id, c.op, c.at]), [[late.id, "upsert", late.updated_date]]);
+    assert.equal(s.adoptFrom(file), 0, "once");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("recording: while this computer does not sync nothing goes to the outbox; versions are kept", async () => {

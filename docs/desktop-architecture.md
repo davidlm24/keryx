@@ -1139,7 +1139,12 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      computadores") — after the restart the restored database goes out as
      edits made now (`store.snapshot({ bump: true })` through
      `syncControl.afterImport("all")`), so its rows win on every computer
-     while what was made after stays; or **"Só este computador"** — it goes
+     while what was made after stays (since 2026-12-22, DEZ-053, here too:
+     `store.adoptFrom` brings it from `before-import-<time>/keryx.db`, sent
+     or not, and `stateAfterRestore` keeps this computer's numbers on Drive,
+     which the older database did not know, so its own later objects were
+     removed as unfinished; an own object that is whole is never removed
+     now); or **"Só este computador"** — it goes
      back and leaves the sync (`afterImport("leave")`). The answer waits in
      settings.json (`syncAfterImport`) and is applied only when the swap
      really happened. Without sync nothing changes.

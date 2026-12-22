@@ -107,6 +107,16 @@ const endLine = (n, range = null) => `${JSON.stringify(range ? { keryx: "end", l
 const isEnd = (e) => Boolean(e && typeof e === "object" && e.keryx === "end");
 // The lines an object holds before its end line (at `end`), blank ones aside.
 const linesBefore = (buf, end) => buf.toString("utf8", 0, end).split("\n").filter((l) => l.trim()).length;
+// An object that says it is all there, and is.
+function isWhole(buf) {
+    const start = buf.lastIndexOf(0x0a, buf.length - 2) + 1;
+    try {
+        const e = JSON.parse(buf.toString("utf8", start));
+        return buf[buf.length - 1] === 0x0a && isEnd(e) && linesBefore(buf, start) === e.lines;
+    } catch {
+        return false;
+    }
+}
 const computerName = (pc) => `computers/${pc}.json`;
 const stateName = (pc) => `state/${pc}.json`;
 const mediaName = (name) => `media/${name}`;
@@ -252,6 +262,17 @@ async function bestComputer(shared, objs, keys) {
         if (!best || (who.verified && !best.verified) || (Boolean(who.verified) === Boolean(best.verified) && String(who.at || "") > String(best.at || ""))) best = who;
     }
     return best;
+}
+
+// The state a restored database goes on with ("Voltar todos", an import used
+// everywhere): what it had read of the others, so their later changes are read
+// again, but the numbers this computer has written since, from the database it
+// replaced (`live`), or its own objects would look unfinished. -> null: nothing
+// to carry.
+function stateAfterRestore(restored, live, pc) {
+    if (!live?.out || live.out.pc !== String(pc).toLowerCase()) return null;
+    const same = restored && restored.store === live.store && restored.pairing === live.pairing;
+    return { ...(same ? restored : { store: live.store, pairing: live.pairing }), out: live.out };
 }
 
 // A list of files kept in the state: [{ name, size }].
@@ -453,13 +474,21 @@ function createSyncEngine({
         // whole (KERYX closed mid-write, or Drive locked the file): never
         // finished, they would hold every computer's cleanup back for good.
         // Their entries are still in the outbox (it is pruned only after the
-        // confirmation), so they go again under a new number.
+        // confirmation), so they go again under a new number. One that is
+        // whole all the same is confirmed, never removed: KERYX closed before
+        // it kept Drive's answer, or its database came back from a backup, and
+        // then what it holds may be nowhere else.
         const whole = state.out?.whole || [];
         for (let i = own.length - 1; i >= 0; i--) {
             const p = parseChanges(own[i].name);
             const seq = p?.seq || 0;
             if (!p || p.range || !state.out?.first || seq < state.out.first || seq > state.out.n || inRanges(whole, seq)) continue;
             try {
+                const buf = await shared.read(own[i].id);
+                if (buf && isWhole(buf)) {
+                    state.out.whole = addRange(state.out.whole, seq);
+                    continue;
+                }
                 await shared.remove(own[i].id);
                 own.splice(i, 1);
             } catch { /* locked: next pass */ }
@@ -1458,4 +1487,4 @@ function createSyncEngine({
     return { pass, poke, start, stop, status: view, missing, arriving: coming };
 }
 
-module.exports = { createSyncEngine, mediaRefs, coalesce, addRange, inRanges, endLine, STATE_KEY };
+module.exports = { createSyncEngine, mediaRefs, coalesce, addRange, inRanges, endLine, stateAfterRestore, STATE_KEY };

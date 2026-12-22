@@ -11,6 +11,7 @@ const { createStore, PROFILE_ID } = require("./db/store.cjs");
 const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const schema = require("./db/schema.json");
 const { fakeDriveServer } = require("./fixtures/fakeDriveServer.cjs");
+const { stageRestore, stageImport, exportAll, applyPendingImport } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-syncctl-"));
 
@@ -55,9 +56,9 @@ function fakeGoogle(srv) {
 
 // A computer; with `srv` (a fake Drive server), on the church's account.
 function computer(name, opts = {}) {
-    const dir = tmp();
+    const dir = opts.dir || tmp();
     const mediaDir = path.join(dir, "media");
-    fs.mkdirSync(mediaDir);
+    fs.mkdirSync(mediaDir, { recursive: true });
     const store = createStore({ file: path.join(dir, "keryx.db"), schema, log: () => {} });
     const settings = opts.settings || memorySettings();
     const bell = [];
@@ -77,7 +78,7 @@ function computer(name, opts = {}) {
         ...(opts.now ? { now: opts.now } : {}),
     });
     const call = (op, args) => control.ops[op](null, args);
-    return { store, mediaDir, settings, control, call, bell, google, close: () => store.close() };
+    return { dir, store, mediaDir, settings, control, call, bell, google, close: () => store.close() };
 }
 
 const titles = (pc) => pc.store.call("Song", "list", []).map((s) => s.title).sort();
@@ -294,6 +295,73 @@ test("a backup restored here for everyone wins on the others; for this one only,
     assert.equal(st.paired, false);
     a.close();
     b.close();
+});
+
+test("Voltar todos: what was made after the backup stays, sent or not, here, on the others and on a new computer", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    const b = computer("B", { srv });
+    const old = a.store.call("Song", "create", [{ title: "Antes" }]);
+    const gone = a.store.call("Song", "create", [{ title: "Apagada antes do backup" }]);
+    a.store.call("Song", "delete", [gone.id]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    const backup = path.join(tmp(), "keryx-2026-12-18.db");
+    a.store.backupTo(backup);
+
+    // After it: two edits, a song B has read (and edited: A has not seen it),
+    // one that is only on Drive, and one that never left A.
+    a.store.call("Song", "update", [old.id, { title: "Antes (mudada depois)" }]);
+    const both = a.store.call("Song", "create", [{ title: "Depois, lida pelo outro" }]);
+    await settle([a, b], 1);
+    b.store.call("Song", "update", [both.id, { title: "Depois, editada no outro" }]);
+    a.store.call("Song", "create", [{ title: "Depois, só no Drive" }]);
+    await a.call("now");
+    a.store.call("Song", "create", [{ title: "Depois, nunca enviada" }]);
+
+    await stageRestore({ dataDir: a.dir, dbFile: backup, mediaDir: a.mediaDir });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    assert.deepEqual(titles(a), ["Antes"], "the backup");
+    a.control.afterImport("all", { archived: outcome.archived, kind: "restore" });
+    await settle([a, b], 3);
+    const c = computer("C", { srv });
+    await c.call("googleSignIn");
+    await settle([c, a], 2);
+    const all = ["Antes", "Depois, editada no outro", "Depois, nunca enviada", "Depois, só no Drive"];
+    assert.deepEqual(titles(a), all);
+    assert.deepEqual(titles(b), all);
+    assert.deepEqual(titles(c), all);
+    for (const pc of [a, b, c]) pc.close();
+});
+
+test("an import used on every computer never takes this one's changes off Drive", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    a.store.call("Song", "create", [{ title: "Primeira" }]);
+    await a.call("googleSignIn");
+    await settle([a], 1);
+    const zip = path.join(tmp(), "dados.zip");
+    await exportAll({ store: a.store, mediaDir: a.mediaDir, target: zip, appVersion: "0.2.22" });
+    a.store.call("Song", "create", [{ title: "Depois do arquivo" }]);
+    await settle([a], 1);
+    await stageImport({ dataDir: a.dir, zipFile: zip });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    a.control.afterImport("all", { archived: outcome.archived, kind: "import" });
+    await settle([a], 3);
+    assert.deepEqual(titles(a), ["Primeira"], "the file's data here, as the question says");
+    const c = computer("C", { srv });
+    await c.call("googleSignIn");
+    await settle([c], 1);
+    assert.deepEqual(titles(c), ["Depois do arquivo", "Primeira"], "what was sent before is still there");
+    a.close();
+    c.close();
 });
 
 test("the account full: the texts go on, the bell says it once and takes it back, and Sincronizar agora does not wait for a video", async (t) => {

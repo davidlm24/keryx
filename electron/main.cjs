@@ -1037,7 +1037,7 @@ app.whenReady().then(async () => {
     const afterImport = settings.get("syncAfterImport", null);
     if (afterImport) {
         settings.set("syncAfterImport", null);
-        if (importOutcome && !importOutcome.error) sync.afterImport(afterImport.mode);
+        if (importOutcome && !importOutcome.error) sync.afterImport(afterImport.mode, { archived: importOutcome.archived, kind: afterImport.kind });
     }
     // The windows hear which media files rows name that have not come down
     // yet ("Baixando…", and the console refuses to send them): asked once,
