@@ -20,6 +20,7 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import Icon from "./Icon";
 import { plan, clockAt, span, total, isSection, typeIcon, typeLabel } from "@/lib/console/setlist";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 import useSortable from "./useSortable";
 import useRowStep from "./useRowStep";
 import { menuItem } from "@/lib/console/menuLabels";
@@ -203,7 +204,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // slot shows where the item lands and the rows around it make room — a
     // Setlist row moved, or a song from the Biblioteca (a stage, taken at
     // the drop) added there (useSortable; dropOrder.js, tested).
-    const renumber = (next) => Promise.all(next.map((x, i) => (x.order !== i ? keryx.entities.ServiceItem.update(x.id, { order: i }) : null)));
+    const renumber = (next) => savePlaces(keryx.entities.ServiceItem, placesOf(next)).catch((err) => onSay?.(err?.message || "Não foi possível salvar a ordem."));
     const reorder = (from, over) => renumber(moveTo(items, from, over));
     // Rodada O2: a marked row grabbed with others marked takes them all, in
     // the list's order (a section never goes with them: it is not marked).

@@ -21,6 +21,7 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import useSortable from "./useSortable";
 import { setDragGhost } from "./dragGhost";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces, endPlace } from "@/lib/console/setlistOrder";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { readReference, referencePassage } from "@/lib/console/biblePassage";
@@ -296,7 +297,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const over = insertionIndex(items, anchor);
         const created = over < items.length
             ? await addAt(row, over, note)
-            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(row, note));
+            : await run(keryx.entities.ServiceItem.create({ serviceId, order: endPlace(items), enabled: true, ...row }), addedWords(row, note));
         if (anchor && created?.id) setAnchor(created.id);
         return created;
     };
@@ -314,16 +315,15 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // What a row of the Adicionar list carries while it is dragged (never a
     // stage: the console's Prévia and Programa must not take it).
     const pickDrag = useRef(null);
-    const renumber = async (list) => {
-        for (const [i, it] of list.entries()) if (it.order !== i) await keryx.entities.ServiceItem.update(it.id, { order: i });
-    };
+    const renumber = (list) => savePlaces(keryx.entities.ServiceItem, placesOf(list));
     const menu = useContextMenu();
     const updateItem = (id, patch) => run(keryx.entities.ServiceItem.update(id, patch));
     const duplicate = async (it) => {
         const at = items.findIndex((x) => x.id === it.id) + 1;
         const list = items.slice();
         const { id: _id, created_date: _c, updated_date: _u, created_by_id: _b, ...rest } = it;
-        const copy = await keryx.entities.ServiceItem.create({ ...rest, title: `${it.title} (cópia)`, order: at });
+        const copy = await run(keryx.entities.ServiceItem.create({ ...rest, title: `${it.title} (cópia)`, order: at }));
+        if (!copy?.id) return;
         list.splice(at, 0, copy);
         await run(renumber(list), "Item duplicado.");
     };
@@ -416,7 +416,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, endPlace(items))), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -432,7 +432,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, endPlace(items))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
     // back to its own choice).

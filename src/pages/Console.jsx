@@ -40,6 +40,7 @@ import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
+import { savePlaces } from "@/lib/console/setlistOrder";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
 import TopBar from "@/components/console/TopBar";
@@ -597,7 +598,7 @@ export default function Console() {
             for (const id of plan.drop) {
                 const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
                 const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
-                for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
+                await savePlaces(keryx.entities.ServiceItem, moved.map((it) => ({ ...it, serviceId: plan.keep })));
                 for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
                 await keryx.entities.Service.delete(id);
             }
