@@ -1,7 +1,7 @@
 // node --test src/lib/console/draftRecovery.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DRAFT_DAYS, draftPrefix, pickDraft } from "./draftRecovery.js";
+import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft } from "./draftRecovery.js";
 import { songRevision } from "./songRevision.js";
 
 const now = 1000 * 60 * 60 * 24 * 365;
@@ -45,4 +45,42 @@ test("the newest of the page's own id; this window's never; old and broken ones 
     const { offer, drop } = pickDraft(list, { prefix, own, stamp: "s", now });
     assert.equal(offer.name, `${prefix}w2`);
     assert.deepEqual(drop, [`${draftPrefix("song:b")}w4`, `${prefix}w5`, `${prefix}w6`]);
+});
+
+test("a draft is written once every half second of typing, and at once on leaving (PERF-017)", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const kept = {};
+    let writes = 0;
+    const drafts = draftWriter({ setItem: (k, v) => { kept[k] = v; writes += 1; }, removeItem: (k) => { delete kept[k]; } }, () => 7);
+    const text = () => (kept[own] ? JSON.parse(kept[own]).data.lyrics : null);
+    // Ten keys in half a second: one write, of the last one.
+    for (let i = 1; i <= 10; i++) { drafts.put(own, "r1", { lyrics: "x".repeat(i) }); t.mock.timers.tick(WRITE_MS / 10); }
+    assert.deepEqual([writes, text()], [1, "x".repeat(10)]);
+    assert.equal(JSON.parse(kept[own]).at, 7);
+    // Typing on and on never keeps it waiting.
+    for (let i = 0; i < 30; i++) { drafts.put(own, "r1", { lyrics: `y${i}` }); t.mock.timers.tick(WRITE_MS / 10); }
+    assert.equal(writes, 4);
+    // The same content again is not written again.
+    drafts.put(own, "r1", { lyrics: "y29" });
+    drafts.flush();
+    assert.equal(writes, 4);
+    // The page goes with one waiting: written now.
+    drafts.put(own, "r1", { lyrics: "fim" });
+    drafts.flush();
+    assert.equal(text(), "fim");
+    // Saved or thrown away: the one waiting goes too.
+    drafts.put(own, "r1", { lyrics: "tarde" });
+    drafts.clear(own);
+    t.mock.timers.tick(WRITE_MS * 2);
+    drafts.flush();
+    assert.equal(kept[own], undefined);
+    // Another song in the same page: each its own.
+    drafts.put(own, "r1", { lyrics: "a" });
+    drafts.put(`${own}2`, "r2", { lyrics: "b" });
+    drafts.flush();
+    assert.deepEqual([text(), JSON.parse(kept[`${own}2`]).data.lyrics], ["a", "b"]);
+    // A full storage never breaks the page.
+    const full = draftWriter({ setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => {} });
+    full.put(own, "r1", {});
+    full.flush();
 });

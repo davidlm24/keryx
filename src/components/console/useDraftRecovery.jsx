@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Btn } from "./kx";
-import { draftPrefix, pickDraft } from "@/lib/console/draftRecovery";
+import { draftPrefix, draftWriter, pickDraft } from "@/lib/console/draftRecovery";
 
 // A local checkpoint is never committed automatically. Keep each window's
 // writes separate and only recover against the same saved revision (which
@@ -10,7 +10,8 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
     const prefix = id && draftPrefix(id);
     const [owner] = useState(() => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`);
     const [offer, setOffer] = useState(null);
-    const current = useRef(null);
+    // Written a moment after the change, not on every key (draftWriter).
+    const [drafts] = useState(() => draftWriter({ setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) }));
     const key = prefix && prefix + owner;
     useEffect(() => {
         if (!prefix) return;
@@ -23,20 +24,16 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
         } catch { /* Local storage may be unavailable. */ }
         setOffer(latest);
     }, [prefix, stamp, key, older]);
-    const clear = useCallback(() => {
-        try { if (key) localStorage.removeItem(key); } catch { /* best effort */ }
-        current.current = null;
-    }, [key]);
+    const clear = useCallback(() => { if (key) drafts.clear(key); }, [key, drafts]);
     useEffect(() => {
         if (!key) return;
         if (!dirty) { clear(); return; }
-        try {
-            const value = JSON.stringify({ stamp, data: snapshot });
-            if (value === current.current) return;
-            localStorage.setItem(key, JSON.stringify({ stamp, data: snapshot, at: Date.now() }));
-            current.current = value;
-        } catch { /* Saving to the library remains available. */ }
-    }, [key, stamp, dirty, snapshot, clear]);
+        drafts.put(key, stamp, snapshot);
+    }, [key, stamp, dirty, snapshot, clear, drafts]);
+    useEffect(() => {
+        window.addEventListener("pagehide", drafts.flush);
+        return () => { window.removeEventListener("pagehide", drafts.flush); drafts.flush(); };
+    }, [drafts]);
     const resolve = (take) => {
         if (take && restore(offer.data, offer) === false) return;
         try {

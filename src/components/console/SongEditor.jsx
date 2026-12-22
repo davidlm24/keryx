@@ -1,5 +1,5 @@
 import { useDraftRecovery } from "./useDraftRecovery";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useLibrary } from "./useConsoleData";
@@ -9,7 +9,7 @@ import { useExportVideo } from "./ExportVideoDialog";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Empty, WinBar, useUnloadGuard } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
-import { frameState } from "@/lib/console/lyricVideo";
+import { thumbFrames } from "@/lib/console/songThumbs";
 import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
@@ -49,6 +49,19 @@ const readThumbs = () => { try { const v = localStorage.getItem(THUMBS_KEY); ret
 const NEW_SONG = { title: "", artist: "", lyrics: "", duration: null, category: "worship", audio_url: "", playback_mode: "", background_image: "", theme_id: "", part_themes: {}, slides: [], font_size: "", font_family: "sans", text_effect: "shadow", text_color: "#ffffff", bpm: null, song_key: "", chords: "", musician_notes: "", ccli_number: "", is_favorite: false, follow_mode: "", slide_seconds: null, start_at: null, end_at: null, end_fade: null, intro_mode: "" };
 const unCR = (t) => String(t ?? "").replace(/\r\n?/g, "\n");
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+// One slide as the screens draw it: drawn again only when what it shows
+// changes (thumbFrames keeps the frame), so a letter typed redraws its slide.
+const SlideThumb = memo(function SlideThumb({ frame, i, sel, label, heading, note, fit, warn, fitTitle, onPick, onMenu }) {
+    return (
+        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
+            <ScreenRenderer state={frame} preview />
+            <span className="n">{i + 1}{note}</span>
+            {heading && <span className="lab">{label}</span>}
+            <span className={"fit" + (warn ? " is-warn" : "")} title={fitTitle}>{fit}</span>
+        </button>
+    );
+});
 
 // The song editor (canvas artboard 16), inside the console: song data and
 // style on the left, the lyrics in the middle, the live slide split and the
@@ -260,15 +273,21 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setResplit(true);
     };
 
-    // One rendered state, every thumbnail points at its slide (frameState:
+    // One rendered state, every thumbnail points at its slide (thumbFrames:
     // without the intro a song that follows its marks is sent with, which
-    // drew the background alone on every thumbnail).
+    // drew the background alone on every thumbnail). The previews come after
+    // the letter: what is typed shows at once, they follow (PERF-017).
+    const late = useDeferredValue(useMemo(() => ({ song, slides, starts }), [song, slides, starts]));
+    const [openedAt] = useState(() => keryx.live.now()); // a preview's time stands still
     const doc = useMemo(() => {
-        if (!song || !slides.length) return null;
+        if (!late.song || !late.slides.length) return null;
         // Stamped like a send: the default theme dresses it when it follows.
-        const t = keryx.live.now();
-        try { return applyWithFundo(emptyState(t), "content.show", c.stamp("content.show", { ...songContent({ ...song, slides }, {}, themes), kind: "lyrics" }), t); } catch { return null; }
-    }, [song, slides, themes, c.stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+        try { return applyWithFundo(emptyState(openedAt), "content.show", c.stamp("content.show", { ...songContent({ ...late.song, slides: late.slides }, {}, themes), kind: "lyrics" }), openedAt); } catch { return null; }
+    }, [late, themes, c.stamp, openedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    const drawn = useRef([]);
+    const frames = useMemo(() => (drawn.current = thumbFrames(doc, showChords, drawn.current)), [doc, showChords]);
+    const slideMenuNow = useRef(null);
+    const thumbMenu = useCallback((e, i) => slideMenuNow.current?.(e, i), []);
 
     // A part with no lyrics (Ministração) goes alone between blank lines:
     // it is a slide of its own (songImport.js isNoLyrics).
@@ -330,6 +349,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             { label: "Dividir em dois", icon: "minus", disabled: !span || rows.length < 2, onSelect: splitInTwo },
         ] });
     };
+    slideMenuNow.current = slideMenu;
     // Importing a cifra replaces the lyrics: with lyrics already there, ask.
     const confirmCifraReplace = async () => {
         if (!String(song?.lyrics || "").trim()) return true;
@@ -624,7 +644,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                 <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
                     <div className={"ed-thumbs is-" + thumbs}>
-                        {doc && slides.map((s, i) => {
+                        {doc && late.slides.map((s, i) => {
                             // The look the song goes on air with (its theme's
                             // size and font, stamped in doc), the font measured.
                             const sent = { ...doc.content.style, ...(doc.content.slides?.[i]?.style || {}) };
@@ -633,12 +653,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                                 ? (fit.wraps.length === 1 ? "A linha " + fit.wraps[0] + " é longa" : "As linhas " + fit.wraps.join(", ") + " são longas") + " para este tamanho de letra (cabem uns " + fit.limit + " caracteres por linha; a mais longa tem " + fit.longest + "): a fonte deste slide diminui para cada linha caber numa linha da tela"
                                 : fit.lines + (fit.lines === 1 ? " linha, " : " linhas, ") + fit.chars + " caracteres · cabe na tela";
                             return (
-                            <button type="button" key={i} className={`ed-th kx-t ${i === sel ? "is-sel" : ""}`} onClick={() => setSel(i)} onContextMenu={(e) => slideMenu(e, i)} title={s.label || `Slide ${i + 1}`}>
-                                <ScreenRenderer state={{ ...doc, content: { ...frameState(doc, i).content, ...(showChords ? { show: { chords: true, labels: true } } : {}) } }} preview />
-                                <span className="n">{i + 1}{advance === "time" ? (s.duration > 0 ? ` · ${s.duration} s` : "") : Number.isFinite(starts[i]) ? ` · ${mmss(starts[i])}` : ""}</span>
-                                {s.label && (i === 0 || slides[i - 1].label !== s.label) && <span className="lab">{s.label}</span>}
-                                <span className={"fit" + (fit.wraps.length ? " is-warn" : "")} title={fitTitle}>{fit.lines} l · {fit.chars} c{fit.wraps.length ? " · fonte menor" : ""}</span>
-                            </button>
+                                <SlideThumb key={i} frame={frames[i]} i={i} sel={i === sel} label={s.label || ""} heading={Boolean(s.label) && (i === 0 || late.slides[i - 1].label !== s.label)}
+                                    note={advance === "time" ? (s.duration > 0 ? ` · ${s.duration} s` : "") : Number.isFinite(late.starts[i]) ? ` · ${mmss(late.starts[i])}` : ""}
+                                    fit={`${fit.lines} l · ${fit.chars} c${fit.wraps.length ? " · fonte menor" : ""}`} warn={fit.wraps.length > 0} fitTitle={fitTitle} onPick={setSel} onMenu={thumbMenu} />
                             );
                         })}
                     </div>

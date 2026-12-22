@@ -34,3 +34,40 @@ export function pickDraft(entries, { prefix, own, stamp, now, older = false }) {
     }
     return { offer, drop };
 }
+
+// Keeping them: every key typed wrote the whole song to localStorage, on the
+// thread that draws the letter (audit 2026-12-22, PERF-017). The last one put
+// is written WRITE_MS after the first change it holds, at once with flush
+// (the page or the window going), never after clear (saved, thrown away).
+export const WRITE_MS = 500;
+export function draftWriter(storage, now = () => Date.now()) {
+    let waiting = null; // { name, stamp, data }
+    let timer = null;
+    let last = null; // { name, value } as written
+    const flush = () => {
+        clearTimeout(timer);
+        timer = null;
+        if (!waiting) return;
+        const { name, stamp, data } = waiting;
+        waiting = null;
+        try {
+            const value = JSON.stringify({ stamp, data });
+            if (last?.name === name && last.value === value) return;
+            storage.setItem(name, JSON.stringify({ stamp, data, at: now() }));
+            last = { name, value };
+        } catch { /* Saving to the library remains available. */ }
+    };
+    return {
+        flush,
+        put(name, stamp, data) {
+            if (waiting && waiting.name !== name) flush();
+            waiting = { name, stamp, data };
+            timer ??= setTimeout(flush, WRITE_MS);
+        },
+        clear(name) {
+            if (waiting?.name === name) { waiting = null; clearTimeout(timer); timer = null; }
+            if (last?.name === name) last = null;
+            try { storage.removeItem(name); } catch { /* best effort */ }
+        },
+    };
+}
