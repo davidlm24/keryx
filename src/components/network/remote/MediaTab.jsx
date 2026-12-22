@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
-import { addToSetlistArgs, allowed, chipOf, emptyList, joinPage, libraryArgs, MEDIA_CHIPS, mediaRow, SEARCH_DEBOUNCE_MS, sendMediaArgs } from "@/lib/network/remoteView";
+import { addToSetlistArgs, allowed, chipOf, emptyList, joinPage, libraryArgs, MEDIA_CHIPS, SEARCH_DEBOUNCE_MS, sendMediaArgs } from "@/lib/network/remoteView";
+import { libraryRows, rowPlanArgs, stillAdded } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet } from "./parts";
 import AirSlides from "./AirSlides";
 
@@ -30,6 +31,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
     const [where, setWhere] = useState(false);
     // The row + Setlist just added (no toast since 2026-11-07: the button says so).
     const [added, setAdded] = useState(null);
+    useEffect(() => { setAdded((a) => stillAdded(a, pick)); }, [added, pick]);
     const keyRef = useRef(key);
     const asking = useRef(false);
     const sentinel = useRef(null);
@@ -76,14 +78,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
         return () => io.disconnect();
     }, [list, failed, more]);
 
-    const rows = list.rows.flatMap((source) => {
-        const row = mediaRow(source);
-        if (!source.versions?.length) return [row];
-        return source.versions.map((v) => ({
-            ...row, id: JSON.stringify([row.id, v.id]), fileId: row.id, songId: v.id,
-            title: v.title, sub: [row.title, v.sub].filter(Boolean).join(" · "),
-        }));
-    });
+    const rows = libraryRows(list.rows);
     const picked = rows.find((r) => r.id === pick) || null;
     const meta = chipOf(chip);
     const canPick = allowed("sendMedia", { kind: meta.send, id: "x" }, c.flags);
@@ -93,7 +88,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
     // A song on air: its slides on this page (N7).
     const song = live?.content?.kind === "lyrics" && (live.content.slides || []).length > 0 ? live.content : null;
     const sentSong = () => { done(); if (chip === "songs") setSlidesOpen(true); };
-    const plan = picked && caps.has("plan") ? addToSetlistArgs(picked.songId ? "songs" : chip, picked.songId || picked.id) : null;
+    const plan = picked && caps.has("plan") ? rowPlanArgs(chip, picked) : null;
     // A new chip or search starts the list from the top.
     useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [key]);
 

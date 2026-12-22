@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
-import { nextCommand, scrollsToAir } from "./remoteTabs.js";
+import { libraryRows, nextCommand, rowPlanArgs, scrollsToAir, stillAdded } from "./remoteTabs.js";
+import { libraryPage } from "../console/remote.js";
 
 test("the strip's gold button sends the item whose title it shows, never the one after it (DEZ-058)", () => {
     const items = [{ id: "a", title: "Hino" }, { id: "b", title: "Oferta" }, { id: "c", title: "Aviso", st: "missing" }];
@@ -34,4 +35,30 @@ test("a list comes back to the item on air when its tab is opened, and as the ai
     assert.equal(scrollsToAir({ active: true, air: "a" }, { active: true, air: null }), false, "nothing on air");
     // A row held or picked: the list stays where the finger is.
     assert.equal(scrollsToAir({ active: true, air: "a" }, { active: true, air: "b", busy: true }), false);
+});
+
+test("“Na setlist” answers the tap on + Setlist: another pick, or this one picked again, brings the button back (DEZ-071)", () => {
+    let added = stillAdded("a", "a");
+    assert.equal(added, "a", "the row just added, still picked");
+    added = stillAdded(added, null);
+    assert.equal(added, null, "the × of the pick");
+    assert.equal(stillAdded(added, "a"), null, "picked once more: + Setlist again");
+    assert.equal(stillAdded("a", "b"), null, "another row");
+    assert.equal(stillAdded("João 3:16|", "João 3:16|ARA"), null, "the passage in another version");
+});
+
+test("a file with two lyrics is one row a song, in the Biblioteca and in the Setlist's +; each goes by its song (DEZ-423)", () => {
+    const songs = [
+        { id: "s1", title: "Grande é o Senhor", artist: "Igreja", audio_url: "http://x/p.mp4", slides: [{ text: "a", start: 1 }] },
+        { id: "s2", title: "Great is the Lord", artist: "Church", audio_url: "http://x/p.mp4", slides: [{ text: "a", start: 1 }] },
+    ];
+    const media = [{ id: "m1", title: "Playback", type: "video", file_url: "http://x/p.mp4" }, { id: "m2", title: "Vinheta", type: "video", file_url: "http://x/v.mp4" }];
+    const page = libraryPage({ tab: "media", kind: "video", songs, media });
+    const rows = libraryRows(page.rows);
+    assert.deepEqual(rows.map((r) => r.title), ["Grande é o Senhor", "Great is the Lord", "Vinheta"]);
+    assert.equal(new Set(rows.map((r) => r.id)).size, 3, "each its own id: adding one does not mark the other");
+    assert.equal(rows[0].fileId, "m1");
+    assert.match(rows[0].sub, /^Playback · /);
+    assert.deepEqual(rows.map((r) => rowPlanArgs("video", r)), [{ kind: "song", id: "s1" }, { kind: "song", id: "s2" }, { kind: "media", id: "m2" }]);
+    assert.equal(rowPlanArgs("pieces", { id: "p1" }), null, "an aviso never");
 });

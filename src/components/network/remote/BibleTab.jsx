@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
 import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
+import { stillAdded } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet } from "./parts";
 
 // Bíblia (owner 2026-10-28, M4 = A): the chapter's text takes the screen,
@@ -63,6 +64,8 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const open = (r) => { jump.current = r.verseStart ?? null; setRef(r); setSheet(null); };
     const book = ref ? bookOf(ref.book) : null;
     const label = ref ? refLabel(ref) : "";
+    const passage = `${label}|${version}`;
+    useEffect(() => { setAdded((a) => stillAdded(a, passage)); }, [added, passage]);
     const sendVersion = found?.ok ? found.version || shownVersion : shownVersion;
     const plan = !readOnly && caps.has("plan") ? biblePlanArgs(ref, version) : null;
     const rows = found?.ok ? verseRows(found.verses, ref) : [];
@@ -148,9 +151,9 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 <SendBar active={active}>
                             <div className="rm-sendrow">
                                 <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={!found?.ok} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
-                                {plan && (added === `${label}|${version}`
+                                {plan && (added === passage
                                     ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
-                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={!found?.ok} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}
+                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={!found?.ok} label={`Adicionar ${label} à setlist`} then={() => setAdded(passage)}><Icon name="plus" size={18} />Setlist</Cmd>)}
                                 {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef((r) => ({ ...r, verseStart: null, verseEnd: null }))} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
                             </div>
                 </SendBar>
