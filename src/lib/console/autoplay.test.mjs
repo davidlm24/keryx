@@ -333,3 +333,21 @@ test("the next track of a list playing under it does not cancel the countdown (D
     const turned = applyOp(live, "audio.advance", { fromIndex: 0 }, T0 + MIN + 100);
     assert.deepEqual(watched((now) => ({ live: now < T0 + MIN + 100 ? live : turned, item: pic }), T0 + 200, T0 + 2 * MIN).did.map(([w]) => w), ["act"]);
 });
+
+test("a video or picture of the Escola bíblica ends as the Mídia's does (DEZ-337)", () => {
+    const item = { id: "i1", type: "MATERIAL", contentId: "mat1", duration: 300 };
+    const at = (live) => () => ({ live, item });
+    const video = run([["media.show", { kind: "video", url: "keryx-media://licao.mp4", id: "mat1", duration: 600 }, T0], onAir("i1")]);
+    const ended = applyOp(video, "media.clear", { ended: true }, T0 + 8 * MIN);
+    assert.deepEqual(watched((now) => ({ live: now < T0 + 8 * MIN ? video : ended, item }), T0, T0 + 12 * MIN).did, [["act", 8 * MIN]], "its end, never the item's 5:00");
+    assert.deepEqual(watched(at(video), T0, T0 + 12 * MIN).did, [["act", 10 * MIN - TICK]], "played to its length");
+    const loading = run([["media.show", { kind: "video", url: "keryx-media://licao.mp4", id: "mat1" }, T0], onAir("i1")]);
+    assert.deepEqual(watched(at(loading), T0, T0 + 12 * MIN).did, [], "no length known yet");
+    const esc = applyOp(video, "clear", {}, T0 + MIN);
+    assert.deepEqual(watched((now) => ({ live: now < T0 + MIN ? video : esc, item }), T0, T0 + 12 * MIN).did, [], "Esc");
+    const picture = run([["media.show", { kind: "image", url: "keryx-media://mapa.jpg", id: "mat1" }, T0], onAir("i1")]);
+    assert.deepEqual(watched(at(picture), T0, T0 + 12 * MIN).did, [["act", 5 * MIN]]);
+    // One made of slides: its duration, as always.
+    const slides = run([["content.show", { kind: "text", title: "Lição", slides: [{ text: "um" }], ref: { materialId: "mat1", serviceItemId: "i1" } }, T0], onAir("i1")]);
+    assert.deepEqual(watched(at(slides), T0, T0 + 12 * MIN).did, [["act", 5 * MIN]]);
+});

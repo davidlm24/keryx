@@ -140,3 +140,13 @@ test("neighbours: nothing on air -> the first playable item, no previous", () =>
     assert.equal(neighbours(items, "gone").next.id, "a");
     assert.deepEqual(neighbours([], "x"), { prev: null, next: null, prevIndex: null, nextIndex: null });
 });
+
+test("itemOnAir: a video or picture material plays on the projector by its own id (DEZ-337)", () => {
+    const items = [{ id: "i1", type: "MATERIAL", contentId: "mat1" }, { id: "i2", type: "MATERIAL", contentId: "mat2" }];
+    const live = (itemId, extra) => ({ session: { itemId }, ...extra });
+    assert.equal(itemOnAir(live("i1", { media: { kind: "video", id: "mat1" } }), items), true);
+    assert.equal(itemOnAir(live("i2", { media: { kind: "image", id: "mat1" } }), items), false, "another one's file");
+    assert.equal(itemOnAir(live("i1", { media: { kind: "image", id: "x" }, content: { ref: { materialId: "mat1" } } }), items), false, "covered by a picture");
+    assert.equal(itemOnAir(live("i1", { content: { ref: { materialId: "mat1" } } }), items), true, "slides, as before");
+    assert.equal(itemOnAir(live("i1", {}), items), false, "after Esc");
+});

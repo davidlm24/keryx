@@ -36,7 +36,8 @@ export const gapOf = (service, prefs) => {
 };
 
 const TYPE = (item) => String(item?.type || "").toUpperCase();
-const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT"]);
+// MATERIAL: an Escola material may be a video or a picture (stageFromMaterial).
+const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT", "MATERIAL"]);
 const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
@@ -126,7 +127,7 @@ export function endedAt({ live, item, now, reported = null, song = null }) {
     const url = t === "SONG" ? songUrl(live, song) : null;
     const e = live.ended;
     if (e && e.at >= since) {
-        if ((t === "VIDEO" || t === "AUDIO" || t === "IMAGE") && item.contentId && e.id === item.contentId) return e.at;
+        if (["VIDEO", "AUDIO", "IMAGE", "MATERIAL"].includes(t) && item.contentId && e.id === item.contentId) return e.at;
         if (url && e.url === url) return e.at;
     }
     const m = itemMedia(live, item, song);

@@ -46,7 +46,8 @@ export function neighbours(items, airId) {
     return { prev: prevIndex === null ? null : list[prevIndex], next: nextIndex === null ? null : list[nextIndex], prevIndex, nextIndex };
 }
 
-const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT"];
+// A material of the Escola may be a video or a picture (stageFromMaterial).
+const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT", "MATERIAL"];
 
 // Whether the session's Setlist item (live.session.itemId) is still on air
 // (the design audit's C-08): after Esc, or once something else went on air,
