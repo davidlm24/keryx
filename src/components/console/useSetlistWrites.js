@@ -101,15 +101,20 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
     // a stage's own `extra` (a pedido dragged in, withPedido) goes on its item.
     // `end`: at the end whatever the Prévia holds (the controle remoto, whose
     // operator does not see the console's Prévia).
-    const addStageToSetlist = useCallback(async (given, index, { silent = false, extra = {}, end = false } = {}) => {
+    const addStageToSetlist = useCallback(async (given, index, how = {}) => {
+        const { silent = false, extra = {}, end = false } = how;
         const tell = silent ? () => {} : say;
         const stages = (Array.isArray(given) ? given : [given]).filter(Boolean);
+        let asked = false;
         for (let i = 0; i < stages.length; i++) {
             if (!stages[i].versions) continue;
             const choice = await chooseSongVersion(stages[i]);
             if (!choice) return { added: [], left: stages.length, error: "Escolha cancelada." };
+            asked ||= choice !== stages[i];
             stages[i] = choice;
         }
+        // Which lyric was a question too: the list may be another by now.
+        if (asked) return late.current.addStageToSetlist(stages, index, how);
         const rows = stages.map((stage) => ({ stage, item: stageItem(stage) })).filter((r) => r.item);
         const left = stages.length - rows.length;
         if (!rows.length) { tell(addedAt([], left)); return { added: [], left }; }
@@ -194,7 +199,7 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
         } catch (err) { say(err?.message || "Não foi possível guardar no culto."); }
     }, [items, say]);
 
-    late.current = { service, ensureService, insertRow, saidAdded };
+    late.current = { service, ensureService, addStageToSetlist, insertRow, saidAdded };
     // The words are those of the list the row went into, as it was then.
     const words = useRef(saidAdded);
     const insertLate = useCallback((...args) => { words.current = late.current.saidAdded; return late.current.insertRow(...args); }, []);

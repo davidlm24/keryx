@@ -45,6 +45,9 @@ test("changing the papel de parede writes it alone, never the theme the page had
     const writes = readFileSync(new URL("../../components/console/useSetlistWrites.js", import.meta.url), "utf8");
     assert.match(writes, /const now = late\.current;\s*const row = await keryx\.entities\.Service\.update\(await now\.ensureService\(\), backgroundFields\(/);
     assert.match(writes, /await late\.current\.insertRow\(row, \{ after \}\)/);
+    // … and after asking which lyric of the file plays (chooseSongVersion).
+    assert.match(writes, /if \(asked\) return late\.current\.addStageToSetlist\(stages, index, how\);/);
+    assert.match(writes, /late\.current = \{ service, ensureService, addStageToSetlist, insertRow, saidAdded \};/);
 });
 
 test("the toast names the culto when another one became the active one while the library was open", () => {
