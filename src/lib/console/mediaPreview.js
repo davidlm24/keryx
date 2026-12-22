@@ -113,7 +113,8 @@ export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } 
     const list = prev.kind === "piece" ? prev.args?.playlist : null;
     if (!list?.some((p) => p.id === row.id)) return prev;
     const { title, args, left } = stageFromPieceList(list.map((p) => (p.id === row.id ? row : p)));
-    if (!args.playlist.length) return prev;
+    // Nobody left to go round: the aviso alone, as it was saved.
+    if (!args.playlist.length) return stageFromPiece(row);
     return { ...prev, title, args: { ...prev.args, playlist: args.playlist }, ...(left ? { left: [...(prev.left || []), ...left] } : {}) };
 }
 

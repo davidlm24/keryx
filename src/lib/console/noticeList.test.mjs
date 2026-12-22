@@ -75,8 +75,9 @@ test("one saved with no duration leaves the sequence waiting in the Prévia", ()
     assert.deepEqual([now.args.playlist.length, now.title, now.id], [3, "3 avisos em sequência", st.id]);
     assert.equal(sequenceSay(now), "Tocando 3 avisos. “Cronômetro” e “Almoço” ficaram de fora: não têm duração.");
     assert.equal(prevAfterNoticeSave(st, { ...four[2], text: "Almoço às 13h" }).args.playlist[2].text, "Almoço às 13h");
-    // The only one left: as it was (never an empty sequence).
-    assert.equal(prevAfterNoticeSave(stageFromPieceList([four[0], clock]), { ...four[0], duration: 0 }).args.playlist.length, 1);
+    // The only one left: that aviso by itself, as saved (never an empty sequence, never its old words).
+    const alone = prevAfterNoticeSave(stageFromPieceList([four[0], clock]), { ...four[0], text: "Novo", duration: 0 });
+    assert.deepEqual([alone.args.playlist, alone.args.item.text], [undefined, "Novo"]);
 });
 
 test("the Programa's pill and the send use it", () => {
