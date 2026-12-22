@@ -61,7 +61,9 @@ function createOutputManager({
         for (const w of windows.values()) {
             const held = heldOn.get(w);
             if (held === undefined || passed.has(w) || ids.includes(held)) continue;
-            passed.set(w, new Set([...known, ...ids].filter((id) => id !== held)));
+            // Only those of before: Windows may give the same projector
+            // another id (another port), out and in within one look.
+            passed.set(w, new Set([...known].filter((id) => id !== held)));
         }
         known = new Set(ids);
     };

@@ -642,3 +642,19 @@ test("auto: every monitor gone for a moment (Win+P): each output goes back to it
     assert.deepEqual(alone.opened[0].win.bounds, tela2.bounds);
     assert.equal(alone.opened[0].win.visible, true);
 });
+
+test("auto: the projector that comes back under another id in the same change is taken at once, with two monitors or three", () => {
+    const console1 = display(1, 0, true);
+    const projector = display(2, 1920, false);
+    const tela3 = display(3, 3840, false);
+    const again = { ...display(7, 1920, false), label: projector.label };
+    for (const rest of [[], [tela3]]) {
+        const { outputs, opened, screen } = manager({ monitors: [console1, projector, ...rest] });
+        outputs.open("/Projection");
+        const [{ win }] = opened;
+        screen.monitors = [console1, again, ...rest];
+        screen.emit("display-removed");
+        assert.equal(win.visible && win.fullScreen, true);
+        assert.deepEqual(row(outputs, "/Projection").placement.displayId, again.id);
+    }
+});
