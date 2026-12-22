@@ -208,7 +208,7 @@ function createStore({ file, schema, log = console.warn }) {
         return decodeRow(def, prepare(`SELECT * FROM ${quote(def.table)} WHERE id = ?`).get(String(id)));
     }
 
-    function insert(entity, def, data, { keepSystem = false, replace = false } = {}) {
+    function insert(entity, def, data, { keepSystem = false, replace = false, readBack = true } = {}) {
         const row = prepareWrite(entity, def, data, keepSystem);
         const now = new Date().toISOString();
         if (row.id == null || row.id === "") row.id = crypto.randomUUID();
@@ -228,7 +228,7 @@ function createStore({ file, schema, log = console.warn }) {
         }
         // A row that exists again is no longer deleted.
         if (isSynced(entity)) prepare(`DELETE FROM ${quote(TOMBSTONES)} WHERE entity = ? AND id = ?`).run(entity, String(row.id));
-        return getRow(def, row.id);
+        return readBack ? getRow(def, row.id) : null;
     }
 
     function update(entity, def, id, data) {
@@ -541,29 +541,50 @@ function createStore({ file, schema, log = console.warn }) {
     // replaces rows with the same id. Emits no events and records nothing.
     function importRows(entity, rows) {
         const def = entityDef(entity);
-        return transaction(() => rows.map((data) => insert(entity, def, data, { keepSystem: true, replace: true }))).length;
+        transaction(() => { for (const data of rows) insert(entity, def, data, { keepSystem: true, replace: true, readBack: false }); });
+        return rows.length;
     }
 
     // Removes every row of a computer's own entity whose column is `value`
     // (an edition's 31k verses at once, Configurações › Bíblias › Excluir…).
     // Never for a synced entity: those deletes must travel. Emits no events
-    // and records nothing, like importRows. -> the number of rows removed.
-    function dropRows(entity, column, value) {
+    // and records nothing, like importRows. `limit`: at most that many, so the
+    // caller can take turns (bibleWrite.cjs). -> the number of rows removed.
+    function dropRows(entity, column, value, { limit = null } = {}) {
         const def = entityDef(entity);
         if (isSynced(entity)) throw new StoreError(`${entity} é sincronizada: apague linha por linha.`, 400);
         if (!def.columns[column]) throw new StoreError(`Campo '${column}' não existe em ${entity}.`, 400);
-        return Number(transaction(() => prepare(`DELETE FROM ${quote(def.table)} WHERE ${quote(column)} = ?`).run(value)).changes);
+        const some = limit ? ` AND rowid IN (SELECT rowid FROM ${quote(def.table)} WHERE ${quote(column)} = ? LIMIT ?)` : "";
+        return Number(transaction(() => prepare(`DELETE FROM ${quote(def.table)} WHERE ${quote(column)} = ?${some}`).run(value, ...(limit ? [value, limit] : []))).changes);
+    }
+
+    // The rows of `from` take the place of the rows of `to`, in one short
+    // transaction: a book of a staged edition over the old one's
+    // (bibleWrite.cjs). Their ids start with that value. `only`: { book: … }.
+    // Never for a synced entity; emits nothing. -> the number of rows moved.
+    function swapRows(entity, column, from, to, only = {}) {
+        const def = entityDef(entity);
+        if (isSynced(entity)) throw new StoreError(`${entity} é sincronizada: apague linha por linha.`, 400);
+        for (const c of [column, ...Object.keys(only)]) if (!def.columns[c]) throw new StoreError(`Campo '${c}' não existe em ${entity}.`, 400);
+        const where = [column, ...Object.keys(only)].map((c) => `${quote(c)} = ?`).join(" AND ");
+        return transaction(() => {
+            prepare(`DELETE FROM ${quote(def.table)} WHERE ${where}`).run(to, ...Object.values(only));
+            return Number(prepare(`UPDATE ${quote(def.table)} SET ${quote(column)} = ?, id = ? || substr(id, ?) WHERE ${where}`)
+                .run(to, to, String(from).length + 1, from, ...Object.values(only)).changes);
+        });
     }
 
     // The single local operator profile behind auth.me() and entities.User.
     db.prepare(`INSERT OR IGNORE INTO ${quote(schema.entities.User.table)} (id, created_date, updated_date, ${Object.keys(PROFILE_DEFAULTS).map(quote).join(", ")}) VALUES (?, ?, ?, ${Object.keys(PROFILE_DEFAULTS).map(() => "?").join(", ")})`)
         .run(PROFILE_ID, new Date().toISOString(), new Date().toISOString(), ...Object.values(PROFILE_DEFAULTS));
 
-    // { value: rowCount } for one column, e.g. installed Bible versions.
-    function countBy(entity, column) {
+    // { value: rowCount } for one column, e.g. installed Bible versions;
+    // `only` counts the rows with those values ({ version: "NVI" }).
+    function countBy(entity, column, only = {}) {
         const def = entityDef(entity);
-        if (!def.columns[column]) throw new StoreError(`Campo '${column}' não existe em ${entity}.`, 400);
-        const rows = prepare(`SELECT ${quote(column)} AS value, COUNT(*) AS n FROM ${quote(def.table)} GROUP BY ${quote(column)}`).all();
+        for (const c of [column, ...Object.keys(only)]) if (!def.columns[c]) throw new StoreError(`Campo '${c}' não existe em ${entity}.`, 400);
+        const where = Object.keys(only).map((c) => `${quote(c)} = ?`).join(" AND ");
+        const rows = prepare(`SELECT ${quote(column)} AS value, COUNT(*) AS n FROM ${quote(def.table)}${where ? ` WHERE ${where}` : ""} GROUP BY ${quote(column)}`).all(...Object.values(only));
         return Object.fromEntries(rows.filter((r) => r.value !== null).map((r) => [r.value, r.n]));
     }
 
@@ -854,6 +875,7 @@ function createStore({ file, schema, log = console.warn }) {
         call,
         importRows,
         dropRows,
+        swapRows,
         countBy,
         tombstones,
         pruneTombstones,

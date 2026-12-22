@@ -36,7 +36,7 @@ const { createGerarFiles } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
-const { installedVersions, installFromSource, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
+const { installedVersions, installFromSource, recoverInstalls, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
 const { createBibleSetup } = require("./bibleSetup.cjs");
 const { createConsoleZoom, zoomCommand } = require("./consoleZoom.cjs");
 const windowState = require("./windowState.cjs");
@@ -694,7 +694,9 @@ app.whenReady().then(async () => {
     bibleSetup = createBibleSetup({
         settings,
         known: Object.keys(BIBLE_SOURCES),
-        install: (version) => installFromSource(store, version),
+        install: (version, { ready }) => installFromSource(store, version, undefined, { ready }),
+        // Never while the church sees something (Tela preta and the Logo cover it).
+        busy: () => { const now = live && live.get(); return Boolean(now && now.screen === "show" && liveRules.isOnAir(now)); },
         installed: () => installedVersions(store),
         notify: (n) => notifications.add(n),
         onChange: (state) => broadcast("keryx:bible:setup", state),
@@ -1027,7 +1029,9 @@ app.whenReady().then(async () => {
         system.backupNow("ao abrir");
     } catch { /* logged; the app still opens */ }
     if (!SMOKE) {
-        bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
+        // An edition a closed KERYX left half-way first (bibleWrite.cjs).
+        recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`))
+            .then(() => bibleSetup.start()).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
         powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
     }
 
@@ -1091,6 +1095,7 @@ app.on("will-quit", () => {
     if (soundEngine) soundEngine.stop();
     if (videoCuts) videoCuts.stop();
     if (sync) sync.stop();
+    if (bibleSetup) bibleSetup.stop();
     if (gerarInbox) gerarInbox.stop();
     if (gerarOutbox) gerarOutbox.stop();
     if (gerarLibrary) gerarLibrary.stop();

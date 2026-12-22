@@ -224,7 +224,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 return json(res, 200, { data: Boolean(done) });
             }
             if (route === "outputs" && req.method === "GET") return json(res, 200, { data: OUTPUTS.map(({ key, label, windowName }) => ({ key, label, windowName })) });
-            if (route === "bible" && req.method === "GET") return json(res, 200, { data: store.countBy("BibleVerse", "version") });
+            if (route === "bible" && req.method === "GET") return json(res, 200, { data: bible.installedVersions(store) });
             // This PC's fonts, as the desktop's main process lists them.
             if (route === "fonts" && req.method === "GET") return json(res, 200, { data: await systemFonts.list() });
             if (route === "font" && req.method === "GET") {
@@ -269,7 +269,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
             }
             if (route === "bible-own" && req.method === "POST") {
                 const { op, ...args } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
-                try { return json(res, 200, { data: op === "remove" ? ownBible.remove(args.sigla) : ownBible.install(args) }); } catch (err) { return json(res, 200, failure(err)); }
+                try { return json(res, 200, { data: op === "remove" ? await ownBible.remove(args.sigla) : await ownBible.install(args) }); } catch (err) { return json(res, 200, failure(err)); }
             }
             if (route === "media" && req.method === "POST") {
                 const bytes = await readBody(req, MAX_FILE);

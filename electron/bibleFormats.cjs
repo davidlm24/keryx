@@ -76,17 +76,22 @@ const bookOf = (name) => BOOKS.get(key(name)) || null;
 // numbers (<S>…</S>) go with their content, <br> is a space, other tags
 // leave their words, entities are decoded.
 const ENTITIES = { quot: '"', amp: "&", lt: "<", gt: ">", nbsp: " ", apos: "'" };
+// Most verses need none of it, and an edition has 31,000: each step runs only
+// where its sign is there (the whole edition is cleaned in one go).
 function cleanVerse(text) {
-    return String(text ?? "")
-        .replace(/<(sup|S)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-        .replace(/<br\s*\/?>/gi, " ")
-        .replace(/<[^>]*>/g, "")
-        .replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
-        .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-        .replace(/&([a-z]+);/gi, (m, e) => ENTITIES[e.toLowerCase()] ?? m)
-        .replace(/\s+([,.;:!?])/g, "$1")
-        .replace(/\s+/g, " ")
-        .trim();
+    let s = String(text ?? "");
+    if (s.includes("<")) {
+        s = s.replace(/<(sup|S)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+            .replace(/<br\s*\/?>/gi, " ")
+            .replace(/<[^>]*>/g, "");
+    }
+    if (s.includes("&")) {
+        s = s.replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
+            .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
+            .replace(/&([a-z]+);/gi, (m, e) => ENTITIES[e.toLowerCase()] ?? m);
+    }
+    if (/\s[\s,.;:!?]|[^\S ]/.test(s)) s = s.replace(/\s+([,.;:!?])/g, "$1").replace(/\s+/g, " ");
+    return s.trim();
 }
 
 const LANGS = [[/^(pt|por|portugu)/i, "Português"], [/^(en|eng|english|ingl)/i, "Inglês"], [/^(es|spa|span|espa)/i, "Espanhol"]];

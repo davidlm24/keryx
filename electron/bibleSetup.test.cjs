@@ -12,9 +12,10 @@ function memorySettings(initial = {}) {
 
 // A fake source: `answers[version]` is "ok", an HTTP status to fail with, or
 // a function; every install is logged.
-function rig({ answers = {}, here = {}, initial = {} } = {}) {
+function rig({ answers = {}, here = {}, initial = {}, downloading = null, ...options } = {}) {
     const settings = memorySettings(initial);
     const log = [];
+    const written = [];
     const notes = [];
     const pushed = [];
     const timers = [];
@@ -23,8 +24,11 @@ function rig({ answers = {}, here = {}, initial = {} } = {}) {
         settings,
         known: KNOWN,
         installed: () => installed,
-        install: async (v) => {
+        install: async (v, { ready } = {}) => {
             log.push(v);
+            if (downloading) await downloading(v);
+            if (ready) await ready();
+            written.push(v);
             const a = answers[v];
             if (typeof a === "function") return a(v);
             if (a === "ok" || a === undefined) { installed[v] = 31000; return { version: v, verses: 31000 }; }
@@ -36,8 +40,9 @@ function rig({ answers = {}, here = {}, initial = {} } = {}) {
         now: () => new Date("2026-10-27T12:00:00Z"),
         setTimer: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; },
         clearTimer: () => {},
+        ...options,
     });
-    return { setup, settings, log, notes, pushed, timers, installed };
+    return { setup, settings, written, log, notes, pushed, timers, installed };
 }
 
 test("the answer is kept, the editions download one by one, the bell says what came", async () => {
@@ -129,4 +134,43 @@ test("one pass at a time: a second flush while one runs waits for it", async () 
     release();
     await a;
     assert.deepEqual(r.log, ["NVI"]);
+});
+
+test("with something on air nothing downloads nor is written; it goes on when the air ends", async () => {
+    let onAir = true;
+    const waits = [];
+    const r = rig({
+        busy: () => onAir,
+        // Each wait is let go by hand.
+        wait: () => new Promise((resolve) => { waits.push(resolve); }),
+        // A song goes on air while the ARA downloads.
+        downloading: async (v) => { if (v === "ARA") onAir = true; },
+    });
+    const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((resolve) => { setImmediate(resolve); }); assert.ok(ok()); };
+    await r.setup.choose(["NVI", "ARA"]);
+    await until(() => waits.length === 1);
+    assert.deepEqual(r.log, [], "no download starts");
+    assert.equal((await r.setup.state()).installing, null);
+    waits.shift()();
+    await until(() => waits.length === 1);
+    assert.deepEqual(r.log, [], "still on air");
+    onAir = false;
+    waits.shift()();
+    await until(() => r.log.includes("ARA") && waits.length === 1);
+    assert.deepEqual(r.written, ["NVI"], "the ARA came down, and waits to be written");
+    onAir = false;
+    waits.shift()();
+    await r.setup.flush();
+    assert.deepEqual(r.written, ["NVI", "ARA"]);
+    assert.deepEqual((await r.setup.state()).done, ["NVI", "ARA"]);
+});
+
+test("KERYX closing in the middle is not a failure of the edition", async () => {
+    let r = null;
+    r = rig({ downloading: async () => { r.setup.stop(); throw new Error("database is not open"); } });
+    await r.setup.choose(["NVI"]);
+    await r.setup.flush();
+    assert.deepEqual(r.log, ["NVI"]);
+    assert.deepEqual(r.settings.store[SETTINGS_KEY].tries, {});
+    assert.deepEqual((await r.setup.state()).pending, ["NVI"]);
 });
