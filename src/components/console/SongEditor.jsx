@@ -23,6 +23,7 @@ import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
 import { syncProps, linesMarkedOf, marksPatch } from "@/lib/console/songMarks";
+import { songRevision, songWrite, saveSongOver } from "@/lib/console/songRevision";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
@@ -83,6 +84,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // song twice before the page swapped "new" for its id.
     const saving = useRef(false);
     const [dirty, setDirty] = useState(false);
+    // The song as it was opened (or last saved here): what Salvar compares
+    // with the row read again (songRevision.js), and its star.
+    const [opened, setOpened] = useState(null);
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
     const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, song?.updated_date, dirty,
@@ -131,6 +135,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         }
         keryx.entities.Song.get(songId).then((row) => {
             if (!alive) return;
+            setOpened({ rev: songRevision(row), starred: Boolean(row.is_favorite) });
             setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
@@ -358,7 +363,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
     };
     const showCifra = cifraKept || Boolean((song?.chords || "").trim());
-    const save = useCallback(async (patch = {}, fileChanges = []) => {
+    // `fileChanges`: the rows saved with it (Sincronizar's file and cut), made
+    // when the song is read again.
+    const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
         if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
         if (saving.current) return false;
@@ -376,24 +383,35 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             slides: slidesToSave(slides),
             ...patch,
         };
-        for (const k of ["id", "created_date", "updated_date", "created_by_id"]) delete data[k];
+        const isNew = songId === "new";
         let ok = false;
         try {
-            const changes = [...fileChanges];
-            changes.push({ entity: "Song", id: songId === "new" ? null : songId, stamp: song.updated_date, patch: data });
-            const saved = await keryx.entities.Media.saveTimeline(changes);
-            const row = saved.find((entry) => entry.entity === "Song").data;
-            setSong((previous) => ({ ...previous, ...row }));
-            recovery.clear();
-            setDirty(false);
-            c.say(songId === "new" ? `${data.title} criada.` : "Música salva.");
-            onSaved?.(row);
-            ok = true;
+            // The song sent on air meanwhile (its play count) saves without a
+            // word; one changed elsewhere asks (songRevision.js).
+            const saved = await saveSongOver({
+                opened: opened?.rev,
+                read: async () => (isNew ? null : keryx.entities.Song.get(songId)),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar o que está aqui por cima?`, ok: "Gravar por cima", danger: true }),
+                changes: async (fresh) => [...((await fileChanges?.()) || []), { entity: "Song", id: isNew ? null : songId, stamp: fresh?.updated_date, patch: songWrite(data, isNew ? undefined : opened?.starred) }],
+                write: (rows) => keryx.entities.Media.saveTimeline(rows),
+            });
+            if (saved) {
+                // This song is the last row sent: the file's other songs come
+                // before it (the first one's row was taken for this one's).
+                const row = saved[saved.length - 1].data;
+                setOpened({ rev: songRevision(row), starred: Boolean(row.is_favorite) });
+                setSong((previous) => ({ ...previous, ...row }));
+                recovery.clear();
+                setDirty(false);
+                c.say(isNew ? `${data.title} criada.` : "Música salva.");
+                onSaved?.(row);
+                ok = true;
+            }
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
         setBusy("");
         return ok;
-    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear]);
+    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear, opened, ask]);
 
     const remove = async () => {
         // The same question as the Biblioteca's: it says which Setlists use
@@ -453,11 +471,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             const source = pickedFile.current?.file_url === url ? pickedFile.current : mediaOfFile(libMedia, url);
             const filePatch = source && cutPatch(source, nextCut);
             const patch = { ...marksPatch(draftSong, marks, extra, { total: source?.duration }), ...cutPatch(song, nextCut) };
-            const fileChanges = [];
-            if (filePatch && Object.keys(filePatch).length) {
+            // The other songs on the file are read again too: one just sent on
+            // air would refuse the whole save by its play count.
+            const fileChanges = async () => {
+                if (!filePatch || !Object.keys(filePatch).length) return [];
                 const others = librarySongs.filter((s) => filesOfMedia(source).includes(s.audio_url) && s.id !== songId);
-                fileChanges.push(timelineFile(source, filePatch), ...sharedCutChanges(others, nextCut));
-            }
+                return [timelineFile(source, filePatch), ...sharedCutChanges(await Promise.all(others.map((s) => keryx.entities.Song.get(s.id))), nextCut)];
+            };
             if (!(await save(patch, fileChanges))) return false;
             onClose(all);
             return true;
