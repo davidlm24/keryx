@@ -1000,6 +1000,7 @@ app.whenReady().then(async () => {
             broadcast("keryx:sync:missing", names);
         },
     });
+    if (rescued) sync.afterRescue();
 
     // Baixar para a Mídia (electron/youtube.cjs): the installer's yt-dlp and
     // ffmpeg (resources/youtube; vendor/youtube in development), a copy of

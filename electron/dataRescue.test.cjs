@@ -187,3 +187,11 @@ test("the day in words: the hour only when the file is of that day, the year whe
     assert.equal(whenOf({ ...b, modified: day(21).toISOString() }, NOW), "sábado, 19 de dezembro", "copied on another day");
     assert.equal(whenOf(b, new Date(2027, 0, 3)), "sábado, 19 de dezembro de 2026, 08:05");
 });
+
+// The wiring main.cjs does, where no test can run it.
+test("main tells the sync of a rescue before any pass", () => {
+    const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
+    const told = main.indexOf("if (rescued) sync.afterRescue();");
+    assert.ok(told > main.indexOf("sync = createSyncControl("));
+    assert.ok(told < main.indexOf("sync.start("), "syncControl.test.cjs has what it does");
+});
