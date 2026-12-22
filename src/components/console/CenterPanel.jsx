@@ -4,9 +4,7 @@ import Icon from "./Icon";
 import { Monitor, Panel } from "./kx";
 import PlayerBar from "./PlayerBar";
 import MultiView from "./MultiView";
-import { applyOp, emptyState } from "@shared/live-state.mjs";
-import { stageOp } from "@/lib/console/stage";
-import { applyWithFundo } from "@/lib/console/backgroundSpec";
+import { previewDoc } from "@/lib/console/previewDoc";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { captionParts, pillState } from "@/lib/console/caption";
 import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
@@ -28,32 +26,7 @@ import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
 import { sendBlock } from "@/lib/console/sendBlock";
 
-// What the Prévia would look like on air: the stage applied with the live
-// state's own rules to a copy of the current look (background, logo,
-// overlays) — or, for another slide of what is on air, to a copy of what is
-// on air. Never sent.
-export function previewDoc(stage, cur, now, stamp) {
-    if (!stage) return null;
-    if (stage.airSlide && cur?.content) {
-        // A preview, never sent: the lock (which refuses goTo) does not apply to it,
-        // nor does a clip over the slides (it would hide the slide chosen).
-        try { return applyOp({ ...cur, locked: false, video: null }, "content.goTo", { index: stage.index }, now); } catch { return cur; }
-    }
-    const base = { ...emptyState(now), background: cur?.background || null, lockedLayers: cur?.lockedLayers || [], logo: cur?.logo || emptyState().logo, overlays: cur?.overlays || [] };
-    // A timer covers the item on air without taking it off: a Projeção whose
-    // drawing keeps the timer in a corner goes on showing it (DEZ-296).
-    if (stage.kind === "tool") Object.assign(base, { content: cur?.content || null, media: cur?.media || null });
-    try {
-        if (stage.video) return applyOp(base, "content.show", { title: stage.title, slides: [{ text: "" }] }, now);
-        const [op, args] = stageOp(stage);
-        // As send does it: the item's background replaces the Fundo.
-        return applyWithFundo(base, op, stamp ? stamp(op, args) : args, now);
-    } catch {
-        return base;
-    }
-}
-
-export { captionParts };
+export { captionParts, previewDoc };
 
 // The same as one line: "Programa · Canto · 2/6" (Escola bíblica, Saídas).
 export const captionOf = (doc, word) => {
@@ -297,7 +270,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
     // each, with the fix (owner 2026-10-27, P1 = A; onShowKind adds the kind
     // to that output's rule, the toast offers Desfazer).
     const outputRows = useOutputPrefRows();
-    const notShowing = useMemo(() => outputsNotShowing(prev, outputRows), [prev, outputRows]);
+    const notShowing = useMemo(() => outputsNotShowing(prev, outputRows, pdoc), [prev, outputRows, pdoc]);
     // The caption is a badge in the screen's top-left corner.
     const capTitle = prev ? prev.title : "";
     const capPos = prev && prev.slides.length > 1 ? `${prev.index + 1}/${prev.slides.length}` : "";

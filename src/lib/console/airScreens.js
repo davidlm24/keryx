@@ -128,14 +128,17 @@ export function alertLeftWords(outs) {
 // The outputs that normally show what is prepared and, by their rule, will
 // not (the Prévia says so before it goes on air, with the fix: P1 = A).
 // `rows` are the OutputPref rows. -> [{ page, name, kind, kindId, instead }]:
-// the output's name, the kind's name and id and what the screen shows instead.
-export function outputsNotShowing(stage, rows = []) {
+// the output's name, the kind's name and id and what the screen shows instead:
+// by `doc`, the Prévia's own document (previewDoc), the song that stays under a
+// picture, a timer or an aviso, else Sem item da lista.
+export function outputsNotShowing(stage, rows = [], doc = null) {
     const kind = stageRuleKind(stage);
     if (!kind) return [];
     return PREF_OUTPUTS.flatMap((page) => {
         const row = rowFor(rows, page);
         const rule = ruleOf(normalizePref(row), page);
         if (!leavesOut(page, rule, kind)) return [];
-        return [{ page, name: outputLook(page, row).name, kind: ruleKind(kind).label, kindId: kind, instead: RULE_INSTEAD[rule.empty] }];
+        const shown = kindOf(viewWith(page, rule, doc));
+        return [{ page, name: outputLook(page, row).name, kind: ruleKind(kind).label, kindId: kind, instead: shown ? `com ${ruleKind(shown).label}` : RULE_INSTEAD[rule.empty] }];
     });
 }
