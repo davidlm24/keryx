@@ -141,6 +141,12 @@ export function byGroup(items, pageOf) {
     return GROUPS.map(([key, label]) => ({ key, label, items: items.filter((it) => groupOf(pageOf(it)) === key) })).filter((g) => g.items.length);
 }
 
+// Which problem the one alert is about: the projector of this computer first,
+// whatever happened to it; then another output here that failed or closed (it
+// has Reabrir); then one waiting for its monitor (a TV left off can wait the
+// whole service: DEZ-282); the network's screens last.
+const bannerRank = (r) => !r.local ? 3 : r.key === "/Projection" ? 0 : r.state === "reconnecting" ? 2 : 1;
+
 const isTablet = (agent) => /iPad|Tablet|Android(?!.*Mobile)/i.test(agent || "");
 
 // What the Saídas popover draws for one row: the switch (local rows only;
@@ -277,14 +283,13 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
     onAir.why = why;
     onAir.filtered = leftRows.length > 0;
 
-    // One banner (banners never stack): the projector on the wrong monitor
-    // first (it has its own, with Tela preta and Mostrar logo), else the
-    // destination that dropped most recently.
+    // One banner (banners never stack): by bannerRank, then the one that
+    // dropped most recently. An output waiting for its monitor has its own
+    // kind (with Tela preta and Mostrar logo).
     let banner = null;
-    const reconnecting = problems.find((r) => r.state === "reconnecting");
-    if (reconnecting) banner = { kind: "reconnecting", row: reconnecting, tries };
-    else if (problems.length) {
-        const row = [...problems].sort((a, b) => (b.droppedAt || 0) - (a.droppedAt || 0))[0];
+    const [row] = [...problems].sort((a, b) => bannerRank(a) - bannerRank(b) || (b.droppedAt || 0) - (a.droppedAt || 0));
+    if (row?.state === "reconnecting") banner = { kind: "reconnecting", row, tries, more: problems.length - 1 };
+    else if (row) {
         const others = connected ? ` · ${connected === 1 ? "a outra tela continua" : `as outras ${connected} telas continuam`} no ar` : "";
         banner = row.local
             ? row.state === "failed"

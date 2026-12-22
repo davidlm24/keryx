@@ -21,6 +21,14 @@ test("reconnecting: a live alert, Tela preta and Mostrar logo in its right click
     assert.equal(other.tip, "ATENÇÃO · o monitor escolhido não está ligado");
 });
 
+test("reconnecting: how many more have a problem, and tries only where they are counted (DEZ-282)", () => {
+    const [card] = alertCards({ banner: { kind: "reconnecting", row: { id: "p1", key: "/Projection", name: "Projeção" }, more: 2 }, tries: 3 });
+    assert.equal(card.title, "Projeção · reconectando (3) · e mais 2");
+    // The console counts the Projeção's tries alone: "(1)" stood still on any other.
+    const [other] = alertCards({ banner: { kind: "reconnecting", row: { id: "l1", key: "/LyricProjection", name: "Letras" }, more: 0 }, tries: 1 });
+    assert.equal(other.title, "Letras · reconectando");
+});
+
 test("closed: Reabrir is the main action, the rest in the right click, the sub is the tooltip", () => {
     const banner = { kind: "closed", row: { id: "p1", droppedAt: 5 }, title: "Projeção fechada às 19:42", sub: "Reabrir mostra de novo o que está no ar", more: 1 };
     const [card] = alertCards({ banner });
