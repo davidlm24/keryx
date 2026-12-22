@@ -602,6 +602,24 @@ test("the eye (Rodada G4): toAudio carries the fade, carried playback has no ram
     assert.equal(applyOp(s, "media.clear", {}, T0).fade, null);
 });
 
+test("the eye never kills the music playing under a video (DEZ-387)", () => {
+    const list = ["audio.playlist", { items: [MUSIC, { url: "keryx-media://b.mp3" }] }];
+    const video = (volume) => ["media.show", { kind: "video", url: "keryx-media://v.mp4", volume, transition: { mode: "mix" } }];
+    // A muted video has no sound to go on: only its picture leaves.
+    const muted = run([list, video(0)]);
+    const off = applyOp(muted, "media.toAudio", { fade: 300 }, T0 + 5000);
+    assert.equal(off.media, null);
+    assert.equal(off.audio, muted.audio, "the list plays on, where it was");
+    assert.deepEqual([off.fade.ms, off.leaving, off.history[0].layer], [300, [], "media"]);
+    // Both are heard (Tocar junto): the video's sound takes the channel, the
+    // other falls with the picture instead of being cut.
+    const both = applyOp(run([list, video(1)]), "media.toAudio", { fade: 300 }, T0 + 5000);
+    assert.equal(both.audio.url, "keryx-media://v.mp4");
+    assert.deepEqual(both.leaving.map((e) => [e.layer, e.item.url, e.until]), [["audio", MUSIC.url, T0 + 5300]]);
+    // Nothing on the channel: a muted video goes there, so it can come back.
+    assert.equal(applyOp(run([video(0)]), "media.toAudio", {}, T0 + 5000).audio.url, "keryx-media://v.mp4");
+});
+
 test("a video's still (poster) rides with it: shown, in a list, to the audio channel and back", () => {
     const video = { kind: "video", url: "keryx-media://v.mp4", title: "Abertura", poster: "keryx-media://v-poster.jpg" };
     const shown = run([["media.show", video, T0]]);

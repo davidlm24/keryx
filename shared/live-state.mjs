@@ -1011,15 +1011,17 @@ const OPS = {
         const media = need(s.media, "em reprodução");
         if (media.kind === "youtube") throw new LiveError("Um vídeo do YouTube não toca só o som.");
         if (!SOUND_KINDS.includes(media.kind)) throw new LiveError("Esta mídia não tem som.");
+        const off = { ...remember(s, now, "media"), media: null, fade: exitFade(a.fade, now) };
+        // A muted video over music has no sound to go on: only the picture goes.
+        if (s.audio && !heard(media)) return off;
         const list = media.playlist || [];
         const items = list.filter((it) => SOUND_KINDS.includes(it.kind));
         const index = list.slice(0, media.playlistIndex).filter((it) => SOUND_KINDS.includes(it.kind)).length;
         const playlist = items.length > 1 ? items : null;
         return {
-            ...remember(s, now, "media"),
-            media: null,
+            ...off,
+            ...leave(s, ["audio"], off.fade?.ms, now),
             audio: { ...carried(media, now), playlist, playlistIndex: playlist ? index : 0 },
-            fade: exitFade(a.fade, now),
         };
     },
     // "Mostrar o vídeo": the way back, a video file the audio channel plays
