@@ -7,9 +7,11 @@
 //
 // Import never touches the live database (it is open, and on Windows open
 // files cannot be replaced). It validates the zip, extracts it into
-// <dataDir>/pending-import/ and the next launch swaps it in before the
-// database is opened (applyPendingImport). The data it replaces is moved to
-// <dataDir>/before-import-<time>/, never deleted.
+// <dataDir>/pending-import/ and, once the operator said yes
+// (confirmPendingImport), the next launch swaps it in before the database is
+// opened (applyPendingImport). Staging nobody confirmed is thrown away there.
+// The data it replaces is moved to <dataDir>/before-import-<time>/, never
+// deleted.
 //
 // Pure Node (no Electron), so it is unit tested.
 
@@ -23,6 +25,10 @@ const yauzl = require("yauzl");
 const FORMAT = "keryx-export";
 const VERSION = 1;
 const PENDING = "pending-import";
+// The operator's yes, inside the staging folder (DEZ-037): without it a
+// staging cut short (KERYX closed during "Importando…", the power gone) or
+// one that failed to go in was swapped in at a later launch.
+const CONFIRMED = "confirmed.json";
 const MAX_MANIFEST_BYTES = 64 * 1024;
 // What an import may take (the 0.2.19 audit): the zip says each entry's size
 // and yauzl checks the bytes against it while reading, so an entry that
@@ -244,8 +250,32 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
     }
 }
 
+// The yes goes first: whatever cannot be removed after it is only a leftover.
 function discardPendingImport(dataDir) {
-    fs.rmSync(path.join(dataDir, PENDING), { recursive: true, force: true });
+    const staging = path.join(dataDir, PENDING);
+    try {
+        fs.rmSync(path.join(staging, CONFIRMED), { force: true, maxRetries: 5, retryDelay: 100 });
+    } finally {
+        fs.rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+}
+
+// Written only after the operator's answer, right before the restart: what
+// it is ("import" | "restore"), the backup's day and, on a computer that
+// syncs, their choice ("all" | "leave"), which so never outlives the swap.
+function confirmPendingImport(dataDir, { kind = "import", day = "", sync = null, now = new Date() } = {}) {
+    const file = path.join(dataDir, PENDING, CONFIRMED);
+    fs.writeFileSync(`${file}.partial`, JSON.stringify({ kind, day, sync, at: now.toISOString() }), { flush: true });
+    fs.renameSync(`${file}.partial`, file);
+}
+
+function confirmedImport(dataDir) {
+    try {
+        const yes = JSON.parse(fs.readFileSync(path.join(dataDir, PENDING, CONFIRMED), "utf8"));
+        return yes && typeof yes === "object" && yes.kind ? yes : null;
+    } catch {
+        return null;
+    }
 }
 
 function hasPendingImport(dataDir) {
@@ -280,48 +310,112 @@ function keepComputerId(stagedDb, liveDb) {
     return liveId ? "kept" : "new";
 }
 
-// Call at startup, before the database is opened. Returns null when nothing
-// is pending, else { archived, pcId: "kept" | "new" | "failed" }.
-function applyPendingImport(dataDir, now = new Date()) {
-    const staging = path.join(dataDir, PENDING);
-    if (!hasPendingImport(dataDir)) return null;
-    let pcId;
+// An antivirus or Explorer holds a file for a moment: the rename is tried
+// again for about 3 seconds before the swap gives up.
+const HELD = new Set(["EPERM", "EBUSY", "EACCES"]);
+const RENAME_TRIES = 12;
+const RENAME_WAIT_MS = 250;
+function waitSync(ms) {
     try {
-        pcId = keepComputerId(path.join(staging, "keryx.db"), path.join(dataDir, "keryx.db"));
-    } catch {
-        pcId = "failed"; // the import still goes ahead; main logs it
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    } catch { // not allowed on this thread: the wait must never fail the swap
+        const until = Date.now() + ms;
+        while (Date.now() < until) { /* wait */ }
     }
+}
+function renameHeld(from, to, wait) {
+    for (let left = RENAME_TRIES; ; left -= 1) {
+        try {
+            fs.renameSync(from, to);
+            return;
+        } catch (err) {
+            if (!HELD.has(err.code) || left <= 1) throw err;
+            wait(RENAME_WAIT_MS);
+        }
+    }
+}
+
+// Call at startup, before the database is opened and only by the KERYX that
+// holds the single-instance lock (another one's staging may still be going
+// on). Returns null when nothing was confirmed (a leftover is thrown away),
+// else { archived, pcId: "kept" | "new", kind, day, sync }. When it throws,
+// the live data is as it was (what could not be put back is in the error's
+// `archived`) and the staging is gone: that import is over.
+function applyPendingImport(dataDir, now = new Date(), { wait = waitSync, log = () => {} } = {}) {
+    if (!fs.existsSync(path.join(dataDir, PENDING))) return null;
+    const yes = confirmedImport(dataDir);
+    try {
+        if (!yes) {
+            log("[keryx-import] preparação não confirmada (o KERYX fechou antes da resposta): descartada");
+            return null;
+        }
+        return { ...swapIn(dataDir, now, wait), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
+    } finally {
+        try {
+            discardPendingImport(dataDir);
+        } catch { /* a file still held: without the yes, the next launch only removes it */ }
+    }
+}
+
+// What the operator reads about it at the next start: { title, body } for the
+// bell when it went in, the body of the error box when it did not.
+function importWords({ error = "", archived = null, kind = "import", day = "" }) {
+    if (error) {
+        const kept = archived
+            ? `Parte dos dados anteriores ficou na pasta ${archived}. Feche o KERYX e devolva esses arquivos à pasta de dados.`
+            : "Os dados anteriores foram mantidos. Para tentar de novo, faça a importação ou a restauração outra vez.";
+        return { body: `${kept}\n\n${error}` };
+    }
+    return {
+        title: kind === "restore" ? `Backup${day ? ` de ${day}` : ""} restaurado` : "Importação concluída",
+        body: `Os dados de antes estão na pasta “${path.basename(archived || "")}”, dentro da pasta de dados.`,
+    };
+}
+
+function swapIn(dataDir, now, wait) {
+    const staging = path.join(dataDir, PENDING);
+    const stagedDb = path.join(staging, "keryx.db");
+    // Checked again here: nothing live is moved for a database that will not open.
+    checkDatabase(stagedDb);
+    const pcId = keepComputerId(stagedDb, path.join(dataDir, "keryx.db"));
 
     const archived = path.join(dataDir, `before-import-${stamp(now)}`);
     fs.mkdirSync(archived, { recursive: true });
-    const live = ["keryx.db", "keryx.db-wal", "keryx.db-shm", "media"].filter((n) => fs.existsSync(path.join(dataDir, n)));
+    // The media folder first: it is the one another program holds.
+    const live = ["media", "keryx.db", "keryx.db-wal", "keryx.db-shm"].filter((n) => fs.existsSync(path.join(dataDir, n)));
     const moved = []; // live items now in `archived`
     const placed = []; // imported items now in dataDir
     try {
         for (const n of live) {
-            fs.renameSync(path.join(dataDir, n), path.join(archived, n));
+            renameHeld(path.join(dataDir, n), path.join(archived, n), wait);
             moved.push(n);
         }
         for (const n of ["keryx.db", "media"]) {
-            fs.renameSync(path.join(staging, n), path.join(dataDir, n));
+            renameHeld(path.join(staging, n), path.join(dataDir, n), wait);
             placed.push(n);
         }
     } catch (err) {
         // Put everything back so the app opens on the data it had. Only what
         // this function put in place is removed; the live data is never deleted.
-        for (const n of placed) fs.rmSync(path.join(dataDir, n), { recursive: true, force: true });
+        for (const n of placed) {
+            try {
+                fs.rmSync(path.join(dataDir, n), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+            } catch { /* the rename below says it */ }
+        }
         for (const n of moved) {
             try {
-                fs.renameSync(path.join(archived, n), path.join(dataDir, n));
+                renameHeld(path.join(archived, n), path.join(dataDir, n), wait);
             } catch { /* best effort */ }
         }
+        const failed = HELD.has(err.code) ? new ArchiveError(`Outro programa está usando um arquivo da pasta de dados do KERYX (${err.message}).`) : err;
         try {
             fs.rmdirSync(archived);
-        } catch { /* not empty: something could not be restored; keep it */ }
-        throw err;
+        } catch {
+            failed.archived = archived; // not empty: something could not be put back; keep it, and say where
+        }
+        throw failed;
     }
-    fs.rmSync(staging, { recursive: true, force: true });
     return { archived, pcId };
 }
 
-module.exports = { ArchiveError, FORMAT, exportAll, stageImport, stageRestore, applyPendingImport, discardPendingImport, hasPendingImport };
+module.exports = { ArchiveError, FORMAT, exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport, discardPendingImport, hasPendingImport, importWords };

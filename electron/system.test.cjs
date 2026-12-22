@@ -166,6 +166,55 @@ test("a fallback backup tells it again every time, and the note goes once the fo
     store.close();
 });
 
+// Restaurar: a backup folder, the question answered by `answer`, and the
+// restart recorded instead of done.
+function restoreRig({ answer = 0, picked = null, extra = {} } = {}) {
+    const usb = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const prompts = [];
+    const exits = [];
+    const staged = () => path.join(rig.dataDir, "pending-import");
+    const app = {
+        getVersion: () => "0.0.0", isPackaged: false,
+        relaunch: () => exits.push("relaunch"),
+        exit: () => exits.push(fs.existsSync(path.join(staged(), "confirmed.json")) ? JSON.parse(fs.readFileSync(path.join(staged(), "confirmed.json"), "utf8")) : null),
+    };
+    const dialog = {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [picked ? picked(usb) : usb] }),
+        // While the question is on screen nothing is confirmed yet.
+        showMessageBox: async (_parent, options) => { prompts.push({ ...options, confirmed: fs.existsSync(path.join(staged(), "confirmed.json")) }); return { response: answer }; },
+    };
+    const rig = sys({ backup: { dir: usb } }, { app, dialog, BrowserWindow: { getFocusedWindow: () => null }, ...extra });
+    return { ...rig, usb, prompts, exits, staged };
+}
+
+test("a restore is confirmed only after the operator's answer; cancelled, nothing stays staged", async () => {
+    const yes = restoreRig();
+    const { file } = yes.system.backupNow("manual");
+    await yes.system.ops.restoreBackup(null, { name: path.basename(file) });
+    assert.equal(yes.prompts[0].confirmed, false, "asked before it is confirmed");
+    assert.equal(yes.exits[0], "relaunch");
+    assert.deepEqual([yes.exits[1].kind, yes.exits[1].sync], ["restore", null]);
+    assert.match(yes.exits[1].day, /^\d{2}\/\d{2}\/\d{4}$/);
+    yes.store.close();
+
+    const no = restoreRig({ answer: 1 });
+    const made = no.system.backupNow("manual");
+    assert.deepEqual(await no.system.ops.restoreBackup(null, { name: path.basename(made.file) }), { cancelled: true });
+    assert.deepEqual(no.exits, []);
+    assert.equal(fs.existsSync(no.staged()), false);
+    no.store.close();
+});
+
+test("on a computer that syncs, the choice rides with the swap, not in the settings", async () => {
+    const rig = restoreRig({ answer: 1, extra: { syncInfo: () => ({ store: "drive", paired: true, engine: { computers: [{ pc: "a" }] } }) } });
+    const { file } = rig.system.backupNow("manual");
+    await rig.system.ops.restoreBackup(null, { name: path.basename(file) });
+    assert.equal(rig.prompts.length, 1, "one question");
+    assert.equal(rig.exits[1].sync, "leave");
+    assert.equal(rig.saved.syncAfterImport, undefined);
+    rig.store.close();
+});
+
 test("Console: confirm on close is on unless turned off; login only when installed", async () => {
     const { system, saved, store } = sys();
     assert.deepEqual(await system.ops.machineGet(), { confirmClose: true, login: { available: false, on: false, blocked: false } });

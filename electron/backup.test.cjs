@@ -8,7 +8,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
 const { runBackup, listBackups, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
-const { exportAll, stageImport, stageRestore, applyPendingImport, hasPendingImport, discardPendingImport } = require("./archive.cjs");
+const { exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport, hasPendingImport, discardPendingImport, importWords } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-bk-"));
 const openAt = (dir) => createStore({ file: path.join(dir, "keryx.db"), schema, log: () => {} });
@@ -139,6 +139,7 @@ test("export then import round-trips the database and media", async () => {
     assert.equal(titles(live), "Antiga", "staging must not touch the live database");
     live.close(); // Windows cannot replace an open database file
 
+    confirmPendingImport(dest);
     const applied = applyPendingImport(dest, new Date("2026-10-07T08:30:15Z"));
     assert.match(path.basename(applied.archived), /^before-import-20261007-083015$/);
     assert.ok(!hasPendingImport(dest));
@@ -178,6 +179,7 @@ test("a swap that fails halfway restores the live data and deletes nothing", asy
     fs.writeFileSync(path.join(dest, "media", "old.png"), "old");
     await stageImport({ zipFile, dataDir: dest });
 
+    confirmPendingImport(dest);
     // Make the second placement fail: the staged media folder is gone.
     fs.rmSync(path.join(dest, "pending-import", "media"), { recursive: true });
     assert.throws(() => applyPendingImport(dest, new Date("2026-10-07T08:30:15Z")), /ENOENT/);
@@ -321,6 +323,7 @@ test("restoring a daily backup: the old data comes back, today's media stays, de
     const staged = await stageRestore({ dataDir: data, dbFile: listBackups(usb)[0].file, mediaDir: media, mirrorDir: path.join(usb, "media") });
     assert.deepEqual(staged, { media: 2, fromBackup: 1 });
     assert.ok(hasPendingImport(data));
+    confirmPendingImport(data, { kind: "restore", day: "06/10/2026" });
     const result = applyPendingImport(data);
     assert.ok(result && fs.existsSync(path.join(result.archived, "keryx.db")), "today's data kept aside");
     assert.deepEqual(fs.readdirSync(path.join(data, "media")).sort(), ["a.jpg", "b.jpg"]);
@@ -359,6 +362,7 @@ test("the profile's preferences ride backups and Exportar/Importar", async () =>
     store.close();
     const dest = tmp();
     await stageImport({ zipFile, dataDir: dest });
+    confirmPendingImport(dest);
     applyPendingImport(dest);
     const other = openAt(dest);
     const imported = other.call("User", "get", ["local"]);
@@ -402,6 +406,7 @@ test("an imported or restored database keeps this computer's sync id, or gets a 
     const destId = before.pcId;
     before.close();
     await stageImport({ zipFile, dataDir: dest });
+    confirmPendingImport(dest);
     assert.equal(applyPendingImport(dest).pcId, "kept");
     const after = openAt(dest);
     assert.equal(after.pcId, destId);
@@ -410,8 +415,110 @@ test("an imported or restored database keeps this computer's sync id, or gets a 
 
     const empty = tmp();
     await stageImport({ zipFile, dataDir: empty });
+    confirmPendingImport(empty);
     assert.equal(applyPendingImport(empty).pcId, "new");
     const fresh = openAt(empty);
     assert.notEqual(fresh.pcId, sourceId);
     fresh.close();
+});
+
+// DEZ-037: only what the operator said yes to is swapped in. A church with
+// "Antiga" on its computer and an export holding "Importada".
+async function stagedImport() {
+    const source = tmp();
+    const s = openAt(source);
+    s.call("Song", "create", [{ title: "Importada" }]);
+    fs.mkdirSync(path.join(source, "media"));
+    fs.writeFileSync(path.join(source, "media", "nova.png"), "nova");
+    const zipFile = path.join(tmp(), "e.zip");
+    await exportAll({ store: s, mediaDir: path.join(source, "media"), target: zipFile });
+    s.close();
+    const dest = tmp();
+    const old = openAt(dest);
+    old.call("Song", "create", [{ title: "Antiga" }]);
+    old.close();
+    fs.mkdirSync(path.join(dest, "media"));
+    fs.writeFileSync(path.join(dest, "media", "old.png"), "old");
+    await stageImport({ zipFile, dataDir: dest });
+    return dest;
+}
+const songsOf = (dir) => {
+    const store = openAt(dir);
+    const list = titles(store);
+    store.close();
+    return list;
+};
+
+test("staging nobody confirmed is thrown away at the next launch, and the live data stays", async () => {
+    const dest = await stagedImport();
+    assert.equal(applyPendingImport(dest), null);
+    assert.equal(fs.existsSync(path.join(dest, "pending-import")), false, "the leftover is gone");
+    assert.equal(songsOf(dest), "Antiga");
+    assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["old.png"]);
+    assert.deepEqual(fs.readdirSync(dest).filter((n) => n.startsWith("before-import")), []);
+});
+
+test("the operator's yes carries what they answered, and is written whole", async () => {
+    const dest = await stagedImport();
+    confirmPendingImport(dest, { kind: "restore", day: "02/11/2026", sync: "leave" });
+    const applied = applyPendingImport(dest);
+    assert.deepEqual([applied.kind, applied.day, applied.sync, applied.pcId], ["restore", "02/11/2026", "leave", "kept"]);
+    assert.equal(songsOf(dest), "Importada");
+
+    const half = await stagedImport();
+    fs.writeFileSync(path.join(half, "pending-import", "confirmed.json"), "{\"kind\":");
+    assert.equal(applyPendingImport(half), null, "an answer cut short is no answer");
+    assert.equal(songsOf(half), "Antiga");
+});
+
+test("a staged database that is not whole is never swapped in", async () => {
+    const dest = await stagedImport();
+    confirmPendingImport(dest, { kind: "import" });
+    const staged = path.join(dest, "pending-import", "keryx.db");
+    fs.truncateSync(staged, Math.floor(fs.statSync(staged).size / 3));
+    assert.throws(() => applyPendingImport(dest), /corrompido/);
+    assert.equal(songsOf(dest), "Antiga");
+    assert.equal(fs.existsSync(path.join(dest, "pending-import")), false);
+    assert.equal(applyPendingImport(dest), null);
+});
+
+test("a swap that failed is over: the next launch keeps what was written since", async () => {
+    const dest = await stagedImport();
+    confirmPendingImport(dest, { kind: "import" });
+    fs.rmSync(path.join(dest, "pending-import", "media"), { recursive: true });
+    assert.throws(() => applyPendingImport(dest), /ENOENT/);
+    const store = openAt(dest);
+    store.call("Song", "create", [{ title: "Da semana" }]);
+    store.close();
+    assert.equal(applyPendingImport(dest), null);
+    assert.equal(songsOf(dest), "Antiga,Da semana");
+    assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["old.png"]);
+});
+
+test("a file held for a moment (antivirus, Explorer) does not cost the import", async () => {
+    const dest = await stagedImport();
+    confirmPendingImport(dest, { kind: "import" });
+    const { renameSync } = fs;
+    let held = 3;
+    let waits = 0;
+    fs.renameSync = (from, to) => {
+        if (path.basename(from) === "media" && held-- > 0) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+        return renameSync(from, to);
+    };
+    try {
+        assert.ok(applyPendingImport(dest, new Date(), { wait: () => { waits += 1; } }));
+    } finally {
+        fs.renameSync = renameSync;
+    }
+    assert.equal(waits, 3);
+    assert.equal(songsOf(dest), "Importada");
+    assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["nova.png"]);
+});
+
+test("what the operator reads after the restart: done and where the old data is, or that nothing changed", () => {
+    const archived = path.join("C:/KERYX", "before-import-20261222-100000");
+    assert.deepEqual(importWords({ archived, kind: "restore", day: "02/11/2026" }), { title: "Backup de 02/11/2026 restaurado", body: "Os dados de antes estão na pasta “before-import-20261222-100000”, dentro da pasta de dados." });
+    assert.equal(importWords({ archived, kind: "import" }).title, "Importação concluída");
+    assert.equal(importWords({ error: "X", archived: null }).body, "Os dados anteriores foram mantidos. Para tentar de novo, faça a importação ou a restauração outra vez.\n\nX");
+    assert.match(importWords({ error: "X", archived }).body, /before-import-20261222-100000/);
 });

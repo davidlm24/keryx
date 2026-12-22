@@ -57,9 +57,6 @@ function cachedSize(measure = dirSize, ttl = SIZE_TTL_MS) {
 }
 
 const UPDATES_KEY = "updates";
-// What restoring or importing on a computer that syncs leaves for the next
-// launch (main.cjs hands it to syncControl.afterImport once the swap is in).
-const AFTER_IMPORT_KEY = "syncAfterImport";
 
 // Restoring a backup, or importing, on a computer that syncs with others
 // (docs/desktop-architecture.md §8b; the owner's picks of 2026-10-16): the
@@ -122,8 +119,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         } catch { /* no sync */ }
         return syncingFrom(st);
     };
-    // The question for a computer that syncs: false when cancelled, else
-    // true with the answer kept for the next launch.
+    // The question for a computer that syncs: null when it does not, false
+    // when cancelled, else the answer ("all" | "leave"), which the swap takes
+    // to the next launch (restartToSwap).
     async function askSync(event, kind, day, before = "") {
         const sync = syncing();
         if (!sync) return null;
@@ -131,9 +129,22 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         const answer = await message(event, { type: "warning", title: q.title, message: q.message, detail: before + q.detail, buttons: q.buttons, defaultId: q.defaultId, cancelId: q.cancelId });
         const mode = q.modes[answer.response];
         if (!mode) return false;
-        settings.set(AFTER_IMPORT_KEY, { mode, kind, at: new Date().toISOString() });
         logger.info(`[keryx-sync] ${kind === "restore" ? "restaurar" : "importar"}: ${mode === "all" ? "para todos os computadores" : "só este computador, que sai da sincronização"}`);
-        return true;
+        return mode;
+    }
+    // The operator said yes: only now may the next launch swap the staged
+    // data in (archive.cjs, DEZ-037; main hands the sync's answer to
+    // syncControl.afterImport once it is in).
+    function restartToSwap(yes) {
+        try {
+            archive.confirmPendingImport(dataDir, yes);
+        } catch (err) {
+            archive.discardPendingImport(dataDir);
+            throw err;
+        }
+        app.relaunch();
+        app.exit(0);
+        return { restarting: true };
     }
 
     // The chosen folder when it is usable (a USB stick may be unplugged), else
@@ -294,9 +305,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             return { cancelled: true };
         }
         logger.info(`[keryx-import] ${filePaths[0]} preparado; reiniciando para aplicar`);
-        app.relaunch();
-        app.exit(0);
-        return { restarting: true };
+        return restartToSwap({ kind: "import", sync: synced });
     }
 
     // The daily backups in the backup folder, newest first, for "Restaurar".
@@ -340,9 +349,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             return { cancelled: true };
         }
         logger.info(`[keryx-restore] ${file} preparado (${staged.media} mídias, ${staged.fromBackup} do backup); reiniciando para aplicar`);
-        app.relaunch();
-        app.exit(0);
-        return { restarting: true };
+        return restartToSwap({ kind: "restore", day, sync: synced });
     }
 
     async function restoreBackup(event, name) {
@@ -630,4 +637,4 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 // The arguments for app.setLoginItemSettings.
 const loginItemArgs = (on, exe) => ({ openAtLogin: Boolean(on), path: exe });
 
-module.exports = { createSystem, cachedSize, loginItemArgs, syncQuestion, syncingFrom, AFTER_IMPORT_KEY };
+module.exports = { createSystem, cachedSize, loginItemArgs, syncQuestion, syncingFrom };

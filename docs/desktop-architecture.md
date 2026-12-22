@@ -774,7 +774,16 @@ Original plan, for reference:
   files (hard links, a copy where linking fails) plus what only the backup's
   mirror still has; a native dialog asks once more, the app restarts, and
   `applyPendingImport` swaps it in, moving today's data to
-  `before-import-<time>/`.
+  `before-import-<time>/`. **Only what the operator said yes to goes in**
+  (2026-12-22, DEZ-037; the same for Importar): their answer writes
+  `pending-import/confirmed.json` (`confirmPendingImport`, with the sync's
+  choice inside) right before the restart. At launch, only the KERYX that
+  holds the single-instance lock looks at the staging: without that file it
+  is thrown away (KERYX closed during "Importando…"); with it, the staged
+  database is checked once more and swapped, a file another program holds
+  tried again for about 3 seconds. A swap that fails puts the old data back
+  **and ends there**: the staging goes too, and the box says to do it again.
+  After one that worked the bell says where the old data is.
 - **Exportar tudo / Importar** (`electron/archive.cjs`): a zip with a
   manifest, the database and `media/`. Import validates the zip (only
   expected names, so a path-traversal entry is refused; the database must pass
@@ -1140,9 +1149,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      edits made now (`store.snapshot({ bump: true })` through
      `syncControl.afterImport("all")`), so its rows win on every computer
      while what was made after stays; or **"Só este computador"** — it goes
-     back and leaves the sync (`afterImport("leave")`). The answer waits in
-     settings.json (`syncAfterImport`) and is applied only when the swap
-     really happened. Without sync nothing changes.
+     back and leaves the sync (`afterImport("leave")`). The answer goes in
+     the swap's `confirmed.json` and is carried out only when the swap
+     really happened (settings.json `syncAfterImport` holds it from the
+     swap until the sync is up). Without sync nothing changes.
    - **The same PDF converted once** (`pagesWait` in `presentation.js`,
      tested; `usePagesBackfill`): the computer a PDF was sent on makes its
      pages at once (`madeHere` in `mediaImport.js`); every other one waits
