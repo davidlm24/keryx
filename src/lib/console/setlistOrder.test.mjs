@@ -37,9 +37,11 @@ test("placesOf: only the rows whose place changes; room opens a slot, and a gap 
 
 test("savePlaces: all or nothing, the order as it was when the disk refuses", async () => {
     const s = culto("um", "dois", "três");
-    const full = { ...s.items, bulkUpdate: async () => { throw new Error("O disco está cheio."); } };
-    await assert.rejects(savePlaces(full, placesOf(moveTo(s.rows(), 2, 0))), /disco/);
-    await savePlaces(full, []); // nothing moves: nothing is asked of the disk
+    // Room for every row but the last one.
+    const places = placesOf(moveTo(s.rows(), 2, 0));
+    const full = { ...s.items, bulkUpdate: async (rows) => { if (rows.some((r) => r.id === places.at(-1).id)) throw new Error("O disco está cheio."); return s.items.bulkUpdate(rows); } };
+    await assert.rejects(savePlaces(full, places), /disco/);
+    await savePlaces({ bulkUpdate: () => assert.fail("nothing moves: nothing is asked of the disk") }, []);
     assert.deepEqual(s.now(), ["0 um", "1 dois", "2 três"]);
     // The store's own promise: one row that is not there leaves every other.
     await assert.rejects(s.items.bulkUpdate([{ id: s.rows()[2].id, order: 0 }, { id: "nenhum", order: 1 }]), { status: 404 });
