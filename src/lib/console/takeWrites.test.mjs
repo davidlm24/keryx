@@ -145,7 +145,7 @@ test("Separar versão says what each Setlist item will play, and asks only then 
     assert.deepEqual(ask("a", [{ serviceId: "s1", type: "SONG", contentId: "so", take_id: "a" }]), {
         title: "Separar esta versão?", ok: "Separar",
         text: `"A · sem back" volta a ser uma mídia própria. A letra continua em "Santo".`,
-        warn: ["Está na setlist de Domingo 27/12: o item passa a tocar a versão que fica, G."],
+        warn: ["Está na setlist de Domingo 27/12: o item da música passa a tocar a versão que fica, G."],
     });
     assert.deepEqual(ask("a", [{ serviceId: "s2", type: "AUDIO", contentId: "m", take_id: "a" }]).warn, ["Está na Setlist: o item do arquivo continua com esta versão, mas sem a letra."]);
     // The default itself: who picked nothing changes too.

@@ -136,12 +136,13 @@ function places({ items, templates }, services = []) {
     ].filter(Boolean).join(" e ");
 }
 // "Está na setlist de …: o item passa a tocar …", for the items `test` keeps;
-// [] when there is none. `say(one)`: the rest of the line, for one item or several.
+// [] when there is none. `say(one, songs)`: the rest of the line, for one item
+// or several; `songs`: they are all a song's.
 function useLine(test, now, say) {
     const items = (now.items || []).filter(test);
     const templates = (now.templates || []).map((t) => (Array.isArray(t.items) ? t.items : []).filter((it) => it && test(it))).filter((l) => l.length);
-    const n = items.length + templates.flat().length;
-    return n ? [`Está ${places({ items, templates }, now.services)}: ${say(n === 1)}`] : [];
+    const all = [...items, ...templates.flat()];
+    return all.length ? [`Está ${places({ items, templates }, now.services)}: ${say(all.length === 1, all.every(isSong))}`] : [];
 }
 // What plays instead of a version that leaves: "a versão padrão, G · com back".
 function instead(row, takeId) {
@@ -173,7 +174,7 @@ export function splitQuestion(row, takeId, now = {}) {
     const lyric = songsOf(row, now.songs).length > 0;
     const follows = (it) => !isSong(it) && it.take_id === takeId;
     const warn = [
-        ...useLine((it) => here(it) && uses(it) && !follows(it), now, (one) => `${one ? "o item passa" : "os itens passam"} a tocar ${instead(row, takeId)}`),
+        ...useLine((it) => here(it) && uses(it) && !follows(it), now, (one, songs) => `${one ? "o item" : "os itens"}${songs ? " da música" : ""} ${one ? "passa" : "passam"} a tocar ${instead(row, takeId)}`),
         ...(lyric ? useLine((it) => here(it) && follows(it), now, (one) => `${one ? "o item do arquivo continua" : "os itens do arquivo continuam"} com esta versão, mas sem a letra.`) : []),
     ];
     if (!warn.length) return null;
