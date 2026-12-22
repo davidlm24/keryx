@@ -125,3 +125,13 @@ test("a PowerPoint or a file that is gone is listed with why, and never becomes 
     assert.match(planner, /draggable: !r\.blocked/);
     assert.doesNotMatch(planner, /chooseAddRow\((?:r|pickList\[0\])\.row\)\}/);
 });
+
+test("a pasted lyric keeps being one with a link in it; a link comes clean (DEZ-168)", () => {
+    const link = "https://www.youtube.com/watch?v=aBcDeFgHiJk";
+    assert.deepEqual(quickAddKind("https://youtu.be/aBcDeFgHiJk?si=xyz", songs), { kind: "youtube", url: link });
+    assert.deepEqual(quickAddKind("Hino novo\r\nhttps://youtu.be/aBcDeFgHiJk", songs), { kind: "youtube", url: link }, "a title and its link, as the phone shares it");
+    assert.deepEqual(quickAddKind("ouve essa https://youtu.be/aBcDeFgHiJk no domingo", songs), { kind: "youtube", url: link });
+    assert.deepEqual(quickAddKind("Tu és fiel\nSenhor\n\nhttps://youtu.be/aBcDeFgHiJk", songs), { kind: "lyrics", title: "Tu és fiel", lyrics: "Tu és fiel\nSenhor" });
+    assert.deepEqual(quickAddKind("www.letras.mus.br/x\r\nTu és fiel\r\n\r\nSenhor", songs), { kind: "lyrics", title: "Tu és fiel", lyrics: "Tu és fiel\n\nSenhor" }, "another site's address is no line of it either");
+    assert.equal(quickAddKind("https://youtu.be/aBcDeFgHiJk\nhttps://youtu.be/BBBBBBBBBBB", songs).url, link);
+});

@@ -1,5 +1,5 @@
 import { referenceFrom } from "./quickRef.js";
-import { getYouTubeId } from "../../utils/youtube.js";
+import { videoLink } from "../youtubeLinks.js";
 import { searchText } from "../searchText.js";
 import { formatDuration } from "../songImport.js";
 import { isPowerPoint, presentationMeta, PPTX_HINT } from "../presentation.js";
@@ -60,6 +60,7 @@ export function exactFirst(songs, query) {
     return same.length ? [...same, ...songs.filter((s) => !same.includes(s))] : songs;
 }
 
+const ADDRESS = /^(?:https?:\/\/|www\.|youtu\.be\/|(?:m\.)?youtube\.com\/)\S+$/i;
 const MINUTES = /^(\d{1,3}(?:[.,]\d+)?)\s*(?:m|min|mins|minuto|minutos)$/i;
 const NUMBER = /^(\d{1,3}(?:[.,]\d+)?)$/;
 const CLOCK = /^(\d{1,2}):([0-5]\d)$/;
@@ -81,16 +82,22 @@ export const timerRow = (seconds) => ({ type: "TIMER", title: `Timer ${seconds %
 // could read otherwise ("Salmo 91" the song is a song, not the psalm) — two
 // songs with that title open the list, which says whose each one is —; then
 // a YouTube link (checked in the Mídia's dialog), a pasted lyric (several
-// lines: a new song, never a text item — there is no Texto livre, 09/11), a
+// lines, a link among them or not: a new song, never a text item — there is
+// no Texto livre, 09/11), a
 // reference, a duration (a timer), and anything else searches the songs.
 export function quickAddKind(value, songs = []) {
     const text = String(value ?? "").trim();
     if (!text) return { kind: "empty" };
-    if (getYouTubeId(text)) return { kind: "youtube", url: text };
+    // A line that is only an address is not the lyric's: a message brings the
+    // link under it. What is left says which (one line = the video's name).
+    const sung = text.split(/\r?\n/).filter((l) => !ADDRESS.test(l.trim())).join("\n").trim();
+    const url = videoLink(text);
+    if (url && !sung.includes("\n")) return { kind: "youtube", url };
     if (/\r?\n/.test(text)) {
-        const lines = text.split(/\r?\n/).map((l) => l.trim());
+        const lyrics = sung || text.replace(/\r\n/g, "\n"); // addresses alone, none of a video
+        const lines = lyrics.split("\n").map((l) => l.trim());
         const title = (lines.find((l) => l && !/^\[.*\]$/.test(l)) || "Nova música").slice(0, 80);
-        return { kind: "lyrics", title, lyrics: text.replace(/\r\n/g, "\n") };
+        return { kind: "lyrics", title, lyrics };
     }
     const same = titled(songs, text);
     if (same.length) return same.length > 1 ? { kind: "search", query: text } : { kind: "song", song: same[0] };
