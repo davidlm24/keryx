@@ -36,8 +36,22 @@ function cleanTake(t) {
     };
 }
 
+// A KERYX that knows no versions (0.2.37's Localizar…) changes the row's file
+// alone, and no take has it any more: the default one takes it, with its
+// length and what is known of it here; its key and vocals stay (DEZ-421).
+// Before, the lost file went on playing, and the next edit put it back.
+function withRowFile(m) {
+    const file = str(m.file_url);
+    const at = !file || m.takes.some((t) => t?.file_url === file) ? -1 : m.takes.findIndex((t) => str(t?.id) && t.id === m.take_id);
+    if (at < 0) return m.takes;
+    const { missing: _m, syncing: _s, size: _z, ...own } = m.takes[at];
+    for (const k of ["missing", "syncing", "size"]) if (m[k] !== undefined) own[k] = m[k];
+    const healed = { ...own, file_url: file, duration: Number(m.duration) || own.duration };
+    return m.takes.map((t, i) => (i === at ? healed : t));
+}
+
 // The row's takes ([] = a row with one file, as always).
-export const takesOf = (m) => (Array.isArray(m?.takes) ? m.takes.map(cleanTake).filter(Boolean) : []);
+export const takesOf = (m) => (Array.isArray(m?.takes) ? withRowFile(m).map(cleanTake).filter(Boolean) : []);
 export const hasTakes = (m) => takesOf(m).length > 1;
 
 // The default take: the one `take_id` names, else the one whose file is the

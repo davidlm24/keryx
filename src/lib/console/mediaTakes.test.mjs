@@ -52,6 +52,29 @@ test("takesHere: whether each version's file is here, whatever else is in the li
     for (const takes of ["x", { a: 1 }, 5, [null]]) assert.equal(takesHere({ ...row, takes }, info, none), null);
 });
 
+test("a row whose file was changed by a KERYX that knows no versions: its default is that file (DEZ-421)", () => {
+    const novo = "keryx-media://novo.mp3";
+    // 0.2.37's Localizar… writes only the row's file; the list still names the old one, gone.
+    const was = { ...row, file_url: novo, missing: false, size: 9, takes: [{ ...G, missing: true, size: 0 }, A, Ano] };
+    assert.equal(withTake(was), was, "the row plays its own file");
+    assert.deepEqual(defaultTake(was), { ...G, file_url: novo, missing: false, size: 9 }, "the key and the vocals stay");
+    const song = songForTake({ id: "s", audio_url: novo }, was);
+    assert.equal(song.audio_url, novo);
+    assert.equal(song.mediaMissing, false);
+    assert.equal(withTake(was, "a2").file_url, Ano.file_url, "the others are what they were");
+    assert.deepEqual(filesOfMedia(was), [novo, A.file_url, Ano.file_url]);
+    // Any edit keeps the file found, never the lost one.
+    const patch = setTake(was, "a", { key: "Bb" });
+    assert.equal(patch.file_url, undefined);
+    assert.deepEqual(patch.takes, [{ ...G, file_url: novo }, { ...A, key: "Bb" }, Ano]);
+    // Nobody looked at the new file yet: nothing is said of it.
+    assert.equal(defaultTake({ ...row, file_url: novo, takes: [{ ...G, missing: true }, A] }).missing, undefined);
+    // Its length was never read: the version's stays.
+    assert.equal(defaultTake({ ...row, file_url: novo, duration: 0 }).duration, 276);
+    // A package's row whose default did not come never gives another version the row's file.
+    assert.deepEqual(takesOf({ ...row, take_id: "x", file_url: novo }).map((t) => t.file_url), [G.file_url, A.file_url, Ano.file_url]);
+});
+
 test("settledTakes: only the versions with a file, the default among them (DEZ-152)", () => {
     assert.deepEqual(settledTakes(row), { takes: [G, A, Ano], take_id: "g" });
     assert.deepEqual(settledTakes({ ...row, takes: [null, "x", { ...G, missing: true, size: 3 }, A, { ...Ano, file_url: "" }] }), { takes: [G, A], take_id: "g" });
