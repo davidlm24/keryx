@@ -290,8 +290,9 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
         const t = setTimeout(() => setScrub(null), 1500);
         return () => clearTimeout(t);
     }, [scrub]);
+    // Never past the bar's end (→ on it asks for more).
     const seekTo = (t) => {
-        const op = canSeek ? playerAct({ live: cur, layer, action: "seek", now: keryx.live.now(), pos: t + from, reported, rows: library.media, songs: library.songs }) : null;
+        const op = canSeek ? playerAct({ live: cur, layer, action: "seek", now: keryx.live.now(), pos: Math.min(t, duration) + from, reported, rows: library.media, songs: library.songs }) : null;
         if (!op) { setScrub(null); return; }
         setScrub({ t: op[1].time - from, held: false, key: pbKey });
         c.callOp(op[0], op[1]).catch(() => setScrub(null));
