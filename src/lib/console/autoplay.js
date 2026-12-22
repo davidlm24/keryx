@@ -18,8 +18,9 @@ export const END_ICON = { next: "arrow-right", loop: "refresh", stop: "stop" };
 export const END_TIP = { next: "Ao terminar: vai para o próximo", loop: "Ao terminar: repete", stop: "Ao terminar: para" };
 export const endChoice = (item) => (END_ACTIONS.includes(item?.end_action) ? item.end_action : "next");
 // What the item does now: its choice while the culto's switch is on, else
-// nothing ("stop": the Setlist waits for the operator, as always).
-export const endActionOf = (item, service) => (service?.autoplay ? endChoice(item) : "stop");
+// nothing ("stop": the Setlist waits for the operator, as always). One that
+// left the Setlist while on air (setlistPlace.js) has nothing to repeat.
+export const endActionOf = (item, service) => (!service?.autoplay ? "stop" : item?.gone && endChoice(item) === "loop" ? "next" : endChoice(item));
 
 // The pause before the next one goes on air (seconds): the culto's, else the church's.
 export const GAPS = [0, 3, 5, 10];
@@ -35,7 +36,8 @@ export const gapOf = (service, prefs) => {
 };
 
 const TYPE = (item) => String(item?.type || "").toUpperCase();
-const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT"]);
+// MATERIAL: an Escola material may be a video or a picture (stageFromMaterial).
+const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT", "MATERIAL"]);
 const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
@@ -96,7 +98,28 @@ const songUrl = (live, song) => song?.audio_url || live?.content?.follow?.url ||
 // How close to the end counts as the end (a report can come a frame late).
 export const END_SLACK = 0.25;
 
-// Whether the item of this Setlist on air (live.session) has ended:
+// The layer that shows the item (an audio's: that plays it); null while it is
+// not on air. What is under it does not count: "Tocar todos" goes on under a
+// timer or an aviso.
+const shownBy = (live, item) => (!itemOnAir(live, [item]) ? null : TYPE(item) === "AUDIO" ? live.audio : live.tool || live.communication || live.media || live.content);
+
+// When the item last went on air (the live clock, ms): sent from the Setlist
+// (session.itemAt), or shown again from the Biblioteca or the search, which
+// writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
+// it is not a send. 0 = not known (restoreState).
+function sentAt(live, item, song) {
+    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? Number(l.startedAt ?? l.shownAt) || 0 : 0));
+    return Math.max(Number(live.session.itemAt) || 0, ...starts);
+}
+// When something playing passed `length` seconds (the live clock, ms), or
+// null; `slack` seconds early counts, as now.
+function passedAt(playback, length, now, slack = 0) {
+    const over = length > 0 ? livePosition(playback, now) - length : -Infinity;
+    return over >= -slack ? (playback.paused ? Number(playback.at) || 0 : now) - Math.max(0, over) * 1000 : null;
+}
+
+// When the item of this Setlist on air (live.session) ended, on the live
+// clock (ms), or null while it has not:
 //  - a video or audio file: its output said so (live.ended, a single video
 //    cleared at its end, a list past its last item, a file played out), or
 //    it played to its length (the item's, else what the output reported);
@@ -106,35 +129,74 @@ export const END_SLACK = 0.25;
 //    `duration` seconds after it went on air, while it is still on air; no
 //    duration, never.
 // reported(layer, url) → seconds an output measured, or null.
-export function itemEnded({ live, item, now, reported = null, song = null }) {
+export function endedAt({ live, item, now, reported = null, song = null }) {
     const s = live?.session;
-    if (!s || !item || s.itemId !== item.id) return false;
-    const since = Number(s.itemAt) || 0;
+    if (!s || !item || s.itemId !== item.id) return null;
+    const since = sentAt(live, item, song);
     const t = TYPE(item);
     const url = t === "SONG" ? songUrl(live, song) : null;
     const e = live.ended;
     if (e && e.at >= since) {
-        if ((t === "VIDEO" || t === "AUDIO" || t === "IMAGE") && item.contentId && e.id === item.contentId) return true;
-        if (url && e.url === url) return true;
+        if (["VIDEO", "AUDIO", "IMAGE", "MATERIAL"].includes(t) && item.contentId && e.id === item.contentId) return e.at;
+        if (url && e.url === url) return e.at;
     }
     const m = itemMedia(live, item, song);
     if (m && m[1].playback && m[1].kind !== "image" && m[1].kind !== "gif") {
         const [layer, l] = m;
-        if (l.playlist && l.playlistIndex < l.playlist.length - 1) return false;
+        if (l.playlist && l.playlistIndex < l.playlist.length - 1) return null;
         const length = l.duration || reported?.(layer, l.url) || (t === "SONG" ? live.content?.follow?.length : null) || null;
-        return length > 0 && livePosition(l.playback, now) >= length - END_SLACK;
+        return passedAt(l.playback, length, now, END_SLACK);
     }
     // Its file is what ends it: still loading, or taken off (no `ended`).
-    if (t === "VIDEO" || t === "AUDIO" || url) return false;
+    if (t === "VIDEO" || t === "AUDIO" || url) return null;
     const f = live.content?.follow;
     if (t === "SONG" && clockFollow(f)) {
-        if (!f.clock || !itemOnAir(live, [item])) return false;
-        const length = clockLength(live.content.slides, f);
-        return length > 0 && livePosition(f.clock, now) >= length;
+        if (!f.clock || !itemOnAir(live, [item])) return null;
+        return passedAt(f.clock, clockLength(live.content.slides, f), now);
     }
     const d = Number(item.duration) || 0;
-    if (d <= 0 || !itemOnAir(live, [item])) return false;
-    return now >= since + d * 1000;
+    // No itemAt: found on air when KERYX opened (restoreState), it waits for
+    // the operator. In its turn of a list ("Tocar todos") the list's end counts.
+    const top = shownBy(live, item);
+    if (d <= 0 || !s.itemAt || !top || top.playlist) return null;
+    const end = since + d * 1000;
+    return now >= end ? end : null;
+}
+export const itemEnded = (o) => endedAt(o) !== null;
+
+// The console's watcher (useSetlistAutoplay.js), a step at a time: an end
+// counts only when it happens while the console watches (DEZ-270, DEZ-354).
+// Autoplay turned on, or a length shortened, over an item already past its
+// time, and an old end found by a page that has just reloaded move nothing.
+//   watch: what the last step returned (null: the watch begins);
+//   fresh: this page has just opened: an end of the last FRESH_MS, while it
+//          was away, still counts, unless something newer is on air. The same
+//          after AWAY_MS without a look: the PC slept with the item on air.
+//   training: the air is the training's copy; coming or going, it is another air.
+// -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
+export const FRESH_MS = 10_000;
+export const AWAY_MS = 120_000;
+export function watchStep(watch, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
+    const itemAt = live.session.itemAt || null;
+    const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
+    // Covered by something else, what was sent is not sent again when it is back.
+    const sent = Math.max(sentAt(live, item, song), same ? watch.sent : 0);
+    const duration = Number(item.duration) || 0;
+    const w = { id: item.id, itemAt, training, sent, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
+    let armed = true;
+    if (!watch) w.from = fresh ? now - FRESH_MS : now;
+    // Sent (again), or another live state (the training). Never back past what was seen.
+    else if (!same || sent > watch.sent) w.from = Math.max(sent, watch.seen);
+    else if (watch.duration !== duration) w.from = now;
+    else armed = false;
+    if (armed) w.done = false;
+    if (watch && now - watch.seen > AWAY_MS) w.from = Math.max(w.from, now - FRESH_MS);
+    const end = w.done ? null : endedAt({ live, item, now, reported, song });
+    if (end === null) return { watch: w, act: false, late: false };
+    // Answered either way: one that waits stays so when its output reports the end after this.
+    w.done = true;
+    if (end < w.from) return { watch: w, act: false, late: itemOnAir(live, [item]) };
+    return { watch: w, act: !newOnAir(live, end, watch?.lists || w.lists), late: false };
 }
 
 // The next item that can go on air after `currentId`: sections are headers,
@@ -156,12 +218,33 @@ export function shouldAdvance({ locked = false, projectorOpen = true, hasSound: 
     return { ok: true, why: null };
 }
 
+// The lists playing ("Tocar todos"), by layer: their next track, picture or
+// aviso is not something sent (DEZ-013).
+export function listsOn(live) {
+    const out = {};
+    for (const k of ["media", "audio", "communication"]) if (live?.[k]?.playlist) out[k] = JSON.stringify(live[k].playlist.map((x) => x.url || x.id));
+    return out;
+}
 // Whether something new went on air after `since` (the live clock): a send
 // by hand, from the phone or another window — a wait for the next item gives
-// way to it. What leaves (the ended video's layer cleared) is not new.
-export function newOnAir(live, since) {
-    const starts = [live?.session?.itemAt, live?.content?.startedAt, live?.media?.shownAt, live?.video?.shownAt, live?.audio?.shownAt, live?.tool?.startedAt, live?.communication?.startedAt];
-    return starts.some((t) => Number(t) > since);
+// way to it. What leaves (the ended video's layer cleared) is not new, nor
+// is a list of `lists` (listsOn, taken then) that goes on by itself.
+const START = { content: "startedAt", media: "shownAt", video: "shownAt", audio: "shownAt", tool: "startedAt", communication: "startedAt" };
+export function newOnAir(live, since, lists = {}) {
+    const now = listsOn(live);
+    return Number(live?.session?.itemAt) > since
+        || Object.keys(START).some((k) => Number(live?.[k]?.[START[k]]) > since && !(now[k] && now[k] === lists[k]));
+}
+
+// A wait for the next item (`pending`), looked at again when the air or the
+// list changes: { keep } it goes on; { from } the next one left the Setlist,
+// so it is chosen again after the item that ended (DEZ-272; `kept`: the list
+// with that one in its place even if it left too, setlistPlace.js). Neither:
+// something new on air, the switch off, another culto: the wait is over.
+export function waitStep(pending, { live, on, items, kept = items }) {
+    if (!on || newOnAir(live, pending.since, pending.lists)) return { keep: false, from: null };
+    if (items.some((x) => x.id === pending.nextId)) return { keep: true, from: null };
+    return { keep: false, from: kept.find((x) => x.id === pending.fromId) || null };
 }
 
 // What the console says (pt-BR, the mockup's words).
@@ -172,6 +255,7 @@ export const AUTOPLAY_SAY = {
     cancel: "Cancelado: o próximo não entra sozinho.",
     on: "Avançar sozinho ligado: quando o item no ar terminar, o próximo vai ao ar.",
     off: "Avançar sozinho desligado: a Setlist espera você.",
+    late: "O item no ar já passou do tempo: envie o próximo e a Setlist segue sozinha dali.",
 };
 export const countdownSay = (title, seconds) => `Próximo em ${seconds} s: ${title}`;
 export const NO_DURATION = "Sem duração: não avança sozinho";

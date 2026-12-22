@@ -1,6 +1,6 @@
 import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { newServiceDefaults, defaultDuration, teamRole, localDate } from "@/lib/console/serviceDefaults";
+import { newServiceDefaults, itemDuration, teamRole, localDate } from "@/lib/console/serviceDefaults";
 import { getPrefs, usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -494,7 +494,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
     const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
     const pickList = !adding ? [] : adding === "SONG"
-        ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: s.duration || defaultDuration("SONG", getPrefs()) } }))
+        ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: itemDuration("SONG", s.duration, getPrefs()) } }))
         : adding === "MATERIAL"
             ? (data.materials || []).filter((m) => match(pick.toLowerCase(), m.title, m.subject, m.class_name)).slice(0, 30).map((m) => ({ key: m.id, icon: "book", title: m.title, meta: [m.subject, m.class_name].filter(Boolean).join(" · ") || "Escola bíblica", row: { type: "MATERIAL", title: m.title, contentId: m.id, duration: 300 } }))
         : adding === "ANNOUNCEMENT"
@@ -502,8 +502,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             : MEDIA_FOR[adding]
                 ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).flatMap((m) => {
                     const songs = syncedSongsForMedia(m, data.songs);
-                    if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: song.duration || m.duration || 180 } }));
-                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: m.duration || (m.type === "video" || m.type === "audio" ? 180 : 30) } }];
+                    if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: itemDuration("SONG", song.duration || m.duration, getPrefs()) } }));
+                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
                 })
                 : [];
     // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
@@ -511,7 +511,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const k = quickAddKind(quickAdd, data.songs);
         if (k.kind === "empty") return;
         setQuickAdd("");
-        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: k.song.duration || defaultDuration("SONG", getPrefs()) });
+        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) });
         if (k.kind === "bible") return addBible(k.reference);
         if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
         if (k.kind === "youtube") {

@@ -456,7 +456,7 @@ export function EndDialog({ open, setOpen, onEnd }) {
 // keeps the focus, ↑/↓ walk the options (round), the mouse picks too.
 // Every button inside takes no Tab (the keys do it all from the field).
 
-export function Palette({ open, setOpen, data, items, history = [], airItemId = null, commands = [], bibleVersion = "", onPrepare, onSend, onAddStage, onAddSong, openReference, onPrepareReference, onSendReference, onAddReference, onBibleSearch, env, style }) {
+export function Palette({ open, setOpen, data, items, history = [], airItemId = null, nextItemId, commands = [], bibleVersion = "", onPrepare, onSend, onAddStage, onAddSong, openReference, onPrepareReference, onSendReference, onAddReference, onBibleSearch, env, style }) {
     const [q, setQ] = useState("");
     const [scope, setScope] = useState("all");
     const [idx, setIdx] = useState(0);
@@ -560,7 +560,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
             const st = stageFromHistory(h, restoreArgs);
             return { key: `h${h.at}`, icon: KIND_ICON[st.kind] || HISTORY_ICON[h.layer] || "history", title: h.title, meta: KIND_WORD[st.kind] || LAYER_WORD[h.layer] || "Esteve no ar", right: agoWords(h.at), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
         });
-        const next = nextEntries(items, airItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));
+        const next = nextEntries(items, airItemId, undefined, nextItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));
         view = paletteGroups([{ id: "recent", name: "Recentes", note: "esteve no ar", rows: recent }, { id: "next", name: "Próximos na setlist", rows: next }], "all");
     } else view = paletteGroups(sections, scope);
     const { groups, flat } = view;

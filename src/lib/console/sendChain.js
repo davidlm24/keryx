@@ -7,7 +7,8 @@ import { startArgs } from "./songEnd.js";
 // The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
 // session (none running yet), the sound, the item's own background on the
 // Fundo (unless the padlock holds it: fundoOps), the item, and where the
-// Setlist is — `optional`: that mark never holds an item back. `op`/`args`:
+// Setlist is — of which culto too (the session outlives the first one:
+// DEZ-268); `optional`: that mark never holds an item back. `op`/`args`:
 // the stage's own, stamped; `sound`: the url of the video on the projector
 // that becomes sound only first (soundStays in videoSound.js).
 export function sendOps(stage, { op, args, live, sound = null }) {
@@ -21,7 +22,7 @@ export function sendOps(stage, { op, args, live, sound = null }) {
     // video there when the song plays only its sound.
     if (stage.playback) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(starts, stage.playback) } });
     for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a });
-    if (ref.serviceItemId) list.push({ op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null }, optional: true });
+    if (ref.serviceItemId) list.push({ op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null, serviceId: ref.serviceId || null }, optional: true });
     return list;
 }
 

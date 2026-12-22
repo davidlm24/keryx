@@ -21,6 +21,10 @@ test("a send is a whole list: the session, the sound, the Fundo, the lyrics, the
     assert.equal(ops.filter((x) => x.optional).length, 1);
     const s = run(emptyState(T), ops, T + 1);
     assert.deepEqual([s.content.title, s.audio.url, s.session.itemId, s.session.serviceId], ["Hino a", "keryx-media://a.mp3", "i1", "c1"]);
+    // An item of another culto, the session still running: it is of that one now
+    // (Pastor and Palco read its Setlist: DEZ-268).
+    const other = run(s, chain(stageFromSong(song("b"), { serviceItemId: "i9", serviceItemIndex: 0, serviceId: "c2" }), s), T + 2);
+    assert.deepEqual([other.session.id, other.session.serviceId, other.session.itemId, other.session.itemIndex, other.session.itemAt], [s.session.id, "c2", "i9", 0, T + 2]);
     // Running already, no Setlist item: neither is touched.
     assert.deepEqual(chain(stageFromSong(song("b")), s).map((x) => x.op), ["audio.show", "background.set", "content.show"]);
     // The Fundo's padlock is read from what is on air now.

@@ -724,10 +724,11 @@ const OPS = {
     }),
     "session.end": (s) => (s.session ? { session: null } : null),
     // Where the service is in its rundown (ServiceItem id and position);
-    // starts a session when none is running.
-    "session.item": (s, { itemId, index }, now) => ({
+    // starts a session when none is running. `serviceId`: the culto it is of.
+    "session.item": (s, { itemId, index, serviceId }, now) => ({
         session: {
             ...(s.session || { id: globalThis.crypto.randomUUID(), serviceId: null, startedAt: now }),
+            ...(serviceId ? { serviceId: text(serviceId, "Culto", { max: 200 }) } : {}),
             itemId: text(itemId, "Item do culto", { max: 200 }) || null,
             itemIndex: index === undefined || index === null ? null : Math.trunc(count(index, "Posição no roteiro")),
             itemAt: now,
@@ -1260,7 +1261,9 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         rev: saved.rev,
         screen: afterCrash && SCREEN_MODES.includes(saved.screen) ? saved.screen : "black",
         locked: afterCrash && saved.locked === true,
-        session: layer(saved.session),
+        // The item of the Setlist is kept; since when and its position, only after
+        // a crash (the Setlist automática counts durations from it: DEZ-002).
+        session: isPlainObject(saved.session) ? { ...saved.session, ...(afterCrash ? {} : { itemAt: null, itemIndex: null }) } : null,
         background: layer(saved.background),
         content: restoredContent(layer(saved.content), now),
         media: paused(layer(saved.media)),

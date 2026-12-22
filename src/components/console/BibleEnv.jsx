@@ -17,6 +17,7 @@ import { bibleBooks, BIBLE_VERSIONS, parseReference } from "@/lib/bibleBooks";
 import { editionCredit, editionOption, versionGroups, installableEditions } from "@/lib/bibleEditions";
 import OwnBibleDialog from "./settings/OwnBibleDialog";
 import { lookDefaults } from "@/lib/console/lookDefaults";
+import { itemDuration } from "@/lib/console/serviceDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
 import { useBibleEditions } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
@@ -396,7 +397,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: itemDuration("BIBLE", 0, getPrefs()) };
             // The slot every door uses, and its toast (Fase B; useSetlistWrites).
             if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();

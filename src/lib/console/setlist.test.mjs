@@ -5,6 +5,12 @@ import { plan, templateItems, itemsFor, playableItems, statusOf, parseMember, cl
 test("an aviso as a Setlist item", () => {
     assert.deepEqual(noticeItem({ id: "n1", title: "Retiro", duration: 20 }), { type: "ANNOUNCEMENT", title: "Retiro", contentId: "n1", duration: 20 });
     assert.deepEqual(noticeItem({ id: "n2", text: "Atenção", duration: 0 }), { type: "ANNOUNCEMENT", title: "Atenção", contentId: "n2", duration: 60 }, "no duration: a minute");
+    // A cronômetro with no limit ("0:00 = sem limite" in its editor) has no duration in the Setlist either (DEZ-428).
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: 0 }).duration, 0);
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: null }).duration, 0);
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: 600 }).duration, 600);
+    assert.equal(noticeItem({ id: "n4", type: "announcement", duration: 0 }).duration, 60);
+    assert.equal(noticeItem({ id: "n4", type: "announcement", duration: -5 }).duration, 60);
 });
 
 test("replacing a planned song changes its content and duration only (and goes back to the default version of its playback)", () => {
@@ -139,4 +145,14 @@ test("neighbours: nothing on air -> the first playable item, no previous", () =>
     assert.equal(n.prev, null);
     assert.equal(neighbours(items, "gone").next.id, "a");
     assert.deepEqual(neighbours([], "x"), { prev: null, next: null, prevIndex: null, nextIndex: null });
+});
+
+test("itemOnAir: a video or picture material plays on the projector by its own id (DEZ-337)", () => {
+    const items = [{ id: "i1", type: "MATERIAL", contentId: "mat1" }, { id: "i2", type: "MATERIAL", contentId: "mat2" }];
+    const live = (itemId, extra) => ({ session: { itemId }, ...extra });
+    assert.equal(itemOnAir(live("i1", { media: { kind: "video", id: "mat1" } }), items), true);
+    assert.equal(itemOnAir(live("i2", { media: { kind: "image", id: "mat1" } }), items), false, "another one's file");
+    assert.equal(itemOnAir(live("i1", { media: { kind: "image", id: "x" }, content: { ref: { materialId: "mat1" } } }), items), false, "covered by a picture");
+    assert.equal(itemOnAir(live("i1", { content: { ref: { materialId: "mat1" } } }), items), true, "slides, as before");
+    assert.equal(itemOnAir(live("i1", {}), items), false, "after Esc");
 });

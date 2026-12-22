@@ -22,8 +22,9 @@ export const TYPE_INFO = {
 export const typeLabel = (t) => TYPE_INFO[String(t || "").toUpperCase()]?.label || String(t || "Item");
 export const typeIcon = (t) => TYPE_INFO[String(t || "").toUpperCase()]?.icon || "list";
 // An aviso (CommunicationVideo row) as a Setlist item: the Setlist's + ›
-// Aviso, the planner, and Novo aviso… started from either (2026-11-09).
-export const noticeItem = (p) => ({ type: "ANNOUNCEMENT", title: p?.title || p?.text || "Aviso", contentId: p?.id, duration: Number(p?.duration) || 60 });
+// Aviso, the planner, and Novo aviso… started from either (2026-11-09). With
+// no duration, a minute; a cronômetro's 0 is "sem limite" (DEZ-428).
+export const noticeItem = (p) => ({ type: "ANNOUNCEMENT", title: p?.title || p?.text || "Aviso", contentId: p?.id, duration: Math.max(0, Number(p?.duration) || 0) || (p?.type === "timer" ? 0 : 60) });
 // Replace only the song identity and duration; the planned slot and the
 // operator's singer, notes, end action and enabled state belong to the item.
 export const songReplacement = (song) => ({ type: "SONG", title: song.title, contentId: song.contentId, duration: song.duration, take_id: "" });
@@ -46,7 +47,8 @@ export function neighbours(items, airId) {
     return { prev: prevIndex === null ? null : list[prevIndex], next: nextIndex === null ? null : list[nextIndex], prevIndex, nextIndex };
 }
 
-const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT"];
+// A material of the Escola may be a video or a picture (stageFromMaterial).
+const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT", "MATERIAL"];
 
 // Whether the session's Setlist item (live.session.itemId) is still on air
 // (the design audit's C-08): after Esc, or once something else went on air,

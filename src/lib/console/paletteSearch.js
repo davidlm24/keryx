@@ -126,10 +126,12 @@ export function agoWords(at, now = Date.now()) {
 }
 
 // The next playable items of the Setlist after the one on air (from the
-// first when nothing of it is on air), with their index in `items`.
-export function nextEntries(items, airItemId, n = NEXT) {
+// first when nothing of it is on air), with their index in `items`. One on
+// air that left the list: from `nextId`, what Próximo item sends (null: none).
+export function nextEntries(items, airItemId, n = NEXT, nextId = undefined) {
     const at = items.findIndex((it) => it.id === airItemId);
-    return items.map((it, i) => ({ it, i })).slice(at + 1).slice(0, n);
+    const from = at >= 0 || nextId === undefined ? at + 1 : items.findIndex((it) => it.id === nextId);
+    return from < 0 ? [] : items.map((it, i) => ({ it, i })).slice(from, from + n);
 }
 
 // The commands (P4): every item of the menu bar's model that can run now

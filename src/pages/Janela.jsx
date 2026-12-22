@@ -250,7 +250,7 @@ function DetachedPage() {
         songSaved: (row) => { if (row?.id) relaySend("janela", "song.saved", { song: row }); },
         addMediaToSetlist: (m) => toConsole("setlist.media", Array.isArray(m) ? { mediaIds: m.map((file) => file.id) } : { mediaId: m.id }),
         addMaterial: (m) => toConsole("setlist.material", { material: { id: m.id, title: m.title || "Material" } }),
-        noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),
+        noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, type: row.type, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),
         cfg, setCfg, uiLayout: null, setUiLayout: () => {}, restoreLayout: () => {},
         openScreen: (path) => setStack((s) => winPush(s, { page: "screen", props: { path: path || "/Projection" } }, "Telas e saídas")),
         openWhatsNew: () => toConsole("console.open", { what: "novidades" }, "As novidades abriram no console."),

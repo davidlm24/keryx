@@ -10,6 +10,7 @@
 // Every output's one factory name, the same the main process gives its
 // windows (Saídas, Telas e saídas, Verificar) and the network's start page.
 import OUTPUT_NAMES from "../../../shared/outputNames.json" with { type: "json" };
+import { playableItems } from "../console/setlist.js";
 export { OUTPUT_NAMES };
 
 // Letras (a tablet or TV with the song): the slides with their background,
@@ -29,11 +30,13 @@ export const standbyView = (live) => (live
 
 // The pastor's "next" in the service: the playable items after the one on
 // air (the session's item, else its position `itemIndex`), at most `count`.
+// `items`: the whole Setlist; the index counts its sections, not its disabled
+// rows, and an item taken out left its index to the one after it (DEZ-268).
 export function nextItems(items, session, count = 3) {
-    if (!session || !Array.isArray(items) || !items.length) return [];
-    const at = session.itemId ? items.findIndex((i) => i.id === session.itemId) : -1;
-    const from = at >= 0 ? at + 1 : Number.isInteger(session.itemIndex) ? session.itemIndex + 1 : 0;
-    return items.slice(from, from + count);
+    if (!session || !Array.isArray(items)) return [];
+    const { itemId, itemIndex: n } = session;
+    const at = itemId ? items.findIndex((i) => i.id === itemId) : -1;
+    return playableItems(at >= 0 ? items.slice(at + 1) : items.filter((i) => i.enabled !== false).slice(Number.isInteger(n) ? n + (itemId ? 0 : 1) : 0)).slice(0, count);
 }
 
 // Every screen shows the Aviso rápido (Rodada E3: one bar on every output,

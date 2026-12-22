@@ -114,7 +114,7 @@ export const REMOTE_HANDLERS = {
                 v, app: d.app?.() || "", service: d.service, items, rows: d.rows, media: d.media, progressOf: d.progressOf,
                 airItemId: airNow ? airItemId : null, nextItemId: d.nextItem?.id || null, backItemId: backItemOf(live, items, airNow ? airItemId : null),
                 // As the console's Setlist footer: around the item sent last, on air or not.
-                prevItemId: neighbours(items, airItemId).prev?.id || null,
+                prevItemId: (d.prevItem === undefined ? neighbours(items, airItemId).prev : d.prevItem)?.id || null,
                 live, bible: await d.bible?.().catch(() => null), timers: timerChoices(d.timerPresets), alerts: orderPresets(d.alertPresets),
             }));
         },

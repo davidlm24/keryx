@@ -15,7 +15,8 @@ import ScreenEditor from "@/components/editor/ScreenEditor";
 import PanelPage from "./PanelPage";
 import { keryx } from "@/api/keryxClient";
 import { noticeItem } from "@/lib/console/setlist";
-import { defaultDuration } from "@/lib/console/serviceDefaults";
+import { itemDuration } from "@/lib/console/serviceDefaults";
+import { getPrefs } from "@/hooks/useUser";
 
 // Novo aviso… from the Setlist's + or the planner (2026-11-09): the aviso,
 // once saved, becomes an item there. addTo "setlist" = the Setlist on screen,
@@ -38,7 +39,7 @@ async function addSongTo(row, serviceId, h) {
     if (!row?.id || !serviceId) return;
     try {
         const have = await keryx.entities.ServiceItem.filter({ serviceId });
-        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type: "SONG", title: row.title || "Música", contentId: row.id, duration: row.duration || defaultDuration("SONG") });
+        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type: "SONG", title: row.title || "Música", contentId: row.id, duration: itemDuration("SONG", row.duration, getPrefs()) });
         h.c.say(`${row.title || "Música"} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr a música no culto."); }
 }
@@ -53,12 +54,12 @@ async function addMediaTo(row, serviceId, h) {
     if (!row?.id || !serviceId) return;
     const stage = await chooseSongVersion(stageFromMedia(row, { songs: h.data.songs, themes: h.data.themes }));
     if (!stage) return;
-    if (stage.kind === "lyrics") return addSongTo({ id: stage.id.slice(5), title: stage.title, duration: row.duration }, serviceId, h);
+    if (stage.kind === "lyrics") return addSongTo({ id: stage.id.slice(5), title: stage.title, duration: stage.duration || row.duration }, serviceId, h);
     const kind = row.type || row.kind;
     const type = kind === "video" || kind === "youtube" ? "VIDEO" : kind === "audio" ? "AUDIO" : kind === "pdf" ? "PDF" : "IMAGE";
     try {
         const have = await keryx.entities.ServiceItem.filter({ serviceId });
-        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: row.duration || 180 });
+        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: itemDuration(type, row.duration, getPrefs()) });
         h.c.say(`${row.title || "Vídeo"} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr o vídeo no culto."); }
 }

@@ -60,6 +60,7 @@ import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
 import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
+import { useSetlistPlace } from "@/components/console/useSetlistPlace";
 import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
 import { useExportVideo } from "@/components/console/ExportVideoDialog";
@@ -646,11 +647,14 @@ export default function Console() {
     const airItemId = c.cur?.session?.itemId || null;
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
-    const airIdx = items.findIndex((i) => i.id === airItemId);
+    // Item anterior / Próximo item: around the item on air, also once it left
+    // the list (kept: useSetlistPlace.js, DEZ-268).
+    const kept = useSetlistPlace(serviceId, items, c.cur?.session);
+    const stepNb = useMemo(() => neighbours(kept, airItemId), [kept, airItemId]);
     // Sections (Pré-culto, Culto…) are headers and disabled items are
     // skipped: never prepared, never next (the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
-    const nextItem = (airIdx >= 0 ? playableItems(items.slice(airIdx + 1)) : playable)[0] || null;
+    const nextItem = stepNb.next;
     const setPlan = useMemo(() => plan(service, items), [service, items]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
@@ -770,7 +774,6 @@ export default function Console() {
 
     // The Setlist's footer (Rodada Q, Q1): Item anterior / Próximo item send
     // as the autoplay does, the operator's Prévia untouched.
-    const stepNb = useMemo(() => neighbours(items, airItemId), [items, airItemId]);
     const stepSetlist = useCallback(async (item) => {
         const asked = c.ask();
         try {
@@ -784,7 +787,7 @@ export default function Console() {
     // Setlist automática (Rodada N2, useSetlistAutoplay.js): with the culto's
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
-    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
+    const autoplay = useSetlistAutoplay({ c, service, items, kept, ready: data.loaded.songs && data.loaded.media, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
     const endsAlone = useCallback((it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null), [data.songs]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
@@ -1006,7 +1009,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prevItem: stepNb.prev, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1530,7 +1533,7 @@ export default function Console() {
     const livePanel = (
         <Panel bare className="prog-panel" bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null} idleSlot={idleSlot}
-                items={playable} multiview={multiview} still={winOpen} pill={programaPill}
+                items={kept} multiview={multiview} still={winOpen} pill={programaPill}
                 onDropStage={dropStage}
                 onProgMenu={progMenu} />
         </Panel>
@@ -1988,8 +1991,8 @@ export default function Console() {
             {pkg.element}
             <ReportDialog open={Boolean(reporting)} mail={reporting?.subject ? reporting : null} onClose={() => setReporting(false)} say={c.say} />
             <BibleSetupDialog open={Boolean(bibleAsk)} first={bibleAsk === "first"} setup={bibleSetup} say={c.say} onClose={() => setBibleAsk(false)} />
-            <Palette open={open} setOpen={setOpen} data={data} items={playable} env={env} history={c.live?.history || []} airItemId={airItemId} bibleVersion={open === "palette" ? bibleVersionWanted() : ""} commands={paletteCommands}
-                onPrepare={(s, i) => (s?.op ? c.setPrev(s) : prepareItem(s, i))} onSend={(s, i) => (s?.op ? sendStage(s) : goItem(s, i))}
+            <Palette open={open} setOpen={setOpen} data={data} items={playable} env={env} history={c.live?.history || []} airItemId={airItemId} nextItemId={nextItem?.id || null} bibleVersion={open === "palette" ? bibleVersionWanted() : ""} commands={paletteCommands}
+                onPrepare={(s) => (s?.op ? c.setPrev(s) : prepareItem(s, items.indexOf(s)))} onSend={(s) => (s?.op ? sendStage(s) : goItem(s, items.indexOf(s)))}
                 onAddSong={addSong} onAddStage={(st) => addStageToSetlist(st)} openReference={openReference} onPrepareReference={prepareReference} onSendReference={sendReference} onAddReference={addReference} onBibleSearch={searchBibleFor} />
             {drawer && !camadasOn && !winOpen && env === "culto" && (() => {
                 // Never over the Programa: on the side of it with more room
