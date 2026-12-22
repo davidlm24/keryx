@@ -385,6 +385,7 @@ function createYouTube({
         const outDir = path.join(workDir, "dl", job.id.replace(/[^A-Za-z0-9_-]/g, "_"));
         await fsp.rm(outDir, { recursive: true, force: true });
         await fsp.mkdir(outDir, { recursive: true });
+        if (job.canceled) return finish(job, "canceled");
         job.phase = "downloading";
         tell(job);
         let out;

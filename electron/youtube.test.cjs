@@ -238,6 +238,23 @@ test("the row deleted while it downloads: the download stops, no file left, no a
     }
 });
 
+test("Cancelar at the moment the download starts: yt-dlp never runs, and the row never says it again", async (t) => {
+    const env = setup(t);
+    const spawns = [];
+    const events = [];
+    const yt = createYouTube({ ...env, importMedia, emit: (e) => events.push(e.phase), spawn: fakeSpawn(spawns, { lines: ["FILE $FILE"] }), execFile: execOk([]) });
+    const mkdir = fs.promises.mkdir;
+    t.mock.method(fs.promises, "mkdir", async (dir, ...rest) => {
+        const made = await mkdir.call(fs.promises, dir, ...rest);
+        if (path.basename(path.dirname(dir)) === "dl") yt.ops.cancel({ id: "m1" });
+        return made;
+    });
+    yt.ops.download({ id: "m1", url: "https://youtu.be/aBcDeFgHiJk" });
+    for (let i = 0; i < 100 && !events.includes("canceled"); i++) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual([spawns.length, events.at(-1), events.includes("downloading")], [0, "canceled", false]);
+});
+
 test("download: without the tools it says so; cancel while waiting", async (t) => {
     const env = setup(t, { files: false });
     const events = [];
