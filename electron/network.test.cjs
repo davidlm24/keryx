@@ -2,11 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createNetwork } = require("./network.cjs");
 
-function net(initial = {}) {
+function net(initial = {}, extra = {}) {
     const saved = { ...initial };
     const settings = { get: (k, d) => (k in saved ? saved[k] : d), set: (k, v) => { saved[k] = v; } };
     const quiet = { info() {}, warn() {}, error() {} };
-    const n = createNetwork({ store: null, live: null, settings, distDir: "", mediaDir: "", bundledDir: "", logger: quiet, port: 0 });
+    const n = createNetwork({ store: null, live: null, settings, distDir: "", mediaDir: "", bundledDir: "", logger: quiet, port: 0, ...extra });
     n.saved = saved;
     return n;
 }
@@ -18,6 +18,52 @@ test("the PIN is shown only on demand, never in info()", async () => {
     assert.ok(!JSON.stringify(info).includes("4821"), "info() never carries the PIN");
     assert.deepEqual(await n.ops.revealPin(), { pin: "4821" });
     assert.deepEqual(await net({ network: { secret: "s" } }).ops.revealPin(), { pin: "" });
+});
+
+test("a new PIN asks every screen again; the same one or none leaves them (DEZ-066)", async () => {
+    let dropped = 0;
+    const lan = { running: () => false, port: () => 0, clients: () => [], stop() {}, dropRemotes() {}, dropScreens: () => { dropped += 1; } };
+    const n = net({ network: { secret: "s" } }, { createServer: () => lan });
+    await n.ops.setPin(null, "4821");
+    assert.equal(dropped, 1);
+    await n.ops.setPin(null, "4821");
+    assert.equal(dropped, 1, "nothing changed");
+    await n.ops.setPin(null, "");
+    assert.equal(dropped, 1, "no PIN: nobody has to leave");
+    await n.ops.setPin(null, "1357");
+    assert.equal(dropped, 2);
+    await assert.rejects(n.ops.setPin(null, "12"), /4 a 8/);
+    assert.equal(dropped, 2);
+});
+
+test("a PIN the disk refused to keep is in force all the same: the screens leave, and the operator hears the error (DEZ-066, DEZ-438)", async () => {
+    let dropped = 0;
+    const lan = { running: () => false, port: () => 0, clients: () => [], stop() {}, dropRemotes() {}, dropScreens: () => { dropped += 1; } };
+    const saved = { network: { secret: "s" } };
+    let refuse = "disk";
+    // As settings.cjs: kept in memory and thrown, or (the file only read now) not kept at all.
+    const settings = {
+        get: (k, d) => saved[k] ?? d,
+        set: (k, v) => { if (refuse !== "unread") saved[k] = v; if (refuse) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); },
+    };
+    const n = net({}, { settings, createServer: () => lan });
+    await assert.rejects(n.ops.setPin(null, "4821"), /ENOSPC/);
+    assert.equal(dropped, 1);
+    refuse = "unread";
+    await assert.rejects(n.ops.setPin(null, "1357"), /ENOSPC/);
+    assert.equal(dropped, 1, "the old PIN is still the one in force");
+});
+
+test("many wrong codes: one note on the bell, with the place to change that code (SEC-006)", () => {
+    const notes = [];
+    let wrong = null;
+    const lan = { running: () => false, port: () => 0, clients: () => [], stop() {} };
+    net({ network: { secret: "s" } }, { createServer: (o) => { wrong = o.onWrongCodes; return lan; }, notify: (n) => notes.push(n) });
+    wrong("phones");
+    wrong("pin");
+    assert.deepEqual(notes.map((n) => [n.key, n.kind, n.action]), [["wrong-codes:phones", "warn", "settings:conexoes"], ["wrong-codes:pin", "warn", "settings:rede"]]);
+    assert.match(notes[0].body, /Configurações › Conexões/);
+    assert.match(notes[1].body, /Configurações › Telas na rede/);
 });
 
 test("controle remoto: off by default; on makes a code and a key; a new code or Desconectar todos signs phones out", async () => {

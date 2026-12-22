@@ -126,6 +126,40 @@ test("a phone not seen for 180 days leaves by itself; 30 at most, the oldest see
     assert.ok(STALE_MS === 180 * 86400000);
 });
 
+// DEZ-320: a PC with a dead battery starts years behind, and Windows corrects
+// the clock minutes later. That morning must not sign the church's phones out.
+test("a clock in the past never makes a phone look forgotten", () => {
+    let saved = [];
+    const clock = { t: Date.parse("2026-12-18T19:00:00Z") };
+    const built = Date.parse("2026-12-01T00:00:00Z");
+    const open = (floor = built) => createDevices({ load: () => saved, save: (r) => { saved = r; }, now: () => clock.t, floor });
+    const friday = open();
+    const a = friday.redeem(friday.ticket("pulpit").ticket, { name: "Pastor" });
+    const b = friday.redeem(friday.ticket("control").ticket, { name: "Celular" });
+    // Sunday, the clock at 2021: the phone's page asks, another one is paired.
+    clock.t = Date.parse("2021-01-01T00:00:00Z");
+    const sunday = open();
+    assert.equal(sunday.check(a.cookie).lastSeen, "2026-12-18T19:00:00.000Z", "never backwards");
+    const c = sunday.redeem(sunday.ticket("team").ticket, { name: "Tablet" });
+    assert.equal(c.device.createdAt, "2026-12-18T19:00:00.000Z", "the latest date known, not 2021");
+    sunday.flush();
+    // Corrected, in that same run and in the next one.
+    clock.t = Date.parse("2026-12-20T18:00:00Z");
+    for (const run of [sunday, open()]) for (const x of [a, b, c]) assert.ok(run.check(x.cookie), x.device.name);
+    assert.equal(saved.length, 3);
+    assert.equal(sunday.check(a.cookie).lastSeen, "2026-12-20T18:00:00.000Z", "and the right date again");
+});
+
+test("a clock in the past, nothing known to compare: a phone seen in this run stays", () => {
+    let saved = [];
+    const clock = { t: Date.parse("2021-01-01T00:00:00Z") };
+    const d = createDevices({ load: () => saved, save: (r) => { saved = r; }, now: () => clock.t });
+    const a = d.redeem(d.ticket("control").ticket, { name: "Celular" });
+    clock.t = Date.parse("2026-12-20T18:00:00Z");
+    assert.ok(d.check(a.cookie));
+    assert.equal(saved[0].lastSeen, "2026-12-20T18:00:00.000Z");
+});
+
 test("names: what a phone calls itself, and what a person types", () => {
     assert.equal(deviceName("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit Version/17 Mobile Safari/604"), "iPhone · Safari");
     assert.equal(deviceName("Mozilla/5.0 (Linux; Android 14; SM-A54) AppleWebKit Chrome/130 Mobile Safari/537"), "Android · Chrome");

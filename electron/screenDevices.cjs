@@ -13,9 +13,12 @@
 //     device itself, from its start page, becomes the remembered one too.
 //   - lastSeen moves in memory and is saved at most every 10 minutes per
 //     screen; a screen not seen for 180 days leaves by itself; 30 at most
-//     (the oldest seen goes first).
+//     (the oldest seen goes first). A clock that starts in the past never
+//     makes one look forgotten (seenClock.cjs).
 //
 // Pure Node, unit tested (screenDevices.test.cjs).
+
+const { createSeenClock } = require("./seenClock.cjs");
 
 const ID_RE = /^[a-z0-9]{12,32}$/;
 const MAX_SCREENS = 30;
@@ -33,32 +36,35 @@ function cleanName(value) {
 }
 
 // The saved map, checked: valid ids, pages among `pages` only, none stale,
-// MAX_SCREENS at most (the most recently seen kept).
-function normalizeScreens(saved, pages, now = Date.now()) {
+// MAX_SCREENS at most (the most recently seen kept). alive: the ids seen in
+// this run, never stale.
+function normalizeScreens(saved, pages, now = Date.now(), alive = new Set()) {
     const seen = (s) => Date.parse(s.lastSeen || "") || 0;
     const rows = Object.entries(saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {})
         .filter(([id, s]) => validId(id) && s && typeof s === "object")
         .map(([id, s]) => [id, { name: cleanName(s.name), page: pages.has(s.page) ? s.page : "", lastSeen: typeof s.lastSeen === "string" ? s.lastSeen : "" }])
-        .filter(([, s]) => now - seen(s) < STALE_MS)
+        .filter(([id, s]) => alive.has(id) || now - seen(s) < STALE_MS)
         .sort((a, b) => seen(b[1]) - seen(a[1]))
         .slice(0, MAX_SCREENS);
     return Object.fromEntries(rows);
 }
 
 // load() -> the saved map; save(map) writes it; pages: the paths a screen may
-// show (lan.cjs NETWORK_SCREENS); now() for the tests.
-function createScreens({ load, save, pages, now = () => Date.now(), log = () => {} } = {}) {
+// show (lan.cjs NETWORK_SCREENS); floor: the clock is wrong before it
+// (seenClock.cjs); now() for the tests.
+function createScreens({ load, save, pages, now = () => Date.now(), floor = 0, log = () => {} } = {}) {
+    const clock = createSeenClock({ now, floor });
     const allowed = new Set(pages || []);
     const savedAt = new Map(); // id -> when its lastSeen was last written
     const pending = new Map(); // id -> lastSeen not written yet
-    const read = () => normalizeScreens(load(), allowed, now());
-    const write = (map) => save(normalizeScreens(map, allowed, now()));
-    const stamp = () => new Date(now()).toISOString();
+    const read = () => normalizeScreens(load(), allowed, now(), clock.alive);
+    const write = (map) => save(normalizeScreens(map, allowed, now(), clock.alive));
+    const stamp = (id, map) => clock.seen(id, map[id]?.lastSeen, Object.values(map).map((s) => s.lastSeen));
     const change = (id, patch) => {
         if (!validId(id)) return null;
         const map = read();
         const was = map[id] || { name: "", page: "", lastSeen: "" };
-        map[id] = { ...was, ...patch, lastSeen: stamp() };
+        map[id] = { ...was, ...patch, lastSeen: stamp(id, map) };
         pending.delete(id);
         savedAt.set(id, now());
         write(map);
@@ -82,7 +88,7 @@ function createScreens({ load, save, pages, now = () => Date.now(), log = () => 
             if (!validId(id)) return;
             const map = read();
             if (!map[id] || now() - (savedAt.get(id) || 0) >= SAVE_EVERY_MS) { quietly(() => change(id, {})); return; }
-            pending.set(id, stamp());
+            pending.set(id, stamp(id, map));
         },
         // On stop: the lastSeen kept in memory.
         flush() {

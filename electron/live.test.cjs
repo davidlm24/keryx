@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createLive, loadLiveRules } = require("./live.cjs");
+const { createLive, loadLiveRules, airOnly, snapshotFor } = require("./live.cjs");
 
 const tempFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-live-")), "live.json");
 
@@ -31,6 +31,23 @@ test("changes are broadcast with serverNow; no-op changes are not", async () => 
     assert.throws(() => live.call("content.next"), (e) => e.status === 409);
     assert.throws(() => live.call("nope"), /Operação desconhecida/);
     assert.equal(live.get().rev, 3, "a refused op changes nothing");
+});
+
+// PERF-004: what was on air before (Voltar ao anterior) is most of the
+// document, and only the console's pages read it.
+test("the history goes only to the windows that read it", async () => {
+    const rules = await loadLiveRules();
+    const live = createLive({ file: tempFile(), rules, log: () => {} });
+    for (const title of ["Um", "Dois", "Três"]) live.call("content.show", { title, slides: ["a"] });
+    const snap = live.get();
+    assert.equal(snap.history.length, 2);
+    assert.deepEqual({ ...airOnly(snap), history: snap.history }, snap, "everything else is there");
+    assert.equal(snap.history.length, 2, "and the snapshot itself keeps it");
+    const O = "http://127.0.0.1:7700";
+    for (const page of ["/Projection", "/LyricProjection/", "/VideoProjection", "/CommunicationProjection", "/StageView", "/PastorView", "/StreamView", "/Som", "/Render?job=1"]) assert.equal("history" in snapshotFor(O + page, snap), false, page);
+    // Any page not known to only draw gets it whole.
+    for (const page of ["/Console", "/Console?config=telas", "/Janela?page=panel&module=roteiro", "/Editor", "/", "/Nova"]) assert.equal(snapshotFor(O + page, snap), snap, page);
+    assert.equal(snapshotFor("", snap), snap);
 });
 
 test("saved to disk and restored black after a restart", async () => {

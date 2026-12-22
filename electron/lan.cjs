@@ -4,9 +4,12 @@
 //
 //   - it serves the app only for the screen pages (NETWORK_SCREENS) and "/";
 //     the operator pages are never reachable from the network
-//   - /api/db is read-only: screens never write
+//   - /api/db is read-only: screens never write, and read only the rows
+//     their pages draw from (SCREEN_ENTITIES), which is also all they hear of
+//   - a request under a name that is not the local network's is refused
+//     (lanHost: a site on the internet pointed at this address)
 //   - an optional PIN, remembered by a cookie, rate-limited per address
-//   - /api/events (Server-Sent Events) pushes every store change, and the
+//   - /api/events (Server-Sent Events) pushes those rows' changes, and the
 //     whole live state as "live" events, which is what keeps screens in step;
 //     EventSource reconnects by itself
 //   - /api/live is the live state (electron/live.cjs), read-only from here
@@ -51,6 +54,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { MEDIA_PREFIX, BUNDLED_PREFIX, within, sendFile } = require("./server.cjs");
 const { deviceName, NAME_MAX } = require("./phoneDevices.cjs");
+const { airOnly } = require("./live.cjs");
 
 // Pages that work from the live state and the database alone (no
 // window.opener to talk to), under the outputs' factory names
@@ -77,8 +81,23 @@ function screenLabels(store) {
     } catch { return {}; }
 }
 
-// A screen may only read.
+// A screen may only read, and only the rows its page draws from (with no PIN
+// any device on the Wi-Fi is a screen): the church's profile (User, one row,
+// by get) and these. lan.test.cjs holds the list to what the pages read.
 const READ_OPS = new Set(["list", "filter", "get"]);
+const SCREEN_ENTITIES = new Set(["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]);
+const screenReads = (entity, op) => (entity === "User" ? op === "get" : SCREEN_ENTITIES.has(entity));
+
+// Whether a request's Host names this computer the way the church's network
+// does: an address, a name with no domain, or one of the endings nobody can
+// own on the internet. A site that points its own domain at this address (DNS
+// rebinding) always arrives with that domain. No Host = not a browser.
+function lanHost(host) {
+    if (host === undefined) return true;
+    const name = String(host).toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+    if (/^\[[0-9a-f:.]+\]$/.test(name) || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return true;
+    return /^[\w-]+$/.test(name) || /^([\w-]+\.)+(local|localdomain|localhost|lan|home|internal|home\.arpa)$/.test(name);
+}
 
 // The controle remoto: its page, and what a phone may ask the console — the
 // contract every side codes against (shared/remoteProtocol.json).
@@ -212,6 +231,10 @@ function remoteReply(answer) {
     return { status: 200, body: { data: { message: message(answer.message, ""), ...(answer.data !== undefined ? { result: answer.data } : {}) } } };
 }
 
+// How long ago, never the time of day: Windows correcting the PC's clock in
+// the middle of a service is no reason to refuse a phone (DEZ-321).
+const steadyNow = () => performance.now();
+
 // Phones that tap too fast (a pocket, a stuck finger, a loop): a token
 // bucket per address (burst 10, 8 a second) and at most 4 commands waiting
 // on the console per address, 8 in all. Pure but for the clock (tested).
@@ -220,7 +243,7 @@ const RATE = { burst: 10, perSecond: 8, perIp: 4, total: 8 };
 // own per address on top: 3 in a row, then one every 2 s.
 const MESSAGE_RATE = { burst: 3, perSecond: 0.5 };
 const MESSAGE_ACTIONS = new Set(["chat.send", "request.send"]);
-function createRemoteGate(now = () => Date.now()) {
+function createRemoteGate(now = steadyNow) {
     const buckets = new Map(); // ip -> { tokens, at }
     const messages = new Map(); // ip -> { tokens, at }
     const waiting = new Map(); // ip -> count
@@ -231,7 +254,7 @@ function createRemoteGate(now = () => Date.now()) {
         take(ip) {
             const t = now();
             const b = buckets.get(ip) || { tokens: RATE.burst, at: t };
-            b.tokens = Math.min(RATE.burst, b.tokens + ((t - b.at) / 1000) * RATE.perSecond);
+            b.tokens = Math.min(RATE.burst, b.tokens + (Math.max(0, t - b.at) / 1000) * RATE.perSecond);
             b.at = t;
             buckets.set(ip, b);
             if (buckets.size > 256) for (const [k, x] of buckets) if (t - x.at > 60000) buckets.delete(k);
@@ -258,7 +281,7 @@ function createRemoteGate(now = () => Date.now()) {
             if (!MESSAGE_ACTIONS.has(action)) return { ok: true };
             const t = now();
             const b = messages.get(ip) || { tokens: MESSAGE_RATE.burst, at: t };
-            b.tokens = Math.min(MESSAGE_RATE.burst, b.tokens + ((t - b.at) / 1000) * MESSAGE_RATE.perSecond);
+            b.tokens = Math.min(MESSAGE_RATE.burst, b.tokens + (Math.max(0, t - b.at) / 1000) * MESSAGE_RATE.perSecond);
             b.at = t;
             messages.set(ip, b);
             if (messages.size > 256) for (const [k, x] of messages) if (t - x.at > 60000) messages.delete(k);
@@ -270,16 +293,52 @@ function createRemoteGate(now = () => Date.now()) {
     };
 }
 
+// Wrong codes from every address together (SEC-006): the five tries and a
+// minute out are per address, and one device can take many on a Wi-Fi. 30 in
+// 10 minutes, one address counting 10 at most (somebody insisting never
+// closes it for the rest), close that sign-in for 10. `code` is the one in
+// force: a new one starts from zero, what was tried says nothing about it.
+const CODE_BUDGET = { limit: 30, perIp: 10, windowMs: 10 * 60 * 1000 };
+function createCodeBudget(now = steadyNow) {
+    let guarded = null;
+    let misses = []; // { ip, at }
+    let until = 0;
+    const about = (code) => { if (code !== guarded) { guarded = code; misses = []; until = 0; } };
+    return {
+        closed(code) { about(code); return until > now(); },
+        // -> true when this wrong code is the one that closes it.
+        missed(ip, code) {
+            about(code);
+            const t = now();
+            misses = misses.filter((m) => t - m.at < CODE_BUDGET.windowMs);
+            if (misses.filter((m) => m.ip === ip).length >= CODE_BUDGET.perIp) return false;
+            misses.push({ ip, at: t });
+            if (misses.length < CODE_BUDGET.limit) return false;
+            misses = [];
+            until = t + CODE_BUDGET.windowMs;
+            return true;
+        },
+    };
+}
+
 // The /Remote page as a phone app: its colour, home-screen icon and full
 // screen on iPhone. The LAN is plain HTTP, so this deliberately does not
 // register a service worker or claim that the page can be installed as a PWA.
 const REMOTE_META = '<meta name="theme-color" content="#0d0d0c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="KERYX"><link rel="manifest" href="/remote.webmanifest"><link rel="apple-touch-icon" href="/icons/keryx-512.png">';
 
 // An event stream that stopped reading (a phone asleep on a bad Wi-Fi):
-// past this much waiting to be sent it is dropped; EventSource comes back.
+// over MAX_BACKLOG waiting to be sent for STUCK_MS, or past HARD_BACKLOG at
+// all, it is dropped; EventSource comes back. The time is what tells it from
+// a screen that reads well: an import or a sync writes hundreds of rows in
+// one go, before anyone could read the first (DEZ-065).
 const MAX_BACKLOG = 256 * 1024;
-function writeFrame(client, frame) {
-    if (client.res.writableLength > MAX_BACKLOG) {
+const HARD_BACKLOG = 16 * 1024 * 1024;
+const STUCK_MS = 10000;
+function writeFrame(client, frame, now = steadyNow()) {
+    const waiting = client.res.writableLength;
+    if (waiting <= MAX_BACKLOG) client.behind = null;
+    else client.behind = client.behind ?? now;
+    if (waiting > HARD_BACKLOG || (client.behind != null && now - client.behind >= STUCK_MS)) {
         client.res.destroy();
         return false;
     }
@@ -290,6 +349,9 @@ function writeFrame(client, frame) {
 const COOKIE = "keryx_lan";
 const MAX_BODY = 1024 * 1024;
 const MAX_CLIENTS = 50;
+// Files on their way out to one address at once: a browser asks for six, so
+// this only stops a device that holds thousands of slow downloads open.
+const MAX_FILES = 32;
 const HEARTBEAT_MS = 10000;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 60000;
@@ -389,10 +451,14 @@ const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este ap
 <button type="submit">Conectar</button></form>
 <p class="after">Este aparelho fica conectado: da próxima vez abre direto, sem código. No computador ele aparece em Aparelhos e pode ser desconectado a qualquer hora.</p>
 <p class="after">Dica: adicione à tela de início para abrir como um app.</p>`, pairCss);
-// Board 3c: the QR spent, expired, or its door closed.
-const pairGonePage = (error = "") => page("KERYX", `<h1>Este QR já foi usado ou venceu</h1><p>Cada QR conecta um aparelho só, por 5 minutos. Peça um novo no computador: Configurações › Telas na rede › Conectar um aparelho…</p>
-${error ? `<p class="err">${error}</p>` : ""}<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
+// Board 3c: the QR or the invite link spent, expired, or its door closed
+// (the two last differently: no time is said). locked: too many tries here.
+const pairGonePage = (locked = false) => page("KERYX", `${locked
+    ? "<h1>Muitas tentativas</h1><p>Aguarde um minuto e abra o convite de novo.</p>"
+    : "<h1>Este convite já foi usado ou venceu</h1><p>Cada convite conecta um aparelho só e tem prazo. Peça um novo no computador: Configurações › Conexões › Conectar um aparelho…</p>"}
+<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
 
+const wrongHostPage = page("KERYX", "<h1>Endereço não reconhecido</h1><p>Abra o KERYX pelo endereço que aparece no computador, em Configurações › Telas na rede.</p>");
 const notFoundPage = page("KERYX", `<h1>Página não disponível</h1><p>Esta tela só mostra as saídas do KERYX. Os painéis de controle ficam no computador do operador.</p><button onclick="location.href='/'">Voltar ao início</button>`);
 
 function readBody(req, limit = MAX_BODY) {
@@ -414,15 +480,18 @@ function readBody(req, limit = MAX_BODY) {
 // devices: the phones paired by QR (phoneDevices.cjs createDevices), or null.
 // `screens`: the network screens by their own id (screenDevices.cjs): their
 // names and the page the operator chose for each (R1–R3, 2026-11-15).
-function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, onClients = () => {} }) {
+function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, onClients = () => {}, now = steadyNow, onWrongCodes = () => {} }) {
     // NETWORK_SCREENS with the operator's names on them (NetworkHome, Rede).
     const screensOf = () => { const names = screenLabels(store); return NETWORK_SCREENS.map((sc) => ({ ...sc, label: names[sc.path] || sc.label })); };
     const dist = path.resolve(distDir);
     const media = path.resolve(mediaDir);
     const bundled = bundledDir ? path.resolve(bundledDir) : null;
     const clients = new Set();
+    const drop = (which) => { for (const client of [...clients]) if (which(client)) { client.res.end(); clients.delete(client); } };
+    const sending = new Map(); // ip -> files on their way out
     const attempts = new Map(); // ip -> { count, until }
-    const gate = createRemoteGate();
+    const gate = createRemoteGate(now);
+    const budgets = { phones: createCodeBudget(now), pin: createCodeBudget(now) };
     let server = null;
     let keepalive = null;
     let unsubscribe = null;
@@ -454,15 +523,20 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const phonesOn = () => remoteOn() || teamOn();
     // The Púlpito has no door of its own: it lives under the Controle's.
     const roleOn = (role) => (role === "team" ? teamOn() : role === "control" || role === "pulpit" ? remoteOn() : false);
+    // The phone paired by QR this request comes from, its door open, or null.
+    const pairedOf = (req) => {
+        const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
+        const device = value ? devices.check(value) : null;
+        return device && roleOn(device.role) ? device : null;
+    };
     // The phone's role: the Controle's code wins (signing in with one code
     // clears the other's cookie), else the Equipe's, else the phone paired
     // by QR (its door open), else none. device: the paired phone, if that.
     const whoOf = (req) => {
         if (isRemote(req)) return { role: "control", device: null };
         if (isTeam(req)) return { role: "team", device: null };
-        const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
-        const device = value ? devices.check(value) : null;
-        return device && roleOn(device.role) ? { role: device.role, device } : { role: null, device: null };
+        const device = pairedOf(req);
+        return { role: device ? device.role : null, device };
     };
     const roleOf = (req) => whoOf(req).role;
     // Signed in only as a phone (no PIN cookie while the screens have a
@@ -471,12 +545,18 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const remoteOnly = (req) => !isAuthed(req) && Boolean(roleOf(req));
 
     // Wrong codes (the PIN's and the remote's): five, then a minute out.
-    const tooMany = (key) => (attempts.get(key)?.until || 0) > Date.now();
+    const tooMany = (key) => (attempts.get(key)?.until || 0) > now();
     const missed = (key) => {
         const state = attempts.get(key) || { count: 0, until: 0 };
         state.count += 1;
-        if (state.count >= MAX_ATTEMPTS) { state.count = 0; state.until = Date.now() + LOCKOUT_MS; }
+        if (state.count >= MAX_ATTEMPTS) { state.count = 0; state.until = now() + LOCKOUT_MS; }
         attempts.set(key, state);
+    };
+    // And the budget of all addresses, for the phones' codes and for the PIN.
+    const wrong = (which, ip, code) => {
+        if (!budgets[which].missed(ip, code)) return;
+        log(`[keryx-lan] muitos códigos errados (${which === "pin" ? "PIN das telas" : "celular"}); fechado por 10 minutos, o último de ${ip}`);
+        onWrongCodes(which);
     };
 
     async function handleRemoteCode(req, res) {
@@ -486,7 +566,18 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         // The side to start on: ?role= (a link that switches), else the one
         // this phone entered by last (a preference, never a permission).
         const cookies = parseCookies(req.headers.cookie);
-        if (req.method === "GET") return html(res, 200, codePage({ on, role: side(new URL(req.url, "http://x").searchParams.get("role")) || side(cookies[SIDE_COOKIE]) }));
+        // Signing in with one code clears the other's cookie. Lax, as the
+        // screens' keryx_lan: a link opened from WhatsApp or a QR reader is a
+        // cross-site navigation, and Strict arrived signed out (31/10). Lax
+        // never sends it on a cross-site POST, and every command is a POST.
+        const cookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
+        if (req.method === "GET") {
+            const asked = side(new URL(req.url, "http://x").searchParams.get("role"));
+            // "Controle…" on a phone paired as the Controle (a QR never gave it
+            // a code): the pairing underneath answers again, nothing to type.
+            if (asked && pairedOf(req)?.role === asked) return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(REMOTE_COOKIE, ""), cookie(TEAM_COOKIE, ""), cookie(SIDE_COOKIE, asked)] }).end();
+            return html(res, 200, codePage({ on, role: asked || side(cookies[SIDE_COOKIE]) }));
+        }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `remote:${req.socket.remoteAddress}`;
         const form = new URLSearchParams(await readBody(req, 2048));
@@ -496,12 +587,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const chosen = side(form.get("role"));
         if (tooMany(key)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde um minuto." }));
         const { remote, team } = getConfig();
+        const codes = `${remote?.code}/${team?.code}`;
+        if (budgets.phones.closed(codes)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde 10 minutos ou peça um QR no computador." }));
         const given = form.get("code") || "";
-        // Signing in with one code clears the other's cookie. Lax, as the
-        // screens' keryx_lan: a link opened from WhatsApp or a QR reader is a
-        // cross-site navigation, and Strict arrived signed out (31/10). Lax
-        // never sends it on a cross-site POST, and every command is a POST.
-        const cookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
         const enter = (role, name, token, other) => {
             attempts.delete(key);
             return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(name, token), cookie(other, ""), cookie(SIDE_COOKIE, role)] }).end();
@@ -509,6 +597,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (chosen !== "team" && on.control && safeEqual(given, remote.code)) return enter("control", REMOTE_COOKIE, remoteToken(remote), TEAM_COOKIE);
         if (chosen !== "control" && on.team && safeEqual(given, team.code)) return enter("team", TEAM_COOKIE, teamToken(team), REMOTE_COOKIE);
         missed(key);
+        wrong("phones", req.socket.remoteAddress, codes);
         return html(res, 401, codePage({ on, role: chosen, error: "Código incorreto." }));
     }
 
@@ -524,7 +613,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `pair:${req.socket.remoteAddress}`;
-        if (tooMany(key)) return html(res, 429, pairGonePage("Muitas tentativas. Aguarde um minuto."));
+        if (tooMany(key)) return html(res, 429, pairGonePage(true));
         const form = new URLSearchParams(await readBody(req, 2048));
         const ticket = form.get("t") || "";
         const open = devices.peek(ticket);
@@ -596,22 +685,18 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (req.method === "GET") return html(res, 200, pinPage(next, ""));
         if (req.method !== "POST") return res.writeHead(405).end();
 
-        const state = attempts.get(ip) || { count: 0, until: 0 };
-        if (state.until > Date.now()) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde um minuto."));
+        if (tooMany(ip)) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde um minuto."));
 
         const form = new URLSearchParams(await readBody(req, 2048));
         const config = getConfig();
+        if (config.pin && budgets.pin.closed(config.pin)) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde 10 minutos."));
         if (!config.pin || safeEqual(form.get("pin") || "", config.pin)) {
             attempts.delete(ip);
             const cookie = config.pin ? { "Set-Cookie": `${COOKIE}=${authToken(config)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax` } : {};
             return res.writeHead(303, { Location: safeNext(form.get("next")), ...cookie }).end();
         }
-        state.count += 1;
-        if (state.count >= MAX_ATTEMPTS) {
-            state.count = 0;
-            state.until = Date.now() + LOCKOUT_MS;
-        }
-        attempts.set(ip, state);
+        missed(ip);
+        wrong("pin", ip, config.pin);
         return html(res, 401, pinPage(next, "PIN incorreto."));
     }
 
@@ -639,7 +724,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const phone = screen === REMOTE_PATH;
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
-        const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
+        const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req), signedAs: who.role, signedBy: who.device?.id || null };
         clients.add(client);
         onClients(clients.size);
         // Every way a stream ends comes here: the screen left, it was dropped, the server stopped.
@@ -669,6 +754,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const allowed = READ_OPS.has(op);
         if (!allowed) return json(res, 403, { error: { message: "Esta tela só pode ler os dados.", status: 403 } });
         if (remoteOnly(req) && !(entity === "User" && op === "get")) return json(res, 403, { error: { message: "O controle remoto não lê isso.", status: 403 } });
+        if (!screenReads(entity, op)) return json(res, 403, { error: { message: "Esta tela não lê isso.", status: 403 } });
         try {
             return json(res, 200, { data: store.call(entity, op, args) });
         } catch (err) {
@@ -691,6 +777,10 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     }
 
     function serveFile(req, res, file, headers) {
+        const ip = req.socket.remoteAddress;
+        if ((sending.get(ip) || 0) >= MAX_FILES) return res.writeHead(503, { "Retry-After": "1" }).end();
+        sending.set(ip, (sending.get(ip) || 0) + 1);
+        res.once("close", () => { const left = sending.get(ip) - 1; if (left) sending.set(ip, left); else sending.delete(ip); });
         fs.stat(file, (err, stat) => {
             if (err || !stat.isFile()) return res.writeHead(404).end();
             return sendFile(req, res, file, stat, headers);
@@ -698,6 +788,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     }
 
     async function handler(req, res) {
+        if (!lanHost(req.headers.host)) {
+            return String(req.headers.accept || "").includes("text/html") ? html(res, 421, wrongHostPage) : json(res, 421, { error: { message: "Endereço não reconhecido.", status: 421 } });
+        }
         let url;
         try {
             url = new URL(req.url, "http://lan");
@@ -741,7 +834,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             // Screens only watch; the operator changes the live state on the KERYX computer.
             if (req.method !== "GET") return json(res, 405, { error: { message: "Esta tela só pode ler os dados.", status: 405 } }, { Allow: "GET" });
             if (!live) return json(res, 503, { error: { message: "Projeção indisponível.", status: 503 } });
-            return json(res, 200, { data: live.get() });
+            return json(res, 200, { data: airOnly(live.get()) });
         }
 
         if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405, { Allow: "GET, HEAD" }).end();
@@ -783,12 +876,17 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 for (const client of [...clients]) if (to(client) && !writeFrame(client, frame)) clients.delete(client);
             };
             unsubscribe = store.onChange((change) => {
-                // A phone signed in only by its code hears only the profile;
-                // the Equipe's, its messages too (Rodada Q).
-                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => !client.remoteOnly || change.entity === "User" || (client.role === "team" && change.entity === "ServiceMessage"));
+                // A screen hears what it may read; a phone signed in only by
+                // its code, only the profile; the Equipe's, its messages too
+                // (Rodada Q).
+                const { entity } = change;
+                if (!clients.size) return;
+                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (client.role === "team" && entity === "ServiceMessage") || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
             });
             if (live) {
-                unsubscribeLive = live.onChange((snapshot) => broadcast(`event: live\ndata: ${JSON.stringify(snapshot)}\n\n`));
+                unsubscribeLive = live.onChange((snapshot) => {
+                    if (clients.size) broadcast(`event: live\ndata: ${JSON.stringify(airOnly(snapshot))}\n\n`);
+                });
             }
             // The heartbeat (a named event): pages tell a quiet service from a
             // dead link by it (network.js lastEventAt; the remote is stale
@@ -845,13 +943,19 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             }
             return told;
         },
+        // A new PIN: every stream opened without it closes now, and its page
+        // comes back to the form. A phone that connected while there was none
+        // heard what a screen hears: it comes back with its own cookie, to
+        // its own rows. One that was already only a phone stays.
+        dropScreens() { drop((client) => !client.remoteOnly); },
+        // One phone paired by QR, disconnected alone (its key is gone too);
+        // on whatever page its sign-in opened.
+        dropDevice(id) { drop((client) => Boolean(id) && (client.deviceId === id || (client.remoteOnly && client.signedBy === id))); },
         // Desconectar todos: the phones' event streams close now (their
         // cookie stops working with the new key the caller saves). role:
         // only the Controle's ("control") or only the Equipe's ("team").
-        // One phone paired by QR, disconnected alone (its key is gone too).
-        dropDevice(id) { for (const client of [...clients]) if (client.deviceId && client.deviceId === id) { client.res.end(); clients.delete(client); } },
-        dropRemotes(role = "control") { for (const client of [...clients]) if (client.screen === REMOTE_PATH && (client.role || "control") === role) { client.res.end(); clients.delete(client); } },
+        dropRemotes(role = "control") { drop((client) => (client.screen === REMOTE_PATH && (client.role || "control") === role) || (client.remoteOnly && client.signedAs === role)); },
     };
 }
 
-module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
+module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
