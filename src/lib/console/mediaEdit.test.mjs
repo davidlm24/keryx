@@ -113,6 +113,15 @@ test("the file renamed on another computer: the cut and the marks are saved over
     assert.deepEqual(it.asked, []);
 });
 
+test("only the information changed here (a YouTube link's page): the name given elsewhere stays, the cut is not touched", async () => {
+    const it = page();
+    const was = it.there({ start_at: 3, end_at: 180, end_fade: 5 });
+    it.there({ title: "Clipe final" });
+    assert.ok(await it.save({ row: was, info: { description: "Do culto de domingo" }, cut: cutFor(was), others: [] }));
+    assert.deepEqual([it.media().title, it.media().description, Number(it.media().start_at), Number(it.media().end_at), Number(it.media().end_fade)], ["Clipe final", "Do culto de domingo", 3, 180, 5]);
+    assert.deepEqual(it.asked, []);
+});
+
 test("the same field changed on both sides asks; a no writes nothing", async () => {
     const it = page();
     it.there({ title: "Clipe final", end_at: 150 });

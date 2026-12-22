@@ -17,6 +17,7 @@ import { syncInputFor, marksRevision } from "@/lib/console/songMarks";
 import TakesList from "./MediaTakes";
 import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
 import { songRevision, saveSongOver } from "@/lib/console/songRevision";
+import { changedFields } from "@/lib/console/rowSave";
 import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, mediaRevision, mediaChanges, fileQuestion, timelineStamp } from "@/lib/console/mediaEdit";
 
 const same = (a, b) => String(a) === String(b);
@@ -286,9 +287,17 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
     const ask = useConfirm();
     const storedCats = usePrefs().media_categories;
     const cats = useMemo(() => managedMediaCategories(storedCats, media), [storedCats, media]);
+    // What was changed here is against the row as it was then, never the
+    // list's: a name changed on another computer meanwhile read as an edit of
+    // this page, and Salvar put the old one back.
+    const [was, setWas] = useState(row);
     const [info, setInfo] = useState(() => infoOf(row));
-    const patch = infoPatch(row, info);
+    const patch = infoPatch(was, info);
     const dirty = Object.keys(patch).length > 0;
+    const saving = useRef(false);
+    useEffect(() => {
+        if (!dirty && changedFields(mediaRevision(was), mediaRevision(row)).length) { setWas(row); setInfo(infoOf(row)); }
+    }, [row]); // eslint-disable-line react-hooks/exhaustive-deps
     useUnloadGuard(dirty);
     const leave = async (all = false) => {
         if (dirty) {
@@ -299,8 +308,24 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
         onClose(all);
     };
     const save = async (all = false) => {
-        if (!dirty) return;
-        try { await keryx.entities.Media.update(row.id, patch); c.say(savedWord(row)); onClose(all); } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
+        if (!dirty || saving.current) return;
+        saving.current = true;
+        try {
+            let agreed = false;
+            const saved = await saveSongOver({
+                read: async () => null,
+                changes: () => mediaChanges({
+                    row: was, info: patch, cut: cutFor(was),
+                    read: { media: (mid) => keryx.entities.Media.get(mid) },
+                    overwrite: async (file, clash) => agreed || (agreed = await ask(fileQuestion(file, clash))),
+                }),
+                write: (rows) => keryx.entities.Media.saveTimeline(rows),
+            });
+            if (!saved) return;
+            c.say(savedWord(row));
+            onClose(all);
+        } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
+        finally { saving.current = false; }
     };
     if (escRef) escRef.current = (mode) => leave(mode === "all");
     const keys = useRef(null);
