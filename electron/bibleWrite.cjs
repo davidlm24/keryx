@@ -26,6 +26,7 @@ const swapsOf = (store) => store.getMeta(SWAPS) || {};
 function setSwap(store, version, swap) {
     const next = { ...swapsOf(store) };
     if (swap) next[version] = swap; else delete next[version];
+    stamp(store, version);
     store.setMeta(SWAPS, Object.keys(next).length ? next : null);
 }
 
@@ -36,6 +37,15 @@ function installedVersions(store) {
     const swaps = swapsOf(store);
     return Object.fromEntries(Object.entries(store.countBy(VERSES, "version"))
         .filter(([v]) => !v.startsWith(STAGE) && !swaps[v]?.fresh && !swaps[v]?.gone));
+}
+
+// How many times an edition's verses changed here: who keeps a copy of them
+// (bibleSearch.cjs) reads it again.
+const stamps = new WeakMap();
+const stampOf = (store, version) => stamps.get(store)?.get(version) || 0;
+function stamp(store, version) {
+    if (!stamps.has(store)) stamps.set(store, new Map());
+    stamps.get(store).set(version, stampOf(store, version) + 1);
 }
 
 const queues = new WeakMap();
@@ -121,4 +131,4 @@ function recoverInstalls(store) {
     });
 }
 
-module.exports = { writeEdition, removeEdition, recoverInstalls, installedVersions, SLICE, DROP_SLICE };
+module.exports = { writeEdition, removeEdition, recoverInstalls, installedVersions, stampOf, SLICE, DROP_SLICE };

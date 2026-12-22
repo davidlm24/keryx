@@ -12,6 +12,7 @@
 //   GET  /__keryx/outputs      the output pages (electron/outputs.cjs)
 //   GET  /__keryx/bible        installed Bible versions (rows per version)
 //   POST /__keryx/bible-online { code, book, chapter } one chapter from bolls.life (electron/bible.cjs)
+//   POST /__keryx/bible-search { version, terms, books, limit } verses with those words (electron/bibleSearch.cjs)
 //   POST /__keryx/bible-install { version } downloads an edition into the preview's store
 //   POST /__keryx/bible-file?version=&name= (bytes) installs an edition of the list from a file
 //   POST /__keryx/bible-own-read?name= (bytes) reads a file for an edition of the church's own
@@ -61,6 +62,7 @@ const PROTOCOL = require("../../shared/remoteProtocol.json");
 const schema = require("../../electron/db/schema.json");
 const { seed } = require("./fixtures.cjs");
 const bible = require("../../electron/bible.cjs");
+const { createBibleSearch } = require("../../electron/bibleSearch.cjs");
 const { createSystemFonts } = require("../../electron/systemFonts.cjs");
 const { createLyrics } = require("../../electron/lyrics.cjs");
 const { createYouTube } = require("../../electron/youtube.cjs");
@@ -126,6 +128,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
     const systemFonts = createSystemFonts();
     const lyrics = createLyrics();
     const ownBible = bible.createOwnInstaller(store);
+    const bibleSearch = createBibleSearch(store, { books: bible.BOOK_NAMES });
     const live =createLive({ file: path.join(dir, "live.json"), rules: await loadLiveRules(), log });
     seed(store);
     const packages = createPackages({ root: path.join(dir, "pacotes"), mediaDir, importMedia, log });
@@ -256,6 +259,10 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
             if (route === "bible-install" && req.method === "POST") {
                 const { version } = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
                 try { return json(res, 200, { data: await bible.installFromSource(store, version) }); } catch (err) { return json(res, 200, failure(err)); }
+            }
+            if (route === "bible-search" && req.method === "POST") {
+                const args = JSON.parse((await readBody(req, MAX_JSON)).toString("utf8") || "{}");
+                try { return json(res, 200, { data: await bibleSearch(args) }); } catch (err) { return json(res, 200, failure(err)); }
             }
             // "Do arquivo…" and Instalar uma edição própria… (the bytes the
             // browser picked), as the desktop's main process does them.

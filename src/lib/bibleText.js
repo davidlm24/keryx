@@ -11,9 +11,9 @@
 
 import { keryx } from "@/api/keryxClient";
 import { ClientError } from "@/api/errors";
-import { BIBLE_VERSIONS, bibleBooks, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
+import { BIBLE_VERSIONS, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
 import { editionList, missingTestament } from "@/lib/bibleEditions";
-import { searchTerms, anchorTerm, verseMatches } from "@/lib/bibleSearch";
+import { searchTerms, anchorTerm } from "@/lib/bibleSearch";
 
 const ONLINE_CACHE_PREFIX = "bible_";
 
@@ -142,8 +142,8 @@ export async function searchVerses(query, version, limit = 20) {
 // The console's word search: every verse of `version` (or of the first
 // installed one) holding all the words and quoted phrases of the query,
 // ignoring case and accents, in canonical order (book, chapter, verse), within `books` when given
-// (src/lib/bibleSearch.js reads the query). The database is asked for the
-// longest term; the rest is checked here.
+// (src/lib/bibleSearch.js reads the query). The main process looks, in turns
+// (electron/bibleSearch.cjs), and sends back only the verses asked for.
 // -> { version, terms, total, verses: [{ book, chapter, verse, text }] }
 // On this computer only: null on a network screen.
 export async function searchBible(query, version, { books = null, limit = 300 } = {}) {
@@ -155,14 +155,9 @@ export async function searchBible(query, version, { books = null, limit = 300 } 
         throw new ClientError("Nenhuma Bíblia instalada. Baixe uma em Configurações › Bíblia e músicas para buscar por palavra.", 404);
     }
     const target = installed.includes(version) ? version : installed[0];
-    const filter = { version: target, text: { $regex: anchorTerm(terms) } };
-    if (books) filter.book = books;
-    const rows = await keryx.entities.BibleVerse.filter(filter, "id");
-    // Canonical order (book, chapter, verse): row ids need not follow it.
-    const at = new Map(bibleBooks.map((b, i) => [b.name, i]));
-    const hits = rows.filter((r) => verseMatches(r.text, terms))
-        .sort((a, b) => (at.get(a.book) ?? 99) - (at.get(b.book) ?? 99) || a.chapter - b.chapter || a.verse - b.verse);
-    return { version: target, terms, total: hits.length, verses: hits.slice(0, limit).map((r) => ({ book: r.book, chapter: r.chapter, verse: r.verse, text: r.text })) };
+    const res = await window.keryxDesktop.bible.search({ version: target, terms, books, limit });
+    if (res.error) throw new ClientError(res.error.message, res.error.status);
+    return { version: target, terms, ...res.data };
 }
 
 export const versesToText = (verses) => verses.map((v) => `${v.number} ${v.text}`).join("\n");

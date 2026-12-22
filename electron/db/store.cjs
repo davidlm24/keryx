@@ -120,9 +120,12 @@ function createStore({ file, schema, log = console.warn }) {
     // Substring match for $regex that ignores case and accents, so "coracao"
     // finds "Coração" (SQLite's LIKE folds ASCII case only).
     const fold = (text) => String(text).normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+    // The needle is the same for every row of a query: folded once.
+    let needleRaw = null, needleFolded = "";
     db.function("keryx_contains", { deterministic: true }, (value, needle) => {
         if (value === null || needle === null) return 0;
-        return fold(value).includes(fold(needle)) ? 1 : 0;
+        if (needle !== needleRaw) { needleRaw = needle; needleFolded = fold(needle); }
+        return fold(value).includes(needleFolded) ? 1 : 0;
     });
 
     const statements = new Map();
