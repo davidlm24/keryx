@@ -101,10 +101,12 @@ export function groupVerses(verses, how, pair = null, fit = null) {
     return runs(verses, howOf(how), limit).flatMap((r) => slidesOf(r, second, fit, limit));
 }
 
-// The verse numbers a parsed reference names ([] for a whole chapter).
-export const referenceNums = (ref) => (ref?.verseStart
-    ? Array.from({ length: (ref.verseEnd ?? ref.verseStart) - ref.verseStart + 1 }, (_, i) => ref.verseStart + i)
-    : []);
+// The verse numbers a parsed reference names ([] for a whole chapter); a list
+// ("28,38-39", ref.verses) only its own.
+const upTo = (a, b = a) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+export const referenceNums = (ref) => (ref?.verses
+    ? [...new Set(ref.verses.split(",").flatMap((p) => upTo(...p.split("-").map(Number))))]
+    : ref?.verseStart ? upTo(ref.verseStart, ref.verseEnd ?? ref.verseStart) : []);
 
 // The same edition twice is one edition.
 const otherPair = (pair, version) => (pair?.version && pair.version !== version ? pair : null);

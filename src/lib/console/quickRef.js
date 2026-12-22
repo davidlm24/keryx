@@ -10,7 +10,10 @@
 // "jo 3 " / "jo 3:" -> step versiculo
 // "jo 3 16-18" -> verses 16 to 18
 // "1co 13 4-7" -> 1 Coríntios 13:4-7
-import { bibleBooks, findBook, fold, parseReference } from "../bibleBooks.js";
+// "rm 8 28,38-39" -> Romanos 8:28,38-39 (`verses`, the list as text)
+// "sl 1-2"     -> Salmos 1: chapters with a dash open the first one
+// "jd 24"      -> Judas 1:24 (a book of one chapter)
+import { bibleBooks, bookWithChapter, findBook, fold, formatReference, normalizeRef, parseReference, verseSpan } from "../bibleBooks.js";
 
 const MAX_CANDIDATES = 14;
 
@@ -21,7 +24,7 @@ const SHAPE = /^\s*((?:[1-3]\s*)?\p{L}[\p{L}\s.]*?)\s*((?:\d|[\s:.,-])*)$/u;
 export function readQuickRef(text) {
     const raw = String(text || "");
     const out = { text: raw, step: "livro", query: "", candidates: [], book: null, unique: false, chapter: null, verseStart: null, verseEnd: null, valid: false, error: "" };
-    const m = SHAPE.exec(raw);
+    const m = SHAPE.exec(normalizeRef(raw));
     if (!m) {
         out.query = raw.trim();
         out.error = raw.trim() ? "Livro não reconhecido" : "";
@@ -35,7 +38,7 @@ export function readQuickRef(text) {
     // Only one book starts with these letters (the autocomplete's cue; `book`
     // alone is not, an exact short form resolves while others still match).
     out.unique = prefixed.length === 1;
-    const book = findBook(bookText) || (out.unique ? prefixed[0] : null);
+    const book = (rest ? bookWithChapter : findBook)(bookText) || (out.unique ? prefixed[0] : null);
     if (!book) {
         if (!prefixed.length) out.error = "Livro não reconhecido";
         return out;
@@ -44,45 +47,47 @@ export function readQuickRef(text) {
     out.candidates = [{ name: book.name, short: book.short }];
     out.step = "capitulo";
 
-    // Numbers: chapter, then verse, then an optional end after "-".
-    const tokens = rest.match(/\d+|-|[\s:.,]+/g) || [];
-    const nums = [];
-    let dash = false;
-    let sepAfterChapter = false;
-    for (const t of tokens) {
-        if (/^\d+$/.test(t)) {
-            if (dash && nums.length >= 2) { out.verseEnd = Number(t); continue; }
-            nums.push(Number(t));
-        } else if (t === "-") {
-            dash = true;
-        } else if (nums.length === 1) {
-            sepAfterChapter = true;
-        }
+    // Numbers: the chapter, then the verses.
+    let [, first, sep, tail] = /^[\s:.,-]*(\d*)([\s:.,-]*)(.*)$/.exec(rest);
+    if (!first) return out;
+    let chapter = Number(first);
+    // A book of one chapter: its verses ("jd 24", "jd 3-5"), never "jd 3:5".
+    if (book.chapters === 1 && (tail ? sep.includes("-") : chapter > 1)) {
+        tail = first + sep + tail;
+        chapter = 1;
     }
-    if (!nums.length) {
-        out.valid = false;
-        return out;
-    }
-    const chapter = nums[0];
     if (chapter < 1 || chapter > book.chapters) {
         out.error = `${book.name} tem ${book.chapters} capítulo${book.chapters > 1 ? "s" : ""}`;
         return out;
     }
     out.chapter = chapter;
     out.valid = true;
-    if (nums.length < 2 && !sepAfterChapter) return out;
+    // "1-2": chapters, unless the book has no such chapter ("jo 3-36").
+    const to = sep.includes("-") && parseInt(tail);
+    const chapters = to > chapter && to <= book.chapters;
+    if (chapters && /^\d+$/.test(tail)) return out;
+    if (!tail && !sep.replace(/-/g, "")) return out;
     out.step = "versiculo";
-    if (nums.length < 2) return out;
+    if (!tail) return out;
+    // Over two chapters ("16-4:2"), or numbers that go back.
+    if (chapters || /-\s*\d+[\s:.]+\d/.test(tail)) {
+        out.error = "Um capítulo de cada vez";
+        out.valid = false;
+        return out;
+    }
     const max = book.verses[chapter - 1];
-    const start = nums[1];
-    if (start < 1 || start > max) {
+    const runs = [];
+    for (const [, dash, n] of tail.matchAll(/(-?)[\s:.,]*(\d+)/g)) {
+        if (dash && runs.length) runs[runs.length - 1][1] = Number(n);
+        else runs.push([Number(n), Number(n)]);
+    }
+    if (!runs.every(([a]) => a >= 1 && a <= max)) {
         out.error = `${book.name} ${chapter} tem ${max} versículos`;
         out.valid = false;
         return out;
     }
-    out.verseStart = start;
-    if (out.verseEnd != null) out.verseEnd = Math.max(start, Math.min(out.verseEnd, max));
-    return out;
+    const span = verseSpan(runs, max);
+    return { ...out, ...span, verseEnd: runs.length > 1 || /-\s*\d/.test(tail) ? span.verseEnd : null };
 }
 
 // The autocomplete (owner 2026-10-16, Rodada E0): once the letters typed
@@ -96,7 +101,7 @@ export function readQuickRef(text) {
 // field: { text, typed }, `typed` being what the operator typed of the book
 // while the field holds the name completed from it (else null).
 export function typeQuickRef(field, value, inserted) {
-    let text = String(value ?? "");
+    let text = normalizeRef(value);
     if (!inserted) return { text, typed: null };
     const book = field?.typed != null && text.startsWith(field.text) ? readQuickRef(field.text).book : null;
     if (book) {
@@ -118,16 +123,14 @@ export function typeQuickRef(field, value, inserted) {
 // The reference the quick jump shows ("João 3:16-18").
 export function quickRefLabel(r) {
     if (!r.book) return r.query;
-    if (!r.chapter) return r.book.name;
-    if (!r.verseStart) return `${r.book.name} ${r.chapter}`;
-    return `${r.book.name} ${r.chapter}:${r.verseStart}${r.verseEnd && r.verseEnd !== r.verseStart ? `-${r.verseEnd}` : ""}`;
+    return r.chapter ? formatReference({ ...r, book: r.book.name }) : r.book.name;
 }
 
 // The quick jump's reading as a reference ({ book, chapter, verseStart,
-// verseEnd }, verses null for a whole chapter), or null.
+// verseEnd, verses? }, verses null for a whole chapter), or null.
 export function quickReference(text) {
     const r = readQuickRef(text);
-    return r.valid && r.book && r.chapter ? { book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart } : null;
+    return r.valid && r.book && r.chapter ? { book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, ...(r.verses ? { verses: r.verses } : {}) } : null;
 }
 
 // Any reference typed by hand: "Jo 3:16" (parseReference) or the quick

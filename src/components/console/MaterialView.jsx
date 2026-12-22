@@ -11,6 +11,7 @@ import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { editionNote } from "@/lib/console/biblePassage";
+import { referenceNums } from "@/lib/console/bibleVerses";
 import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
 import BgChip from "./library/BgChip";
@@ -162,7 +163,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (!r) { c.say("Escreva a referência primeiro, como João 3:16."); return; }
         try {
             const got = await readChapter(bibleVersionWanted(), r.book, r.chapter);
-            const verses = r.verseStart ? got.verses.filter((v) => v.number >= r.verseStart && v.number <= (r.verseEnd || r.verseStart)) : got.verses;
+            const nums = referenceNums(r);
+            const verses = nums.length ? got.verses.filter((v) => nums.includes(v.number)) : got.verses;
             if (!verses.length) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const text = verses.map((v) => v.text).join(" ");
             setV(i, { text, ref: formatReference(r), ...(draft.type === "blanks" ? { blanks: remapBlanks(vs[i].text, text, vs[i].blanks) } : {}) });

@@ -212,3 +212,10 @@ test("a verse cut into pieces is still on air as that verse (DEZ-190)", () => {
     assert.deepEqual(both.map((s) => verseNumbers(s.text, s.marks)), [[1], [1, 2]]);
     assert.equal(both[1].marks[0].length, 1);
 });
+
+test("referenceNums: a range, a chapter alone, a list of verses (FUNC-007)", () => {
+    assert.deepEqual(referenceNums({ verseStart: 3, verseEnd: 5 }), [3, 4, 5]);
+    assert.deepEqual(referenceNums({ verseStart: null }), []);
+    assert.deepEqual(referenceNums({ verseStart: 28, verseEnd: 39, verses: "28,38-39" }), [28, 38, 39]);
+    assert.deepEqual(referenceNums({ verseStart: 16, verseEnd: 18, verses: "16-18,17" }), [16, 17, 18]);
+});

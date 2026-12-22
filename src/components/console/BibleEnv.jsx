@@ -24,7 +24,7 @@ import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/cons
 import { restoreArgs } from "@/lib/console/restore";
 import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
+import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
 import { verseNumbers } from "@/lib/verseMarks";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { defaultDuration } from "@/lib/console/serviceDefaults";
@@ -214,7 +214,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             return;
         }
         setBook(request.book); setChapter(request.chapter);
-        const nums = request.verseStart ? Array.from({ length: request.verseEnd - request.verseStart + 1 }, (_, i) => request.verseStart + i) : [];
+        const nums = referenceNums(request);
         setSel(nums);
         setAnchor(nums[0] ?? null);
     }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -357,7 +357,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setSel([n]);
         setAnchor(n);
     };
-    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(r.verseStart ? Array.from({ length: r.verseEnd - r.verseStart + 1 }, (_, i) => r.verseStart + i) : []); setAnchor(r.verseStart || null); return true; };
+    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(referenceNums(r)); setAnchor(r.verseStart || null); return true; };
     // Installing downloads the edition: without internet the buttons say so
     // instead of failing after a click.
     const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);

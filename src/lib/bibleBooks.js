@@ -158,6 +158,8 @@ const ALIASES = {
     canticosdoscanticos: "Cânticos",
     atosdosapostolos: "Atos",
     apoc: "Apocalipse",
+    fl: "Filipenses",
+    flp: "Filipenses",
 };
 
 // "João", "joao", "Jo", "1co", "1 Coríntios", "gen" -> the book, or null.
@@ -177,27 +179,51 @@ export function findBook(text) {
     return prefixed.length === 1 ? prefixed[0] : null;
 }
 
-// "João 3:16", "jo 3.16-18", "1Co 13", "Salmos 23:1-6" ->
-// { book, chapter, verseStart, verseEnd } (verses null for a whole chapter),
-// or null when it is not a valid reference. A range past the last verse is
-// trimmed to it.
-export function parseReference(input) {
-    const match = String(input || "").trim().match(/^(.+?)\s*(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
-    if (!match) return null;
-    const [, bookText, chapterText, startText, endText] = match;
-    const book = findBook(bookText);
-    if (!book) return null;
-    const chapter = Number(chapterText);
-    if (chapter < 1 || chapter > book.chapters) return null;
-    if (!startText) return { book: book.name, chapter, verseStart: null, verseEnd: null };
-    const max = book.verses[chapter - 1];
-    const verseStart = Number(startText);
-    const verseEnd = endText ? Number(endText) : verseStart;
-    if (verseStart < 1 || verseStart > max || verseEnd < verseStart) return null;
-    return { book: book.name, chapter, verseStart, verseEnd: Math.min(verseEnd, max) };
+// A reference as people write it, in the form the readers below take:
+// "I Co", "1ª Co" -> "1 Co"; "3v16", "3 v. 16" -> "3:16"; "16 a 18",
+// "16 até 18", "16–18" -> "16-18".
+export const normalizeRef = (text) => String(text ?? "")
+    .replace(/^\s*(i{1,3})(?=\s+\p{L})/iu, (_, n) => n.length)
+    .replace(/^(\s*[1-3])(?:[ªº]\.?|[ao]\.?(?=\s))/i, "$1")
+    .replace(/[–—]/g, "-")
+    .replace(/(\d)\s*v\p{L}*\.?\s*(?=\d)/giu, "$1:")
+    .replace(/(\d)\s*(?:a|até)\s*(?=\d)/gi, "$1-");
+
+// The book before a chapter: "Fil" alone may still be Filemom, "Fil 4" is
+// Filipenses.
+export const bookWithChapter = (text) => findBook(text) || (fold(text) === "fil" ? findBook("fl") : null);
+
+// Verses of a chapter as runs, [[16, 18], [20, 20]], in order and trimmed to
+// its last one -> { verseStart, verseEnd, verses } ("16-18,20", only for a
+// list: a single run is its start and end).
+export function verseSpan(runs, max) {
+    const list = runs.map(([a, b]) => [a, Math.max(a, Math.min(b, max))]).sort((x, y) => x[0] - y[0]);
+    const span = { verseStart: list[0][0], verseEnd: Math.max(...list.map((r) => r[1])) };
+    return list.length > 1 ? { ...span, verses: list.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",") } : span;
 }
 
-export function formatReference({ book, chapter, verseStart, verseEnd }) {
+// "João 3:16", "jo 3.16-18", "1Co 13", "Salmos 23:1-6", "Rm 8:28,38-39",
+// "Jd 24" (a one-chapter book: its verse) ->
+// { book, chapter, verseStart, verseEnd, verses? } (verses null for a whole
+// chapter; `verses` only for a list), or null when it is not a valid
+// reference. A range past the last verse is trimmed to it.
+export function parseReference(input) {
+    const match = normalizeRef(input).trim().match(/^(.+?)\s*(\d+)(?:\s*[:.,]\s*(\d[\d\s,-]*))?$/);
+    const book = match && bookWithChapter(match[1]);
+    if (!book) return null;
+    let chapter = Number(match[2]);
+    let list = match[3];
+    if (book.chapters === 1 && chapter > 1 && !list) { list = match[2]; chapter = 1; }
+    if (chapter < 1 || chapter > book.chapters) return null;
+    if (!list) return { book: book.name, chapter, verseStart: null, verseEnd: null };
+    const max = book.verses[chapter - 1];
+    const runs = list.split(",").map((part) => part.split("-").map(Number)).map(([a, b = a, more]) => [a, more === undefined ? b : 0]);
+    if (!runs.every(([a, b]) => a >= 1 && a <= max && b >= a)) return null;
+    return { book: book.name, chapter, ...verseSpan(runs, max) };
+}
+
+export function formatReference({ book, chapter, verseStart, verseEnd, verses }) {
+    if (verses) return `${book} ${chapter}:${verses}`;
     if (!verseStart) return `${book} ${chapter}`;
     return verseEnd && verseEnd !== verseStart ? `${book} ${chapter}:${verseStart}-${verseEnd}` : `${book} ${chapter}:${verseStart}`;
 }

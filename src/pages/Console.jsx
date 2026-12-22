@@ -1959,7 +1959,7 @@ export default function Console() {
             })()}
             {quick !== null && env === "biblia" && (
                 <BibleQuickJump initial={quick} onCancel={() => setQuick(null)}
-                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, at: Date.now() }); }} />
+                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, verses: r.verses, at: Date.now() }); }} />
             )}
             {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
             <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
