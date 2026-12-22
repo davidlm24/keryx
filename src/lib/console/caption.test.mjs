@@ -151,6 +151,30 @@ test("pillState: the Programa's pill says its state in a word (owner 2026-11-30,
     assert.equal(clip.said, "no ar · no player");
 });
 
+// Camadas' eye closed on Texto principal (owner 2026-12-22, mark 7 = A): the
+// church sees the Fundo alone, so no caption says the slide is on air.
+test("the text hidden in Camadas is said: the pill and a screen reader (297)", () => {
+    const two = { short: "2 telas", warn: false };
+    const hino = applyOp(emptyState(1), "content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "Um" }, { text: "Dois" }], index: 0 }, 10);
+    const hidden = applyOp(hino, "layers.hide", { layer: "content" }, 20);
+    const st = pillState({ doc: hidden, where: two });
+    assert.deepEqual([st.state, st.word, st.title, st.pos, st.idle], ["cov", "Texto oculto", "Hino", "1/2", false], "the look of Tela preta, and the slide the arrows still move");
+    assert.equal(st.said, "texto oculto · hino");
+    assert.equal(airAnnouncement(hidden), "Texto oculto: Hino · 1/2");
+    assert.equal(pillState({ doc: hidden, where: { short: "nenhuma tela", warn: true } }).word, "Texto oculto", "as Tela preta: no amber for what shows nothing");
+    // What already outranks Tela preta outranks it too.
+    assert.equal(pillState({ doc: hidden, locked: true, where: two }).word, "Travado");
+    assert.equal(pillState({ doc: hidden, training: true }).word, "Treino");
+    assert.equal(pillState({ doc: applyOp(hidden, "screen.set", { mode: "black" }, 30), where: two }).word, "Tela preta");
+    // Anything over the text is what the church sees; the next send shows the text again.
+    const clip = applyOp(hidden, "video.show", { kind: "video", url: "keryx-media://a.mp4", title: "Clipe" }, 30);
+    assert.deepEqual([pillState({ doc: clip, where: two }).word, airAnnouncement(clip)], ["No ar", "No ar: Clipe"]);
+    assert.equal(pillState({ doc: applyOp(hidden, "tool.show", { mode: "clock" }, 30), where: two }).word, "No ar");
+    assert.equal(pillState({ doc: applyOp(hidden, "layers.hide", { layer: "background" }, 30), where: two }).word, "Texto oculto");
+    const again = applyOp(hidden, "content.show", { kind: "lyrics", title: "Outro", slides: [{ text: "Um" }], index: 0 }, 30);
+    assert.equal(pillState({ doc: again, where: two }).word, "No ar");
+});
+
 // O modo treino (quadro 1 = C): the pill says Treino, never a count of screens.
 test("pillState: in training the word is Treino and no screens are counted", () => {
     const doc = { screen: "show", content: { kind: "lyrics", title: "Hino", index: 0, slides: [{ text: "Um" }, { text: "Dois" }] } };

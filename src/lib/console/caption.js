@@ -1,4 +1,4 @@
-import { airedAt, mainLayer } from "../../../shared/live-state.mjs";
+import { airedAt, layerHidden, mainLayer } from "../../../shared/live-state.mjs";
 import { playerLayers } from "./player.js";
 
 // What a screen shows, as a title and its position ("2/6" or ""): the parts
@@ -16,6 +16,11 @@ export const captionParts = (doc) => {
     if (layer === "tool") return { title: { clock: "Relógio", stopwatch: "Cronômetro", timer: "Timer", freetext: "Texto livre" }[doc.tool.mode], pos: "" };
     return { title: "nada", pos: "" };
 };
+
+// Camadas' eye closed on Texto principal, with nothing over it: the church
+// sees the Fundo alone, whatever the slide (owner 2026-12-22, mark 7 = A).
+export const TEXT_HIDDEN = "Texto oculto";
+export const textHidden = (doc) => mainLayer(doc) === "content" && !doc.video && layerHidden(doc, "content");
 
 // The live state while something is on the screens, a clip on the video
 // channel included (it is no main layer), else null: the stills that show a
@@ -91,7 +96,7 @@ export function airAnnouncement(doc) {
     const { title, pos } = captionParts(doc);
     if (title === "nada") return airInPlayer(doc) && doc.audio?.title ? `No ar: ${doc.audio.title}` : "Nada no ar";
     if (!title) return "Nada no ar";
-    return `No ar: ${title}${pos ? ` · ${pos}` : ""}`;
+    return `${textHidden(doc) ? TEXT_HIDDEN : "No ar"}: ${title}${pos ? ` · ${pos}` : ""}`;
 }
 
 // The Programa's pill says its state in a word (owner 2026-11-30, mockup
@@ -100,14 +105,18 @@ export function airAnnouncement(doc) {
 // screen shows the item: with none, a screen that leaves it out, an output
 // failing or the projector gone it is amber. The title follows Rodada F1
 // (none while the player names the item); covered, it is the item under
-// Tela preta or the Logo. `where` is outputHealth's onAir.
+// Tela preta or the Logo. "Texto oculto" (textHidden) wears the covered look
+// and keeps the slide's place: the arrows still move it. `where` is
+// outputHealth's onAir.
 export function pillState({ doc, locked = false, projectorDown = false, where = null, training = false } = {}) {
     const layer = mainLayer(doc);
-    const covered = layer === "black" || layer === "logo";
-    const { title, pos } = captionParts(covered ? { ...doc, screen: null } : doc);
+    const hidden = textHidden(doc);
+    const covered = layer === "black" || layer === "logo" || hidden;
+    const { title, pos: at } = captionParts(covered ? { ...doc, screen: null } : doc);
     const inPlayer = airInPlayer(doc);
     const nothing = !title || title === "nada";
     const idle = !covered && nothing && !inPlayer;
+    const pos = (covered && !hidden) || idle ? "" : at;
     const refused = refusedNow(doc);
     const noScreen = /^nenhuma\b/.test(where?.short || "");
     const warn = Boolean(projectorDown || refused || where?.filtered || (!idle && !covered && where?.warn));
@@ -115,17 +124,17 @@ export function pillState({ doc, locked = false, projectorDown = false, where = 
     // no count of screens follows (orange, as a warning: quadro 1 = C).
     if (training) {
         const shown = idle || inPlayer || nothing ? "" : title;
-        return { state: "warn", word: "Treino", title: shown, pos: covered || idle ? "" : pos, inPlayer, idle, said: ["Treino", shown].filter(Boolean).join(" · ").toLowerCase(), saysWhere: false };
+        return { state: "warn", word: "Treino", title: shown, pos, inPlayer, idle, said: ["Treino", shown].filter(Boolean).join(" · ").toLowerCase(), saysWhere: false };
     }
     const state = warn ? "warn" : locked ? "rh" : covered ? "cov" : idle ? "idle" : "air";
     const word = refused ? (isFileRefusal(doc.refused) ? "Não abriu" : "YouTube recusou")
         : warn ? (noScreen ? "Nenhuma tela" : projectorDown ? "Projetor fechado" : "No ar")
         : locked ? "Travado"
-        : covered ? (layer === "black" ? "Tela preta" : "Logo")
+        : covered ? (hidden ? TEXT_HIDDEN : layer === "black" ? "Tela preta" : "Logo")
         : idle ? "Nada no ar" : "No ar";
     const shown = idle || inPlayer || nothing ? "" : title;
     const said = [word, shown, inPlayer && "no player"].filter(Boolean).join(" · ").toLowerCase();
     // The count would repeat the word ("Nenhuma tela … nenhuma tela").
     const saysWhere = Boolean(where) && !(warn && noScreen);
-    return { state, word, title: shown, pos: covered || idle ? "" : pos, inPlayer, idle, said, saysWhere };
+    return { state, word, title: shown, pos, inPlayer, idle, said, saysWhere };
 }
