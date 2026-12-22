@@ -4,7 +4,7 @@
 // the phone or another computer added the item to a setlist (DEZ-406). The
 // store comes in (`entities`, `me`, `takeOutMany`: bulkActions.js), so it runs
 // under node --test (deleteRows.test.mjs).
-import { NOUNS, bulkDeleteQuestion, setlistLines, templateLines, templatesWithout, versionLines, songsToDefault, themeLines, itemsUsing, deletedSay } from "./bulkDelete.js";
+import { NOUNS, bulkDeleteQuestion, setlistLines, templateLines, templatesWithout, versionLines, songsToDefault, themeLines, noDefaultLeft, itemsUsing, deletedSay } from "./bulkDelete.js";
 
 // Kinds a Setlist item can point at (ServiceItem.contentId).
 const IN_SETLISTS = new Set(["song", "media", "notice", "material"]);
@@ -57,6 +57,7 @@ export async function deleteRows(store, { confirm, say, entity, kind, rows, name
         if (kind === "media") for (const { id, audio_url } of songsToDefault(gone, await again("Song", data.songs))) await entities.Song.update(id, { audio_url }).catch(() => {});
     }
     const lateSay = late ? ` ${late} ${late === 1 ? "item que acabou de entrar na setlist saiu" : "itens que acabaram de entrar na setlist saíram"} também.` : "";
-    say?.(`${deletedSay(gone.length, noun, failed)}${lateSay}${after && gone.length ? ` ${after}` : ""}`);
+    const noDefault = kind === "theme" && noDefaultLeft(gone.map((r) => r.id), data.themes) ? " Sem tema padrão: vale o estilo de fábrica." : "";
+    say?.(`${deletedSay(gone.length, noun, failed)}${lateSay}${noDefault}${after && gone.length ? ` ${after}` : ""}`);
     return gone;
 }

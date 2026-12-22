@@ -119,11 +119,16 @@ export function versionLines(rows, { songs = [], serviceItems = [], services = [
 export const songsToDefault = (rows, songs = []) => withVersions(rows, songs).flatMap(({ m, def, songs: on }) => on.filter((s) => s.audio_url !== (def?.file_url || m.file_url)).map((s) => ({ id: s.id, audio_url: def?.file_url || m.file_url })));
 
 // Where themes are named (`data`: the rows the console holds). -> lines.
+// Deleting the default leaves none: what used it goes to the factory look
+// (themeForKind), so nothing "volta ao padrão" (DEZ-382).
+export const noDefaultLeft = (ids, themes = []) => themes.some((t) => t.is_default && ids.includes(t.id)) && !themes.some((t) => t.is_default && !ids.includes(t.id));
 export function themeLines(ids, { songs = [], services = [], templates = [], outputPrefs = [], user = null, themes = [] } = {}) {
     const set = new Set(ids);
     const lines = [];
     const defaults = themes.filter((t) => set.has(t.id) && t.is_default);
-    if (defaults.length) lines.push(`${defaults.map((t) => t.name || "Tema sem nome").join(", ")} é o tema padrão.`);
+    if (defaults.length) lines.push(`${defaults.map((t) => t.name || "Tema sem nome").join(", ")} é o tema padrão${noDefaultLeft(ids, themes) ? ": sem ele, as músicas saem no estilo de fábrica até você marcar outro" : ""}.`);
+    // None is the default afterwards (`themes` empty: not read).
+    const none = themes.length > 0 && !themes.some((t) => t.is_default && !set.has(t.id));
     const counts = [
         [services.filter((s) => set.has(s.theme_id)).length, ["culto", "cultos"]],
         [templates.filter((t) => set.has(t.theme_id)).length, ["modelo de culto", "modelos de culto"]],
@@ -135,7 +140,7 @@ export function themeLines(ids, { songs = [], services = [], templates = [], out
         const who = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} e ${words[words.length - 1]}`;
         // "1 música usa", "2 músicas usam", "1 música e 1 culto usam".
         const one = counts.length === 1 && counts[0][0] === 1;
-        lines.push(`${who} ${one ? "usa" : "usam"} ${set.size === 1 ? "este tema" : "algum deles"}: ${one ? "volta" : "voltam"} ao padrão.`);
+        lines.push(`${who} ${one ? "usa" : "usam"} ${set.size === 1 ? "este tema" : "algum deles"}: ${none ? `${one ? "fica" : "ficam"} no estilo de fábrica` : `${one ? "volta" : "voltam"} ao padrão`}.`);
     }
     return lines;
 }

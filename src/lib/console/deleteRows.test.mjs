@@ -70,3 +70,13 @@ test("a playback with versions deleted: its song goes on with the default's file
     assert.equal(s.tables.Song[0].audio_url, A, "what it played stays what it plays");
     assert.equal(s.tables.ServiceItem.length, 1, "the song stays in the Setlist");
 });
+
+test("the default theme deleted: the question and the toast say the songs go to the factory look (DEZ-382)", async () => {
+    const themes = [{ id: "t1", name: "Azul", is_default: true }, { id: "t2", name: "Verde" }];
+    const s = fakeStore({ ProjectionTheme: structuredClone(themes) });
+    const { asked, said, gone } = await run(s, { entity: "ProjectionTheme", kind: "theme", rows: [themes[0]], nameOf: (t) => t.name });
+    assert.deepEqual(asked.warn, ["Azul é o tema padrão: sem ele, as músicas saem no estilo de fábrica até você marcar outro."]);
+    assert.deepEqual(said, ["Excluído: 1 tema. Sem tema padrão: vale o estilo de fábrica."]);
+    assert.deepEqual(gone.map((t) => t.id), ["t1"]);
+    assert.deepEqual((await run(s, { entity: "ProjectionTheme", kind: "theme", rows: [themes[1]] })).said, ["Excluído: 1 tema."]);
+});

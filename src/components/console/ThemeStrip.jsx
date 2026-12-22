@@ -8,7 +8,8 @@ import { themeSlots, defaultTheme, defaultChanges, themeName, themeNote, themeHa
 import { bgFields } from "@/lib/console/backgroundSpec";
 import { pickTheme, applyThemeOnAir, duplicateTheme } from "./themeActions";
 import { useContextMenu } from "./ContextMenu";
-import { useConfirm, deleteQuestion } from "./ConfirmDialog";
+import { useConfirm } from "./ConfirmDialog";
+import { deleteSeveral } from "./bulkActions";
 import { useLibraryPicker, ALL_KINDS } from "./library/libraryContext";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { isConsoleSetlist } from "@/lib/console/consoleSetlist";
@@ -83,11 +84,9 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const menu = useContextMenu();
     const run = (p, message) => p.then(() => c.say(message)).catch((err) => c.say(err?.message || "Não foi possível."));
     const confirm = useConfirm();
-    const removeTheme = async (t) => {
-        if (!(await confirm(deleteQuestion("o tema", themeName(t), "Quem usa este tema volta ao padrão.")))) return;
-        if (c.themeId === t.id) c.setThemeId(null);
-        run(keryx.entities.ProjectionTheme.delete(t.id), "Tema excluído.");
-    };
+    const removeTheme = (t) => deleteSeveral({ confirm, say: c.say, entity: "ProjectionTheme", kind: "theme", rows: [t], nameOf: (x) => themeName(x) })
+        .then((gone) => { if (gone.length && c.themeId === t.id) c.setThemeId(null); })
+        .catch((err) => c.say(err?.message || "Não foi possível."));
     const themeMenu = (e, t) => menu(e, { title: themeName(t), items: [
         { label: "Aplicar no ar", icon: "play", onSelect: () => (themePending(t, pending) ? c.say(PENDING_SAY) : applyThemeOnAir(c, t)) },
         { label: "Editar tema", icon: "edit", onSelect: () => edit(t.id) },

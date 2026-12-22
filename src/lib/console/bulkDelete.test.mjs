@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "./bulkDelete.js";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "./bulkDelete.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { focusesCancel } from "./confirm.js";
 import { backgroundList } from "./backgroundPrefs.js";
 
@@ -72,10 +75,28 @@ test("themes: the default and everything that names them", () => {
         user: { bible_theme_id: "t1", text_theme_id: "" },
     });
     // A song's theme_id/part_themes are not read since 2026-11-09: no song counts.
-    assert.deepEqual(lines, ["Azul noturno é o tema padrão.", "1 culto, 1 saída e 1 tema padrão de um tipo usam algum deles: voltam ao padrão."]);
+    // The default is among them: nobody "volta ao padrão", there is none left (DEZ-382).
+    const alone = "é o tema padrão: sem ele, as músicas saem no estilo de fábrica até você marcar outro.";
+    assert.deepEqual(lines, [`Azul noturno ${alone}`, "1 culto, 1 saída e 1 tema padrão de um tipo usam algum deles: ficam no estilo de fábrica."]);
+    assert.deepEqual(themeLines(["t1"], { themes, services: [{ theme_id: "t1" }] }), [`Azul noturno ${alone}`, "1 culto usa este tema: fica no estilo de fábrica."]);
+    assert.deepEqual(themeLines(["t2"], { themes: [themes[1]], services: [{ theme_id: "t2" }] }), ["1 culto usa este tema: fica no estilo de fábrica."], "no theme is the default");
+    // Two marked (a sync): the other one is still there.
+    assert.deepEqual(themeLines(["t1"], { themes: [themes[0], { id: "t3", is_default: true }], services: [{ theme_id: "t1" }] }), ["Azul noturno é o tema padrão.", "1 culto usa este tema: volta ao padrão."]);
+    assert.equal(noDefaultLeft(["t1"], themes), true);
+    assert.equal(noDefaultLeft(["t2"], themes), false);
+    assert.equal(noDefaultLeft(["t2"], [themes[1]]), false, "there was none before either");
     assert.deepEqual(themeLines(["t2"], { themes, songs: [{ theme_id: "t2" }] }), []);
     assert.deepEqual(themeLines(["t2"], { themes, services: [{ theme_id: "t2" }, { theme_id: "t2" }] }), ["2 cultos usam este tema: voltam ao padrão."]);
     assert.deepEqual(themeLines(["zz"], { themes }), []);
+});
+
+// Every Excluir… of a theme is deleteSeveral's: the same question, which says
+// it is the default and who uses it (DEZ-382).
+test("no other door deletes a theme", () => {
+    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(jsx?|mjs)$/.test(e.name) && !/\.test\./.test(e.name) ? [path.join(dir, e.name)] : []));
+    const stray = files(src).filter((p) => /ProjectionTheme\.delete\s*\(/.test(fs.readFileSync(p, "utf8"))).map((p) => path.relative(src, p).split(path.sep).join("/"));
+    assert.deepEqual(stray, [], "delete a theme with deleteSeveral (components/console/bulkActions.js), kind \"theme\"");
 });
 
 test("the question: one asks as a single Excluir always did; several by count; it opens on Cancelar", () => {
