@@ -14,7 +14,7 @@ import { startLookup, endLookup, endLengthOf } from "./mediaEnd.js";
 export const playerOver = (live, layer, now, length = null) => playedOut(live, layer)
     || (length > 0 && Boolean(live?.[layer]?.playback) && livePosition(live[layer].playback, now) >= length);
 
-// The buttons that stop at the Fim (the volume's drag reads no list).
+// The buttons that stop at the Fim.
 const MOVES = new Set(["back", "forward", "seek"]);
 
 // The op of a button, or null (playerOp). pos: where a drag asks to go (the
@@ -26,15 +26,19 @@ const MOVES = new Set(["back", "forward", "seek"]);
 export function playerAct({ live, layer, action, now, pos = null, volume = null, reported = null, rows = [], songs = [] }) {
     const item = layer ? live?.[layer] : null;
     if (!item) return null;
-    const from = startFrom(live, item) || startLookup(rows)(item);
+    // The volume's drag seeks nowhere: it reads no list.
+    const from = action === "volume" ? 0 : startFrom(live, item) || startLookup(rows, songs)(item);
     const length = reported || item.duration || null;
     // Over: Tocar plays it again from its start.
     if (action === "toggle" && playerOver(live, layer, now, length)) return ["transport", { layer, action: "play", time: from }];
-    // Where the bar ends: the Fim, never past the file's own end.
-    const whole = length || (followsItem(live.content?.follow, item) && live.content.follow.length) || null;
+    const here = livePosition(item.playback, now);
+    // Where the bar ends: the Fim, never past the file's own end. One put back
+    // past its Fim (Desfazer of that end) plays on, and the buttons with it.
     const fim = MOVES.has(action) ? endLength(live, item) || endLengthOf(item, endLookup(rows, songs)) : null;
-    const duration = fim && whole ? Math.min(fim, whole) : fim || whole;
-    const at = pos ?? livePosition(item.playback, now);
+    // No length told yet: the song's own (with a Fim that is the Fim again).
+    const whole = length || (!fim && followsItem(live.content?.follow, item) && live.content.follow.length) || null;
+    const duration = fim && here <= fim ? Math.min(fim, whole || fim) : whole;
+    const at = pos ?? here;
     // −10 counts from the end, not from a clock that ran on past it.
     return fromOp(playerOp(live, layer, action, { pos: duration ? Math.min(at, duration) : at, duration, volume }), from);
 }

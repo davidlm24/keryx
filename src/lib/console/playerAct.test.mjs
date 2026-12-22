@@ -96,9 +96,12 @@ test("±10 s from the search or the phone: never before the Início nor past the
     assert.equal(act(song, "forward", at(175)).audio.playback.position, 180, "not 185: it ended 5 s into the cut part");
     assert.equal(act(song, "seek", at(100), { pos: 200 }).audio.playback.position, 180);
     // Its lyrics taken off (Limpar): the Fim is still the song's.
-    const songs = [{ id: "s1", title: "Hino", audio_url: url, end_at: "180", end_fade: "3" }];
+    const songs = [{ id: "s1", title: "Hino", audio_url: url, start_at: "20", end_at: "180", end_fade: "3" }];
     const sound = start("audio.show", { url, title: "Hino" });
     assert.equal(act(sound, "forward", at(175), { songs }).audio.playback.position, 180);
+    // And so is the Início, for every button that goes back to it.
+    for (const action of ["back", "prev"]) assert.equal(act(sound, action, at(22), { songs }).audio.playback.position, 20, action);
+    assert.equal(act(applyOp(sound, "audio.ended", { url }, at(LENGTH)), "toggle", at(300), { songs }).audio.playback.position, 20);
     // A Mídia file's own.
     const rows = [{ id: "m1", type: "audio", file_url: url, start_at: 20, end_at: 180 }];
     const file = start("audio.show", { url, id: "m1" });
@@ -110,4 +113,20 @@ test("±10 s from the search or the phone: never before the Início nor past the
     const followed = { ...song, content: { ...song.content, ends: null, follow: { source: "playback", url, length: 200 } } };
     assert.equal(act(followed, "forward", at(195), { reported: null }).audio.playback.position, 200);
     assert.equal(act(sound, "forward", at(195), { reported: null }).audio.playback.position, 205);
+});
+
+// Desfazer of the end the Fim made: the song is put back past it on purpose and
+// plays on, so +10 s never takes it back to the Fim, where it would end again.
+test("a song put back past its Fim: ±10 s count from where it is", () => {
+    const at = (sec) => T0 + sec * S;
+    const shown = (follow) => applyOp(applyOp(emptyState(T0), "content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "a", start: 5 }], ends: { url, at: 180, fade: 3 }, ...(follow ? { follow } : {}) }, T0), "audio.show", { url, title: "Hino" }, T0);
+    const live = shown(null);
+    assert.equal(act(live, "forward", at(190)).audio.playback.position, 200);
+    assert.equal(act(live, "back", at(195)).audio.playback.position, 185);
+    assert.equal(act(live, "seek", at(190), { pos: 210 }).audio.playback.position, 210, "the phone's bar is the whole file");
+    assert.equal(act(live, "forward", at(235)).audio.playback.position, LENGTH);
+    // Its letra automática is as long as the Fim and its fade: no length of the file.
+    assert.equal(act(shown({ source: "audio", url, length: 183 }), "forward", at(190), { reported: null }).audio.playback.position, 200);
+    // At the Fim, not past it: it stays there.
+    assert.equal(act(live, "forward", at(180)).audio.playback.position, 180);
 });
