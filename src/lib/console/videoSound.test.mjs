@@ -191,6 +191,26 @@ test("a song on any version of a playback is that row's lyric", () => {
     assert.deepEqual(syncedSongsForMedia(TAKES, [onDefault, onOther, elsewhere]).map((s) => s.id), ["s1", "s2"]);
 });
 
+// Every row of the Biblioteca, the Mídia and the phone's page walked the whole
+// library at each render: 300 files x 1,000 songs a slide change.
+test("the songs of a file are found without walking the library again for each row (PERF-001)", () => {
+    let read = 0;
+    const songs = Array.from({ length: 500 }, (_, i) => ({ id: `s${i}`, get audio_url() { read += 1; return i % 2 ? `keryx-media://v${i % 100}.mp4` : ""; } }));
+    const files = Array.from({ length: 100 }, (_, i) => ({ id: `m${i}`, type: "video", file_url: `keryx-media://v${i}.mp4` }));
+    for (let render = 0; render < 3; render += 1) for (const m of files) syncedSongsForMedia(m, songs);
+    assert.ok(read <= 3 * songs.length, `${read} reads for ${songs.length} songs`);
+    assert.deepEqual(syncedSongsForMedia(files[1], songs).map((s) => s.id), ["s1", "s101", "s201", "s301", "s401"]);
+    assert.deepEqual(syncedSongsForMedia(files[2], songs), []);
+    // The answer is the caller's: nothing done to it reaches the next one.
+    syncedSongsForMedia(files[1], songs).length = 0;
+    assert.equal(syncedSongsForMedia(files[1], songs).length, 5);
+    // Another list (a song saved, one deleted) is read for itself.
+    assert.deepEqual(syncedSongsForMedia(files[1], songs.slice(1, 2)).map((s) => s.id), ["s1"]);
+    // Songs on two versions of a row: once each, in the library's order.
+    const two = [{ id: "b", audio_url: "keryx-media://a.mp3" }, { id: "a", audio_url: "keryx-media://g.mp3" }, { id: "c", audio_url: "keryx-media://a.mp3" }];
+    assert.deepEqual(syncedSongsForMedia(TAKES, two).map((s) => s.id), ["b", "a", "c"]);
+});
+
 test("everywhere but a Setlist item that picked another, the song plays the default version, in its key", () => {
     const [byDefault, byOther, alone] = songsForPlayback([
         { id: "s1", song_key: "G", audio_url: "keryx-media://g.mp3" },
