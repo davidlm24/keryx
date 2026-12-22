@@ -11,8 +11,9 @@ import { outputHealth } from "./outputs.js";
 // placement, failure }),
 // `service` the culto on the consoles (null with none), `shared` whether it
 // is the shared Setlist, `items` its ServiceItems, `media` the Mídia's rows
-// (decorated: `missing`, `syncing`), `bibles` the editions installed here.
-export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], bibles = [] } = {}) {
+// (decorated: `missing`, `syncing`), `looks` what else the culto puts on the
+// screens, judged (cultoLooks.js), `bibles` the editions installed here.
+export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], looks = [], bibles = [] } = {}) {
     const rows = [];
     // The state the top bar and Saídas say (outputHealth): a window waiting for
     // its monitor, or one that stopped responding, is open and shows nothing.
@@ -42,8 +43,8 @@ export function readiness({ outputs = [], service = null, shared = false, items 
     // tudo reads). One nobody looked at yet counts for neither side.
     const files = setlistFiles(playable, { media, songs });
     const are = (...states) => files.filter((f) => states.includes(f.state));
-    const gone = are("gone", "missing");
-    const coming = are("syncing");
+    const gone = [...are("gone", "missing"), ...looks.filter((l) => l.state === "missing")];
+    const coming = [...are("syncing"), ...looks.filter((l) => l.state === "syncing")];
     const here = are("here");
     const online = are("online");
     // Here, but the screens cannot play it: a refused link, a PowerPoint, a PDF without its pages.
@@ -51,7 +52,7 @@ export function readiness({ outputs = [], service = null, shared = false, items 
     if (stuck.length) rows.push({ id: "naotoca", ok: false, title: stuck.length === 1 ? "1 item não vai ao ar" : `${stuck.length} itens não vão ao ar`, text: stuck.map((f) => `${f.title} (${blockWord(f.row)})`).join(", "), ...(stuck[0].mediaId ? { action: { kind: "media", id: stuck[0].mediaId, label: "Abrir a Mídia" } } : {}) });
     if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: gone[0].mediaId
         ? { kind: "media", id: gone[0].mediaId, label: "Localizar…" }
-        : { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" } });
+        : gone[0].songId ? { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" } : gone[0].action });
     else if (coming.length) rows.push({ id: "arquivos", ok: false, title: coming.length === 1 ? "1 arquivo chegando" : `${coming.length} arquivos chegando`, text: `${coming.map((it) => it.title).join(", ")} · pela sincronização` });
     else if (here.length || online.length) rows.push({ id: "arquivos", ok: true, title: "Arquivos", text: [
         here.length && `${here.length === 1 ? "o arquivo" : `os ${here.length} arquivos`} da Setlist neste computador`,

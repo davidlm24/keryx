@@ -7,7 +7,7 @@ import { BIBLE_VERSIONS, editionPlan } from "@/lib/bibleBooks";
 import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
-import { mediaLine } from "@/lib/console/verifyMedia";
+import { mediaLine, lookLine } from "@/lib/console/verifyMedia";
 import { setlistFiles } from "@/lib/console/cultoFiles";
 import { outputLine } from "@/lib/console/verifyOutputs";
 
@@ -31,8 +31,9 @@ async function fileState(url) {
     }
 }
 
-// `outputs`: the local rows of outputHealth (outputs.js), as Saídas has them.
-export default function VerifyView({ c, items, data, outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia }) {
+// `outputs`: the local rows of outputHealth (outputs.js), as Saídas has them;
+// `looks`: what the culto puts on the screens besides its items (cultoLooks.js).
+export default function VerifyView({ c, items, data, looks = [], outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia, onAction }) {
     const [groups, setGroups] = useState(null);
     const [running, setRunning] = useState(false);
     const [installing, setInstalling] = useState(null);
@@ -69,7 +70,9 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
             (l.net ? net : media).push(line(l.title, l.meta, l.state, l.action ? openIt : null, l.net ? "external" : "film"));
         }));
         media.push(...docs);
-        out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", "Músicas, leituras e avisos não dependem de arquivos", "info", null, "film")] });
+        out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", looks.length ? "Os dos avisos e dos fundos estão abaixo" : "Os itens vão só com o texto", "info", null, "film")] });
+        // The avisos' pictures, the papel de parede, the themes' backgrounds, the logo.
+        if (looks.length) out.push({ name: "Avisos e fundos", lines: looks.map((k) => { const l = lookLine(k); return line(l.title, l.meta, l.state, l.state !== "ok" && k.action ? { label: k.action.label, run: () => onAction?.(k.action) } : null, "image"); }) });
 
         // Fontes: Geist ships with KERYX (src/fonts.css) and is the "Sem
         // serifa" of every screen. Loading it for real (document.fonts.check
@@ -137,7 +140,7 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
 
         setGroups(out);
         setRunning(false);
-    }, [items, data, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [items, data, looks, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const installBible = async (v) => {
         setInstalling(v);

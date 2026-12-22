@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyMediaState, mediaLine } from "./verifyMedia.js";
+import { verifyMediaState, mediaLine, lookLine } from "./verifyMedia.js";
 import { setlistFiles } from "./cultoFiles.js";
 
 test("media verification reports missing, syncing and online states truthfully", () => {
@@ -30,4 +30,10 @@ test("each Setlist file as Verificar tudo says it: the one the item plays, a pla
     assert.equal(of({ type: "VIDEO", contentId: "y", title: "Clipe" }, [link], "net", { online: false }).state, "warn");
     const refused = of({ type: "VIDEO", contentId: "y", title: "Clipe" }, [{ ...link, youtube_state: "blocked" }], "net", { online: true });
     assert.deepEqual([refused.net, refused.state, refused.action, refused.meta], [false, "miss", true, "Não toca pelo YouTube · o dono não deixa tocar fora do YouTube"]);
+});
+
+test("the avisos, the papel de parede and the logo have their lines too (DEZ-371)", () => {
+    assert.deepEqual(lookLine({ title: "papel de parede do culto", state: "missing" }), { title: "Papel de parede do culto", state: "miss", meta: "Arquivo não encontrado neste computador." });
+    assert.equal(lookLine({ title: "aviso “Retiro”", state: "syncing" }).state, "warn");
+    assert.equal(lookLine({ title: "logo da igreja", state: "here" }).state, "ok");
 });

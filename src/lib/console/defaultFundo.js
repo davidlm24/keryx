@@ -31,11 +31,15 @@ const TITLE_FROM = {
     "Fundo do culto": "culto", "Fundo padrão": "igreja",
 };
 
-// -> { spec, from: "culto" | "igreja", title } or null.
-export function defaultFundo({ service = null, user = null } = {}) {
-    const own = serviceFundo(service);
+// -> { spec, from: "culto" | "igreja", title } or null. `gone(url)`: a file
+// known not to be on this computer (never one still coming, nor one nobody
+// looked at): its papel de parede is passed over — the church's instead of the
+// culto's, then none, so the Tela ociosa shows and not a black screen.
+export function defaultFundo({ service = null, user = null, gone = () => false } = {}) {
+    const here = (spec) => (spec && (spec.kind === "image" || spec.kind === "video") && gone(spec.value) ? null : spec);
+    const own = here(serviceFundo(service));
     if (own) return { spec: own, from: "culto", title: FUNDO_TITLES.culto };
-    const church = churchFundo(user);
+    const church = here(churchFundo(user));
     if (church) return { spec: church, from: "igreja", title: FUNDO_TITLES.igreja };
     return null;
 }
@@ -72,4 +76,13 @@ export function fundoNow(live) {
 export function fundoGoesOnNow(live) {
     if (!live || live.locked || layerLocked(live, "background")) return false;
     return !["content", "media", "video", "tool", "communication"].some((layer) => live[layer]);
+}
+
+// What a new papel de parede (background.set's arguments, null: none) does to
+// the Fundo now: [op, args], or null for nothing. With none left because its
+// file is gone, the picture that is not there leaves the screens too.
+export function fundoOpNow(live, args, gone = () => false) {
+    if (!fundoGoesOnNow(live)) return null;
+    if (args) return ["background.set", args];
+    return live.background && gone(live.background.value) ? ["background.clear", {}] : null;
 }

@@ -22,3 +22,13 @@ export function mediaLine(file, probe, { online = true } = {}) {
     const r = verifyMediaState(row, probe);
     return { title, meta: what === "Playback" ? `${what} · ${r.meta}` : r.meta, state: r.state, net: false, action: r.state !== "ok" };
 }
+
+// What else the culto puts on the screens (cultoLooks.js, judged) as a line:
+// an aviso's pictures, the papel de parede, a theme's background, the logo.
+export function lookLine({ title, state }) {
+    return {
+        title: title.charAt(0).toUpperCase() + title.slice(1),
+        ...(state === "missing" ? { state: "miss", meta: "Arquivo não encontrado neste computador." }
+            : state === "syncing" ? verifyMediaState({ syncing: true }) : verifyMediaState({ missing: false }, "ok")),
+    };
+}

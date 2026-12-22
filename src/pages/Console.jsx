@@ -23,7 +23,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { defaultFundo, defaultFundoArgs, fundoOpNow } from "@/lib/console/defaultFundo";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -33,7 +33,7 @@ import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
-import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
+import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
@@ -608,7 +608,10 @@ export default function Console() {
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
     // used to bring it back at the renderer's 45 % fallback).
-    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
+    // One whose file is gone gives way: the church's, then the Tela ociosa.
+    const lookIds = useMemo(() => ({ bible: churchRow?.bible_theme_id, text: churchRow?.text_theme_id, tool: churchRow?.timer_theme_id }), [churchRow?.bible_theme_id, churchRow?.text_theme_id, churchRow?.timer_theme_id]);
+    const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
+    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
@@ -616,8 +619,8 @@ export default function Console() {
         if (!liveReady || padraoSent.current === padraoKey) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
-        const live = c.live;
-        if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
+        const now = fundoOpNow(c.live, fundoPadrao, cultoFiles.gone);
+        if (now) c.liveOp(...now).catch(() => {});
     }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
@@ -1551,7 +1554,7 @@ export default function Console() {
     // Fase D): the active one; on the shared Setlist, none (the planner's
     // chooser), as the Setlist's own button always did.
     const planId = view.active ? serviceId : null;
-    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, bibles }), [outputs, service, view.active, items, data.media, data.songs, bibles]);
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, looks: cultoFiles.looks, bibles }), [outputs, service, view.active, items, data.media, data.songs, cultoFiles.looks, bibles]);
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
         if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
@@ -1575,6 +1578,7 @@ export default function Console() {
         else if (a.kind === "song") openSong(a.id, { sync: true });
         else if (a.kind === "bibles") setBibleAsk("menu");
         else if (a.kind === "settings") openSettings(a.id);
+        else if (a.kind === "notice") openNotice(a.id);
     };
     const svcAt = (now) => {
         const late = service ? serviceTiming({ items: playable, times: svcTimes, airIdx: playAirIdx, startedAt: svcStart, now }).late : 0;
@@ -1934,9 +1938,9 @@ export default function Console() {
             )}
             {open === "verificar" && (
                 <div className="verif-overlay">
-                    <VerifyView c={c} items={playable} data={data} outputs={health.rows.filter((r) => r.local)} network={network}
+                    <VerifyView c={c} items={playable} data={data} looks={cultoFiles.looks} outputs={health.rows.filter((r) => r.local)} network={network}
                         onIdentify={identifyScreens}
-                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} />
+                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} onAction={readyAction} />
                 </div>
             )}
             <MenuBarPop menus={menus} open={open} setOpen={setOpen} />
