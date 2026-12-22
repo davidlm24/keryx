@@ -141,6 +141,33 @@ test("KERYX opened with the clock behind: what the last service left keeps its t
     near(rules.toolTime(next.get().tool, next.get().serverNow) / 1000, 300, "a new timer goes with the clock");
 });
 
+// Each time by itself: this run's go with the clock, though the session or the
+// passage they are in is of the run before.
+test("KERYX opened with the clock behind: each time is of the run that wrote it", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    const activity = (prompt) => ({ text: prompt, activity: { kind: "discussion", prompt, seconds: 300 } });
+    live.call("content.show", { title: "Lição", slides: [activity("Um"), activity("Dois")] });
+    live.call("content.reveal", {});
+    const saved = live.get();
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-clock-")), "live.json");
+    fs.writeFileSync(file, JSON.stringify(saved));
+    pc.wall = Date.UTC(2015, 0, 1);
+    const next = createLive({ file, rules, now: () => pc.wall, steady: () => pc.steady, log: () => {} });
+    next.call("screen.set", { mode: "show" });
+    next.call("session.item", { itemId: "b", index: 1 });
+    next.call("content.goTo", { index: 1 });
+    next.call("content.reveal", {});
+    pc.pass(MIN);
+    pc.wall = T0 + 7 * 24 * 60 * MIN;
+    next.settle();
+    const doc = next.get();
+    assert.equal(doc.session.startedAt, saved.session.startedAt, "last week's session is last week's");
+    near((doc.serverNow - doc.session.itemAt) / 1000, 60, "its item was sent a minute ago");
+    assert.equal(doc.content.revealed[0].at, saved.content.revealed[0].at, "last week's timer");
+    near((doc.serverNow - doc.content.revealed[1].at) / 1000, 60, "today's timer counts on");
+});
+
 test("the two clocks a little apart, or read far apart, move nothing", async () => {
     const pc = computer();
     const { live } = await onAir(pc);
