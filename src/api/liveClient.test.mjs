@@ -199,6 +199,13 @@ test("on the KERYX computer the time never jumps by itself: it comes with the do
     assert.equal(at, wall + 1000);
 });
 
+// The sound engine marks when it opened by it (an aviso of before never
+// chimes again), the console which refusal it already said.
+test("before the first document the time is the computer's, never the counting clock's", async () => {
+    const client = createLiveClient({ get: () => new Promise(() => {}), call: async () => ({}), onChange: () => {} }, { clock: () => 1500 });
+    assert.ok(Math.abs(client.now() - Date.now()) < 5000, `${client.now()} is not today`);
+});
+
 // DEZ-322: a TV whose clock is corrected after its page opened.
 test("the clock follows the computer's from a document read again, whatever its rev", async (t) => {
     let here = 1_000_000;

@@ -44,7 +44,7 @@ const FIRST_READ_RETRY_MS = [250, 500, 1000, 2000, 4000, 8000];
 
 export function createLiveClient(bridge, { toStore = same, fromStore = same, retryDelays = FIRST_READ_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), clock = () => Date.now() } = {}) {
     let current = null;
-    let offset = 0;
+    let offset = Date.now() - clock(); // until a document says the time
     let started = false;
     const subscribers = new Set();
     // The practice copy: { apply, raw (as main stores it), doc (as pages read it) }.
