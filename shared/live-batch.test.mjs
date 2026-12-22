@@ -55,3 +55,19 @@ test("withBatch leaves every other op to the rules", () => {
     assert.equal(run(s, "batch", { ops: [{ op: "content.next" }] }, T + 2), s, "nothing moved: the same document");
     assert.throws(() => run({ ...s, locked: true }, "batch", { ops: song("A") }, T + 2), (e) => e.status === 423);
 });
+
+test("`ago`: an item put back with the others counts as put up that much before them (EXT-006)", () => {
+    const ops = (ago) => [{ op: "content.show", args: { title: "Hino", slides: ["a"], fade: 500 }, ago }, { op: "video.show", args: { kind: "youtube", url: "https://youtu.be/x" } }];
+    const s = applyBatch(applyOp, start([]), ops(1), T + 100);
+    assert.deepEqual([s.content.startedAt, s.video.shownAt, s.updatedAt, s.fade], [T + 99, T + 100, T + 100, { ms: 500, at: T + 100 }], "still one change");
+    for (const none of [undefined, 0, -5, "x", null]) assert.equal(applyBatch(applyOp, start([]), ops(none), T + 100).content.startedAt, T + 100);
+    // An op that puts nothing up is not touched by it.
+    const on = start([["content.show", { title: "Hino", slides: ["a", "b"] }]]);
+    assert.equal(applyBatch(applyOp, on, [{ op: "content.next", ago: 5 }], T + 100).content.startedAt, on.content.startedAt);
+    assert.equal(applyBatch(applyOp, on, [{ op: "background.set", args: { kind: "color", value: "#112233" }, ago: 5 }], T + 100).background.value, "#112233");
+    // `than`: before a clip that is still there; gone meanwhile, as if without it.
+    const clip = start([["video.show", { kind: "youtube", url: "https://youtu.be/x" }]]);
+    const under = [{ op: "content.show", args: { title: "Hino", slides: ["a"], under: true }, ago: 1, than: "video" }];
+    assert.equal(applyBatch(applyOp, clip, under, T + 100).content.startedAt, clip.video.shownAt - 1);
+    assert.equal(applyBatch(applyOp, start([]), under, T + 100).content.startedAt, T + 99);
+});

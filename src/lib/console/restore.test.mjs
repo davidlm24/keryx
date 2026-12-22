@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { applyBatch } from "../../../shared/live-batch.mjs";
 import { restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
+import { movedUnder } from "./airActions.js";
+import { playerLayer } from "./player.js";
+import { coverOf } from "../network/remoteView.js";
+import { videoOnAir } from "../layouts.js";
 
 const T = 1_000_000;
 const run = (state, ops, at = T + 10) => ops.reduce((s, [op, args]) => applyOp(s, op, args, at), state);
@@ -174,4 +179,56 @@ test("undoEndOps: a fundo musical is never put back (it never stopped)", () => {
     // A plain sound comes back as before.
     const plain = applyOp(emptyState(1), "audio.show", { kind: "audio", url: "http://m/a.mp3", title: "A" }, 1000);
     assert.deepEqual(undoEndOps(plain, 2000).map(([op]) => op), ["audio.show"]);
+});
+
+// EXT-006: a Desfazer is one change, so a verse and the clip over it came back
+// with one time, and a clip of the same moment as the text is the song's own:
+// the phone and the console stopped saying that it covers the words, and the
+// Palco went back to them.
+test("Desfazer keeps which layer went up first: a clip sent apart still covers the text, a song's own does not", () => {
+    const verse = ["content.show", { kind: "bible", title: "João 3", slides: ["um", "dois"] }];
+    const clip = ["video.show", { kind: "youtube", url: "https://youtu.be/x" }];
+    const music = ["audio.show", { url: "keryx-media://a.mp3" }];
+    const undo = (before) => {
+        const ended = applyOp(before, "clear", {}, T + 9000);
+        return applyBatch(applyOp, ended, undoEndOps(before, ended.updatedAt).map(([op, args, more]) => ({ op, args, ...more })), T + 10_000);
+    };
+    const says = (s) => [coverOf(s), movedUnder(s, applyOp(s, "content.next", {}, T + 11_000)), videoOnAir(s)?.url || null, playerLayer(s)];
+    const sent = (...sends) => sends.reduce((s, ops, i) => applyBatch(applyOp, s, ops.map(([op, args]) => ({ op, args })), T + i * 1000), emptyState(T));
+    const under = "O slide mudou por baixo: o vídeo está por cima.";
+    for (const [name, before, expected] of [
+        ["the clip over the verse", sent([verse], [clip]), ["Vídeo", under, "https://youtu.be/x", "video"]],
+        ["the verse under a clip already there", sent([clip], [verse]), ["Vídeo", under, null, "video"]],
+        ["the song with its clip", sent([clip, verse]), ["", "", null, "video"]],
+        ["the music put on last", sent([clip, verse], [music]), ["", "", null, "audio"]],
+    ]) {
+        assert.deepEqual(says(before), expected, name);
+        const back = undo(before);
+        assert.deepEqual(says(back), expected, `${name}, after Desfazer`);
+        assert.deepEqual(says(undo(back)), expected, `${name}, after another`);
+        assert.equal(back.updatedAt, T + 10_000);
+        assert.ok(back.content.startedAt > T + 9900 && back.video.shownAt > T + 9900, "they went up now, a moment apart at most");
+    }
+});
+
+// The other end that has a Desfazer: a song's Fim takes only the song, and the
+// clip sent over it ("Tocar junto") stays with the time it had.
+test("Desfazer of a song's Fim: under the clip that stayed on air, the song came first again", () => {
+    const url = "keryx-media://p.mp3";
+    const song = [["audio.show", { url }], ["content.show", { kind: "lyrics", title: "Hino", slides: ["um", "dois"], ends: { url, at: 60, fade: 3 } }]];
+    const clip = [["video.show", { kind: "youtube", url: "https://youtu.be/x" }]];
+    const send = (s, ops, at) => applyBatch(applyOp, s, ops.map(([op, args, more]) => ({ op, args, ...more })), at);
+    for (const [first, last, palco] of [[song, clip, "https://youtu.be/x"], [clip, song, null]]) {
+        let s = send(send(emptyState(T), first, T), last, T + 1000);
+        for (const at of [T + 60_000, T + 120_000]) {
+            const fim = applyOp(s, "clear", { ended: true, startedAt: s.content.startedAt, soundFade: 3000 }, at);
+            assert.equal(fim.content, null);
+            assert.equal(fim.video.shownAt, s.video.shownAt, "the clip is not the song's");
+            const back = send(fim, undoEndOps(s, fim.updatedAt, fim), at + 2000);
+            assert.equal(videoOnAir(back)?.url || null, palco);
+            assert.equal(coverOf(back), "Vídeo");
+            assert.deepEqual([back.audio.shownAt, back.updatedAt, back.video.shownAt], [at + 2000, at + 2000, s.video.shownAt], "the music starts now");
+            s = back;
+        }
+    }
 });

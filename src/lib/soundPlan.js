@@ -59,3 +59,14 @@ export function soundPlan(live, now = 0, since = 0) {
 // The media layer's sound in a view the engine drew before (a ghost fading
 // out, useExitGhost): the same rule as now.
 export const mediaSoundOf = (view) => (mainLayer(heard(view)) === "media" && AV.has(view.media?.kind) ? view.media : null);
+
+// What fades out ([{ key, item }], the ghosts and live.leaving) and still
+// sounds beside `plan`. A file that plays again — Desfazer inside the fade of
+// a song's Fim (up to 10 s), the same clip sent again — takes the place of its
+// copy going down: one player, one sound, as the audio channel's startAudio.
+// `gone`: the keys given up before, so none comes back when the new one stops.
+export function stillFading(fading, plan, gone = []) {
+    const urls = [plan.media, plan.video, plan.audio].map((l) => l?.url);
+    const over = (e) => gone.includes(e.key) || urls.includes(e.item.url);
+    return { fading: fading.filter((e) => !over(e)), gone: fading.filter(over).map((e) => e.key) };
+}

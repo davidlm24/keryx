@@ -558,7 +558,7 @@ const need = (layer, label) => {
 // A question under a video, a timer or an aviso is not walked: its answer
 // would be given unseen (DEZ-331). Tela preta and Logo only cover.
 const walkable = (s) => {
-    if ((s.tool || s.communication || s.media) && activitySteps(currentSlide(s.content))) throw new LiveError("A pergunta está coberta por outro item.", 409);
+    if ((s.tool || s.communication || s.media || s.video) && activitySteps(currentSlide(s.content))) throw new LiveError("A pergunta está coberta por outro item.", 409);
 };
 
 // The volume a new item starts at: 1, or the sender's (`muted`: 0).

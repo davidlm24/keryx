@@ -1194,6 +1194,18 @@ test("Escola bíblica: a question under a video, a timer or an aviso is not walk
         assert.equal(applyOp(plain, "content.next", {}, T0 + 1).content.index, 1, layer);
         assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1, layer);
     }
+    // A clip of the video channel (a YouTube link always goes there) draws
+    // over the text too, sent before the question or after it (EXT-004).
+    const clip = ["video.show", { kind: "youtube", url: "https://youtu.be/x" }];
+    for (const covered of [run([content, clip]), run([clip, content])]) {
+        assert.equal(mainLayer(covered), "content");
+        for (const op of ["content.next", "content.prev", "content.reveal"]) {
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under a clip`);
+        }
+        assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1);
+        assert.equal(revealStep(applyOp(applyOp(covered, "video.clear", {}, T0 + 1), "content.next", {}, T0 + 2).content), 1, "walked again once it is gone");
+    }
+    assert.equal(applyOp(run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], clip]), "content.next", {}, T0 + 1).content.index, 1, "a song moves under it as always");
     // Tela preta and Logo only cover: the operator prepares behind them.
     const black = run([content, ["screen.set", { mode: "black" }]]);
     assert.equal(revealStep(applyOp(black, "content.next", {}, T0 + 1).content), 1);

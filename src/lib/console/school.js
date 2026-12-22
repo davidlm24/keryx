@@ -148,6 +148,10 @@ export function materialMeta(m) {
     return `${materialLabel(m.type)} · ${of("slide", "slides")}`;
 }
 
+// The text on air while the class sees it: not under a video (the video
+// channel's too), a timer or an aviso (DEZ-331, EXT-004).
+export const seenContent = (live) => (live?.content && !live.tool && !live.communication && !live.media && !live.video ? live.content : null);
+
 // The Escola's Revelar button for the slide on air: what a click does now
 // (`to`: the step it goes to) — one step on, and from the last back to the
 // start. `max` is activitySteps(slide), `step` revealStep(content). The words
