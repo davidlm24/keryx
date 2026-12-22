@@ -56,11 +56,15 @@ export const airDoes = (id) => { const d = AIR_ACTIONS[id]?.does || ""; return d
 
 // ←/→ walk the slides on air even with something over them (UX-012): the
 // console says it, so a song does not come back slides ahead unnoticed.
-// "" with nothing over them — Tela preta and Logo are the operator's own cover.
+// `before`, `after`: the live state around the step. "" when the slide stayed
+// where it was (the first or the last one), and with nothing over it — Tela
+// preta and Logo are the operator's own cover.
 const COVERS = { clock: "o relógio", stopwatch: "o cronômetro", timer: "o timer", freetext: "o texto", image: "a imagem", gif: "a imagem", video: "o vídeo", youtube: "o vídeo" };
-export function movedUnder(live) {
-    const layer = mainLayer(live);
-    const over = layer === "tool" ? COVERS[live.tool.mode] || "a ferramenta" : layer === "communication" ? "o aviso" : layer === "media" ? COVERS[live.media.kind] || "a mídia" : "";
+export function movedUnder(before, after) {
+    const [was, is] = [before?.content, after?.content];
+    if (!was || !is || (was.index === is.index && Boolean(was.intro) === Boolean(is.intro))) return "";
+    const layer = mainLayer(after);
+    const over = layer === "tool" ? COVERS[after.tool.mode] || "a ferramenta" : layer === "communication" ? "o aviso" : layer === "media" ? COVERS[after.media.kind] || "a mídia" : "";
     return over ? `O slide mudou por baixo: ${over} está por cima.` : "";
 }
 

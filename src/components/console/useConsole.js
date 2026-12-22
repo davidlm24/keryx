@@ -198,8 +198,7 @@ export function useLiveOps(live, say, bgPrefs) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
-        const under = movedUnder(live);
-        callOp(d > 0 ? "content.next" : "content.prev").then(() => { if (under) say(under); }, () => {});
+        callOp(d > 0 ? "content.next" : "content.prev").then((now) => { const under = movedUnder(live, now); if (under) say(under); }, () => {});
     }, [live, locked, callOp, say]);
 
     const goTo = useCallback((index) => {

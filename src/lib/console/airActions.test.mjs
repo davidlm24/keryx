@@ -78,7 +78,8 @@ test("the words: a tooltip with the key, a menu's line, the shortcut list", () =
 // video is the owner's to change; here the console says it.
 test("a slide moved under something says so, by what covers it", () => {
     const song = ["content.show", { kind: "lyrics", slides: [{ text: "um" }, { text: "dois" }] }];
-    const said = (...ops) => movedUnder(run([song, ...ops]));
+    const step = (before, op = "content.next") => movedUnder(before, applyOp(before, op, {}, T0 + 20));
+    const said = (...ops) => step(run([song, ...ops]));
     assert.equal(said(), "", "on the screens: nothing to say");
     assert.equal(said(["media.show", { kind: "video", url: "keryx-media://v.mp4" }]), "O slide mudou por baixo: o vídeo está por cima.");
     assert.equal(said(["media.show", { kind: "youtube", url: "https://youtu.be/x" }]), "O slide mudou por baixo: o vídeo está por cima.");
@@ -90,5 +91,10 @@ test("a slide moved under something says so, by what covers it", () => {
     assert.equal(said(["screen.set", { mode: "black" }]), "");
     // The video channel (a song with its own clip) does not cover the lyrics.
     assert.equal(said(["video.show", { kind: "video", url: "keryx-media://v.mp4" }]), "");
-    assert.equal(movedUnder(null), "");
+    // At the last slide, or the first, nothing moved: nothing is said.
+    const video = ["media.show", { kind: "video", url: "keryx-media://v.mp4" }];
+    assert.equal(step(run([song, video]), "content.prev"), "", "← on the first slide");
+    assert.equal(step(run([song, ["content.goTo", { index: 1 }], video])), "", "→ on the last slide");
+    assert.notEqual(step(run([song, ["content.goTo", { index: 1 }], video]), "content.prev"), "");
+    assert.equal(movedUnder(null, null), "");
 });
