@@ -292,8 +292,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         el?.addEventListener("timeupdate", tick);
         return () => { cancelAnimationFrame(raf); el?.removeEventListener("timeupdate", tick); };
     }, [playing, now, live]);
-    // Leaving the page stops the sound.
+    // Leaving the page stops the sound, and the adjustment going (it kept a
+    // core of the church's computer busy to the end, DEZ-128).
     useEffect(() => () => mediaRef.current?.pause(), []);
+    useEffect(() => () => { alignJob.current?.cancel(); alignJob.current = null; }, []);
     // The preview ends at the Fim with its fade (owner 2026-11-12: "nas
     // marcações também deve respeitar o fim marcado e terminar com o fade"),
     // as the console does on air: only once it CROSSES the Fim (seen before
