@@ -240,6 +240,20 @@ test("the library opened to manage has no Usar: nothing waits for the answer (DE
     assert.deepEqual(tileActions(b, { manage: true }), ["exclude"]);
 });
 
+test("a background whose file is gone stays in the library, to be found again (mark 33, DEZ-371)", () => {
+    const list = backgroundList({
+        images: [{ id: "m1", url: "http://h/media/montanhas.jpg", title: "Montanhas", thumb: "http://h/media/t.webp", missing: true }, { id: "m2", url: "http://h/media/mar.jpg", title: "Mar", missing: false }],
+        videos: [{ id: "v1", url: "http://h/media/v.mp4", title: "Nuvens", missing: true }],
+    });
+    assert.deepEqual(list.map((b) => [b.name, Boolean(b.missing), b.mediaId]), [["Montanhas", true, "m1"], ["Mar", false, "m2"], ["Nuvens", true, "v1"]]);
+    assert.deepEqual(tileActions(list[0]), ["locate", "delete"], "never Usar: it would go on the screens black");
+    assert.deepEqual(tileActions(list[1]), ["use", "delete"]);
+    // The console's list keeps it (useBackgrounds dropped it without a word).
+    const hook = readFileSync(new URL("../../components/console/useConsoleData.js", import.meta.url), "utf8");
+    assert.doesNotMatch(hook, /m\.file_url && \(!m\.missing/);
+    assert.match(hook, /missing: Boolean\(m\.missing && !m\.syncing\)/);
+});
+
 // The store's BackgroundPref: a row that is not there is a 404.
 const prefStore = () => {
     const rows = new Map();

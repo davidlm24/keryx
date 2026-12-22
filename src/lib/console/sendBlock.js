@@ -16,8 +16,11 @@ export const PENDING_SKIP = { skip: ["poster", "thumbnail_url"] };
 // itself, and that file may be in no row of the Mídia (or it never had one):
 // the door that always mends it is the material's.
 export const MISSING_SAY = "Arquivo não encontrado · abra a Mídia e use Localizar…";
+// An aviso too: its picture is the aviso's (noticeFiles.js).
 const isMaterial = (stage) => String(stage?.id || "").startsWith("material:");
+const isNotice = (stage) => stage?.kind === "piece";
 export function missingSay(stage) {
+    if (isNotice(stage)) return `Arquivo não encontrado: ${stage.title}. ${stage.args?.playlist ? "Edite os avisos." : "Edite o aviso."}`;
     if (!isMaterial(stage)) return `Arquivo não encontrado: ${stage.title}. Abra a Mídia e use Localizar… primeiro.`;
     return stage.args?.url ? `Arquivo não encontrado: ${stage.title}. Edite o material.` : `“${stage.title}” não tem arquivo: edite o material.`;
 }
@@ -36,7 +39,7 @@ export function sendBlock(stage, { locked = false, pending = null, progress = nu
     if (locked) return { status: 423, code: "locked", message: LOCKED_SAY };
     if (!stage) return { status: 409, code: "nothing", message: "Nada na prévia. Escolha um item da Setlist, uma música ou um versículo." };
     if (pendingUrls(stage, pending, PENDING_SKIP).length) return { status: 409, code: "syncing", message: PENDING_SAY };
-    if (stage.missing) return { status: 409, code: "missing", message: isMaterial(stage) ? missingSay(stage) : MISSING_SAY };
+    if (stage.missing) return { status: 409, code: "missing", message: isMaterial(stage) || isNotice(stage) ? missingSay(stage) : MISSING_SAY };
     if (stage.blocked) return { status: 409, code: "blocked", message: stageBlock(stage, progress) };
     return null;
 }

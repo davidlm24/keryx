@@ -787,8 +787,9 @@ Original plan, for reference:
 
 **As built (phase 4):**
 
-- **Backups** (`electron/backup.cjs`): `VACUUM INTO` a consistent copy of
-  `keryx.db` on launch and on close, one file per day
+- **Backups** (`electron/backup.cjs`): a consistent copy of `keryx.db` without the
+  Bíblias (one file beside the copies, `keryx-biblias-<pc_id>.db`,
+  `backupBibles.cjs`) on launch and on close, one file per day
   (`keryx-YYYY-MM-DD-<pc_id>.db`), this computer's newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
@@ -803,8 +804,8 @@ Original plan, for reference:
   on serving the outputs; closing, and a thread that fails, copy on main as
   before. The console opens during the opening copy; what writes by itself
   (the Bíblias' downloads, the sync, the GERAR) starts after it
-  (`electron/afterBackup.cjs`). The backup is still the whole database in one file, installed
-  Bibles included. **Media** (2026-10-09): in a folder the church chose (not the
+  (`electron/afterBackup.cjs`). A day's copy goes without the Bíblias only when
+  their file holds every edition of that moment, else it is whole. **Media** (2026-10-09): in a folder the church chose (not the
   default one, which is on the same disk) the media folder is mirrored into
   `<folder>/media` (`mirrorMedia`): in the background on launch, with
   "Fazer backup agora" and when the folder changes, never on close (it cannot
@@ -816,7 +817,9 @@ Original plan, for reference:
   lists the folder's daily backups; one is staged like an import (copied to
   `pending-import/`, `quick_check`ed), with a media folder made of today's
   files (hard links, a copy where linking fails) plus what only the backup's
-  mirror still has; a native dialog asks once more, the app restarts, and
+  mirror still has, and with its Bíblias back in (`fillBibles`: from today's
+  database, else from the file beside the copies; the dialog names the ones
+  neither has); a native dialog asks once more, the app restarts, and
   `applyPendingImport` swaps it in, moving today's data to
   `before-import-<time>/`. **Only what the operator said yes to goes in**
   (2026-12-22, DEZ-037; the same for Importar): their answer writes

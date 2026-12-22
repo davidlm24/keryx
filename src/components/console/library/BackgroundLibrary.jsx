@@ -19,6 +19,9 @@ import { SAMPLE_SLIDES } from "../settings/sample";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import { failureReason, importMediaFiles, mediaTypeOf, refusedSummary } from "@/lib/mediaImport";
 import { useDropTarget } from "../FileDrop";
+import { locateFile } from "../locateFile";
+import { takesOf } from "@/lib/console/mediaTakes";
+import { missingSay } from "@/lib/console/sendBlock";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
 import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, tileActions, withBackgroundDefaults, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
@@ -149,7 +152,30 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
             try { await untrack(b, await usesNow()); gone(b); c.say(`"${b.name}" saiu dos fundos. Continua na Mídia.`); } catch (err) { c.say(err?.message || "Não foi possível tirar dos fundos."); }
         },
     };
+    // Localizar… (owner 2026-12-22, mark 33): the file picked takes the lost
+    // one's place in the row, and in everything that names it (locateFile).
+    const locateRef = useRef(null);
+    const locating = useRef(null);
+    act.locate = (b) => {
+        const m = [...backgroundMedia, ...media].find((x) => x.id === b.mediaId);
+        if (!m) return;
+        // Which of its versions is the missing one is the Mídia's to say.
+        if (takesOf(m).length) { c.say(missingSay({ title: b.name })); return; }
+        locating.current = m;
+        locateRef.current.accept = b.kind === "video" ? "video/mp4,video/webm" : "image/*,.gif";
+        locateRef.current.click();
+    };
+    const located = async (file) => {
+        const m = locating.current;
+        locating.current = null;
+        if (!m || !file) return;
+        try {
+            const value = await locateFile(m, file, c.say);
+            setSel((s) => (s?.value === m.file_url ? { ...s, value } : s));
+        } catch (err) { c.say(err?.message || "Não foi possível copiar o arquivo."); }
+    };
     const ACTION = {
+        locate: { label: "Localizar…", icon: "folder" },
         use: { label: "Usar", icon: "check" },
         exclude: { label: "Excluir…", icon: "trash" },
         delete: { label: "Excluir…", icon: "trash" },
@@ -245,7 +271,10 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
         // Opened to manage, a double click only shows it at the side (DEZ-181).
         if (request.manage) { setSel(s); return; }
         // The background the request came with may be confirmed as it is.
-        const bad = s.kind === "video" && !(start && sameBg(start, s)) && codecHint(codecOf(s.value));
+        const kept = start && sameBg(start, s);
+        const lost = !kept && list.find((b) => b.missing && b.url === s.value);
+        if (lost) { c.say(`Arquivo não encontrado: ${lost.name}. Use Localizar… primeiro.`); return; }
+        const bad = s.kind === "video" && !kept && codecHint(codecOf(s.value));
         if (bad) { c.say(bad); return; }
         done({ spec: s });
     };
@@ -355,6 +384,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                     </>}
                     <IconBtn name="x" title="Fechar · Esc" onClick={() => done(null)} />
                 </div>
+                <input ref={locateRef} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; located(f); }} />
                 <div className="lib-body">
                     <div className={`lib-main ${big ? "is-gen" : ""} ${fixedChips ? "is-fixed" : ""}`}>
                         {tab === "temas" && (
@@ -405,14 +435,21 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                     const on = sel?.kind === b.kind && sourceOf(sel.value) === b.source;
                                     const waiting = pending.has(b.url);
                                     const tip = `${b.name}${b.origin === "keryx" ? " · vem com o KERYX" : b.origin === "media" ? " · também na Mídia" : ""}${waiting ? ` · ${SYNC_WAIT_HINT}` : ""}`;
-                                    return (
+                                    const tile = (
                                         <button type="button" key={b.source} className={`kx-t fg-tile ${on ? "is-on" : ""} ${selectable && ms.has(b.source) ? "is-marked" : ""}`} aria-pressed={on} aria-label={`${b.name}${selectable && ms.has(b.source) ? ", selecionado" : ""}`} title={tip}
                                             onClick={(e) => { if (selectable && ms.click(b.source, e)) return; if (waiting) c.say(PENDING_SAY); else setSel({ kind: b.kind, value: b.url }); }}
-                                            onDoubleClick={() => { if (!waiting && !ms.picking) take({ kind: b.kind, value: b.url }); }} onContextMenu={(e) => tileMenu(e, b)} {...(b.kind === "video" && !waiting ? hover.props(b.source) : {})}>
-                                            <span className="fg-img">{waiting ? <SyncWait /> : b.kind === "video" ? <ClipThumb src={b.url} hot={hover.hot === b.source} /> : <img src={b.thumb} alt="" loading="lazy" decoding="async" />}{b.kind === "video" && <span className="fg-kind"><Icon name="film" size={12} /></span>}{selectable && ms.picking && <RowMark />}</span>
+                                            onDoubleClick={() => { if (!waiting && !ms.picking) take({ kind: b.kind, value: b.url }); }} onContextMenu={(e) => tileMenu(e, b)} {...(b.kind === "video" && !waiting && !b.missing ? hover.props(b.source) : {})}>
+                                            <span className="fg-img">{waiting ? <SyncWait /> : b.missing && b.thumb === b.url ? null : b.kind === "video" ? <ClipThumb src={b.url} hot={hover.hot === b.source} /> : <img src={b.thumb} alt="" loading="lazy" decoding="async" />}{b.kind === "video" && <span className="fg-kind"><Icon name="film" size={12} /></span>}{selectable && ms.picking && <RowMark />}</span>
                                             <span className="fg-name">{b.favorite && <Icon name="star" size={12} />}{b.name}</span>
+                                            {b.missing && <span className="kx-meta kx-warn">Arquivo não encontrado</span>}
                                             {b.kind === "video" && <CodecMark src={b.url} />}
                                         </button>
+                                    );
+                                    return !b.missing ? tile : (
+                                        <div key={b.source} className="mv-cell">
+                                            {tile}
+                                            <Btn small kind="outline" onClick={() => act.locate(b)}>Localizar…</Btn>
+                                        </div>
                                     );
                                 })}
                                 {!shown.length && <span className="kx-meta">{tab === "video" ? "Nenhum vídeo. Envie um do computador (MP4 ou WebM); ele toca em loop, sem som." : "Nenhuma imagem nesta categoria."}</span>}

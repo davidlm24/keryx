@@ -89,6 +89,13 @@ ipcRenderer.on("keryx:sound-test", () => {
         try { listener(); } catch (err) { console.error("[keryx] sound test listener failed:", err); }
     }
 });
+// The sound engine stopped, or is back (electron/soundEngine.cjs).
+const soundStoppedListeners = new Set();
+ipcRenderer.on("keryx:sound-stopped", (_event, stopped) => {
+    for (const listener of soundStoppedListeners) {
+        try { listener(stopped); } catch (err) { console.error("[keryx] sound state listener failed:", err); }
+    }
+});
 
 // The console's zoom changed (Ctrl+= / Ctrl+− / Ctrl+0, electron/consoleZoom.cjs).
 const zoomListeners = new Set();
@@ -309,6 +316,12 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
         get: () => ipcRenderer.invoke("keryx:sound", { op: "get" }),
         set: (choice) => ipcRenderer.invoke("keryx:sound", { op: "set", choice }),
         test: () => ipcRenderer.invoke("keryx:sound", { op: "test" }),
+        stopped: () => ipcRenderer.invoke("keryx:sound", { op: "stopped" }),
+        restart: () => ipcRenderer.invoke("keryx:sound", { op: "restart" }),
+        onStopped(listener) {
+            soundStoppedListeners.add(listener);
+            return () => soundStoppedListeners.delete(listener);
+        },
         onChange(listener) {
             soundListeners.add(listener);
             return () => soundListeners.delete(listener);

@@ -321,7 +321,7 @@ test("restoring a daily backup: the old data comes back, today's media stays, de
     store.close();
 
     const staged = await stageRestore({ dataDir: data, dbFile: listBackups(usb)[0].file, mediaDir: media, mirrorDir: path.join(usb, "media") });
-    assert.deepEqual(staged, { media: 2, fromBackup: 1 });
+    assert.deepEqual(staged, { media: 2, fromBackup: 1, lostBibles: [] });
     assert.ok(hasPendingImport(data));
     confirmPendingImport(data, { kind: "restore", day: "06/10/2026" });
     const result = applyPendingImport(data);

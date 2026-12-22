@@ -14,7 +14,7 @@ import { useKeepAwake } from "./usePhone";
 // action (the contract's pulpit: true). What it shows comes from the live
 // state over its event stream; state only says its role and its name. A
 // clicker paired with the phone (→ / PageDown, ← / PageUp) passes them too.
-export default function PulpitView({ live, state, stale, cmd }) {
+export default function PulpitView({ live, state, stale, cmd, onUpdate }) {
     const now = useLiveNow(1000, Boolean(live) && !stale);
     const v = pulpitView(live, { stale, unknown: cmd.unknown });
     const cue = stageCue(live?.stage, now);
@@ -43,7 +43,7 @@ export default function PulpitView({ live, state, stale, cmd }) {
                 <span className="rm-pul-who"><b>Púlpito</b>{name && <span> · {name}</span>}</span>
                 <span className="rm-pul-clock">{clock}</span>
             </header>
-            {v.banner && <div className={`rm-ban is-${v.banner.tone}`} role="status"><span>{v.banner.text}</span></div>}
+            {v.banner && <div className={`rm-ban is-${v.banner.tone}`} role="status"><span>{v.banner.text}</span>{v.banner.refresh && <button type="button" className="rm-ban-b" onClick={onUpdate}>Atualizar</button>}</div>}
             {/* Said once, from a region that is always there; the clock beside it is only seen. */}
             <span className="rm-sr" role="status">{cue ? `Palco: ${cue.text}` : ""}</span>
             {cue && (

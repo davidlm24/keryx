@@ -7,7 +7,7 @@ import { songContent, songStart } from "@/lib/console/content";
 import { readSaved } from "@/lib/console/songRepeats";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { emptyState } from "@shared/live-state.mjs";
-import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews } from "@/lib/console/lyricVideo";
+import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews, exportButtons } from "@/lib/console/lyricVideo";
 import { themeName } from "@/lib/console/themes";
 
 // "Exportar vídeo com a letra…" (owner 2026-11-11, mockup approved): the
@@ -29,6 +29,21 @@ function useJobNews(bridge, id, setJob) {
     }, [bridge, id, setJob]);
 }
 
+// Closing the dialog leaves the video being made (mark 35e): it says so, with
+// its Cancelar, and the console says how it ended (useExportWatch).
+const stopJob = (bridge, job) => bridge.call("cancel", { id: job.id }).catch(() => {});
+const goesOn = (say, bridge, job) => say?.(jobNews(job), { label: "Cancelar", run: () => stopJob(bridge, job) });
+
+function JobButtons({ job, running, disabled, on, firstRef }) {
+    return (
+        <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
+            {exportButtons(job, { running }).map((b, i) => (
+                <button key={b.id} ref={i ? undefined : firstRef} type="button" className={`kx-btn kx-t ${b.id === "save" ? "kx-btn-brand" : ""}`} title={b.title} disabled={b.id === "save" && disabled} onClick={on[b.id]}>{b.label}</button>
+            ))}
+        </div>
+    );
+}
+
 // The console only (DEZ-362): main goes on with an export when the console's
 // page loads again, or the window that asked for it closes. It says so once,
 // with its Cancelar, and how each one no dialog here shows ended.
@@ -47,7 +62,7 @@ export function useExportWatch(say) {
             const j = jobToResume(r?.data);
             if (!j || showing.has(j.id)) return;
             job.current = j;
-            say(jobNews(j), { label: "Cancelar", run: () => bridge.call("cancel", { id: j.id }).catch(() => {}) });
+            goesOn(say, bridge, j);
         }).catch(() => {});
         return off;
     }, [bridge, say]);
@@ -71,7 +86,7 @@ export function useExportVideo({ themeInUse = null, say } = {}) {
         // One at a time: the one already being made shows instead.
         bridge.call("list").then((r) => { const j = jobToResume(r?.data); if (j) setRunning(j); else setSong(s); }).catch(() => setSong(s));
     };
-    const dialog = running ? <RunningVideoDialog first={running} onClose={() => setRunning(null)} /> : song ? <ExportVideoDialog song={song} themeInUse={themeInUse} media={media} say={say} onClose={() => setSong(null)} /> : null;
+    const dialog = running ? <RunningVideoDialog first={running} say={say} onClose={() => setRunning(null)} /> : song ? <ExportVideoDialog song={song} themeInUse={themeInUse} media={media} say={say} onClose={() => setSong(null)} /> : null;
     return { open, dialog, block };
 }
 
@@ -85,29 +100,29 @@ function JobBar({ job }) {
 }
 
 // An export started before this page loaded, or in another window: how far it
-// is, and its Cancelar. Esc closes it and the export goes on (useExportWatch).
-function RunningVideoDialog({ first, onClose }) {
+// is, and its Cancelar.
+function RunningVideoDialog({ first, say, onClose }) {
     const [job, setJob] = useState(first);
     const boxRef = useRef(null);
     const outRef = useRef(null);
-    useDialogFocus(boxRef, true, { onEsc: onClose });
-    useEffect(() => { outRef.current?.focus(); }, []);
     const bridge = useRef(bridgeOf()).current;
+    const runs = jobRuns(job);
+    const close = () => { if (runs) goesOn(say, bridge, job); onClose(); };
+    useDialogFocus(boxRef, true, { onEsc: close });
+    // Again when it ends: Cancelar goes, and the focus it had with it.
+    useEffect(() => { outRef.current?.focus(); }, [runs]);
     useJobNews(bridge, job.id, setJob);
     // It may have ended while this was opening.
     useEffect(() => { bridge?.call("list").then((r) => { const j = (r?.data || []).find((x) => x.id === first.id); if (j) setJob(j); }).catch(() => {}); }, [bridge, first.id]);
-    const runs = jobRuns(job);
     return (
         <>
-            <div className="scrim is-dim confirm-scrim" onClick={onClose} />
+            <div className="scrim is-dim confirm-scrim" onClick={close} />
             <div ref={boxRef} className="dialog confirm-dialog vidx" role="dialog" aria-modal="true" aria-label="Exportar vídeo com a letra"
-                onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+                onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
                 <div className="kx-section" style={{ color: "var(--fg-1)" }}>Exportar vídeo com a letra</div>
                 <span className="kx-meta">{job.title}{runs ? " · já está sendo feito, um vídeo de cada vez" : ""}</span>
                 <JobBar job={job} />
-                <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
-                    <button ref={outRef} type="button" className="kx-btn kx-t" onClick={() => (runs ? bridge.call("cancel", { id: job.id }).catch(() => {}) : onClose())}>{runs ? "Cancelar" : "Fechar"}</button>
-                </div>
+                <JobButtons job={job} running firstRef={outRef} on={{ close, stop: () => stopJob(bridge, job) }} />
             </div>
         </>
     );
@@ -120,16 +135,14 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
     const [job, setJob] = useState(null);
     const { stamp } = useStamp(themeId || null);
     const boxRef = useRef(null);
-    // While the video is made nothing closes it: Esc stops here all the same (DEZ-400).
     const busy = jobRuns(job);
     const done = job?.phase === "done";
-    useDialogFocus(boxRef, true, { onEsc: () => { if (!busy) onClose(); } });
-    // The focus starts on Salvar…; while it works Salvar… is off, and it goes
-    // to the button that still does something (Cancelar, then Fechar).
-    const goRef = useRef(null);
-    const outRef = useRef(null);
-    useEffect(() => { const t = setTimeout(() => (busy || done ? outRef : goRef).current?.focus(), 0); return () => clearTimeout(t); }, [busy, done]);
     const bridge = useRef(bridgeOf()).current;
+    const close = () => { if (busy) goesOn(say, bridge, { ...job, title: song.title || "Música" }); onClose(); };
+    useDialogFocus(boxRef, true, { onEsc: close });
+    // The focus starts on Salvar…; while the video is made, on Fechar.
+    const firstRef = useRef(null);
+    useEffect(() => { const t = setTimeout(() => firstRef.current?.focus(), 0); return () => clearTimeout(t); }, [busy, done]);
     // Its progress (keryx:lyricVideo), this dialog's job only.
     useJobNews(bridge, job?.id, setJob);
     const total = videoLength(song, media);
@@ -147,13 +160,12 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
             setJob({ id: r.data.id, phase: "frames", pct: 0 });
         } catch (err) { say?.(err?.message || "Não foi possível fazer o vídeo."); }
     };
-    const cancel = () => (busy ? bridge.call("cancel", { id: job.id }) : onClose());
     useEffect(() => { if (done) say?.(jobNews(job)); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
         <>
-            <div className="scrim is-dim confirm-scrim" onClick={() => { if (!busy) onClose(); }} />
+            <div className="scrim is-dim confirm-scrim" onClick={close} />
             <div ref={boxRef} className="dialog confirm-dialog vidx" role="dialog" aria-modal="true" aria-label="Exportar vídeo com a letra"
-                onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!busy) onClose(); } }}>
+                onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
                 <div className="kx-section" style={{ color: "var(--fg-1)" }}>Exportar vídeo com a letra</div>
                 <span className="kx-meta">{song.title || "Música"} · {marked}/{slides} slides marcados · 1080p com o som do playback</span>
                 <label className="vidx-row">
@@ -169,10 +181,7 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
                 </div>
                 <p className="vidx-warn">O vídeo já tem a letra: use-o como vídeo, não como o vídeo desta música.</p>
                 {job && <JobBar job={job} />}
-                <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
-                    {!done && <button ref={goRef} type="button" className="kx-btn kx-btn-brand kx-t" disabled={busy || !bridge} onClick={save}>Salvar…</button>}
-                    <button ref={outRef} type="button" className="kx-btn kx-t" onClick={done ? onClose : cancel}>{done ? "Fechar" : "Cancelar"}</button>
-                </div>
+                <JobButtons job={job} disabled={!bridge} firstRef={firstRef} on={{ save, close, stop: () => stopJob(bridge, job) }} />
             </div>
         </>
     );

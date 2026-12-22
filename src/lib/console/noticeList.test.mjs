@@ -73,8 +73,11 @@ test("one saved with no duration leaves the sequence waiting in the Prévia", ()
     const st = stageFromPieceList([...four, clock]);
     const now = prevAfterNoticeSave(st, { ...four[2], duration: 0 });
     assert.deepEqual([now.args.playlist.length, now.title, now.id], [3, "3 avisos em sequência", st.id]);
-    assert.equal(sequenceSay(now), "Tocando 3 avisos. “Cronômetro” e “Almoço” ficaram de fora: não têm duração.");
+    assert.equal(sequenceSay(now), "Tocando 3 avisos. “Almoço” e “Cronômetro” ficaram de fora: não têm duração.", "made again from the whole list, in its order");
     assert.equal(prevAfterNoticeSave(st, { ...four[2], text: "Almoço às 13h" }).args.playlist[2].text, "Almoço às 13h");
+    // Given a duration while it waits there, it goes round with the others.
+    const timed = prevAfterNoticeSave(now, { ...clock, duration: 60 });
+    assert.deepEqual([timed.args.playlist.map((p) => p.id), timed.left, timed.id], [[four[0].id, four[1].id, four[3].id, "c"], ["Almoço"], st.id]);
     // The only one left: that aviso by itself, as saved (never an empty sequence, never its old words).
     const alone = prevAfterNoticeSave(stageFromPieceList([four[0], clock]), { ...four[0], text: "Novo", duration: 0 });
     assert.deepEqual([alone.args.playlist, alone.args.item.text], [undefined, "Novo"]);

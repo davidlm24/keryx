@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exportBlock, videoLength, jobLine, jobRuns, jobToResume, jobNews, savedSay } from "./lyricVideo.js";
+import { readFileSync } from "node:fs";
+import { exportBlock, videoLength, jobLine, jobRuns, jobToResume, jobNews, savedSay, exportButtons } from "./lyricVideo.js";
 
 const song = { title: "Hino", audio_url: "http://127.0.0.1:7700/media/p.mp3", duration: 210, slides: [{ text: "a", start: 10 }] };
 
@@ -42,6 +43,27 @@ test("a console that loaded again finds the export still being made, never a fin
     assert.equal(jobToResume(undefined), null);
     assert.deepEqual(jobs.map(jobRuns), [false, true, false, false]);
     assert.equal(jobRuns(null), false);
+});
+
+test("exportButtons: while the video is made the dialog closes and the work goes on (mark 35e)", () => {
+    const ids = (job, opts) => exportButtons(job, opts).map((b) => `${b.id}:${b.label}`);
+    assert.deepEqual(ids(null), ["save:Salvar…", "close:Cancelar"]);
+    for (const phase of ["frames", "encode"]) for (const running of [false, true]) {
+        // Fechar first (the focus: Enter never stops the video), Cancelar apart.
+        assert.deepEqual(ids({ phase }, { running }), ["close:Fechar", "stop:Cancelar"], phase);
+    }
+    assert.deepEqual(ids({ phase: "done" }), ["close:Fechar"]);
+    // One that failed can be tried again, except in the dialog of another's.
+    assert.deepEqual(ids({ phase: "failed" }), ["save:Salvar…", "close:Cancelar"]);
+    assert.deepEqual(ids({ phase: "failed" }, { running: true }), ["close:Fechar"]);
+    // Every way out of the dialog is the one that closes: none waits for the video.
+    const src = readFileSync(new URL("../../components/console/ExportVideoDialog.jsx", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /if \(!busy\)/);
+    assert.equal(src.match(/onEsc: close \}/g)?.length, 2);
+    // The button pressed goes when the video stops: the focus stays in the dialog,
+    // or the next Enter was the console's.
+    assert.match(src, /outRef\.current\?\.focus\(\); \}, \[runs\]\)/);
+    assert.match(src, /firstRef\.current\?\.focus\(\), 0\); return \(\) => clearTimeout\(t\); \}, \[busy, done\]\)/);
 });
 
 test("jobNews: what the console says of an export no dialog shows", () => {

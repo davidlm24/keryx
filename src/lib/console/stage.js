@@ -7,6 +7,7 @@ import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
 import { forSequence } from "./noticeList.js";
+import { noticeHere } from "./noticeFiles.js";
 import { materialStage, materialMeta, materialProblem } from "./school.js";
 import { materialFile } from "./materialFile.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
@@ -151,16 +152,22 @@ export function stageFromYouTube(url, title = "") {
 }
 
 // A CommunicationVideo row (src/lib/console/notice.js): countdown, timer,
-// attention, announcement, image + text.
+// attention, announcement, image + text. `from`: the row it was made of, when
+// something of it is gone and stays out (noticeFiles.js).
 export function stageFromPiece(piece) {
-    return { kind: "piece", id: `piece:${piece.id}`, title: piece.title || piece.text || "", meta: noticeLabel(piece.type), slides: [], index: 0, op: "communication.show", args: { item: piece } };
+    const { item, missing } = noticeHere(piece);
+    return { kind: "piece", id: `piece:${piece.id}`, title: piece.title || piece.text || "", meta: noticeLabel(piece.type), slides: [], index: 0, op: "communication.show", args: { item }, ...(piece.gone ? { from: [piece] } : {}), ...(missing ? { missing } : {}) };
 }
 
 // Every aviso one after the other ("Tocar todos"), on a loop: each for its
-// duration. One with none stays out (`left`: their names, noticeList.js).
+// duration. One with none stays out (`left`: their names, noticeList.js), and
+// so does one whose picture is gone; `from`: the whole list, when anything of
+// it stayed out, so what comes back is in it again (mediaPreview.js).
 export function stageFromPieceList(all) {
-    const { list, left } = forSequence(all);
-    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 }, ...(left.length ? { left } : {}) };
+    const { list: ends, left } = forSequence(all);
+    const here = ends.map(noticeHere).filter((n) => !n.missing).map((n) => n.item);
+    const list = here.length ? here : ends;
+    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 }, ...(left.length ? { left } : {}), ...(left.length || all.some((p) => p.gone) ? { from: all } : {}), ...(ends.length && !here.length ? { missing: true } : {}) };
 }
 
 // A timer's name, the same in its Setlist row (plannerAdd.js timerRow), in the

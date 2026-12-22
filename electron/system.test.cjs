@@ -356,6 +356,29 @@ test("Fazer backup agora copies the database off the main thread, and as before 
     store.close();
 });
 
+// The Bíblias are in a file of their own beside the copies (mark 35d,
+// PERF-007; backupBibles.cjs): every way of copying leaves them there.
+test("the button's, the opening and the closing copies go without the Bíblias; a day copied alone says which it lacks", async () => {
+    const { system, store, dataDir } = sys();
+    const verses = (file) => { const db = new (require("node:sqlite").DatabaseSync)(file, { readOnly: true }); try { return db.prepare("SELECT COUNT(*) AS n FROM bible_verse").get().n; } finally { db.close(); } };
+    store.importRows("BibleVerse", [1, 2, 3].map((verse) => ({ id: `NVI-${verse}`, version: "NVI", book: "João", chapter: 1, verse, text: "No princípio" })));
+    for (const { file } of [await system.backupSoon("ao abrir"), await system.backupSoon("manual"), system.backupNow("ao fechar")]) {
+        assert.equal(verses(file), 0);
+        assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), [path.basename(file), `keryx-biblias-${store.pcId}.db`].sort());
+        assert.equal(verses(path.join(path.dirname(file), `keryx-biblias-${store.pcId}.db`)), 3);
+    }
+    const [day] = fs.readdirSync(path.join(dataDir, "backups")).filter((n) => /^keryx-\d/.test(n));
+    const rig = restoreRig({ answer: 1, picked: (usb) => path.join(usb, day) });
+    fs.copyFileSync(path.join(dataDir, "backups", day), path.join(rig.usb, day));
+    await rig.system.ops.chooseRestoreBackupFile(null);
+    assert.match(rig.prompts[0].detail, /1 Bíblia não está junto deste backup \(NVI\)\. Instale de novo depois, em Configurações › Bíblia e músicas\./);
+    fs.copyFileSync(path.join(dataDir, "backups", `keryx-biblias-${store.pcId}.db`), path.join(rig.usb, `keryx-biblias-${store.pcId}.db`));
+    await rig.system.ops.chooseRestoreBackupFile(null);
+    assert.doesNotMatch(rig.prompts[1].detail, /Bíblia/);
+    rig.store.close();
+    store.close();
+});
+
 // The console opens during the opening copy (PERF-010), so KERYX can close in it.
 test("closed during the opening copy: the closing backup stays the day's, never the copy made before it", async () => {
     const { system, store, dataDir } = sys();

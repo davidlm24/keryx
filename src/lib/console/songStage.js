@@ -56,6 +56,10 @@ export function playbackCameBack(was, stage, songs, media) {
     return Boolean(url) && fileKnown(url, songs, media)?.missing === false;
 }
 
+// The orange line over the Prévia while such a song is there (owner
+// 2026-12-22, mark 33 = A), or "".
+export const noPlaybackLine = (stage) => (stage?.noPlayback ? `Vai ao ar sem o ${stage.noPlayback.word}` : "");
+
 // What the console says of such a stage, as it is prepared and once sent ("":
 // nothing is missing, or `was` — the Prévia before — is the same song and it
 // was said already: walking its slides says nothing).

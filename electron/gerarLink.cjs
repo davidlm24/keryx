@@ -26,7 +26,7 @@
 
 const KEY = "gerar";
 // What a new code finds as it was (Desconectar keeps nothing).
-const KEEP = ["outbox", "msgCursor", "files", "filesAgain"];
+const KEEP = ["outbox", "msgCursor", "files", "filesAgain", "filesFailed"];
 const BELL = "gerar";
 const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}-?[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}$/;
 // The heartbeat (touch_keryx_device keeps last_seen_at for the GERAR's admin).

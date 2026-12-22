@@ -41,7 +41,7 @@ import { CfgGroup } from "./settings/parts";
 // How the lyrics are written: the tooltip of the "?" beside the chords (it was
 // a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
 const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · //Santo é o Senhor//, aberta e fechada, é cantada e vai ao ar sem os sinais · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
-import { songInfoSummary } from "@/lib/console/pageGroups";
+import { songInfoSummary, unmarkedSay } from "@/lib/console/pageGroups";
 import { mediaOfFile, filesOfMedia } from "@/lib/console/mediaTakes";
 
 const CATEGORIES = [["worship", "Adoração"], ["praise", "Louvor"], ["hymn", "Hino"], ["contemporary", "Contemporâneo"], ["other", "Outro"]];
@@ -521,6 +521,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const file = mediaOfFile(libMedia, media);
     const draftSong = { ...song, slides: slidesToSave(slides), line_starts: lineStarts, lines_per_slide: split };
     const advance = followModeOf(draftSong, slides);
+    const unmarked = unmarkedSay(starts, advance);
     const openSync = () => {
         if (file && !dirty && onFileSync && soundModeFor(media) !== "youtube") onFileSync(file, songId);
         else { pickedFile.current = file; setTimeline(true); onTimeline?.(true); }
@@ -686,6 +687,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             <div className="col center song-ed-r">
                 <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
+                    {unmarked && <div className="listhead"><span className="kx-section">Marcas</span><span className="kx-count kx-warn" title={`Eles entram num tempo estimado: use ${labelOf("marcarTempos")}`}>&nbsp;· {unmarked}</span></div>}
                     <div className={"ed-thumbs is-" + thumbs}>
                         {doc && late.slides.map((s, i) => {
                             // The look the song goes on air with (its theme's

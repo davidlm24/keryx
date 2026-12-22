@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { songStage, noPlaybackSay, withFileState, playbackCameBack } from "./songStage.js";
+import { songStage, noPlaybackLine, noPlaybackSay, withFileState, playbackCameBack } from "./songStage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { songsForPlayback, videoLeaves } from "./videoSound.js";
@@ -68,6 +68,10 @@ test("what the console says, before and after the send", () => {
     const coming = songStage({ ...song, audio_url: CLIP, playback_mode: "video", mediaMissing: true, mediaSyncing: true });
     assert.equal(noPlaybackSay(coming), "“Santo” vai ao ar sem o vídeo: o arquivo ainda está baixando da sincronização.");
     assert.equal(noPlaybackSay(songStage(song)), "");
+    // The lasting line over the Prévia (mark 33).
+    assert.equal(noPlaybackLine(gone), "Vai ao ar sem o playback");
+    assert.equal(noPlaybackLine(coming), "Vai ao ar sem o vídeo");
+    assert.equal(noPlaybackLine(songStage(song)), "");
     // Walking the prepared song's slides (↑/↓, a click) says it once, not at each one.
     assert.equal(noPlaybackSay({ ...gone, index: 1 }, { was: gone }), "");
     assert.notEqual(noPlaybackSay(gone, { was: { ...gone, id: "song:outra" } }), "", "another song says its own");

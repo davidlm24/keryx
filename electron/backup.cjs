@@ -1,11 +1,13 @@
-// Automatic backups of keryx.db: one file per day, newest 14 kept, plus a
-// mirror of the media folder (mirrorMedia). Pure Node (no Electron), so it
-// is unit tested.
+// Automatic backups of keryx.db: one file per day, newest 14 kept, with the
+// Bíblias in a file of their own beside them (backupBibles.cjs), plus a mirror
+// of the media folder (mirrorMedia). Pure Node (no Electron), so it is unit
+// tested.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const { Worker } = require("node:worker_threads");
 const { diskIsFull: isFull } = require("./db/dbErrors.cjs");
+const { biblesFile, copyDay, COPY } = require("./backupBibles.cjs");
 
 const KEEP = 14;
 // How many daily backups the church keeps (Configurações › Backup): 3 to 90.
@@ -72,10 +74,18 @@ function ownerPart(owner) {
 // the copy takes, else the size of the last one; DEZ-441). With room to spare,
 // or on a disk that does not say, the trouble is another (a quota, a limit of
 // the share): no copy goes for nothing.
+// `from`: the live database's file, for a copy without the Bíblias
+// (backupBibles.cjs); without it the store copies itself whole.
 // `prepared`: the copy already made by prepareBackup, which only takes its place.
-function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null }) {
+// -> { file, removed, whole: why the Bíblias are inside this copy, or "" }
+function runBackup({ store, dir, from = "", now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null }) {
     fs.mkdirSync(dir, { recursive: true });
     const mine = ownerPart(owner);
+    let whole = "";
+    const copy = (to) => {
+        if (from && fs.existsSync(from)) whole = copyDay({ from, to, bibles: biblesFile(dir, mine) });
+        else store.backupTo(to);
+    };
     const final = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db`);
     const temp = `${final}.partial`;
     const own = () => newestFirst(mine ? listBackups(dir).filter((b) => b.owner === mine) : listBackups(dir), now);
@@ -96,10 +106,10 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
     for (;;) {
         try {
             if (ready) {
-                const from = ready;
+                const made = ready;
                 ready = null;
-                try { fs.renameSync(from, temp); } catch { store.backupTo(temp); } // held a moment: copied here
-            } else store.backupTo(temp);
+                try { fs.renameSync(made, temp); } catch { copy(temp); } // held a moment: copied here
+            } else copy(temp);
             fs.renameSync(temp, final);
             break;
         } catch (err) {
@@ -112,22 +122,17 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
         }
     }
     own().slice(keep).forEach(remove);
-    return { file: final, removed };
+    return { file: final, removed, whole };
 }
 
 // The copy written by a thread of its own, on a connection of its own (the
-// same VACUUM INTO, a consistent copy while the database is in use): half a
-// second for the 4 usual Bíblias on an SSD, several on a slow pen drive, and
+// same copyDay, consistent while the database is in use): a moment for the
+// church's data, seconds for the Bíblias' file or on a slow pen drive, and
 // the main process also serves the outputs' pages and the live state
 // (PERF-007). -> the file for runBackup, or null (logged): what fails here is
 // done again there, on the main thread, which knows about a full disk. Only
 // its start has a limit: a thread cannot be ended in the middle of the copy
 // (terminate waits for it), so a slow one is waited for, never made twice.
-const COPY = `const { workerData } = require("node:worker_threads");
-const { DatabaseSync } = require("node:sqlite");
-const db = new DatabaseSync(workerData.from, { readOnly: true });
-db.prepare("VACUUM INTO ?").run(workerData.to);
-db.close();`;
 async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout = 60000, log = () => {}, copy = COPY }) {
     const mine = ownerPart(owner);
     const to = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db.bg.partial`);
@@ -137,8 +142,9 @@ async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout 
         fs.mkdirSync(dir, { recursive: true });
         fs.rmSync(to, { force: true });
         await new Promise((resolve, reject) => {
-            worker = new Worker(copy, { eval: true, workerData: { from, to } });
+            worker = new Worker(copy, { eval: true, workerData: { from, to, bibles: biblesFile(dir, mine) } });
             worker.on("error", reject);
+            worker.on("message", (why) => log(biblesInside(why)));
             worker.on("exit", (code) => (code ? reject(new Error(`a cópia parou (${code})`)) : resolve()));
             timer = setTimeout(() => reject(new Error("a cópia não começou")), timeout);
             worker.on("online", () => clearTimeout(timer));
@@ -153,6 +159,8 @@ async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout 
         clearTimeout(timer);
     }
 }
+
+const biblesInside = (why) => `[keryx-backup] as Bíblias foram dentro da cópia do dia: ${why}`;
 
 // Unknown (a share that does not say) reads as room enough.
 function freeSpaceOf(dir) {
@@ -222,4 +230,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, prepareBackup, isFull, dayOf, dayStamp, timeStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, prepareBackup, biblesInside, isFull, dayOf, dayStamp, timeStamp, mirrorMedia, mirrorStats };

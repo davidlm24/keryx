@@ -18,6 +18,9 @@
 // connected the request is already here, its files asked for and found none,
 // when the file is sent: each pass (and each change of a request) also asks
 // for the attachments made lately (late).
+//
+// One given up on ("gerar".filesFailed) comes again only when the operator
+// asks: "Tentar de novo" on the pedido's card (owner 2026-12-22, mark 34 = A).
 
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -56,6 +59,7 @@ const withoutFile = (rows) => (Array.isArray(rows) ? rows : [])
 function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn, now: clock = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
     let running = null;
     let asked = false;
+    let tried = new Set(); // the requests this run already went over
 
     const cfg = () => {
         const c = settings.get(KEY, null);
@@ -74,6 +78,12 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     const dealt = (id) => { if (cfg().device) settings.keep(KEY, { ...cfg(), filesSeen: [...seen().filter((x) => x !== id), id].slice(-SEEN) }); };
     // What the Mídia takes and was not dealt with yet.
     const wanted = (a) => Boolean(a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !seen().includes(a.id));
+    // The ones given up on, with their request: what Tentar de novo asks for.
+    const lost = () => (Array.isArray(cfg().filesFailed) ? cfg().filesFailed : []);
+    const attachmentsOf = async (requestId) => {
+        const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(requestId)}&order=created_at.asc`);
+        return Array.isArray(atts) ? atts : [];
+    };
     const update = (requestId, fn) => save(list().map((e) => (e.requestId === requestId ? fn(e) : e)));
     const remove = (requestId) => save(list().filter((e) => e.requestId !== requestId));
 
@@ -182,8 +192,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     async function one({ requestId }) {
         const now = () => list().find((e) => e.requestId === requestId) || {};
         const note = (key, id, value) => update(requestId, (e) => ({ ...e, [key]: { ...e[key], [id]: value } }));
-        const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(requestId)}&order=created_at.asc`);
-        const todo = (Array.isArray(atts) ? atts : []).filter((a) => wanted(a) && !(now().done || []).includes(a.id));
+        const todo = (await attachmentsOf(requestId)).filter((a) => wanted(a) && !(now().done || []).includes(a.id));
         if (todo.length) {
             await tell(requestId, "downloading");
             update(requestId, (e) => ({ ...e, told: true }));
@@ -215,6 +224,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
                 }
                 log(`[gerar] anexo ${att.id}: ${failure.message}`);
                 update(requestId, (e) => ({ ...e, failed: true }));
+                if (cfg().device) settings.keep(KEY, { ...cfg(), filesFailed: [...lost().filter((f) => f.id !== att.id), { id: att.id, requestId }].slice(-SEEN) });
             }
             update(requestId, (e) => ({ ...e, done: [...(e.done || []), att.id] }));
             dealt(att.id);
@@ -246,7 +256,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
             if (running) { asked = true; return running; }
             running = (async () => {
                 await again();
-                const tried = new Set();
+                tried = new Set();
                 const next = () => {
                     const left = list().filter((e) => !tried.has(e.requestId));
                     return left.find((e) => !e.old) || left[0];
@@ -262,6 +272,22 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
                 } while (asked);
             })().finally(() => { running = null; });
             return running;
+        },
+        // Tentar de novo on a card that says "arquivo não veio": what was given
+        // up on of that request is asked for again, five tries as the first
+        // time. Which ones, this computer remembers since 0.2.40; of before, it
+        // is every attachment of the request. -> "coming" (the pass goes on by
+        // itself: run()) or "gone" (nothing of it is in the GERAR any more).
+        // No answer throws, as link.rest does, and nothing changes.
+        async retry(requestId) {
+            const id = String(requestId || "");
+            const mine = lost().filter((f) => f.requestId === id).map((f) => f.id);
+            const there = (await attachmentsOf(id)).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && (!mine.length || mine.includes(a.id))).map((a) => a.id);
+            if (!there.length) return "gone";
+            if (cfg().device) settings.keep(KEY, { ...cfg(), filesSeen: seen().filter((x) => !there.includes(x)), filesFailed: lost().filter((f) => !there.includes(f.id)) });
+            queue(id);
+            tried.delete(id);
+            return "coming";
         },
         // Desconectar…: the queue goes with the session, so no card is left
         // saying "baixando…" (a file on its way still arrives, and says so).

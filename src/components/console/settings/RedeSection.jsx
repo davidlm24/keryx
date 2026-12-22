@@ -53,18 +53,18 @@ export default function RedeSection({ c, askText = null }) {
     if (!network) return <Empty icon="wifi" title="Telas na rede">{desktopOnly}</Empty>;
     if (!info) return <Reading what="a rede" error={readError} />;
 
-    // -> true when the change was saved.
+    // -> the network as it is now when the change was saved, else null.
     const run = async (op, args, done) => {
         setBusy(true);
         try {
             const res = await network.call(op, args);
-            if (res?.error) { c.say(res.error.message); return false; }
+            if (res?.error) { c.say(res.error.message); return null; }
             setInfo(res.data);
             if (done) c.say(done);
-            return true;
+            return res.data;
         } catch (err) {
             c.say(err?.message || "Não foi possível mudar as telas na rede.");
-            return false;
+            return null;
         } finally { setBusy(false); }
     };
     // The PIN shows only once it is saved. Over one that exists (Gerar novo,
@@ -84,6 +84,13 @@ export default function RedeSection({ c, askText = null }) {
             else if (res?.data?.pin) setShownPin(res.data.pin);
         } catch { c.say("Não foi possível ler o PIN."); }
     };
+    // Turned on for the first time, a PIN comes with it (network.cjs): shown.
+    const turn = async (on) => {
+        const now = await run("setEnabled", on);
+        if (!now?.hasPin || info.hasPin) return;
+        if (now.running) c.say("Telas na rede ligadas com um PIN. Cada aparelho pede uma vez.");
+        revealPin();
+    };
     const copy = (url) => {
         const fail = () => c.say(`Não foi possível copiar. O endereço é ${url}`);
         try { navigator.clipboard.writeText(url).then(() => c.say("Endereço copiado."), fail); } catch { fail(); }
@@ -100,7 +107,7 @@ export default function RedeSection({ c, askText = null }) {
             <div className="frm">
                 <CfgKey as="span" k="Ligar telas na rede" className="k">Ligado</CfgKey>
                 <div className="frm-v">
-                    <Switch on={info.enabled} disabled={busy} onChange={(on) => run("setEnabled", on)} label="Ligar telas na rede" />
+                    <Switch on={info.enabled} disabled={busy} onChange={turn} label="Ligar telas na rede" />
                     <span className={info.running ? "kx-prev" : info.enabled ? "kx-warn" : "kx-meta"}>
                         {info.running ? `Ligado · ${clients.length} ${clients.length === 1 ? "tela conectada" : "telas conectadas"}` : info.enabled ? "Ligado, mas não está funcionando" : "Desligado"}
                     </span>

@@ -27,6 +27,7 @@ import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
 import { teacherNotes } from "@/lib/console/school";
 import { sendBlock, LOCKED_SAY } from "@/lib/console/sendBlock";
+import { noPlaybackLine, noPlaybackSay } from "@/lib/console/songStage";
 
 export { captionParts, previewDoc };
 
@@ -300,8 +301,9 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}
                 {prev && (
                     <div className="prev-foot">
-                        {notShowing.length > 0 && (
+                        {(notShowing.length > 0 || prev.noPlayback) && (
                             <div className="kx-prev-warn" role="status">
+                                {prev.noPlayback && <span className="kx-prev-warn-l"><Icon name="warn" size={12} /><span className="kx-prev-warn-t kx-warn" title={noPlaybackSay(prev)}>{noPlaybackLine(prev)}</span></span>}
                                 {notShowing.map((o) => (
                                     <span key={o.page} className="kx-prev-warn-l">
                                         <Icon name="warn" size={12} />
@@ -319,7 +321,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                     ? <div className="kx-screen-hatch kx-pdf-wait"><div>{blockedMessage}<small>{prev.title}</small>{pagesProgress?.error?.retryable && <button type="button" onClick={() => retryPages(prev.args?.id)}>Tentar de novo</button>}</div></div>
                     : prev && pendingUrls(prev, pending, { skip: ["poster", "thumbnail_url"] }).length > 0
                     ? <div className="kx-screen-hatch"><div>Baixando…<small>{prev.title} · da sincronização</small></div></div>
-                    : prev?.missing && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
+                    : prev?.missing && <div className="kx-screen-hatch is-gone"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
             </Monitor>
             {!notesInTab && <TeacherNotes prev={prev} cur={cur} />}
         </Panel>

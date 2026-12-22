@@ -84,12 +84,17 @@ export function materialDraft(m) {
     const qs = listOf(m.quiz_questions).filter(Boolean);
     return { ...blankMaterial(null), ...m, title: m.title || "", slides: listOf(m.slides), quiz_questions: qs.length ? qs : oldQuestion(m), quiz_question: "", quiz_options: [], quiz_correct: null };
 }
-// What saving says of the questions somebody started and gave no text.
-export function leftOutSay(m) {
+// The questions somebody started and gave no text: the orange second line of
+// the material in the Escola's list (owner 2026-12-22, mark 33 = A; ""= none).
+export function noTextSay(m) {
     const one = { quiz: "pergunta", truefalse: "afirmação" }[m.type];
     const n = one ? listOf(m.quiz_questions).filter((q) => q && !trim(q.question) && [...listOf(q.options), q.explain, q.notes].some(trim)).length : 0;
-    if (!n) return "";
-    return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
+    return !n ? "" : `${n} ${n === 1 ? one : one === "pergunta" ? "perguntas" : "afirmações"} sem texto`;
+}
+// What saving says of them.
+export function leftOutSay(m) {
+    const said = noTextSay(m);
+    return said && `${said} ${said.startsWith("1 ") ? "fica" : "ficam"} de fora`;
 }
 // Why Salvar cannot run ("" = it can): a quiz question whose right option is
 // empty has no answer to light (DEZ-329). A file still being copied is waited

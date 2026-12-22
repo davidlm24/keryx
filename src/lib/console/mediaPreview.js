@@ -102,31 +102,50 @@ export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlaybac
 // An aviso (CommunicationVideo) rides whole in its stage, so one corrected
 // in its editor went on air with the old text (DEZ-373). The Prévia with
 // `row` in its place: the aviso itself, still the Setlist's item it was; its
-// entry in Tocar todos (saved with no duration it leaves it: noticeList.js); `draft`: a new one put there before it had a row
-// (NoticeEditor.jsx). Any other Prévia: the same object.
+// entry in Tocar todos (saved with no duration it leaves it: noticeList.js);
+// `draft`: a new one put there before it had a row (NoticeEditor.jsx). Any
+// other Prévia: the same object.
 export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } = {}) {
     if (!prev || !row?.id) return prev;
     if (prev.id === `piece:${row.id}` || prev.id === `piece:${was}` || (draft && prev.id === "piece:rascunho")) {
         const stage = stageFromPiece(row);
         return { ...stage, args: { ...prev.args, ...stage.args } };
     }
-    const list = prev.kind === "piece" ? prev.args?.playlist : null;
+    const list = prev.kind === "piece" && prev.args?.playlist ? prev.from || prev.args.playlist : null;
     if (!list?.some((p) => p.id === row.id)) return prev;
-    const { title, args, left } = stageFromPieceList(list.map((p) => (p.id === row.id ? row : p)));
-    // Nobody left to go round: the aviso alone, as it was saved.
-    if (!args.playlist.length) return stageFromPiece(row);
-    return { ...prev, title, args: { ...prev.args, playlist: args.playlist }, ...(left ? { left: [...(prev.left || []), ...left] } : {}) };
+    return listAgain(prev, list.map((p) => (p.id === row.id ? row : p)), row);
+}
+// Tocar todos with these rows in place of its own: the same item of the
+// Prévia, at the aviso it was on. Nobody left to go round: `saved`, the one
+// that changed, alone as it is now.
+function listAgain(prev, rows, saved) {
+    const { playlist: was, index = 0 } = prev.args;
+    const stage = stageFromPieceList(rows);
+    const { playlist } = stage.args;
+    if (!playlist.length) return stageFromPiece(saved);
+    const at = Math.max(0, playlist.findIndex((p) => p.id === was[index]?.id));
+    return { ...stage, id: prev.id, meta: prev.meta, args: { ...prev.args, playlist, index: at } };
 }
 
 // The same from the list, when another computer saved it: only a row newer
 // than the copy (one saved here is in the Prévia before the list is read again).
+// And its files as the list knows them now: one gone, or back (noticeFiles.js).
 function pieceAgain(prev, pieces) {
-    let stage = prev;
-    for (const had of prev.args?.playlist || [prev.args?.item]) {
-        const row = had && pieces.find((p) => p.id === had.id);
-        if (row && String(row.updated_date || "") > String(had.updated_date || "")) stage = prevAfterNoticeSave(stage, row);
-    }
-    return stage === prev ? null : { stage, ready: false, lyric: false };
+    const had = prev.from || prev.args?.playlist || [prev.args?.item];
+    const rows = had.map((p) => {
+        const row = p && pieces.find((x) => x.id === p.id);
+        if (!row) return p;
+        if (String(row.updated_date || "") > String(p.updated_date || "")) return row;
+        const older = String(row.updated_date || "") < String(p.updated_date || "");
+        if (older || String(row.gone || "") === String(p.gone || "")) return p;
+        const { gone: _was, ...copy } = p;
+        return row.gone ? { ...copy, gone: row.gone } : copy;
+    });
+    if (rows.every((r, i) => r === had[i])) return null;
+    const list = prev.args?.playlist;
+    const one = list ? null : stageFromPiece(rows[0]);
+    const stage = one ? { ...one, args: { ...prev.args, ...one.args } } : listAgain(prev, rows, rows.find((r, i) => r !== had[i] && list.some((p) => p.id === r.id)));
+    return { stage, ready: Boolean(prev.missing && !stage.missing), lyric: false };
 }
 
 // Is that aviso on the screens (alone, or in the sequence playing)?
