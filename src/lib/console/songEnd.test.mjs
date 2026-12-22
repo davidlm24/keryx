@@ -15,7 +15,7 @@ test("the end is due when the song's media reaches its mark, playing", () => {
     assert.equal(endLayer(s), "audio");
     assert.equal(endDue(s, T0 + 29 * S), false);
     assert.equal(endDue(s, T0 + 30 * S), true);
-    assert.deepEqual(endArgs(s), { ended: true, soundFade: 4000 });
+    assert.deepEqual(endArgs(s), { ended: true, startedAt: T0, soundFade: 4000 });
     // Paused past the mark: not yet.
     const paused = applyOp(s, "transport", { layer: "audio", action: "pause" }, T0 + 31 * S);
     assert.equal(endDue(paused, T0 + 40 * S), false);
@@ -95,6 +95,22 @@ test("endKey: a new song, or its Fim moved while it plays, is watched anew (DEZ-
     assert.equal(endBefore(moved, T0 + 20 * S), false, "so it plays on");
     assert.equal(endKey(applyOp(live, "content.update", { ends: null }, T0 + S)), null);
     assert.equal(endKey(null), null);
+});
+
+// The console watches a copy up to 150 ms old: the operator may have sent the
+// next song, which has a Fim of its own, before the clear arrives.
+test("the Fim of a song that has already given way takes nothing off the next one", () => {
+    const first = run([["audio.show", { url: URL }], lyrics()]);
+    const clear = endArgs(first);
+    const other = "keryx-media://outra.mp3";
+    const next = run([["audio.show", { url: other }, T0 + 30 * S], ["content.show", { title: "Outra", slides: [{ text: "um" }], ends: { url: other, at: 200, fade: 4 } }, T0 + 30 * S]], first);
+    assert.equal(applyOp(next, "clear", clear, T0 + 30 * S + 50), next);
+    // The same song sent again starts again: its old Fim is not this one's.
+    const again = run([["audio.show", { url: URL }, T0 + 30 * S], ["content.show", lyrics()[1], T0 + 30 * S]], first);
+    assert.equal(applyOp(again, "clear", clear, T0 + 30 * S + 50), again);
+    assert.deepEqual([applyOp(first, "clear", clear, T0 + 30 * S).content, applyOp(first, "clear", clear, T0 + 30 * S).audio], [null, null], "its own");
+    // Moving the slide or saving the song keeps it the same song.
+    assert.equal(applyOp(applyOp(first, "content.update", { title: "Canção (nova)" }, T0 + S), "clear", clear, T0 + 30 * S).content, null);
 });
 
 test("endMissed: a Fim crossed while the console was away is due when it opens (DEZ-356)", () => {

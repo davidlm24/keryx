@@ -70,8 +70,9 @@ export function endGain(t, end, fade = 3) {
     return f > 0 ? fadeGain(1 - (t - end) / f) : 0;
 }
 
-// The clear that ends it: the sound's own fade (ms).
-export const endArgs = (live) => ({ ended: true, soundFade: Math.round((live?.content?.ends?.fade ?? 3) * 1000) });
+// The clear that ends it: the sound's own fade (ms), and which song it is
+// about (`startedAt`), so one sent meanwhile is never the one that goes.
+export const endArgs = (live) => ({ ended: true, startedAt: live?.content?.startedAt, soundFade: Math.round((live?.content?.ends?.fade ?? 3) * 1000) });
 
 export const END_SAY = "A música terminou no fim marcado.";
 

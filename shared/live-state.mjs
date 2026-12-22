@@ -1230,10 +1230,10 @@ const OPS = {
     // the Setlist's Autoplay reads) and its sound fades `soundFade` ms. Only
     // the song goes: an aviso, a timer or a picture over it, Tela preta, the
     // Logo and any other sound are the operator's (audit DEZ-001); with no
-    // song to end (something was sent meanwhile) nothing changes.
+    // song to end, or another one (`startedAt`, sent meanwhile), nothing changes.
     "clear": (s, a, now) => {
         const url = a.ended && (s.content?.ends?.url || s.content?.follow?.url);
-        if (a.ended && !url) return null;
+        if (a.ended && (!url || (a.startedAt && a.startedAt !== s.content.startedAt))) return null;
         // A fundo musical (owner 2026-12-01: the verses went with Esc and the
         // music with them) plays on; Parar or a new sound stops it.
         const goes = (k) => s[k] && !s[k].bed && (!url || s[k].url === url);
