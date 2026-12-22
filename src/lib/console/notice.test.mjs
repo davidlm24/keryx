@@ -36,3 +36,11 @@ test("background files on a loop, the same on every screen", () => {
     assert.equal(fileAt(files, 18_000).file.url, "a.jpg", "18 s = one full loop");
     assert.equal(fileAt([], 1000), null);
 });
+
+test("a video alone in an aviso loops by itself, so it never stops on its last frame (DEZ-165)", () => {
+    // The file never changes, so nothing else would start it again: `count` is what the renderer reads.
+    const clip = { url: "b.mp4", type: "video", duration: 10 };
+    assert.equal(fileAt([clip], 25_000).count, 1);
+    assert.equal(fileAt([clip, { url: "m.mp3", type: "audio" }], 0).count, 1, "its music is not a file of the picture");
+    assert.equal(fileAt([clip, { url: "a.jpg", type: "image" }], 0).count, 2);
+});

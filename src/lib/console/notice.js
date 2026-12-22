@@ -64,7 +64,8 @@ export function noticeLeft(item, elapsedMs) {
 // The background files (images and videos shown one after the other, on a
 // loop): which one is on at elapsedMs, and how far into it. Images last
 // their own duration (5 s by default), videos theirs (15 s when unknown), so
-// every screen computes the same file at the same moment.
+// every screen computes the same file at the same moment. `count`: a file alone
+// never changes, so a video loops by itself (ScreenRenderer, DEZ-165).
 export function fileAt(files, elapsedMs) {
     const list = (files || []).filter((f) => f && f.url && f.type !== "audio");
     if (!list.length) return null;
@@ -72,8 +73,8 @@ export function fileAt(files, elapsedMs) {
     const total = lens.reduce((a, b) => a + b, 0);
     let t = Math.max(0, elapsedMs) % total;
     for (const [index, len] of lens.entries()) {
-        if (t < len) return { index, file: list[index], offsetMs: t };
+        if (t < len) return { index, file: list[index], offsetMs: t, count: list.length };
         t -= len;
     }
-    return { index: 0, file: list[0], offsetMs: 0 };
+    return { index: 0, file: list[0], offsetMs: 0, count: list.length };
 }

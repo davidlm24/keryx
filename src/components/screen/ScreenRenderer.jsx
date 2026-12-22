@@ -616,7 +616,7 @@ function Communication({ comm, now, logoUrl, preview, motion, audio }) {
     return (
         <>
             {picture && <><div key={file.index} className="ks-bg-img" style={{ backgroundImage: `url(${picture})` }} /><div className="ks-bg-dim" /></>}
-            {video && <><video key={`${video}${file?.index ?? ""}`} className="ks-bg-video" src={video} autoPlay={playing} loop={!file} muted playsInline preload="metadata" /><div className="ks-bg-dim" /></>}
+            {video && <><video key={`${video}${file?.index ?? ""}`} className="ks-bg-video" src={video} autoPlay={playing} loop={!file || file.count === 1} muted playsInline preload="metadata" /><div className="ks-bg-dim" /></>}
             {audio && isUrl(item.background_audio) && <audio key={comm.startedAt} src={item.background_audio} autoPlay loop className="hidden" />}
             {audio && item.sound_alert && <Chime key={comm.startedAt} />}
             <div ref={boxRef} className={`ks-comm ks-comm-${item.type || "announcement"} ks-al-${item.text_position_h || "center"} ks-pos-${item.text_position_v || "middle"}`} style={{ "--ks-size": `calc(${NOTICE_CQW[item.font_size] || NOTICE_CQW.large} * var(--fit, 1))` }}>
