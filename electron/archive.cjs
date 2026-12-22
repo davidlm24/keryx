@@ -23,6 +23,7 @@ const yauzl = require("yauzl");
 const { writeZipLeaving } = require("./zipWrite.cjs");
 const { retrying, isBusy, pause } = require("./retry.cjs");
 const { timeStamp } = require("./backup.cjs");
+const { besideBackup, fillBibles } = require("./backupBibles.cjs");
 
 const FORMAT = "keryx-export";
 const VERSION = 1;
@@ -240,7 +241,7 @@ async function stageImport({ zipFile, dataDir, freeSpace = freeSpaceOf, maxEntri
 // links: instant, no extra space; a copy where links are not possible) plus
 // whatever only the backup's media mirror still has (files deleted since),
 // so the songs and avisos brought back find their files. Returns
-// { media, fromBackup }.
+// { media, fromBackup, lostBibles }.
 const MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
@@ -273,6 +274,7 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
             throw new ArchiveError("Este backup está corrompido ou não é do KERYX. Escolha outro dia.");
         }
         prepareStaged(staging, dataDir);
+        const lostBibles = bringBibles(stagedDb, dataDir, dbFile);
         let media = 0;
         let fromBackup = 0;
         for (const name of names(mediaDir)) {
@@ -294,10 +296,21 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
                 fromBackup += 1;
             }
         }
-        return { media, fromBackup };
+        return { media, fromBackup, lostBibles };
     } catch (err) {
         fs.rmSync(staging, { recursive: true, force: true });
         throw err;
+    }
+}
+
+// A day's copy has no Bíblias of its own (backupBibles.cjs): the staged one
+// gets them from the database it takes the place of, else from the file beside
+// the backup. -> the siglas neither has.
+function bringBibles(staged, dataDir, dbFile) {
+    try {
+        return fillBibles({ staged, live: path.join(dataDir, "keryx.db"), files: besideBackup(dbFile) });
+    } catch (err) {
+        throw new ArchiveError(`Não foi possível preparar os dados (${err.message}). Confira o espaço livre no disco e tente de novo.`);
     }
 }
 

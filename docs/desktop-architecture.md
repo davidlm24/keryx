@@ -779,8 +779,9 @@ Original plan, for reference:
 
 **As built (phase 4):**
 
-- **Backups** (`electron/backup.cjs`): `VACUUM INTO` a consistent copy of
-  `keryx.db` on launch and on close, one file per day
+- **Backups** (`electron/backup.cjs`): a consistent copy of `keryx.db` without the
+  Bíblias (one file beside the copies, `keryx-biblias-<pc_id>.db`,
+  `backupBibles.cjs`) on launch and on close, one file per day
   (`keryx-YYYY-MM-DD-<pc_id>.db`), this computer's newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
