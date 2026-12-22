@@ -961,9 +961,11 @@ export default function Console() {
         const name = formatReference(ref);
         const asked = c.ask();
         const wanted = wantReference(c.inHand());
-        const slow = setTimeout(() => c.say(`Buscando ${name}…`), 400);
+        const searching = `Buscando ${name}…`;
+        const slow = setTimeout(() => c.say(searching), 400);
         const st = await referenceStage(ref);
         clearTimeout(slow);
+        c.unsay(searching);
         if (!st) return;
         if (wanted.stands(c.inHand(), to) && (to === "prev" || c.mayGo(asked))) then(st, asked);
         else c.say(`${name} demorou e ficou de fora.`);
