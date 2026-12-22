@@ -3042,7 +3042,18 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await setVal(".pl-frm .kx-field input", "Culto do planejador");
         await js("document.activeElement && document.activeElement.blur(); true");
         result.plRenamed = await waitFor(async () => ((await js(`window.keryxDesktop.db.call("Service", "get", ["${svc.id}"])`)).data || {}).title === "Culto do planejador", 6000);
-        result.plEnds = await waitText(webContents, "termina às");
+        // The order alone by default (mark 19 = A, 2026-12-22): the Setlist's
+        // header has the items and their length, no hour; the Previsão do culto
+        // on and a start time in the culto bring "termina às" back.
+        const plHead = () => js("(document.querySelector('.pl-setlist .kx-panel-h') || {}).textContent || ''");
+        const plStart = ((await js(`window.keryxDesktop.db.call("Service", "get", ["${svc.id}"])`)).data || {}).startTime || null;
+        await js(`window.keryxDesktop.db.call("Service", "update", ["${svc.id}", { startTime: "19:00" }])`);
+        result.plNoHours = await waitFor(async () => (await js("(document.querySelector('.pl-frm input[type=time]') || {}).value")) === "19:00" && /\d+ (item|itens) · /.test(await plHead()), 6000) && !/termina às/.test(await plHead());
+        await js('window.keryxDesktop.db.call("User", "update", ["local", { show_forecast: true }])');
+        result.plEnds = await waitFor(async () => /termina às \d\d:\d\d/.test(await plHead()), 6000);
+        await js('window.keryxDesktop.db.call("User", "update", ["local", { show_forecast: false }])');
+        await js(`window.keryxDesktop.db.call("Service", "update", ["${svc.id}", { startTime: ${JSON.stringify(plStart)} }])`);
+        await waitFor(async () => !/termina às/.test(await plHead()), 6000);
         // One place to add (J2 = A, 2026-12-08): "Adicionar ▾" beside the
         // quick field, its menu has the kinds, the form opens under the field.
         await click(".pl-quick .pl-add-btn", "Adicionar");
@@ -3542,7 +3553,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.prevShows && result.rowActsClear
         && result.cfgOpen && result.cfgAll && result.cfgSearchFocus && result.cfgSearchHits && result.cfgSearchClear && result.cfgSearchJump && result.cfgGroupJump && result.cfgGroupOpened && result.cfgGroupKeeps && result.cfgGroupCloses && result.backupOff && result.backupOn && result.cfgOutputs && result.cfgOutGrid && result.cfgSaidasGrid && result.cfgFileGroup && result.cardTrimmed && result.screenBlocks && result.outName && result.outNameBack && result.palcoPrev && result.palcoCifraOff && result.palcoRestored && result.pastorPrev && result.themeWindow && result.themeSample && result.editorLeaveAsks && result.themeNeedsBg && result.themeBgPicked && result.themeSaved && result.themeWindowClosed && result.screenEditor && result.screenStraight && result.screenCardStyled && result.screenMenu && result.screenSaveIdle && result.screenSaved && result.fundosInTemas && result.fundosMoved && result.bgVideoSet && result.bgVideoDrawn && result.themeApplied && result.themeFundo && result.themeSticky && result.themeDefaultApplied && result.themeDefaultNoReskin && result.cfgIdle && result.cfgChurch && result.churchTitle && result.cfgEsc && result.cfgDialog && result.cfgX && result.ctxMenuOk
         && result.edMenuOnScreen === true && result.edOpen && result.edThumbs && result.edSaved && result.edClosed && result.edListed && result.edReopen && result.edFit && result.edSplitSaved && result.edSlideMenuOk && result.edSplitLive && result.edNoOverflowOk
-        && result.plOpen && result.plRenamed && result.plEnds && result.plSection && result.plDrag === true && result.plMoved && result.plTeam && result.plTemplate && result.plClosed && result.plRundownSection
+        && result.plOpen && result.plRenamed && result.plNoHours && result.plEnds && result.plSection && result.plDrag === true && result.plMoved && result.plTeam && result.plTemplate && result.plClosed && result.plRundownSection
         && result.mvOpen && result.mvMissing && result.mvYouTube && result.mvTabs && result.mvSelected && result.mvSequence && result.mvDeleted && result.mvClosed
         && result.pdfLibraryClosed && result.pdfPages && result.pdfSent && result.pdfDrawn && result.pdfNext
         && result.nvOpen && result.nvFlag && result.nvPreviewText && result.nvSaved && result.nvClosed && result.nvPlaylist && result.nvAdvanced && result.presetKept && result.presetListed && result.presetNoDup && result.presetFills && result.presetShown && result.presetDeleted && result.timerChips && result.timerKept && result.timerListed && result.timerPrepared && result.timerOn && result.timerAdjusted && result.timerDeleted && result.mvOn && result.mvShows && result.mvPicked && result.mvOff

@@ -26,6 +26,7 @@ import useRowStep from "./useRowStep";
 import { menuItem } from "@/lib/console/menuLabels";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { usePrefs } from "@/hooks/useUser";
+import { useShowForecast } from "./useConsoleData";
 import { END_ACTIONS, END_LABEL, END_ICON, END_TIP, endChoice, NO_DURATION, gapOf, gapLabel, pauseWord, GAPS } from "@/lib/console/autoplay";
 import { isYouTubeRow, linkNote } from "@/lib/youtubeLinks";
 import { downloadToMedia } from "@/hooks/useYouTubeJobs";
@@ -125,9 +126,10 @@ function NextChip({ pending, onCancel }) {
     );
 }
 
-// The planned clock time of each item ("HH:MM"; "" for a section): the
-// service's start plus the durations before it (src/lib/console/setlist.js).
-export const plannedTimes = (service, items) => plan(service, items).rows.map((r) => (r.at === null ? "" : clockAt(r.at)));
+// The planned clock time of each item ("HH:MM"; "" for a section, and for
+// all of them when the plan has no hours): the service's start plus the
+// durations before it (src/lib/console/setlist.js).
+export const plannedTimes = (service, items, forecast) => plan(service, items, forecast).rows.map((r) => (r.at === null ? "" : clockAt(r.at)));
 
 // The service's items in order: click (or Enter on the row) prepares; the
 // "Ir" button prepares and sends — the only send here. Drag reorders
@@ -198,7 +200,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
             sung.length > 0 && { label: rows.length > 1 ? "Tirar quem canta" : `Tirar quem canta · ${singerOf(rows[0])}`, icon: "x", onSelect: () => writeSinger(sung, "") },
         ].filter(Boolean);
     };
-    const p = plan(service, items);
+    const showForecast = useShowForecast();
+    const p = plan(service, items, showForecast);
     const airIdx = items.findIndex((i) => i.id === airItemId);
     // Dragging (owner 2026-10-15, Rodada D; lit slot, Rodada E2): a gold
     // slot shows where the item lands and the rows around it make room — a
@@ -290,7 +293,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const last = it.id === airItemId && !airNow;
                 const state = it.id === airItemId && airNow ? "is-air" : [it.id === prevItemId && "is-prev", last && "is-last"].filter(Boolean).join(" ") || (airIdx >= 0 && i < airIdx ? "is-done" : "");
                 const dragProps = { ...sort.rowProps(i, { label: it.title || typeLabel(it.type), icon: typeIcon(it.type), time: it.duration ? span(it.duration) : "" }), ...step.rowAttrs(i), style: sort.rowStyle(i) };
-                const timeCell = <>{p.rows[i]?.at != null ? clockAt(p.rows[i].at) : ""}<br />{it.duration ? span(it.duration) : ""}</>;
+                const timeCell = <>{p.ends !== null && <>{p.rows[i]?.at != null ? clockAt(p.rows[i].at) : ""}<br /></>}{it.duration ? span(it.duration) : ""}</>;
                 // The item on air says what it does at its end; the next one counts down.
                 const end = autoplay?.on && it.id === airItemId && airNow ? endChoice(it) : null;
                 const chip = autoplay?.pending?.nextId === it.id ? <NextChip pending={autoplay.pending} onCancel={autoplay.cancel} /> : null;

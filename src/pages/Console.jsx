@@ -742,7 +742,8 @@ export default function Console() {
     // skipped: never prepared, never next (neighbours; the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
     const nextItem = stepNb.next;
-    const setPlan = useMemo(() => plan(service, items), [service, items]);
+    const showForecast = useShowForecast();
+    const setPlan = useMemo(() => plan(service, items, showForecast), [service, items, showForecast]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
     // The library's rows, decorated with missing/syncing, so a Setlist item
@@ -1757,9 +1758,8 @@ export default function Console() {
     // the time the bar's own clock gives (TopBar's Clocks ticks, never the
     // console).
     const playAirIdx = playable.findIndex((i) => i.id === airItemId);
-    const svcTimes = service ? plannedTimes(service, playable) : null;
+    const svcTimes = service ? plannedTimes(service, playable, showForecast) : null;
     const svcStart = playAirIdx >= 0 ? log[airItemId]?.start : null;
-    const showForecast = useShowForecast();
     // Pronto para o culto (owner 2026-11-30, quadro 2 = C; readiness.js): the
     // list under the service clock that checks itself; it opens by itself
     // once, from 30 min before the culto's time, when something needs fixing.
@@ -1846,7 +1846,7 @@ export default function Console() {
             endService: () => active.endService(view.active ? service : null),
             planner: (id) => openPlanner(id),
             settings: (section) => openSettings(section),
-            exportPdf: () => { if (service) exportServiceToPdf(view.active ? service : { ...service, date: consoleSetlistRow().date }, items, church).then(() => c.say("PDF gerado.")).catch((err) => c.say(err?.message || "Não foi possível gerar o PDF.")); },
+            exportPdf: () => { if (service) exportServiceToPdf(view.active ? service : { ...service, date: consoleSetlistRow().date }, items, church, showForecast).then(() => c.say("PDF gerado.")).catch((err) => c.say(err?.message || "Não foi possível gerar o PDF.")); },
             newSong: () => openSong("new"),
             lyricsSearch: () => setOpen("lyrics"),
             importFiles: () => filesRef.current?.click(),

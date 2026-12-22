@@ -30,7 +30,7 @@ const items = [
 ];
 
 test("plan: start times, section totals, total and end", () => {
-    const p = plan({ startTime: "19:00" }, items);
+    const p = plan({ startTime: "19:00" }, items, true);
     assert.equal(p.count, 3, "sections and disabled items do not count");
     assert.equal(p.seconds, 756);
     assert.equal(clockAt(p.ends), "19:12");
@@ -38,10 +38,25 @@ test("plan: start times, section totals, total and end", () => {
     assert.deepEqual(p.sections[0], { count: 1, seconds: 300 });
     assert.deepEqual(p.sections[2], { count: 2, seconds: 456 });
     assert.equal(startOf({ time: "18:30" }), 18.5 * 3600, "the legacy time field");
-    assert.equal(startOf({}), 19 * 3600);
+    assert.equal(startOf({}), null, "no time chosen: none is invented");
     assert.equal(span(4500), "1:15:00");
     assert.equal(span(276), "4:36");
     assert.deepEqual([total(1080), total(4500), total(3600), total(40)], ["18 min", "1h15", "1h", "40 s"]);
+});
+
+// Planejar o culto (owner 2026-12-22, mark 19 = A): the church plans the order.
+test("plan: no hours while the forecast is off, nor in a culto with no start time", () => {
+    const quiet = plan({ startTime: "19:00" }, items);
+    assert.deepEqual([quiet.count, quiet.seconds, quiet.ends], [3, 756, null], "the count and the length stay");
+    assert.deepEqual(quiet.rows.map((r) => r.at), items.map(() => null));
+    assert.deepEqual(quiet.sections[2], { count: 2, seconds: 456 });
+    for (const service of [{}, null, { startTime: "" }, { startTime: null, time: "" }]) {
+        const p = plan(service, items, true);
+        assert.deepEqual([p.seconds, p.ends], [756, null], "never a 19:00");
+        assert.ok(p.rows.every((r) => r.at === null));
+    }
+    const old = plan({ startTime: "", time: "18:30" }, items, true);
+    assert.equal(clockAt(old.rows[1].at), "18:30", "the legacy time field still counts");
 });
 
 test("templates keep contentId; copies land after the existing items", () => {
