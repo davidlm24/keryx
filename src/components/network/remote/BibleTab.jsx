@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
-import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
+import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, coverOf, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
 import { stillAdded } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet } from "./parts";
 
@@ -72,6 +72,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const marked = ref?.verseStart != null;
     // N7: this chapter on air, a tap goes to that verse's slide.
     const air = readOnly ? null : bibleOnAir(live?.content, ref);
+    const cover = air && coverOf(live);
     const canGoto = canRun(caps, "goto");
     const tap = (n) => {
         if (readOnly) return;
@@ -111,7 +112,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 {ref?.chapter && (
                     <div className="rm-pttl">
                         <b>{book ? `${book.name} ${ref.chapter}` : label}</b>
-                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${ref.verseStart}–${ref.verseEnd}`} · ${sendVersion}` : air ? `No ar · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
+                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${ref.verseStart}–${ref.verseEnd}`} · ${sendVersion}` : air ? `${cover ? `${cover} nas telas` : "No ar"} · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
                     </div>
                 )}
                 {ref?.chapter && finding && !found && <p className="rm-hint">Buscando no computador…</p>}
@@ -121,7 +122,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                         {rows.map((v) => readOnly
                             ? <p key={v.n} className="rm-vrow" data-v={v.n}><span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span></p>
                             : (
-                                <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
+                                <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""} ${cover ? "is-covered" : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
                                     <span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span>
                                 </button>
                             ))}

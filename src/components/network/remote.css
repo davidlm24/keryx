@@ -609,8 +609,9 @@ button.rm-vrow:active { background: var(--bg-2); }
 @media (prefers-reduced-motion: reduce) { .rm-pul-cue.is-flash { animation: none; } }
 .rm-pul-now { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); overflow: auto; }
 .rm-pul-now.is-air { background: var(--live-bg); box-shadow: var(--live-ring); }
-.rm-pul-now.is-covered, .rm-stage.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
-/* The same on No ar's stage and on its cards (DEZ-289); a contrast theme keeps the card's Highlight. */
+.rm-pul-now.is-covered, .rm-stage.is-covered, .rm-onair.is-covered, .rm-vrow.is-on-air.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* The same on No ar's stage and its cards, on the Biblioteca's song and the Bíblia's verse (DEZ-289); a contrast theme keeps the card's Highlight. */
+.rm-onair.is-covered .rm-dot { background: var(--fg-3); box-shadow: none; }
 .rm-stage.is-covered .rm-stage-k { color: var(--fg-2); }
 @media (forced-colors: none) {
     .rm-b.rm-slide.is-air.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }

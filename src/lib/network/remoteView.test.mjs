@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ACTIVITY_KINDS, emptyState, applyOp } from "../../../shared/live-state.mjs";
 import { revealAction } from "../console/school.js";
 import {
@@ -331,6 +332,16 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
     assert.equal(coverOf(clip), "");
     // Nothing with slides under it: nothing is covered.
     assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
+});
+
+test("every page that marks the slides on air asks what covers them: the Biblioteca's song and the Bíblia's verse too (DEZ-289)", () => {
+    for (const file of ["AirSlides", "MediaTab", "BibleTab"]) {
+        const source = readFileSync(new URL(`../../components/network/remote/${file}.jsx`, import.meta.url), "utf8");
+        // "No ar" said of what is there (not a comment, a song with no title, nor who puts things on air).
+        const says = source.split("\n").map((l) => l.replace(/title \|\| "No ar"|põe no ar/g, "")).filter((l) => !/^\s*\/\//.test(l) && /\bno ar\b/i.test(l));
+        assert.ok(says.length, file);
+        for (const line of says) assert.match(line, /cover \? .*nas telas/, `${file}: ${line.trim()}`);
+    }
 });
 
 test("Apresentar: every slide whole, the one on air, the next and those already shown", () => {

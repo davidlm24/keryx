@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
-import { addToSetlistArgs, allowed, chipOf, emptyList, joinPage, libraryArgs, MEDIA_CHIPS, SEARCH_DEBOUNCE_MS, sendMediaArgs } from "@/lib/network/remoteView";
+import { addToSetlistArgs, allowed, chipOf, coverOf, emptyList, joinPage, libraryArgs, MEDIA_CHIPS, SEARCH_DEBOUNCE_MS, sendMediaArgs } from "@/lib/network/remoteView";
 import { libraryRows, rowPlanArgs, stillAdded } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet } from "./parts";
 import AirSlides from "./AirSlides";
@@ -87,6 +87,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
     const done = () => { setPick(null); setWhere(false); };
     // A song on air: its slides on this page (N7).
     const song = live?.content?.kind === "lyrics" && (live.content.slides || []).length > 0 ? live.content : null;
+    const cover = coverOf(live);
     const sentSong = () => { done(); if (chip === "songs") setSlidesOpen(true); };
     const plan = picked && caps.has("plan") ? rowPlanArgs(chip, picked) : null;
     // A new chip or search starts the list from the top.
@@ -98,7 +99,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
                 <div className="rm-fix rm-airhead">
                     <button type="button" className="rm-back" onClick={() => setSlidesOpen(false)} aria-label="Voltar à lista"><Icon name="chevron-left" size={18} />Lista</button>
                     <b>{song.title || "No ar"}</b>
-                    <span className="rm-tag is-air">no ar</span>
+                    <span className={`rm-tag ${cover ? "" : "is-air"}`}>{cover ? `${cover} nas telas` : "no ar"}</span>
                 </div>
                 <div className="rm-scroll"><AirSlides live={live} caps={caps} c={c} active={active} /></div>
             </div>
@@ -118,9 +119,9 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
             </div>
             <div className="rm-scroll" ref={scroller}>
                 {song && chip === "songs" && (
-                    <button type="button" className="rm-onair" onClick={() => setSlidesOpen(true)}>
+                    <button type="button" className={`rm-onair ${cover ? "is-covered" : ""}`} onClick={() => setSlidesOpen(true)}>
                         <span className="rm-dot" aria-hidden="true" />
-                        <span className="rm-item-t"><b>{song.title || "No ar"}</b><small>No ar · toque para ver e passar os slides</small></span>
+                        <span className="rm-item-t"><b>{song.title || "No ar"}</b><small>{cover ? `${cover} nas telas` : "No ar"} · toque para ver e passar os slides</small></span>
                         <Icon name="chevron-right" size={18} />
                     </button>
                 )}
