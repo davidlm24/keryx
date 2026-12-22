@@ -354,10 +354,26 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
+    // The church's active culto, activated on one computer while another
+    // deleted it: the pointer goes, as when it is deleted in the planner. The
+    // consoles see that it is gone and show the shared Setlist; the Pastor and
+    // the Palco cannot look a culto up, and listed an empty one. Only one known
+    // to be deleted: one merely not here may still be on its way.
+    function dropDeletedCulto() {
+        try {
+            const id = store.call("User", "get", ["local"]).active_service_id;
+            if (!id || store.call("Service", "filter", [{ id }]).length) return;
+            if (store.tombstones().some((t) => t.entity === "Service" && t.id === id)) store.call("User", "update", ["local", { active_service_id: "" }]);
+        } catch (err) {
+            log(`[keryx-sync] culto ativo: ${err.message}`);
+        }
+    }
+
     // done: the pass read everything (what it wrote may have been refused).
     function onStatus(state, done) {
         if (state.state === "ok") checkDuplicates();
         if (done) {
+            dropDeletedCulto();
             bellNewer(state);
             since.sent += state.sent || 0;
             for (const k of ["applied", "skipped", "failed"]) since[k] += state.received?.[k] || 0;
@@ -677,8 +693,13 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             }
             settings.keep(UPLOADS_KEY, null);
             forgetPairing();
-            store.setRecording(false);
-            store.pruneOutbox(Number.MAX_SAFE_INTEGER);
+            // The changes are let go only with the leaving on the disk: KERYX
+            // opened again before that, or the file read late, still syncs,
+            // and one dropped here would never reach the others.
+            if (!refused) {
+                store.setRecording(false);
+                store.pruneOutbox(Number.MAX_SAFE_INTEGER);
+            }
             await engine.pass({ flush: true, files: false });
             if (dismiss) {
                 dismiss(BELL);

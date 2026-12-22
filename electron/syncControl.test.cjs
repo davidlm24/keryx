@@ -771,25 +771,65 @@ test("a disk that refuses settings.json as the account's key comes: what is here
 test("Sair da conta and Sair da sincronização, with a disk that refuses them: done here, then the error (EXT-003)", async (t) => {
     const srv = await fakeDriveServer({ page: 50 });
     t.after(() => srv.close());
-    const a = computer("A", { srv });
+    let a = computer("A", { srv });
+    const b = computer("B", { srv });
     await a.call("googleSignIn");
-    await a.call("now");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    a.store.call("Song", "create", [{ title: "Ainda não foi" }]);
+    const disk = structuredClone(a.settings.data);
     a.settings.refuses = () => true;
     await assert.rejects(a.call("leave"), /EPERM/);
     const st = await a.call("status");
     assert.equal(st.store, null);
     assert.equal(st.engine.state, "off");
     a.store.call("Song", "create", [{ title: "Depois de sair" }]);
-    assert.equal(a.store.outbox().length, 0, "nothing is recorded while it does not sync");
+    a.close();
+    // KERYX closed before the disk took it: it opens still syncing, and what
+    // was made here meanwhile goes to the others, as the page then says.
+    const settings = memorySettings();
+    Object.assign(settings.data, disk);
+    a = computer("A", { srv, dir: a.dir, settings, google: a.google });
+    await settle([a, b], 2);
+    assert.equal((await a.call("status")).engine.state, "ok");
+    assert.deepEqual(titles(b), ["Ainda não foi", "Depois de sair"]);
     a.close();
     // The church's account refused by the disk as it is forgotten (googleAuth.cjs).
-    const b = computer("B", { srv });
-    await b.call("googleSignIn");
-    await b.call("now");
     const out = b.google.signOut;
     b.google.signOut = async () => { await out(); throw new Error("EPERM: operation not permitted, rename"); };
     await assert.rejects(b.call("googleSignOut"), /EPERM/);
     assert.equal((await b.call("status")).engine.state, "auth", "the page says it is out at once");
+    b.close();
+});
+
+// The console that deletes the active culto clears the pointer (clearsActive);
+// this one was activated on a computer that did not know yet. The consoles
+// showed the shared Setlist, the Pastor and the Palco an empty list.
+test("a culto activated on one computer and deleted on another stops being the church's active one (DEZ-235)", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    const active = (pc) => pc.store.call("User", "get", [PROFILE_ID]).active_service_id || "";
+    const activate = (pc, id) => pc.store.call("User", "update", [PROFILE_ID, { active_service_id: id }]);
+    const culto = a.store.call("Service", "create", [{ title: "Culto de domingo", date: "2026-12-27" }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    activate(b, culto.id);
+    await settle([b, a], 2);
+    assert.equal(active(a), culto.id, "one that exists stays");
+    activate(b, "");
+    await settle([b, a], 2);
+    b.store.call("Service", "delete", [culto.id]);
+    activate(a, culto.id);
+    await settle([a, b]);
+    assert.deepEqual([active(a), active(b)], ["", ""]);
+    // A culto nobody deleted may still be on its way here.
+    activate(a, "ainda-nao-chegou");
+    await settle([a, b], 2);
+    assert.deepEqual([active(a), active(b)], ["ainda-nao-chegou", "ainda-nao-chegou"]);
+    a.close();
     b.close();
 });
 
