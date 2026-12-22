@@ -45,7 +45,7 @@ export default function ControlDock({ live, state, caps, c, mode, setMode, ended
                         </div>
                     )
                     : (
-                        <button type="button" className="rm-dk-mid" onClick={onPresent} aria-label={n ? `No ar: ${n.now}${n.pos ? `, ${n.pos}` : ""}. Abrir Apresentar` : "Nada no ar"}>
+                        <button type="button" className="rm-dk-mid" onClick={onPresent} aria-label={n ? `No ar: ${n.now}${n.pos ? `, ${n.pos}` : ""}. Abrir No ar` : "Nada no ar"}>
                             <span className="rm-now-a"><span className="rm-dot" aria-hidden="true" /><span className="rm-now-t">{n?.now || "Projeção encerrada"}</span>{n?.pos && <em>{n.pos}</em>}</span>
                             {n?.next && <span className="rm-now-b">{n.next}</span>}
                         </button>

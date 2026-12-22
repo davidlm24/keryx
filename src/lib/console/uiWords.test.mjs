@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildMenus } from "./menuBar.js";
+import { PANEL_TABS } from "./panelTabs.js";
 
 // The words on screen, read from the sources (audit 2026-12-21: names of
 // buttons that moved, pt-PT forms, English words). Comments do not count; a
@@ -46,4 +48,23 @@ test("a tooltip promises the double click and Esc only as the church chose them 
         [/Limpar e Esc/, "Limpar e Encerrar"],
     // A ready message has no "prepare": two clicks always show it.
     ]).filter((x) => !x.includes("Clique coloca no campo")), []);
+});
+
+test("a message that names a menu or a tab names one that is there (DEZ-237)", () => {
+    const menus = Object.fromEntries(buildMenus({ desktop: true }).map((m) => [m.label, m.items.map((it) => it.label).filter(Boolean)]));
+    const places = { ...menus, Biblioteca: PANEL_TABS.lib.map((t) => t.name), Painel: PANEL_TABS.panel.map((t) => t.name), Ver: ["Painel", "Editar painéis", "Painéis salvos"] };
+    const bad = [];
+    for (const f of files) f.text.split("\n").forEach((line, i) => {
+        for (const [, place, rest] of line.matchAll(/(?<!\p{L})(?<!› )(Culto|Música|Mídia|Ferramentas|Ajuda|Biblioteca|Painel|Ver) › ([^"`<]*)/gu)) {
+            if (!places[place].some((label) => rest.startsWith(label))) bad.push(`${f.path}:${i + 1}: ${place} › ${rest}`);
+        }
+    });
+    assert.deepEqual(bad, []);
+    assert.deepEqual(said([
+        [/menu KERYX/, "Ferramentas › Escola bíblica"],
+        [/Clique para pôr no fim|Adicionar ao fim da setlist/, "it goes after the item opened, or the one in the Prévia"],
+        [/ou Cancele/, "ou cancele"],
+        [/…\.["`]/, "one ellipsis ends it"],
+        [/Abrir Apresentar/, "Abrir No ar (the phone's tab)"],
+    ]), []);
 });

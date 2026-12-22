@@ -643,7 +643,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
                                     dragProps={{
                                         draggable: true,
-                                        title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
+                                        title: replacingId ? "Clique para trocar por esta música" : "Clique para adicionar, ou arraste para o lugar na setlist",
                                         onDragStart: (e) => {
                                             pickDrag.current = r.row;
                                             e.dataTransfer.effectAllowed = "copy";
@@ -652,7 +652,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         },
                                         onDragEnd: () => { pickDrag.current = null; },
                                     }} />)}
-                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
+                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Ferramentas › Escola bíblica." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Mídia."}</Empty>}
                             </div>
                         </div>
                     )}

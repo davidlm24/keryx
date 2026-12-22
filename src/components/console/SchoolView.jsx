@@ -20,7 +20,7 @@ import { useWinCol } from "./winLayout";
 import { useContextMenu } from "./ContextMenu";
 import { rowKey } from "@/lib/console/gridNav";
 import { keyHint } from "@/lib/console/keys";
-import { menuItem } from "@/lib/console/menuLabels";
+import { labelOf, menuItem } from "@/lib/console/menuLabels";
 
 const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
@@ -270,7 +270,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                             onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
-                                                {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title="Adicionar ao fim da setlist" aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
+                                                {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title={labelOf("adicionarSetlist")} aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
                                                 <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Projetar ${m.title}`}>Projetar</Btn>
                                             </>} />
                                     ))}

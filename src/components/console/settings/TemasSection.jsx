@@ -254,7 +254,7 @@ function ChurchFonts({ c, themes }) {
                     <Btn small onClick={() => remove(f)}>Excluir…</Btn>
                 </div>
             ))}
-            {!families.length && <div className="kx-row"><span className="kx-row-main"><span className="kx-row-meta">Nenhuma ainda. No Editor de temas, em Fonte › Trazer, escolha uma fonte do computador ou um arquivo .ttf/.otf: ela é copiada para a igreja, em todas as telas.</span></span></div>}
+            {!families.length && <div className="kx-row"><span className="kx-row-main"><span className="kx-row-meta">Nenhuma ainda. No Editor de temas, na barra de texto, em Fonte › Trazer, escolha uma fonte do computador ou um arquivo .ttf/.otf: ela é copiada para a igreja, em todas as telas.</span></span></div>}
         </CfgGroup>
     );
 }
