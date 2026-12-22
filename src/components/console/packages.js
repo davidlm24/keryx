@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { keryx } from "@/api/keryxClient";
 import {
     packageFor, packageManifest, packageFileName, lyricsJson, readItems, openPlan, importSteps, rewriteRow,
-    sameFileCandidates, storeForm, copyName, fileOf, urlOf, formatBytes, MAX_PACKAGE_FILE,
+    sameFileCandidates, storeForm, copyName, fileOf, filesOfRow, urlOf, formatBytes, MAX_PACKAGE_FILE,
 } from "@/lib/keryxPackage";
 import { readVideoCodec, codecProblem, codecFields } from "@/lib/videoCodec";
 
@@ -156,7 +156,7 @@ export async function runImport({ pkg, plan, themesHere = [], skip, forced, onPr
     // A video is read before it is copied, as uploadFile reads a picked one
     // (Rodada O, O11 = B): one that may freeze on the screens is refused and
     // what uses it comes without it. What was read rides on its Media row.
-    const titleOf = (name) => (pkg.items.media || []).find((m) => fileOf(m.file_url) === name)?.title || name;
+    const titleOf = (name) => (pkg.items.media || []).find((m) => filesOfRow(m).includes(name))?.title || name;
     const refused = [];
     const refusedFiles = new Set();
     const codecs = {};

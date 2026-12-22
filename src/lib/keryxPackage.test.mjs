@@ -102,8 +102,37 @@ test("readItems: the link of origin is a link of the internet, never a file of t
     assert.equal(link("https://www.youtube.com/watch?v=abc"), "https://www.youtube.com/watch?v=abc");
     assert.equal(link("keryx-media://pagina.html"), "");
     assert.equal(link("http://127.0.0.1:7700/media/pagina.html"), "");
-    assert.equal(link({ a: 1 }), "");
+    assert.equal(link({ a: 1 }), undefined);
     assert.equal("source_url" in readItems({ media: [{ id: "m", title: "x" }] }).media[0], false);
+});
+
+test("readItems: a row comes in shape whatever the package says (DEZ-086, 261, 265, 266, 152)", () => {
+    const items = readItems({
+        songs: [
+            { id: "a", title: "A", lyrics: "um\n\ndois", slides: "texto", line_starts: "1", part_themes: ["t"] },
+            { id: "b", title: "B", lyrics: "um", slides: [null] },
+            { id: "c", title: { a: 1 }, artist: ["x"], lyrics: ["um", "dois"], slides: ["um", "dois"] },
+            { id: "d", title: "D", lyrics: { a: 1 } },
+        ],
+        notices: [{ id: "n", title: "N", files: {} }, { id: "n2", title: "N2", files: [null, { url: "keryx-media://a.jpg" }], text: ["x"] }],
+        materials: [{ id: "m", title: "M", type: "slides", slides: "texto", quiz_questions: { a: 1 }, quiz_options: "x" }],
+        media: [{ id: "f", title: "F", type: "audio", file_url: { a: 1 }, takes: "x", pages: 3, font: "Geist" }, { id: "g", title: "G", takes: [null, { id: "1", file_url: "keryx-media://g.mp3" }] }],
+        themes: [{ id: "t", name: { a: 1 }, background: "#000", elements: 1 }],
+    });
+    assert.deepEqual(items.songs, [
+        { id: "a", title: "A", lyrics: "um\n\ndois" },
+        { id: "b", title: "B", lyrics: "um" },
+        { id: "c", lyrics: "um\n\ndois", slides: [{ text: "um" }, { text: "dois" }] },
+        { id: "d", title: "D" },
+    ]);
+    assert.deepEqual(items.notices, [{ id: "n", title: "N" }, { id: "n2", title: "N2", files: [{ url: "keryx-media://a.jpg" }] }]);
+    assert.deepEqual(items.materials, [{ id: "m", title: "M", type: "slides" }]);
+    assert.deepEqual(items.media, [{ id: "f", title: "F", type: "audio" }, { id: "g", title: "G", takes: [{ id: "1", file_url: "keryx-media://g.mp3" }] }]);
+    assert.deepEqual(items.themes, [{ id: "t" }]);
+    // The list of the dialog is words, and nothing throws.
+    const plan = openPlan({ manifest: { kind: "songs" }, items, files: [], sizes: {} }, {}, { mediaBase: BASE });
+    for (const it of plan.items) assert.equal(typeof it.title, "string", it.key);
+    assert.doesNotThrow(() => importSteps(plan, { items }));
 });
 
 // A package as opened: the rows of packageFor, the files the zip has.
@@ -222,6 +251,61 @@ test("openPlan: a file left out for being over 1 GB says so", () => {
     const pkg = { ...opened({ drop: ["a1.mp3"] }) };
     pkg.manifest = { ...pkg.manifest, left: { "a1.mp3": "big" } };
     assert.equal(openPlan(pkg, {}, { mediaBase: BASE }).items.find((it) => it.key === "media:m2").reason, "o arquivo não veio no pacote (passou de 1 GB)");
+});
+
+// A playback in two keys, the song on the version that is not the default
+// (DEZ-092), as the church exported it.
+const TWO = { id: "mk", title: "Santo", type: "audio", category: "Louvor", file_url: "keryx-media://g.mp3", take_id: "g", takes: [{ id: "g", key: "G", vocal: "back", file_url: "keryx-media://g.mp3", duration: 200 }, { id: "a", key: "A", vocal: "back", file_url: "keryx-media://a.mp3", duration: 200 }] };
+const onTwo = (files = ["media/g.mp3", "media/a.mp3"], media = TWO) => {
+    const items = readItems({ songs: [{ id: "s", title: "Santo", lyrics: "santo", audio_url: "keryx-media://a.mp3" }], media: [media] });
+    return { manifest: { kind: "songs" }, items, files, sizes: Object.fromEntries(files.map((f) => [f, 1000])) };
+};
+
+test("packageFor and importSteps: a song on any version of a playback brings the row with all of them (DEZ-092)", () => {
+    const out = packageFor({ kind: "songs", rows: [{ id: "s", title: "Santo", audio_url: `${BASE}a.mp3` }], data: { media: [{ ...TWO, file_url: `${BASE}g.mp3`, takes: TWO.takes.map((t) => ({ ...t, file_url: t.file_url.replace("keryx-media://", BASE) })) }] }, mediaBase: BASE });
+    assert.deepEqual(out.files.map((f) => f.name).sort(), ["a.mp3", "g.mp3"]);
+    const pkg = onTwo();
+    const plan = openPlan(pkg, {}, { mediaBase: BASE });
+    const steps = importSteps(plan, { items: pkg.items });
+    assert.deepEqual(steps.create.media.map((it) => it.row.id), ["mk"]);
+    assert.deepEqual(steps.takes.sort(), ["media/a.mp3", "media/g.mp3"]);
+    const files = { "a.mp3": "keryx-media://n1.mp3", "g.mp3": "keryx-media://n2.mp3" };
+    const row = rewriteRow(steps.create.media[0].row, { files });
+    assert.equal(row.file_url, "keryx-media://n2.mp3");
+    assert.deepEqual(row.takes.map((t) => [t.key, t.file_url]), [["G", "keryx-media://n2.mp3"], ["A", "keryx-media://n1.mp3"]]);
+    assert.equal(row.take_id, "g");
+});
+
+test("importSteps: a playback that is already here is reused version by version, nothing copied (DEZ-092)", () => {
+    const here = (takes) => ({ media: [{ id: "h", title: "Santo", type: "audio", file_url: "keryx-media://hg.mp3", takes }], sizes: { "keryx-media://hg.mp3": 1000 } });
+    const pkg = onTwo();
+    const same = importSteps(openPlan(pkg, here([{ id: "1", key: "A", vocal: "back", file_url: "keryx-media://ha.mp3" }, { id: "2", key: "G", vocal: "back", file_url: "keryx-media://hg.mp3" }]), { mediaBase: BASE }), { items: pkg.items });
+    assert.deepEqual(same.takes, []);
+    assert.deepEqual(same.create.media, []);
+    assert.deepEqual(same.reuse.files, { "g.mp3": "keryx-media://hg.mp3", "a.mp3": "keryx-media://ha.mp3" });
+    assert.equal(same.reused, 1, "one file here, in two versions");
+    assert.equal(rewriteRow(same.create.songs[0].row, { files: same.reuse.files }).audio_url, "keryx-media://ha.mp3");
+    // No such version here: the row's own file, never a bare copy.
+    const plain = importSteps(openPlan(pkg, here(null), { mediaBase: BASE }), { items: pkg.items });
+    assert.deepEqual(plain.takes, []);
+    assert.deepEqual(plain.reuse.files, { "g.mp3": "keryx-media://hg.mp3", "a.mp3": "keryx-media://hg.mp3" });
+});
+
+test("a version that did not come: the row comes with the others; a refused row brings none of its files (DEZ-092)", () => {
+    const pkg = onTwo(["media/a.mp3"]);
+    const plan = openPlan(pkg, {}, { mediaBase: BASE });
+    const it = plan.items.find((x) => x.key === "media:mk");
+    assert.equal(it.status, "ok");
+    assert.equal(it.meta, "1 versão não veio no pacote");
+    const steps = importSteps(plan, { items: pkg.items });
+    assert.deepEqual(steps.takes, ["media/a.mp3"]);
+    const row = rewriteRow(it.row, { files: { "a.mp3": "keryx-media://n1.mp3" } });
+    assert.equal(row.file_url, "keryx-media://n1.mp3");
+    assert.deepEqual([row.takes, row.take_id], [[], ""]);
+    const gone = openPlan(onTwo([]), {}, { mediaBase: BASE }).items.find((x) => x.key === "media:mk");
+    assert.equal(gone.reason, "o arquivo não veio no pacote");
+    const hevc = onTwo(undefined, { ...TWO, type: "video", video_codec: "hvc1" });
+    assert.deepEqual(importSteps(openPlan(hevc, {}, { mediaBase: BASE }), { items: hevc.items }).takes, []);
 });
 
 test("importSteps: what only a skipped song used stays out", () => {

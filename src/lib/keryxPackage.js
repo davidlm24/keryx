@@ -19,6 +19,9 @@
 
 import { songKey } from "../../shared/syncDuplicates.mjs";
 import { internetLink } from "./console/mediaInfo.js";
+import { filesOfMedia, settledTakes, takesOf } from "./console/mediaTakes.js";
+import { isPlain, shapeRow } from "./rowShape.js";
+import { cleanSongRow } from "./songImport.js";
 import { codecOfRow, codecProblem, codecWhat, refusalSummary } from "./videoCodec.js";
 
 export const PACKAGE_FORMAT = "keryx-pacote";
@@ -62,7 +65,6 @@ const DROP = {
     BackgroundPref: ["hidden", "favorite"],
 };
 
-const isPlain = (v) => v !== null && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype;
 function mapStrings(value, fn) {
     if (typeof value === "string") return fn(value);
     if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn));
@@ -100,6 +102,10 @@ export function filesIn(rows) {
     eachString(rows, (s) => { const f = fileOf(s); if (f) out.add(f); });
     return [...out];
 }
+
+// The files a Media row holds, its own first: a row may keep several versions
+// of one playback (mediaTakes.js), and a song may name any of them.
+export const filesOfRow = (m) => filesOfMedia(m).map(fileOf).filter(Boolean);
 
 function clean(row, entity) {
     const out = {};
@@ -150,10 +156,7 @@ export function packageFor({ kind, rows = [], data = {}, mediaBase = "" }) {
     // background library and not as bare files.
     const primary = new Set(items.media.map((m) => m.id));
     const named = new Set(filesIn([items.songs, items.themes, items.notices, items.materials]));
-    // (Any of its files: a row may hold several versions of one playback,
-    // mediaTakes.js, and a song may name any of them.)
-    const filesOf = (m) => [m.file_url, ...(Array.isArray(m.takes) ? m.takes.map((t) => t?.file_url) : [])].filter(Boolean);
-    const behind = allMedia.filter((m) => !primary.has(m.id) && !isFont(m) && filesOf(m).some((url) => named.has(fileOf(url))));
+    const behind = allMedia.filter((m) => !primary.has(m.id) && !isFont(m) && filesOfRow(m).some((name) => named.has(name)));
     const seen = new Set(primary);
     for (const m of [...fonts, ...behind]) if (!seen.has(m.id)) { seen.add(m.id); items.media.push(clean(m, "Media")); }
 
@@ -231,12 +234,14 @@ export function formatBytes(n) {
 
 // items.json as read: only arrays of plain rows, each with an id (the
 // package's own, used only to point rows at each other), at most `max` per
-// kind. Anything else is left out.
+// kind, and in shape (rowShape.js; a song by cleanSongRow): the package comes
+// from another church. Anything else is left out.
 export function readItems(raw, { max = 20000 } = {}) {
     const out = {};
     for (const key of Object.keys(ENTITIES)) {
         const list = Array.isArray(raw?.[key]) ? raw[key] : [];
-        out[key] = list.filter((r) => isPlain(r) && typeof r.id === "string" && r.id).slice(0, max);
+        out[key] = list.filter((r) => isPlain(r) && typeof r.id === "string" && r.id).slice(0, max)
+            .map((r) => (key === "songs" ? cleanSongRow(r) : shapeRow(ENTITIES[key], r)));
     }
     // "Abrir no YouTube" opens it: never a file of the package itself (DEZ-074).
     out.media = out.media.map((m) => ("source_url" in m ? { ...m, source_url: internetLink(m.source_url) } : m));
@@ -282,9 +287,11 @@ export function openPlan(pkg, here = {}, { mediaBase = "" } = {}) {
     const sizeIn = pkg.sizes || {};
     for (const m of items.media || []) {
         const name = fileOf(m.file_url);
+        const files = filesOfRow(m);
+        const lost = files.filter((f) => !has(f)).length;
         const group = groupOfMedia(m);
         const item = { key: `media:${m.id}`, group, entity: "Media", title: group === "fonts" ? `${familyOf(m)}${m.font?.face ? ` · ${m.font.face}` : ""}` : mediaTitle(m), row: m };
-        if (name && !has(name)) Object.assign(item, { status: "bad", reason: pkg.manifest?.left?.[name] === "big" ? "o arquivo não veio no pacote (passou de 1 GB)" : "o arquivo não veio no pacote" });
+        if (files.length && lost === files.length) Object.assign(item, { status: "bad", reason: pkg.manifest?.left?.[name] === "big" ? "o arquivo não veio no pacote (passou de 1 GB)" : "o arquivo não veio no pacote" });
         // A video whose row says it may freeze on the screens is refused, as
         // uploadFile refuses it (Rodada O, O11 = B); one that says nothing is
         // read before it is copied (packages.js).
@@ -295,7 +302,7 @@ export function openPlan(pkg, here = {}, { mediaBase = "" } = {}) {
         } else {
             const size = name ? sizeIn[entryOf(name, m)] : undefined;
             const same = name && size !== undefined && hereMedia.find((h) => h.type === m.type && !isFont(h) && fold(h.title) === fold(m.title) && sizeHere[h.file_url] === size);
-            Object.assign(item, same ? { status: "repeated", match: same, way: "force", meta: `parece ${group === "backgrounds" ? "o fundo" : "o arquivo"} "${mediaTitle(same)}" que já está aqui` } : { status: "ok", meta: "" });
+            Object.assign(item, same ? { status: "repeated", match: same, way: "force", meta: `parece ${group === "backgrounds" ? "o fundo" : "o arquivo"} "${mediaTitle(same)}" que já está aqui` } : { status: "ok", meta: lost ? `${lost} ${lost === 1 ? "versão não veio" : "versões não vieram"} no pacote` : "" });
         }
         out.push(item);
     }
@@ -406,19 +413,30 @@ export function importSteps(plan, { skip = true, forced = new Set(), items = {} 
     const usedFiles = new Set(filesIn([...songs, ...themes, ...notices, ...materials].map((it) => it.row)));
     const media = [];
     const reuseFiles = {};
+    let reusedRows = 0;
+    // The file here a version stands for: the row's same version (key and
+    // vocals), else its own file — every one of them, or a bare copy of it
+    // would come in listed nowhere (DEZ-092).
+    const hereFor = (row, name, match) => {
+        const t = name !== fileOf(row.file_url) && takesOf(row).find((x) => fileOf(x.file_url) === name);
+        return (t && takesOf(match).find((x) => x.key === t.key && x.vocal === t.vocal)?.file_url) || match.file_url;
+    };
     for (const it of plan.items.filter((x) => x.entity === "Media")) {
-        const name = fileOf(it.row.file_url);
-        const needed = it.group === "fonts" ? fontFamilies.has(fold(familyOf(it.row))) : primary === "media" || usedFiles.has(name);
+        const names = filesOfRow(it.row);
+        const needed = it.group === "fonts" ? fontFamilies.has(fold(familyOf(it.row))) : primary === "media" || names.some((name) => usedFiles.has(name));
         if (!needed || it.status === "bad") continue;
         if (goes(it)) media.push(it);
-        else if (it.status === "repeated" && it.match && name) reuseFiles[name] = it.match.file_url;
+        else if (it.status === "repeated" && it.match && names.length) {
+            reusedRows += 1;
+            for (const name of names) reuseFiles[name] = hereFor(it.row, name, it.match);
+        }
     }
     const takes = new Set();
     const present = new Set(plan.present || []);
     const entry = (name) => (present.has(`fonts/${name}`) ? `fonts/${name}` : `media/${name}`);
-    // A file whose row does not open (a video refused for its codec) is never
-    // taken, even when a song names it: what uses it comes without it.
-    const blocked = new Set(plan.items.filter((it) => it.entity === "Media" && it.status === "bad").map((it) => fileOf(it.row.file_url)).filter(Boolean));
+    // The files of a row that does not open (a video refused for its codec) are
+    // never taken, even when a song names one: what uses it comes without it.
+    const blocked = new Set(plan.items.filter((it) => it.entity === "Media" && it.status === "bad").flatMap((it) => filesOfRow(it.row)));
     for (const name of filesIn([...songs, ...themes, ...notices, ...materials, ...media].map((it) => it.row))) {
         if (reuseFiles[name] || blocked.has(name)) continue;
         if (present.has(`media/${name}`) || present.has(`fonts/${name}`)) takes.add(entry(name));
@@ -432,7 +450,7 @@ export function importSteps(plan, { skip = true, forced = new Set(), items = {} 
     // the themes and files here that what came in uses instead.
     const going = new Set([...songs, ...notices, ...materials]);
     const skipped = plan.items.filter((it) => ["songs", "notices", "materials"].includes(it.group) && it.status === "repeated" && !going.has(it)).length;
-    const reused = Object.keys(reuseThemes).length + Object.keys(reuseFiles).length;
+    const reused = Object.keys(reuseThemes).length + reusedRows;
     return { create, reuse: { themes: reuseThemes, files: reuseFiles }, takes: [...takes], total, skipped, reused };
 }
 
@@ -446,6 +464,8 @@ export function rewriteRow(row, { files = {}, themes = {} } = {}) {
         const name = fileOf(s);
         return name ? (files[name] ?? "") : s;
     });
+    // The versions of a playback whose file came (settledTakes).
+    if (Array.isArray(out.takes)) Object.assign(out, settledTakes(out));
     if ("theme_id" in out) out.theme_id = (out.theme_id && themes[out.theme_id]) || "";
     if (isPlain(out.part_themes)) {
         const parts = {};
