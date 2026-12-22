@@ -32,9 +32,11 @@ const RESERVE_MS = 60 * 1000;
 // The Realtime token is renewed this often (the access token lasts an hour).
 const REAUTH_MS = 20 * 60 * 1000;
 const PAGE = 200;
+const MAX_PAGES = 10;
 // How many chat messages are remembered as brought (or waiting) here.
 const KEEP = 500;
-const ACTIVE = "not.in.(completed,declined,cancelled)";
+const CLOSED = ["completed", "declined", "cancelled"];
+const ACTIVE = `not.in.(${CLOSED.join(",")})`;
 // How far back the state of what this computer brought is kept in step.
 const STATUS_DAYS = 3;
 
@@ -118,7 +120,21 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
     }
 
     // Lock, hand to the console, then write the link's id and the state.
+    // `handing`: a request on its way to the console (a pass and Realtime may
+    // meet on the same one) never goes twice.
+    const handing = new Set();
     async function importRequests(fresh, resume = []) {
+        const free = (r) => !handing.has(r.id);
+        const [news, unfinished] = [fresh.filter(free), resume.filter(free)];
+        const ids = [...news, ...unfinished].map((r) => r.id);
+        for (const id of ids) handing.add(id);
+        try {
+            await takeRequests(news, unfinished);
+        } finally {
+            for (const id of ids) handing.delete(id);
+        }
+    }
+    async function takeRequests(fresh, resume) {
         const me = deviceId();
         if (!me) return;
         const mine = [...resume];
@@ -210,20 +226,39 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         await hand(list.map((req) => ({ type: "status", request: req })));
     }
 
+    // The active requests nobody took, the newest first (a request nobody
+    // closed in the GERAR stays active for ever: the oldest first filled the
+    // page and hid the new ones), page after page while there are news; and
+    // this computer's locks with no row yet, asked by themselves. Both are
+    // handed over in the order they were made.
+    async function openRequests(me) {
+        const seen = new Map();
+        for (let page = 0; page < MAX_PAGES; page += 1) {
+            const rows = await link.rest("GET", `event_live_requests?select=${REQUEST_COLS},${EVENT_EMBED},keryx_request_links(device_id,keryx_message_id)&status=${ACTIVE}&order=created_at.desc&limit=${PAGE}${page ? `&offset=${page * PAGE}` : ""}`);
+            const list = Array.isArray(rows) ? rows : [];
+            let news = false;
+            for (const r of list) {
+                remember(r);
+                const lk = Array.isArray(r.keryx_request_links) ? r.keryx_request_links[0] : r.keryx_request_links;
+                if (lk || taken.has(r.id) || seen.has(r.id)) continue;
+                seen.set(r.id, r);
+                news = true;
+            }
+            if (list.length < PAGE || !news) break;
+        }
+        const locks = await link.rest("GET", `keryx_request_links?select=request_id,event_live_requests(${REQUEST_COLS},${EVENT_EMBED})&device_id=eq.${enc(me)}&keryx_message_id=is.null&order=imported_at.desc&limit=${PAGE}`);
+        const resume = (Array.isArray(locks) ? locks : []).map((l) => l.event_live_requests).filter((r) => r && !CLOSED.includes(r.status));
+        for (const r of resume) remember(r);
+        const made = (x, y) => (x.created_at < y.created_at ? -1 : 1);
+        return { fresh: [...seen.values()].sort(made), resume: resume.sort(made) };
+    }
+
     // The catch-up: active requests nobody took, this computer's unfinished
     // locks, the state of what it brought lately, and the chat since the cursor.
     async function catchUp() {
         if (!wanted()) return;
         const me = deviceId();
-        const reqs = await link.rest("GET", `event_live_requests?select=${REQUEST_COLS},${EVENT_EMBED},keryx_request_links(device_id,keryx_message_id)&status=${ACTIVE}&order=created_at.asc&limit=${PAGE}`);
-        const fresh = [];
-        const resume = [];
-        for (const r of Array.isArray(reqs) ? reqs : []) {
-            remember(r);
-            const lk = Array.isArray(r.keryx_request_links) ? r.keryx_request_links[0] : r.keryx_request_links;
-            if (!lk) fresh.push(r);
-            else if (lk.device_id === me && !lk.keryx_message_id) resume.push(r);
-        }
+        const { fresh, resume } = await openRequests(me);
         await importRequests(fresh, resume);
         const since = new Date(now() - STATUS_DAYS * 86400000).toISOString();
         const linked = await link.rest("GET", `keryx_request_links?select=request_id,event_live_requests(${REQUEST_COLS})&device_id=eq.${enc(me)}&keryx_message_id=not.is.null&imported_at=gte.${enc(since)}&limit=${PAGE}`);
@@ -259,7 +294,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
             if (row.side !== "team") return; // the desk's own
             chat(row).catch((err) => { if (!guard(err)) log(`[gerar] chat: ${err.message}`); });
         } else if (table === "event_live_requests" && payload.eventType === "INSERT") {
-            if (["completed", "declined", "cancelled"].includes(row.status)) return;
+            if (CLOSED.includes(row.status)) return;
             importRequests([row]).catch((err) => { if (!guard(err)) log(`[gerar] pedido: ${err.message}`); });
         } else if (table === "event_live_requests" && payload.eventType === "UPDATE") {
             statusUpdates([row]).catch(() => {});

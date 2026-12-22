@@ -25,9 +25,9 @@ function fakeGerar({ requests = [], linked = [], messages = [], lock = () => nul
         token: async () => "token",
         async rest(method, path, opts = {}) {
             calls.push({ method, path, body: opts.body });
-            if (method === "GET" && path.startsWith("event_live_requests?select=*")) return requests;
+            if (method === "GET" && path.startsWith("event_live_requests?select=*")) return typeof requests === "function" ? requests(path) : requests;
             if (method === "GET" && path.startsWith("event_live_requests?select=status,version")) return fresh ? [fresh] : [];
-            if (method === "GET" && path.startsWith("keryx_request_links?")) return linked;
+            if (method === "GET" && path.startsWith("keryx_request_links?")) return linked.filter((l) => path.includes("keryx_message_id=is.null") === (l.keryx_message_id === null));
             if (method === "GET" && path.startsWith("event_live_messages?")) return typeof messages === "function" ? messages(path) : messages;
             if (method === "GET" && path.startsWith("events?")) return [EV];
             if (method === "POST" && path === "keryx_request_links") {
@@ -91,7 +91,7 @@ test("another computer took it (23505): nothing comes here, and it is not tried 
 });
 
 test("a lock of this computer without its row (KERYX closed in between) is finished, without locking again", async () => {
-    const g = fakeGerar({ requests: [req("r2", { keryx_request_links: { device_id: "dev-1", keryx_message_id: null } }), req("r3", { keryx_request_links: { device_id: "dev-1", keryx_message_id: "x" } })] });
+    const g = fakeGerar({ requests: [req("r2", { keryx_request_links: { device_id: "dev-1", keryx_message_id: null } }), req("r3", { keryx_request_links: { device_id: "dev-1", keryx_message_id: "x" } })], linked: [{ request_id: "r2", keryx_message_id: null, event_live_requests: req("r2") }] });
     const cons = fakeConsole();
     const { inbox } = make(g, cons);
     await inbox.pass();
@@ -314,4 +314,45 @@ test("the session refused while a file came down: the inbox stops", async () => 
     await settle();
     assert.equal(g.state.refused, "revoked");
     assert.equal(inbox.running(), false);
+});
+
+// The window of active requests, as the GERAR answers it: ordered, cut at the limit.
+const windowOf = (requests) => (path) => {
+    const desc = /order=created_at\.desc/.test(path);
+    const limit = Number(/limit=(\d+)/.exec(path)[1]);
+    return [...requests].sort((a, b) => (a.created_at < b.created_at ? -1 : 1) * (desc ? -1 : 1)).slice(0, limit);
+};
+
+test("hundreds of requests nobody closed never hide a new one (DEZ-084)", async () => {
+    const day = (n) => new Date(Date.parse("2026-03-01T19:00:00Z") + n * 3600000).toISOString();
+    const old = Array.from({ length: 200 }, (_, i) => req(`old${i}`, { status: "in_review", created_at: day(i), keryx_request_links: { device_id: "dev-1", keryx_message_id: `row${i}` } }));
+    const g = fakeGerar({ requests: windowOf([...old, req("n2", { created_at: day(302) }), req("n1", { created_at: day(301) })]) });
+    const cons = fakeConsole();
+    const { inbox } = make(g, cons);
+    await inbox.pass();
+    assert.deepEqual(cons.got.map((i) => i.request.id), ["n1", "n2"], "in the order they were made");
+});
+
+test("an unfinished lock older than that window is still finished; one closed in the GERAR meanwhile is not", async () => {
+    const g = fakeGerar({ linked: [{ request_id: "r20", keryx_message_id: null, event_live_requests: req("r20") }, { request_id: "r21", keryx_message_id: null, event_live_requests: req("r21", { status: "cancelled" }) }] });
+    const cons = fakeConsole();
+    const { inbox } = make(g, cons);
+    await inbox.pass();
+    assert.deepEqual(cons.got.map((i) => `${i.type}:${i.request.id}`), ["request:r20"]);
+    assert.ok(g.calls.some((c) => c.method === "PATCH" && c.path.endsWith("eq.r20")));
+});
+
+test("a request being handed over is not handed over by the pass that runs meanwhile", async () => {
+    const g = fakeGerar({ requests: [req("r22", { keryx_request_links: { device_id: "dev-1", keryx_message_id: null } })], linked: [{ request_id: "r22", keryx_message_id: null, event_live_requests: req("r22") }] });
+    const got = [];
+    let answer = null;
+    const cons = { deliver: ({ items }) => { got.push(...items.map((i) => i.request.id)); return new Promise((r) => { answer = () => r({ results: [{ key: "r22", id: "row" }] }); }); } };
+    const { inbox } = make(g, cons);
+    inbox.start();
+    inbox._onChange({ table: "event_live_requests", eventType: "INSERT", new: req("r22") });
+    await settle();
+    assert.deepEqual(got, ["r22"]);
+    answer();
+    await settle();
+    inbox.stop();
 });
