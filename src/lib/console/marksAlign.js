@@ -107,6 +107,11 @@ export function changedMarks(a, b) {
     return out;
 }
 
+// Whether the page is still the one an adjustment was started for ({ starts,
+// lineRows, media }; DEZ-122): its result is one time per line of then, so
+// with a part inserted, a mark undone or another file it is not put there.
+export const sameRun = (run, now) => run.media === now.media && run.lineRows === now.lineRows && !changedMarks(run.starts, now.starts).length;
+
 // A mark the operator touched leaves the dashed (and the orange); with none
 // dashed any more the result is ordinary marks (null).
 export function touchAligned(aligned, lines) {

@@ -24,7 +24,7 @@ import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./Vide
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
-import { hearable, fileName, changedMarks, marksOwner, swapMarks, withoutAligned, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
+import { hearable, fileName, changedMarks, marksOwner, swapMarks, withoutAligned, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -215,6 +215,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             if (!row || row.missing) { say?.("Localize o arquivo do rascunho na Mídia."); return false; }
             if (host.onPickFile?.(row) === false) return false;
         }
+        marksTouched(MARKS_CHANGED);
         pause();
         setPlaying(false);
         setMedia(d.media);
@@ -324,10 +325,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned, owner, ...more }]);
     // A mark touched while the adjustment runs cancels it, and says why; the
     // offer goes too ("A faixa fica até você ajustar … ou mexer numa marca").
-    const marksTouched = () => {
-        if (align?.phase === "run") { alignJob.current?.cancel(); alignJob.current = null; say?.("Ajuste cancelado: você mexeu numa marca. As marcas ficaram como você deixou."); }
+    const marksTouched = (why = "Ajuste cancelado: você mexeu numa marca. As marcas ficaram como você deixou.") => {
+        if (align?.phase === "run") { alignJob.current?.cancel(); alignJob.current = null; say?.(why); }
         if (align) setAlign(null);
     };
+    const MARKS_CHANGED = "Ajuste cancelado: as marcas mudaram.";
     // The marks touched leave the dashed; the last one done, they are this file's.
     const settleAligned = (lines) => { if (!aligned) return; const left = touchAligned(aligned, lines); if (!left) marksAreHere(); setAligned(left); };
     const change = (next) => { marksTouched(); snapshot(); setStarts(next); setSug(null); setDone(null); setFinished(false); settleAligned(changedMarks(starts, next)); };
@@ -385,6 +387,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const entry = undo[undo.length - 1];
         const before = entry.starts;
         const at = before.findIndex((v, i) => (isMark(v) ? v !== starts[i] : isMark(starts[i])));
+        // Only the Fim or the Início undone: an adjustment going goes on.
+        if (!sameRun({ starts: before, lineRows: entry.lineRows, media }, { starts, lineRows, media })) marksTouched(MARKS_CHANGED);
         setStarts(before);
         setEnd(entry.end);
         if (entry.endFade !== undefined) setEndFade(entry.endFade);
@@ -519,13 +523,14 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (!hearable(media)) { say?.(otherWhy({ media, slides: n })); return; }
         alignJob.current?.cancel();
         const play = media;
+        const run = { starts, lineRows, media };
         setAlign({ phase: "run", progress: 0, ref, door, play: fileName(play, libMedia) });
         const job = runAlign({ refUrl: ref.url, playUrl: play, starts: marks, onProgress: (p) => setAlign((a) => (a?.phase === "run" ? { ...a, progress: p } : a)) });
         alignJob.current = job;
         job.promise.then((res) => {
             if (alignJob.current !== job) return;
             alignJob.current = null;
-            gotAlignRef.current?.(res, { ref, door });
+            gotAlignRef.current?.(res, { ref, door, run });
         }, (err) => {
             if (alignJob.current !== job) return;
             alignJob.current = null;
@@ -534,7 +539,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         });
     };
     // The result arrives: the marks dashed in place, undoable as one step.
-    const gotAlign = (res, { ref, door }) => {
+    const gotAlign = (res, { ref, door, run }) => {
+        if (!sameRun(run, { starts, lineRows, media })) { setAlign(null); say?.(MARKS_CHANGED); return; }
         snapshot();
         setStarts(res.starts);
         setAligned(alignedFrom(res, { from: ref.name, door, before: starts }));
@@ -553,7 +559,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // Usar as marcas: every one ordinary; Desfazer: the marks before it.
     const useAligned = () => { setAligned(null); marksAreHere(); };
-    const undoAligned = () => { if (!aligned) return; snapshot(); setStarts(aligned.before); setAligned(null); if (aligned.door === "cuts") setCutsOffer(true); };
+    const undoAligned = () => { if (!aligned) return; marksTouched(MARKS_CHANGED); snapshot(); setStarts(aligned.before); setAligned(null); if (aligned.door === "cuts") setCutsOffer(true); };
     const checkNext = () => {
         const next = nextToCheck(starts, aligned, t);
         if (!next) return;
@@ -885,6 +891,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const g = slideOf[k];
         if (!g || split > 0 || !lineRows) return;
         const at = g.end;
+        const running = align?.phase === "run";
+        if (running) cancelAlign();
         snapshot({ inserted: k + 1 });
         // Por tempo, each slide's own seconds stay with it (DEZ-166).
         setDurations((d) => { const now = d || savedDurations || []; return now.some((v) => v > 0) ? slideOf.flatMap((_, i) => (i === k ? [now[i] ?? null, null] : [now[i] ?? null])) : d; });
@@ -899,7 +907,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setSug(null); setDone(null); setFinished(false); setPicked(new Set());
         setSel((v) => (v >= at ? v + 1 : v));
         setRec((v) => (v !== null && v >= at ? v + 1 : v));
-        say?.(`${label} depois do slide ${k + 1}: um slide sem letra, sem tempo ainda. ${applyWord} põe na letra.`);
+        say?.(`${label} depois do slide ${k + 1}: um slide sem letra, sem tempo ainda. ${applyWord} põe na letra.${running ? " O ajuste das marcas foi cancelado." : ""}`);
     };
 
     // The page opens at the Início (C3 A): the media there, the window around it.

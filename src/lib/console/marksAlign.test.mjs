@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { spliceMarks } from "./lyricSync.js";
 
 const media = [
     { id: "a", type: "video", title: "Graça que alcança · ao vivo", file_url: "http://127.0.0.1:7700/media/ao-vivo.mp4", duration: 252, category: "Louvor" },
@@ -103,6 +104,20 @@ test("marksOwner: marks all made anew on a file are that file's (DEZ-121)", () =
     const lrc = swapMarks({ ...pageA, from: A, to: B, placing: true });
     assert.equal(lrc.offer, "");
     assert.equal(lrc.owner.url, B);
+});
+
+test("sameRun: a result made for other lines, marks or file is not put on the page (DEZ-122)", () => {
+    const lineRows = [{ text: "a" }, { text: "b" }, { text: "c" }];
+    const run = { starts: [10, 30, 50], lineRows, media: B };
+    assert.equal(sameRun(run, { ...run, starts: [10, 30, 50] }), true, "the Fim undone, a render: the same marks");
+    // A part with no lyrics inserted meanwhile: the result is one line short,
+    // so every slide after it took the time of the next one.
+    const longer = [lineRows[0], { text: "", part: true }, lineRows[1], lineRows[2]];
+    assert.equal(sameRun(run, { ...run, starts: spliceMarks(run.starts, 1, 0, 1), lineRows: longer }), false);
+    // At the very end the marks read the same: the lines tell.
+    assert.equal(sameRun(run, { ...run, starts: spliceMarks(run.starts, 3, 0, 1), lineRows: [...lineRows, longer[1]] }), false);
+    assert.equal(sameRun(run, { ...run, starts: [10, 28, 50] }), false, "a mark undone");
+    assert.equal(sameRun(run, { ...run, media: C }), false);
 });
 
 test("changedMarks: the indexes that moved, appeared or went", () => {
