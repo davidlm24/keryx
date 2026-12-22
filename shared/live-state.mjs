@@ -101,8 +101,12 @@ export const LINE_HEIGHT_RANGE = [0.9, 2];
 // (src/lib/console/updates.js) and the main process (closing the console).
 export function isOnAir(live) {
     if (!live) return false;
-    return Boolean(live.content || live.media || live.video || live.tool || live.communication || (live.audio && !live.audio.playback?.paused));
+    return Boolean(live.content || live.media || live.video || live.tool || live.communication || (live.audio && !live.audio.playback?.paused && !audioOver(live)));
 }
+// The music has played out: only the audio channel keeps its item after the
+// end (a single file on a clock that runs on, a list paused at its last), so
+// only there does live.ended say it. Played again, its playback is newer.
+const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
 
 // verse_numbers and ref_line: how a Bible passage shows its verse numbers
 // and its reference (Configurações › Bíblia e músicas, src/lib/bibleDisplay.js).
@@ -993,7 +997,7 @@ const OPS = {
     "audio.ended": (s, a, now) => {
         const audio = s.audio;
         if (!audio || audio.playlist || !isAbout(audio, a)) return null;
-        if (s.ended?.layer === "audio" && s.ended.url === audio.url && s.ended.at >= audio.playback.at) return null;
+        if (audioOver(s)) return null;
         return endedMark("audio", audio, now);
     },
     // Parar: the music stops, fading out over `fade` ms (live.leaving).

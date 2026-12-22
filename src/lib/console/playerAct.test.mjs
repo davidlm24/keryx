@@ -71,3 +71,16 @@ test("while it plays: the buttons as they were, kept after the Início and withi
     assert.equal(playerAct({ live, layer: null, action: "toggle", now: at(1) }), null);
     assert.equal(playerOver(null, "audio", at(1)), false);
 });
+
+test("Tocar todos that went round to the same file is playing: Space pauses it", () => {
+    const clip = { kind: "video", url: "keryx-media://v.mp4" };
+    // A list of one, and one whose first file is also its last.
+    for (const items of [[clip], [clip, { kind: "video", url: "keryx-media://b.mp4" }, clip]]) {
+        const list = start("media.playlist", { items, index: items.length - 1 });
+        const round = applyOp(list, "media.advance", { fromIndex: items.length - 1, shownAt: T0 }, T0 + LENGTH * S);
+        const now = T0 + (LENGTH + 5) * S;
+        assert.deepEqual([round.ended.layer, round.media.playlistIndex], ["media", 0]);
+        assert.equal(playerOver(round, "media", now), false);
+        assert.deepEqual(playerAct({ live: round, layer: "media", action: "toggle", now })[1].action, "pause");
+    }
+});

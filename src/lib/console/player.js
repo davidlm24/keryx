@@ -29,13 +29,14 @@ export function playerLayer(doc, picked = null) {
     return layers.sort((a, b) => (doc[b].shownAt || 0) - (doc[a].shownAt || 0))[0] || null;
 }
 
-// The item on a layer has played out (live.ended): a single audio file stays
-// on its layer after its end, a list of music stops there, paused. Played
-// again, its playback is newer than the mark.
+// The item on a layer has played out (live.ended). Only the music stays on its
+// layer after the end: a single file as it was, a list stopped there, paused (a
+// list on the projector goes round, marked too, and plays). Played again, its
+// playback is newer than the mark.
 export function playedOut(doc, layer) {
     const e = doc?.ended;
-    const item = doc?.[layer];
-    return Boolean(item?.playback && e?.layer === layer && e.url === item.url && e.at >= item.playback.at);
+    const item = doc?.audio;
+    return Boolean(layer === "audio" && item?.playback && e?.layer === layer && e.url === item.url && e.at >= item.playback.at);
 }
 
 // The operation (and args) behind each player button, or null when the button
