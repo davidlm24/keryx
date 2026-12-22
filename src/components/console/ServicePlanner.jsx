@@ -33,7 +33,7 @@ import BgChip from "./library/BgChip";
 import { CfgGroup, Switch } from "./settings/parts";
 import { END_ACTIONS, END_LABEL, endChoice, GAPS, gapLabel } from "@/lib/console/autoplay";
 import ThemeChip from "./library/ThemeChip";
-import { lookOf, lookFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
+import { lookOf, backgroundFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
 import { editsInWindow } from "@/lib/console/mediaEdit";
 import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
 import { useWinCol } from "./winLayout";
@@ -590,7 +590,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                         <span className="k">Papel de parede</span>
                         <div className="pl-wall">
                             <BgChip value={look.background} title="Papel de parede do culto" empty="Qualquer outro culto" emptyHint="Sem papel de parede próprio: o culto usa o de qualquer outro culto (Configurações › Culto)" noneLabel={look.background ? "Sem papel de parede próprio (o de qualquer outro culto)" : undefined}
-                                onPick={(spec) => saveSvc(lookFields({ ...look, background: spec }), spec ? "Papel de parede do culto salvo." : "O culto volta ao papel de parede da igreja.")} />
+                                onPick={(spec) => saveSvc(backgroundFields(spec), spec ? "Papel de parede do culto salvo." : "O culto volta ao papel de parede da igreja.")} />
                         </div>
                         <span className="k">Tema do culto</span>
                         <div className="pl-wall">

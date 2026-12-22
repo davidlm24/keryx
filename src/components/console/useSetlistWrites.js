@@ -6,7 +6,7 @@ import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // nothing here is the console's own state (its Prévia, its log, the
 // Autoplay's countdown stay there).
 //
-// say: the window's toast. serviceId / service / services / items: the list
+// say: the window's toast. serviceId / service / items: the list
 // on screen (useActiveService + useRundown). pickFromLibrary: the background
 // library of that window (Camadas' Fundo pencil).
 import { useCallback, useEffect, useRef } from "react";
@@ -14,19 +14,23 @@ import { keryx } from "@/api/keryxClient";
 import { mediaFromYouTube } from "@/lib/mediaImport";
 import { getPrefs } from "@/hooks/useUser";
 import { serviceFundo } from "@/lib/console/defaultFundo";
-import { lookFields, lookOf } from "@/lib/console/serviceLook";
+import { backgroundFields, fundoSaid } from "@/lib/console/serviceLook";
 import { CONSOLE_KIND, consoleSetlistOf, consoleSetlistRow, copyItems } from "@/lib/console/consoleSetlist";
 import { AUTOPLAY_SAY, gapLabel } from "@/lib/console/autoplay";
 import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { stageItem } from "@/lib/console/setlist";
 import { addSlot, addedAt } from "@/lib/console/setlistAdd";
 
-export function useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId = null }) {
+export function useSetlistWrites({ say, serviceId, service, items, pickFromLibrary, afterId = null }) {
     // Where a new item enters (Fase B, owner's pick A; setlist.js addSlot):
     // after the Setlist item in the Prévia (`afterId`), else at the end; and
     // what the toast says about it (the culto's name, "" on the shared Setlist).
     const listName = service && service.service_type !== CONSOLE_KIND ? service.title || "Culto sem nome" : "";
     const whereAt = useCallback((at) => ({ items, at, list: listName }), [items, listName]);
+    // What asks something first (the library, a section's name, a passage to
+    // read) writes in the list that is active once it is answered: another
+    // computer may have changed the culto meanwhile (audit DEZ-401).
+    const late = useRef(null);
     // The list in hand: the active culto, else the shared Setlist, made the
     // first time anything needs it (an item, the Autoplay, the notes, a
     // pedido). The daily draft "Setlist de dd/mm" is gone (U5 = A). One
@@ -70,12 +74,11 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         const r = await pickFromLibrary({ accept: ["image", "video", "generator", "color"], title: service ? "Papel de parede do culto" : "Papel de parede de hoje", value: before || null, allowNone: Boolean(before), noneLabel: "Sem papel de parede próprio (o de qualquer outro culto)" });
         if (!r || (!r.spec && !r.none)) return;
         try {
-            const sid = serviceId || await ensureService();
-            const row = services.find((x) => x.id === sid) || {};
-            await keryx.entities.Service.update(sid, lookFields({ ...lookOf(row), background: r.none ? null : r.spec }));
-            say(r.none ? "O culto volta ao papel de parede da igreja." : "Papel de parede do culto salvo.");
+            const now = late.current;
+            const row = await keryx.entities.Service.update(await now.ensureService(), backgroundFields(r.none ? null : r.spec));
+            say(fundoSaid(row || now.service, service, r.none));
         } catch (err) { say(err?.message || "Não foi possível salvar o papel de parede."); }
-    }, [service, services, serviceId, ensureService, pickFromLibrary, say]);
+    }, [service, pickFromLibrary, say]);
 
     // The Notas tab's free notes (Service.operator_notes). With no service the
     // first save starts the list, once: saves made while it is being created
@@ -177,8 +180,8 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
     // The Setlist's + (Seção…, Aviso, Timer…) and the Bíblia's Adicionar à
     // setlist: the same slot as every door.
     const addRowToSetlist = useCallback(async (row, after = afterId) => {
-        try { await insertRow(row, { after }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
-    }, [insertRow, afterId, say]);
+        try { await late.current.insertRow(row, { after }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
+    }, [afterId, say]);
 
     // "Guardar no culto…" (U3 = A): the shared Setlist's items copied into a
     // culto (after its own); the Setlist stays as it is.
@@ -191,5 +194,11 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
         } catch (err) { say(err?.message || "Não foi possível guardar no culto."); }
     }, [items, say]);
 
-    return { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist, insertRow, saidAdded, saveToCulto };
+    late.current = { service, ensureService, insertRow, saidAdded };
+    // The words are those of the list the row went into, as it was then.
+    const words = useRef(saidAdded);
+    const insertLate = useCallback((...args) => { words.current = late.current.saidAdded; return late.current.insertRow(...args); }, []);
+    const saidLate = useCallback((...args) => words.current(...args), []);
+
+    return { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist, insertRow: insertLate, saidAdded: saidLate, saveToCulto };
 }
