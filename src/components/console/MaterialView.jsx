@@ -84,8 +84,9 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         try {
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });
-            c.setPrev(stageFromMaterial(saved));
-            c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
+            const stage = stageFromMaterial(saved);
+            c.setPrev(stage);
+            c.say(stage.blocked ? `Material salvo. ${stage.blocked}` : ["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
             orig.current = JSON.stringify(draft);
             onClose();
         } catch (err) { c.say(err?.message || "Não foi possível."); }

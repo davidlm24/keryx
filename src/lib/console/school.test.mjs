@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blankMaterial, seedMaterial, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
-import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
+import { stageFromMaterial, stageOp } from "./stage.js";
+import { sendBlock } from "./sendBlock.js";
+import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
     const m = { type: "quiz", quiz_questions: [{ question: "Quem construiu a arca?", options: ["Moisés", "Noé"], correct: 1, explain: "Gênesis 6:13-22", notes: "40 dias" }, { question: "Por quê?", options: [] }] };
@@ -112,6 +114,41 @@ test("Verdadeiro ou falso, Complete a frase, Memorizar and Discussão become act
     // Every one of them passes the live state's checks.
     const slides = [...tf, ...bl, mz, ds].map(({ notes: _n, ...s }) => s);
     assert.equal(applyOp(emptyState(0), "content.show", { kind: "text", slides }, 0).content.slides.length, 6);
+});
+
+// DEZ-342: one long explanation refused the whole quiz, in class, in words
+// that did not say which question.
+test("a material the screens would refuse says which question is too long, and one that passes always goes", () => {
+    const max = "x".repeat(MAX_ACTIVITY_TEXT);
+    const long = `${max}x`;
+    const q = (more) => ({ question: "Quem?", options: ["a", "b"], correct: 0, ...more });
+    const said = (m) => stageFromMaterial({ id: "m", title: "T", ...m }).blocked || "";
+    const words = (where, what) => `${where}: ${what} passa de 500 letras. Encurte antes de projetar.`;
+    assert.equal(said({ type: "quiz", quiz_questions: [q(), q({ question: "" }), q({ explain: long })] }), words("Pergunta 3", "a explicação"), "the number the editor shows");
+    assert.equal(said({ type: "quiz", quiz_questions: [q({ options: ["a", long] })] }), words("Pergunta", "uma opção"));
+    assert.equal(said({ type: "quiz", quiz_question: "Velha?", quiz_options: ["a", long] }), words("Pergunta", "uma opção"), "an old row");
+    assert.equal(said({ type: "truefalse", quiz_questions: [q(), q({ explain: long })] }), words("Afirmação 2", "a explicação"));
+    assert.equal(said({ type: "memorize", slides: [{ text: "um dois", ref: long }] }), words("Versículo", "a referência"));
+    assert.equal(sendBlock(stageFromMaterial({ id: "m", type: "quiz", quiz_questions: [q({ explain: long })] })).code, "blocked", "refused before the Fundo goes out");
+    // Whatever it lets pass, the live state takes; whatever it stops would have been refused.
+    const cases = [
+        { type: "quiz", quiz_questions: [q({ explain: max, options: [max, max] })] },
+        { type: "quiz", quiz_questions: [q({ explain: long, options: ["só uma", ""] })] },
+        { type: "blanks", slides: [{ text: "um dois", ref: long, blanks: [] }] },
+        { type: "blanks", slides: [{ text: "um dois", ref: long, blanks: [1] }] },
+        { type: "slides", slides: [{ text: long }] },
+        { type: "text", slides: [{ text: "y".repeat(20001) }] },
+        { type: "slides", title: long, slides: [{ text: "a" }] },
+        { type: "slides", slides: [] },
+        { type: "discussion", slides: [{ text: "um", minutes: 5 }], description: "z".repeat(200001) },
+    ];
+    for (const m of cases) {
+        const stage = stageFromMaterial({ id: "m", title: "T", ...m });
+        let refused = false;
+        try { applyOp(emptyState(0), ...stageOp(stage), 0); } catch { refused = true; }
+        assert.equal(Boolean(stage.blocked), refused, `${m.type} ${stage.blocked}`);
+    }
+    assert.equal(stageFromMaterial({ id: "m", type: "video", video_url: "keryx-media://v.mp4" }).blocked, undefined);
 });
 
 test("the Escola's Revelar button and the question list", () => {

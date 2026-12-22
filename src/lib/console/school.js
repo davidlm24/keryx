@@ -14,6 +14,7 @@
 import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
+import { applyOp, emptyState, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
 
 export const AGE_GROUPS = [["children", "Crianças"], ["teens", "Adolescentes"], ["youth", "Jovens"], ["adults", "Adultos"], ["seniors", "Melhor idade"]];
 export const ageLabel = (g) => AGE_GROUPS.find(([k]) => k === g)?.[1] || "Turma";
@@ -144,6 +145,23 @@ export function materialStage(m) {
     const slides = all.map(({ notes: _n, ...s }) => s);
     const slideNotes = all.some((s) => s.notes) ? all.map((s) => s.notes || "") : [];
     return { slides, slideNotes };
+}
+
+// Why a material's slides cannot go on air ("" = they can): the live state
+// takes all of them or none, and its own words do not say which question to
+// shorten, so that is said here with the number the editor shows (DEZ-342).
+// `args`: its content.show (stageFromMaterial), tried for whatever else the
+// live state refuses, in its words.
+export function materialProblem(m, args) {
+    const quiz = QUESTION_TYPES.includes(m.type);
+    const items = quiz || VERSE_TYPES.includes(m.type) ? materialDraft(m)[quiz ? "quiz_questions" : "slides"] : [];
+    const long = (s) => String(s || "").length > MAX_ACTIVITY_TEXT;
+    for (const [i, item] of items.entries()) {
+        const [slide] = materialSlides({ type: m.type, [quiz ? "quiz_questions" : "slides"]: [item] });
+        const what = slide?.activity?.options?.some(long) ? "uma opção" : long(slide?.activity?.explain) ? (quiz ? "a explicação" : "a referência") : "";
+        if (what) return `${counted(items, i, slide.label)}: ${what} passa de ${MAX_ACTIVITY_TEXT} letras. Encurte antes de projetar.`;
+    }
+    try { applyOp(emptyState(0), "content.show", args, 0); return ""; } catch (err) { return err.message; }
 }
 
 // The grey line under a material in a list.
