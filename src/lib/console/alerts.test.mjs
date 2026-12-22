@@ -68,6 +68,14 @@ test("locked: a status alert, the word Travadas and Destravar", () => {
     assert.equal(card.menu, null);
 });
 
+test("the sound stopped: an alert with Reiniciar o som, between the output's and Travadas (mark 34, DEZ-264)", () => {
+    const [card] = alertCards({ sound: true });
+    assert.deepEqual([card.state, card.role, card.title, card.main], ["warn", "alert", "O som parou", { label: "Reiniciar o som", act: "sound" }]);
+    const banner = { kind: "closed", row: { id: "p1", droppedAt: 5 }, title: "t", sub: "s", more: 0 };
+    assert.deepEqual(alertCards({ banner, sound: true, locked: true }).map((c) => c.id), ["out:p1:5", "sound", "locked"]);
+    assert.deepEqual(alertCards({ sound: false }), [], "it goes when the sound is back");
+});
+
 test("an output alert and the locked one side by side, the output first; a new droppedAt is a new id", () => {
     const banner = { kind: "closed", row: { id: "p1", droppedAt: 5 }, title: "t", sub: "s", more: 0 };
     const cards = alertCards({ banner, locked: true });

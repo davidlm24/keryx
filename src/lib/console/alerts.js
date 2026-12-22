@@ -7,8 +7,10 @@
 // and the filled main action; the old explanation is the title's tooltip
 // (`tip`) and the rest of the actions its right click (`menu`). A new `id`
 // pulses its ring again. The actions are names the console wires
-// (Console.jsx): black, logo, outs, reopen, forget, close, unlock.
-export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () => "—", locked = false } = {}) {
+// (Console.jsx): black, logo, outs, reopen, forget, close, unlock, sound.
+// `sound`: the sound engine stopped (owner 2026-12-22, mark 34 = A): the alert
+// stands with the others, after the output's, until the sound is back.
+export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () => "—", locked = false, sound = false } = {}) {
     const out = [];
     const more = banner?.more ? ` · e mais ${banner.more}` : "";
     if (banner?.kind === "reconnecting") {
@@ -35,6 +37,15 @@ export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () =
                     ? { label: "Esquecer", act: "close", title: "Fechar esta saída e não avisar mais sobre ela" }
                     : { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
             ].filter(Boolean),
+        });
+    }
+    if (sound) {
+        out.push({
+            id: "sound", state: "warn", role: "alert", icon: "warn",
+            title: "O som parou",
+            tip: "nada toca neste computador · o KERYX tenta de novo a cada minuto",
+            main: { label: "Reiniciar o som", act: "sound" },
+            menu: null,
         });
     }
     if (locked) {
