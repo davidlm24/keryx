@@ -954,7 +954,7 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    installed per computer, OutputPref, the live and retired tables); every
    entity is in exactly one (`npm test`). The profile travels without this
    computer's fields (`LOCAL_USER_FIELDS`: who operates it, `prefs_version`,
-   the console density; `syncRow`). Deleting a synced row leaves a
+   the console density, the Bíblia's version and 2ª versão; `syncRow`). Deleting a synced row leaves a
    tombstone (`_tombstone`: entity, id, deleted_at; `store.tombstones(since)`,
    `pruneTombstones(before)`), cleared when the row exists again. What a
    row carries is checked whole by the "church in a box" test in

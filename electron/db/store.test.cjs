@@ -505,14 +505,37 @@ test("meta: this database's own bookkeeping, JSON values, the computer's id not 
     assert.equal(s.outbox().length, 0, "nothing in the outbox");
 });
 
-test("the Bible question answered on a new computer never changes the church's version (DEZ-054)", async () => {
+test("each computer keeps its own Bíblia version and 2ª versão (mark 26 = B, DEZ-280)", () => {
+    const me = (s) => s.call("User", "get", [PROFILE_ID]);
+    const set = (s, patch) => s.call("User", "update", [PROFILE_ID, patch]);
+    const culto = fresh();
+    const home = fresh();
+    for (const s of [culto, home]) s.setRecording(true);
+    set(culto, { bible_version: "ARA", church_name: "Igreja" });
+    // At home someone picks the NVI to read, and the KJA beside it.
+    set(home, { bible_version: "NVI", bible_version_2: "KJA" });
+    assert.deepEqual(home.outbox(), [], "nothing to send");
+    set(home, { bible_version: "ACF", bible_verses_per_slide: "2" });
+    assert.deepEqual(home.outbox().map((c) => Object.keys(c.row).sort()), [["bible_verses_per_slide", "id"]], "how a passage shows is still the church's");
+    culto.applyRemote(home.outbox());
+    assert.deepEqual([me(culto).bible_version, me(culto).bible_version_2, me(culto).bible_verses_per_slide], ["ARA", null, "2"]);
+    // Joining the account sends everything here, never the version.
+    home.snapshot();
+    assert.ok(home.outbox().every((c) => !("bible_version" in c.row) && !("bible_version_2" in c.row)));
+    // A computer still on an older KERYX sends its own: it stays out.
+    const line = { entity: "User", id: PROFILE_ID, op: "upsert", at: new Date(Date.now() + 60_000).toISOString(), pc: "0.2.39", row: { id: PROFILE_ID, bible_version: "NVI", bible_version_2: "AA", church_name: "Igreja Nova" } };
+    culto.applyRemote([line]);
+    assert.deepEqual([me(culto).bible_version, me(culto).bible_version_2, me(culto).church_name], ["ARA", null, "Igreja Nova"]);
+});
+
+test("the Bible question's answer is that computer's, and stays after it joins (DEZ-054, mark 26 = B)", async () => {
     const { versionAfterSetup } = await import("../../src/lib/console/bibleSetup.js");
     const { prefsOf } = await import("../../src/lib/prefs/schema.js");
     const me = (s) => s.call("User", "get", [PROFILE_ID]);
     const answer = (s) => { const u = me(s); const patch = versionAfterSetup(u, prefsOf(u).bible_version, ["ARA", "ARC"]); if (patch) s.call("User", "update", [PROFILE_ID, patch]); };
     const church = fresh();
     church.call("User", "update", [PROFILE_ID, { bible_version: "NAA", church_name: "Igreja" }]);
-    // Answered before the join (it knows no version of the church's yet)…
+    // Answered before the join…
     const before = fresh();
     answer(before);
     assert.equal(prefsOf(me(before)).bible_version, "ARA");
@@ -520,18 +543,23 @@ test("the Bible question answered on a new computer never changes the church's v
     church.applyRemote(before.outbox());
     assert.equal(me(church).bible_version, "NAA");
     assert.ok(!me(church).bible_version_here, "one computer's answer stays on it");
-    // …and the church's wins there once it comes.
+    // …it is still this computer's once the church's preferences come.
     church.snapshot();
     before.applyRemote(church.outbox());
-    assert.equal(prefsOf(me(before)).bible_version, "NAA");
-    // Answered after the join.
+    assert.equal(me(before).church_name, "Igreja");
+    assert.equal(prefsOf(me(before)).bible_version, "ARA");
+    // Answered after the join: the church has none to give.
     const after = fresh();
     after.applyRemote(church.outbox());
     after.setRecording(true);
     answer(after);
     church.applyRemote(after.outbox());
     assert.equal(me(church).bible_version, "NAA");
-    assert.equal(prefsOf(me(after)).bible_version, "NAA");
+    assert.equal(prefsOf(me(after)).bible_version, "ARA");
+    // The version picked by hand here wins over the answer, as before.
+    after.call("User", "update", [PROFILE_ID, { bible_version: "NVI" }]);
+    answer(after);
+    assert.equal(prefsOf(me(after)).bible_version, "NVI");
 });
 
 test("snapshot: joining sends everything here, merging with what the others have", async () => {
