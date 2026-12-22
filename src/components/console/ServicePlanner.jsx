@@ -11,7 +11,7 @@ import { itemTakes, takeLabel, takeChoice } from "@/lib/console/mediaTakes";
 import { singerOf } from "@/lib/console/pedidos";
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
-import { takeOutManyQuestion } from "@/lib/console/bulkDelete";
+import { takeOutManyQuestion, takenOutSay, deleteCulto } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
 import { useContextMenu } from "./ContextMenu";
@@ -362,8 +362,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (rows.length === 1) { await removeItem(rows[0]); return; }
         if (!(await ask(takeOutManyQuestion(rows.map((it) => it.title || typeLabel(it.type)))))) return;
         setSel(null);
-        ms.clear();
-        await run(takeOutMany(rows), `${rows.length} itens tirados da setlist.`);
+        const failed = await run(takeOutMany(rows));
+        if (failed === null) return; // said by run
+        if (!failed) ms.clear();
+        c.say(takenOutSay(rows.length, failed));
     };
     const removeItem = async (it) => {
         if (!(await ask(takeOutQuestion(it)))) return;
@@ -450,12 +452,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, list.length))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
-    // back to its own choice).
+    // back to its own choice), only once it really went.
     const deleteService = async () => {
         if (!(await ask(deleteQuestion("o culto", svc.title, "A setlist dele sai junto.")))) return;
-        for (const it of items) await keryx.entities.ServiceItem.delete(it.id).catch(() => {});
-        await run(keryx.entities.Service.delete(serviceId), "Culto excluído.");
-        onDeleted?.(serviceId);
+        if (await run(deleteCulto(keryx.entities, serviceId), "Culto excluído.")) onDeleted?.(serviceId);
     };
     const addMember = () => {
         const m = parseMember(member);

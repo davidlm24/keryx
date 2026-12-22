@@ -220,3 +220,21 @@ export function takeOutManyQuestion(names = []) {
         ok: `Tirar ${n}`,
     };
 }
+// The toast after (takeOutMany's count of the ones that would not go).
+export function takenOutSay(total, failed = 0) {
+    const n = total - failed;
+    if (n <= 0) return "Não foi possível tirar os itens.";
+    const done = `${n} ${n === 1 ? "item tirado" : "itens tirados"} da setlist`;
+    return failed ? `${done} · ${failed} não ${failed === 1 ? "pôde ser tirado" : "puderam ser tirados"}.` : `${done}.`;
+}
+
+// Excluir culto (Planejar o culto): the culto first, so one that is refused
+// (it throws) keeps its whole setlist; then its items, read from the store —
+// the page's list may lag. An item left behind belongs to no culto: no screen
+// shows it (audit DEZ-444). `entities`: keryx.entities.
+export async function deleteCulto(entities, id) {
+    await entities.Service.delete(id);
+    const items = (await entities.ServiceItem.filter({ serviceId: id }).catch(() => [])) || [];
+    for (const it of items) await entities.ServiceItem.delete(it.id).catch(() => {});
+    return true;
+}
