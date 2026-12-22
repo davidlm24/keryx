@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { dblSends, dblWord } from "./dblSend";
+import { useDraft } from "./useDraft";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field, NumInput } from "./kx";
@@ -37,7 +38,7 @@ function AlertSince({ since }) {
 // alertLeft() -> the console's words for the open screens that leave the
 // aviso out by their rule ("" none), told in this line so they are said once.
 export function QuickAlert({ c, data, alertLeft, autoFocus = false }) {
-    const [alertText, setAlertText] = useState("");
+    const [alertText, setAlertText, draft] = useDraft("alert");
     // Under Tela preta or the Logo nobody sees it yet: it says so, with the
     // button that uncovers the screens (DEZ-390).
     const show = (message) => c.callOp("alert.show", { message, type: "message" }).then(() => {
@@ -49,7 +50,7 @@ export function QuickAlert({ c, data, alertLeft, autoFocus = false }) {
     const showAlert = () => {
         const text = alertText.trim();
         if (!text) return;
-        show(text).then(() => setAlertText("")).catch(() => {});
+        show(text).then(() => draft.sent(alertText)).catch(() => {});
     };
     const presets = orderPresets(data.alertPresets);
     const kept = presetOf(alertText, presets);

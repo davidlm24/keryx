@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PAGE_TITLES, pageTitle, isEditorPage, winSize, openStack, push, pop, top, backLabel, replaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "./nav.js";
+import { readFileSync } from "node:fs";
+import { PAGE_TITLES, pageTitle, isEditorPage, winSize, openStack, push, pop, top, backLabel, replaceTop, stackFromParams, detachSpec, staysPut, janelaName, createLeaving, configFromOutside, panelClosing } from "./nav.js";
 
 test("openStack: one level, no Voltar", () => {
     const s = openStack({ page: "media" });
@@ -142,6 +143,77 @@ test("detaching the timeline inside the Editor de música: one window, on the ti
     assert.equal(await staysPut({ spec, keys: [key] }, key, undefined), false);
 });
 
+// The console's window in small: pages by key, each with its guard ("yes",
+// "no" or a promise of one); leaving pops the page and says so (`left`).
+const pagesOf = (guards) => {
+    const s = { open: Object.keys(guards), asked: [] };
+    s.leaving = createLeaving((key) => {
+        s.asked.push(key);
+        const close = () => s.leaving.left(key, () => { s.open = s.open.filter((k) => k !== key); });
+        const g = guards[key];
+        if (g === "yes") { close(); return undefined; }
+        return Promise.resolve(g).then((yes) => { if (yes) close(); });
+    });
+    return s;
+};
+const settled = () => new Promise((r) => setTimeout(r, 0));
+
+test("levels leave one by one, each through its own guard, before what asked runs (DEZ-174, DEZ-175)", async () => {
+    const said = [];
+    const asks = { run: () => said.push("run"), stay: () => said.push("stay") };
+    // Nothing to save: all of them at once, then the run.
+    let s = pagesOf({ a: "yes", b: "yes" });
+    s.leaving.start(s.open, asks);
+    assert.deepEqual([s.open, s.asked, said], [[], ["b", "a"], ["run"]]);
+    // The page below holds a draft: it is asked too, and Continuar stops there.
+    said.length = 0;
+    s = pagesOf({ a: false, b: "yes" });
+    s.leaving.start(s.open, asks);
+    await settled();
+    assert.deepEqual([s.open, said], [["a"], ["stay"]]);
+    assert.equal(s.leaving.left("a", () => { s.open = []; }), false, "left later on its own: nothing runs by surprise");
+    assert.deepEqual(said, ["stay"]);
+    // A draft on top saved or dropped: the rest follows.
+    said.length = 0;
+    s = pagesOf({ a: "yes", b: true });
+    s.leaving.start(s.open, asks);
+    assert.deepEqual(said, [], "waiting for the answer");
+    await settled();
+    assert.deepEqual([s.open, said], [[], ["run"]]);
+    // Nothing open: at once. Another request, or Esc: the one waiting is over.
+    said.length = 0;
+    s = pagesOf({ a: new Promise(() => {}) });
+    s.leaving.start([], asks);
+    s.leaving.start(["a"], asks);
+    s.leaving.drop();
+    s.leaving.drop();
+    assert.deepEqual(said, ["run", "stay"]);
+});
+
+test("Configurações asked from a detached window never takes the place of a page being edited (DEZ-174)", () => {
+    const fresh = configFromOutside([]);
+    assert.deepEqual([fresh.leave, fresh.stack.map((e) => e.page)], [[], ["config"]]);
+    // Over an editor: a level above it, and Voltar goes back to the draft.
+    const theme = openStack({ page: "theme", props: { id: "t1" } });
+    const over = configFromOutside(theme);
+    assert.deepEqual([over.leave, over.stack.map((e) => e.page), backLabel(over.stack)], [[], ["theme", "config"], "Editor de temas"]);
+    assert.equal(over.stack[0].key, theme[0].key, "the same page, its draft with it");
+    // Already there: only the section changes.
+    const cfg = openStack({ page: "config" });
+    assert.deepEqual(configFromOutside(cfg), { leave: [], stack: cfg });
+    // Under an editor it opened (one section for both): the pages above leave
+    // through their guards, never a second Configurações.
+    const under = push(cfg, { page: "theme", props: { id: "t1" } }, "Temas");
+    assert.deepEqual(configFromOutside(under), { leave: [top(under).key], stack: cfg });
+});
+
+test("a panel called back to the console asks first when a page is open over it (DEZ-175)", () => {
+    const panel = openStack({ page: "panel", props: { module: "abas" } });
+    assert.equal(panelClosing(panel), "close");
+    assert.equal(panelClosing(push(panel, { page: "notice", props: { id: "new" } }, "Painel")), "ask");
+    assert.equal(panelClosing([]), "close");
+});
+
 test("detachSpec: a level pushed from another leaves alone; Sincronizar takes its editor along", () => {
     // Escola bíblica › Material: only the material leaves; the Escola stays.
     const mat = push(openStack({ page: "school" }), { page: "material", props: { id: "m1", classId: "k1" } }, "Escola bíblica");
@@ -164,6 +236,38 @@ test("detachSpec: a level pushed from another leaves alone; Sincronizar takes it
     assert.equal(detachSpec(push(openStack({ page: "song", props: { id: "new" } }), { page: "sync" })), null);
     assert.equal(detachSpec([]), null);
     assert.equal(janelaName("song"), "keryx-janela-song");
+});
+
+test("detached, a new page still knows the culto it was opened for (DEZ-180)", () => {
+    const back = (spec) => top(stackFromParams(new URLSearchParams(spec.query)));
+    const from = (spec) => push(openStack({ page: "planner", props: { serviceId: "s9" } }), spec, "Planejar o culto");
+    const culto = { serviceId: "s9" };
+    for (const page of ["notice", "song"]) assert.deepEqual(back(detachSpec(from({ page, props: { id: "new", addTo: culto } }))).props, { id: "new", addTo: culto }, page);
+    assert.deepEqual(back(detachSpec(from({ page: "media", props: { addTo: culto } }))).props, { addTo: culto });
+    // The Setlist's (+) › Aviso: the Setlist on screen.
+    assert.deepEqual(back(detachSpec(openStack({ page: "notice", props: { id: "new", addTo: "setlist" } }))).props, { id: "new", addTo: "setlist" });
+    // A lyric pasted in the planner lives in the page only: no ⧉ until it is saved.
+    assert.equal(detachSpec(from({ page: "song", props: { id: "new", addTo: culto, draft: { lyrics: "Linha um" } } })), null);
+});
+
+test("detached with Salvar on the way: the window opens the row just saved, not a blank page (DEZ-180)", () => {
+    const stack = push(openStack({ page: "planner" }), { page: "notice", props: { id: "new", addTo: { serviceId: "s9" } } }, "Planejar o culto");
+    const saved = { key: top(stack).key, props: { id: "a1" } };
+    const spec = detachSpec(stack, { saved });
+    assert.equal(spec.pop, 1);
+    assert.deepEqual(top(stackFromParams(new URLSearchParams(spec.query))).props, { id: "a1" }, "and it does not enter the culto twice");
+    // What another page saved says nothing of this one.
+    assert.equal(new URLSearchParams(detachSpec(stack, { saved: { key: "w0", props: { id: "zz" } } }).query).get("notice"), "new");
+});
+
+test("a new material saved by the question on ⧉ opens as the row it became (DEZ-180)", () => {
+    const stack = push(openStack({ page: "school" }), { page: "material", props: { id: null, classId: "k1" } }, "Escola bíblica");
+    const saved = { key: top(stack).key, props: { id: "m1", classId: "k1" } };
+    assert.deepEqual(top(stackFromParams(new URLSearchParams(detachSpec(stack, { saved }).query))).props, { id: "m1", classId: "k1" });
+    // Every page that may be new says what it became (WinPages.jsx).
+    const pages = readFileSync(new URL("../../components/console/WinPages.jsx", import.meta.url), "utf8");
+    for (const page of ["notice", "song", "material", "theme"]) assert.match(pages.split(`case "${page}":`)[1].split("case \"")[0], /onSaved=\{.*h\.replaceTop\(/, page);
+    assert.match(readFileSync(new URL("../../components/console/MaterialView.jsx", import.meta.url), "utf8"), /onSaved\?\.\(saved\);\s*onClose\(\);/);
 });
 
 test("a dock panel's window (Painéis em janela): its params, its title, F5 keeps it", () => {

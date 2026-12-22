@@ -50,7 +50,7 @@ import { useWinPageFocus } from "@/components/console/useDialogFocus";
 import { setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
-import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
+import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, createLeaving } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
 import { liveAction, focusKind, escapeTarget, overConsole, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
 import { preparedSay } from "@/lib/console/sendBlock";
@@ -70,6 +70,10 @@ import { TRAINING_SAY } from "@/lib/console/training";
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette…).
 const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu, .sedit, .lib-dialog";
+
+// This window's name in the relay: what the console refuses is answered to
+// the window that asked (console.refused, DEZ-182).
+const HERE = globalThis.crypto?.randomUUID?.() || `j${Date.now()}`;
 
 // The theme in use, as the console keeps it on this computer (localStorage):
 // what a song or a material in this window is dressed with in its previews.
@@ -122,6 +126,7 @@ function useJanelaConsole() {
                 setHeld(why);
             }
             else if (m.type === "console.last") setLast(m.last);
+            else if (m.type === "console.refused" && m.to === HERE) say(m.message);
             // The PDFs' pages are the console's work: their progress comes from
             // it, and Tentar de novo goes back to it (Rodada H, HB).
             else if (m.type === "pages.progress") setRelayedProgress(m.pages);
@@ -129,7 +134,7 @@ function useJanelaConsole() {
         relayPagesRetry((id) => relaySend("janela", "pages.retry", { id }));
         relaySend("janela", "console.hello");
         return () => { off(); relayPagesRetry(null); };
-    }, []);
+    }, [say]);
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         const said = preparedSay(stage, pending, prevRef.current);
@@ -205,7 +210,15 @@ function DetachedPage() {
     const libEsc = useRef(null);
     const [confirmReq, setConfirmReq] = useState(null);
     const askConfirm = useCallback((opts) => new Promise((resolve) => setConfirmReq((prev) => { prev?.resolve(false); return { ...opts, resolve }; })), []);
-    const answerConfirm = useCallback((yes) => setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; }), []);
+    // Pages leaving one by one, each through its own guard (nav.js
+    // createLeaving), as in the console: the (x) over several, the panel
+    // called back. "Continuar" drops it.
+    const askLevel = useRef(null);
+    const [winLeaving] = useState(() => createLeaving((key) => askLevel.current?.(key)));
+    const answerConfirm = useCallback((yes) => {
+        if (!yes) winLeaving.drop();
+        setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; });
+    }, [winLeaving]);
     const [ask, setAsk] = useState(null);
     const askText = useCallback((spec) => new Promise((resolve) => setAsk({ ...spec, resolve })), []);
     const answerAsk = useCallback((value) => setAsk((prev) => { prev?.resolve(value ?? null); return null; }), []);
@@ -232,9 +245,18 @@ function DetachedPage() {
     const winEsc = useCallback((mode = "esc") => {
         const t = winTopOf(stackRef.current);
         if (!t) return;
+        if (mode === "all" && stackRef.current.length > 1) { winLeaving.start(stackRef.current.map((e) => e.key)); return; }
+        winLeaving.drop();
         const fn = winRefs.current.get(t.key)?.current;
         if (fn) fn(mode); else leaveTop(mode === "all");
-    }, [leaveTop]);
+    }, [leaveTop, winLeaving]);
+    const closerOf = (key) => (all = false) => { if (!winLeaving.left(key, () => leaveTop(false))) leaveTop(Boolean(all)); };
+    askLevel.current = (key) => {
+        const fn = winRefs.current.get(key)?.current;
+        if (fn) return fn("detach");
+        closerOf(key)(false);
+        return undefined;
+    };
 
     // openEditor (Configurações › Temas, Telas e saídas, Editar tema…) lands
     // in this window, a level up — as it does in the console's.
@@ -251,21 +273,22 @@ function DetachedPage() {
         say("O console não recebeu: ele está aberto?");
         return false;
     };
-    const sendChosen = async (stage) => {
+    // keepPrev: a detached Setlist's Item anterior / Próximo item.
+    const sendChosen = async (stage, { keepPrev = false } = {}) => {
         const chosen = stage?.versions ? await chooseSongVersion(stage) : stage;
         if (!chosen) return false;
         if (chosen.blocked) { say(chosen.blocked); return false; }
-        return toConsole("stage.send", { stage: chosen });
+        return toConsole("stage.send", { stage: chosen, by: HERE, ...(keepPrev ? { keepPrev: true } : {}) });
     };
     const host = {
         c, data, logoUrl, askText,
         push: (spec, from) => setStack((s) => winPush(s, spec, from)),
         replaceTop: (props, opts) => setStack((s) => winReplaceTop(s, props, opts)),
-        // Said here too: the console refuses it, but its toast is over there.
+        // Said here too: the console refuses it, but its toast is over there (console.refused).
         sendNow: sendChosen,
         // No stage (the Escola's Enviar ao ar button): what the console's
         // Prévia holds goes, as Enter does — `stage: undefined` is no message.
-        sendStage: (s) => (!s ? toConsole("prev.send", {}) : sendChosen(s)),
+        sendStage: (s) => (!s ? toConsole("prev.send", { by: HERE }) : sendChosen(s)),
         songSaved: (row) => { if (row?.id) relaySend("janela", "song.saved", { song: row }); },
         addMediaToSetlist: (m) => toConsole("setlist.media", Array.isArray(m) ? { mediaIds: m.map((file) => file.id) } : { mediaId: m.id }),
         addMaterial: (m) => toConsole("setlist.material", { material: { id: m.id, title: m.title || "Material" } }),
@@ -275,6 +298,10 @@ function DetachedPage() {
         openWhatsNew: () => toConsole("console.open", { what: "novidades" }, "As novidades abriram no console."),
         openSettings: (section) => toConsole("console.open", { what: "settings", ...(section ? { section } : {}) }, "Configurações abriu no console."),
         plannerFocus: null,
+        // Every page of the window leaves, each through its guard (PanelPage's
+        // panel.close); `stay` when one of them stays.
+        stackNow: () => stackRef.current,
+        leaveAll: (asks) => winLeaving.start(stackRef.current.map((e) => e.key), asks),
     };
 
     // Keys: Esc closes what is on top (a menu, a question, the library, then
@@ -321,7 +348,7 @@ function DetachedPage() {
         if (action === "black") { e.preventDefault(); c.toggleScreen("black"); }
         else if (action === "logo") { e.preventDefault(); c.toggleScreen("logo"); }
         else if (winTop?.page !== "school" && winTop?.page !== "panel") return;
-        else if (action === "send") { e.preventDefault(); toConsole("prev.send", {}); }
+        else if (action === "send") { e.preventDefault(); toConsole("prev.send", { by: HERE }); }
         else if (action === "next" || action === "prev") { e.preventDefault(); c.moveSlide(action === "next" ? 1 : -1); }
         else if (action === "selUp" || action === "selDown") { e.preventDefault(); toConsole("prev.step", { d: action === "selDown" ? 1 : -1 }); }
         else if (action === "clear") { e.preventDefault(); c.clearText(); }
@@ -366,7 +393,7 @@ function DetachedPage() {
                 <div ref={boxRef} className="win-dialog kx-win is-detached" role="main" aria-label={pageTitle(winTop)}>
                     {stack.map((entry, i) => {
                         const active = i === stack.length - 1;
-                        const page = winPage(entry, { active, escRef: winRef(entry.key), onClose: (all = false) => leaveTop(Boolean(all)) }, host);
+                        const page = winPage(entry, { active, escRef: winRef(entry.key), onClose: closerOf(entry.key) }, host);
                         return (
                             <WinCtx.Provider key={entry.key} value={{ back: entry.back, onBack: () => winEsc("back"), onCloseAll: () => winEsc("all"), onResetSize: null, onDetach: null, detached: true, systemFrame }}>
                                 <div className="win-page kx-win-page" hidden={!active}>{page}</div>

@@ -396,7 +396,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [spaceOn, setSpaceOn] = useState(false);
     const overStage = useRef(false);
     const pan = useRef(null);
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); };
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") return leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {

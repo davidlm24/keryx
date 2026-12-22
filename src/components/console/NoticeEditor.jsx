@@ -145,7 +145,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     // changes); the (x) leaves the whole window the same way. Ctrl+S saves
     // — the editor's own key; it defers to a dialog over the editor (its
     // own scrim does not count) and sleeps while another page covers this.
-    if (escRef) escRef.current = (mode) => { if (mode === "esc" && pick) setPick(null); else leave(mode === "all"); };
+    if (escRef) escRef.current = (mode) => { if (mode === "esc" && pick) { setPick(null); return undefined; } return leave(mode === "all"); };
     const keysRef = useRef(null);
     keysRef.current = (e) => {
         if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") || !active) return;
