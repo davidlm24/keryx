@@ -119,6 +119,7 @@ function fakeSpawn(calls, { lines, code = 0, stderr = "", write = true }) {
     return (cmd, args) => {
         calls.push({ cmd, args });
         const child = new EventEmitter();
+        child.pid = 77;
         child.stdout = new EventEmitter();
         child.stderr = new EventEmitter();
         child.exitCode = null;
@@ -146,10 +147,11 @@ test("download: the copy is made, yt-dlp runs with the runtime, the SAME row bec
     const env = setup(t);
     const spawns = [];
     const execs = [];
+    const lowered = [];
     const events = [];
     const yt = createYouTube({
         ...env, importMedia, runtime: { path: "C:\\KERYX\\KERYX.exe", env: { ELECTRON_RUN_AS_NODE: "1" } },
-        emit: (e) => events.push(e),
+        emit: (e) => events.push(e), lower: (p) => lowered.push(p.pid),
         spawn: fakeSpawn(spawns, { lines: ["INFO 11|312|Louvor (Ao Vivo)", "KX 5 11 NA", "KX 11 11 NA", "FILE $FILE"] }),
         execFile: execOk(execs),
     });
@@ -160,6 +162,7 @@ test("download: the copy is made, yt-dlp runs with the runtime, the SAME row bec
     assert.equal(fs.readFileSync(path.join(env.workDir, "yt-dlp.exe"), "utf8"), "bundled", "the copy that updates itself");
     assert.ok(execs.some((c) => c.args[0] === "-U"), "never updated: it updates before the first download");
     assert.equal(spawns.length, 1);
+    assert.deepEqual(lowered, [77], "one priority down, as the ffmpeg it starts (DEZ-207)");
     assert.equal(spawns[0].cmd, path.join(env.workDir, "yt-dlp.exe"));
     const row = env.rows.get("m1");
     assert.match(row.file_url, /^keryx-media:\/\/[0-9a-f-]+\.mp4$/);

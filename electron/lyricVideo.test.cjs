@@ -6,6 +6,7 @@ const os = require("node:os");
 const { EventEmitter } = require("node:events");
 const { segments, fadePlan, ffmpegArgs, mediaPathOf, fileNameFor, createLyricVideo } = require("./lyricVideo.cjs");
 const { cleanLeftovers } = require("./leftovers.cjs");
+const { halfCores } = require("./lowPriority.cjs");
 
 test("segments: the background before the first mark, each slide to the next, the last to the end", () => {
     assert.deepEqual(segments([12, 20, 30], 40), [
@@ -116,6 +117,7 @@ function rig({ held = [] } = {}) {
     }
     const killed = [];
     const procs = [];
+    const lowered = [];
     const told = [];
     const video = createLyricVideo({
         BrowserWindow: Win, dialog: { showSaveDialog: async () => ({ filePath: out }) }, url: "http://127.0.0.1/Render", webPreferences: {},
@@ -127,6 +129,7 @@ function rig({ held = [] } = {}) {
             return proc;
         },
         killTree: (proc) => killed.push(proc.pid),
+        lower: (proc) => lowered.push(proc.pid),
         // A name another program holds open: Windows refuses the rename.
         rename: (from, to) => {
             if (held.includes(path.basename(to))) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
@@ -146,7 +149,7 @@ function rig({ held = [] } = {}) {
     };
     // What is beside the video: the one there before, a part of the new one.
     const beside = () => fs.readdirSync(root).filter((n) => n.endsWith(".mp4"));
-    return { video, out, wins, killed, song, works, encoding, root, tmpRoot, procs, told, beside };
+    return { video, out, wins, killed, song, works, encoding, root, tmpRoot, procs, lowered, told, beside };
 }
 
 // DEZ-035: closing KERYX in the middle left the half video and the drawn
@@ -205,6 +208,19 @@ test("an export that ends takes the name chosen, over the one that was there", a
     assert.equal(fs.readFileSync(r.out, "utf8"), "the new video");
     assert.deepEqual(r.beside(), ["Culto.mp4"]);
     assert.deepEqual([r.told.at(-1).phase, r.told.at(-1).out, r.told.at(-1).beside], ["done", r.out, false]);
+});
+
+// DEZ-207: an export during the service took every core at the projector's own
+// priority.
+test("the encode runs one priority down, on half the cores", async () => {
+    const r = rig();
+    await r.encoding();
+    assert.deepEqual(r.lowered, [1]);
+    const { args } = r.procs[0];
+    const half = String(halfCores());
+    assert.equal(args[args.indexOf("-c:v") + 2], "-threads");
+    assert.deepEqual([args[args.indexOf("-threads") + 1], args[args.indexOf("-filter_complex_threads") + 1]], [half, half]);
+    r.video.stop();
 });
 
 test("the old video open in a player: the new one is kept under a free name, and says so", async () => {

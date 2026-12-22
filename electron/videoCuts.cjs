@@ -16,6 +16,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
+const { lowPriority, halfCores } = require("./lowPriority.cjs");
 
 const FFMPEG = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
 const FPS = 10; // frames a second read: a cut is placed within 0,1 s
@@ -91,10 +92,11 @@ function cropFilter(crop) {
 }
 
 // ffmpeg's arguments: the video only, its scene score per frame to stdout.
-function cutsArgs({ input, crop = null }) {
+// `threads`: how many may decode it (0 = every core).
+function cutsArgs({ input, crop = null, threads = 0 }) {
     const band = cropFilter(crop);
     const vf = [`fps=${FPS}`, `scale=${WIDTH}:-2`, band, "select='gte(scene,0)'", "metadata=print:file=-"].filter(Boolean).join(",");
-    return ["-hide_banner", "-nostats", "-nostdin", "-i", input, "-an", "-sn", "-dn", "-vf", vf, "-f", "null", "-"];
+    return ["-hide_banner", "-nostats", "-nostdin", ...(threads ? ["-threads", String(threads)] : []), "-i", input, "-an", "-sn", "-dn", "-vf", vf, "-f", "null", "-"];
 }
 
 // "Duration: 00:03:58.12," in ffmpeg's log -> seconds, or null.
@@ -124,7 +126,7 @@ function killTree(p) {
     try { spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true }); } catch { p.kill(); }
 }
 
-function createVideoCuts({ toolsDir, mediaDir, log = console, run = spawn, kill = killTree }) {
+function createVideoCuts({ toolsDir, mediaDir, log = console, run = spawn, kill = killTree, lower = lowPriority }) {
     const jobs = new Map();
     const ffmpegPath = () => path.join(toolsDir, FFMPEG);
     const hasFfmpeg = () => { try { return fs.existsSync(ffmpegPath()); } catch { return false; } };
@@ -144,7 +146,8 @@ function createVideoCuts({ toolsDir, mediaDir, log = console, run = spawn, kill 
         let out = "";
         let pending = "";
         let err = "";
-        const proc = run(ffmpegPath(), cutsArgs({ input: file, crop }), { windowsHide: true });
+        const proc = run(ffmpegPath(), cutsArgs({ input: file, crop, threads: halfCores() }), { windowsHide: true });
+        lower(proc);
         j.proc = proc;
         proc.stdout.on("data", (d) => {
             const s = d.toString();

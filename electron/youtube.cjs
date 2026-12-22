@@ -28,6 +28,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const childProcess = require("node:child_process");
 const { StringDecoder } = require("node:string_decoder");
+const { lowPriority } = require("./lowPriority.cjs");
 
 const fsp = fs.promises;
 
@@ -215,7 +216,7 @@ function youtubeNote(job, title) {
 
 function createYouTube({
     toolsDir, workDir, mediaDir, importMedia, store, runtime = null, emit = () => {}, notify = () => {}, log = () => {},
-    fetchImpl = (...a) => fetch(...a), spawn = childProcess.spawn, execFile = childProcess.execFile, kill = killTree, now = () => Date.now(),
+    fetchImpl = (...a) => fetch(...a), spawn = childProcess.spawn, execFile = childProcess.execFile, kill = killTree, lower = lowPriority, now = () => Date.now(),
 } = {}) {
     const bundled = path.join(toolsDir, YTDLP);
     const working = path.join(workDir, YTDLP);
@@ -392,6 +393,7 @@ function createYouTube({
                 env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1", ...(runtime?.env || {}) },
             });
             job.child = child;
+            lower(child);
             let t = null;
             let file = null;
             let meta = null;

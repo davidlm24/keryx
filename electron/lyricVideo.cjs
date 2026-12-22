@@ -26,6 +26,7 @@ const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 const { retrying } = require("./retry.cjs");
+const { lowPriority, halfCores } = require("./lowPriority.cjs");
 
 const FFMPEG = "ffmpeg.exe";
 const FPS = 30;
@@ -102,9 +103,10 @@ const START_FADE = 0.15;
 // `at` the picture fades to black and the sound out, over `fade`.
 // `from` (the song's Início, s in the file): the sound starts there, coming
 // in over START_FADE; the times above are already the video's (trimmed).
-function ffmpegArgs({ segs, fade = 0, frameFile, audio, out, total, end = null, from = 0 }) {
+// `threads`: how many it may use (0 = every core).
+function ffmpegArgs({ segs, fade = 0, frameFile, audio, out, total, end = null, from = 0, threads = 0 }) {
     const plan = fadePlan(segs, fade);
-    const args = ["-y", "-hide_banner", "-nostats", "-progress", "pipe:1"];
+    const args = ["-y", "-hide_banner", "-nostats", "-progress", "pipe:1", ...(threads ? ["-filter_complex_threads", String(threads)] : [])];
     segs.forEach((s, k) => args.push("-loop", "1", "-framerate", String(FPS), "-t", String(r3(plan.lens[k])), "-i", frameFile(s.frame)));
     if (audio) args.push(...(from > 0 ? ["-ss", String(r3(from))] : []), "-i", audio);
     const n = segs.length;
@@ -126,7 +128,7 @@ function ffmpegArgs({ segs, fade = 0, frameFile, audio, out, total, end = null, 
     args.push("-filter_complex", [...prep, chain].join(";"), "-map", "[v]");
     const af = [from > 0 ? `afade=t=in:st=0:d=${START_FADE}` : "", outFade ? `afade=t=out:st=${r3(end.at)}:d=${r3(end.fade)}:curve=cub` : ""].filter(Boolean).join(",");
     if (audio) args.push("-map", `${n}:a:0?`, ...(af ? ["-af", af] : []), "-c:a", "aac", "-b:a", "192k");
-    args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", String(FPS), "-t", String(r3(total)), "-movflags", "+faststart", out);
+    args.push("-c:v", "libx264", ...(threads ? ["-threads", String(threads)] : []), "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", String(FPS), "-t", String(r3(total)), "-movflags", "+faststart", out);
     return args;
 }
 
@@ -156,9 +158,9 @@ const fileNameFor = (title) => `${String(title || "Música").replace(/[\\/:*?"<>
 
 const taskkill = (proc) => { try { spawnSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true }); } catch { proc.kill(); } };
 
-// spawnProc and killTree are ffmpeg's and rename the file system's, injected
-// by the tests.
-function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir, mediaDir, emit = () => {}, log = console, tmpRoot = os.tmpdir(), spawnProc = spawn, killTree = taskkill, rename = fs.renameSync }) {
+// spawnProc, killTree and lower are ffmpeg's and rename the file system's,
+// injected by the tests.
+function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir, mediaDir, emit = () => {}, log = console, tmpRoot = os.tmpdir(), spawnProc = spawn, killTree = taskkill, lower = lowPriority, rename = fs.renameSync }) {
     const jobs = new Map();
     const ffmpegPath = () => path.join(toolsDir, FFMPEG);
     const hasFfmpeg = () => { try { return fs.existsSync(ffmpegPath()); } catch { return false; } };
@@ -245,9 +247,10 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         if (missing) return fail(j, "Um slide não foi desenhado.");
         j.half = halfOf(j.out, j.id);
         try { fs.writeFileSync(path.join(j.dir, HALF_NOTE), j.half); } catch { /* only a crash needs it */ }
-        const args = ffmpegArgs({ segs, fade: j.fade, frameFile, audio: j.audio, out: j.half, total: cut.total, end: cut.end, from: j.from });
+        const args = ffmpegArgs({ segs, fade: j.fade, frameFile, audio: j.audio, out: j.half, total: cut.total, end: cut.end, from: j.from, threads: halfCores() });
         tell(j, { phase: "encode", pct: 0 });
         const proc = spawnProc(ffmpegPath(), args, { windowsHide: true });
+        lower(proc);
         j.proc = proc;
         let err = "";
         let buf = "";
