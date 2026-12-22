@@ -14,24 +14,13 @@ import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { useDialogFocus } from "./useDialogFocus";
 import { uploadFile } from "@/lib/mediaImport";
+import { mediaLength } from "@/lib/mediaLength";
 import { mmss } from "@/lib/console/libraryRows";
 import {
     TAKE_KEYS, TAKE_VOCALS, takesOf, defaultTake, takeLabel, guessTake, canHaveTakes,
     addTake, setTake, setDefaultTake, removeTake, splitTake, joinRows, joinTakes, joinSongs, filesOfMedia,
 } from "@/lib/console/mediaTakes";
 
-// A file's length, read from the file itself (0 when it cannot be read).
-const lengthOf = (url) => new Promise((resolve) => {
-    const el = document.createElement("video");
-    let done = false;
-    const end = (v) => { if (done) return; done = true; el.removeAttribute("src"); el.load(); resolve(v); };
-    el.preload = "metadata";
-    el.muted = true;
-    el.onloadedmetadata = () => end(Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration) : 0);
-    el.onerror = () => end(0);
-    setTimeout(() => end(0), 8000);
-    el.src = url;
-});
 // A video's still and codec are its file's: a new default's are made again
 // (usePosterBackfill, useCodecBackfill).
 const fileReset = (m, patch) => (m.type === "video" && patch.file_url ? { thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null } : {});
@@ -48,7 +37,7 @@ export function useTakeActions({ say }) {
     return {
         add: (m, file) => run(async () => {
             const { file_url } = await uploadFile(file);
-            const duration = await lengthOf(file_url);
+            const duration = await mediaLength(file_url);
             const row = await fresh(m);
             // The row's own file, when this is its second: its name, else the lyric's key.
             let first = {};
@@ -73,7 +62,7 @@ export function useTakeActions({ say }) {
         // Localizar…: another file in the take's place; the songs on the old one follow.
         locate: (m, takeId, file) => run(async () => {
             const { file_url } = await uploadFile(file);
-            const duration = await lengthOf(file_url);
+            const duration = await mediaLength(file_url);
             const row = await fresh(m);
             const t = takesOf(row).find((x) => x.id === takeId);
             if (!t) return null;
@@ -118,7 +107,7 @@ export function useTakeActions({ say }) {
             const songs = (await Promise.all([...new Set(list.flatMap(filesOfMedia))].map(songsOn))).flat();
             const { keep, lose } = joinSongs(list, mainId, songs);
             // A file whose length was never read gets it now.
-            const takes = await Promise.all((plan.patch.takes || []).map(async (t) => (t.duration ? t : { ...t, duration: await lengthOf(t.file_url) })));
+            const takes = await Promise.all((plan.patch.takes || []).map(async (t) => (t.duration ? t : { ...t, duration: await mediaLength(t.file_url) })));
             const saved = await write(main, { ...plan.patch, takes });
             await repoint(lose, "");
             for (const id of plan.remove) {

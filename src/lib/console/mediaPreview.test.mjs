@@ -219,6 +219,9 @@ test("an aviso saved again is the one in the Prévia, still the Setlist's item (
     const rascunho = stageFromPiece({ ...aviso("rascunho", "19h") });
     assert.equal(prevAfterNoticeSave(rascunho, aviso("p9", "20h"), { draft: true }).id, "piece:p9");
     assert.equal(prevAfterNoticeSave(rascunho, aviso("p9", "20h")), rascunho, "another aviso's draft");
+    // Deleted elsewhere and saved as a new one (DEZ-442): the old one leaves the Prévia.
+    assert.equal(prevAfterNoticeSave(prepared, aviso("p9", "20h"), { was: "p1" }).id, "piece:p9");
+    assert.equal(prevAfterNoticeSave(prepared, aviso("p9", "20h")), prepared);
     // Anything else is the same object: nothing to put.
     for (const other of [null, stageFromPiece(aviso("p3", "x")), stageFromSong(data([lyric]).songs[0])]) assert.equal(prevAfterNoticeSave(other, aviso("p1", "20h")), other);
 });

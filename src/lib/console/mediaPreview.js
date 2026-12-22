@@ -77,9 +77,9 @@ export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlaybac
 // `row` in its place: the aviso itself, still the Setlist's item it was; its
 // entry in Tocar todos; `draft`: a new one put there before it had a row
 // (NoticeEditor.jsx). Any other Prévia: the same object.
-export function prevAfterNoticeSave(prev, row, { draft = false } = {}) {
+export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } = {}) {
     if (!prev || !row?.id) return prev;
-    if (prev.id === `piece:${row.id}` || (draft && prev.id === "piece:rascunho")) {
+    if (prev.id === `piece:${row.id}` || prev.id === `piece:${was}` || (draft && prev.id === "piece:rascunho")) {
         const stage = stageFromPiece(row);
         return { ...stage, args: { ...prev.args, ...stage.args } };
     }
