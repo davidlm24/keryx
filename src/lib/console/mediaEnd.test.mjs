@@ -118,8 +118,12 @@ test("a song's Fim holds when its text leaves the screens and the playback goes 
     // Another version of the file, the player's bar, a song with no Mídia row.
     assert.equal(endLengthOf({ url: "keryx-media://pb-A.mp3", title: "Canção" }, endOf), 80);
     assert.equal(endLookup([], [song])({ url, title: "Canção" })?.at, 80);
-    // The file's own Fim first; a file sent from the Mídia plays as the file says.
-    assert.equal(endLookup([{ ...file, end_at: 70 }], [song])({ url, title: "Canção" })?.at, 70);
+    // The song's own Fim first, as while its text was on air: with the file's at
+    // 70 s, Limpar at 60 would cut it short and at 75 let it play to the end.
+    const both = endLookup([{ ...file, end_at: 70 }], [song, { ...song, id: "s4", title: "Sem fim", end_at: null }]);
+    assert.equal(both({ url, title: "Canção" })?.at, 80);
+    assert.equal(both({ url, title: "Sem fim" })?.at, 70, "a song with none ends where the file does");
+    // A file sent from the Mídia plays as the file says.
     assert.equal(endOf({ id: "m2", url, title: "Canção" }), null);
     // Two songs on one file: each its own.
     const two = endLookup([file], [song, { ...song, id: "s2", title: "Outra", end_at: 150 }, { ...song, id: "s3", title: "Inteira", end_at: null }]);

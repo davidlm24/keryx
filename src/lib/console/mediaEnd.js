@@ -38,8 +38,8 @@ export function rowEnd(row) {
 // A lookup from a live item to its row's end: by the Media id the item
 // carries, else by its url. null = the file plays to its end; undefined = no
 // row knows it (deleted from the Mídia: createEndWatch keeps the last one).
-// A song's playback (it carries no id) whose file has none takes the song's
-// own, by the file and the song's title: its Fim still holds once its text
+// A song's playback (it carries no id) takes the song's own first, by the file
+// and the song's title: its Fim still holds, at the same second, once its text
 // left the screens (Limpar, a verse sent over it; audit DEZ-385).
 export function endLookup(rows, songs = []) {
     const byId = new Map();
@@ -61,9 +61,8 @@ export function endLookup(rows, songs = []) {
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return null;
-        const own = item.id ? byId.get(String(item.id)) : byUrl.get(item.url);
-        const other = item.id ? byUrl.get(item.url) : bySong.get(`${item.url}|${item.title || ""}`);
-        return own || (other ?? own);
+        const own = item.id ? byId.get(String(item.id)) : bySong.get(`${item.url}|${item.title || ""}`);
+        return own || (byUrl.get(item.url) ?? own);
     };
 }
 
