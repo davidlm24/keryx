@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "./bulkDelete.js";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "./bulkDelete.js";
 import { focusesCancel } from "./confirm.js";
 import { backgroundList } from "./backgroundPrefs.js";
 
@@ -35,6 +35,30 @@ test("rows a Setlist uses: said once, by culto; their items leave too", () => {
     assert.deepEqual(setlistLines(["s1"], { serviceItems: items, services }, NOUNS.media), ["Ele está na setlist de Domingo 20/10: o item sai de lá também."]);
     assert.deepEqual(setlistLines(["s9"], { serviceItems: items, services }), [], "unused: no warning");
     assert.deepEqual(itemsUsing([""], items), [], "an item that points at nothing is never matched");
+});
+
+test("rows a modelo de culto uses: said, and what each modelo is left with (DEZ-379)", () => {
+    const templates = [{ id: "t1", items: [{ contentId: "s1", order: 0 }, { contentId: "s2", order: 1 }] }, { id: "t2", items: [{ contentId: "s2", order: 0 }] }, { id: "t3", items: null }];
+    assert.deepEqual(templateLines(["s1"], templates), ["Ela está em 1 modelo de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s2"], templates, NOUNS.notice), ["Ele está em 2 modelos de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s1", "s2"], templates), ["2 estão em 2 modelos de culto: saem de lá também."]);
+    assert.deepEqual(templateLines(["s1", "s9"], templates), ["1 está em 1 modelo de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s9"], templates), []);
+    assert.deepEqual(templatesWithout(["s1"], templates), [{ id: "t1", items: [{ contentId: "s2", order: 0 }] }]);
+});
+
+test("a playback deleted takes its versions with it: who had picked one (DEZ-381)", () => {
+    const row = { id: "m1", type: "audio", file_url: "u/g", take_id: "g", takes: [{ id: "g", key: "G", vocal: "back", file_url: "u/g" }, { id: "a", key: "A", vocal: "noback", file_url: "u/a" }] };
+    const songs = [{ id: "s1", title: "Santo", audio_url: "u/g" }, { id: "s2", title: "Outra", audio_url: "u/z" }];
+    const item = (extra) => ({ id: "i", serviceId: "dom", type: "SONG", title: "Santo", contentId: "s1", take_id: "a", ...extra });
+    const uses = "“Santo” usa este playback: fica só com a versão padrão, as outras saem.";
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item()] }), ["“Santo” está na versão A · sem back na setlist de Domingo 20/10: volta para a padrão.", uses]);
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item({ take_id: "" }), item({ take_id: "g" }), item({ take_id: "x" }), item({ contentId: "s2" })] }), [uses], "the default, or a version that is not there: nothing to lose");
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [], templates: [{ name: "Ceia", items: [item()] }] }), ["“Santo” está na versão A · sem back no modelo de culto Ceia: volta para a padrão.", uses]);
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item(), item({ serviceId: "qua" })] })[0], "2 itens de setlist escolheram outra versão: voltam para a padrão.");
+    assert.deepEqual(versionLines([{ ...row, takes: null }], { songs, services, serviceItems: [item()] }), [], "one file: the song keeps it");
+    assert.deepEqual(versionLines([row], { songs: [songs[1]], services }), []);
+    assert.deepEqual(versionLines([row], { songs: [songs[0], { id: "s3", title: "Santo 2", audio_url: "u/a" }], services }), ["2 músicas usam este playback: ficam só com a versão padrão, as outras saem."]);
 });
 
 test("themes: the default and everything that names them", () => {

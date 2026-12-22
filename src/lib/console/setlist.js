@@ -35,11 +35,12 @@ export const playableItems = (items) => (items || []).filter((i) => !isSection(i
 // The playable neighbours of the item on air, in SETLIST order (never the
 // history): { prev, next, prevIndex, nextIndex } (indexes in `items`, null
 // when there is none). With nothing on air (airId unknown) next is the first
-// playable item and prev is none. Sections and disabled items are skipped.
+// playable item and prev is none. Sections, disabled items and the ones whose
+// song or file is gone (`lost`, cultoFiles.js) are skipped.
 export function neighbours(items, airId) {
     const list = items || [];
     const at = airId ? list.findIndex((i) => i.id === airId) : -1;
-    const ok = (i) => !isSection(list[i]) && list[i].enabled !== false;
+    const ok = (i) => !isSection(list[i]) && list[i].enabled !== false && !list[i].lost;
     let nextIndex = null;
     for (let i = at + 1; i < list.length; i++) if (ok(i)) { nextIndex = i; break; }
     let prevIndex = null;

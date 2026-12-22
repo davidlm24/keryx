@@ -2,7 +2,7 @@ import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
 import { materialUrl } from "@/lib/console/materialFile";
 import { pageFile, pagesGone } from "@/lib/presentation";
-import { isLocalMedia, askedWhile, comingFiles } from "@/lib/console/cultoFiles";
+import { isLocalMedia, askedWhile, comingFiles, markLost } from "@/lib/console/cultoFiles";
 import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere, stillComing } from "@/lib/console/cultoLooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -222,7 +222,11 @@ export function useRundown(activeId, library) {
     // The Setlist's empty state waits for the services and its items (POL-03).
     const loaded = answered(servicesQ) && (!serviceId || answered(itemsQ));
     const shown = useMemo(() => items.filter((i) => i.enabled !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), [items]);
-    const resolved = useMemo(() => playbackItems(shown, library.media, library.songs), [shown, library.media, library.songs]);
+    const { songs, media, backgroundMedia, pieces, materials } = library;
+    const { songs: songsRead, media: mediaRead, pieces: piecesRead, materials: materialsRead } = library.read;
+    const resolved = useMemo(() => markLost(playbackItems(shown, media, songs), {
+        songs, media: [...media, ...backgroundMedia], pieces, materials, read: { songs: songsRead, media: mediaRead, pieces: piecesRead, materials: materialsRead },
+    }), [shown, songs, media, backgroundMedia, pieces, materials, songsRead, mediaRead, piecesRead, materialsRead]);
     return { services, view, items: resolved, loaded };
 }
 

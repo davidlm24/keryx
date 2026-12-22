@@ -89,6 +89,19 @@ export function goneItems(items, { read = {}, ...lists } = {}) {
         return Boolean(key && it.contentId && read[key]) && !(lists[key] || []).some((r) => r.id === it.contentId);
     });
 }
+// The Setlist's items with those marked `lost`: Próximo item and the Autoplay
+// walk past them (setlist.js neighbours, autoplay.js nextPlayable) instead of
+// stopping there every time (DEZ-406). The same list when there is none.
+export function markLost(items, lists) {
+    const gone = new Set(goneItems(items, lists));
+    return gone.size ? items.map((it) => (gone.has(it) ? { ...it, lost: true } : it)) : items;
+}
+// The ones walked past from one item to the next (`toId` null: to the end).
+export function lostBetween(items, fromId, toId) {
+    const at = items.findIndex((it) => it.id === fromId);
+    const to = items.findIndex((it) => it.id === toId);
+    return items.slice(at + 1, to < 0 ? items.length : to).filter((it) => it.lost && it.enabled !== false);
+}
 const named = (it) => `“${it.title || "Sem título"}”`;
 // Said when such an item is prepared or sent, and after a modelo or another
 // culto brings some into a Setlist ("" with none).

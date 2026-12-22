@@ -1,4 +1,5 @@
 import { backgroundActions } from "./backgroundPrefs.js";
+import { filesOfMedia, defaultTake, takeLabel, takesOf } from "./mediaTakes.js";
 
 // Deleting several items at once (owner 2026-10-21, the "Seleção múltipla"
 // mockup, M5 = A): ONE question (useConfirm), opening on Cancelar, that names
@@ -8,14 +9,16 @@ import { backgroundActions } from "./backgroundPrefs.js";
 //
 // What "in use" means, by kind:
 //   song, media, notice, material   a Setlist item points at it (contentId);
-//                                   those items leave the setlist too
+//                                   those items leave the setlist too, and
+//                                   the modelos de culto (DEZ-379)
 //   theme                           songs (theme_id or a part's), cultos,
 //                                   modelos, the per-kind defaults, outputs,
 //                                   the theme marked padrão: they fall back
 //                                   to the default, as one theme always did
 // A Mídia row deleted keeps its file in the media folder, so a song or a
 // theme that uses the file as audio or background keeps working: only the
-// Setlist, which points at the row, needs saying.
+// Setlist, which points at the row, needs saying — and a playback's versions,
+// which are the row's alone (versionLines).
 
 // pt-BR nouns: [singular, plural, feminine].
 export const NOUNS = Object.freeze({
@@ -69,6 +72,51 @@ export function setlistLines(ids, { serviceItems = [], services = [] } = {}, nou
     const places = where.length === 1 ? `na setlist de ${serviceName(where[0])}` : `em ${where.length} setlists`;
     return [`${subject} ${places}: ${using.length === 1 ? "o item sai" : "os itens saem"} de lá também.`];
 }
+
+// The modelos de culto that hold any of `ids`, as they are left without them:
+// [{ id, items }] (a modelo applied later brought the deleted item back).
+const listOf = (v) => (Array.isArray(v) ? v : []);
+export function templatesWithout(ids, templates = []) {
+    const set = new Set(ids);
+    return templates.filter((t) => itemsUsing(set, listOf(t?.items)).length)
+        .map((t) => ({ id: t.id, items: t.items.filter((it) => !set.has(it?.contentId)).map((it, order) => ({ ...it, order })) }));
+}
+export function templateLines(ids, templates = [], noun = NOUNS.song) {
+    const n = new Set(templates.flatMap((t) => itemsUsing(ids, listOf(t?.items)).map((it) => it.contentId))).size;
+    if (!n) return [];
+    const many = templatesWithout(ids, templates).length;
+    const subject = ids.length === 1 ? `${noun[2] ? "Ela" : "Ele"} está` : `${n} ${n === 1 ? "está" : "estão"}`;
+    return [`${subject} em ${many} ${plural(many, ["modelo de culto", "modelos de culto"])}: ${n === 1 ? "sai" : "saem"} de lá também.`];
+}
+
+// A playback's versions (mediaTakes.js) live in its Mídia row alone: deleted,
+// the songs on it keep one file and the Setlist items that had picked another
+// version go back to it, with nothing on the row to show it (DEZ-381).
+// The rows with versions, each with the songs on any of its files.
+const withVersions = (rows, songs) => rows.filter((m) => takesOf(m).length > 1)
+    .map((m) => { const files = new Set(filesOfMedia(m)); return { m, def: defaultTake(m), songs: songs.filter((s) => s?.audio_url && files.has(s.audio_url)) }; });
+export function versionLines(rows, { songs = [], serviceItems = [], services = [], templates = [] } = {}) {
+    const picks = [];
+    const using = [];
+    const places = [...serviceItems.map((it) => [it, () => `na setlist de ${serviceName(services.find((s) => s.id === it.serviceId))}`]),
+        ...templates.flatMap((t) => listOf(t?.items).map((it) => [it, () => `no modelo de culto ${t.name || "sem nome"}`]))];
+    for (const { m, def, songs: on } of withVersions(rows, songs)) {
+        using.push(...on);
+        const ids = new Set(on.map((s) => s.id));
+        for (const [it, where] of places) {
+            const t = it?.take_id && it.take_id !== def.id && String(it.type || "").toUpperCase() === "SONG" && ids.has(it.contentId) ? takesOf(m).find((x) => x.id === it.take_id) : null;
+            if (t) picks.push({ it, t, where });
+        }
+    }
+    const lines = [];
+    if (picks.length === 1) lines.push(`“${picks[0].it.title || "Sem título"}” está ${takeLabel(picks[0].t) ? `na versão ${takeLabel(picks[0].t)}` : "em outra versão"} ${picks[0].where()}: volta para a padrão.`);
+    else if (picks.length) lines.push(`${picks.length} itens de setlist escolheram outra versão: voltam para a padrão.`);
+    if (using.length) lines.push(`${using.length === 1 ? `“${using[0].title || "Sem título"}” usa` : `${using.length} músicas usam`} este playback: ${using.length === 1 ? "fica" : "ficam"} só com a versão padrão, as outras saem.`);
+    return lines;
+}
+// The songs on another version's file take the default's, which is what they
+// played while the row was there (songsForPlayback): [{ id, audio_url }].
+export const songsToDefault = (rows, songs = []) => withVersions(rows, songs).flatMap(({ m, def, songs: on }) => on.filter((s) => s.audio_url !== (def?.file_url || m.file_url)).map((s) => ({ id: s.id, audio_url: def?.file_url || m.file_url })));
 
 // Where themes are named (`data`: the rows the console holds). -> lines.
 export function themeLines(ids, { songs = [], services = [], templates = [], outputPrefs = [], user = null, themes = [] } = {}) {

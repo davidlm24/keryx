@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote, askedWhile, comingFiles } from "./cultoFiles.js";
+import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote, markLost, lostBetween, askedWhile, comingFiles } from "./cultoFiles.js";
+import { neighbours } from "./setlist.js";
+import { nextPlayable } from "./autoplay.js";
 
 const base = "http://127.0.0.1:7700/media/";
 
@@ -68,6 +70,26 @@ test("a Setlist item whose content was deleted, judged only by a list that was r
     assert.equal(goneNote([]), "");
     assert.equal(goneNote([items[1]]), " “Jardim” não existe mais no KERYX: troque ou tire o item.");
     assert.equal(goneNote([items[1], items[2]]), " “Jardim” e “Retiro” não existem mais no KERYX: troque ou tire os itens.");
+});
+
+test("the Setlist walks past an item whose song or file is gone, and says so (DEZ-406)", () => {
+    const items = [{ id: "a", type: "SONG", title: "Hino", contentId: "s1" }, { id: "x", type: "VIDEO", title: "Vinheta", contentId: "m9" }, { id: "b", type: "TEXT", title: "Aviso" }, { id: "z", type: "SONG", title: "Jardim", contentId: "s9" }];
+    const lists = { songs: [{ id: "s1" }], media: [], pieces: [], materials: [] };
+    const read = { songs: true, media: true, pieces: true, materials: true };
+    const marked = markLost(items, { ...lists, read });
+    assert.deepEqual(marked.map((it) => Boolean(it.lost)), [false, true, false, true]);
+    assert.equal(marked[0], items[0]);
+    assert.equal(neighbours(marked, "a").next.id, "b");
+    assert.equal(neighbours(marked, "b").next, null);
+    assert.equal(neighbours(marked, "b").prev.id, "a");
+    assert.equal(nextPlayable(marked, "a").id, "b");
+    assert.equal(nextPlayable(marked, "b"), null);
+    assert.deepEqual(lostBetween(marked, "a", "b").map((it) => it.id), ["x"]);
+    assert.deepEqual(lostBetween(marked, "b", null).map((it) => it.id), ["z"], "to the end of the list");
+    assert.deepEqual(lostBetween(marked, "x", "b"), []);
+    const all = items.filter((it) => it.id !== "x" && it.id !== "z");
+    assert.equal(markLost(all, { ...lists, read }), all, "none gone: the same list");
+    assert.equal(markLost(items, { ...lists, read: { ...read, songs: false, media: false } }), items, "not read yet: nothing is gone by that");
 });
 
 test("a file that left the sync's waiting list is still coming until the disk is asked again", () => {
