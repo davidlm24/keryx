@@ -634,16 +634,37 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie: both } })).status, 200);
 });
 
-test("event streams: a client that stopped reading is dropped", () => {
-    let destroyed = false;
-    const written = [];
-    const slow = { res: { writableLength: 300 * 1024, destroy: () => { destroyed = true; }, write: (x) => written.push(x) } };
-    assert.equal(writeFrame(slow, "data: x\n\n"), false);
-    assert.equal(destroyed, true);
-    assert.deepEqual(written, []);
-    const fine = { res: { writableLength: 10, destroy: () => assert.fail("kept"), write: (x) => written.push(x) } };
-    assert.equal(writeFrame(fine, "data: y\n\n"), true);
-    assert.deepEqual(written, ["data: y\n\n"]);
+test("event streams: a client that stopped reading is dropped, not one with much to read", () => {
+    const client = (waiting) => ({ res: { writableLength: waiting, sent: 0, gone: false, write() { this.sent += 1; }, destroy() { this.gone = true; } } });
+    const MB = 1024 * 1024;
+    const slow = client(MB);
+    assert.equal(writeFrame(slow, "data: x\n\n", 1000), true, "a burst just went out");
+    assert.equal(writeFrame(slow, "data: x\n\n", 9000), true);
+    assert.equal(writeFrame(slow, "data: x\n\n", 11000), false, "10 s without catching up");
+    assert.equal(slow.res.gone, true);
+    assert.equal(slow.res.sent, 2);
+    // It caught up in between: a later burst starts the count again.
+    const fine = client(MB);
+    writeFrame(fine, "data: x\n\n", 1000);
+    fine.res.writableLength = 10;
+    assert.equal(writeFrame(fine, "data: y\n\n", 11000), true);
+    fine.res.writableLength = MB;
+    assert.equal(writeFrame(fine, "data: z\n\n", 12000), true);
+    assert.equal(writeFrame(client(17 * MB), "data: x\n\n", 1000), false, "never past 16 MB");
+});
+
+// DEZ-065: an import or a sync writes hundreds of rows in one go, and every
+// screen on the network fell at once ("Reconectando…" over the projection).
+test("event streams: hundreds of rows at once reach every screen, none is dropped", async (t) => {
+    const f = await started();
+    t.after(() => f.lan.stop());
+    const streams = [await fetch(`${f.base}/api/events?screen=%2FPastorView`), await fetch(`${f.base}/api/events?screen=%2FStageView`)];
+    f.store.call("ServiceItem", "bulkCreate", [Array.from({ length: 500 }, (_, i) => ({ title: `Item ${i}`, serviceId: "s1", notes: "x".repeat(3000) }))]);
+    for (const res of streams) {
+        const text = await framesUntil(res, (x) => x.includes('"Item 499"'));
+        assert.equal(text.match(/"title":"Item \d+"/g).length, 500);
+    }
+    assert.equal(f.lan.clients().length, 2);
 });
 
 test("remote: the phone's page is a home-screen app; the screens' pages are not", async (t) => {

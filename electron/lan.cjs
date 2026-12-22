@@ -299,10 +299,18 @@ function createRemoteGate(now = steadyNow) {
 const REMOTE_META = '<meta name="theme-color" content="#0d0d0c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="KERYX"><link rel="manifest" href="/remote.webmanifest"><link rel="apple-touch-icon" href="/icons/keryx-512.png">';
 
 // An event stream that stopped reading (a phone asleep on a bad Wi-Fi):
-// past this much waiting to be sent it is dropped; EventSource comes back.
+// over MAX_BACKLOG waiting to be sent for STUCK_MS, or past HARD_BACKLOG at
+// all, it is dropped; EventSource comes back. The time is what tells it from
+// a screen that reads well: an import or a sync writes hundreds of rows in
+// one go, before anyone could read the first (DEZ-065).
 const MAX_BACKLOG = 256 * 1024;
-function writeFrame(client, frame) {
-    if (client.res.writableLength > MAX_BACKLOG) {
+const HARD_BACKLOG = 16 * 1024 * 1024;
+const STUCK_MS = 10000;
+function writeFrame(client, frame, now = steadyNow()) {
+    const waiting = client.res.writableLength;
+    if (waiting <= MAX_BACKLOG) client.behind = null;
+    else client.behind = client.behind ?? now;
+    if (waiting > HARD_BACKLOG || (client.behind != null && now - client.behind >= STUCK_MS)) {
         client.res.destroy();
         return false;
     }
