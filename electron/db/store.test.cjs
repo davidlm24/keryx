@@ -684,3 +684,72 @@ test("snapshot: a church preference cleared here goes as cleared, with recording
     const never = a.outbox().filter((c) => c.entity === "User").flatMap((c) => Object.keys(c.row));
     assert.equal(never.includes("alert_look"), false, "a field nobody ever set is not sent as empty");
 });
+
+test("a computer whose clock is behind still wins with what it edits after receiving the other's", () => {
+    const logs = [];
+    const slow = createStore({ file: ":memory:", schema, log: (m) => logs.push(m) });
+    const fast = fresh();
+    const hour = 3600_000;
+    const real = Date;
+    // The fast computer's clock is an hour ahead.
+    const ahead = (fn) => {
+        global.Date = class extends real {
+            constructor(...a) { if (a.length) super(...a); else super(real.now() + hour); }
+            static now() { return real.now() + hour; }
+        };
+        try { return fn(); } finally { global.Date = real; }
+    };
+    const song = ahead(() => fast.call("Song", "create", [{ title: "v1", artist: "x" }]));
+    const other = ahead(() => fast.call("Song", "create", [{ title: "Sai" }]));
+    ahead(() => fast.call("User", "update", [PROFILE_ID, { active_service_id: "fast", church_name: "F" }]));
+    let fromFast = carry(fast, slow);
+    let fromSlow = 0;
+    const meet = () => { fromSlow = carry(slow, fast, fromSlow); fromFast = carry(fast, slow, fromFast); };
+
+    const edited = slow.call("Song", "update", [song.id, { title: "corrigida" }]);
+    assert.equal(slow.outbox().at(-1).at, edited.updated_date, "the row, its version and its line say one date");
+    slow.call("Song", "delete", [other.id]);
+    slow.call("User", "update", [PROFILE_ID, { active_service_id: "slow", song_themes: true, church_name: "S" }]);
+    meet();
+    assert.equal(fast.call("Song", "get", [song.id]).title, "corrigida");
+    assert.equal(fast.call("Song", "filter", [{ id: other.id }]).length, 0, "a delete too");
+    assert.equal(fast.call("User", "get", [PROFILE_ID]).active_service_id, "slow", "and each preference of one write");
+    assert.equal(fast.call("User", "get", [PROFILE_ID]).church_name, "S");
+
+    // The fast one then edits another field: the correction stays on both.
+    ahead(() => fast.call("Song", "update", [song.id, { artist: "y" }]));
+    meet();
+    for (const s of [slow, fast]) assert.equal(s.call("Song", "get", [song.id]).title, "corrigida");
+    // bulkUpdate and saveTimeline are edits like the others.
+    slow.call("Song", "bulkUpdate", [[{ id: song.id, title: "em lote" }]]);
+    meet();
+    assert.equal(fast.call("Song", "get", [song.id]).title, "em lote");
+    // A restore for everyone is an edit made now, of every row and field.
+    ahead(() => fast.call("Song", "update", [song.id, { title: "do rápido" }]));
+    ahead(() => fast.call("User", "update", [PROFILE_ID, { church_name: "F2" }]));
+    fromFast = carry(fast, slow, fromFast);
+    slow.importRows("Song", [{ ...slow.call("Song", "get", [song.id]), title: "do backup" }]);
+    slow.snapshot({ bump: true });
+    assert.equal(logs.filter((l) => l.includes(fast.pcId) && /relógio/.test(l)).length, 1, "the log says it once");
+    const church = (s) => s.outbox().filter((c) => c.entity === "User" && "church_name" in c.row).at(-1);
+    assert.ok(church(slow).at > church(fast).at, "past the version it replaces");
+    fast.applyRemote(slow.outbox());
+    assert.equal(fast.call("Song", "get", [song.id]).title, "do backup");
+});
+
+test("a clock that went back does not put this computer's new edits behind its own old ones", () => {
+    const s = fresh();
+    const song = s.call("Song", "create", [{ title: "A" }]);
+    const real = Date;
+    global.Date = class extends real {
+        constructor(...a) { if (a.length) super(...a); else super("2016-01-01T00:00:00.000Z"); }
+        static now() { return real.parse("2016-01-01T00:00:00.000Z"); }
+    };
+    let row;
+    try { row = s.call("Song", "update", [song.id, { title: "B" }]); } finally { global.Date = real; }
+    assert.ok(row.updated_date > song.updated_date);
+    const other = fresh();
+    other.applyRemote([s.outbox()[0]]);
+    assert.equal(other.applyRemote([s.outbox()[1]]).applied, 1);
+    assert.equal(other.call("Song", "get", [song.id]).title, "B");
+});
