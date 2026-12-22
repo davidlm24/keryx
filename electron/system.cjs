@@ -99,8 +99,8 @@ function syncQuestion(kind, { day = "", others = 0 } = {}) {
 
 // syncInfo() -> the sync's status (syncControl.status), or null: whether
 // this computer syncs, and with how many others. letGo() -> whether KERYX may
-// restart now (main.cjs).
-function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null, letGo = null }) {
+// restart now (main.cjs). onAir() -> whether the screens show or play something.
+function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null, letGo = null, onAir = null }) {
     const dataSize = cachedSize();
     const autoUpdates = () => Boolean((settings.get(UPDATES_KEY, {}) || {}).auto);
     const updateState = () => ({ ...updater.state(), auto: autoUpdates() });
@@ -124,6 +124,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         } catch { /* no sync */ }
         return syncingFrom(st);
     };
+    // Importar and Restaurar restart KERYX: their one question says first
+    // what the congregation would see (read as it opens: unpacking takes a while).
+    const darkens = () => (onAir?.() ? "Há algo no ar: as telas apagam enquanto o KERYX reinicia.\n\n" : "");
     // The question for a computer that syncs: null when it does not, false
     // when cancelled, else the answer ("all" | "leave"), which the swap takes
     // to the next launch (restartToSwap).
@@ -131,7 +134,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         const sync = syncing();
         if (!sync) return null;
         const q = syncQuestion(kind, { day, others: sync.others });
-        const answer = await message(event, { type: "warning", title: q.title, message: q.message, detail: before + q.detail, buttons: q.buttons, defaultId: q.defaultId, cancelId: q.cancelId });
+        const answer = await message(event, { type: "warning", title: q.title, message: q.message, detail: darkens() + before + q.detail, buttons: q.buttons, defaultId: q.defaultId, cancelId: q.cancelId });
         const mode = q.modes[answer.response];
         if (!mode) return false;
         logger.info(`[keryx-sync] ${kind === "restore" ? "restaurar" : "importar"}: ${mode === "all" ? "para todos os computadores" : "só este computador, que sai da sincronização"}`);
@@ -364,7 +367,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             type: "warning",
             title: "Importar dados",
             message: "Importar substitui todos os dados atuais pelos do arquivo.",
-            detail: holds +
+            detail: darkens() + holds +
                 "Os dados de hoje não são apagados: ficam salvos numa pasta “before-import-…” dentro da pasta de dados. " +
                 "O KERYX vai reiniciar agora.",
             buttons: ["Importar e reiniciar", "Cancelar"],
@@ -412,7 +415,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             type: "warning",
             title: "Restaurar backup",
             message: `Restaurar o backup de ${day} substitui os dados atuais.`,
-            detail: `${unsure}Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
+            detail: `${darkens()}${unsure}Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
                 (staged.fromBackup ? ` ${comesBack}` : "") +
                 "\n\nOs dados de hoje não são apagados: ficam numa pasta “before-import-…” dentro da pasta de dados. O KERYX vai reiniciar agora.",
             buttons: ["Restaurar e reiniciar", "Cancelar"],

@@ -3,6 +3,7 @@ import QRCode from "react-qr-code";
 import Icon from "../Icon";
 import { Btn } from "../kx";
 import { phonesSummary } from "@/lib/console/cfgSummaries";
+import { codeQuestion, dropQuestion } from "@/lib/console/cfgQuestions";
 import { FormRow, Switch, CfgGroup, CfgKey } from "./parts";
 import { useConfirm } from "../ConfirmDialog";
 import { useContextMenu } from "../ContextMenu";
@@ -124,7 +125,6 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
     const state = info[d.key] || { enabled: false, hasCode: false };
     const [run, busy] = useRun(c, network, setInfo);
     const [code, setCode] = useState("");
-    const [confirm, setConfirm] = useState(null);
     useEffect(() => {
         if (!code) return undefined;
         const t = setTimeout(() => setCode(""), SHOW_MS);
@@ -135,16 +135,19 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
         const data = await run(d.ops.reveal);
         if (data?.code) setCode(data.code);
     };
-    const twice = (key, message, go) => {
-        if (confirm !== key) { setConfirm(key); c.say(message); return; }
-        setConfirm(null);
-        go();
-    };
     const phones = phonesOf(info, role);
     const paired = devicesOf(info, role);
     const byCode = codePhonesOf(info, role);
     const [pairing, setPairing] = useState(false);
     const confirmAsk = useConfirm();
+    const newCode = async () => {
+        if (!(await confirmAsk(codeQuestion(role)))) return;
+        await run(d.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo.");
+        setCode("");
+    };
+    const dropAll = async () => {
+        if (await confirmAsk(dropQuestion(role))) await run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código.");
+    };
     const menu = useContextMenu();
     const rename = async (dv) => {
         const name = await askText?.({ title: "Renomear o aparelho", initial: dv.name, placeholder: "Celular do João", ok: "Renomear" });
@@ -179,7 +182,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                     <FormRow k="Código">
                         {code ? <span className="kx-countdown cfg-pin">{code.split("").join(" ")}</span> : <span className="kx-meta cfg-pin" aria-hidden="true">••••••</span>}
                         <Btn disabled={busy} on={Boolean(code)} onClick={reveal}>{code ? "Ocultar" : "Mostrar código"}</Btn>
-                        <Btn kind={confirm === "code" ? "air" : ""} disabled={busy} onClick={() => twice("code", "Clique de novo em Trocar o código: os celulares que digitaram este código vão pedir o novo. Os conectados por QR continuam.", async () => { await run(d.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo."); setCode(""); })}>{confirm === "code" ? "Trocar mesmo" : "Trocar o código"}</Btn>
+                        <Btn disabled={busy} onClick={newCode}>Trocar o código…</Btn>
                     </FormRow>
                 </div>
             )}
@@ -191,9 +194,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                     {/* The settings search jumps here (settingsSearch.js): the Controle's comes first. */}
                     <CfgKey k="Conectar um aparelho" className="cfg-devs-acts">
                         <Btn kind="brand" disabled={busy || !url} title={url ? "" : "Primeiro ligue as telas em Configurações › Telas na rede"} onClick={() => setPairing(true)}><Icon name="qr" />Conectar um aparelho…</Btn>
-                        <Btn kind={confirm === "drop" ? "air" : ""} disabled={busy || (!phones.length && !paired.length)} onClick={() => twice("drop", "Clique de novo para desconectar todos: os conectados por QR também.", () => run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código."))}>
-                            {confirm === "drop" ? "Desconectar mesmo" : "Desconectar todos"}
-                        </Btn>
+                        <Btn disabled={busy || (!phones.length && !paired.length)} onClick={dropAll}>Desconectar todos…</Btn>
                     </CfgKey>
                 </div>
             )}

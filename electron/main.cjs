@@ -731,7 +731,7 @@ app.whenReady().then(async () => {
         settings.keep("lastVersion", version);
         settings.keep("pendingNotes", null);
     }
-    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall });
+    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall, onAir: () => Boolean(live && liveRules.isOnAir(live.get())) });
     // Relatar um problema: the reports a computer offline kept go now, every
     // 10 min while any waits, and when the PC wakes (electron/reportQueue.cjs).
     if (!SMOKE) {

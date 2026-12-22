@@ -14,6 +14,8 @@ import { useLayoutRows } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { useThemes } from "../useConsoleData";
 import { enderecosSummary, connectedSummary } from "@/lib/console/cfgSummaries";
+import { pinQuestion } from "@/lib/console/cfgQuestions";
+import { useConfirm } from "../ConfirmDialog";
 
 // How long Mostrar PIN keeps it on screen.
 const SHOW_PIN_MS = 30000;
@@ -29,9 +31,8 @@ const newPin = () => {
 // Telas na rede: tablets, TVs and the stage monitor on the church Wi-Fi open
 // the screen pages in a browser (electron/lan.cjs). On/off, the address and
 // its QR code, the PIN and who is connected now. Rodada H1 (owner
-// 2026-10-19): groups — Conexão (the switch and the PIN, static), Endereços,
-// KERYX no celular (PhonesBlock: the Controle and the Equipe, one group
-// since 2026-10-27) and Telas conectadas pela rede.
+// 2026-10-19): groups — Conexão (the switch and the PIN, static), Endereços
+// and Telas conectadas pela rede. The phones are in Conexões (PhonesBlock).
 export default function RedeSection({ c, askText = null }) {
     const look = useOutputLooks();
     const prefRows = useOutputPrefRows();
@@ -42,9 +43,7 @@ export default function RedeSection({ c, askText = null }) {
     const [pin, setPin] = useState("");
     const [shownPin, setShownPin] = useState("");
     const [busy, setBusy] = useState(false);
-    // Gerar novo (with a PIN set) and Remover disconnect every device: a
-    // second click confirms.
-    const [confirm, setConfirm] = useState(null);
+    const confirmAsk = useConfirm();
     // Mostrar PIN: read on demand, shown for a while, gone when the section closes.
     useEffect(() => {
         if (!shownPin) return undefined;
@@ -68,18 +67,14 @@ export default function RedeSection({ c, askText = null }) {
             return false;
         } finally { setBusy(false); }
     };
-    // The PIN shows only once it is saved.
+    // The PIN shows only once it is saved. Over one that exists (Gerar novo,
+    // Salvar PIN, Tirar o PIN) it asks first: every device goes out.
     const savePin = async (value) => {
-        setConfirm(null);
-        const ok = await run("setPin", value, value ? "PIN salvo. Os aparelhos conectados vão pedir o PIN novo." : "PIN removido.");
+        if (info.hasPin && !(await confirmAsk(pinQuestion(value)))) return;
+        const ok = await run("setPin", value, value ? "PIN salvo. Os aparelhos conectados vão pedir o PIN novo." : "PIN tirado.");
         if (!ok) return;
         setShownPin(value);
         setPin("");
-    };
-    const confirmFirst = (what, go) => {
-        if (!info.hasPin || confirm === what) { go(); return; }
-        setConfirm(what);
-        c.say(what === "remove" ? "Clique de novo em Remover: qualquer aparelho na rede vai poder ver as telas." : "Clique de novo em Gerar novo: os aparelhos conectados vão pedir o PIN novo.");
     };
     const revealPin = async () => {
         if (shownPin) { setShownPin(""); return; }
@@ -115,8 +110,8 @@ export default function RedeSection({ c, askText = null }) {
                 <div className="frm-v">
                     {shownPin ? <span className="kx-countdown cfg-pin">{shownPin.split("").join(" ")}</span> : <span className="kx-meta">{info.hasPin ? "Ativo · cada aparelho pede uma vez" : "Sem PIN · qualquer aparelho na rede pode ver as telas"}</span>}
                     {info.hasPin && <Btn disabled={busy} on={Boolean(shownPin)} onClick={revealPin}>{shownPin ? "Ocultar" : "Mostrar PIN"}</Btn>}
-                    <Btn kind={confirm === "new" ? "air" : ""} disabled={busy} onClick={() => confirmFirst("new", () => savePin(newPin()))}>{confirm === "new" ? "Gerar mesmo" : "Gerar novo"}</Btn>
-                    {info.hasPin && <Btn kind={confirm === "remove" ? "air" : ""} disabled={busy} onClick={() => confirmFirst("remove", () => savePin(""))}>{confirm === "remove" ? "Remover mesmo" : "Remover"}</Btn>}
+                    <Btn disabled={busy} onClick={() => savePin(newPin())}>{info.hasPin ? "Gerar novo…" : "Gerar novo"}</Btn>
+                    {info.hasPin && <Btn disabled={busy} onClick={() => savePin("")}>Tirar o PIN…</Btn>}
                 </div>
                 <span className="k" />
                 <div className="frm-v">
