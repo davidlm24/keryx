@@ -27,7 +27,7 @@ import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
 import { useChurchFonts } from "../console/useConsoleData";
-import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
+import { themeBoxRect, rectToTheme, resizeWidth, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
@@ -337,7 +337,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         // The box (or its handles) takes the focus: the arrows go on from there.
         if (handle !== "m") boxRef.current?.focus({ preventScroll: true });
         setAtLimit(false);
-        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin, safe: SAFE };
+        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin };
     };
     const onMove = (e) => {
         const d = drag.current;
@@ -352,17 +352,13 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const dx = p.x - d.from.x, dy = p.y - d.from.y;
         // A corner of the safe area: the Margem follows the pointer.
         if (d.handle === "m") { d.pending = { text_margin: marginFromEdge(p.x) }; }
+        // A side handle: the width alone (themeBox.js resizeWidth).
+        else if (d.handle) { d.pending = resizeWidth(draft, d.handle, dx, d.margin); }
         else {
-        let r;
-        // Widths in % of the screen, inside the safe area (themeBox.js).
-        const minW = (MIN_WIDTH * d.safe.w) / 100;
-        if (d.handle === "e") r = { ...d.rect0, w: Math.min(d.safe.x + d.safe.w - d.rect0.x, Math.max(minW, d.rect0.w + dx)) };
-        else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - d.safe.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
-        else r = { ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy };
-        d.pending = rectToTheme(r, { box: draft.text_box, margin: d.margin });
+        d.pending = rectToTheme({ ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy }, { box: draft.text_box, margin: d.margin });
         // Moving: the column from the box, the height from the text itself,
         // so the text lands where the pointer puts it (themeBox.js placeText).
-        if (!d.handle && d.text0) {
+        if (d.text0) {
             const { text_position, text_nudge, limit } = placeText(d.text0.top + dy, d.text0.h, d.margin);
             d.pending = { ...d.pending, text_position, text_nudge };
             d.limit = limit;
