@@ -555,6 +555,7 @@ function soundTransition(value) {
 }
 
 // An exit op's `fade` (ms) as live.fade; none, 0 or false: a cut (null).
+const late = (content, of) => of && of !== content.startedAt;
 const exitFade = (value, now) => (value === undefined || value === null || value === false || value === 0 ? null : { ms: Math.round(ranged(value, EXIT_FADE_MS, "Transição")), at: now });
 
 // How loud a playback is at `now` against its volume (0-1): 1, or where its
@@ -823,8 +824,11 @@ const OPS = {
     // follows from the new place (owner 2026-10-15, "continua seguindo").
     // `intro` (auto only): back to the introduction, slide 1 not shown yet
     // (the player sought before the first mark); any other move ends it.
-    "content.goTo": (s, { index, auto, intro }, now) => {
+    // `of` (goTo, next, prev): the startedAt of the item the sender was
+    // looking at; another one on air by now, nothing moves (DEZ-412).
+    "content.goTo": (s, { index, auto, intro, of }, now) => {
         const was = need(s.content, "projetado");
+        if (late(was, of)) return null;
         const i = clampIndex(index, was.slides.length);
         const wantIntro = Boolean(auto && intro) && i === 0 && was.introMode !== "slide";
         if (i === was.index && Boolean(was.intro) === wantIntro) return null;
@@ -888,16 +892,17 @@ const OPS = {
     // → and ← (keys, the outputs, the controle remoto): a slide with an
     // activity is walked a step at a time before moving on (→ reveals the
     // answer, then goes to the next question; ← hides it again first).
-    "content.next": (s, _a, now) => {
+    "content.next": (s, { of }, now) => {
         const current = need(s.content, "projetado");
+        if (late(current, of)) return null;
         // In the introduction: the first slide comes in (its mark, for a media).
         if (current.intro) return OPS["content.goTo"](s, { index: current.index }, now);
         if (revealStep(current) < activitySteps(currentSlide(current))) return OPS["content.reveal"](s, { by: 1 }, now);
         return OPS["content.goTo"](s, { index: current.index + 1 }, now);
     },
-    "content.prev": (s, _a, now) => {
+    "content.prev": (s, { of }, now) => {
         const current = need(s.content, "projetado");
-        if (current.intro) return null;
+        if (current.intro || late(current, of)) return null;
         if (revealStep(current) > 0) return OPS["content.reveal"](s, { by: -1 }, now);
         return OPS["content.goTo"](s, { index: current.index - 1 }, now);
     },

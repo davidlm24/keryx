@@ -22,7 +22,7 @@ export function screenKeyOp(e, live, prefs) {
     switch (action) {
         case "next": case "prev":
             if (!live?.content || live.locked) return null;
-            return op(action === "next" ? "content.next" : "content.prev");
+            return op(`content.${action}`, { of: live.content.startedAt });
         case "black": case "logo":
             return op("screen.set", { mode: live?.screen === action ? "show" : action });
         case "clear":

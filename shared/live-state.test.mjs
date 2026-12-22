@@ -63,6 +63,21 @@ test("live edit keeps the position where it can", () => {
     assert.equal(s.content.title, song.title, "fields not sent stay");
 });
 
+test("a slide move made for the item before never lands on the new one (DEZ-412)", () => {
+    const at = (s, op, args) => applyOp(s, op, args, T0 + 300);
+    const a = applyOp(emptyState(T0), "content.show", { title: "A", slides: ["1", "2", "3"] }, T0 - 5000);
+    const of = a.content.startedAt;
+    assert.equal(at(a, "content.next", { of }).content.index, 1, "the item it was made for");
+    const url = "keryx-media://b.mp3";
+    let b = applyOp(a, "audio.show", { kind: "audio", url }, T0);
+    b = applyOp(b, "content.show", { title: "B", slides: [{ text: "1", start: 18 }, { text: "2", start: 30 }], follow: { source: "audio", url } }, T0);
+    assert.equal(b.content.intro, true);
+    for (const [op, args] of [["content.next", { of }], ["content.prev", { of }], ["content.goTo", { index: 1, of }], ["content.goTo", { index: 1, auto: true, of }]]) assert.equal(at(b, op, args), b, op);
+    // Made for B, or by a page that does not say: as always.
+    assert.equal(at(b, "content.next", { of: b.content.startedAt }).content.intro, undefined);
+    assert.equal(at(b, "content.goTo", { index: 1 }).content.index, 1);
+});
+
 test("layer priority on the main projector, and new content takes down what hid it", () => {
     let s = run([["content.show", song]]);
     assert.equal(mainLayer(s), "content");

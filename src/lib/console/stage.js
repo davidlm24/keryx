@@ -211,7 +211,7 @@ export function stageAirSlide(content, index, id) {
 // The operation that puts a stage on air, starting at its chosen slide.
 export function stageOp(stage) {
     if (!stage) return null;
-    if (stage.op === "content.goTo") return ["content.goTo", { index: stage.index }];
+    if (stage.op === "content.goTo") return ["content.goTo", { index: stage.index, ...(stage.airAt ? { of: stage.airAt } : {}) }];
     const args = stage.slides.length ? { ...stage.args, index: stage.index } : stage.args;
     return [stage.op, args];
 }

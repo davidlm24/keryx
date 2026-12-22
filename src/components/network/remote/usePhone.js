@@ -105,7 +105,9 @@ export function useCommands({ setGate }) {
         setBusy(new Set(inflight.current));
         let r;
         try {
-            r = await remoteCall(action, args);
+            // A slide moved is of the item on this page now (DEZ-412).
+            const of = /^(next|prev|goto)$/.test(action) && keryx.live.current()?.content?.startedAt;
+            r = await remoteCall(action, of ? { ...args, of } : args);
         } finally {
             inflight.current.delete(key);
             setBusy(new Set(inflight.current));

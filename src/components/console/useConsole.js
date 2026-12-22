@@ -208,13 +208,14 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
-        callOp(d > 0 ? "content.next" : "content.prev").catch(() => {});
+        // `of`: this item, never one that went on air meanwhile (DEZ-412).
+        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt }).catch(() => {});
     }, [live, locked, callOp, say]);
 
     const goTo = useCallback((index) => {
         if (locked) { say(LOCKED_SAY); return Promise.resolve(); }
-        return callOp("content.goTo", { index }).catch(() => {});
-    }, [locked, callOp, say]);
+        return callOp("content.goTo", { index, of: live?.content?.startedAt }).catch(() => {});
+    }, [live, locked, callOp, say]);
 
     // Tela preta / Mostrar logo: emergency actions, they work locked too.
     const toggleScreen = useCallback((which) => {
@@ -361,7 +362,8 @@ export function useConsole() {
             if (i === null || i === at) { asked = null; return; }
             if (i === asked) return;
             asked = i;
-            keryx.live.call("content.goTo", i < 0 ? { index: 0, auto: true, intro: true } : { index: i, auto: true }).catch(() => {});
+            const of = cur.content.startedAt;
+            keryx.live.call("content.goTo", i < 0 ? { index: 0, auto: true, intro: true, of } : { index: i, auto: true, of }).catch(() => {});
         };
         tick();
         const id = setInterval(tick, 150);
@@ -447,6 +449,8 @@ export function useConsole() {
         const locked = Boolean(live?.locked);
         const block = sendBlock(stage, { locked, pending, progress: pagesProgressOf(stage?.args?.id) });
         if (block) return refused(block);
+        // A slide of an item no longer on air (it goes from the Prévia by itself).
+        if (stage.airSlide && stage.airAt && stage.airAt !== live?.content?.startedAt) return refused({ status: 409, message: "O item no ar mudou." });
         const was = prevRef.current;
         // From the Prévia itself (Enter, its button), never a send that names
         // its item: the one that came back by itself waits for another press.

@@ -129,8 +129,9 @@ export const REMOTE_HANDLERS = {
         run: async ({ d, live, args }) => {
             const content = live?.content;
             if (!content) return fail("nothing", M.noSlides);
+            if (args.of && args.of !== content.startedAt) return fail("nothing", M.airMoved);
             if (args.index >= (content.slides?.length || 0)) return fail("not_found", "Esse slide não existe.");
-            await d.callOp("content.goTo", { index: args.index });
+            await d.callOp("content.goTo", { ...args });
             return ok(remoteSay("goto", `slide ${args.index + 1}`));
         },
     },
@@ -403,9 +404,12 @@ async function youtubeName(d, link) {
     return String(title || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Vídeo do YouTube";
 }
 
-async function step({ d, live, action }) {
+// `of`: the item on the phone when the tap was made (its startedAt): on
+// another one by now, Próximo would skip its first slide (DEZ-412).
+async function step({ d, live, action, args }) {
     if (!live?.content) return fail("nothing", M.noSlides);
-    await d.callOp(action === "next" ? "content.next" : "content.prev");
+    if (args.of && args.of !== live.content.startedAt) return fail("nothing", M.airMoved);
+    await d.callOp(action === "next" ? "content.next" : "content.prev", args.of ? { of: args.of } : undefined);
     return ok(remoteSay(action));
 }
 

@@ -48,6 +48,7 @@
   "messages": {
     "locked": "Telas travadas. Destrave no botão Telas, no alto.",
     "noSlides": "Nada com slides no ar.",
+    "airMoved": "O item no ar mudou.",
     "notInSetlist": "Esse item não está mais na setlist.",
     "notFound": "Não achei esse item.",
     "fileMissing": "Arquivo não encontrado no computador.",
@@ -87,14 +88,14 @@
         "limit": { "type": "int", "min": 1, "max": 50 }
       }
     },
-    "next": { "kind": "S", "cap": "live", "pulpit": true, "label": "próximo slide", "ops": ["content.next"], "args": {} },
-    "prev": { "kind": "S", "cap": "live", "pulpit": true, "label": "slide anterior", "ops": ["content.prev"], "args": {} },
+    "next": { "kind": "S", "cap": "live", "pulpit": true, "label": "próximo slide", "ops": ["content.next"], "args": { "of": { "type": "int", "min": 1, "max": 9007199254740991 } }, "$comment": "of (next, prev, goto): content.startedAt of the item the phone was showing when the tap was made; another item on air by now = 409, nothing moves. Omitted = whatever is on air." },
+    "prev": { "kind": "S", "cap": "live", "pulpit": true, "label": "slide anterior", "ops": ["content.prev"], "args": { "of": { "type": "int", "min": 1, "max": 9007199254740991 } } },
     "goto": {
       "kind": "S",
       "cap": "live",
       "label": "escolheu um slide",
       "ops": ["content.goTo"],
-      "args": { "index": { "type": "int", "min": 0, "max": 1999, "required": true } }
+      "args": { "index": { "type": "int", "min": 0, "max": 1999, "required": true }, "of": { "type": "int", "min": 1, "max": 9007199254740991 } }
     },
     "black": {
       "kind": "T",

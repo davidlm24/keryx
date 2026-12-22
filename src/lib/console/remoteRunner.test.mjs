@@ -699,3 +699,16 @@ test("a send of the phone still waiting its turn does not go on air after an Enc
     assert.deepEqual(went, []);
     assert.equal((await runner.run({ action: "sendItem", args: { itemId: "t" }, v: 2 })).ok, true, "asked for after it, it goes");
 });
+
+test("a tap made for the item before is refused, and says why (DEZ-412)", async () => {
+    const d = fakeConsole({ cur: { screen: "show", content: { kind: "lyrics", title: "B", slides: [{ text: "a" }, { text: "b" }], index: 0, startedAt: 900 }, history: [] } });
+    for (const [action, args] of [["next", { of: 100 }], ["prev", { of: 100 }], ["goto", { index: 1, of: 100 }]]) {
+        const r = await run(d, action, args);
+        assert.deepEqual([r.ok, r.status, r.message], [false, 409, M.airMoved], action);
+    }
+    assert.equal(d.calls.length, 0);
+    assert.equal((await run(d, "next", { of: 900 })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "content.next", { of: 900 }], "main checks it once more");
+    assert.equal((await run(d, "goto", { index: 1, of: 900 })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "content.goTo", { index: 1, of: 900 }]);
+});
