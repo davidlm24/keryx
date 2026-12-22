@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { prefsOf } from "../prefs/schema.js";
 import { focusesCancel } from "./confirm.js";
+import { newOnAir } from "./autoplay.js";
 import { JANELA_MESSAGES } from "../janelaRelay.js";
-import { TRAINING_SAY, givenTo, owedSettings, settingsMark, trainingAfterReload, LOST_TRAINING, relayHeld } from "./training.js";
+import { TRAINING_SAY, givenTo, owedSettings, settingsMark, trainingAfterReload, LOST_TRAINING, relayHeld, dropsCountdown } from "./training.js";
 
 test("a detached window refuses in the phones' words", () => {
     assert.match(TRAINING_SAY, /modo treino/);
@@ -100,4 +101,19 @@ test("until it is answered, a detached window's Enter, double click and Esc reac
     // The console asks it before it runs any message (its hook is not mounted here).
     const page = readFileSync(new URL("../../pages/Console.jsx", import.meta.url), "utf8");
     assert.match(page, /const relayRun = \(m\) => \{[^{}]*?if \(relayHeld\(m\.type, c\.lostTraining\)\) return;\s*switch \(m\.type\)/);
+});
+
+test("the Autoplay's countdown never crosses into or out of the training", () => {
+    const pending = { kind: "count", nextId: "b", fromId: "a" };
+    assert.equal(dropsCountdown(pending, true, false), true, "Sair do treino: the next item practised stays in the practice");
+    assert.equal(dropsCountdown(pending, false, true), true, "Treinar o culto: the church's next item does not go to the copy");
+    assert.equal(dropsCountdown(pending, true, true), false);
+    assert.equal(dropsCountdown(pending, false, false), false);
+    assert.equal(dropsCountdown(null, true, false), false);
+    // Nothing else stops it: leaving, the church's air is older than the wait.
+    let church = applyOp(emptyState(0), "content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "a" }] }, 1000);
+    church = { ...church, updatedAt: 1000 };
+    assert.equal(newOnAir(church, 5000), false);
+    const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
+    assert.match(hook, /if \(!dropsCountdown\(latest\.current\.pending, was, training\)\) return;/);
 });

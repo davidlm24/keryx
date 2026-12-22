@@ -66,3 +66,8 @@ export const LOST_TRAINING = {
 // relay (the Prévia, the Setlist, a song saved) is not a send.
 const RELAY_AIR = ["stage.send", "prev.send", "air.end", "air.undo"];
 export const relayHeld = (type, lostTraining) => Boolean(lostTraining) && RELAY_AIR.includes(type);
+
+// The Autoplay's countdown is of the air it began on: the training beginning
+// or ending drops it, else the item practised went out on the church's
+// screens seconds after Sair do treino (useSetlistAutoplay.js).
+export const dropsCountdown = (pending, was, training) => Boolean(pending) && Boolean(was) !== Boolean(training);
