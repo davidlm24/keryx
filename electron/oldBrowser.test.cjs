@@ -50,10 +50,14 @@ test("one below the minimum that still draws the page: it goes on, and its strea
     assert.deepEqual([b.window.keryxOld, b.written], ["&old=1", ""]);
     // The pages that need no container units (the start page, the phone, a
     // video full screen, the OBS caption) are never covered while they run.
-    for (const route of ["/", "/Remote", "/VideoProjection", "/StreamView"]) {
+    for (const route of ["/", "/Remote", "/VideoProjection"]) {
         const old = browser(route, { css: [] });
         assert.deepEqual([old.window.keryxOld, old.written], ["&old=1", ""], route);
     }
+    // The caption is whole on OBS 28 to 30 (Chromium 103), as the documents
+    // say: the console has nothing to warn of there.
+    const obs = browser("/StreamView", { css: [] });
+    assert.deepEqual([obs.window.keryxOld, obs.written, obs.streams.length], [undefined, "", 0]);
 });
 
 test("letters with no size, or a page that would stay black: the screen says it and tells the console (DEZ-451, DEZ-454)", () => {

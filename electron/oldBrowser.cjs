@@ -4,7 +4,8 @@
 // The page served (electron/lan.cjs) checks the browser before anything of
 // the app is asked for:
 //   - what the page needs is there but it is below the minimum (Chrome 111,
-//     Safari 16.4): it draws, and its stream says &old=1 (network.js);
+//     Safari 16.4): it draws, and its stream says &old=1 (network.js) — but
+//     for the OBS caption, made for OBS 28 (Chromium 103): nothing is missing;
 //   - the app would not run, or the page's sizes are container units it does
 //     not know: the notice is the page, the app never runs and the stream
 //     says &old=2.
@@ -40,7 +41,7 @@ function check(words, cq) {
     sizes = runs = has("width", "1cqw");
     if (!sizes) try { w.Function("a", "return a?.b ?? a"); runs = true; } catch (err) { runs = false; }
     if (runs && (sizes || !cq)) {
-        if (!has("color", "color-mix(in srgb, red, red)")) w.keryxOld = "&old=1";
+        if (words && !has("color", "color-mix(in srgb, red, red)")) w.keryxOld = "&old=1";
         return;
     }
     // <plaintext> turns the rest of the page, the app's scripts included, into
