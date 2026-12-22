@@ -6,18 +6,19 @@ import { endLookup, createEndWatch, endOps, MEDIA_END_SAY } from "@/lib/console/
 // file with an end of its own plays in any layer, the console takes it off
 // when it CROSSES that point (seen before it, then at or past it), once per
 // item — whether the screens are locked or not (an end works locked), in
-// the modo treino too (callOp goes to the copy there). Console only, never
-// /Janela, as the song's Fim (useConsole).
-export function useMediaEnds(c, { media, songs }) {
+// the modo treino too (callOp goes to the copy there). It starts looking once
+// the Mídia is read: its first look also takes an end crossed while the page
+// was opening. Console only, never /Janela, as the song's Fim (useConsole).
+export function useMediaEnds(c, { media, songs, loaded }) {
     const endOf = useMemo(() => endLookup(media, songs), [media, songs]);
-    const ref = useRef({ endOf, c });
-    ref.current = { endOf, c };
+    const ref = useRef(null);
+    ref.current = { endOf, c, ready: loaded.media };
     useEffect(() => {
         const watch = createEndWatch();
         let busy = false;
         const tick = () => {
-            if (busy) return;
-            const { endOf: lookup, c: con } = ref.current;
+            const { endOf: lookup, c: con, ready } = ref.current;
+            if (busy || !ready) return;
             const due = watch(keryx.live.current?.(), lookup, keryx.live.now());
             if (!due) return;
             busy = true;

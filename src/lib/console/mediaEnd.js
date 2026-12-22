@@ -15,6 +15,7 @@
 import { livePosition } from "../../../shared/live-state.mjs";
 import { filesOfMedia } from "./mediaTakes.js";
 import { songEnd } from "./content.js";
+import { crossedAway } from "./songEnd.js";
 
 export const DEFAULT_END_FADE = 3;
 export const MAX_END_FADE = 10;
@@ -97,8 +98,10 @@ export const pastEnd = (e, now) => !e.item.playback.paused && livePosition(e.ite
 // Only one that was seen before its end and CROSSES it: an end changed while
 // the file plays starts again (audit DEZ-273: moved behind the playhead it
 // took the video off the screens). A row that disappears keeps the end it
-// had; an end taken off lets the file play on.
+// had; an end taken off lets the file play on. Its first look (the page has
+// just opened) also takes an end crossed while no console was there.
 export function createEndWatch() {
+    let first = true;
     let known = new Map();
     let armed = new Set();
     let done = new Set();
@@ -115,7 +118,8 @@ export function createEndWatch() {
         const keys = new Set(ends.map((e) => e.key));
         armed = new Set([...armed].filter((k) => keys.has(k)));
         done = new Set([...done].filter((k) => keys.has(k)));
-        for (const e of ends) if (beforeEnd(e, now)) armed.add(e.key);
+        for (const e of ends) if (beforeEnd(e, now) || (first && crossedAway(e.item.playback, e.end.at, now))) armed.add(e.key);
+        if (live) first = false;
         const due = ends.find((e) => !done.has(e.key) && armed.has(e.key) && pastEnd(e, now)) || null;
         if (due) done.add(due.key);
         return due;

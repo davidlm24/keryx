@@ -79,6 +79,23 @@ test("a Fim changed while the file plays must be crossed again; a row gone keeps
     assert.equal(watch({ video: { ...item, shownAt: at(302), playback: pb(0, { at: at(302) }) } }, endLookup([]), at(700)), null);
 });
 
+test("a Fim crossed while the console was away: due on its first look, only then (DEZ-356)", () => {
+    const at = (sec) => T0 + sec * 1000;
+    const endOf = endLookup([clip]);
+    const live = { video: { id: "m1", url: clip.file_url, kind: "video", shownAt: T0, playback: pb(0) } };
+    let watch = createEndWatch();
+    assert.equal(watch(null, endOf, at(203)), null, "the live state has not come yet");
+    assert.equal(watch(live, endOf, at(204))?.layer, "video", "the console died at 3:18 and is back at 3:24");
+    assert.equal(watch(live, endOf, at(204.2)), null);
+    // Put past its end by hand before it: it plays on.
+    watch = createEndWatch();
+    assert.equal(watch({ video: { ...live.video, playback: pb(210) } }, endOf, at(1)), null);
+    // Later looks only believe what they saw: a Fim marked behind the playhead.
+    watch = createEndWatch();
+    watch(live, endLookup([{ ...clip, end_at: null }]), at(100));
+    assert.equal(watch(live, endLookup([{ ...clip, end_at: 90 }]), at(101)), null);
+});
+
 // A song marked before its Fim was also written on the file (or whose file
 // is not in the Mídia) keeps it only on the song.
 test("a song's Fim holds when its text leaves the screens and the playback goes on (DEZ-385)", () => {

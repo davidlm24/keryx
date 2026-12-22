@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { endDue, endLayer, endArgs, endLength, endBefore, endKey } from "./songEnd.js";
+import { endDue, endLayer, endArgs, endLength, endBefore, endKey, endMissed } from "./songEnd.js";
 import { songEnd, songContent, withManualIntro, END_FADE } from "./content.js";
 
 const T0 = 1_000_000;
@@ -95,6 +95,19 @@ test("endKey: a new song, or its Fim moved while it plays, is watched anew (DEZ-
     assert.equal(endBefore(moved, T0 + 20 * S), false, "so it plays on");
     assert.equal(endKey(applyOp(live, "content.update", { ends: null }, T0 + S)), null);
     assert.equal(endKey(null), null);
+});
+
+test("endMissed: a Fim crossed while the console was away is due when it opens (DEZ-356)", () => {
+    const live = run([["audio.show", { url: URL }], lyrics()]);
+    assert.equal(endMissed(live, T0 + 29 * S), false, "not there yet: the watcher arms");
+    assert.equal(endMissed(live, T0 + 33 * S), true, "started before the mark, past it now");
+    const tr = (args, at) => applyOp(live, "transport", { layer: "audio", ...args }, T0 + at * S);
+    assert.equal(endMissed(tr({ action: "volume", volume: 0.4 }, 32), T0 + 33 * S), true);
+    // Put past the mark by hand (a seek, the Desfazer of that end): it plays on.
+    assert.equal(endMissed(tr({ action: "seek", time: 31 }, 5), T0 + 33 * S), false);
+    assert.equal(endMissed(tr({ action: "pause" }, 20), T0 + 33 * S), false, "paused");
+    assert.equal(endMissed(run([lyrics()]), T0 + 33 * S), false, "nothing playing");
+    assert.equal(endMissed(null, T0), false);
 });
 
 test("endGain: full before the Fim, down over the fade, silent after (owner 2026-11-12)", async () => {

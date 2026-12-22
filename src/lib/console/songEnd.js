@@ -39,6 +39,13 @@ export function endBefore(live, now) {
     return livePosition(live[layer].playback, now) < ends.at;
 }
 
+// A mark at `at` that a playback crossed by itself, read off its own anchor:
+// it started (or was last put) before the mark and is past it now, playing.
+// For a console that has just opened: the mark may have gone by while no
+// page was looking (audit DEZ-356), and the part the church cut plays on.
+export const crossedAway = (playback, at, now) => Boolean(playback && !playback.paused && playback.position < at && livePosition(playback, now) >= at);
+export const endMissed = (live, now) => crossedAway(live?.[endLayer(live)]?.playback, live?.content?.ends?.at, now);
+
 // What the watcher follows: this song and this Fim. A Fim moved while the
 // song plays is another one, crossed only from before it (audit DEZ-273: moved
 // behind the playhead, it ended the song at once). null = no Fim.
