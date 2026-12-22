@@ -1745,7 +1745,7 @@ export default function Console() {
             // What a training window itself changes (its screen keys, a video's
             // end, an aviso's advance): the practice copy only, never main's.
             case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
-            case "console.hello": tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
+            case "console.hello": relaySend("console", "console.training", { on: c.training }); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
@@ -1766,6 +1766,9 @@ export default function Console() {
     // A Prévia the list cannot carry (a theme's example) reads as empty there.
     const tellPrev = (stage) => { if (!relaySend("console", "console.prev", { stage: stage || null })) relaySend("console", "console.prev", { stage: null }); };
     useEffect(() => { tellPrev(c.prev); }, [c.prev]);
+    // O modo treino (DEZ-171): the detached windows, which show the real air,
+    // stop changing it; said when this page opens too, so a reload lets go.
+    useEffect(() => { relaySend("console", "console.training", { on: c.training }); }, [c.training]);
     // The Autoplay's countdown, to a Setlist in a window of its own; the item
     // Esc took off, to a Slides there; the modules placed, to Camadas and
     // the Slides there (the themes, the No ar · Prévia tabs).

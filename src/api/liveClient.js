@@ -18,7 +18,12 @@
 // copy; the real document still arrives underneath (real()). Every other
 // window — the outputs, the sound engine, the phones — reads main's, so
 // nothing practised reaches a screen. untrain() drops the copy: nothing of
-// it stays anywhere.
+// it stays anywhere. callReal() is main's document whatever this window
+// practises: what moves by itself on the real screens goes on (useRealAir).
+//
+// hold(message) (DEZ-171): a detached window of the console (/Janela) reads
+// main's document, so while the console trains its ops are refused here, as
+// the phones' are; hold(null) lets go.
 
 import { ClientError } from "./errors.js";
 
@@ -36,6 +41,7 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
     const subscribers = new Set();
     // The practice copy: { apply, raw (as main stores it), doc (as pages read it) }.
     let training = null;
+    let held = null;
 
     function tell(doc) {
         for (const callback of [...subscribers]) {
@@ -73,6 +79,8 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
         start();
         return adopt(await unwrap(bridge.get()));
     }
+
+    const callReal = async (op, args = {}) => adopt(await unwrap(bridge.call(op, toStore(args)))) ?? current;
 
     function start() {
         if (started) return;
@@ -130,10 +138,13 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
             return () => subscribers.delete(callback);
         },
         load,
+        hold: (message) => { held = message; },
+        callReal,
         // Changes what is on screen; resolves with the new document (also
         // delivered to subscribers). Throws ClientError with a pt-BR message.
         async call(op, args = {}) {
             start();
+            if (held) throw new ClientError(held, 409);
             if (training) {
                 let next;
                 try {
@@ -147,7 +158,7 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
                 }
                 return training.doc;
             }
-            return adopt(await unwrap(bridge.call(op, toStore(args)))) ?? current;
+            return callReal(op, args);
         },
         // "Now" on the clock the document's times use (timers, video position).
         now: () => Date.now() + offset,

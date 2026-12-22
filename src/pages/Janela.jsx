@@ -58,6 +58,8 @@ import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
+import { keryx } from "@/api/keryxClient";
+import { TRAINING_SAY } from "@/lib/console/training";
 
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette…).
@@ -98,9 +100,18 @@ function useJanelaConsole() {
     // shows it, "parou aqui"); its arrows move it there (last.move).
     const [last, setLast] = useState(null);
     const moveLast = useCallback((d) => { relaySend("janela", "last.move", { d }); }, []);
+    // The console in modo treino (DEZ-171): this window shows the real air,
+    // so what would change it is refused, in the words the phones get; what
+    // goes to the console (Pôr na prévia, Enviar ao ar) is practice there.
+    const [held, setHeld] = useState("");
     useEffect(() => {
         const off = relayListen("janela", (m) => {
             if (m.type === "console.prev") setPrevMirror(m.stage);
+            else if (m.type === "console.training") {
+                const why = m.on ? TRAINING_SAY : "";
+                keryx.live.hold(why);
+                setHeld(why);
+            }
             else if (m.type === "console.last") setLast(m.last);
             // The PDFs' pages are the console's work: their progress comes from
             // it, and Tentar de novo goes back to it (Rodada H, HB).
@@ -118,7 +129,7 @@ function useJanelaConsole() {
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
         else say("Não foi possível pôr na Prévia do console.");
     }, [say]);
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
 }
 
 // The stack this window opens with: its params (nav.js stackFromParams), or,

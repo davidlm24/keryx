@@ -34,6 +34,9 @@ export const JANELA_MESSAGES = {
     // What the training window itself changes (screen keys, a video's end,
     // an aviso's advance): run on the console's copy, only while training.
     "simulation.op": { from: "janela", ok: (m) => typeof m.op === "string" && /^[a-z][a-zA-Z]*(\.[a-zA-Z]+)*$/.test(m.op) && isObj(m.args) },
+    // O modo treino is the console's alone: while it is on, a detached
+    // window, which shows the real air, changes nothing on it (DEZ-171).
+    "console.training": { from: "console", ok: (m) => typeof m.on === "boolean" },
     // Pôr na prévia: the console's Prévia takes the stage (null empties it).
     "prev.set": { from: "janela", ok: (m) => m.stage === null || isStage(m.stage) },
     // Enviar ao ar: the stage goes to the Prévia and on air (sendStage).
