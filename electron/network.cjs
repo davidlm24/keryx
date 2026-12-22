@@ -22,7 +22,13 @@ function builtAt() {
     try { return fs.statSync(process.execPath).mtimeMs; } catch { return 0; }
 }
 
-function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null, createServer = createLanServer }) {
+// The bell's note when wrong codes closed a sign-in (lan.cjs, SEC-006).
+const WRONG_CODES = {
+    phones: { title: "Muitos códigos errados no KERYX no celular", body: "Por 10 minutos ninguém entra digitando o código; quem já entrou continua. Se não foi alguém da equipe, troque o código em Configurações › Conexões.", action: "settings:conexoes" },
+    pin: { title: "Muitos PINs errados nas telas na rede", body: "Por 10 minutos nenhuma tela entra digitando o PIN; as conectadas continuam. Se não foi alguém da igreja, gere um PIN novo em Configurações › Telas na rede.", action: "settings:rede" },
+};
+
+function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null, notify = () => {}, createServer = createLanServer }) {
     if (port === undefined || Number.isNaN(port)) port = DEFAULT_PORT;
     const config = () => {
         const saved = settings.get(SETTINGS_KEY, {}) || {};
@@ -51,7 +57,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         load: () => config().screens || {}, save: (map) => save({ screens: map }),
         pages: NETWORK_SCREENS.map((s) => s.path),
     });
-    const lan = createServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m) });
+    const lan = createServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m), onWrongCodes: (which) => notify({ key: `wrong-codes:${which}`, kind: "warn", ...WRONG_CODES[which] }) });
     // Whether Windows lets the phones in on this network (firewall.cjs).
     const firewall = createFirewall({ log: (m) => logger.warn(m) });
     // The controle remoto's settings ("network".remote): on/off, its code and

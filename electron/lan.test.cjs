@@ -6,12 +6,12 @@ const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, lanHost, SCREEN_ENTITIES, REMOTE_ACTIONS } = require("./lan.cjs");
+const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, REMOTE_ACTIONS } = require("./lan.cjs");
 const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createDevices } = require("./phoneDevices.cjs");
 
-async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, now } = {}) {
+async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, now, onWrongCodes } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lan-"));
     const dist = path.join(root, "dist");
     fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
@@ -32,7 +32,7 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
     const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
-    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, now });
+    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, now, onWrongCodes });
     return { lan, store, live, cfg, devices, media };
 }
 
@@ -1009,6 +1009,60 @@ test("parear: a code typed later wins over the pairing, which stays underneath",
     // The team's code changed: back to the pairing, no scan.
     f.cfg.team = { ...f.cfg.team, code: "864201", secret: "x" };
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
+});
+
+// SEC-006: five wrong codes and a minute out is per address, and one device
+// can have many on a Wi-Fi.
+test("wrong codes from every address together: 30 in 10 minutes close the form for 10", () => {
+    const MIN = 60000;
+    let now = 0;
+    const budget = createCodeBudget(() => now);
+    for (let i = 0; i < 40; i += 1) assert.equal(budget.missed("a", "111111"), false, "one address counts 10 at most");
+    for (let i = 0; i < 19; i += 1) assert.equal(budget.missed(`b${i}`, "111111"), false);
+    assert.equal(budget.closed("111111"), false);
+    assert.equal(budget.missed("c", "111111"), true, "the 30th closes it, said once");
+    assert.equal(budget.closed("111111"), true);
+    now += 10 * MIN - 1;
+    assert.equal(budget.closed("111111"), true);
+    now += 1;
+    assert.equal(budget.closed("111111"), false);
+    // Spread over time they never add up.
+    for (let i = 0; i < 100; i += 1) { now += MIN; assert.equal(budget.missed(`d${i}`, "111111"), false); }
+    // A new code: what was tried says nothing about it, and nobody waits.
+    for (let i = 0; i < 30; i += 1) budget.missed(`e${i}`, "111111");
+    assert.equal(budget.closed("111111"), true);
+    assert.equal(budget.closed("222222"), false);
+});
+
+test("wrong codes from many addresses close that sign-in alone; who is in, a QR and the other form go on", async (t) => {
+    const said = [];
+    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
+    t.after(() => f.lan.stop());
+    const inside = await remoteSignedIn(f);
+    // Every 127.x.y.z is this computer: an address each.
+    const post = (from, p, body) => new Promise((resolve, reject) => {
+        const req = http.request(f.base + p, { method: "POST", localAddress: from, agent: false, headers: { "content-type": "application/x-www-form-urlencoded" } }, (res) => {
+            let text = "";
+            res.setEncoding("utf8").on("data", (d) => { text += d; }).on("end", () => resolve({ status: res.statusCode, text }));
+        });
+        req.on("error", reject);
+        req.end(body);
+    });
+    const guess = async (p, body) => { for (let i = 2; i < 8; i += 1) for (let n = 0; n < 5; n += 1) assert.equal((await post(`127.0.0.${i}`, p, body)).status, 401); };
+    await guess("/lan/remote-code", "code=000000");
+    const closed = await post("127.0.0.9", "/lan/remote-code", "code=246813");
+    assert.equal(closed.status, 429, "the right code too, or the guessing would go on");
+    assert.match(closed.text, /Aguarde 10 minutos/);
+    assert.deepEqual(said, ["phones"]);
+    assert.equal((await send(f, { v: 2, action: "next" }, { cookie: inside })).status, 200);
+    assert.equal((await fetch(`${f.base}/lan/pair`, form(`t=${f.devices.ticket("control").ticket}&name=x`))).status, 303);
+    assert.equal((await post("127.0.0.9", "/lan/pin", "pin=4321")).status, 303, "the screens' PIN has its own count");
+    // A code changed on the computer opens it at once.
+    f.cfg.remote = { ...f.cfg.remote, code: "135791" };
+    assert.equal((await post("127.0.0.9", "/lan/remote-code", "code=135791")).status, 303);
+    await guess("/lan/pin", "pin=0000");
+    assert.match((await post("127.0.0.9", "/lan/pin", "pin=4321")).text, /Aguarde 10 minutos/);
+    assert.deepEqual(said, ["phones", "pin"]);
 });
 
 // DEZ-066: the streams already open outlived the new PIN, which the page says

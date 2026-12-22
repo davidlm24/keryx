@@ -293,6 +293,34 @@ function createRemoteGate(now = steadyNow) {
     };
 }
 
+// Wrong codes from every address together (SEC-006): the five tries and a
+// minute out are per address, and one device can take many on a Wi-Fi. 30 in
+// 10 minutes, one address counting 10 at most (somebody insisting never
+// closes it for the rest), close that sign-in for 10. `code` is the one in
+// force: a new one starts from zero, what was tried says nothing about it.
+const CODE_BUDGET = { limit: 30, perIp: 10, windowMs: 10 * 60 * 1000 };
+function createCodeBudget(now = steadyNow) {
+    let guarded = null;
+    let misses = []; // { ip, at }
+    let until = 0;
+    const about = (code) => { if (code !== guarded) { guarded = code; misses = []; until = 0; } };
+    return {
+        closed(code) { about(code); return until > now(); },
+        // -> true when this wrong code is the one that closes it.
+        missed(ip, code) {
+            about(code);
+            const t = now();
+            misses = misses.filter((m) => t - m.at < CODE_BUDGET.windowMs);
+            if (misses.filter((m) => m.ip === ip).length >= CODE_BUDGET.perIp) return false;
+            misses.push({ ip, at: t });
+            if (misses.length < CODE_BUDGET.limit) return false;
+            misses = [];
+            until = t + CODE_BUDGET.windowMs;
+            return true;
+        },
+    };
+}
+
 // The /Remote page as a phone app: its colour, home-screen icon and full
 // screen on iPhone. The LAN is plain HTTP, so this deliberately does not
 // register a service worker or claim that the page can be installed as a PWA.
@@ -452,7 +480,7 @@ function readBody(req, limit = MAX_BODY) {
 // devices: the phones paired by QR (phoneDevices.cjs createDevices), or null.
 // `screens`: the network screens by their own id (screenDevices.cjs): their
 // names and the page the operator chose for each (R1–R3, 2026-11-15).
-function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, now = steadyNow }) {
+function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, now = steadyNow, onWrongCodes = () => {} }) {
     // NETWORK_SCREENS with the operator's names on them (NetworkHome, Rede).
     const screensOf = () => { const names = screenLabels(store); return NETWORK_SCREENS.map((sc) => ({ ...sc, label: names[sc.path] || sc.label })); };
     const dist = path.resolve(distDir);
@@ -463,6 +491,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const sending = new Map(); // ip -> files on their way out
     const attempts = new Map(); // ip -> { count, until }
     const gate = createRemoteGate(now);
+    const budgets = { phones: createCodeBudget(now), pin: createCodeBudget(now) };
     let server = null;
     let keepalive = null;
     let unsubscribe = null;
@@ -523,6 +552,12 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (state.count >= MAX_ATTEMPTS) { state.count = 0; state.until = now() + LOCKOUT_MS; }
         attempts.set(key, state);
     };
+    // And the budget of all addresses, for the phones' codes and for the PIN.
+    const wrong = (which, ip, code) => {
+        if (!budgets[which].missed(ip, code)) return;
+        log(`[keryx-lan] muitos códigos errados (${which === "pin" ? "PIN das telas" : "celular"}); fechado por 10 minutos, o último de ${ip}`);
+        onWrongCodes(which);
+    };
 
     async function handleRemoteCode(req, res) {
         if (!phonesOn()) return html(res, 404, notFoundPage);
@@ -552,6 +587,8 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const chosen = side(form.get("role"));
         if (tooMany(key)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde um minuto." }));
         const { remote, team } = getConfig();
+        const codes = `${remote?.code}/${team?.code}`;
+        if (budgets.phones.closed(codes)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde 10 minutos ou peça um QR no computador." }));
         const given = form.get("code") || "";
         const enter = (role, name, token, other) => {
             attempts.delete(key);
@@ -560,6 +597,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (chosen !== "team" && on.control && safeEqual(given, remote.code)) return enter("control", REMOTE_COOKIE, remoteToken(remote), TEAM_COOKIE);
         if (chosen !== "control" && on.team && safeEqual(given, team.code)) return enter("team", TEAM_COOKIE, teamToken(team), REMOTE_COOKIE);
         missed(key);
+        wrong("phones", req.socket.remoteAddress, codes);
         return html(res, 401, codePage({ on, role: chosen, error: "Código incorreto." }));
     }
 
@@ -651,12 +689,14 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
 
         const form = new URLSearchParams(await readBody(req, 2048));
         const config = getConfig();
+        if (config.pin && budgets.pin.closed(config.pin)) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde 10 minutos."));
         if (!config.pin || safeEqual(form.get("pin") || "", config.pin)) {
             attempts.delete(ip);
             const cookie = config.pin ? { "Set-Cookie": `${COOKIE}=${authToken(config)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax` } : {};
             return res.writeHead(303, { Location: safeNext(form.get("next")), ...cookie }).end();
         }
         missed(ip);
+        wrong("pin", ip, config.pin);
         return html(res, 401, pinPage(next, "PIN incorreto."));
     }
 
@@ -916,4 +956,4 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     };
 }
 
-module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
+module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };

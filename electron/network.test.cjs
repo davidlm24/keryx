@@ -36,6 +36,18 @@ test("a new PIN asks every screen again; the same one or none leaves them (DEZ-0
     assert.equal(dropped, 2);
 });
 
+test("many wrong codes: one note on the bell, with the place to change that code (SEC-006)", () => {
+    const notes = [];
+    let wrong = null;
+    const lan = { running: () => false, port: () => 0, clients: () => [], stop() {} };
+    net({ network: { secret: "s" } }, { createServer: (o) => { wrong = o.onWrongCodes; return lan; }, notify: (n) => notes.push(n) });
+    wrong("phones");
+    wrong("pin");
+    assert.deepEqual(notes.map((n) => [n.key, n.kind, n.action]), [["wrong-codes:phones", "warn", "settings:conexoes"], ["wrong-codes:pin", "warn", "settings:rede"]]);
+    assert.match(notes[0].body, /Configurações › Conexões/);
+    assert.match(notes[1].body, /Configurações › Telas na rede/);
+});
+
 test("controle remoto: off by default; on makes a code and a key; a new code or Desconectar todos signs phones out", async () => {
     const n = net({ network: { secret: "s" } });
     assert.deepEqual(n.info().remote, { enabled: false, hasCode: false });

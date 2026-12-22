@@ -734,8 +734,9 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   `lanHost`): addresses, names with no domain and `.local`/`.lan`/`.home`
   endings only, so a site cannot read this server by DNS rebinding.
 - Optional 4–8 digit PIN: a form at `/lan/pin`, an HMAC cookie for a year,
-  five wrong tries lock that address out for a minute, changing the PIN signs
-  every screen out.
+  five wrong tries lock that address out for a minute, 30 from all of them in
+  10 minutes close the form for 10 (`createCodeBudget`; the phones' codes have
+  their own count; the bell says so), changing the PIN signs every screen out.
 - In the browser, `src/api/backends/network.js` gives the desktop adapter the
   same bridge shape over HTTP/SSE, so pages are unchanged; `App.jsx` routes a
   network screen to the screen pages and a picker (`NetworkHome`).

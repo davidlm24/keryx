@@ -815,6 +815,8 @@ app.whenReady().then(async () => {
     // KERYX_LAN_PORT=0 lets a smoke run use a free port.
     network = createNetwork({
         onRemote,
+        // Unread again each time it happens.
+        notify: (n) => { notifications.remove((x) => x.key === n.key); notifications.add(n); },
         store,
         live,
         settings,
