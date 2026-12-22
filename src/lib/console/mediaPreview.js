@@ -4,7 +4,7 @@
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
 import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
-import { rowOfAddress } from "./materialFile.js";
+import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
@@ -26,10 +26,11 @@ const SONG = "song:";
 // or would go without its playback, and the file is here now; lyric: a
 // song's title or words are others. Neither = a silent change (its file, its
 // Início, its marks).
-export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [], materials = [] } = {}) {
+// `materialMedia`: where an Escola material finds its file (useLibrary).
+export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [], materials = [], materialMedia = media } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
     if (prev.kind === "piece") return pieceAgain(prev, pieces);
-    if (String(prev.id || "").startsWith("material:")) return materialAgain(prev, { materials, media });
+    if (String(prev.id || "").startsWith("material:")) return materialAgain(prev, { materials, media: materialMedia });
     return String(prev.id || "").startsWith(SONG) ? songAgain(prev, { songs, media, themes }) : mediaAgain(prev, { songs, media, themes });
 }
 
@@ -40,6 +41,8 @@ function materialAgain(prev, { materials, media }) {
     const row = materials.find((m) => prev.id === `material:${m.id}`);
     const built = row && (prev.missing || prev.args?.url) ? stageFromMaterial(row, media) : null;
     if (!built?.args.url || built.missing) return null;
+    // Only a file seen on the disk is back: not one no list knows (yet).
+    if (prev.missing && isLocalMedia(built.args.url) && materialFile(row, media).missing !== false) return null;
     const stage = prev.args.ref ? { ...built, args: { ...built.args, ref: prev.args.ref } } : built;
     if (prev.missing) return { stage, ready: true, lyric: false };
     if (built.args.url === prev.args.url || rowOfAddress(prev.args.url, media)?.file_url !== built.args.url) return null;

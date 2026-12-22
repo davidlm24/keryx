@@ -64,6 +64,12 @@ test("the Prévia's material follows its file: found again, or downloaded while 
     assert.equal(again.ready, true);
     assert.equal(again.stage.args.url, NEW);
     assert.equal(again.stage.args.ref.serviceItemId, "i1", "it is still that Setlist item");
+    // Brought with "Do computador…", no Mídia row has it: the Mídia alone never says it is here.
+    const loose = stageFromMaterial(own, [{ file_url: FILE, missing: true }]);
+    assert.equal(refreshedPreview(loose, data([own], [])), null);
+    assert.equal(refreshedPreview(loose, { ...data([own], []), materialMedia: [{ file_url: FILE, missing: true }] }), null);
+    assert.equal(refreshedPreview(loose, { ...data([own], []), materialMedia: [{ file_url: FILE }] }), null, "nobody looked yet");
+    assert.equal(refreshedPreview(loose, { ...data([own], []), materialMedia: [{ file_url: FILE, missing: false }] }).ready, true);
     // Downloaded.
     const link = { ...down, file_url: LINK, source_url: undefined };
     const prepared = stageFromMaterial(lesson, [link]);

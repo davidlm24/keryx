@@ -251,7 +251,7 @@ export default function Console() {
     // (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces, materials: data.materials });
+        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces, materials: data.materials, materialMedia: data.materialMedia });
         const now = again();
         if (!now) return undefined;
         const put = ({ stage, ready, lyric }) => {
@@ -262,7 +262,7 @@ export default function Console() {
         if (!now.lyric) { put(now); return undefined; }
         const id = setTimeout(() => put(now), 400);
         return () => clearTimeout(id);
-    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces, data.materials]);
+    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces, data.materials, data.materialMedia]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
