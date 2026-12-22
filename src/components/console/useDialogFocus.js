@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { tabbables, tabTarget, returnTarget, firstControl, TABBABLE } from "@/lib/console/focusTrap";
+import { openLayers } from "@/lib/console/layerStore";
 
 // The keyboard focus of THE window and the console's dialogs (design audit
 // C-12; the rules are src/lib/console/focusTrap.js, tested). The open ones
@@ -41,8 +42,18 @@ function onTab(e) {
 }
 
 // ref: the dialog's element; active: whether it is open now. The dialog
-// still chooses its own first focus (its button, its field).
-export function useDialogFocus(ref, active = true) {
+// still chooses its own first focus (its button, its field). While it is
+// open it is a layer over the console (layerStore.js): the live keys sleep
+// under it, whoever drew it. onEsc: what Esc does wherever the focus is,
+// for a dialog the host does not hold itself. frame: THE window, which has
+// a layer of its own in keys.js.
+export function useDialogFocus(ref, active = true, { onEsc = null, frame = false } = {}) {
+    const esc = useRef(onEsc);
+    esc.current = onEsc;
+    useEffect(() => {
+        if (!active || frame) return undefined;
+        return openLayers.open(esc.current ? () => esc.current?.() : null);
+    }, [active, frame]);
     useEffect(() => {
         if (!active) return undefined;
         const before = focusedElement();

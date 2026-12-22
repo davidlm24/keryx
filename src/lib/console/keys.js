@@ -122,8 +122,11 @@ export const SHORTCUTS = shortcutsFor("on");
 // pops one level ("← Voltar") or, at the first, closes — then the Camadas
 // drawer. A text field's first Esc only leaves the field (liveAction's
 // "blur"), before any of these.
-// layers: { menu, library, popover, window, drawer, edit } (truthy = open)
-// -> the layer to close, or "end".
+// layers: { menu, confirm, library, popover, dialog, window, countdown,
+// drawer, selection, edit } (truthy = open) -> the layer to close, or "end".
+// "dialog": one a panel or a page drew itself (layerStore.js: Exportar vídeo
+// com a letra, Editar este slide…), over its page, under what the console
+// asks.
 // "edit" (Ver › Editar layout) is the outermost: Esc leaves the edit mode
 // before it would end the projection. The background library opens from a
 // popover or any window page, always on top: it closes right after a
@@ -135,10 +138,20 @@ export const SHORTCUTS = shortcutsFor("on");
 // 2026-10-21 M7): cleared before the air ends, so with something marked the
 // first Esc never takes anything off the screens. A page of THE window clears
 // its own selection through its escRef ("window", above).
-export const ESC_ORDER = ["menu", "confirm", "library", "popover", "window", "countdown", "drawer", "selection", "edit"];
+export const ESC_ORDER = ["menu", "confirm", "library", "popover", "dialog", "window", "countdown", "drawer", "selection", "edit"];
 export function escapeTarget(layers = {}) {
     return ESC_ORDER.find((k) => Boolean(layers[k])) || "end";
 }
+
+// With anything open over the console only Tela preta and Logo reach the
+// screens (audit 2026-11-26, UX-003). The same `layers` as escapeTarget's:
+// the quick jump, Esc and the live keys read ONE object, so an open question
+// can no longer be left out of one of the three (DEZ-399: the `ask` was, and
+// ←/→, C and Espaço changed the screens under it). window: THE window,
+// unless its page is one that projects (the Escola, a detached panel).
+const OVER = ["menu", "confirm", "library", "popover", "dialog"];
+export const overConsole = (layers = {}) => OVER.some((k) => Boolean(layers[k]));
+export const liveKeyPasses = (action, layers = {}) => action === "black" || action === "logo" || !(layers.window || overConsole(layers));
 
 // An Esc that only left a text field (audit 2026-11-26, UX-004): the next
 // Esc within ESC_GRACE_MS never ends the projection. Two quick Escs from the

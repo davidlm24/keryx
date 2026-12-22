@@ -123,12 +123,13 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, quickJumpKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
 import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
+import { openLayers } from "@/lib/console/layerStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
@@ -153,7 +154,7 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 // their own keys (a question, the palette, the quick jump…).
 // The header (+)'s "Nas letras" options → their layout keys (Rodada G1).
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
-const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu";
+const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit";
 
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
@@ -285,7 +286,7 @@ export default function Console() {
     // Tab walks only its page on top, the console behind is inert (below),
     // the page shown takes the focus when it changes, and closing gives the
     // focus back to what opened it after a keyboard open.
-    useDialogFocus(winDialogRef, winOpen);
+    useDialogFocus(winDialogRef, winOpen, { frame: true });
     useWinPageFocus(winDialogRef, win);
     const [winRect, setWinRect] = useState(null);
     useEffect(() => { setWinRect(null); }, [winKind]);
@@ -1011,9 +1012,12 @@ export default function Console() {
         const onKey = (e) => {
             if (e.target.closest?.("dialog[open]")) return;
             const isOpen = openRef.current;
+            // What is open over the console: one list for the quick jump, Esc
+            // and the live keys below (keys.js, DEZ-399). A dialog a panel or
+            // a page drew itself is in layerStore.js.
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen, dialog: openLayers.any() };
             // Never over a menu, a question or a dialog: the letter belongs to it.
-            const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
-            if (env === "biblia" && !isOpen && quick === null && !winOpen && !modal) {
+            if (env === "biblia" && quick === null && !winOpen && !overConsole(over)) {
                 const ch = quickJumpKey(e, letters);
                 if (ch) { e.preventDefault(); setQuick(ch); return; }
             }
@@ -1029,13 +1033,15 @@ export default function Console() {
                 // "window": Esc goes to the TOP page's registered request
                 // (nav.js), which pops one level — "← Voltar" — or, at the
                 // first, closes; an unsaved guard may ask instead.
-                const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
+                const top = escapeTarget({ ...over, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
                 if (top !== "end") {
                     e.preventDefault();
                     if (top === "menu") setCtxMenu(null);
                     else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (importReq) closeImport(); else if (pkg.open) pkg.close(); else if (bibleAsk) setBibleAsk(false); else setReporting(false); }
                     else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
                     else if (top === "popover") dismissPopover();
+                    // One with no way to close here: its page has it, else Esc stops at it.
+                    else if (top === "dialog") { if (!openLayers.closeTop() && winOpen) winEsc("esc"); }
                     else if (top === "window") winEsc("esc");
                     else if (top === "countdown") autoplay.cancel();
                     else if (top === "drawer") setDrawer(false);
@@ -1052,15 +1058,14 @@ export default function Console() {
             // moment "/" opens it, before its field is there (UX-022: "/b…"
             // typed fast put the Tela preta on).
             if (isOpen === "palette") return;
-            if ((ctxMenu || isOpen) && !["black", "logo"].includes(action)) return;
-            // The library is a window over everything: only the emergency keys pass.
-            if ((libReq || confirmReq || reporting || importReq || pkg.open || bibleAsk) && !["black", "logo"].includes(action)) return;
+            // The library, the questions and the dialogs the same: they are over
+            // everything.
             // Behind the window only the emergency keys (Tela preta, Logo)
             // act; a page's own keys (Mídia's Enter and Delete, the editors'
             // Ctrl+S, Space while marking timings) are its own listeners.
             // The Escola bíblica is the projecting page: every live key
             // works there.
-            if (winOpen && winTop?.page !== "school" && !["black", "logo"].includes(action)) return;
+            if (!liveKeyPasses(action, { ...over, window: winOpen && winTop?.page !== "school" })) return;
             if (action === "send") { e.preventDefault(); sendStage(); }
             else if (action === "next") { e.preventDefault(); c.moveSlide(1); }
             else if (action === "prev") { e.preventDefault(); c.moveSlide(-1); }

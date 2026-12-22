@@ -52,7 +52,8 @@ import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
-import { liveAction, escapeTarget, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, escapeTarget, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { openLayers } from "@/lib/console/layerStore";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
@@ -61,7 +62,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette…).
-const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu";
+const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu, .sedit";
 
 // The theme in use, as the console keeps it on this computer (localStorage):
 // what a song or a material in this window is dressed with in its previews.
@@ -273,17 +274,22 @@ function DetachedPage() {
         if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
         if (action === "next" || action === "prev") heldStepAt.current = keyAt;
         if (action === "blur") { if (e.key === "Escape") leftFieldAt.current = performance.now(); e.target.blur?.(); return; }
+        // What is open over the page: one list for Esc and the live keys, as in the console (DEZ-399).
+        const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, dialog: openLayers.any() };
         if (action === "end") {
-            const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, window: stack.length > 0 });
+            const top = escapeTarget({ ...over, window: stack.length > 0 });
             e.preventDefault();
             if (top === "window" && winTop?.page === "panel" && !escEndsAir(leftFieldAt.current, performance.now())) return;
             if (top === "menu") setCtxMenu(null);
             else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (pkg.open) pkg.close(); else setReporting(false); }
             else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
+            // One with no way to close here: its page has it; a panel's Esc
+            // would end the air, so there it stops at the dialog.
+            else if (top === "dialog") { if (!openLayers.closeTop() && winTop?.page !== "panel") winEsc("esc"); }
             else if (top === "window") winEsc("esc");
             return;
         }
-        if ((ctxMenu || libReq || confirmReq || ask || reporting || pkg.open) && !["black", "logo"].includes(action)) return;
+        if (!liveKeyPasses(action, over)) return;
         // Prevented: a select focused with Tab would also jump to its option.
         if (action === "black") { e.preventDefault(); c.toggleScreen("black"); }
         else if (action === "logo") { e.preventDefault(); c.toggleScreen("logo"); }

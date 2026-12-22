@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { Btn } from "./kx";
 import { usePlaced } from "./Menu";
+import { useDialogFocus } from "./useDialogFocus";
 import { slideToEdit, editSlide, REFUSED_WORDS } from "@/lib/console/slideEdit";
 
 // "Editar este slide…" (owner 2026-11-12, mockup "Editar o slide e só o som
@@ -34,6 +35,9 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     const [confirmLeave, setConfirmLeave] = useState(false);
     const [leaveToEditor, setLeaveToEditor] = useState(false);
     usePlaced(pop, anchorRef, { open: true, align: "start" });
+    // A layer over the console (DEZ-018): the live keys sleep under it and Esc
+    // closes it, never the projection, wherever the focus is.
+    useDialogFocus(pop, true, { onEsc: onClose });
 
     useEffect(() => {
         let alive = true;
@@ -46,6 +50,14 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     }, [songId, index]);
 
     const dirty = Boolean(open && !open.refused && text !== open.text);
+    // The keys are always its own: the lines while they can be edited, else
+    // the button that throws nothing away, else the box (Abrindo…).
+    const editable = Boolean(open && !open.refused);
+    useEffect(() => {
+        const box = pop.current;
+        const to = (editable && !confirmLeave && box?.querySelector("textarea")) || box?.querySelector("[data-safe]") || box;
+        to?.focus({ preventScroll: true });
+    }, [editable, Boolean(open), confirmLeave]); // eslint-disable-line react-hooks/exhaustive-deps
     // A press outside used to throw the draft away (a press on another slide
     // could do the same). Keep the editor open until the draft is saved or
     // explicitly discarded.
@@ -86,7 +98,7 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     const refused = open?.refused;
     const heading = `${open?.label ? `${open.label} · ` : ""}slide ${index + 1}`;
     return (
-        <div className="kx-pop pl-pop is-placed sedit" ref={pop} role="dialog" aria-label={`Editar ${heading}`}
+        <div className="kx-pop pl-pop is-placed sedit" ref={pop} role="dialog" tabIndex={-1} aria-label={`Editar ${heading}`}
             onKeyDown={(e) => {
                 if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
                 else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); save(); }
@@ -95,7 +107,7 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
             {!open && <p className="sedit-note">Abrindo…</p>}
             {refused && <p className="sedit-err" role="alert">{REFUSED_WORDS[refused]}</p>}
             {open && !refused && <>
-                <textarea className="kx-input sedit-ta" value={text} rows={Math.min(10, Math.max(2, text.split("\n").length + 1))} autoFocus spellCheck={false}
+                <textarea className="kx-input sedit-ta" value={text} rows={Math.min(10, Math.max(2, text.split("\n").length + 1))} spellCheck={false}
                     aria-label="As linhas deste slide" onChange={(e) => setText(e.target.value)} />
                 {open.error && <p className="sedit-err" role="alert">{open.error}</p>}
                 {empty && <p className="sedit-err">{REFUSED_WORDS.empty}</p>}
@@ -108,14 +120,14 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
                 <div className="sedit-f">
                     <Btn small kind="brand" disabled={!open || empty || busy} onClick={save}>Salvar e sair</Btn>
                     <Btn small onClick={discard}>Descartar</Btn>
-                    <Btn small kind="outline" onClick={() => setConfirmLeave(false)}>Continuar editando</Btn>
+                    <Btn small kind="outline" data-safe onClick={() => setConfirmLeave(false)}>Continuar editando</Btn>
                 </div>
             </>}
             {!confirmLeave && <div className="sedit-f">
                 {refused
                     ? <><span className="sedit-sp" /><Btn small kind="brand" onClick={toEditor}>Abrir no editor</Btn></>
                     : <><button type="button" className="sedit-link" onClick={toEditor}>Abrir no editor</button><Btn small kind="brand" disabled={!open || empty || busy} onClick={save} title="Ctrl+Enter">Salvar</Btn></>}
-                <Btn small onClick={onClose} title="Esc">Cancelar</Btn>
+                <Btn small onClick={onClose} title="Esc" data-safe={refused ? "" : undefined}>Cancelar</Btn>
             </div>}
         </div>
     );

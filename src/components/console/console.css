@@ -1826,6 +1826,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .pl-pop.is-placed { position: fixed; right: auto; top: auto; z-index: var(--z-menu); }
 /* "Editar este slide…" (2026-11-12): the slide's lines in a box beside it. */
 .console .sedit { width: 360px; max-height: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+.kx.console .sedit:focus { outline-color: transparent; } /* the focus parks here while it opens; it is not a control */
 .console .sedit-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-width: 0; }
 .console .sedit-t { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); white-space: nowrap; }
 .console .sedit-s { font-size: var(--fs-ui); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

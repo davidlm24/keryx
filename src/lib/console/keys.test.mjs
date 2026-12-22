@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { readFileSync } from "node:fs";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -199,13 +200,56 @@ test("Esc closes the topmost thing open, one per press; with nothing open it end
     // library over a popover over the ONE window (Rodada C: Configurações,
     // the views and the editors are its pages — Esc there pops one level,
     // the first closes) over Camadas over the edit mode.
-    assert.deepEqual(ESC_ORDER, ["menu", "confirm", "library", "popover", "window", "countdown", "drawer", "selection", "edit"], "one window since Rodada C: the editor, settings and view layers folded into it; the countdown since Rodada N2; a list's selection since 2026-10-21");
+    assert.deepEqual(ESC_ORDER, ["menu", "confirm", "library", "popover", "dialog", "window", "countdown", "drawer", "selection", "edit"], "one window since Rodada C: the editor, settings and view layers folded into it; the countdown since Rodada N2; a list's selection since 2026-10-21; a panel's own dialog since DEZ-400");
     assert.equal(escapeTarget({ library: true, window: true }), "library", "the library picks over the window");
     assert.equal(escapeTarget({ confirm: true, library: true, window: true }), "confirm", "the Excluir? question first");
     // The console routes "window" to the TOP page's own close request, so
     // an unsaved guard can ask instead of popping.
     assert.equal(escapeTarget({ window: true }), "window");
     assert.equal(escapeTarget({ window: true, drawer: true, edit: true }), "window");
+});
+
+// DEZ-399 (a question with a text field), DEZ-400 (Exportar vídeo com a
+// letra) and DEZ-018 (Editar este slide…): with any of them open the arrows,
+// Enter, C and Espaço reached the screens, and Esc ended the projection.
+test("with anything open over the console only Tela preta and Logo reach the screens", () => {
+    const live = ["send", "next", "prev", "selUp", "selDown", "clear", "play", "search", "help", "undo", "end"];
+    for (const layer of ["menu", "confirm", "library", "popover", "dialog"]) {
+        const over = { [layer]: { some: "thing" } };
+        assert.equal(overConsole(over), true, layer);
+        assert.equal(escapeTarget(over), layer, `Esc closes ${layer}, it never ends the air`);
+        for (const a of live) assert.equal(liveKeyPasses(a, over), false, `${a} with ${layer} open`);
+        for (const a of ["black", "logo"]) assert.equal(liveKeyPasses(a, over), true, `${a} with ${layer} open`);
+    }
+    for (const a of [...live, "black", "logo"]) assert.equal(liveKeyPasses(a, {}), true, `${a} with nothing open`);
+    // Behind THE window too (the Escola's page is not passed as one).
+    assert.equal(liveKeyPasses("send", { window: true }), false);
+    assert.equal(liveKeyPasses("black", { window: true }), true);
+    // What does not sit over the console takes no key: a drawer, a selection,
+    // the Autoplay's count, the edit mode.
+    const beside = { drawer: true, selection: true, countdown: true, edit: true };
+    assert.equal(overConsole(beside), false);
+    assert.equal(liveKeyPasses("next", beside), true);
+});
+
+test("the console and a detached window read one list of what is open (DEZ-399)", () => {
+    for (const page of ["Console", "Janela"]) {
+        const src = readFileSync(new URL(`../../pages/${page}.jsx`, import.meta.url), "utf8");
+        const list = src.match(/const over = \{[^}]*\}/g) || [];
+        assert.equal(list.length, 1, page);
+        for (const held of ["ctxMenu", "confirmReq", "ask", "reporting", "pkg.open", "libReq", "openLayers.any()"]) assert.ok(list[0].includes(held), `${page}: ${held}`);
+        assert.ok(src.includes("escapeTarget({ ...over"), `${page}: Esc reads it`);
+        assert.ok(/liveKeyPasses\(action, (over|\{ \.\.\.over)/.test(src), `${page}: the live keys read it`);
+        assert.ok(!src.includes('["black", "logo"].includes(action)'), `${page}: no second list of what passes`);
+        // A click inside Editar este slide… leaves its focus there (DEZ-018).
+        assert.ok(/KEEPS_FOCUS = "[^"]*\.sedit/.test(src), `${page}: .sedit`);
+    }
+});
+
+test("a panel's own dialog closes before the window's page or the air, after what the console asks over it", () => {
+    assert.equal(escapeTarget({ dialog: true }), "dialog");
+    assert.equal(escapeTarget({ dialog: true, window: true, selection: true, countdown: true }), "dialog");
+    for (const k of ["menu", "confirm", "library", "popover"]) assert.equal(escapeTarget({ dialog: true, [k]: true }), k);
 });
 
 test("Teclas de uma letra: ligadas (Holyrics), com Shift, desligadas", () => {
