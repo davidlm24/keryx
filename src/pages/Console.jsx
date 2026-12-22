@@ -65,7 +65,7 @@ import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
 import { itemEndsAlone, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
-import { useExportVideo } from "@/components/console/ExportVideoDialog";
+import { useExportVideo, useExportWatch } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
 import ReportDialog, { ReportContext, DIAGNOSTIC_SAVED } from "@/components/console/ReportDialog";
 import BibleSetupDialog from "@/components/console/BibleSetupDialog";
@@ -847,6 +847,7 @@ export default function Console() {
     // Setlist, Painel or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
+    const exporting = useExportWatch(c.say);
     const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, insertRow, saidAdded, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary, afterId: prevItemId });
 
     // A library row dropped on the Prévia prepares it, on the Programa sends
@@ -897,11 +898,11 @@ export default function Console() {
         if (open || winOpen || !opens(false)) return undefined;
         // Not while the operator types or has something going: it looks again,
         // until the first minutes are over.
-        const look = () => { if (opens(busyNow.current() || copyingNow().length > 0)) setOpen("update"); else if (!opens(false)) clearInterval(id); };
+        const look = () => { if (opens(busyNow.current() || copyingNow().length > 0 || exporting())) setOpen("update"); else if (!opens(false)) clearInterval(id); };
         const id = setInterval(look, 2000);
         look();
         return () => clearInterval(id);
-    }, [upd.update, open, winOpen]);
+    }, [upd.update, open, winOpen, exporting]);
     const updateNow = useCallback(() => {
         const u = upd.update;
         if (!hasUpdate(u)) return;
@@ -1111,7 +1112,7 @@ export default function Console() {
         || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // The same with the update's popup on screen, which is a popover and a
     // layer of its own: its countdown waits for what is over it (DEZ-403).
-    const updBusy = () => Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || copyingNow().length)
+    const updBusy = () => Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || copyingNow().length || exporting())
         || focusKind(document.activeElement) === "text";
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
