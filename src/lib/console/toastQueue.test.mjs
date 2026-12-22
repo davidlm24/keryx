@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
@@ -212,4 +213,17 @@ test("an important toast counts from the first sign of someone at the console", 
     r.clock.seen();
     r.pass(6000);
     assert.equal(r.gone(), 2);
+});
+
+// `undo` is Ctrl+Z's, and it takes the place of Esc's way back: the culto's and
+// the theme's Desfazer once carried it, and the item Esc took off was lost.
+test("only what takes something off the air carries Ctrl+Z's `undo`", () => {
+    const root = new URL("../../", import.meta.url);
+    const files = readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll("\\", "/"))
+        .filter((f) => /\.(js|jsx)$/.test(f) && /label: "Desfazer", undo: true/.test(readFileSync(new URL(f, root), "utf8")));
+    assert.deepEqual(files.sort(), [
+        "components/console/PanelPage.jsx", // Esc's, in a panel's own window
+        "components/console/useConsole.js", // Esc's, and the video turned into sound
+        "components/console/useOutputRules.js", // Recebe: the owner's choice (S3 = A)
+    ]);
 });

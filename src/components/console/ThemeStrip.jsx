@@ -65,7 +65,8 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const inUse = (t) => {
         if (themePending(t, pending)) { c.say(PENDING_SAY); return; }
         const undo = pickTheme(now.current, t);
-        c.say(`${named(t)} em uso.`, undo ? { label: "Desfazer", undo: true, run: () => undo(now.current) } : null);
+        // Its button only: Ctrl+Z's `undo` is the air's (Esc), see activateCulto.js.
+        c.say(`${named(t)} em uso.`, undo ? { label: "Desfazer", run: () => undo(now.current) } : null);
     };
     // The mouse's click waits for the second one of a double click, which only
     // edits (UX-009: it dressed the air before the editor opened); the
