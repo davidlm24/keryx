@@ -173,6 +173,7 @@ the pages and node:test):
   a wrong clock still counts the same seconds (`keryx.live.now()`).
 - **Restart:** `live.json` in the data folder (debounced); restored with the
   same content and `screen: "black"`, playback paused. One click resumes.
+  The Aviso rápido goes with it, unless it was a crash.
   **After a crash** (owner 2026-10-20): `running.json` (`electron/runMarker.cjs`)
   sits in the data folder while KERYX runs and is removed on a normal quit.
   Found at start with a sign of life under 20 min old, the screen comes back
@@ -182,6 +183,13 @@ the pages and node:test):
   binary in Node mode) starts KERYX again, at most 3 times in 5 minutes. A
   restart KERYX asks for (import, restore) and Windows shutting down
   (`session-end`) are not crashes.
+- **Sleep and the computer's clock** (`electron/liveClock.cjs`, tested): a PC
+  that sleeps wakes with what was playing paused where it was (a bell note
+  says so), as after a restart; a clock put right while KERYX runs moves the
+  times that count in the document (`shift`) in one change, so the music, the
+  timers and the Culto há go on where they were. When an item went on air is
+  never rewritten (`startedAt`/`shownAt` say which item it is): read it with
+  `airedAt`.
 - **Media** in the document is `keryx-media://` like the database; each
   window and network screen maps it to a URL it can load.
 

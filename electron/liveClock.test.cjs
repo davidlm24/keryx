@@ -125,7 +125,7 @@ test("the two clocks a little apart, or read far apart, move nothing", async () 
 
 // The PC goes to sleep and wakes: with the event, and with only its timers
 // noticing (a suspend that never arrived).
-async function asleep({ told, hours = 2, mode }) {
+async function asleep({ told, hours = 2, mode, corrected = 0 }) {
     const pc = computer();
     const on = await onAir(pc, { mode });
     const power = new EventEmitter();
@@ -135,6 +135,7 @@ async function asleep({ told, hours = 2, mode }) {
     look();
     if (told) power.emit("suspend");
     pc.pass(hours * 60 * MIN);
+    pc.wall += corrected;
     if (!told) look();
     power.emit("resume");
     return { ...on, pc, notes, look, power, stop };
@@ -160,6 +161,15 @@ test("the PC slept with a song on air: it waits, paused, where it was (DEZ-316)"
         s.look();
         await reads(s, 65);
         s.stop();
+    }
+});
+
+test("the clock put right as the PC wakes: the culto and the timer count on", async () => {
+    for (const told of [true, false]) {
+        const s = await asleep({ told, corrected: -30 * MIN });
+        const { serverNow: now, session, audio } = s.live.get();
+        near((now - session.startedAt) / 1000, 121 * 60, "Culto há");
+        near(s.rules.livePosition(audio.playback, now), 60, "position");
     }
 });
 

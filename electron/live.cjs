@@ -102,12 +102,11 @@ function createLive({ file, rules, log = console.warn, now = Date.now, steady = 
         return sizes.get(part);
     };
 
-    // The computer's clock was put right: what is on air goes on where it was.
-    // Every window hears the new time at once, with it (or alone, `slept`:
-    // the PC just woke and its windows may have counted otherwise).
+    // The computer's clock was put right: what is on air goes on where it was,
+    // and every window hears the new time in the same change. `slept`: the PC
+    // just woke, so they hear the time again even with nothing changed.
     function settle({ slept = false } = {}) {
-        const ms = slept ? 0 : clock?.jump();
-        if (slept) clock?.again();
+        const ms = clock?.jump();
         if (ms) commit({ ...shift(state, ms), rev: state.rev + 1, updatedAt: now() });
         else if (slept) tell(snapshot());
     }

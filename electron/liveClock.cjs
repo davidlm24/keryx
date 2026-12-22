@@ -76,7 +76,7 @@ function hold(state, at, now, { livePosition, audioOver }) {
 }
 
 // How much the wall clock moved by itself since the last answer that was not
-// 0, told by a clock that only counts. `again`: count from here (after a sleep).
+// 0, told by a clock that only counts (on Windows, through a sleep too).
 function steadyWatch({ now, steady }) {
     const apart = () => {
         const before = steady();
@@ -93,7 +93,6 @@ function steadyWatch({ now, steady }) {
             base = is;
             return ms;
         },
-        again() { base = apart() ?? base; },
     };
 }
 
@@ -112,7 +111,8 @@ function watchSleep({
     const seen = () => {
         const at = { wall: now(), steady: steady() };
         const late = at.steady - last.steady > LATE_MS;
-        if (late) gap = { from: last.wall, at: at.steady };
+        // When it slept, on the clock as it is now (it may have been put right since).
+        if (late) gap = { from: at.wall - (at.steady - last.steady), at: at.steady };
         last = at;
         return !late;
     };
@@ -137,6 +137,7 @@ function watchSleep({
     };
     const resume = () => {
         seen();
+        live.settle();
         asleep ||= { held: Boolean(gap && last.steady - gap.at < LATE_MS && live.hold(gap.from)) };
         woke();
     };
