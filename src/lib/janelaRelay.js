@@ -51,6 +51,9 @@ export const JANELA_MESSAGES = {
     // A song saved in a detached Editor de música (songSaved: the Prévia and
     // the song on air take its new slides).
     "song.saved": { from: "janela", ok: (m) => isRow(m.song) },
+    // An Escola material saved in a detached editor (materialSaved, DEZ-344);
+    // `restyled`: its colours or its background changed.
+    "material.saved": { from: "janela", ok: (m) => isRow(m.material) && typeof m.restyled === "boolean" },
     // Escola bíblica › Setlist: a material at the end of the setlist.
     "setlist.media": { from: "janela", ok: (m) => m.mediaIds === undefined
         ? typeof m.mediaId === "string" && Boolean(m.mediaId)

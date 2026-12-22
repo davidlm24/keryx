@@ -33,7 +33,7 @@ const MATERIALS = ["console", "bibleMaterials"];
 // question with its own explanation (on screen) and note (the teacher's),
 // reordered with ↑ ↓ — the teacher's notes and the colours; saving puts it
 // in the Prévia and goes back.
-export default function MaterialView({ c, materialId = null, classId = "", media, onClose, escRef, active = true }) {
+export default function MaterialView({ c, materialId = null, classId = "", media, onSaved, onClose, escRef, active = true }) {
     const client = useQueryClient();
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
@@ -88,6 +88,9 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             client.invalidateQueries({ queryKey: MATERIALS });
             c.setPrev(stageFromMaterial(saved));
             c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
+            // On air, the screens take it too, on the same question (DEZ-344).
+            const was = JSON.parse(orig.current || "{}");
+            onSaved?.(saved, ["text_color", "background_image", "background_color"].some((k) => (was[k] || "") !== (saved[k] || "")));
             orig.current = JSON.stringify(draft);
             onClose();
         } catch (err) { c.say(err?.message || "Não foi possível."); }

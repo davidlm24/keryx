@@ -75,6 +75,7 @@ async function addMediaTo(row, serviceId, h) {
 //   sendNow(stage)       — the Mídia's Enviar ao ar: on air, the Prévia left as it is
 //   sendStage(stage)     — the Escola bíblica's: the same (none given: the Prévia's)
 //   songSaved(row)       — the Prévia and the song on air take its new slides
+//   materialSaved(row, restyled) — the same for an Escola material on air
 //   addMaterial(m)       — Escola bíblica › Setlist
 //   noticeToSetlist(row) — Novo aviso… from the Setlist's + (addNoticeTo)
 //   askText              — PromptDialog
@@ -124,7 +125,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
             return <SchoolView c={c} logoUrl={h.logoUrl} media={data.media} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
                 onEditMaterial={(id, kid) => h.push({ page: "material", props: { id: id || null, classId: kid || "" } }, "Escola bíblica")} />;
         case "material":
-            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.media} onClose={onClose} escRef={escRef} active={active} />;
+            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.media} onSaved={h.materialSaved} onClose={onClose} escRef={escRef} active={active} />;
         case "reports":
             return <ReportsView c={c} onClose={onClose} escRef={escRef} />;
         case "theme":

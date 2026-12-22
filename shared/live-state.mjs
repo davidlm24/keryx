@@ -381,13 +381,14 @@ function revealedWith(revealed, index, step, now) {
     else delete next[index];
     return next;
 }
-// After a live edit: only what still fits the slides now.
-function revealedFor(revealed, items) {
+// After a live edit: only what still fits the slides now. `from`: which of
+// the slides before each of them is, -1 a new one (materialSave.js); none = by number.
+function revealedFor(revealed, items, from) {
     const out = {};
-    for (const [k, r] of Object.entries(revealed || {})) {
-        const max = activitySteps(items[Number(k)]);
-        if (max && r?.step > 0) out[k] = { ...r, step: Math.min(r.step, max) };
-    }
+    items.forEach((it, i) => {
+        const r = revealed[from ? from[i] : i], max = activitySteps(it);
+        if (max && r?.step > 0) out[i] = { ...r, step: Math.min(r.step, max) };
+    });
     return out;
 }
 
@@ -841,7 +842,7 @@ const OPS = {
         if (a.audio !== undefined) next.audio = text(a.audio, "Áudio", { max: MAX_URL }) || null;
         for (const [k, w] of [["ends", "Fim"], ["starts", "Início"]]) if (a[k] !== undefined) { delete next[k]; if (a[k]) next[k] = loose(a[k], w); }
         next.index = clampIndex(a.index ?? current.index, next.slides.length);
-        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides);
+        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides, a.from);
         // New marks (the song saved while on air): a follow still running keeps
         // its clock and offset; one the song no longer has goes.
         if (a.follow !== undefined) {
