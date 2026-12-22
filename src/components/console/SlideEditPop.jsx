@@ -36,8 +36,10 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     const [leaveToEditor, setLeaveToEditor] = useState(false);
     usePlaced(pop, anchorRef, { open: true, align: "start" });
     // A layer over the console (DEZ-018): the live keys sleep under it and Esc
-    // closes it, never the projection, wherever the focus is.
-    useDialogFocus(pop, true, { onEsc: onClose });
+    // closes it, never the projection, wherever the focus is. On "Há
+    // alterações…" Esc answers Continuar editando, as in every such question.
+    const esc = () => (confirmLeave ? setConfirmLeave(false) : onClose());
+    useDialogFocus(pop, true, { onEsc: esc });
 
     useEffect(() => {
         let alive = true;
@@ -100,7 +102,7 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
     return (
         <div className="kx-pop pl-pop is-placed sedit" ref={pop} role="dialog" tabIndex={-1} aria-label={`Editar ${heading}`}
             onKeyDown={(e) => {
-                if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); }
+                if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); esc(); }
                 else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); save(); }
             }}>
             <div className="sedit-h"><span className="sedit-t">{heading.charAt(0).toUpperCase() + heading.slice(1)}</span><span className="sedit-s">{song?.title || ""}</span></div>

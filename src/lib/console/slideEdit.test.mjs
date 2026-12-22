@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { slideToEdit, editSlide, slidesToSave } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
 
@@ -86,4 +87,13 @@ test("the song on air saved again keeps the same words on screen (audit 2026-11-
     // Nothing matches: the old number, within the new list.
     assert.equal(slideOnAirAfterEdit(old, 3, [{ text: "x" }, { text: "y" }]), 1);
     assert.equal(slideOnAirAfterEdit(old, 0, []), 0);
+});
+
+// The box's own question, "Há alterações neste slide", starts on Continuar
+// editando: Esc there threw the draft away, the one answer it must not give.
+test("Esc on the unsaved question keeps the draft, wherever the focus is (DEZ-018)", () => {
+    const src = readFileSync(new URL("../../components/console/SlideEditPop.jsx", import.meta.url), "utf8");
+    assert.ok(src.includes("const esc = () => (confirmLeave ? setConfirmLeave(false) : onClose());"));
+    assert.ok(src.includes("useDialogFocus(pop, true, { onEsc: esc })"), "the focus outside the box");
+    assert.match(src, /e\.key === "Escape"\) \{[^}]*esc\(\); \}/, "the focus inside it");
 });
