@@ -556,3 +556,89 @@ test("the manager says at once that an output opened or closed, once each", () =
     opened[0].win.close();
     assert.deepEqual(seen.slice(2), ["/StageView"]);
 });
+
+// ARCH-002: with a third monitor free, a projector that dropped for a second
+// sent the Projeção there for good, the projector dark and no banner.
+test("auto: a monitor that leaves is waited for even with another one free, and the output goes back to it (WIN-02)", () => {
+    const console1 = display(1, 0, true);
+    const projector = display(2, 1920, false);
+    const tela3 = display(3, 3840, false);
+    const m = () => {
+        const rig = manager({ monitors: [console1, projector, tela3] });
+        rig.outputs.open("/Projection");
+        rig.win = rig.opened[0].win;
+        assert.deepEqual(rig.win.bounds, projector.bounds);
+        rig.screen.monitors = [console1, tela3];
+        rig.screen.emit("display-removed");
+        assert.equal(rig.win.visible, false, "hidden, never full screen over what the operator has on Tela 3");
+        assert.deepEqual(row(rig.outputs, "/Projection").placement, { mode: "hidden", displayId: null, missing: true }, "the banner says Reconectando…");
+        rig.screen.emit("display-metrics-changed");
+        assert.equal(rig.win.visible, false);
+        return rig;
+    };
+    // The cable is back.
+    const back = m();
+    back.screen.monitors = [console1, projector, tela3];
+    back.screen.emit("display-added");
+    assert.equal(back.win.visible && back.win.fullScreen, true);
+    assert.deepEqual(back.win.bounds, projector.bounds);
+    // Another output opened meanwhile takes the free one, as always.
+    const other = m();
+    other.outputs.open("/LyricProjection");
+    assert.deepEqual(other.opened[1].win.bounds, tela3.bounds);
+    assert.equal(other.win.visible, false);
+    // A monitor that was not there (another projector, another port): taken.
+    const swapped = m();
+    const spare = { ...display(9, 1920, false), label: "Outro" };
+    swapped.screen.monitors = [console1, spare, tela3];
+    swapped.screen.emit("display-added");
+    assert.equal(swapped.win.visible, true);
+    assert.deepEqual(swapped.win.bounds, spare.bounds);
+    // The operator decides not to wait: a new choice of Destino, or closing
+    // and opening it, uses the monitor that is free.
+    const chosen = m();
+    chosen.outputs.setAssignment("/Projection", { openAtLaunch: true });
+    assert.equal(chosen.win.visible, false, "Abrir ao iniciar is not a new place");
+    chosen.outputs.setAssignment("/Projection", { target: "auto" });
+    assert.equal(chosen.win.visible, true);
+    assert.deepEqual(chosen.win.bounds, tela3.bounds);
+    const reopened = m();
+    reopened.outputs.close("/Projection");
+    reopened.outputs.open("/Projection");
+    assert.deepEqual(reopened.opened[1].win.bounds, tela3.bounds);
+});
+
+test("auto: every monitor gone for a moment (Win+P): each output goes back to its own", () => {
+    const console1 = display(1, 0, true);
+    const tela2 = display(2, 1920, false);
+    const tela3 = display(3, 3840, false);
+    const { outputs, opened, screen } = manager({ monitors: [console1, tela2, tela3] });
+    outputs.open("/Projection");
+    outputs.open("/LyricProjection");
+    const [proj, lyrics] = opened.map((o) => o.win);
+    assert.deepEqual([proj.bounds, lyrics.bounds], [tela2.bounds, tela3.bounds]);
+    screen.monitors = [console1];
+    screen.emit("display-removed");
+    assert.deepEqual([proj.visible, lyrics.visible], [false, false]);
+    // They come back one at a time, the right-hand one first.
+    screen.monitors = [console1, tela3];
+    screen.emit("display-added");
+    assert.deepEqual([proj.visible, lyrics.visible], [false, true], "the Projeção waits for its own");
+    screen.monitors = [console1, tela2, tela3];
+    screen.emit("display-added");
+    assert.deepEqual([proj.bounds, lyrics.bounds], [tela2.bounds, tela3.bounds]);
+    assert.equal(proj.visible, true);
+    // The same with the right-hand one dark: it was free before, and it is no
+    // place to go just because Windows listed it first.
+    const alone = manager({ monitors: [console1, tela2, tela3] });
+    alone.outputs.open("/Projection");
+    for (const monitors of [[console1], [console1, tela3]]) {
+        alone.screen.monitors = monitors;
+        alone.screen.emit("display-added");
+        assert.equal(alone.opened[0].win.visible, false);
+    }
+    alone.screen.monitors = [console1, tela2, tela3];
+    alone.screen.emit("display-added");
+    assert.deepEqual(alone.opened[0].win.bounds, tela2.bounds);
+    assert.equal(alone.opened[0].win.visible, true);
+});

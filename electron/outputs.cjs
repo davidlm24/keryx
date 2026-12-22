@@ -79,9 +79,13 @@ const byPosition = (a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y;
 // names in its Destino; left to right. The outputs on auto take them in the
 // list's order (Projeção, Letras, Vídeo, Avisos), and one already full
 // screen on a free monitor keeps it, so opening or closing another never
-// moves what the church is looking at.
-// open: [{ key, assignment, held }] — the outputs open now and the one being
-// opened; held = the id of the monitor its window is full screen on.
+// moves what the church is looking at. One whose monitor left waits for it
+// (WIN-02) and never jumps to another that was free all along: a cable bumped
+// for a second left the projector dark for good, and the Projeção over what
+// the operator had there (ARCH-002). A monitor that was not there is taken.
+// open: [{ key, assignment, held, passed }] — the outputs open now and the one
+// being opened; held = the id of the monitor its window is (or was) full
+// screen on; passed = the ids an output waiting for its monitor does not take.
 // -> Map key -> display | null (null: no monitor left for it)
 function autoScreens(open, displays, operatorId = null) {
     const operator = operatorId ?? (displays.find((d) => d.primary) || {}).id;
@@ -104,7 +108,7 @@ function autoScreens(open, displays, operatorId = null) {
     }
     for (const o of auto) {
         if (result.has(o.key)) continue;
-        const d = free.find((x) => !used.has(x.id)) || null;
+        const d = free.find((x) => !used.has(x.id) && !(o.passed && o.passed.has(x.id))) || null;
         if (d) used.add(d.id);
         result.set(o.key, d);
     }
