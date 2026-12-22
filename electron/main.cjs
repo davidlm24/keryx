@@ -36,7 +36,7 @@ const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const { createGerarLink } = require("./gerarLink.cjs");
 const { createGerarInbox, supabaseRealtime } = require("./gerarInbox.cjs");
 const { createGerarOutbox } = require("./gerarOutbox.cjs");
-const { createGerarFiles } = require("./gerarFiles.cjs");
+const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
@@ -1014,6 +1014,7 @@ app.whenReady().then(async () => {
         deliver: gerarDeliver,
         importFile: ({ sourcePath, name }) => importMedia({ mediaDir, sourcePath, name }, { log: (m) => logger.warn(m) }),
         tmpDir: path.join(dataDir, "gerar-anexos"),
+        failedBefore: () => withoutFile(store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido" }, "sentAt"])),
         fetchImpl: googleFetch,
         log: (m) => logger.warn(m),
     });
@@ -1025,10 +1026,12 @@ app.whenReady().then(async () => {
         realtime: gerarSettingsConfig.configured ? supabaseRealtime({ config: gerarSettingsConfig, link: gerar, createClient: require("@supabase/supabase-js").createClient }) : null,
         log: (m) => logger.warn(m),
     });
+    gerar.setCatchUp(() => (gerarInbox.running() ? gerarInbox.pass() : null));
     // What goes back to the GERAR (electron/gerarOutbox.cjs): Atendido,
     // Desfazer, Excluir and the operator's reply, queued until they can go.
     gerarOutbox = createGerarOutbox({ link: gerar, settings, store, log: (m) => logger.warn(m) });
     gerar.setPending(() => gerarOutbox.pending());
+    gerar.setLeaving(() => { gerarOutbox.leaving(); gerarFiles.leaving(); });
     // The KERYX library in the GERAR (contract C8, gerarLibrary.cjs): published
     // by the computer that receives, again 30 s after the Mídia stops changing.
     gerarLibrary = createGerarLibrary({ link: gerar, store, settings, log: (m) => logger.warn(m) });
