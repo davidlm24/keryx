@@ -6,6 +6,7 @@
 // aviso sent by the phone or the next one of a sequence count the same.
 //   - Only the audio channel: a video on the screens has already become sound
 //     for the aviso (videoLeaves), and a clip sent over it is what is seen.
+//     That clip's picture back on them (Desfazer, Mostrar o vídeo) plays on.
 //   - Only what was playing comes back, once: Tocar pressed meanwhile, or
 //     another sound in its place, and it is the operator's again.
 //   - "Tocar junto" (Transições) is the church asking for both.
@@ -37,9 +38,16 @@ function stillHeld(audio, held) {
     return same && held.asked ? held : null;
 }
 
+// Where the music held is now: the audio channel, or the layer its picture went
+// back to, still paused where the aviso left it.
+const whereHeld = (live, held) => (live.audio ? "audio" : ["video", "media"].find((k) => {
+    const { url, playback } = live[k] || {};
+    return url === held.url && playback?.paused && Math.abs(playback.position - held.position) < 0.01;
+}));
+
 // -> (live, prefs) => the operations to run now ([[op, args]]), or null.
 export function createNoticeMusic(store = noticeStore()) {
-    const transport = (action) => [["transport", { layer: "audio", action }]];
+    const transport = (action, layer = "audio") => [["transport", { layer, action }]];
     return function look(live, prefs) {
         if (!live) return null;
         const { audio, locked } = live;
@@ -52,8 +60,8 @@ export function createNoticeMusic(store = noticeStore()) {
             keep({ key: notice.key, held: pause ? { url: audio.url, shownAt: audio.shownAt, position: 0, asked: true } : held });
             return pause ? transport("pause") : null;
         }
-        const goesOn = !notice && audio && held && !locked;
+        const goesOn = !notice && held && !locked && whereHeld(live, held);
         keep({ key: notice ? was.key : null, held: goesOn ? null : held });
-        return goesOn ? transport("play") : null;
+        return goesOn ? transport("play", goesOn) : null;
     };
 }

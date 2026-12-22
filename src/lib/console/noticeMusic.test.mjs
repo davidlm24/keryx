@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createNoticeMusic, noticeStore } from "./noticeMusic.js";
 import { createAirWatch } from "./airWatch.js";
-import { undoEndOps } from "./restore.js";
+import { undoEndOps, undoVideoLeft } from "./restore.js";
+import { sendOps } from "./sendChain.js";
+import { stageFromMedia, stageFromPiece, stageOp } from "./stage.js";
 import { withTransitions } from "./transitions.js";
 import { soundPlan } from "../soundPlan.js";
 import { applyOp, emptyState, livePosition } from "../../../shared/live-state.mjs";
@@ -125,6 +127,30 @@ test("another sound sent meanwhile takes its place: nothing of the old one comes
     a.act(40, "audio.show", { kind: "audio", url: http("c.mp3"), title: "c", transition: { mode: "cut" } });
     a.act(50, "communication.clear");
     assert.deepEqual([a.sent, a.doc.audio.url], [["transport audio pause"], http("c.mp3")]);
+});
+
+test("a clip that became sound for the aviso plays on when its picture comes back", () => {
+    const url = http("clipe.mp4");
+    for (const toVideo of [true, false]) {
+        for (const back of ["Desfazer", "Mostrar o vídeo"]) {
+            const send = (a, stage, sec) => { const [op, args] = stageOp(stage); return a.act(sec, sendOps(stage, { op, args, live: a.doc, now: T + sec * 1000 })); };
+            const a = air();
+            const before = send(a, stageFromMedia({ id: "m", type: "video", title: "Clipe", file_url: url }, { toVideo }), 0);
+            const after = send(a, stageFromPiece(loud()), 10);
+            assert.deepEqual([a.plays(), a.doc.audio.url], [[http("contagem.mp3")], url]);
+            if (back === "Desfazer") a.act(20, undoVideoLeft(a.doc, { before, after, now: T + 20_000 }).map(([op, args, more]) => ({ op, args, ...more })));
+            else a.act(20, "audio.toMedia");
+            const seen = a.doc.video || a.doc.media;
+            assert.deepEqual([seen.url, seen.playback.paused, seen.playback.position, a.doc.communication], [url, false, 10, null], back);
+        }
+    }
+    // Paused by hand before the aviso: it stays so.
+    const hand = air();
+    hand.act(0, "audio.show", { kind: "video", url });
+    hand.act(5, "transport", { layer: "audio", action: "pause" });
+    hand.act(10, "communication.show", { item: loud() });
+    hand.act(20, "audio.toMedia");
+    assert.equal(hand.doc.media.playback.paused, true);
 });
 
 test("locked, the player cannot be moved: it goes on when the screens are unlocked", () => {
