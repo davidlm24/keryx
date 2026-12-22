@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newStudent, withStudent, turmaWriter, toggleToday } from "./turmaWrites.js";
+import { newStudent, withStudent, turmaWriter, toggleToday, fieldPatch } from "./turmaWrites.js";
 import { toggleAttendance } from "./school.js";
 
 // The store, answering a moment later as the main process does.
@@ -73,4 +73,16 @@ test("a presence goes to the day of the click, on both sides of midnight", () =>
     assert.deepEqual(toggleToday(new Date(2026, 11, 20, 0, 1))(ana).attendance, ["2026-12-20"]);
     const both = toggleToday(new Date(2026, 11, 20, 0, 1))(toggleToday(new Date(2026, 11, 19, 23, 59))(ana));
     assert.deepEqual(both.attendance, ["2026-12-19", "2026-12-20"], "yesterday's stays");
+});
+
+// DEZ-346: Tab through Nome after a rename wrote the old name back.
+test("a field of Dados da turma saves only what was typed in it", () => {
+    const row = { name: "Adolescentes", teacher_name: "Ana", room: null };
+    for (const key of ["name", "teacher_name", "room"]) assert.equal(fieldPatch(row, key, null), null, `${key}: nothing typed, whatever the row says`);
+    assert.deepEqual(fieldPatch(row, "teacher_name", "Rute"), { teacher_name: "Rute" });
+    assert.deepEqual(fieldPatch(row, "teacher_name", ""), { teacher_name: "" }, "a detail can be emptied");
+    assert.equal(fieldPatch(row, "room", ""), null, "typed and taken back");
+    assert.equal(fieldPatch(row, "teacher_name", "Ana"), null);
+    assert.deepEqual(fieldPatch(row, "name", " Jovens "), { name: "Jovens" });
+    assert.equal(fieldPatch(row, "name", "  "), null, "never a turma with no name");
 });

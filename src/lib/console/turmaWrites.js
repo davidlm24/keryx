@@ -32,6 +32,15 @@ export const withNewStudent = (student) => (row) => ({ students: [...listOf(row?
 // last drawn (left open past midnight, it wrote the day before; DEZ-353).
 export const toggleToday = (now = new Date()) => { const day = dayOf(now); return (student) => toggleAttendance(student, day); };
 
+// What a field of Dados da turma saves when it is left: only what was typed
+// in it (`typed`; null: nothing), never what it showed (a Tab through Nome
+// after a rename wrote the old name back; DEZ-346).
+export function fieldPatch(row, key, typed) {
+    if (typed === null) return null;
+    const value = key === "name" ? typed.trim() : typed;
+    return (key === "name" && !value) || value === (row[key] || "") ? null : { [key]: value };
+}
+
 // write(id, change): `change` (above) runs on the row read fresh, one write
 // at a time. Answers the row saved, or null when there was nothing to write.
 export function turmaWriter({ get, update }) {

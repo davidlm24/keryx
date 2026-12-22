@@ -12,7 +12,7 @@ import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
-import { newStudent, withNewStudent, withStudent, toggleToday, turmaWriter } from "@/lib/console/turmaWrites";
+import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -26,6 +26,17 @@ const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
 const MATERIALS = ["console", "bibleMaterials"];
 const writeTurma = turmaWriter({ get: (id) => keryx.entities.BibleSchoolClass.get(id), update: (id, patch) => keryx.entities.BibleSchoolClass.update(id, patch) });
+
+// A field of Dados da turma: it shows the turma as it is now (renamed in the
+// list, changed on another computer) until someone types in it, and leaving
+// it saves what was typed (fieldPatch).
+function TurmaField({ cls, field, label, onSave }) {
+    const [typed, setTyped] = useState(null);
+    const ref = useRef(null);
+    const saved = cls[field] || "";
+    useEffect(() => { if (document.activeElement !== ref.current) setTyped(null); }, [saved]);
+    return <input ref={ref} className="pl-input" value={typed ?? saved} aria-label={label} onChange={(e) => setTyped(e.target.value)} onBlur={() => { const patch = fieldPatch(cls, field, typed); if (patch) onSave(patch); else setTyped(null); }} />;
+}
 
 // Escola bíblica (canvas artboard "Escola bíblica"), a view inside the
 // console: turmas and their students (attendance for today), the lesson
@@ -231,11 +242,11 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                             <>
                                 <CfgGroup id="school.turma" title="Dados da turma" summary={[cls.teacher_name, cls.room].filter(Boolean).join(" · ")} defaultOpen={false}>
                                     <div className="frm sv-frm" key={cls.id}>
-                                        <span className="k">Nome</span><input className="pl-input" defaultValue={cls.name} aria-label="Nome da turma" onBlur={(e) => e.target.value.trim() && e.target.value !== cls.name && saveClass({ name: e.target.value.trim() })} />
+                                        <span className="k">Nome</span><TurmaField cls={cls} field="name" label="Nome da turma" onSave={saveClass} />
                                         <span className="k">Faixa</span>
                                         <select className="pl-input" value={cls.age_group || "adults"} onChange={(e) => saveClass({ age_group: e.target.value })} aria-label="Faixa etária">{AGE_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                                         {[["teacher_name", "Professor"], ["assistant_name", "Auxiliar"], ["room", "Sala"], ["meeting_time", "Horário"], ["curriculum", "Currículo"]].map(([key, label]) => (
-                                            <React.Fragment key={key}><span className="k">{label}</span><input className="pl-input" defaultValue={cls[key] || ""} aria-label={label} onBlur={(e) => e.target.value !== (cls[key] || "") && saveClass({ [key]: e.target.value })} /></React.Fragment>
+                                            <React.Fragment key={key}><span className="k">{label}</span><TurmaField cls={cls} field={key} label={label} onSave={saveClass} /></React.Fragment>
                                         ))}
                                         <span />
                                         <span><Btn small onClick={() => removeClass()}>Excluir turma…</Btn></span>
