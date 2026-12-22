@@ -6,10 +6,11 @@
 // time KERYX listens, and that answer is easy to get half right.
 //
 // check() reads the active networks' categories and the inbound rules for
-// this program; allow() adds one rule for private, public and domain, run
-// elevated (Windows asks for the administrator's password) — only from the
-// operator's click in Configurações › Telas na rede, never by itself. The
-// installer stays per user and never touches the firewall.
+// this program; allow() makes one rule for private, public and domain and
+// takes away the ones that undo it, run elevated (Windows asks for the
+// administrator's password) — only from the operator's click in
+// Configurações › Conexões, never by itself. The installer stays per user
+// and never touches the firewall.
 //
 // The verdict is pure and tested (firewall.test.cjs); the PowerShell around
 // it is the one part only a real Windows confirms.
@@ -51,11 +52,23 @@ const CHECK_PS = [
     "@{ categories = $c; rules = $r } | ConvertTo-Json -Compress -Depth 3",
 ].join("\n");
 
-// netsh's own quoting: the program path between double quotes, never a
-// double quote inside it (a Windows path cannot hold one).
+// The elevated step, as powershell.exe's arguments (one question from
+// Windows). When someone pressed Cancelar on Windows' own question, Windows
+// made Block rules for the program, and a Block wins over any Allow: so
+// KERYX's rule is made for private, public and domain, then this program's
+// inbound Block rules and older "KERYX" ones go. In that order: a rule that
+// could not be made takes nothing away. The path is embedded (the environment
+// does not reach an elevated process) between single quotes, which PowerShell
+// also closes at a curly one, so each is doubled; no double quote anywhere,
+// since the whole script is one quoted argument.
 function allowArgs(exe) {
     if (/["\r\n]/.test(exe)) throw Object.assign(new Error("Caminho do programa inválido."), { status: 400 });
-    return `advfirewall firewall add rule name="KERYX" dir=in action=allow enable=yes profile=private,public,domain program="${exe}"`;
+    const script = [
+        `$exe = '${exe.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`,
+        "$new = New-NetFirewallRule -DisplayName 'KERYX' -Direction Inbound -Action Allow -Enabled True -Profile Private,Public,Domain -Program $exe -ErrorAction Stop",
+        "Get-NetFirewallApplicationFilter -Program $exe -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { [string]$_.Direction -eq 'Inbound' -and $_.Name -ne $new.Name -and ([string]$_.Action -eq 'Block' -or $_.DisplayName -eq 'KERYX') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue",
+    ].join("; ");
+    return `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "${script}"`;
 }
 
 // arg: the one value the script reads as $env:KERYX_FW_ARG.
@@ -89,7 +102,7 @@ function createFirewall({ platform = process.platform, exe = process.execPath, e
     // there throws, and the page says it was not allowed.
     async function allow() {
         if (platform !== "win32") return check();
-        const elevate = "Start-Process -FilePath netsh.exe -ArgumentList $env:KERYX_FW_ARG -Verb RunAs -WindowStyle Hidden -Wait";
+        const elevate = "Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $env:KERYX_FW_ARG -Verb RunAs -WindowStyle Hidden -Wait";
         try {
             await runPowerShell(elevate, allowArgs(exe), { exec, timeout: 120000 });
         } catch (err) {
