@@ -59,3 +59,10 @@ export const LOST_TRAINING = {
     no: "Voltar ao treino",
     danger: true,
 };
+
+// Until it is answered, what a detached window asks this console to do on air
+// waits too (janelaRelay.js): its Enter or double click went out on the
+// church's screens while the console's own keys were held. The rest of the
+// relay (the Prévia, the Setlist, a song saved) is not a send.
+const RELAY_AIR = ["stage.send", "prev.send", "air.end", "air.undo"];
+export const relayHeld = (type, lostTraining) => Boolean(lostTraining) && RELAY_AIR.includes(type);

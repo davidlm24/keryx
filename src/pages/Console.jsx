@@ -24,7 +24,7 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
-import { givenTo, LOST_TRAINING } from "@/lib/console/training";
+import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -1746,6 +1746,8 @@ export default function Console() {
     // sendStage (the history, the log) and songSaved; read through a ref,
     // the latest state. They hear what the Prévia holds now.
     const relayRun = (m) => {
+        // A training lost to a reload: its question first (onKey does the same).
+        if (relayHeld(m.type, c.lostTraining)) return;
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.

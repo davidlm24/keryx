@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { prefsOf } from "../prefs/schema.js";
 import { focusesCancel } from "./confirm.js";
-import { TRAINING_SAY, givenTo, owedSettings, settingsMark, trainingAfterReload, LOST_TRAINING } from "./training.js";
+import { JANELA_MESSAGES } from "../janelaRelay.js";
+import { TRAINING_SAY, givenTo, owedSettings, settingsMark, trainingAfterReload, LOST_TRAINING, relayHeld } from "./training.js";
 
 test("a detached window refuses in the phones' words", () => {
     assert.match(TRAINING_SAY, /modo treino/);
@@ -84,4 +86,18 @@ test("the question after it: Enter and Esc go back to the training, where nothin
     assert.equal(focusesCancel(LOST_TRAINING), true);
     assert.equal(LOST_TRAINING.no, "Voltar ao treino");
     assert.match(LOST_TRAINING.text, /telas da igreja/);
+});
+
+// What a detached window (/Janela) may ask of the console, and which of it
+// puts something on the screens or takes it off.
+test("until it is answered, a detached window's Enter, double click and Esc reach no screen either", () => {
+    for (const type of ["stage.send", "prev.send", "air.end", "air.undo"]) {
+        assert.ok(JANELA_MESSAGES[type], `${type} is of the relay`);
+        assert.equal(relayHeld(type, { from: null }), true, type);
+        assert.equal(relayHeld(type, null), false, `${type} runs once it is answered, and in a training`);
+    }
+    for (const type of ["console.hello", "prev.set", "song.saved", "setlist.media", "panel.closed", "layout.patch"]) assert.equal(relayHeld(type, { from: null }), false, type);
+    // The console asks it before it runs any message (its hook is not mounted here).
+    const page = readFileSync(new URL("../../pages/Console.jsx", import.meta.url), "utf8");
+    assert.match(page, /const relayRun = \(m\) => \{[^{}]*?if \(relayHeld\(m\.type, c\.lostTraining\)\) return;\s*switch \(m\.type\)/);
 });
