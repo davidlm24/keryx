@@ -87,7 +87,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
     const removeRows = (rows) => deleteSeveral({ confirm, say: c.say, rows, entity: "CommunicationVideo", kind: "notice", nameOf: (p) => p.title || p.text || "sem título" })
         .catch((err) => c.say(err?.message || "Não foi possível excluir."));
     const exportRows = (rows) => exportItems("notices", rows);
-    const dragOf = (p) => dragProps(stageFromPiece(p), p.duration ? mmss(p.duration) : "", () => (picked.length > 1 && ms.has(p.id) ? picked.map(stageFromPiece) : null));
+    const dragOf = (p) => dragProps(() => stageFromPiece(p), p.duration ? mmss(p.duration) : "", () => (picked.length > 1 && ms.has(p.id) ? picked.map(stageFromPiece) : null));
     const rowMenu = (p) => (e) => {
         if (picked.length > 1 && ms.has(p.id)) {
             menu(e, { title: selectionCount(picked.length), items: [

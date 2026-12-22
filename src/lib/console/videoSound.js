@@ -45,13 +45,36 @@ export function syncedToMarks(song, slides = song?.slides) {
     return listOf(slides).some((s) => isMark(s?.start)) || listOf(song?.line_starts).some(isMark);
 }
 
+// The songs of each file, read once per list (audit PERF-001: the lists ask
+// for every row at every render, and each walked the whole library). A list
+// that changed is another array (listCache.js, useConsoleData.js), never the
+// same one written in place.
+const byFile = new WeakMap(); // songs -> Map(audio_url -> its songs)
+function songsByFile(songs) {
+    let files = byFile.get(songs);
+    if (!files) {
+        files = new Map();
+        for (const song of songs) {
+            const url = song?.audio_url;
+            if (!url) continue;
+            if (files.has(url)) files.get(url).push(song);
+            else files.set(url, [song]);
+        }
+        byFile.set(songs, files);
+    }
+    return files;
+}
+
 // The file may be used by more than one song. Returning every match lets the
 // caller ask for a choice instead of silently playing a different lyric.
 // A row with versions (mediaTakes.js): a song on any of its files is its lyric.
 export function syncedSongsForMedia(media, songs = []) {
     if (!media?.file_url || !["video", "audio"].includes(media.type)) return [];
-    const files = filesOfMedia(media);
-    return songs.filter((song) => files.includes(song.audio_url));
+    const files = songsByFile(songs);
+    const found = filesOfMedia(media).map((url) => files.get(url)).filter(Boolean);
+    if (found.length < 2) return found.length ? [...found[0]] : [];
+    const own = new Set(found.flat());
+    return songs.filter((song) => own.has(song));
 }
 
 // Read the file cut on both routes, including libraries made before the

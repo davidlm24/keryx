@@ -510,17 +510,19 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
         const st = () => stageFromSong(s, {}, data.themes);
         return { key: `s${s.id}`, icon: "music", title: s.title, meta: [s.artist, s.song_key].filter(Boolean).join(" · "), pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null, add: onAddSong ? () => onAddSong(s) : null };
     });
+    // The stage is made for the row that is used, never for every one found
+    // (audit PERF-001): `add` is asked of the row chosen alone.
     const media = rank(data.media, (m) => [m.title, m.category]).map((m) => {
-        const st = stageFromMedia(m, { songs: data.songs, themes: data.themes });
-        return { key: `m${m.id}`, icon: mediaIcon(m), title: m.title, meta: MEDIA_WORD[m.type] || m.type, pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null, add: toSetlist(st) };
+        const st = () => stageFromMedia(m, { songs: data.songs, themes: data.themes });
+        return { key: `m${m.id}`, icon: mediaIcon(m), title: m.title, meta: MEDIA_WORD[m.type] || m.type, pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null, get add() { return toSetlist(st()); } };
     });
     const pieces = rank(data.pieces, (p) => [p.title || p.text, p.text]).map((p) => {
-        const st = stageFromPiece(p);
-        return { key: `p${p.id}`, icon: "megaphone", title: p.title || p.text, meta: "Aviso", pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
+        const st = () => stageFromPiece(p);
+        return { key: `p${p.id}`, icon: "megaphone", title: p.title || p.text, meta: "Aviso", pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null };
     });
     const school = rank(data.materials || [], (m) => [m.title, m.subject, m.class_name]).map((m) => {
-        const st = stageFromMaterial(m);
-        return { key: `e${m.id}`, icon: materialIcon(m.type), title: m.title, meta: [m.subject, materialMeta(m)].filter(Boolean).join(" · "), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null, add: toSetlist(st) };
+        const st = () => stageFromMaterial(m);
+        return { key: `e${m.id}`, icon: materialIcon(m.type), title: m.title, meta: [m.subject, materialMeta(m)].filter(Boolean).join(" · "), pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null, get add() { return toSetlist(st()); } };
     });
     const setlist = rank(items, (it) => [it.title]).map((it) => {
         const i = items.indexOf(it);
