@@ -44,6 +44,10 @@ test("letters in degradê are never split: the pieces would be invisible (DEZ-13
     }
     assert.equal(lyricsEffect(song, { transition: "slide" }, false), "");
     assert.equal(lyricsEffect(song, {}, false), "");
+    // The same in an Escola activity: the word given back does not pop in degradê.
+    const activity = readFileSync(new URL("../components/screen/ActivityView.jsx", import.meta.url), "utf8");
+    assert.match(activity, /const pops = !text\.backgroundImage;/);
+    assert.match(activity, /r\.last && pops \? "is-new"/);
 });
 
 test("the theme's capitals survive the split into letters (DEZ-137)", () => {
