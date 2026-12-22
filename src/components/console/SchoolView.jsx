@@ -12,7 +12,7 @@ import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { missingSay } from "@/lib/console/sendBlock";
-import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, noTextSay, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, stillTyped, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
@@ -288,13 +288,13 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 <React.Fragment key={lesson}>
                                     <div className="listhead"><span className="kx-section">{lesson}</span><span className="kx-count">&nbsp;· {list.length}</span></div>
                                     {list.map((m) => (
-                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && turmaOf(m, classes)?.name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
+                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} metaClass={noTextSay(m) ? "kx-warn" : ""} meta={noTextSay(m) || [materialMeta(m), !onlyClass && turmaOf(m, classes)?.name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
                                             lead={ms.picking ? <RowMark /> : null}
                                             onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
                                                 {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title={labelOf("adicionarSetlist")} aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
-                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Projetar ${m.title}`}>Projetar</Btn>
+                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Enviar ${m.title} ao ar`}>{labelOf("enviarAoAr")}</Btn>
                                             </>} />
                                     ))}
                                 </React.Fragment>

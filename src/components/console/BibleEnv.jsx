@@ -59,7 +59,7 @@ const MODES = [["ler", "Ler"], ["comparar", "Comparar"]];
 // had nothing chosen); Ler or Comparar leave it, as before.
 const MODES_SEARCH = [...MODES, ["buscar", "Busca"]];
 // The version the operator chose (here or in Configurações › Bíblia e músicas, one
-// preference in the database); the palette prepares references in it.
+// preference, this computer's); the palette prepares references in it.
 export const bibleVersionWanted = () => getPrefs().bible_version;
 
 // The Bíblia environment, Holyrics-style, in three columns (their order is
@@ -530,7 +530,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     ];
     // The line above the No ar screen (Q5) and the version band on Livros
     // (Rodada R, R2b = C): what the screens show of a
-    // passage, saved for the church (User), stamped at send (lookDefaults.js).
+    // passage, saved for the church (User; the two versions for this computer
+    // alone, syncScope.cjs), stamped at send (lookDefaults.js).
     const savePref = (patch, said) => { updateUser(patch).then(() => { if (said) c.say(said); }).catch(() => c.say("Não foi possível salvar.")); };
     const chooseVersion = (v) => { setWanted(v); rebuildAir({ bible_version: v }); };
     const showRef = prefs.bible_show_reference !== false;

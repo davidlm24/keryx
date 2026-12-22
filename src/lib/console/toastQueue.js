@@ -96,10 +96,15 @@ export function createToastClock(done, { now = Date.now, later = setTimeout, dro
 // Something new went on air (FUNC-010): a Desfazer that would put back what
 // Esc took off (`action.air`) is over — Ctrl+Z then put the old item back
 // over the new one. It leaves the screen and the line.
-export function dropAirUndo(state) {
+// `training`: the modo treino began or ended, so this is another air: the
+// Desfazer of a send goes too (`action.sent`, the video it took off the
+// screens), else what was practised went on the church's screens after Sair
+// do treino.
+export function dropAirUndo(state, { training = false } = {}) {
     const s = state || emptyToasts;
-    const queue = s.queue.filter((t) => !t.action?.air);
-    if (s.cur?.action?.air) return nextToast({ cur: null, queue });
+    const over = (t) => Boolean(t?.action?.air || (training && t?.action?.sent));
+    const queue = s.queue.filter((t) => !over(t));
+    if (over(s.cur)) return nextToast({ cur: null, queue });
     return queue.length === s.queue.length ? s : { cur: s.cur, queue };
 }
 

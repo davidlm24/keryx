@@ -119,6 +119,8 @@ test("the Palco, the Pastor and the Transmissão count by what they draw", () =>
     assert.equal(count([film], [PALCO, PASTOR], [{ screen_path: "/StageView", options: { video: false } }]), "1 tela");
     // A picture, an aviso, a timer: only their title, or the song, on the Palco.
     for (const op of [picture, aviso, timer]) assert.equal(count([song, op], [PALCO, PASTOR]), "1 tela");
+    // A timer with no lyrics under it is big on the Palco (DEZ-290).
+    assert.equal(count([timer], [PALCO, PASTOR]), "2 telas");
     // A song sent with its own clip: the band reads its lyrics.
     const own = applyOp(applyOp({ ...emptyState(0), screen: "show" }, "video.show", clip[1], 1000), "content.show", song[1], 1000);
     assert.equal(healthOf(own, [PALCO]).onAir.short, "1 tela");
@@ -140,6 +142,11 @@ test("a screen with a drawing of its own shows what the drawing has a place for 
     // The clip covers any drawing, and the Projeção element shows it all.
     assert.deepEqual(of([song, clip], drawn("/Projection", words)), ["1 tela", "Clipe"]);
     assert.deepEqual(of([song, picture], drawn("/Projection", [{ id: "s", type: "screen", x: 0, y: 0, w: 100, h: 100 }])), ["1 tela", "Foto"]);
+    // A timer "sem letra" in it: under Camadas' eye the lyrics are not there for the church, so it is drawn.
+    const alone = drawn("/Projection", [...words, { id: "t", type: "timer", when: "tool_only", x: 5, y: 5, w: 90, h: 80 }]);
+    assert.equal(of([timer], alone)[0], "1 tela");
+    assert.equal(of([song, timer], alone)[0], "nenhuma tela");
+    assert.equal(of([song, timer, ["layers.hide", { layer: "content" }]], alone)[0], "1 tela");
     // An old save whose drawing is still a ScreenLayout row (layout_id).
     const old = [{ screen_path: "/StageView", layout_id: "row1" }];
     const palco = (layoutRows) => pagesOfAir(run([film]), old, layoutRows)["/StageView"].shows;
@@ -206,6 +213,9 @@ test("the open screens whose rule leaves the Aviso rápido out are named (DEZ-29
     const tv = [{ ip: "192.168.0.9", screen: "/Projection", label: "TV" }];
     assert.deepEqual(names(run([song]), [off("/Projection", { name: "Telão" })], rowsOf([PROJ], tv)), ["Telão"]);
     assert.deepEqual(names(run([song]), all, rowsOf([local("/Projection", "Projeção", false), LETRAS])), []);
+    // A TV behind the notice of a browser too old draws no page (mark 12).
+    assert.deepEqual(names(run([song]), all, rowsOf([], [{ ...tv[0], old: 2 }])), []);
+    assert.deepEqual(names(run([song]), all, rowsOf([], [{ ...tv[0], old: 1 }])), ["Projeção"]);
     assert.deepEqual(names(run([song]), [], rowsOf([PROJ, PALCO])), [], "no row: every screen as ever");
     // The old Mostrar left it out the same way.
     assert.deepEqual(names(run([song]), [{ screen_path: "/Projection", hidden_kinds: ["alert"] }], rowsOf([PROJ])), ["Projeção"]);

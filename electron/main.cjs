@@ -1060,6 +1060,13 @@ app.whenReady().then(async () => {
         gerarOutbox.flush().then(() => gerar.changed()).catch(() => {});
         return out;
     };
+    // "Tentar de novo" on a pedido whose file did not come: asked for now, the
+    // download itself goes on in the inbox's own pass over the files.
+    gerar.ops.retryFile = async ({ requestId } = {}) => {
+        const state = await gerarFiles.retry(requestId);
+        if (state === "coming") gerarInbox.files();
+        return { state };
+    };
 
     registerDataIpc({
         store,
@@ -1084,6 +1091,7 @@ app.whenReady().then(async () => {
         isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url),
         broadcast,
         engine: () => (soundEngine ? soundEngine.window() : null),
+        sound: () => soundEngine,
     });
 
     // The congregation's screens first (owner 2026-11-30, the audit's card =
@@ -1146,8 +1154,9 @@ app.whenReady().then(async () => {
     // engine; the outputs are muted (owner 2026-11-08).
     soundEngine = createSoundEngine({
         BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger,
-        onSilent: () => notify(SILENT_NOTE),
-        onBack: () => notifications.remove((n) => n.key === SILENT_NOTE.key),
+        // The bell's note, and the top bar's alert with Reiniciar o som.
+        onSilent: () => { notify(SILENT_NOTE); broadcast("keryx:sound-stopped", true); },
+        onBack: () => { notifications.remove((n) => n.key === SILENT_NOTE.key); broadcast("keryx:sound-stopped", false); },
     });
     // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs): a hidden page
     // draws the slides, the installer's ffmpeg (the YouTube tools' folder)

@@ -102,6 +102,9 @@ export function lostBetween(items, fromId, toId) {
     const to = items.findIndex((it) => it.id === toId);
     return items.slice(at + 1, to < 0 ? items.length : to).filter((it) => it.lost && it.enabled !== false);
 }
+// The orange second line of a Setlist row ("" = its usual one): the item is
+// gone (owner 2026-12-22, mark 33 = A), or its link does not play here.
+export const itemWarn = (item, row) => (item?.lost ? "Não existe mais no KERYX" : linkNote(row) ? "não toca pelo YouTube · Baixar para a Mídia" : "");
 const named = (it) => `“${it.title || "Sem título"}”`;
 // Said when such an item is prepared or sent, and after a modelo or another
 // culto brings some into a Setlist ("" with none).

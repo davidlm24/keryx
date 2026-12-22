@@ -2,7 +2,7 @@
 // output loads that one: a chords-over-lyrics block made inline (the files
 // brought in, the song editor's Cifra) and the chords of a key (its chips).
 // Pure, tested (cifra.test.mjs).
-import { isChordLine, isChordToken, isNoteLine, noteAt, readKey, stripNote } from "./chords.js";
+import { isChordLine, isChordToken, isNoteLine, noteAt, readKey, stripNote, sungRow } from "./chords.js";
 import { partRow } from "./songParts.js";
 
 // The chords of a key, for the song editor's chips: a major key's I ii iii
@@ -42,13 +42,16 @@ export function chordLinesToInline(raw) {
             if (next && next.trim() && !isChordLine(next) && !partRow(next, { bare: true })) {
                 let lyric = next;
                 // Never inside the note after the words ("Santo // suave").
-                const end = stripNote(next).length;
+                // In a row sung twice ("//Santo//", sungRow) only its words take them.
+                const twice = sungRow(next) !== next;
+                const from = twice ? /^\s*(\/\/+:?\s*)?/.exec(next)[0].length : 0;
+                const end = twice ? next.search(/\s*:?\/\/+[^/]*$/) : stripNote(next).length;
                 // From the last to the first, each at its column of the line
                 // as typed: the ones put in already never move it.
                 for (const m of [...line.matchAll(/\S+/g)].reverse()) {
                     const chord = chordIn(m[0]);
                     if (!chord) continue;
-                    const at = Math.min(m.index, end);
+                    const at = Math.max(from, Math.min(m.index, end));
                     lyric = `${lyric.slice(0, at)}[${chord}]${lyric.slice(at)}`;
                 }
                 out.push(...lines.slice(i + 1, k), lyric);

@@ -179,6 +179,17 @@ test("the stream says this screen's id and this window's (DEZ-293)", (t) => {
     assert.equal(closed.made[0].url.search, "?screen=%2FStageView");
 });
 
+test("a browser below the minimum says so on its stream (DEZ-450)", (t) => {
+    clock(t);
+    const s = screen(t);
+    window.keryxOld = "&old=1"; // electron/oldBrowser.cjs, in the page's head
+    s.bridge.live.onChange(() => {});
+    assert.equal(s.last().url.searchParams.get("old"), "1");
+    const today = screen(t);
+    today.bridge.live.onChange(() => {});
+    assert.equal(today.last().url.searchParams.has("old"), false);
+});
+
 test("a page that throws while drawing says so on its stream, until it draws again (DEZ-263)", (t) => {
     clock(t);
     const s = screen(t);

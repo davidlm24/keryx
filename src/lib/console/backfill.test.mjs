@@ -111,5 +111,5 @@ test("the three backfills wait for the church's air, and the heavy ones count ea
     }
     // A PDF sent here, or found again here with Localizar…, does not wait for the air.
     assert.match(read("hooks/usePagesBackfill.js"), /const neededNow = \(m\) => madeHere\.has\(m\.id\)/);
-    assert.match(read("components/console/MediaView.jsx"), /Media\.relocate\([\s\S]{0,200}if \(m\.type === "pdf"\) rememberMadeHere\(m\.id\);/);
+    assert.match(read("components/console/locateFile.js"), /Media\.relocate\([\s\S]{0,200}if \(m\.type === "pdf"\) rememberMadeHere\(m\.id\);/);
 });

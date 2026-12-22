@@ -302,6 +302,51 @@ test("a file given up on is not looked for again; asked while a pass runs, the l
     assert.equal(t.fetched.length, 2);
 });
 
+test("Tentar de novo: what was given up on is asked for again, and only that (mark 34)", async () => {
+    const storage = { "u1/live_request/r1/cifra.pdf": "PDF" };
+    const t = setup({ atts: (p) => (p.includes("owner_id=eq.") ? [att("a1", "sumiu.mp3"), att("a2", "cifra.pdf")] : []), storage });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "file:r1:cifra.pdf", "r1:failed"]);
+    // By itself it never comes back; asked for, it does, and the one already here does not.
+    storage["u1/live_request/r1/sumiu.mp3"] = "MP3";
+    await t.files.run();
+    assert.equal(t.files.pending(), 0);
+    t.items.length = 0;
+    assert.equal(await t.files.retry("r1"), "coming");
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "file:r1:sumiu.mp3", "r1:"]);
+    assert.deepEqual(t.imported.map((i) => i.name), ["cifra.pdf", "sumiu.mp3"], "never the same file twice");
+    // It failed again: the card says so, and it can be asked for once more.
+    delete storage["u1/live_request/r1/sumiu.mp3"];
+    assert.equal(await t.files.retry("r9"), "coming", "given up on by an older KERYX, which kept no names: the whole request");
+    await t.files.run();
+    assert.equal(says(t).at(-1), "r9:failed");
+});
+
+test("Tentar de novo with nothing left in the GERAR, or no internet: said, and nothing is queued (mark 34)", async () => {
+    const gone = setup({ atts: [] });
+    assert.equal(await gone.files.retry("r1"), "gone");
+    assert.equal(gone.files.pending(), 0);
+    const off = setup({ atts: () => { throw Object.assign(new Error("O GERAR não respondeu."), { code: "offline" }); } });
+    await assert.rejects(off.files.retry("r1"), (err) => err.code === "offline");
+    assert.equal(off.files.pending(), 0);
+});
+
+test("Tentar de novo while another file still comes down: this one goes in the same run (mark 34)", async () => {
+    const storage = { "u1/live_request/r1/a.mp3": "A" };
+    let again = null;
+    const t = setup({
+        atts: (p) => { const o = /owner_id=eq\.(\w+)/.exec(p); return o ? [att(`a-${o[1]}`, o[1] === "r1" ? "b.mp3" : "a.mp3")] : []; }, storage,
+        answer: async (it) => { if (it.type === "file" && again) { const go = again; again = null; await go(); } return { results: [] }; },
+    });
+    again = async () => { storage["u1/live_request/r1/b.mp3"] = "B"; assert.equal(await t.files.retry("r1"), "coming"); t.files.run(); };
+    t.files.queue("r1");
+    t.files.queue("r2");
+    await t.files.run();
+    assert.deepEqual(says(t).filter((x) => x.startsWith("file")), ["file:r2:a.mp3", "file:r1:b.mp3"]);
+});
+
 test("the ones of before never hold, nor push out, the file of a pedido that comes now", async () => {
     const ids = Array.from({ length: 100 }, (_, i) => `o${i}`);
     const storage = { "u1/live_request/r1/a.mp3": "A" };

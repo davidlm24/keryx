@@ -79,7 +79,7 @@ export const SETTINGS_INDEX = [
     e("biblia", "Versão na referência", "João 3:16 · NVI, ou sem a versão", ["versão", "NVI"]),
     e("biblia", "Números dos versículos", "pequenos no texto ou ocultos", ["números", "versículos", "ocultar"]),
     e("biblia", "Ao importar letras", "uma estrofe, 2 ou 4 linhas por slide", ["importar", "letras", "músicas", "estrofe", "linhas", "slide"]),
-    e("biblia", "Bíblias instaladas", "baixar versões para usar sem internet; a versão em uso na Bíblia",
+    e("biblia", "Bíblias instaladas", "baixar versões para usar sem internet; a versão em uso na Bíblia deste computador",
         ["versão em uso", "usar esta", "versão padrão", "tornar padrão","baixar", "instalar", "sem internet", "offline", "do arquivo", "NVI", "ARA", "ACF", "ARC", "NAA", "NTLH", "AA", "KJA", "King James", "pela internet", "zip"]),
     e("biblia", "Escolher as Bíblias", "as edições deste computador, as mais usadas já marcadas; baixam em segundo plano, como na primeira abertura",
         ["escolher", "mais usadas", "primeira abertura", "baixar várias", "segundo plano", "NVI", "ARA", "ARC", "NTLH", "Bíblias"]),

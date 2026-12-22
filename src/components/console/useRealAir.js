@@ -4,14 +4,15 @@ import { usePrefs } from "@/hooks/useUser";
 import { createAirWatch } from "@/lib/console/airWatch";
 import { awakeLook } from "@/lib/console/awake";
 import { withTransitions } from "@/lib/console/transitions";
+import { churchNoticeMusic } from "./useNoticeMusic";
 import { BATCH } from "@shared/live-batch.mjs";
 
 // What the church's screens show now, whatever this console practises: the
 // live state itself outside the modo treino; in it, main's document (never
 // the copy), read on a timer because no subscriber hears it there. While
 // training it also keeps the real air moving (airWatch.js, DEZ-010): the
-// letra automática, a song's Fim and a file's end go on for the church, with
-// its Transições, and say nothing here. `endOf`: useMediaEnds' lookup.
+// letra automática, a song's Fim, a file's end and the player pausing for an
+// aviso's music go on for the church, with its Transições, and say nothing here. `endOf`: useMediaEnds' lookup.
 export function useRealAir(c, endOf) {
     const prefs = usePrefs();
     const ref = useRef(null);
@@ -25,6 +26,7 @@ export function useRealAir(c, endOf) {
             now: () => keryx.live.now(),
             send: (ops) => keryx.live.callReal(BATCH, { ops: ops.map(([op, args]) => ({ op, args: withTransitions(op, args, ref.current.prefs) })) }),
             endOf: (item) => ref.current.endOf(item),
+            music: (now) => churchNoticeMusic(now, ref.current.prefs),
         });
         const awake = awakeLook();
         const tick = () => { if (!awake()) return; watch(); setDoc(keryx.live.real()); };

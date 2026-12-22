@@ -30,9 +30,11 @@ export function newServiceDefaults(prefs, now = new Date()) {
 }
 
 // How long an item takes when it is added to the Setlist without a length
-// of its own: a song, or anything else; a section takes none.
+// of its own: a song, or anything else; a section takes none, nor does a
+// presentation, whose pages are turned by hand — Autoplay took the sermon's
+// PDF off at the church's 2:00 (owner 2026-12-22, mark 35a = A).
 export function defaultDuration(type, prefs) {
-    if (type === "SECTION") return 0;
+    if (type === "SECTION" || type === "PDF") return 0;
     return type === "SONG" ? (prefs?.duration_song ?? 240) : (prefs?.duration_other ?? 120);
 }
 // The length of an item as it enters a Setlist, through every door (the

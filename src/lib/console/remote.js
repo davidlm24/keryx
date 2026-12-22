@@ -7,12 +7,14 @@ import { takesCount } from "./mediaTakes.js";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { captionParts } from "./caption.js";
 import { noticeLabel } from "./notice.js";
+import { noticeGone } from "./noticeFiles.js";
 import { fold } from "../bibleSearch.js";
 import { findSongs } from "./rowSearch.js";
 import { presentationBlock, pagesLabel } from "../presentation.js";
 import { findBook } from "../bibleBooks.js";
 import { referenceFrom } from "./quickRef.js";
 import { songSlidesFor } from "../songImport.js";
+import { readSaved } from "./songRepeats.js";
 import { partOf } from "./songTheme.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { pedidoMediaKind } from "./pedidos.js";
@@ -251,7 +253,7 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
     } else if (tab === "pieces") {
         ready = loaded.pieces !== false;
         all = pieces.filter((p) => !fav && has(p.title, p.text))
-            .map((p) => ({ id: p.id, title: p.title || p.text || "", sub: noticeLabel(p.type), dur: p.duration || null, fav: false, st: "ok", thumb: null }));
+            .map((p) => ({ id: p.id, title: p.title || p.text || "", sub: noticeLabel(p.type), dur: p.duration || null, fav: false, st: noticeGone(p) ? "missing" : "ok", thumb: null }));
     } else {
         all = materials.filter((m) => !fav && has(m.title, m.class_name))
             .map((m) => ({ id: m.id, title: m.title || "", sub: m.class_name || "", dur: null, fav: false, st: "ok", thumb: null }));
@@ -392,7 +394,7 @@ export function requestsPage({ messages = [], kind = null, skip = 0, limit = lim
 // lines with the chords inline as the Palco shows them (the slides'
 // chorded twins). Cut at limits.stateBytes.
 export function songTextOf(song) {
-    const { slides, chordedSlides } = songSlidesFor(song);
+    const { slides, chordedSlides } = songSlidesFor(readSaved(song));
     const parts = [];
     slides.forEach((slide, i) => {
         const name = partOf(slide);

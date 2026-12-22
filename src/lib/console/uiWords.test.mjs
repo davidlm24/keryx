@@ -118,6 +118,16 @@ test("no English word but Autoplay, no layout for the console's panels (DEZ-243)
     ]), []);
 });
 
+// Owner 2026-11-10 and again 2026-12-22 (mark 27 = A): Sincronizar is the cloud
+// between the computers; a song's times are Marcar os tempos. The state words
+// stay ("Sincronizada", "letras sincronizadas").
+test("Sincronizar is only the cloud; the page of the times is Marcar os tempos (DEZ-232)", () => {
+    assert.deepEqual(said([
+        [/\bSincronizar\b(?! agora)/, "labelOf(\"marcarTempos\")"],
+        [/ortar e sincronizar|sincronizar com uma letra/, "marcar os tempos"],
+    ]), []);
+});
+
 // Salvar is the word; Gravar is recording (Marcar os tempos) and "Guardar no
 // culto…" the owner's own (U3). Remover is only for an output (saída).
 test("Salvar, Tirar and Adicionar, each for its own thing (UX-110)", () => {
@@ -144,4 +154,9 @@ test("whose a setting is reads the same in the search and in the sync's scope (U
     const local = /LOCAL_USER_FIELDS[\s\S]*?console_density/.test(read("electron/db/syncScope.cjs"));
     assert.equal(local, true, "each computer has its own density");
     assert.match(/e\("console", "Densidade", "([^"]+)"/.exec(at)[1], /deste computador/);
+    // The Bíblia's version too (mark 26 = B): the search, the sync page and its own list.
+    assert.match(read("electron/db/syncScope.cjs"), /LOCAL_USER_FIELDS[\s\S]*?"bible_version",\s*"bible_version_2",/);
+    assert.match(/e\("biblia", "Bíblias instaladas", "([^"]+)"/.exec(at)[1], /a versão em uso na Bíblia deste computador/);
+    assert.match(read("src/lib/console/syncView.js"), /GOOGLE_STAYS = "Ficam aqui: [^"]*a versão em uso/);
+    assert.match(read("src/components/console/settings/BibliasSection.jsx"), /A versão em uso é só deste computador/);
 });

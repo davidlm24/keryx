@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { pushWords } from "@/lib/console/gerarBack";
+import { pushWords, fileAgainSay } from "@/lib/console/gerarBack";
 
 // The GERAR on this computer (electron/gerarLink.cjs; owner 2026-11-18):
 // its status, asked once and then pushed by the main process on every
@@ -42,4 +42,12 @@ export async function pushToGerar(entry, say = null) {
     const words = pushWords(res?.data);
     if (words && say) say(words);
     return Boolean(res?.data?.queued);
+}
+
+// "Tentar de novo" on a pedido whose attached file did not come: asked for
+// again (electron/gerarFiles.cjs retry); the card says "baixando…" by itself.
+export async function retryGerarFile(requestId, say) {
+    const g = typeof window !== "undefined" ? window.keryxDesktop?.gerar : null;
+    const words = fileAgainSay(await g?.call("retryFile", { requestId }).catch(() => null));
+    if (words) say(words);
 }

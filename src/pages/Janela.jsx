@@ -396,7 +396,7 @@ function DetachedPage() {
                         const active = i === stack.length - 1;
                         const page = winPage(entry, { active, escRef: winRef(entry.key), onClose: closerOf(entry.key) }, host);
                         return (
-                            <WinCtx.Provider key={entry.key} value={{ back: entry.back, onBack: () => winEsc("back"), onCloseAll: () => winEsc("all"), onResetSize: null, onDetach: null, detached: true, systemFrame }}>
+                            <WinCtx.Provider key={entry.key} value={{ back: entry.back, onBack: () => winEsc("back"), onCloseAll: () => winEsc("all"), onResetSize: null, onDetach: null, detached: true, systemFrame, training: c.held }}>
                                 <div className="win-page kx-win-page" hidden={!active}>{page}</div>
                             </WinCtx.Provider>
                         );

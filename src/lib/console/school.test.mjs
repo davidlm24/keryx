@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, teacherNotes, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, noTextSay, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, teacherNotes, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { changedFields } from "./rowSave.js";
@@ -54,6 +54,10 @@ test("what saving says of the questions with no text (DEZ-349)", () => {
     assert.equal(leftOutSay({ type: "truefalse", quiz_questions: [{ question: "", correct: 1, notes: "ver" }] }), "1 afirmação sem texto fica de fora");
     assert.equal(leftOutSay({ type: "slides", quiz_questions: [q("", { notes: "x" })] }), "");
     assert.equal(leftOutSay({ type: "quiz", quiz_questions: null }), "");
+    // The list says it too, in the material's second line (mark 33).
+    assert.equal(noTextSay({ type: "quiz", quiz_questions: [q("Quem?"), q("", { notes: "Atos 9" })] }), "1 pergunta sem texto");
+    assert.equal(noTextSay({ type: "truefalse", quiz_questions: [q("", { notes: "a" }), q("", { notes: "b" })] }), "2 afirmações sem texto");
+    assert.equal(noTextSay({ type: "quiz", quiz_questions: [q("Quem?"), q("")] }), "");
 });
 
 test("a new material takes the turma it came from once, and never over what was typed (DEZ-328)", () => {

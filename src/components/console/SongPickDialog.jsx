@@ -4,10 +4,10 @@ import { useDialogFocus } from "./useDialogFocus";
 import { songPick, songMediaNote } from "@/lib/console/songPick";
 
 // The song a video or an audio of the Mídia is synced with (owner 2026-11-10;
-// since 2026-12-07 asked by Editar vídeo's "Sincronizar com uma letra…" and
+// since 2026-12-07 asked by Editar vídeo's "Marcar os tempos com uma letra…" and
 // "Trocar a letra…", MediaEditor.jsx): the songs already using the file
 // first, then every song with a search. The host decides what choosing does.
-export default function SongPickDialog({ media, songs, onPick, onClose, heading = "Sincronizar com uma letra", hint = "" }) {
+export default function SongPickDialog({ media, songs, onPick, onClose, heading = "Marcar os tempos com uma letra", hint = "" }) {
     const [q, setQ] = useState("");
     const boxRef = useRef(null);
     const inputRef = useRef(null);

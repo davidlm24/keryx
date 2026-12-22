@@ -8,7 +8,7 @@
 // runs songSaved. Console only.
 import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
-import { withoutPartRows } from "../songParts.js";
+import { readSaved } from "./songRepeats.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
 import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
 
@@ -69,7 +69,7 @@ function stanzasOf(saved, lyrics, lines) {
 // saved slides were made apart from the lyrics: only the editor can say
 // where this slide is).
 export function slideToEdit(row, index) {
-    const song = withoutPartRows(row);
+    const song = readSaved(row);
     const lyrics = unCR(song?.lyrics);
     const lines = linesLimit(song?.lines_per_slide);
     const fresh = slidesFromLyrics(lyrics, { lines, chorded: true });
@@ -104,7 +104,7 @@ function lyricsWith(lyrics, saved, index, span, next, lines) {
 // The Song patch for slide `index` now reading `text`, or { refused }
 // ("empty" too). Only lyrics, slides and line_starts change.
 export function editSlide(row, index, text) {
-    const song = withoutPartRows(row);
+    const song = readSaved(row);
     const open = slideToEdit(song, index);
     if (open.refused) return open;
     const next = unCR(text).replace(/^\s*\n/, "").replace(/\s+$/, "");

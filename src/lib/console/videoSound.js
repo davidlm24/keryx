@@ -8,22 +8,22 @@
 //      itself (owner 2026-11-12: marking the times already says the lyrics
 //      are what the screens show); "video" keeps the clip on the screens
 //      anyway, "" follows the marks;
-//   2. the gesture: with a video with sound playing on the projector, a
-//      text sent over it (a song with no media of its own, a passage, a
-//      text) does what the player's eye does first — `media.toAudio`, the
-//      same element, no gap, the picture fading as "Ao tirar do ar" — so
-//      the text never hides the video and silences it (`soundStays`).
-//      Desfazer brings the video back at the second it is (`audio.toMedia`)
-//      and takes the text off (`undoSoundStays`).
+//   2. the gesture: with a video playing with sound on the screens — one of
+//      the Mídia (the media layer) or a clip on the video channel —, an item
+//      with no sound of its own sent over it (a song with no media, a passage,
+//      a text, a picture, a timer, an aviso; December 2026, mark 31 = A) takes
+//      the screens and the video plays on as sound (`videoLeaves`), as the
+//      player's eye does: the same element, no gap, the picture fading. A
+//      YouTube link does not play hidden: it stops. Desfazer brings the
+//      picture back at the second it is (undoVideoLeft in restore.js).
 // Pure; the console runs it (useConsole's send), never the live state.
 // Console only: not in the outputs' path.
 import { cutFor, cutPatch } from "./mediaEdit.js";
-import { heard } from "../../../shared/live-state.mjs";
+import { heard, livePosition } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
+import { readSaved } from "./songRepeats.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
-import { clipOver } from "../clipOver.js";
-import { prefState } from "../outputPrefs.js";
 import { filesOfMedia, defaultTake, takesOf } from "./mediaTakes.js";
 import { listOf } from "../rowShape.js";
 
@@ -119,7 +119,7 @@ export function playbackSummary(song) {
     if (song.mediaMissing) return "Arquivo indisponível";
     const { video, playbackKind } = songMedia(song);
     const mode = video ? "Vídeo e letra" : playbackKind === "video" ? "Só o som" : "Áudio e letra";
-    const slides = listOf(song.slides);
+    const slides = listOf(readSaved(song).slides);
     const marks = slides.filter((slide) => isMark(slide?.start)).length;
     const advance = followModeOf(song);
     const status = advance === "time" ? "Por tempo" : advance === "off" ? "Manual"
@@ -152,36 +152,45 @@ export function songMedia(song) {
     };
 }
 
-// Whether sending `stage` (as `op`) over `live` must first turn the video on
-// the projector into sound only: a text (content.show) with no sound of its
-// own — a stage with a playback or a video of its own silences the one
-// playing, as always (live-state's hush) — over a video file (not YouTube,
-// which cannot play hidden) that is playing and can be heard. A clip on the
-// video channel is not this: it covers the screens over any text
-// (TabletVideoReceiver), and the console says so (underClipSay). A song
-// whose own playback is not here (`noPlayback`, songStage.js) is not one with
-// no sound of its own: it silences the video as it would have.
-export function soundStays(op, stage, live) {
-    if (op !== "content.show" || !stage || stage.playback || stage.video || stage.noPlayback) return false;
-    const media = live?.media;
-    return Boolean(media && media.kind === "video" && heard(media) && !media.playback?.paused);
-}
-
-// What the console says when `op` put something on air under a clip of the
-// video channel (audit 2026-12-21, DEZ-099: the send succeeded, the Palco had
-// the verse and the church kept seeing the clip): the clip stays until it is
-// stopped or ends. `after`: the live state once it went; `projPref`: the
-// Projeção's settings (a clip it does not receive covers nothing there). ""
-// when nothing is covered, or the item brought the clip itself.
+// What sending `stage` (as `op`) does to the video the screens show:
+//   { layer: "media" | "video", sound: true }  it leaves them and plays on as
+//       sound: a file (never YouTube) playing and heard, under an item that
+//       brings no sound of its own;
+//   { layer: "video", sound: false }  a clip of the video channel that has no
+//       sound to go on with (YouTube, muted, paused), or whose sound gives way
+//       to the item's own. It covers the screens over everything
+//       (TabletVideoReceiver), so it always leaves them (audit DEZ-099);
+//   null  nothing to do: no video, the item brings its own clip, or a video of
+//       the Mídia that the item itself replaces, or covers in silence.
+// A song whose own playback is not here (`noPlayback`, songStage.js) is not one
+// with no sound of its own: it silences the video as it would have.
 const SHOWS = ["content.show", "tool.show", "communication.show", "media.show", "media.playlist"];
-export function underClipSay(op, stage, after, projPref) {
-    if (!SHOWS.includes(op) || stage?.video || !clipOver(prefState("/Projection", after, projPref)).clip) return "";
-    const name = after.video.title ? ` “${after.video.title}”` : "";
-    return `O vídeo${name} continua por cima nas telas. Pare o vídeo para mostrar o que você enviou.`;
+const firstOf = ({ items, index, kind } = {}) => ({ kind: items ? items[index || 0]?.kind : kind });
+const playsAloud = (item) => item.kind === "video" && heard(item) && !item.playback?.paused;
+export function videoLeaves(op, stage, live) {
+    if (!SHOWS.includes(op) || !stage || stage.video) return null;
+    const own = Boolean(stage.playback || stage.noPlayback) || (op.startsWith("media.") && heard(firstOf(stage.args)));
+    if (live?.video) return { layer: "video", sound: !own && playsAloud(live.video) };
+    const silent = live?.tool || live?.communication; // a video under them is not heard
+    return live?.media && !own && !silent && playsAloud(live.media) ? { layer: "media", sound: true } : null;
 }
 
-// Desfazer of the gesture, on the live state now: the video back on the
-// screens if the audio channel still plays it (`url`), and the text sent
+// A clip of the video channel (`item`) as the audio channel plays it on: the
+// same file, second and volume. A cut, whatever the Transições say: it is the
+// same sound, and the clip's own copy goes with it.
+export const soundOf = ({ url, id, title, duration, poster, notes, playback }, now) => ({ op: "audio.show", args: { kind: "video", url, id, title, duration, poster, notes, volume: playback?.volume ?? 1, position: livePosition(playback, now), transition: { mode: "cut" } } });
+
+// What the console says of it, with Desfazer ("": nothing left, or one sound
+// gave way to the item's own, as always). `left`: videoLeaves; `live`: before.
+export function videoLeftSay(left, stage, live) {
+    if (!left || stage?.playback || stage?.noPlayback || (stage?.op?.startsWith("media.") && heard(firstOf(stage.args)))) return "";
+    if (left.sound) return "O vídeo saiu das telas · o som continua.";
+    const { kind, playback } = live.video;
+    return kind === "youtube" && !playback?.paused ? "O vídeo do YouTube parou: ele não toca escondido." : "O vídeo saiu das telas.";
+}
+
+// The Bíblia's Voltar to a video of the Mídia that became sound for a passage
+// (bibleBack.js), on the live state now: the video back on the screens if the audio channel still plays it (`url`), and the text sent
 // with it off if it is still the one on air (`startedAt`, its content's).
 // Video first, so the screen never shows what is under both.
 export function undoSoundStays(live, { url, startedAt }) {

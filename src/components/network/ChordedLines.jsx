@@ -1,5 +1,5 @@
 import React from "react";
-import { parseChordLine, byWords, transposeInline, hasNote, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes } from "@/lib/chords";
+import { parseChordLine, byWords, transposeInline, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes } from "@/lib/chords";
 import { semitoneLabel } from "@/utils/chordTranspose";
 
 // A slide's lines with their chords riding above the syllables (the Palco,
@@ -19,8 +19,8 @@ export default function ChordedLines({ chorded, transpose = 0, songKey, effect =
                 const animated = effect === "lines" ? " ks-reveal-line" : effect === "focus" ? " ks-focus-line" : "";
                 const delay = { "--ks-delay": lines.length > 1 ? i / lines.length : 0 };
                 if (isNoteLine(raw)) return noteOf(raw) ? <span key={i} className={`ns-line ns-note${animated}`} style={delay}>{noteOf(raw)}</span> : null;
-                const note = hasNote(raw) ? noteOf(raw) : "";
-                const line = note ? stripNote(raw) : raw;
+                const note = noteOf(raw);
+                const line = stripNote(raw);
                 const tail = note && <em className="ns-note">{` ${note}`}</em>;
                 const segs = parseChordLine(line);
                 if (segs.every((g) => !g.chord)) return <span key={i} className={`ns-line${animated}`} style={delay}>{segs.map((g) => g.text).join("")}{tail}</span>;

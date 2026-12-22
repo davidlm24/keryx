@@ -9,7 +9,7 @@ import { OUTPUT_NAMES } from "../network/views.js";
 import { covered, noClip } from "../clipOver.js";
 import { videoOnAir } from "../layouts.js";
 import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, designOf, screenDesign, outputLook, ruleLabel, showsAlert } from "../outputPrefs.js";
-import { mainLayer } from "../../../shared/live-state.mjs";
+import { mainLayer, layerHidden } from "../../../shared/live-state.mjs";
 import { captionParts } from "./caption.js";
 
 // What a screen shows instead of what its rule leaves out.
@@ -73,13 +73,17 @@ export function ruleDrops(page, before, after, live) {
 // Whether a drawing of its own has where to show what
 // is on air: the congregation's screen whole, the lyrics, the video in their
 // place, a timer. A song sent with its own clip reads as the song (videoOnAir).
-function designShows(layout, live) {
+// `church`: a public screen's drawing, where Camadas' eye takes the lyrics out
+// (layoutContext); the Palco and the Pastor go on reading them.
+function designShows(layout, live, church = false) {
     const has = (test) => (layout?.elements || []).some((e) => !e.hidden && test(e));
     if (has((e) => e.type === "monitor" || (e.type === "screen" && e.when !== "video"))) return true;
     if (videoOnAir(live)) return has((e) => e.when === "video");
     const layer = mainLayer(live);
     if (layer === "content") return has((e) => e.type === "current");
-    return layer === "tool" && !live.video && has((e) => e.type === "timer");
+    // The Palco's big timer gives way to the lyrics under it ("tool_only").
+    const lyrics = live.content && !(church && layerHidden(live, "content"));
+    return layer === "tool" && !live.video && has((e) => e.type === "timer" && !(e.when === "tool_only" && lyrics));
 }
 
 // Which pages show what is on air now, for the screens that are open or
@@ -101,10 +105,11 @@ export function pagesOfAir(live, rows = [], layoutRows = []) {
             // alone, all else in the screen's own drawing when it has one — with
             // nowhere for a picture in it, the song under it goes on there.
             const seen = prefState(page, live, pref);
-            let view = PREF_OUTPUTS.includes(page) ? seen : noClip(seen);
+            const church = PREF_OUTPUTS.includes(page);
+            let view = church ? seen : noClip(seen);
             const drawing = view.video ? null : designOf(pref, layoutRows);
-            if (drawing && !designShows(drawing, view)) view = { ...view, media: null, tool: null, communication: null };
-            const own = drawing && !designShows(drawing, view) ? null : onTop(view);
+            if (drawing && !designShows(drawing, view, church)) view = { ...view, media: null, tool: null, communication: null };
+            const own = drawing && !designShows(drawing, view, church) ? null : onTop(view);
             const { title, pos } = captionParts(view);
             out[page] = { shows: own === layer, words: own ? [title, pos].filter(Boolean).join(" · ") : bare(RULE_INSTEAD[ruleOf(pref, page).empty] || RULE_INSTEAD.wall) };
         }
@@ -118,7 +123,7 @@ export function pagesOfAir(live, rows = [], layoutRows = []) {
 // rows, `open` outputHealth's. It says nothing of the item's count.
 // -> [{ page, name }]
 export function outputsLeavingAlert(live, rows = [], open = []) {
-    const pages = new Set(open.filter((r) => r.state === "connected").map((r) => (r.local ? r.key : r.screen)));
+    const pages = new Set(open.filter((r) => r.state === "connected" && r.old !== 2).map((r) => (r.local ? r.key : r.screen)));
     return Object.keys(OUTPUT_NAMES).filter((page) => pages.has(page)).flatMap((page) => {
         const row = rowFor(rows, page);
         const pref = normalizePref(row);

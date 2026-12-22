@@ -85,7 +85,7 @@ export default function ImportSongsDialog({ request, onClose, onBusy, say }) {
         const left = items.filter((it) => it.status === "repeated").length - chosen.filter((it) => it.status === "repeated").length;
         const bad = [...items.filter((it) => it.status === "bad").map((it) => `${it.title} (${it.reason})`), ...failed];
         onBusy?.(false);
-        say(importSummary({ made, repeated: left, bad, check: chosen.filter((it) => it.check).map((it) => it.title) }));
+        say(importSummary({ made, repeated: left, bad, check: chosen.filter((it) => it.check).map((it) => it.title), notes: chosen.reduce((sum, it) => sum + (it.notes || 0), 0) }));
         onClose();
     };
 

@@ -136,3 +136,16 @@ test("passive badges and bars are neutral, never the ok green (J5 = A)", () => {
     // The live dots keep it.
     assert.match(BUNDLE, /\.kx-status \.kx-dot \{ background: var\(--ok\); \}/);
 });
+
+// Found on screen (mark 33, 2026-12-22): the row's own grey won over .kx-warn,
+// so no list ever showed a missing file or a refused link in orange.
+test("a row's second line in kx-warn is orange, whatever the row's own rule says", () => {
+    const rules = [...BUNDLE.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*\.kx-row-meta[^{}]*)\{([^}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim(), color: /(?:^|;)\s*color:\s*([^;]+)/.exec(body)?.[1].trim() })).filter((r) => r.color);
+    const classes = (sel) => (sel.match(/\.[\w-]+/g) || []).length;
+    const warn = rules.find((r) => r.sel.endsWith(".kx-row-meta.kx-warn"));
+    assert.equal(warn?.color, "var(--warn-fg)");
+    for (const r of rules) if (r !== warn) assert.ok(classes(warn.sel) > classes(r.sel), r.sel);
+    // Readable on the row's grounds: plain, and with the Prévia's light wash.
+    const wash = hex("#d9a84e").map((c, i) => c * 0x29 / 255 + token("--bg-1")[i] * (1 - 0x29 / 255));
+    for (const ground of [token("--bg-1"), token("--bg-2"), wash]) assert.ok(contrast(token("--warn-fg"), ground) >= 4.5);
+});

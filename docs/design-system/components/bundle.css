@@ -211,6 +211,8 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 .kx-row .kx-row-title { font-size: var(--fs-content); line-height: 18px; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kx-row.is-air .kx-row-title { color: var(--air-fg); } .kx-row.is-prev .kx-row-title { color: var(--prev-fg); }
 .kx-row .kx-row-meta { font-size: var(--fs-meta); line-height: 14px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What is wrong with the row's item, written on it (owner 2026-12-22, mark 33): the rule above beat .kx-warn alone. */
+.kx .kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }
 .kx-row.kx-row-1 .kx-row-main { padding: 0; } .kx-row.kx-row-1 .kx-row-title { font-size: var(--fs-ui); line-height: 16px; }
 .kx-row .kx-row-time { font-size: var(--fs-meta); color: var(--fg-3); flex: none; min-width: 36px; text-align: right; }
 .kx-row .kx-row-acts { display: none; gap: 2px; flex: none; }

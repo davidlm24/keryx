@@ -112,6 +112,36 @@ test("sound engine: a page that could not load is opened again, one that was onl
     assert.equal(made[1].isDestroyed(), false);
 });
 
+// The alert's "Reiniciar o som" (mark 34): the only way out was closing KERYX.
+test("sound engine: restart makes the window again at once, and the sound is back only once it stays up", () => {
+    const { e, made, bell, tick } = engine({ maxRestarts: 1 });
+    e.start();
+    made[0].destroy(); tick();
+    made[1].destroy(); tick();
+    assert.equal(e.silent(), true);
+    assert.equal(e.window(), null);
+    e.restart();
+    assert.equal(made.length, 3, "at once, not a minute later");
+    assert.equal(e.window(), made[2]);
+    assert.equal(e.silent(), true, "still off until the page is up");
+    made[2].webContents.emit("did-finish-load");
+    tick(5000);
+    assert.equal(e.silent(), false);
+    assert.equal(bell.size, 0);
+    tick(60_000);
+    assert.equal(made.length, 3, "the retry that was waiting makes no second window");
+    // A window that is there but throws at every try is made again too.
+    e.pageFailed(3);
+    e.restart();
+    tick(1000);
+    assert.equal(made[2].isDestroyed(), true);
+    assert.equal(made.length, 4);
+    assert.equal(e.window(), made[3]);
+    e.stop();
+    e.restart();
+    assert.equal(made.length, 4, "never after KERYX is quitting");
+});
+
 test("sound engine: stop ends it for good", () => {
     const { e, made, tick } = engine();
     e.start();

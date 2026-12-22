@@ -7,6 +7,7 @@ import MultiView from "./MultiView";
 import { previewDoc } from "@/lib/console/previewDoc";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { captionParts, pillState } from "@/lib/console/caption";
+import { sequenceNow } from "@/lib/console/noticeList";
 import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import { clipOver } from "@/lib/clipOver";
@@ -25,7 +26,8 @@ import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
 import { teacherNotes } from "@/lib/console/school";
-import { sendBlock } from "@/lib/console/sendBlock";
+import { sendBlock, LOCKED_SAY } from "@/lib/console/sendBlock";
+import { noPlaybackLine, noPlaybackSay } from "@/lib/console/songStage";
 
 export { captionParts, previewDoc };
 
@@ -74,14 +76,19 @@ export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multivie
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
     // In training it says Treino (nothing reaches a screen).
     const st = pillState({ doc: cur, locked, projectorDown, where, training });
+    // "Tocar todos" of the avisos on the screens (December 2026, mark 18 = A):
+    // "Avisos ‹ 2/4 ›". Locked, nothing on them changes by hand.
+    const seq = sequenceNow(cur);
+    const seqBtn = (d, icon, name) => btn({ className: "pp-step", "aria-label": name, "aria-disabled": locked || undefined, title: locked ? LOCKED_SAY : name, onClick: () => { if (!locked) c.liveOps(seq.step(d)).catch(() => {}); } }, icon);
     return (
         <div className={`prog-pill kx-pill is-${st.state}`} role="group" aria-label="Programa">
             <span className={`kx-prog-cap prog-cap is-${st.state}`} aria-label={`Programa · ${st.said}`}>
                 {/* Nothing on air: the word is the caption (the smoke reads it as one). */}
                 <span className={`pp-word is-${st.state}${st.idle ? " kx-mon-t" : ""}`}>{st.word}</span>
-                {st.title && <span className="kx-mon-t pp-title kx-pill-title" title={st.title}><ClipTitle text={st.title} /></span>}
+                {st.title && <span className="kx-mon-t pp-title kx-pill-title" title={seq ? `Avisos em sequência · ${seq.name}` : st.title}><ClipTitle text={seq ? seq.title : st.title} /></span>}
                 {st.pos && <span className="kx-meta pp-pos">{st.pos}</span>}
             </span>
+            {seq && <span className="pp-seq" role="group" aria-label="Avisos em sequência">{seqBtn(-1, "chevron-left", "Aviso anterior")}<span className="kx-meta pp-pos">{seq.pos}</span>{seqBtn(1, "chevron-right", "Próximo aviso")}</span>}
             {/* An Aviso rápido on air (owner 2026-11-09, A5 = A): Esc and Limpar
                 leave it, so it stays in sight here, and a click takes it off
                 (it works locked). Never folded into the "…". Its tooltip says when
@@ -294,8 +301,9 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}
                 {prev && (
                     <div className="prev-foot">
-                        {notShowing.length > 0 && (
+                        {(notShowing.length > 0 || prev.noPlayback) && (
                             <div className="kx-prev-warn" role="status">
+                                {prev.noPlayback && <span className="kx-prev-warn-l"><Icon name="warn" size={12} /><span className="kx-prev-warn-t kx-warn" title={noPlaybackSay(prev)}>{noPlaybackLine(prev)}</span></span>}
                                 {notShowing.map((o) => (
                                     <span key={o.page} className="kx-prev-warn-l">
                                         <Icon name="warn" size={12} />
@@ -313,7 +321,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                     ? <div className="kx-screen-hatch kx-pdf-wait"><div>{blockedMessage}<small>{prev.title}</small>{pagesProgress?.error?.retryable && <button type="button" onClick={() => retryPages(prev.args?.id)}>Tentar de novo</button>}</div></div>
                     : prev && pendingUrls(prev, pending, { skip: ["poster", "thumbnail_url"] }).length > 0
                     ? <div className="kx-screen-hatch"><div>Baixando…<small>{prev.title} · da sincronização</small></div></div>
-                    : prev?.missing && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
+                    : prev?.missing && <div className="kx-screen-hatch is-gone"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
             </Monitor>
             {!notesInTab && <TeacherNotes prev={prev} cur={cur} />}
         </Panel>

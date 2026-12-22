@@ -11,13 +11,13 @@ test("sound out: a device id and its label; anything else is Windows' default", 
     assert.equal(normalizeSoundOut({ id: "a".repeat(400) }).id.length, 256);
 });
 
-function harness({ engine = null } = {}) {
+function harness({ engine = null, sound } = {}) {
     let handler = null;
     const store = {};
     const sent = [];
     const ipcMain = { handle: (ch, fn) => { assert.equal(ch, "keryx:sound"); handler = fn; } };
     const settings = { get: (k, d) => store[k] ?? d, set: (k, v) => { store[k] = v; } };
-    registerSoundOut({ ipcMain, settings, isTrusted: (e) => e.trusted, broadcast: (ch, v) => sent.push([ch, v]), engine: () => engine });
+    registerSoundOut({ ipcMain, settings, isTrusted: (e) => e.trusted, broadcast: (ch, v) => sent.push([ch, v]), engine: () => engine, sound });
     return { call: (payload, trusted = true) => handler({ trusted }, payload), store, sent };
 }
 
@@ -38,4 +38,15 @@ test("sound out: the test bell rings in the sound engine", () => {
     assert.equal(h.call({ op: "test" }).data, true);
     assert.deepEqual(rung, ["keryx:sound-test"]);
     assert.equal(harness().call({ op: "test" }).error.status, 503);
+});
+
+test("sound out: whether the engine stopped, and Reiniciar o som (mark 34)", () => {
+    let restarted = 0;
+    const h = harness({ sound: () => ({ silent: () => true, restart: () => { restarted += 1; } }) });
+    assert.equal(h.call({ op: "stopped" }).data, true);
+    assert.equal(h.call({ op: "restart" }).data, true);
+    assert.equal(restarted, 1);
+    assert.equal(h.call({ op: "restart" }, false).error.status, 403);
+    // KERYX still opening: no engine yet, nothing stopped.
+    assert.equal(harness().call({ op: "stopped" }).data, false);
 });

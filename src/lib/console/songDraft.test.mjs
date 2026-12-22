@@ -132,8 +132,8 @@ test("a letter imported with [Estrofe n] or // rows: one word changed moves no t
     const apart = openMarks({ lyrics: "a1\na2\n\nb1\nb2", slides: [{ text: "a1\na2", start: 5 }, { text: "z1\nz2\nz3", start: 9 }, { text: "b1\nb2", start: 12 }], line_starts: [5, null, 9, null, null, 12, null] });
     assert.deepEqual(startsFromLines(slidesFromLyrics("a1\na2\n\nb1\nb2"), apart.starts), [5, 12]);
     assert.equal(apart.lost, 1);
-    assert.equal(lostWords(1), "1 tempo marcado não achou o seu slide na letra: confira em Sincronizar.");
-    assert.equal(lostWords(2), "2 tempos marcados não acharam o seu slide na letra: confira em Sincronizar.");
+    assert.equal(lostWords(1), "1 tempo marcado não achou o seu slide na letra: confira em Marcar os tempos.");
+    assert.equal(lostWords(2), "2 tempos marcados não acharam o seu slide na letra: confira em Marcar os tempos.");
 });
 
 test("2 / 4 linhas and its Desfazer: text, split, marks and seconds come back exactly (DEZ-314)", () => {

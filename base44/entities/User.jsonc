@@ -41,11 +41,11 @@
     },
     "bible_version": {
       "type": "string",
-      "description": "Versao padrao da Biblia (Configuracoes › Biblias; o ambiente Biblia troca tambem): a versao que a paleta e o planner usam. Nulo = NVI"
+      "description": "So deste computador (nao sincroniza): versao da Biblia em uso (Configuracoes › Biblias; o ambiente Biblia troca tambem), a que a paleta e o planner usam. Nulo = bible_version_here, senao NVI"
     },
     "bible_version_here": {
       "type": "string",
-      "description": "So deste computador (nunca sincroniza): a versao da Biblia escolhida em Biblias neste computador, usada enquanto a igreja nao tem a sua (bible_version nulo)"
+      "description": "So deste computador (nunca sincroniza): a versao da Biblia escolhida em Biblias neste computador, usada enquanto nenhuma foi escolhida a mao aqui (bible_version nulo)"
     },
     "bible_book_names": {
       "type": "string",
@@ -72,7 +72,7 @@
     },
     "bible_version_2": {
       "type": "string",
-      "description": "Biblia: uma segunda versao mostrada junto da primeira nas telas (sigla, como bible_version). Nulo ou vazio = so uma versao"
+      "description": "Biblia: uma segunda versao mostrada junto da primeira nas telas (sigla, so deste computador, como bible_version). Nulo ou vazio = so uma versao"
     },
     "bible_pair": {
       "type": "string",

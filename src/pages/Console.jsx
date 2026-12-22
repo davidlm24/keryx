@@ -63,6 +63,7 @@ import OnAirPanel, { onAirCount } from "@/components/console/OnAirPanel";
 import CenterPanel, { PreviaPanel, PlayerSlot, captionOf, ProgramaPill } from "@/components/console/CenterPanel";
 import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
+import { useSoundStopped } from "@/components/console/useSoundStopped";
 import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
@@ -235,6 +236,7 @@ export default function Console() {
     useEffect(() => { if (heardLock.current !== c.locked) { heardLock.current = c.locked; announce(c.locked ? "Telas travadas" : "Telas destravadas"); } }, [c.locked, announce]);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
+    c.library.current = data;
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
     // The church's own air: c.live outside the modo treino; in it main's
     // document, which goes on moving meanwhile (useRealAir, DEZ-010).
@@ -715,6 +717,7 @@ export default function Console() {
     // (electron/soundEngine.cjs); the browser preview has none, and its
     // Projeção tab plays the sound as the projector did before.
     const soundOut = keryx.isPreview ? Boolean(projector?.open) : true;
+    const [soundStopped, restartSound] = useSoundStopped(c.say);
     // Identificar telas (owner 2026-11-09, one for all: the Saídas popover,
     // Verificar and Configurações): every monitor its number and the
     // outputs on it, as the console calls them (identifyPlan, outputs.cjs).
@@ -746,7 +749,7 @@ export default function Console() {
     // The library's rows, decorated with missing/syncing, so a Setlist item
     // whose file is gone is refused like the Biblioteca's (FLOW-003), and a
     // song goes without the playback that is not here (songStage.js).
-    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, materialMedia: data.materialMedia });
+    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, pieces: data.pieces, materialMedia: data.materialMedia });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
@@ -2064,7 +2067,7 @@ export default function Console() {
             <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
                 menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)}
                 // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
-                alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked })} openMenu={openMenu}
+                alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked, sound: soundStopped })} openMenu={openMenu}
                 onAlert={(act) => {
                     if (act === "black" || act === "logo") c.toggleScreen(act);
                     else if (act === "outs") setOpen("outs");
@@ -2072,6 +2075,7 @@ export default function Console() {
                     else if (act === "forget" && health.banner) forgetOutput(health.banner.row.id);
                     else if (act === "close" && health.banner) closeOutput(health.banner.row.key);
                     else if (act === "unlock") c.setLocked(false);
+                    else if (act === "sound") restartSound();
                 }} />
             {/* O modo treino (quadro 1 = C): a mode, in the flow like Editar painéis. */}
             {c.training && (

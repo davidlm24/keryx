@@ -121,11 +121,17 @@ const shownBy = (live, item) => (!itemOnAir(live, [item]) ? null : TYPE(item) ==
 // When the item last went on air (the live clock, ms): sent from the Setlist
 // (session.itemAt), or shown again from the Biblioteca or the search, which
 // writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
-// it is not a send. 0 = not known (restoreState).
-function sentAt(live, item, song) {
-    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? airedAt(l) || 0 : 0));
+// it is not a send. `moved`: nor is a song's clip that went on as sound for
+// what was put over it (movedUnder). 0 = not known (restoreState).
+function sentAt(live, item, song, moved = null) {
+    const own = itemMedia(live, item, song)?.[1];
+    const starts = [shownBy(live, item), own && airedAt(own) !== moved ? own : null].map((l) => (l && !l.playlist ? airedAt(l) || 0 : 0));
     return Math.max(Number(live.session.itemAt) || 0, ...starts);
 }
+// The start of a song's own file while something else is on the screens: its
+// clip becomes sound in the same change that puts a verse or an aviso there
+// (videoSound.js), so it begins with them and they would not be over it.
+const movedUnder = (live, item, song) => (TYPE(item) !== "SONG" || itemOnAir(live, [item]) ? null : airedAt(itemMedia(live, item, song)?.[1]) || null);
 // When something playing passed `length` seconds (the live clock, ms), or
 // null; `slack` seconds early counts, as now.
 function passedAt(playback, length, now, slack = 0) {
@@ -179,6 +185,18 @@ export function endedAt({ live, item, now, reported = null, song = null }) {
 }
 export const itemEnded = (o) => endedAt(o) !== null;
 
+// The live state without what was put over the item, while it is still there
+// under it: a length that runs out there is an end too (putOver holds it), so
+// taking the aviso off does not set the Setlist going (mark 20).
+function uncovered(live, item) {
+    let l = live;
+    for (const k of ["tool", "communication", "media"]) {
+        if (itemOnAir(l, [item])) return l;
+        l = { ...l, [k]: null };
+    }
+    return itemOnAir(l, [item]) ? l : live;
+}
+
 // The console's watcher (useSetlistAutoplay.js), a step at a time: an end
 // counts only when it happens while the console watches (DEZ-270, DEZ-354).
 // Autoplay turned on, or a length shortened, over an item already past its
@@ -189,7 +207,8 @@ export const itemEnded = (o) => endedAt(o) !== null;
 //          after AWAY_MS without a look: the PC slept with the item on air.
 //   training: the air is the training's copy; coming or going, it is another air.
 // A song counts as it was sent, with its playback or its lyrics alone
-// (songAsSent), whatever its file does meanwhile. What came back on air with
+// (songAsSent), whatever its file does meanwhile. `base`: the lists already
+// playing when it was sent, `own`: the layer its file plays on (putOver). What came back on air with
 // the item (a Desfazer: the song under the timer, the music) is not new.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
@@ -200,7 +219,7 @@ export const AWAY_MS = 120_000;
 export function onClock(noted, live) {
     const ms = (live?.clockMoved || 0) - (noted?.clockMoved || 0);
     if (!noted || !ms) return noted;
-    const moved = ["itemAt", "sent", "from", "seen", "since", "until"].filter((k) => Number.isFinite(noted[k])).map((k) => [k, noted[k] + ms]);
+    const moved = ["itemAt", "sent", "moved", "from", "seen", "since", "until"].filter((k) => Number.isFinite(noted[k])).map((k) => [k, noted[k] + ms]);
     return { ...noted, ...Object.fromEntries(moved), clockMoved: live.clockMoved };
 }
 export function watchStep(before, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
@@ -208,11 +227,13 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     const itemAt = live.session.itemAt || null;
     const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
     // Covered by something else, what was sent is not sent again when it is back.
-    const sent = Math.max(sentAt(live, item, same ? songAsSent(song, watch.gone) : song), same ? watch.sent : 0);
+    const asSent = same ? songAsSent(song, watch.gone) : song;
+    const moved = movedUnder(live, item, asSent) ?? (same ? watch.moved : null);
+    const sent = Math.max(sentAt(live, item, asSent, moved), same ? watch.sent : 0);
     const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
     song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
+    const w = { id: item.id, itemAt, training, sent, moved, own: itemMedia(live, item, asSent)?.[0] || null, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), base: same && sent === watch.sent ? watch.base : listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.
@@ -221,7 +242,7 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     else armed = false;
     if (armed) w.done = false;
     if (watch && now - watch.seen > AWAY_MS) w.from = Math.max(w.from, now - FRESH_MS);
-    const end = w.done ? null : endedAt({ live, item, now, reported, song });
+    const end = w.done ? null : endedAt({ live, item, now, reported, song }) ?? endedAt({ live: uncovered(live, item), item, now, reported, song });
     if (end === null) return { watch: w, act: false, late: false };
     // Answered either way: one that waits stays so when its output reports the end after this.
     w.done = true;
@@ -240,12 +261,33 @@ export function nextPlayable(items, currentId) {
     return list.slice(i + 1).find((x) => !isSection(x) && x.enabled !== false && !x.lost) || null;
 }
 
+// "Ele espera você" (December 2026, mark 20 = A). The Tela preta or the Logo
+// over the item that ended ("" = the screens show it): the wait is held, the
+// row says so (heldSay), and it starts again when the cover comes off.
+export const coverOn = (live) => (live?.screen === "black" ? "Tela preta" : live?.screen === "logo" ? "Logo" : "");
+export const heldSay = ({ cover, nextId, fromId }) => `${cover}: ${nextId && nextId === fromId ? "a repetição espera" : "o próximo espera"}`;
+// What the operator put over the item after it was sent (a verse, an aviso, a
+// timer, a picture, a clip), its layer, or null: the Setlist never takes that
+// off by itself. `watch`: watchStep's. What was there before the item is not
+// over it: an older song under a video that ended, the avisos going round
+// under a music.
+export function putOver(live, item, watch) {
+    const layer = ["video", "tool", "communication", "media", "content"].find((k) => live?.[k]);
+    const top = layer && live[layer];
+    if (!top || !watch || layer === watch.own || !(airedAt(top) > watch.sent)) return null;
+    if (item?.contentId && [top, ...(top.playlist || [])].some((x) => x.id === item.contentId)) return null;
+    return TYPE(item) === "AUDIO" && top.playlist && listsOn(live)[layer] === watch.base?.[layer] ? null : layer;
+}
+
 // Whether the Setlist may move on now. Locked: nothing new goes on air
-// (Travar telas). No way out for the sound (`projectorOpen` false: only the
+// (Travar telas). Something put over the item, or the screens covered: it
+// waits (above). No way out for the sound (`projectorOpen` false: only the
 // browser preview with its Projeção tab closed; the desktop's sound engine
 // always plays) with something to hear: it stops and says so (amber).
-export function shouldAdvance({ locked = false, projectorOpen = true, hasSound: sound = false } = {}) {
+export function shouldAdvance({ locked = false, over = false, covered = false, projectorOpen = true, hasSound: sound = false } = {}) {
     if (locked) return { ok: false, why: "locked" };
+    if (over) return { ok: false, why: "over" };
+    if (covered) return { ok: false, why: "covered" };
     if (!projectorOpen && sound) return { ok: false, why: "projector" };
     return { ok: true, why: null };
 }
@@ -280,6 +322,18 @@ export function waitStep(pending, { live, on, items, kept = items }) {
     return { keep: false, from: kept.find((x) => x.id === pending.fromId) || null };
 }
 
+// What is up while a wait is held (`noted`, kept in the pending), and whether
+// somebody took it off since: an Esc or a Limpar pressed on an output's own
+// window, which the console's `mayGo` does not hear, ends the wait as its own
+// does. What left at its end (live.ended) and a music stopped under the cover
+// (Parar) are no such order.
+export const noted = (live) => ({ up: LAYERS.filter((k) => live?.[k]), endedAt: live?.ended?.at || 0 });
+export function takenOff({ up = [], endedAt }, live) {
+    const left = up.filter((k) => !live[k]);
+    if (!left.length || noted(live).endedAt !== endedAt) return false;
+    return !coverOn(live) || left.some((k) => k !== "audio");
+}
+
 // The pause ran out with nobody awake (the lid was closed on it): the next
 // one never goes on air by itself hours later.
 export const WAIT_LATE_MS = 5000;
@@ -288,6 +342,7 @@ export const waitOver = (pending, live, now) => now - onClock(pending, live).unt
 // What the console says (pt-BR, the mockup's words).
 export const AUTOPLAY_SAY = {
     locked: "Telas travadas: a Setlist não avançou.",
+    over: "O item terminou por baixo do que está no ar: a Setlist espera você.",
     projector: "A janela do projetor está fechada: a Setlist parou. Abra a Projeção em Saídas.",
     last: "Era o último item: a Setlist parou.",
     cancel: "Cancelado: o próximo não entra sozinho.",

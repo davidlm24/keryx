@@ -355,7 +355,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         else stop();
     }
 
-    return { start, stop, follow, pass, running: () => running, _onChange: onChange };
+    return { start, stop, follow, pass, files: bringFiles, running: () => running, _onChange: onChange };
 }
 
 // The GERAR's Realtime through supabase-js, only as transport: the session

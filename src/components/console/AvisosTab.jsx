@@ -15,7 +15,9 @@ import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
 import { mmss } from "@/lib/console/libraryRows";
 import { stageFromPiece, stageFromPieceList, liveStageId } from "@/lib/console/stage";
+import { noticeGone } from "@/lib/console/noticeFiles";
 import { noticeLabel, noticeIcon } from "@/lib/console/notice";
+import { NONE_ENDS } from "@/lib/console/noticeList";
 
 // Searching shows only past this many avisos (the palette, /, finds them too).
 const SEARCH_FROM = 8;
@@ -87,6 +89,7 @@ export default function AvisosTab({ c, data, alertLeft, onPrepare, onGo, onEditN
     const rowClick = (id, prepare) => (e) => { if (!ms.click(id, e)) prepare(); };
     const removeRows = (rows) => deleteSeveral({ confirm, say: c.say, rows, entity: "CommunicationVideo", kind: "notice", nameOf: (p) => p.title || p.text || "sem título" })
         .catch((err) => c.say(err?.message || "Não foi possível excluir."));
+    const playAll = () => { const st = stageFromPieceList(shown); if (st.args.playlist.length) onPrepare(st); else c.say(NONE_ENDS); };
     const exportRows = (rows) => exportItems("notices", rows);
     const dragOf = (p) => dragProps(() => stageFromPiece(p), p.duration ? mmss(p.duration) : "", () => (picked.length > 1 && ms.has(p.id) ? picked.map(stageFromPiece) : null));
     const rowMenu = (p) => (e) => {
@@ -118,14 +121,14 @@ export default function AvisosTab({ c, data, alertLeft, onPrepare, onGo, onEditN
                 <span className="kx-section">Avisos <span className="kx-count">· {pieces.length}</span></span>
                 <span style={{ flex: 1 }} />
                 {/* Glyphs, so the heading keeps its count in a narrow Painel; the words in the tooltip. */}
-                {shown.length > 1 && <IconBtn name="play" small title="Tocar todos: pôr na prévia todos os avisos desta lista, um depois do outro, em loop" aria-label="Tocar todos" onClick={() => onPrepare(stageFromPieceList(shown))} />}
+                {shown.length > 1 && <IconBtn name="play" small title="Tocar todos: pôr na prévia todos os avisos desta lista, um depois do outro, em loop · um aviso sem duração fica de fora" aria-label="Tocar todos" onClick={playAll} />}
                 {onEditNotice && <IconBtn name="plus" small title="Novo aviso: abre o editor de aviso" aria-label="Novo aviso" onClick={() => onEditNotice("new")} />}
             </div>
             {pieces.length > SEARCH_FROM && <div className="searchrow"><Field value={q} onChange={setQ} placeholder="Buscar aviso…" /></div>}
             <div ref={listRef} className="kx-acts-list avisos-list" role="list" onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) }))}>
                 {!shown.length && data.loaded?.pieces !== false && <Empty icon="megaphone" title={ql ? `Nenhum aviso com "${q}"` : "Nenhum aviso"}>{ql ? "Procure pelo título ou pelo texto." : "Use Novo aviso para criar contagens, anúncios e avisos."}</Empty>}
                 {shown.map((p) => (
-                    <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={[noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")}
+                    <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={noticeGone(p) ? "Arquivo não encontrado" : [noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")} metaClass={noticeGone(p) ? "kx-warn" : ""}
                         state={`${state(`piece:${p.id}`)} ${marked(p.id)}`} lead={ms.picking ? <RowMark /> : null}
                         onClick={rowClick(p.id, () => onPrepare(stageFromPiece(p)))}
                         onDoubleClick={!dblSends() ? undefined : onGo && (() => { if (!ms.picking) onGo(stageFromPiece(p)); })}

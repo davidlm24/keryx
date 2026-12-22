@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
-import { pushToGerar } from "@/hooks/useGerar";
+import { pushToGerar, retryGerarFile } from "@/hooks/useGerar";
 import { statusBack, removeBack } from "@/lib/console/gerarBack";
 import Icon from "./Icon";
 import { Btn, IconBtn, Empty, Seg } from "./kx";
@@ -75,8 +75,10 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const media = ask ? null : mediaOfPedido(r, data.media || []);
                                 const song = media || ask ? null : songOfPedido(r, data.songs || []);
                                 const tag = pedidoMediaTag(media);
-                                // A GERAR file still coming, or one that did not come (wave 4).
-                                const warn = pedidoMediaWarn(media) || (r.gerar_file === "downloading" ? "baixando…" : r.gerar_file === "failed" ? "arquivo não veio" : "");
+                                // A GERAR file still coming (wave 4); one that did not come is the
+                                // orange start of the 2nd line, with Tentar de novo (mark 34 = A).
+                                const warn = pedidoMediaWarn(media) || (r.gerar_file === "downloading" ? "baixando…" : "");
+                                const noFile = !quiet && r.gerar_file === "failed" && Boolean(r.external_id);
                                 const by = pedidoBy(r);
                                 const what = r.song || "um louvor";
                                 const asker = String(r.sender || "").trim() || "Alguém";
@@ -90,7 +92,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const glyph = ask ? gerarGlyph(r) : media ? mediaIcon(media) : !ready && yt ? "youtube" : "music";
                                 const drag = !quiet && (song || media || ytStage) ? stageDragProps(makeStage) : {};
                                 return (
-                                    <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""}`} {...drag}>
+                                    <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""} ${noFile ? "is-nofile" : ""}`} {...drag}>
                                         <PedidoPic url={thumb} glyph={glyph} />
                                         <span className="ped-c-l1" title={line}>{ask ? <><span className="ped-c-who">{asker} pede: </span><b>{what}</b></> : r.singer ? <><span className="ped-c-who">{r.singer} canta </span><b>{what}</b></> : <b>{what}</b>}</span>
                                         <span className="ped-c-meta">
@@ -106,8 +108,9 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                                         : !ready && r.song && !ask ? <span className="ped-badge is-warn" title="Não está na biblioteca">fora da biblioteca</span> : null}
                                             <span className="ped-c-time">{sentTime(r)}</span>
                                         </span>
-                                        <span className="ped-c-l2" title={sub}>{sub}</span>
+                                        <span className="ped-c-l2" title={noFile ? `Arquivo não veio · ${sub}` : sub}>{noFile && <><span className="kx-warn">Arquivo não veio</span>{" · "}</>}{sub}</span>
                                         <span className="ped-c-acts">
+                                            {noFile && <Btn small kind="outline" onClick={() => retryGerarFile(r.external_id, c.say)} title="Buscar de novo no GERAR o arquivo deste pedido" aria-label={`Tentar de novo o arquivo do pedido de ${what}`}>Tentar de novo</Btn>}
                                             {!done && ready && <>
                                                 <IconBtn name="prev" small title={`Pôr ${ready.title} na prévia`} onClick={() => onPrepare(song ? stageFromSong(song, {}, data.themes) : stageFromMedia(media, { songs: data.songs, themes: data.themes }))} />
                                                 <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${ready.title} à setlist`} onClick={() => (song ? onAddSong(song, pedidoItem(r)) : onAddMedia(media, pedidoItem(r)))} />

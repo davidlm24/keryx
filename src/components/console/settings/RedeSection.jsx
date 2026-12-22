@@ -4,7 +4,7 @@ import Icon from "../Icon";
 import { Btn, Field, Empty } from "../kx";
 import { Switch, desktopOnly, CfgKey, CfgGroup, Reading } from "./parts";
 import { useNetworkInfo } from "./useDisplays";
-import { byGroup, screenClients, netName } from "@/lib/console/outputs";
+import { byGroup, screenClients, netName, netState, BROWSER_MIN } from "@/lib/console/outputs";
 import { NetShow } from "../Popovers";
 import { useOutputLooks, useOutputPrefRows } from "@/hooks/useOutputPref";
 import OutputPreview from "./OutputPreview";
@@ -53,18 +53,18 @@ export default function RedeSection({ c, askText = null }) {
     if (!network) return <Empty icon="wifi" title="Telas na rede">{desktopOnly}</Empty>;
     if (!info) return <Reading what="a rede" error={readError} />;
 
-    // -> true when the change was saved.
+    // -> the network as it is now when the change was saved, else null.
     const run = async (op, args, done) => {
         setBusy(true);
         try {
             const res = await network.call(op, args);
-            if (res?.error) { c.say(res.error.message); return false; }
+            if (res?.error) { c.say(res.error.message); return null; }
             setInfo(res.data);
             if (done) c.say(done);
-            return true;
+            return res.data;
         } catch (err) {
             c.say(err?.message || "Não foi possível mudar as telas na rede.");
-            return false;
+            return null;
         } finally { setBusy(false); }
     };
     // The PIN shows only once it is saved. Over one that exists (Gerar novo,
@@ -84,6 +84,13 @@ export default function RedeSection({ c, askText = null }) {
             else if (res?.data?.pin) setShownPin(res.data.pin);
         } catch { c.say("Não foi possível ler o PIN."); }
     };
+    // Turned on for the first time, a PIN comes with it (network.cjs): shown.
+    const turn = async (on) => {
+        const now = await run("setEnabled", on);
+        if (!now?.hasPin || info.hasPin) return;
+        if (now.running) c.say("Telas na rede ligadas com um PIN. Cada aparelho pede uma vez.");
+        revealPin();
+    };
     const copy = (url) => {
         const fail = () => c.say(`Não foi possível copiar. O endereço é ${url}`);
         try { navigator.clipboard.writeText(url).then(() => c.say("Endereço copiado."), fail); } catch { fail(); }
@@ -100,7 +107,7 @@ export default function RedeSection({ c, askText = null }) {
             <div className="frm">
                 <CfgKey as="span" k="Ligar telas na rede" className="k">Ligado</CfgKey>
                 <div className="frm-v">
-                    <Switch on={info.enabled} disabled={busy} onChange={(on) => run("setEnabled", on)} label="Ligar telas na rede" />
+                    <Switch on={info.enabled} disabled={busy} onChange={turn} label="Ligar telas na rede" />
                     <span className={info.running ? "kx-prev" : info.enabled ? "kx-warn" : "kx-meta"}>
                         {info.running ? `Ligado · ${clients.length} ${clients.length === 1 ? "tela conectada" : "telas conectadas"}` : info.enabled ? "Ligado, mas não está funcionando" : "Desligado"}
                     </span>
@@ -136,6 +143,8 @@ export default function RedeSection({ c, askText = null }) {
                                 {i > 0 && <span className="kx-meta">{u.name}</span>}
                             </div>
                         ))}
+                        {/* The minimum beside the QR (owner 2026-12-22, mark 12). */}
+                        <span className="kx-meta">O navegador precisa ser de 2023 para cá: {BROWSER_MIN}.</span>
                     </div>
                 </div>
             )}
@@ -162,7 +171,9 @@ export default function RedeSection({ c, askText = null }) {
             {!clients.length && <div className="listhead"><span className="kx-meta">{info.running ? "Nenhuma agora." : "Ligue as telas na rede para os aparelhos se conectarem."}</span></div>}
             {clients.map((cl) => {
                 const path = cl.screen || "";
-                const pref = path ? normalizePref(prefRows.find((r) => r.screen_path === path) || null) : null;
+                // One behind the notice of a browser too old draws no page.
+                const pref = path && cl.old !== 2 ? normalizePref(prefRows.find((r) => r.screen_path === path) || null) : null;
+                const st = netState(cl);
                 return (
                     <div key={`${cl.ip}-${cl.since}`} className="kx-row cfg-net-row">
                         {/* A still of what this screen draws right now: the same
@@ -170,7 +181,7 @@ export default function RedeSection({ c, askText = null }) {
                         {pref
                             ? <span className="cfg-net-thumb"><OutputPreview path={path} pref={pref} design={designOf(pref, layoutRows)} themes={themes} live={c.live} church={church} /></span>
                             : <span className="kx-glyph"><Icon name="tv" /></span>}
-                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta">{cl.ip}{cl.screenId && !cl.name ? " · ainda sem nome" : ""} · conectada desde {new Date(cl.since).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div></div>
+                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta" title={st.hint || undefined}><i className="kx-dot" style={{ background: st.warn ? "var(--warn)" : "var(--ok)", marginRight: "var(--space-1)" }} /><span className={st.warn ? "kx-warn" : ""}>{st.text}</span> · {st.rest}</div></div>
                         {/* A screen with its own id (owner 2026-11-15, R1 = A, R2 = A):
                             what it shows, chosen here, and its name. */}
                         {cl.screenId && (

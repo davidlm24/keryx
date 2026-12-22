@@ -28,7 +28,7 @@
 // { head: "text" }.
 
 import { hasUpdate } from "./updates.js";
-import { menuItem as mi } from "./menuLabels.js";
+import { labelOf, menuItem as mi } from "./menuLabels.js";
 import { gerarMenuItem } from "./gerarView.js";
 import { FOLLOW_LABEL } from "./lyricSync.js";
 
@@ -116,7 +116,7 @@ export function buildMenus(ctx) {
                     : { label: `Pausar ${what}`, icon: "pause", disabled: ctx.locked, title: "← → continuam valendo", onSelect: call("follow", "pause") },
         ]
         : ctx.songOnAir
-            ? [{ label: "A música no ar não avança sozinha", disabled: true }, { label: `Sincronizar › ${FOLLOW_LABEL}`, icon: "synced", title: "Escolher se ela avança pelas marcas ou por tempo", onSelect: call("syncSong", ctx.songOnAir) }]
+            ? [{ label: "A música no ar não avança sozinha", disabled: true }, { label: `${labelOf("marcarTempos")} › ${FOLLOW_LABEL}`, icon: "synced", title: "Escolher se ela avança pelas marcas ou por tempo", onSelect: call("syncSong", ctx.songOnAir) }]
             : [{ label: "Nenhuma música no ar", disabled: true }];
     const musica = [
         mi("novaMusica", { onSelect: call("newSong") }),
@@ -132,7 +132,7 @@ export function buildMenus(ctx) {
         // tempos" ("Sincronizar" is the cloud between computers); following
         // them on air is Letra automática.
         head("Letra no tempo"),
-        { label: "Sincronizar música", icon: "synced", disabled: !ctx.songId, title: ctx.songId ? "Marcar onde cada slide entra, com o vídeo, o playback ou um relógio · a música da Prévia, ou a que está no ar" : "Ponha uma música na Prévia ou no ar", onSelect: call("syncSong", ctx.songId) },
+        mi("marcarTempos", { disabled: !ctx.songId, title: ctx.songId ? "Marcar onde cada slide entra, com o vídeo, o playback ou um relógio · a música da Prévia, ou a que está no ar" : "Ponha uma música na Prévia ou no ar", onSelect: call("syncSong", ctx.songId) }),
         mi("exportarVideo", { disabled: !ctx.songId, title: ctx.songId ? "Um MP4 com a letra nos tempos marcados e o som do playback · a música da Prévia, ou a que está no ar" : "Ponha uma música na Prévia ou no ar", onSelect: call("exportVideo", ctx.songId) }),
         { label: "Letra automática", icon: "music", title: "A letra no ar avança sozinha: pelas marcas ou pelo tempo de cada slide", sub: letra },
         sep,

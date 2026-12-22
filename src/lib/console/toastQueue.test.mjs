@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, dropAirUndo, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -101,6 +101,22 @@ test("something new on air ends Esc's Desfazer, never another one (FUNC-010)", a
     const r = pushToast(emptyToasts, rule);
     assert.equal(dropAirUndo(r), r, "a rule's Desfazer is not about the air: it stays");
     assert.equal(dropAirUndo(emptyToasts), emptyToasts);
+});
+
+test("the modo treino beginning or ending also drops the Desfazer of a send that took a video off the screens", () => {
+    // Its picture would come back on the church's screens after Sair do treino.
+    const video = { id: 1, text: "O vídeo do YouTube parou: ele não toca escondido.", action: { label: "Desfazer", undo: true, sent: true } };
+    const s = pushToast(pushToast(emptyToasts, video), { id: 2, text: "Salvo." });
+    assert.equal(dropAirUndo(s), s, "another send leaves it: the picture comes back over what is on air since");
+    const out = dropAirUndo(s, { training: true });
+    assert.equal(out.cur.id, 2, "what waited behind it shows");
+    assert.deepEqual(out.queue, []);
+    const rule = pushToast(emptyToasts, { id: 3, text: "Letras recebe só avisos.", action: { label: "Desfazer", undo: true } });
+    assert.equal(dropAirUndo(rule, { training: true }), rule, "an output's rule is not of one air");
+    // The console says which it is: the send's Desfazer, and both ends of the training.
+    const src = readFileSync(new URL("../../components/console/useConsole.js", import.meta.url), "utf8");
+    assert.match(src, /undo: true, sent: true, run: \(\) => undoVideo\(/);
+    assert.equal(src.split("forgetAirUndo({ training: true })").length - 1, 2);
 });
 
 test("the way back of Encerrar is kept apart from the toast: the phone's Desfazer never runs another one (DEZ-068)", () => {

@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePref } from "../outputPrefs.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays, underClipSay } from "./videoSound.js";
+import { withBatch } from "../../../shared/live-batch.mjs";
+import { stageFromSong, stageOp } from "./stage.js";
+import { sendOps } from "./sendChain.js";
+import { undoVideoLeft } from "./restore.js";
+import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, syncedToMarks, syncedSongsForMedia, videoLeaves, soundOf, undoSoundStays, videoLeftSay } from "./videoSound.js";
 
 const T = 1_000_000;
 const VIDEO = "http://127.0.0.1:7700/media/louvor.mp4";
@@ -78,51 +81,173 @@ test("the playback of a video plays on the audio channel, off the screens", () =
     assert.equal(s.media, null);
 });
 
-test("a text over a video playing with sound keeps the video's sound", () => {
-    assert.equal(soundStays("content.show", lyrics, onAir()), true);
-    assert.equal(soundStays("content.show", { kind: "bible" }, onAir()), true);
+// Mark 31 of the December audit (owner's pick A): the item shows, and the
+// video's sound goes on — for lyrics, a verse, a picture, a timer and an aviso,
+// over a video of the Mídia as over a clip of the video channel.
+const onChannel = (extra = {}) => applyOp(emptyState(T), "video.show", { kind: "video", url: VIDEO, title: "Louvor", id: "v1", ...extra }, T);
+const SILENT = [["content.show", lyrics], ["content.show", { kind: "bible" }], ["tool.show", { args: { mode: "timer" } }], ["communication.show", { args: { item: {} } }], ["media.show", { args: { kind: "image" } }], ["media.playlist", { args: { items: [{ kind: "image" }, { kind: "video" }], index: 0 } }]];
+
+test("an item with no sound over a video being heard keeps the video's sound", () => {
+    for (const [op, stage] of SILENT) {
+        assert.deepEqual(videoLeaves(op, stage, onAir()), { layer: "media", sound: true }, op);
+        assert.deepEqual(videoLeaves(op, stage, onChannel()), { layer: "video", sound: true }, op);
+    }
 });
 
 test("an item with sound of its own silences the video as always", () => {
-    assert.equal(soundStays("content.show", { ...lyrics, playback: "x.mp3" }, onAir()), false);
-    assert.equal(soundStays("content.show", { ...lyrics, video: VIDEO }, onAir()), false);
-    assert.equal(soundStays("media.show", { op: "media.show" }, onAir()), false);
-    assert.equal(soundStays("tool.show", { op: "tool.show" }, onAir()), false);
+    const own = [["content.show", { ...lyrics, playback: "x.mp3" }], ["content.show", { ...lyrics, noPlayback: { why: "missing" } }], ["media.show", { args: { kind: "video" } }], ["media.show", { args: { kind: "youtube" } }], ["media.playlist", { args: { items: [{ kind: "video" }] } }]];
+    for (const [op, stage] of own) {
+        assert.equal(videoLeaves(op, stage, onAir()), null, op);
+        // The clip never stays over it, heard or not ("Tocar junto", a muted one).
+        assert.deepEqual(videoLeaves(op, stage, onChannel()), { layer: "video", sound: false }, op);
+    }
+    // The song that brings its own clip, a sound, another clip: the channel is theirs.
+    for (const [op, stage] of [["content.show", { ...lyrics, video: VIDEO }], ["audio.show", {}], ["video.show", {}], ["content.goTo", {}]]) {
+        assert.equal(videoLeaves(op, stage, onAir()), null, op);
+        assert.equal(videoLeaves(op, stage, onChannel()), null, op);
+    }
 });
 
 test("nothing to keep: no video, a picture, a silent, paused or YouTube video", () => {
-    assert.equal(soundStays("content.show", lyrics, emptyState(T)), false);
-    assert.equal(soundStays("content.show", lyrics, null), false);
-    assert.equal(soundStays("content.show", lyrics, applyOp(emptyState(T), "media.show", { kind: "image", url: "a.jpg" }, T)), false);
-    assert.equal(soundStays("content.show", lyrics, onAir({ volume: 0 })), false);
-    assert.equal(soundStays("content.show", lyrics, applyOp(onAir(), "transport", { layer: "media", action: "pause" }, T + 1)), false);
-    assert.equal(soundStays("content.show", lyrics, applyOp(emptyState(T), "media.show", { kind: "youtube", url: YT }, T)), false);
+    const paused = (s, layer) => applyOp(s, "transport", { layer, action: "pause" }, T + 1);
+    for (const s of [emptyState(T), null, applyOp(emptyState(T), "media.show", { kind: "image", url: "a.jpg" }, T), onAir({ volume: 0 }), paused(onAir(), "media"), applyOp(emptyState(T), "media.show", { kind: "youtube", url: YT }, T)]) {
+        assert.equal(videoLeaves("content.show", lyrics, s), null);
+    }
+    // Already silent under a timer: nothing is heard to go on.
+    const under = { ...onAir(), tool: { mode: "clock", startedAt: T } };
+    assert.equal(videoLeaves("communication.show", {}, under), null);
+    // On the video channel it covers the item all the same: it leaves the screens.
+    for (const s of [onChannel({ volume: 0 }), paused(onChannel(), "video"), onChannel({ kind: "youtube", url: YT })]) {
+        assert.deepEqual(videoLeaves("content.show", lyrics, s), { layer: "video", sound: false });
+    }
 });
 
-test("the video channel is not soundStays': a text sent after a clip goes on air under it", () => {
-    const s = applyOp(emptyState(T), "video.show", { kind: "video", url: VIDEO }, T);
-    assert.equal(soundStays("content.show", lyrics, s), false);
-    assert.equal(applyOp(s, "content.show", text, T + 1).video.url, VIDEO);
+// The console's own send, as the holder of the live state runs it.
+const holder = withBatch(applyOp);
+const TEXT = { kind: "text", id: "text:x", title: "João 3:16", slides: [{ text: "Porque Deus" }], index: 0, op: "content.show", args: { kind: "text", title: "João 3:16", slides: [{ text: "Porque Deus" }] } };
+const stageOf = (kind, op, args) => ({ kind, id: `${kind}:1`, title: "", slides: [], index: 0, op, args });
+const TIMER = stageOf("tool", "tool.show", { mode: "timer", durationMs: 60000 });
+const NOTICE = stageOf("piece", "communication.show", { item: { type: "announcement", text: "Oi" } });
+const PHOTO = stageOf("media", "media.show", { kind: "image", url: "a.jpg", title: "Foto" });
+const send = (live, stage, at, dress = (_op, a) => a) => {
+    const [op, args] = stageOp(stage);
+    return holder(live, "batch", { ops: sendOps(stage, { op, args, live, now: at }).map((it) => ({ ...it, args: dress(it.op, it.args) })) }, at);
+};
+
+test("what is sent over a clip takes the screens, its sound goes on at the same second (DEZ-099)", () => {
+    for (const [stage, layer] of [[TEXT, "content"], [TIMER, "tool"], [NOTICE, "communication"], [PHOTO, "media"]]) {
+        const s = send(onChannel({ volume: 0.6, duration: 140 }), stage, T + 72_000);
+        assert.equal(s.video, null, `${layer}: the clip still covers it`);
+        assert.ok(s[layer]);
+        assert.deepEqual([s.audio.kind, s.audio.url, s.audio.title, s.audio.id, s.audio.duration], ["video", VIDEO, "Louvor", "v1", 140]);
+        assert.deepEqual([s.audio.playback.position, s.audio.playback.volume, s.audio.playback.paused], [72, 0.6, false]);
+        assert.deepEqual(s.leaving, [], "the same sound: none of it fades out");
+        // The same over a video of the Mídia.
+        const m = send(onAir(), stage, T + 72_000);
+        assert.equal(m.media?.kind ?? null, layer === "media" ? "image" : null, layer);
+        assert.deepEqual([m.audio.url, m.audio.playback.position], [VIDEO, 72], layer);
+    }
 });
 
-test("what goes on air under a clip is said: the church still sees the clip (DEZ-099)", () => {
-    const clip = applyOp(emptyState(T), "video.show", { kind: "youtube", url: YT, title: "Pedido" }, T);
-    const say = (op, args, stage = {}, live = clip, pref = null) => underClipSay(op, stage, applyOp(live, op, args, T + 1), pref);
-    const words = "O vídeo “Pedido” continua por cima nas telas. Pare o vídeo para mostrar o que você enviou.";
-    assert.equal(say("content.show", text), words);
-    assert.equal(say("tool.show", { mode: "clock" }), words);
-    assert.equal(say("communication.show", { item: { type: "announcement", text: "Oi" } }), words);
-    assert.equal(say("media.show", { kind: "image", url: "a.jpg" }), words);
-    // The song that brought the clip, a slide of what is on air, a sound: nothing to say.
-    assert.equal(say("content.show", text, { video: YT }), "");
-    assert.equal(say("audio.show", { url: "a.mp3" }), "");
-    assert.equal(underClipSay("content.goTo", {}, applyOp(clip, "content.show", text, T + 1), null), "");
-    // No clip, one the item's own sound took off, or one this projector does not show.
-    assert.equal(say("content.show", text, {}, emptyState(T)), "");
-    assert.equal(say("media.show", { kind: "video", url: VIDEO, transition: { mode: "cut" } }), "");
-    assert.equal(say("content.show", text, {}, clip, normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["bible", "lyrics", "text"] } })), "");
-    // One with no name.
-    assert.match(say("content.show", text, {}, applyOp(emptyState(T), "video.show", { kind: "video", url: VIDEO }, T)), /^O vídeo continua por cima/);
+test("a YouTube clip stops: it does not play hidden; nor does a muted or a paused one go on", () => {
+    const paused = applyOp(onChannel(), "transport", { layer: "video", action: "pause" }, T + 1);
+    for (const live of [onChannel({ kind: "youtube", url: YT }), onChannel({ volume: 0 }), paused]) {
+        const s = send(live, TEXT, T + 9000);
+        assert.deepEqual([s.video, s.audio], [null, null]);
+        assert.equal(s.content.title, "João 3:16");
+    }
+});
+
+test("an item with its own sound is never left under the clip, whatever the Transições say", () => {
+    const song = stageFromSong({ id: "s", title: "Hino", lyrics: "Um", audio_url: "keryx-media://s.mp3" });
+    const film = stageOf("media", "media.show", { kind: "video", url: "keryx-media://b.mp4", title: "B" });
+    for (const mode of ["cut", "fade", "mix"]) for (const volume of [1, 0]) {
+        const dress = (op, a) => (["audio.show", "media.show", "video.show"].includes(op) && !a.transition ? { ...a, transition: { mode, ...(mode === "fade" ? { ms: 500 } : {}) } } : a);
+        const a = send(onChannel({ volume }), song, T + 9000, dress);
+        assert.deepEqual([a.video, a.audio.url, a.content.title], [null, "keryx-media://s.mp3", "Hino"], `${mode} ${volume}`);
+        const b = send(onChannel({ volume }), film, T + 9000, dress);
+        assert.deepEqual([b.video, b.media.url, b.audio], [null, "keryx-media://b.mp4", null], `${mode} ${volume}`);
+        // Suave: the sound that gives way still fades as Entre áudios e vídeos says.
+        if (mode === "fade" && volume) assert.deepEqual([a.leaving[0].until - a.leaving[0].at, b.leaving[0].until - b.leaving[0].at], [500, 500]);
+    }
+    // The song that comes with its own clip has the channel.
+    const clip = stageFromSong({ id: "c", title: "Clipe", lyrics: "Um", audio_url: "keryx-media://c.mp4" });
+    assert.equal(send(onChannel(), clip, T + 9000).video.url, "keryx-media://c.mp4");
+});
+
+test("the toast says what became of the video", () => {
+    const say = (op, stage, live) => videoLeftSay(videoLeaves(op, stage, live), stage, live);
+    assert.equal(say("content.show", TEXT, onChannel()), "O vídeo saiu das telas · o som continua.");
+    assert.equal(say("tool.show", TIMER, onAir()), "O vídeo saiu das telas · o som continua.");
+    assert.equal(say("content.show", TEXT, onChannel({ kind: "youtube", url: YT })), "O vídeo do YouTube parou: ele não toca escondido.");
+    assert.equal(say("content.show", TEXT, onChannel({ volume: 0 })), "O vídeo saiu das telas.");
+    // One sound giving way to another is said by nobody, as always.
+    assert.equal(say("content.show", { ...TEXT, playback: "x.mp3" }, onChannel()), "");
+    assert.equal(say("content.show", TEXT, emptyState(T)), "");
+});
+
+test("Desfazer brings the picture back where the video is now, over what was under it", () => {
+    const song = stageFromSong({ id: "c", title: "Clipe", lyrics: "Um\n\nDois", audio_url: VIDEO, end_at: "100" });
+    const sung = applyOp(send(emptyState(T), song, T), "session.item", { itemId: "i1", index: 0, serviceId: "c1" }, T);
+    assert.equal(sung.video.url, VIDEO);
+    // From the Setlist: its place goes back too.
+    const verse = { ...TEXT, args: { ...TEXT.args, ref: { serviceItemId: "i2", serviceItemIndex: 1, serviceId: "c1" } } };
+    const gone = send(sung, verse, T + 5000);
+    assert.equal(gone.session.itemId, "i2");
+    assert.deepEqual(undoVideoLeft(gone, { before: sung, after: gone, now: T + 6000 }).at(-1), ["session.item", { itemId: "i1", index: 0, serviceId: "c1" }, { optional: true }]);
+    for (const stage of [TEXT, TIMER, NOTICE, PHOTO]) {
+        const after = send(sung, stage, T + 10_000);
+        assert.equal(after.video, null);
+        const undo = (live, now) => holder(live, "batch", { ops: undoVideoLeft(live, { before: sung, after, now }).map(([op, args, more]) => ({ op, args: { ...args, fadeIn: undefined }, ...more })) }, now);
+        const back = undo(after, T + 13_000);
+        assert.deepEqual([back.video.url, back.video.playback.position, back.video.playback.paused, back.audio], [VIDEO, 13, false, null], stage.kind);
+        assert.deepEqual([back.content?.title, back.content?.ends?.at, back.tool, back.communication, back.media], ["Clipe", 100, null, null, null], stage.kind);
+        assert.equal(back.content.startedAt, back.video.shownAt, "still the song's own clip");
+        // The sound paused or moved meanwhile in the player: where it is now.
+        const moved = applyOp(applyOp(after, "transport", { layer: "audio", action: "seek", time: 50 }, T + 11_000), "transport", { layer: "audio", action: "pause" }, T + 12_000);
+        const at = undo(moved, T + 20_000);
+        assert.deepEqual([at.video.playback.position, at.video.playback.paused], [51, true], stage.kind);
+    }
+});
+
+test("Desfazer with nothing under the clip takes off what was sent; a YouTube link goes on from where it stopped", () => {
+    const live = onChannel({ kind: "youtube", url: YT, title: "Pedido", volume: 0.5 });
+    for (const stage of [TEXT, TIMER, NOTICE, PHOTO]) {
+        const after = send(live, stage, T + 30_000);
+        const ops = undoVideoLeft(after, { before: live, after, now: T + 34_000 });
+        const back = holder(after, "batch", { ops: ops.map(([op, args, more]) => ({ op, args: { ...args, fadeIn: undefined }, ...more })) }, T + 34_000);
+        assert.deepEqual([back.video.url, back.video.playback.position, back.video.playback.volume], [YT, 30, 0.5], stage.kind);
+        assert.deepEqual([back.content, back.tool, back.communication, back.media], [null, null, null, null], stage.kind);
+    }
+});
+
+test("Desfazer over what was sent leaves alone what changed since", () => {
+    const live = onChannel();
+    const after = send(live, TEXT, T + 5000);
+    const undo = (cur) => undoVideoLeft(cur, { before: live, after, now: T + 9000 }).map(([op]) => op);
+    // Another text meanwhile: it stays, the clip comes back.
+    assert.deepEqual(undo(applyOp(after, "content.show", { ...text, title: "Outro" }, T + 6000)), ["audio.clear", "video.show"]);
+    // Its sound was stopped, or another one plays: the video does not start again.
+    assert.deepEqual(undo(applyOp(after, "audio.clear", {}, T + 6000)), ["content.clear"]);
+    assert.deepEqual(undo(applyOp(after, "audio.show", { url: "a.mp3" }, T + 6000)), ["content.clear"]);
+    assert.deepEqual(undo(null), []);
+});
+
+test("Desfazer gives the Fundo back too, unless the padlock holds it", () => {
+    const blue = { kind: "color", value: "#0000ff" };
+    const live = applyOp(onChannel(), "background.set", blue, T);
+    const stage = { ...TEXT, args: { ...TEXT.args, fundo: { kind: "color", value: "#112233" } } };
+    const after = send(live, stage, T + 5000);
+    assert.equal(after.background.value, "#112233");
+    const back = (cur) => holder(cur, "batch", { ops: undoVideoLeft(cur, { before: live, after, now: T + 9000 }).map(([op, args, more]) => ({ op, args: { ...args, fadeIn: undefined }, ...more })) }, T + 9000);
+    assert.equal(back(after).background.value, "#0000ff");
+    assert.equal(back({ ...after, lockedLayers: ["background"] }).background.value, "#112233");
+});
+
+test("soundOf: a clip as the player plays it on, nothing the channel does not say", () => {
+    const { op, args } = soundOf(onChannel({ duration: 9, poster: "p.webp" }).video, T + 4000);
+    assert.equal(op, "audio.show");
+    assert.deepEqual(args, { kind: "video", url: VIDEO, id: "v1", title: "Louvor", duration: 9, poster: "p.webp", notes: undefined, volume: 1, position: 4, transition: { mode: "cut" } });
 });
 
 test("the gesture: the video becomes sound at the same second, the text goes on air", () => {
