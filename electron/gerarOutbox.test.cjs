@@ -255,3 +255,50 @@ test("the settings read from the disk only as the answer is kept: it goes after 
     const out = setup({ on: false, disk: { reads: { } } });
     assert.deepEqual(out.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Agora", rowId: "row-1" }), { queued: false });
 });
+
+const chat = (n) => ({ type: "chat", eventId: "ev-1", clientMessageId: `c-${n}`, text: `Resposta ${n}`, rowId: `row-${n}` });
+
+test("KERYX closed before the disk took a reply: its bubble says it did not go; one the disk took by then waits (EXT-002)", () => {
+    const disk = { refuses: true };
+    let t = setup({ on: false, disk });
+    assert.equal(t.outbox.add(chat(1)).unsaved, true);
+    t.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    t.outbox.stop();
+    assert.deepEqual(t.updates, [["ServiceMessage", "update", "row-1", { gerar_status: "refused" }]], "never \"esperando\" for ever");
+    t = setup({ on: false, disk });
+    t.outbox.add(chat(1));
+    disk.refuses = false;
+    t.outbox.stop();
+    assert.deepEqual([t.updates, t.data.gerar.outbox.map((e) => e.rowId)], [[], ["row-1"]]);
+});
+
+test("the settings file read long after the answers were given, with its own queue: they go after it, the last word of each request (EXT-002)", async () => {
+    const disk = { refuses: true };
+    const requests = { r1: { id: "r1", status: "in_review", version: 4 }, r2: { id: "r2", status: "in_review", version: 1 } };
+    const sent = [];
+    const t = setup({ on: false, disk, requests, chatRpc: (a) => { sent.push(a._client_message_id); return { id: `gm-${a._client_message_id}` }; }, statusRpc: (a) => { sent.push(`${a._request_id} ${a._status}`); return null; } });
+    // settings.cjs: a try in the background reads the file, whose values win.
+    const read = (outbox, device = { id: "dev-1" }) => { t.data.gerar = { device, outbox }; };
+    t.outbox.add(chat(1));
+    t.outbox.add({ type: "status", requestId: "r2", status: "completed" });
+    read([{ ...chat(0), id: "old" }, { type: "status", requestId: "r2", status: "in_review", note: null, id: "older" }]);
+    assert.equal(t.outbox.pending(), 3, "Andamento counts them");
+    // Desfazer, given with the first word away again: the newer one stays.
+    t.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    read([]);
+    requests.r1.status = "completed";
+    t.outbox.add({ type: "status", requestId: "r1", status: "in_review" });
+    read([{ ...chat(0), id: "old" }]);
+    await t.outbox.flush();
+    t.state.on = true;
+    await t.outbox.flush();
+    assert.deepEqual(sent, ["c-0", "c-1", "r2 completed", "r1 in_review"]);
+    assert.equal(t.outbox.pending(), 0);
+    read([]);
+    assert.equal(t.outbox.pending(), 0, "what went never comes back");
+    // The file says this computer left the GERAR: the reply will not go.
+    t.outbox.add(chat(2));
+    read(undefined, null);
+    assert.equal(t.outbox.pending(), 0);
+    assert.deepEqual(t.updates.at(-1), ["ServiceMessage", "update", "row-2", { gerar_status: "refused" }]);
+});

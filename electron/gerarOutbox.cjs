@@ -8,6 +8,8 @@
 // A disk that refuses the save never costs an answer (EXT-002): it stays in
 // memory and goes from there, and the console hears that KERYX must not be
 // closed before it does (`unsaved`; src/lib/console/gerarBack.js pushWords).
+// It is in `held` too until the disk took it: put back when the settings file,
+// read late, brings another queue; a reply still there as KERYX closes is lost.
 //
 //   status: { type, requestId, status, note }  -> set_event_live_request_status
 //           with the version read just before (40001 = read it again, once)
@@ -50,6 +52,7 @@ function valid(e) {
 function createGerarOutbox({ link, settings, store = null, log = console.warn, timers = { setTimeout, clearTimeout } }) {
     let timer = null;
     let running = null;
+    const held = new Map(); // id -> entry
 
     const cfg = () => {
         const c = settings.get(KEY, null);
@@ -66,12 +69,14 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
     // An entry of an older version has no id: it is known by what it says.
     const same = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
     const drop = (entry) => {
+        held.delete(entry.id);
         const list = queue();
         const at = list.findIndex((e) => same(e, entry));
         if (at >= 0) save(list.filter((_, i) => i !== at));
     };
     // A reply that will not go: its bubble stops saying it waits.
     function lost(e) {
+        held.delete(e.id);
         if (e.type !== "chat" || !e.rowId || !store) return;
         try { store.call("ServiceMessage", "update", [e.rowId, { gerar_status: "refused" }]); } catch (err) { log(`[gerar] resposta ${e.rowId}: ${err.message}`); }
     }
@@ -81,6 +86,15 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
     const REPLACED = new Set(["completed", "in_review"]);
     const covers = (e, w) => e.type === "status" && w.type === "status" && w.requestId === e.requestId
         && REPLACED.has(e.status) && REPLACED.has(w.status) && !(sending && same(sending, w));
+    // What is held and no longer in the queue, after what the file brought.
+    const back = () => {
+        const list = queue();
+        const away = [...held.values()].filter((e) => !list.some((w) => w.id === e.id));
+        if (!away.length) return;
+        // The file says this computer is not the GERAR's any more.
+        if (!cfg().device) for (const e of away) lost(e);
+        else save([...list.filter((w) => !away.some((e) => covers(e, w))), ...away]);
+    };
     const later = () => {
         if (timer) timers.clearTimeout(timer);
         timer = timers.setTimeout(() => { timer = null; flush(); }, RETRY_MS);
@@ -127,7 +141,8 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
         if (running) return running;
         running = (async () => {
             // The head of the queue each time: what is added meanwhile goes too.
-            for (let entry = queue()[0]; entry; entry = queue()[0]) {
+            const head = () => { back(); return queue()[0]; };
+            for (let entry = head(); entry; entry = head()) {
                 const s = link.status();
                 if (!(s.configured && s.state === "on" && s.device)) return;
                 sending = entry;
@@ -159,24 +174,35 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
             if (!e || !cfg().device) return { queued: false };
             const id = randomUUID();
             const here = () => queue().some((w) => w.id === id);
+            for (const w of held.values()) if (covers(e, w)) held.delete(w.id);
             let unsaved = false;
             // Twice: settings read from the disk only inside the first save
             // (settings.cjs) hold their own queue, and it goes after that one.
             for (let i = 0; i < 2 && cfg().device && !here(); i += 1) {
+                back();
                 try {
                     save([...queue().filter((w) => !covers(e, w)), { ...e, id }], "set");
                     unsaved = false;
                 } catch { unsaved = true; }
             }
             if (!here()) return { queued: false };
+            if (unsaved) held.set(id, { ...e, id });
+            else held.clear();
             flush();
             return { queued: true, ...(unsaved ? { unsaved } : {}) };
         },
         flush,
         // Desconectar…: the queue goes with the session (gerarLink's forget).
-        leaving() { for (const e of queue()) lost(e); },
-        pending: () => queue().length,
-        stop() { if (timer) timers.clearTimeout(timer); timer = null; },
+        leaving() { back(); for (const e of queue()) lost(e); held.clear(); },
+        pending() { back(); return queue().length; },
+        // KERYX is closing: the disk's last chance to take what it refused.
+        stop() {
+            if (timer) timers.clearTimeout(timer);
+            timer = null;
+            back();
+            if (!held.size) return;
+            try { save(queue(), "set"); held.clear(); } catch { for (const e of held.values()) lost(e); }
+        },
     };
 }
 
