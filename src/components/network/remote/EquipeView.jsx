@@ -24,7 +24,7 @@ import { SWAP_TO } from "@/lib/network/remoteView";
 // air or changes the Setlist (lan.cjs would answer 403 anyway, and its
 // message is what the toast shows). Everything that came from a phone is
 // drawn as plain text.
-export default function EquipeView({ live, state, stale, cmd }) {
+export default function EquipeView({ live, state, stale, cmd, onUpdate }) {
     const [tab, setTab] = useState("chat");
     // N10: the glass tab bar floats over the lists (portrait).
     const [root, setRoot] = useState(null);
@@ -36,7 +36,7 @@ export default function EquipeView({ live, state, stale, cmd }) {
     const tabs = tabsFor(state, "team");
     const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0] || "setlist";
     const caps = useMemo(() => capsOf(state), [state]);
-    const strip = teamStrip(live, { stale });
+    const strip = teamStrip(live, { stale, unknown: cmd.unknown });
     const service = state?.service?.title || "";
     // One thread (N8): each kind still asked on its own (useRequests, the
     // contract unchanged) and merged by time (threadRows); one gold dot on
@@ -71,7 +71,8 @@ export default function EquipeView({ live, state, stale, cmd }) {
             <div className={`rm-strip is-${strip.tone}`}>
                 <span className="rm-dot" aria-hidden="true" />
                 <b aria-live="polite">{strip.text}</b>
-                <span>{strip.pos}</span>
+                {strip.pos && <span>{strip.pos}</span>}
+                {strip.refresh && <button type="button" className="rm-swap" onClick={() => { onUpdate(); setSent((n) => n + 1); }}>Atualizar</button>}
                 {/* To the Controle (owner 2026-10-30, C = A): its own code, never this one's. */}
                 <a className="rm-swap" href={SWAP_TO.control} title="Entrar como Controle: pede o código do controle">Controle…</a>
             </div>

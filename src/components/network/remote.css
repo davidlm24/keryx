@@ -364,7 +364,7 @@ button.rm-vrow:active { background: var(--bg-2); }
 .rm-strip.is-grey b { color: var(--fg-3); }
 .rm-strip > span:not(.rm-dot) { flex: none; color: var(--fg-3); font-size: 12px; }
 /* The Equipe's way to the Controle (owner 2026-10-30, C = A): small, after "só leitura". */
-.rm-strip .rm-swap { position: relative; flex: none; color: var(--fg-1); font-size: 12px; text-decoration: none; padding: 6px 10px; border-radius: 8px; background: var(--bg-3); }
+.rm-strip .rm-swap { position: relative; flex: none; border: 0; color: var(--fg-1); font: inherit; font-size: 12px; text-decoration: none; padding: 6px 10px; border-radius: 8px; background: var(--bg-3); }
 .rm-strip .rm-swap::before { content: ""; position: absolute; inset: -8px -4px; }
 .rm-swap-row { text-decoration: none; color: inherit; }
 .rm-env { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); }

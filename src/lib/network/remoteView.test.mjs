@@ -439,7 +439,10 @@ test("every action an Equipe tab may run is one the contract lets the team run",
 test("the strip says what is on air and that the phone only reads", () => {
     assert.deepEqual(teamStrip(song()), { tone: "air", text: "No ar · Tu és digno", pos: "1/3 · só leitura" });
     assert.deepEqual(teamStrip(emptyState(T)), { tone: "grey", text: "Nada no ar", pos: "só leitura" });
-    assert.equal(teamStrip(song(), { stale: true }).text, "Sem sinal do computador");
+    // With no answer the strip has Atualizar, in the place of "só leitura" (mark 34 = A).
+    assert.deepEqual(teamStrip(song(), { stale: true }), { tone: "grey", text: "Sem sinal do computador", pos: "", refresh: true });
+    assert.deepEqual(teamStrip(song(), { unknown: true }), { tone: "amber", text: PROTOCOL.messages.unknownOutcome, pos: "", refresh: true });
+    assert.equal(teamStrip(null).refresh, undefined, "the page still opening has no button");
     assert.equal(teamStrip(null).tone, "grey");
 });
 
@@ -679,6 +682,9 @@ test("pulpitView: the slide on air, the next, and why the arrows are off", () =>
     assert.match(pulpitView({ locked: true, content }).banner.text, /travadas/);
     assert.match(pulpitView({ content }, { stale: true }).banner.text, /Sem sinal/);
     assert.equal(pulpitView({ content }, { unknown: true }).banner.tone, "amber");
+    // No answer: Atualizar beside it, as on the Controle; Travadas has none (mark 34 = A).
+    assert.deepEqual([{ stale: true }, { unknown: true }].map((o) => pulpitView({ content }, o).banner.refresh), [true, true]);
+    assert.ok(!pulpitView({ locked: true, content }).banner.refresh);
 });
 
 // DEZ-219: index.html is the phone's document too (WCAG 1.4.4).

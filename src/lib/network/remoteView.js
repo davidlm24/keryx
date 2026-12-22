@@ -514,8 +514,8 @@ export const roleOf = (state) => (!state ? null : state.role === "team" || state
 //        arrows, covered, banner }
 export function pulpitView(live, { stale = false, unknown = false } = {}) {
     const locked = Boolean(live?.locked);
-    const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a conexão voltar." }
-        : unknown ? { tone: "amber", text: messages.unknownOutcome }
+    const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a conexão voltar.", refresh: true }
+        : unknown ? { tone: "amber", text: messages.unknownOutcome, refresh: true }
         : locked ? { tone: "amber", text: "Telas travadas: os slides não mudam agora." } : null;
     const cover = coverOf(live);
     const covered = cover && `${cover} nas telas`;
@@ -574,10 +574,13 @@ export function tabsFor(state, role = null) {
 }
 
 // The Equipe's strip on top (no buttons, no Tirar): what is on air, its
-// place, and that this phone only reads.
-//   -> { tone, text, pos }
-export function teamStrip(live, { stale = false } = {}) {
-    if (!live || stale) return { tone: "grey", text: "Sem sinal do computador", pos: "só leitura" };
+// place, and that this phone only reads; with no answer from the computer,
+// that, and Atualizar (owner 2026-12-22, mark 34 = A).
+//   -> { tone, text, pos, refresh? }
+export function teamStrip(live, { stale = false, unknown = false } = {}) {
+    if (stale) return { tone: "grey", text: "Sem sinal do computador", pos: "", refresh: true };
+    if (!live) return { tone: "grey", text: "Sem sinal do computador", pos: "só leitura" };
+    if (unknown) return { tone: "amber", text: messages.unknownOutcome, pos: "", refresh: true };
     const h = airHeader(live);
     const on = h.title !== "Nada no ar";
     return { tone: h.tone, text: on ? `No ar · ${h.title}` : "Nada no ar", pos: [on ? h.pos : "", "só leitura"].filter(Boolean).join(" · ") };
