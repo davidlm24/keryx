@@ -684,7 +684,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             <div className="col center song-ed-r">
                 <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
-                    {unmarked && <div className="listhead"><span className="kx-section">Marcas</span><span className="kx-count kx-warn" title="Eles entram num tempo estimado: marque em Sincronizar">{unmarked}</span></div>}
+                    {unmarked && <div className="listhead"><span className="kx-section">Marcas</span><span className="kx-count kx-warn" title="Eles entram num tempo estimado: marque em Sincronizar">&nbsp;· {unmarked}</span></div>}
                     <div className={"ed-thumbs is-" + thumbs}>
                         {doc && late.slides.map((s, i) => {
                             // The look the song goes on air with (its theme's
