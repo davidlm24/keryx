@@ -2,8 +2,9 @@ import React, { useState } from "react";
 import Icon from "./Icon";
 import { Btn, Empty } from "./kx";
 import { chatOf, chatHead, isOperator, operatorChat, PEDIDO_MAX, isGerar } from "@/lib/console/pedidos";
-import { replyTarget, replyBack, replyLine } from "@/lib/console/gerarBack";
-import { pushToGerar } from "@/hooks/useGerar";
+import { keryx } from "@/api/keryxClient";
+import { replyTarget, replyBack, replyLine, REFUSED } from "@/lib/console/gerarBack";
+import { useGerar, pushToGerar } from "@/hooks/useGerar";
 import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./PedidosTab";
 
 // The Chat tab of the panel beside the Prévia (Rodada Q; S12 = B, the
@@ -19,18 +20,22 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite }) {
     const rows = chatOf(messages || []);
     const listRef = usePinnedList(rows.length);
     const tools = useMessageTools(c, data);
+    const gerar = useGerar().status;
     const [text, setText] = useState("");
     const [busy, setBusy] = useState(false);
     const send = async () => {
         const fields = operatorChat(text);
         if (!fields || busy) return;
         // D7 = A: also to the GERAR's culto of its last message here.
-        const target = replyTarget(rows);
+        const target = replyTarget(rows, gerar);
         setBusy(true);
         try {
             const row = await onWrite(target ? { ...fields, gerar_event: target } : fields);
             setText("");
-            if (target) pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`));
+            if (target) {
+                pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`))
+                    .then((queued) => (queued || !row?.id ? null : keryx.entities.ServiceMessage.update(row.id, { gerar_status: REFUSED }))).catch(() => {});
+            }
         } catch (err) { c.say(err?.message || "Não foi possível enviar."); } finally { setBusy(false); }
     };
     return (
@@ -48,7 +53,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite }) {
                                         <span className="ped-x"><TrashBtn r={r} onRemove={tools.remove} /></span>
                                     </span>
                                     {r.text && !(r.link && r.text === "Vídeo do YouTube") && <span className="ped-t">{r.text}</span>}
-                                    {(() => { const line = replyLine(r); return line ? <span className={`ped-up is-${line.tone}`}><Icon name={line.tone === "ok" ? "check" : "clock"} size={12} />{line.words}</span> : null; })()}
+                                    {(() => { const line = replyLine(r); return line ? <span className={`ped-up is-${line.tone}`}>{line.tone !== "refused" && <Icon name={line.tone === "ok" ? "check" : "clock"} size={12} />}{line.words}</span> : null; })()}
                                     <YouTubeCard r={r} onPrepare={onPrepare} onSave={tools.saveLink} />
                                 </div>
                             );

@@ -100,6 +100,8 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     }
     // How many answers wait to go back (gerarOutbox.cjs), for Andamento.
     let pendingOf = () => 0;
+    // Said right before Desconectar forgets the session (gerarOutbox.leaving).
+    let leaving = () => {};
 
     // Only a status that really changed is told: a listener that answers a
     // status by asking for another (main's flush -> changed) must never loop
@@ -326,6 +328,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         // Desconectar…: forgets the session HERE (the GERAR keeps the device
         // until an administrator disconnects it there).
         forget() {
+            try { leaving(); } catch (err) { log(`[gerar] saindo: ${err.message}`); }
             stopTimer();
             access = null;
             settings.set(KEY, null);
@@ -364,6 +367,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         // read means this device was disconnected there).
         refused: (reason = "revoked") => needs(reason),
         setPending(fn) { pendingOf = typeof fn === "function" ? fn : () => 0; },
+        setLeaving(fn) { leaving = typeof fn === "function" ? fn : () => {}; },
         // The outbox changed: the pages see the count.
         changed: () => told(),
         // At launch, and when the PC wakes or the network comes back.

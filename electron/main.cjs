@@ -978,6 +978,7 @@ app.whenReady().then(async () => {
     // Desfazer, Excluir and the operator's reply, queued until they can go.
     gerarOutbox = createGerarOutbox({ link: gerar, settings, store, log: (m) => logger.warn(m) });
     gerar.setPending(() => gerarOutbox.pending());
+    gerar.setLeaving(() => gerarOutbox.leaving());
     // The KERYX library in the GERAR (contract C8, gerarLibrary.cjs): published
     // by the computer that receives, again 30 s after the Mídia stops changing.
     gerarLibrary = createGerarLibrary({ link: gerar, store, settings, log: (m) => logger.warn(m) });

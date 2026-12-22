@@ -307,3 +307,13 @@ test("an answer without a Date, or one that took long, changes nothing", async (
     await t.link.ops.check();
     assert.equal(t.link.skew(), 0, "a slow answer says little about the clock");
 });
+
+test("Desconectar tells the queue while the session is still there; a listener that fails holds nothing", async () => {
+    const t = make({ link: [LINKED()] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    let had = null;
+    t.link.setLeaving(() => { had = t.settings.data.gerar.device.id; throw new Error("store fechado"); });
+    assert.equal(t.link.ops.forget().state, "off");
+    assert.equal(had, "dev-1");
+    assert.equal(t.settings.data.gerar, undefined);
+});

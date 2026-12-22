@@ -12,8 +12,18 @@
 //           (idempotent by clientMessageId), then the local row keeps the
 //           GERAR's id (external_id: "enviada ao GERAR")
 //
-// Unreachable: tried again later, in order. 42501: precisa de você (the
-// queue waits for a new code). Any other refusal drops that entry, logged.
+// Unreachable, too many at once (429), a session being renewed (401) or a
+// version that keeps changing: tried again later, in order. 42501: precisa de
+// você (the queue waits for a new code). Any other refusal drops that entry,
+// logged; a chat reply that will not go (refused, or still here when the
+// computer leaves the GERAR) says so on its row: gerar_status "refused",
+// "não foi ao GERAR" (replyLine), never "esperando" for ever.
+//
+// Each entry has an id: only that one leaves the queue when it was sent. A
+// request's new word (Atendido, Desfazer) takes the place of the one still
+// waiting, so the GERAR ends as the desk left it.
+
+const { randomUUID } = require("node:crypto");
 
 const KEY = "gerar";
 const MAX = 200;
@@ -45,9 +55,27 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
     const save = (list) => {
         const c = cfg();
         if (!c.device && !list.length) return;
+        for (const e of list.slice(0, -MAX)) lost(e);
         settings.set(KEY, { ...c, outbox: list.slice(-MAX) });
     };
-    const drop = (entry) => save(queue().filter((e) => e !== entry && JSON.stringify(e) !== JSON.stringify(entry)));
+    // An entry of an older version has no id: it is known by what it says.
+    const same = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
+    const drop = (entry) => {
+        const list = queue();
+        const at = list.findIndex((e) => same(e, entry));
+        if (at >= 0) save(list.filter((_, i) => i !== at));
+    };
+    // A reply that will not go: its bubble stops saying it waits.
+    function lost(e) {
+        if (e.type !== "chat" || !e.rowId || !store) return;
+        try { store.call("ServiceMessage", "update", [e.rowId, { gerar_status: "refused" }]); } catch (err) { log(`[gerar] resposta ${e.rowId}: ${err.message}`); }
+    }
+    let sending = null;
+    // Atendido or Desfazer over the one of the same request still waiting
+    // (never the one on its way, nor an Excluir).
+    const REPLACED = new Set(["completed", "in_review"]);
+    const covers = (e, w) => e.type === "status" && w.type === "status" && w.requestId === e.requestId
+        && REPLACED.has(e.status) && REPLACED.has(w.status) && !(sending && same(sending, w));
     const later = () => {
         if (timer) timers.clearTimeout(timer);
         timer = timers.setTimeout(() => { timer = null; flush(); }, RETRY_MS);
@@ -87,6 +115,7 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
             for (let entry = queue()[0]; entry; entry = queue()[0]) {
                 const s = link.status();
                 if (!(s.configured && s.state === "on" && s.device)) return;
+                sending = entry;
                 try {
                     if (entry.type === "status") await sendStatus(entry);
                     else if (entry.type === "chat") await sendChat(entry);
@@ -94,9 +123,12 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
                 } catch (err) {
                     if (err.pg === "42501") { link.refused("revoked"); return; }
                     if (err.code === "needs") return;
-                    if (err.code === "offline" || err.status >= 500) { later(); return; }
+                    if (err.code === "offline" || err.status >= 500 || err.status === 429 || err.status === 401 || err.pg === "40001") { later(); return; }
                     log(`[gerar] volta (${entry.type}) recusada: ${err.status || ""} ${err.pg || ""} ${err.message}`);
                     drop(entry);
+                    lost(entry);
+                } finally {
+                    sending = null;
                 }
             }
         })().finally(() => { running = null; });
@@ -108,11 +140,13 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
         add(entry) {
             const e = valid(entry);
             if (!e || !cfg().device) return { queued: false };
-            save([...queue(), e]);
+            save([...queue().filter((w) => !covers(e, w)), { ...e, id: randomUUID() }]);
             flush();
             return { queued: true };
         },
         flush,
+        // Desconectar…: the queue goes with the session (gerarLink's forget).
+        leaving() { for (const e of queue()) lost(e); },
         pending: () => queue().length,
         stop() { if (timer) timers.clearTimeout(timer); timer = null; },
     };

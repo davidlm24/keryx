@@ -107,7 +107,7 @@
     },
     "gerar_status": {
       "type": "string",
-      "description": "O estado do pedido no GERAR (new, in_review, preparing, ready, completed, declined, cancelled): cancelled ou declined = \"cancelado no GERAR\", apagado na fila (D3 = A)"
+      "description": "O estado do pedido no GERAR (new, in_review, preparing, ready, completed, declined, cancelled): cancelled ou declined = \"cancelado no GERAR\", apagado na fila (D3 = A). Na resposta do operador: refused = o GERAR não a recebeu (\"não foi ao GERAR\")"
     }
   },
   "required": [

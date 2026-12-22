@@ -95,6 +95,89 @@ test("not connected now: nothing is sent, the queue waits; 42501: precisa de voc
     assert.equal(u.outbox.pending(), 1, "kept for after a new code");
 });
 
+const saysNo = (rowId) => ["ServiceMessage", "update", rowId, { gerar_status: "refused" }];
+
+test("too many at once (429), a session being renewed (401), a version that keeps changing (40001): kept, in order (DEZ-081)", async () => {
+    for (const refusal of [() => Object.assign(new Error("slow down"), { status: 429, pg: "" }), () => pgError("PGRST303", 401)]) {
+        const t = setup({ chatRpc: refusal });
+        t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "um", rowId: "row-1" });
+        t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-2", text: "dois", rowId: "row-2" });
+        await t.outbox.flush();
+        assert.equal(t.outbox.pending(), 2);
+        assert.equal(t.calls.length, 1, "the second one does not pass the first");
+        assert.equal(t.scheduledCount(), 1);
+        assert.deepEqual(t.updates, []);
+    }
+    const u = setup({ requests: { r1: { id: "r1", status: "in_review", version: 4 } }, statusRpc: () => pgError("40001") });
+    u.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    await u.outbox.flush();
+    assert.equal(u.outbox.pending(), 1);
+    assert.equal(u.scheduledCount(), 1);
+});
+
+test("a reply the GERAR refuses for good leaves the queue and its row says it did not go", async () => {
+    const t = setup({ chatRpc: () => pgError("23514", 400) });
+    t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "ok, já troquei", rowId: "row-9" });
+    await t.outbox.flush();
+    assert.equal(t.outbox.pending(), 0);
+    assert.deepEqual(t.updates, [saysNo("row-9")]);
+});
+
+test("Desconectar: the replies still waiting say they did not go; a status says nothing", async () => {
+    const t = setup({ on: false });
+    t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "um", rowId: "row-1" });
+    t.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-2", text: "dois", rowId: "row-2" });
+    t.outbox.leaving();
+    assert.deepEqual(t.updates, [saysNo("row-1"), saysNo("row-2")]);
+});
+
+test("Atendido, Desfazer, Atendido with no internet: the GERAR ends as the desk left it (DEZ-078)", async () => {
+    const requests = { r1: { id: "r1", status: "in_review", version: 1 } };
+    const sent = [];
+    const t = setup({ on: false, requests, statusRpc: (a) => { sent.push(a._status); requests.r1 = { ...requests.r1, status: a._status, version: requests.r1.version + 1 }; return {}; } });
+    for (const status of ["completed", "in_review", "completed"]) t.outbox.add({ type: "status", requestId: "r1", status });
+    assert.equal(t.outbox.pending(), 1, "only the last word waits");
+    await t.outbox.flush();
+    t.state.on = true;
+    await t.outbox.flush();
+    assert.equal(requests.r1.status, "completed");
+    assert.deepEqual(sent, ["completed"]);
+    assert.equal(t.outbox.pending(), 0);
+});
+
+test("the word being sent is never taken back: the new one goes after it; another request's and Excluir stay", async () => {
+    const requests = { r1: { id: "r1", status: "in_review", version: 1 }, r2: { id: "r2", status: "in_review", version: 1 } };
+    const sent = [];
+    let first = null;
+    const t = setup({ requests, statusRpc: (a) => {
+        sent.push(`${a._request_id}:${a._status}`);
+        requests[a._request_id] = { ...requests[a._request_id], status: a._status, version: 9 };
+        return sent.length === 1 ? new Promise((r) => { first = r; }) : {};
+    } });
+    t.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    await new Promise((r) => setTimeout(r, 5));
+    t.outbox.add({ type: "status", requestId: "r2", status: "completed" });
+    t.outbox.add({ type: "status", requestId: "r1", status: "in_review" });
+    t.outbox.add({ type: "status", requestId: "r1", status: "completed" });
+    t.outbox.add({ type: "status", requestId: "r1", status: "cancelled", note: "Excluído na mesa" });
+    t.outbox.add({ type: "status", requestId: "r1", status: "in_review" });
+    first({});
+    await t.outbox.flush();
+    assert.deepEqual(sent, ["r1:completed", "r2:completed", "r1:cancelled", "r1:in_review"]);
+    assert.equal(t.outbox.pending(), 0);
+});
+
+test("two equal entries of an older version (no id): one sent, one dropped", async () => {
+    const t = setup({ on: false });
+    const old = { type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "um", rowId: "" };
+    t.data.gerar.outbox = [old, { ...old }];
+    t.state.on = true;
+    await t.outbox.flush();
+    assert.equal(t.calls.length, 2, "each in its turn; the GERAR keeps one (idempotent by the client id)");
+    assert.equal(t.outbox.pending(), 0);
+});
+
 test("a refusal of another kind drops that entry; a bad entry is never kept; no device, nothing kept", async () => {
     const t = setup({ chatRpc: () => pgError("23514", 400) });
     t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "x" });
