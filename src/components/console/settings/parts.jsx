@@ -58,7 +58,8 @@ export function usePoll(fn, ms) {
 // A colour of a page that saves as it changes: the picker calls React's
 // onChange at every step (the native input), and each one was a write, the
 // screens following it (DEZ-183). Every step is only drawn (onPick: the
-// sample follows); onChange comes once, when the picker closes.
+// sample follows); onChange comes once, when the picker closes — or the page
+// under it does.
 export function ColorField({ value, onChange, onPick, ...rest }) {
     const [held, setHeld] = useState(null);
     const ref = useRef(null);
@@ -68,7 +69,7 @@ export function ColorField({ value, onChange, onPick, ...rest }) {
         const el = ref.current;
         const onClose = () => save.current(el.value);
         el.addEventListener("change", onClose);
-        return () => el.removeEventListener("change", onClose);
+        return () => { el.removeEventListener("change", onClose); onClose(); };
     }, []);
     return <input ref={ref} type="color" className="ed-color" value={held ?? value} onChange={(e) => { setHeld(e.target.value); onPick?.(e.target.value); }} {...rest} />;
 }

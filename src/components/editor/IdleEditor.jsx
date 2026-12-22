@@ -61,10 +61,15 @@ export default function IdleEditor({ say, live: liveState, screens, onClose, onS
     useEffect(() => { setOwn(look.text); }, [look.text]);
     const saveOwn = () => { const t = own.trim(); if (t !== look.text) save({ text: t }, "now"); };
     // Closing the page saves what was still waiting, the phrase in the field
-    // included: the page has no Salvar (DEZ-113).
+    // included: the page has no Salvar (DEZ-113). A window closed by Windows'
+    // own × unmounts nothing: pagehide.
     const leave = useRef(null);
     leave.current = () => { if (trying) save({}); if (look.phrase === "own") saveOwn(); waiting.flush(); };
-    useEffect(() => () => leave.current(), []);
+    useEffect(() => {
+        const bye = () => leave.current();
+        window.addEventListener("pagehide", bye);
+        return () => { window.removeEventListener("pagehide", bye); bye(); };
+    }, []);
 
     // Da biblioteca (Rodada Q6): a picture or a clip of the background
     // library, chosen there; its name rides along for the summaries.

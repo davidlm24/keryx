@@ -45,4 +45,11 @@ test("a colour of a page that saves as it changes is saved when the picker close
     }
     const field = readFileSync(new URL("../../components/console/settings/parts.jsx", import.meta.url), "utf8");
     assert.match(field, /addEventListener\("change"/, "the native change: React's onChange is every step");
+    assert.match(field, /removeEventListener\("change", onClose\); onClose\(\);/, "a page closed with the picker open saves the colour");
+});
+
+test("the Tela ociosa saves what waits when its window closes too: nothing unmounts then (DEZ-113)", () => {
+    const src = readFileSync(new URL("../../components/editor/IdleEditor.jsx", import.meta.url), "utf8");
+    assert.match(src, /addEventListener\("pagehide", bye\)/);
+    assert.match(src, /removeEventListener\("pagehide", bye\); bye\(\);/);
 });
