@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { clipOver, clipLeaving, clipAlert } from "./clipOver.js";
+import { clipOver, clipLeaving, clipAlert, noClip } from "./clipOver.js";
 import { normalizePref, prefState } from "./outputPrefs.js";
 import { TEXT_KINDS } from "./contentKinds.js";
 import { pageExitMs, screenExitMs, videoExitMs } from "./exitFade.js";
@@ -108,6 +108,22 @@ test("what was under the clip never shows when it leaves: nobody saw it there", 
     const alone = run(wall, ["content.show", { title: "Hino", slides: ["um"] }], CLIP);
     assert.equal(screenExitMs(alone, applyOp(alone, "clear", { fade: 500 }, T0 + 1)), 500);
     assert.match(src("components/screen/ScreenRenderer.jsx"), /useExitGhost\(state, state\?\.rev, preview \? screenExitMs : pageExitMs,/);
+});
+
+test("the Palco and the Pastor draw no clip over their page: the words it did not cover still fade", () => {
+    const live = run(["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    const esc = applyOp(live, "clear", { fade: 500 }, T0 + 1);
+    for (const page of ["/StageView", "/PastorView"]) {
+        assert.equal(pageExitMs(noClip(prefState(page, live, null)), noClip(prefState(page, esc, null))), 500, page);
+    }
+    assert.equal(noClip(esc), esc, "no clip: the same view");
+    assert.equal(noClip(null), null);
+    // Both pages, their own drawing and the old Conteúdo choice alike, take their view from here.
+    assert.match(src("components/screen/OutputScreen.jsx"), /export function instantLyricsState\(view\) \{\r?\n {4}const state = noClip\(view\);/);
+    for (const file of ["StageView", "PastorView"]) {
+        assert.match(src(`pages/${file}.jsx`), /screenState=\{instantLyricsState\(live\)\}/, file);
+        assert.doesNotMatch(src(`pages/${file}.jsx`), /TabletVideoReceiver/, file);
+    }
 });
 
 test("the Aviso rápido goes over the clip, in the screen's look, never over a cover (DEZ-097)", () => {
