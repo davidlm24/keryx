@@ -1060,6 +1060,13 @@ app.whenReady().then(async () => {
         gerarOutbox.flush().then(() => gerar.changed()).catch(() => {});
         return out;
     };
+    // "Tentar de novo" on a pedido whose file did not come: asked for now, the
+    // download itself goes on in the inbox's own pass over the files.
+    gerar.ops.retryFile = async ({ requestId } = {}) => {
+        const state = await gerarFiles.retry(requestId);
+        if (state === "coming") gerarInbox.files();
+        return { state };
+    };
 
     registerDataIpc({
         store,
