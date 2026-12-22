@@ -1094,7 +1094,8 @@ export function allocate(sizes, mins, avail) {
 // Camadas as tall as its list). A child of a column split that is that
 // module alone takes exactly that height, comes out `locked: true` (no
 // splitter beside it, Dock.jsx) and never gives way; across a row, or as a
-// tab beside other modules, the lock does not apply.
+// tab beside other modules, the lock does not apply. Only the No ar strip's
+// height stops where the others would join as tabs (never under ONAIR_H).
 //
 // The Programa alone in a split never takes more than its screen can use
 // (programaNatural; design audit C-51): what it would get past that goes to
@@ -1312,6 +1313,15 @@ function fitNode(node, path, w, h, ctx) {
         const px = row ? null : lockedPx(c, ctx);
         return px === null ? { at: [i], min: minSize(c, row, ctx), size: node.sizes[i] } : { at: [i], min: px, size: px, locked: true };
     }).filter((it) => !out.includes(it.at[0]));
+    // The No ar strip, as tall as its slides, stops where the panels over it
+    // still fit apart: lyrics typed as one slide of 25 lines joined the
+    // Programa and the Prévia as tabs (DEZ-363). `capped`: it scrolls then.
+    if (!row) for (const it of items) {
+        if (!it.locked || it.folded || !folds(node.children[it.at[0]])) continue;
+        const others = items.reduce((a, o) => (o === it ? a : a + G + (o.locked ? o.min : minSize(node.children[o.at[0]], row, ctx, false))), 0);
+        const px = Math.min(it.size, Math.max(ONAIR_H, h - others));
+        if (px < it.size) Object.assign(it, { min: px, size: px, capped: true });
+    }
     // The flexible child gone (or locked): the largest free one left takes the rest.
     if (items.length && !items.some((it) => it.size === null)) {
         let free = items.filter((it) => !it.locked);
@@ -1390,7 +1400,7 @@ function fitNode(node, path, w, h, ctx) {
             : tabsFrame(it.at.map((i) => node.children[i]), first, cw, ch, firstGroupPath(node.children[it.at[0]], first), ctx);
         const frame = k === idleAt ? { ...sub, idlePlayer: true } : fold ? { ...sub, fold } : sub;
         const fixed = exact ? k !== exact.flex : it.size !== null;
-        const child = { index: it.at[0], at: it.at, size: dims[k], fixed, frame, ...(it.locked && one ? { locked: true } : {}), ...(it.folded && one ? { folded: true } : {}), ...(exact ? { min: it.min, weight: wOf(it) } : {}) };
+        const child = { index: it.at[0], at: it.at, size: dims[k], fixed, frame, ...(it.locked && one ? { locked: true } : {}), ...(it.capped && one ? { capped: true } : {}), ...(it.folded && one ? { folded: true } : {}), ...(exact ? { min: it.min, weight: wOf(it) } : {}) };
         return it.at.length === 1 && folds(node.children[it.at[0]]) ? { ...child, fold: true, gone: false } : child;
     });
     // The gone ones in their places, at no size.

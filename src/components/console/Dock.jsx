@@ -473,7 +473,7 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
         f.children.forEach((ch, i) => {
             // A folding module (the No ar strip) eases in and out of its
             // place; gone, it takes no room and has no splitter beside it.
-            const cls = `${ch.fold ? ` dock-fold${ch.gone ? " is-gone" : ""}` : ""}${ch.locked ? " dock-locked" : ""}${ch.folded ? " dock-folded" : ""}`;
+            const cls = `${ch.fold ? ` dock-fold${ch.gone ? " is-gone" : ""}` : ""}${ch.locked ? " dock-locked" : ""}${ch.capped ? " dock-capped" : ""}${ch.folded ? " dock-folded" : ""}`;
             out.push(
                 <div key={firstOf(ch.frame)} className={`dock-cell${cls}`} aria-hidden={ch.gone || undefined} inert={ch.gone ? "" : undefined} data-ease={`${JSON.stringify(f.path)}/${ch.at.join(",")}`}
                     style={ch.fixed ? { flex: `0 0 ${Math.round(ch.size)}px` } : { flex: "1 1 0" }}>

@@ -491,6 +491,34 @@ test("the No ar strip is as tall as the slide with the most lines", () => {
     assert.equal(onAirHeight([{ text: "", image_url: "p1.jpg", label: "Página 1" }]), 76 + ONAIR_PAGE_LINES * 18, "a presentation's page: a thumbnail of ONAIR_PAGE_LINES lines");
 });
 
+test("lyrics that are one slide never hide the Programa and the Prévia: the strip stops where they need the room (DEZ-363)", () => {
+    const joined = (f) => (f.kind === "group" ? (f.collapsed ? [f.tabs] : []) : f.children.flatMap((ch) => joined(ch.frame)));
+    const strip = (f) => (f.kind === "group" ? null : f.children.reduce((a, ch) => a ?? (ch.frame.tabs?.[0] === "onair" ? ch.size : strip(ch.frame)), null));
+    const lines = (n) => onAirHeight([{ text: Array.from({ length: n }, () => "verso").join("\n") }]);
+    for (const [w, h, tier] of [[1908, 968, "wide"], [1524, 752, "wide"], [1428, 788, "wide"], [1354, 656, "medium"], [948, 536, "narrow"]]) {
+        for (const onairSpan of ["columns", "window"]) {
+            const opts = { width: w, height: h, tier, onairSpan };
+            const base = fromArrangement({}, opts);
+            const d = leaves(base.tree).includes("onair") ? base : returnModule(base, "onair", opts);
+            // What joins as tabs by itself at this size, the strip at its smallest.
+            const own = joined(fitDock(d, w, h, { locked: { onair: ONAIR_H } }));
+            if (tier !== "narrow") assert.deepEqual(own, [], `${w} × ${h}`);
+            for (const n of [1, 4, 8, 15, 25, 40]) {
+                const f = fitDock(d, w, h, { locked: { onair: lines(n) } });
+                assert.deepEqual(joined(f), own, `${n} lines at ${w} × ${h} (${onairSpan})`);
+                assert.ok(strip(f) >= ONAIR_H && strip(f) <= lines(n), `${n} lines at ${w} × ${h}: ${strip(f)}`);
+            }
+        }
+    }
+    // Room for it: as tall as its slides, as before.
+    const d = fromArrangement({}, { width: 1908, height: 968 });
+    assert.equal(strip(fitDock(d, 1908, 968, { locked: { onair: lines(15) } })), lines(15));
+    // `capped` says its slides are taller than it: only then it scrolls down.
+    const capped = (f) => (f.kind === "group" ? false : f.children.some((ch) => ch.capped || capped(ch.frame)));
+    assert.equal(capped(fitDock(d, 1908, 968, { locked: { onair: lines(15) } })), false);
+    assert.equal(capped(fitDock(d, 1908, 968, { locked: { onair: lines(25) } })), true);
+});
+
 // The Bíblia's dock: the same engine, its own modules.
 const bible = () => split("row", [
     split("col", [g("books"), g("chapters"), g("verses")], [320, 200, null]),
