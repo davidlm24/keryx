@@ -119,6 +119,8 @@ test("the Palco, the Pastor and the Transmissão count by what they draw", () =>
     assert.equal(count([film], [PALCO, PASTOR], [{ screen_path: "/StageView", options: { video: false } }]), "1 tela");
     // A picture, an aviso, a timer: only their title, or the song, on the Palco.
     for (const op of [picture, aviso, timer]) assert.equal(count([song, op], [PALCO, PASTOR]), "1 tela");
+    // A timer with no lyrics under it is big on the Palco (DEZ-290).
+    assert.equal(count([timer], [PALCO, PASTOR]), "2 telas");
     // A song sent with its own clip: the band reads its lyrics.
     const own = applyOp(applyOp({ ...emptyState(0), screen: "show" }, "video.show", clip[1], 1000), "content.show", song[1], 1000);
     assert.equal(healthOf(own, [PALCO]).onAir.short, "1 tela");

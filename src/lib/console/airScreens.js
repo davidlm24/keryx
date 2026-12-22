@@ -79,7 +79,8 @@ function designShows(layout, live) {
     if (videoOnAir(live)) return has((e) => e.when === "video");
     const layer = mainLayer(live);
     if (layer === "content") return has((e) => e.type === "current");
-    return layer === "tool" && !live.video && has((e) => e.type === "timer");
+    // The Palco's big timer gives way to the lyrics under it ("tool_only").
+    return layer === "tool" && !live.video && has((e) => e.type === "timer" && !(e.when === "tool_only" && live.content));
 }
 
 // Which pages show what is on air now, for the screens that are open or

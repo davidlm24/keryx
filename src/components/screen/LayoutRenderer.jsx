@@ -146,11 +146,14 @@ function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, logoUrl, embed,
 
 // A text element's string; "Rótulo ao lado" splits a two-line one (the
 // title and its artist) into the line and a smaller sub, all on one line.
+// The Palco's `big` timer shrinks to its box: an hour, or a text (DEZ-290).
 function TextBody({ el, ctx, transpose }) {
+    const ref = useRef(null);
     let text = elementText(el, ctx);
+    useBoxFit(ref, `${String(text).replace(/\d/g, 0)}:${el.size}:${el.font}:${ctx.scale}`, Boolean(el.props.big), true);
     // The Tom as the band plays it (the Cifra's transposition).
     if (el.type === "song_key" && transpose) text = transposeKey(text, transpose);
-    if (!el.inline) return <div className="kl-v">{text}</div>;
+    if (!el.inline) return <div className="kl-v" ref={ref}>{text}</div>;
     const [head, ...rest] = String(text).split("\n");
     return <div className="kl-v">{head}{rest.length > 0 && <span className="kl-sub">{rest.join(" · ")}</span>}</div>;
 }

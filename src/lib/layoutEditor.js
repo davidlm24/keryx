@@ -5,12 +5,15 @@
 // (ScreenLayout rows: "Salvar como modelo", beside the factory ones in
 // "Começar de um modelo…" — owner's choice 2026-10-22, the old catalog's rows
 // become the church's models). Pure (tested in layoutEditor.test.mjs).
-import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine, WHEN } from "./layouts.js";
+import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine } from "./layouts.js";
+
+// The Aparece select: every rule of layouts.js (WHEN_IDS) with its words.
+export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool", "Com relógio ou timer no ar"], ["tool_only", "Com relógio ou timer, sem letra"], ["idle", "Sem letra nem timer"], ["blank", "Com a tela vazia"], ["video", "Com vídeo no ar"]];
 
 // The rule as the editor's list says it, "" for Sempre (the Aparece select's words).
 export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
 // The editor's "Mostrar com" state where a rule shows its element.
-export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
+export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", tool_only: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
 // Why the editor outlines an element instead of drawing it, and what to do
 // about it; "" when it is drawn (the canvas's tooltip and the line under it;
 // owner 2026-12-16, E1 = A: it was drawn faint).
@@ -213,7 +216,7 @@ export function cleanCanvas(v) {
 
 // The "Mostrar com" state where an element shows (null: any — Sempre). A
 // Próximo slide that shows only the page needs a PDF on air.
-const WHEN_SOURCE = { content: "sample", tool: "tool", idle: "idle", blank: "idle", video: "video" };
+const WHEN_SOURCE = { content: "sample", tool: "tool", tool_only: "tool", idle: "idle", blank: "idle", video: "video" };
 export const homeSource = (el) => (el?.type === "next" && el.props?.show === "page" ? "pdf" : WHEN_SOURCE[el?.when] || null);
 // Where a click on an element takes "Mostrar com" (E2 = A): to the state it
 // shows in, when it does not show in this one; null = stay (shown, or hidden
