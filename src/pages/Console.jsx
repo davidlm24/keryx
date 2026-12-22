@@ -121,9 +121,10 @@ import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODU
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { ruleWithKind } from "@/lib/outputPrefs";
-import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords } from "@/lib/console/airScreens";
+import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
+import { useLayoutRows } from "@/hooks/useLayout";
 import { EditBanner } from "@/components/console/Arrange";
 import DockView, { useDockDrag, DockTray, DockPresetsBar, ZONE_LABEL } from "@/components/console/Dock";
 import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presetsFor, nameProblem } from "@/lib/console/dockPresets";
@@ -870,15 +871,18 @@ export default function Console() {
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
     const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
-    const screens = useMemo(() => pagesOfAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
+    const layoutRows = useLayoutRows();
+    const screens = useMemo(() => pagesOfAir(realAir, outputRules.rows, layoutRows), [realAir, outputRules.rows, layoutRows]);
     const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving, screens }), [outputs, monitors, seen, c.locked, airWords, tries, leaving, screens]);
     // The open screens whose rule leaves the Aviso rápido out (DEZ-298): said
-    // when one goes on air, from wherever it was sent, and on its chip.
+    // when one goes on air, from wherever it was sent (once: alertTeller), and
+    // on its chip.
     const alertLeft = useMemo(() => alertLeftWords(outputsLeavingAlert(realAir, outputRules.rows, health.rows)), [realAir, outputRules.rows, health.rows]);
+    const [tellAlert] = useState(alertTeller);
     const alertAt = realAir?.alert?.since || 0;
     useEffect(() => {
-        // Never for one found already up (KERYX opening, a reload).
-        if (alertAt && alertLeft && keryx.live.now() - alertAt < 5000) c.say(`${alertLeft}.`);
+        const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - alertAt) : "";
+        if (text) c.say(text);
     }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
@@ -1067,7 +1071,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: () => tellAlert.phone(alertLeft) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a

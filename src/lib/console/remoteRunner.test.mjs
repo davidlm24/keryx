@@ -373,7 +373,7 @@ test("alert: a message or a ready one; alertClear needs one on air and works loc
     assert.deepEqual(d.calls.at(-1), ["callOp", "alert.show", { message: "Carro com farol aceso", type: "message" }]);
     assert.equal((await run(d, "alert", { presetId: "zz" })).code, "not_found");
     // A screen that leaves the aviso out by its rule is named (DEZ-298).
-    d.alertLeft = "Projeção não recebe o Aviso rápido";
+    d.alertLeft = () => "Projeção não recebe o Aviso rápido";
     assert.equal((await run(d, "alert", { message: "Carro" })).message, "Celular: aviso rápido no ar · Projeção não recebe o Aviso rápido.");
     const l = lock(fakeConsole());
     assert.equal((await run(l, "alertClear")).code, "nothing");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords } from "./airScreens.js";
+import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "./airScreens.js";
 import { outputHealth, remember } from "./outputs.js";
 import { pillState } from "./caption.js";
 import { defaultRule, normalizePref, prefState, ruleWithShortcut } from "../outputPrefs.js";
@@ -124,6 +124,41 @@ test("the Palco, the Pastor and the Transmissão count by what they draw", () =>
     assert.equal(healthOf(run([song, picture]), [], [], obs).onAir.short, "nenhuma tela");
     // A Palco an old Conteúdo turned into the avisos view.
     assert.equal(count([song], [PALCO], [{ screen_path: "/StageView", content: "notices" }]), "nenhuma tela");
+});
+
+test("a screen with a drawing of its own shows what the drawing has a place for (DEZ-292)", () => {
+    const drawn = (page, elements, more = {}) => [{ screen_path: page, design: { elements }, ...more }];
+    const words = [{ id: "a", type: "current", x: 5, y: 5, w: 90, h: 80 }];
+    const of = (ops, rows) => { const h = healthOf(run(ops), [PROJ], rows); return [h.onAir.short, h.rows[0].shows]; };
+    // Only the lyrics: a picture has nowhere to be, the song under it goes on.
+    assert.deepEqual(of([song], drawn("/Projection", words)), ["1 tela", "Hino · 1/2"]);
+    assert.deepEqual(of([song, picture], drawn("/Projection", words)), ["nenhuma tela", "Hino · 1/2"]);
+    assert.deepEqual(of([picture], drawn("/Projection", words)), ["nenhuma tela", "papel de parede"]);
+    // The clip covers any drawing, and the Projeção element shows it all.
+    assert.deepEqual(of([song, clip], drawn("/Projection", words)), ["1 tela", "Clipe"]);
+    assert.deepEqual(of([song, picture], drawn("/Projection", [{ id: "s", type: "screen", x: 0, y: 0, w: 100, h: 100 }])), ["1 tela", "Foto"]);
+    // An old save whose drawing is still a ScreenLayout row (layout_id).
+    const old = [{ screen_path: "/StageView", layout_id: "row1" }];
+    const palco = (layoutRows) => pagesOfAir(run([film]), old, layoutRows)["/StageView"].shows;
+    assert.equal(palco([{ id: "row1", name: "Palco antigo", elements: words }]), false, "no video in that drawing");
+    assert.equal(palco([]), true, "the row is gone: the factory drawing");
+    // A Palco an old Conteúdo turned into a renderer view plays no clip over it.
+    const videos = [{ screen_path: "/StageView", content: "video" }];
+    assert.equal(pagesOfAir(run([film]), videos)["/StageView"].shows, true);
+    assert.equal(pagesOfAir(run([clip]), videos)["/StageView"].shows, false);
+});
+
+test("the screens left out of an aviso are said once: by the phone's line, else by the console (DEZ-298)", () => {
+    let now = 100000;
+    const teller = alertTeller(() => now);
+    assert.equal(teller.console("Projeção não recebe o Aviso rápido", 20), "Projeção não recebe o Aviso rápido.");
+    assert.equal(teller.console("", 20), "");
+    assert.equal(teller.console("Projeção não recebe o Aviso rápido", 60000), "", "one found already up");
+    assert.equal(teller.phone("Letras não recebe o Aviso rápido"), "Letras não recebe o Aviso rápido");
+    now += 40;
+    assert.equal(teller.console("Letras não recebe o Aviso rápido", 40), "", "the phone's line is not taken off by it");
+    now += 6000;
+    assert.equal(teller.console("Letras não recebe o Aviso rápido", 10), "Letras não recebe o Aviso rápido.");
 });
 
 test("a TV still on the network's start page shows nothing of the air", () => {

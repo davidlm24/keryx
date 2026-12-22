@@ -6,9 +6,9 @@
 // layers loaded under it. The console's alone: no output loads it. Pure (tested).
 import { ruleKind, ruleKindOf, stageRuleKind, TEXT_KINDS } from "../contentKinds.js";
 import { OUTPUT_NAMES } from "../network/views.js";
-import { covered } from "../clipOver.js";
+import { covered, noClip } from "../clipOver.js";
 import { videoOnAir } from "../layouts.js";
-import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, screenDesign, outputLook, ruleLabel, showsAlert } from "../outputPrefs.js";
+import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, designOf, screenDesign, outputLook, ruleLabel, showsAlert } from "../outputPrefs.js";
 import { mainLayer } from "../../../shared/live-state.mjs";
 import { captionParts } from "./caption.js";
 
@@ -70,7 +70,7 @@ export function ruleDrops(page, before, after, live) {
     return was && was !== kindOf(viewWith(page, after, live)) ? [ruleKind(was).label] : [];
 }
 
-// Whether a drawing of its own (the Palco, the Pastor) has where to show what
+// Whether a drawing of its own has where to show what
 // is on air: the congregation's screen whole, the lyrics, the video in their
 // place, a timer. A song sent with its own clip reads as the song (videoOnAir).
 function designShows(layout, live) {
@@ -86,18 +86,25 @@ function designShows(layout, live) {
 // connected (outputHealth's `screens`): { [page]: { shows, words } }, `words`
 // what a page draws (none = its usual ones, showsOn). "" is the network's
 // start page. Empty with nothing on air and under Tela preta or the Logo:
-// then every screen follows, as ever.
-export function pagesOfAir(live, rows = []) {
+// then every screen follows, as ever. `layoutRows`: the ScreenLayout rows an
+// old save's layout_id may still name (designOf).
+export function pagesOfAir(live, rows = [], layoutRows = []) {
     const layer = onTop(live);
     if (!layer) return {};
     const out = { "": { shows: false, words: "página inicial" } };
     for (const page of Object.keys(OUTPUT_NAMES)) {
         const pref = normalizePref(rowFor(rows, page));
         if (page === "/StreamView") out[page] = { shows: layer === "content" && TEXT_KINDS.includes(airKind(live)) };
-        else if (!PREF_OUTPUTS.includes(page) && !pref.content) out[page] = { shows: designShows(screenDesign(page, pref).layout, live) };
+        else if (!PREF_OUTPUTS.includes(page) && !pref.content) out[page] = { shows: designShows(screenDesign(page, pref, layoutRows).layout, live) };
         else {
-            const view = prefState(page, live, pref);
-            const own = onTop(view);
+            // As the page draws it (OutputScreen): a clip over the public ones
+            // alone, all else in the screen's own drawing when it has one — with
+            // nowhere for a picture in it, the song under it goes on there.
+            const seen = prefState(page, live, pref);
+            let view = PREF_OUTPUTS.includes(page) ? seen : noClip(seen);
+            const drawing = view.video ? null : designOf(pref, layoutRows);
+            if (drawing && !designShows(drawing, view)) view = { ...view, media: null, tool: null, communication: null };
+            const own = drawing && !designShows(drawing, view) ? null : onTop(view);
             const { title, pos } = captionParts(view);
             out[page] = { shows: own === layer, words: own ? [title, pos].filter(Boolean).join(" · ") : bare(RULE_INSTEAD[ruleOf(pref, page).empty] || RULE_INSTEAD.wall) };
         }
@@ -123,6 +130,18 @@ export function alertLeftWords(outs) {
     const names = outs.map((o) => o.name);
     if (!names.length) return "";
     return names.length === 1 ? `${names[0]} não recebe o Aviso rápido` : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]} não recebem o Aviso rápido`;
+}
+
+// Who names them when an aviso goes on air, once: the console's line for an
+// aviso of a phone names them itself (remoteRunner.js), so the console's own
+// toast stays out of its way — the last one said takes the other's place.
+export function alertTeller(now = Date.now) {
+    let told = -Infinity;
+    return {
+        phone: (words) => { told = now(); return words; },
+        // `age` (ms): never for an aviso found already up (KERYX opening, a reload).
+        console: (words, age) => (words && age < 5000 && now() - told > 5000 ? `${words}.` : ""),
+    };
 }
 
 // The outputs that normally show what is prepared and, by their rule, will

@@ -17,7 +17,7 @@ const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPie
 // (remoteRunner.js) with the console's latest state — this render's lists
 // through a ref, what is on air from the live client itself — and each
 // answer goes back to the phone.
-export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist, alertLeft = "" }) {
+export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist, alertLeft }) {
     // The KERYX version (state.app: a change reloads the phone's page).
     const app = useRef("");
     const deps = useRef(null);
