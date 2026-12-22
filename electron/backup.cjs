@@ -20,6 +20,10 @@ const backupPrefs = (raw) => ({ dir: raw?.dir || "", enabled: raw?.enabled !== f
 // second computer using the same USB folder can never replace or prune them.
 const NAME = /^keryx-(\d{4}-\d{2}-\d{2})(?:-([A-Za-z0-9_-]+))?\.db$/;
 
+// The day a backup's name says ("2026-11-02"), a copy's too ("… (1).db"), or
+// "". The file's own date is the copy's, never the backup's (DEZ-047).
+const dayOf = (name) => (/^keryx-(\d{4}-\d{2}-\d{2})/.exec(name) || ["", ""])[1];
+
 const pad = (n) => String(n).padStart(2, "0");
 const dayStamp = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
@@ -126,4 +130,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, runBackup, dayStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, runBackup, dayOf, dayStamp, mirrorMedia, mirrorStats };

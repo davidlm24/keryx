@@ -219,7 +219,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             return result;
         } catch (err) {
             logger.error(`[keryx-backup] ${reason} falhou: ${err.stack || err.message}`);
-            notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.s]*$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
+            notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.\s]+$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
             throw err;
         }
     }
@@ -335,9 +335,12 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // "Restaurar um backup": staged like an import (archive.stageRestore), then
     // asked once more, then a restart applies it before the database opens.
     // Today's data is moved to before-import-<time>/, never deleted.
-    async function restoreBackupFile(event, file, day, mirrorDir = null) {
+    // `named`: the day is the backup's own, said by its name; false = the
+    // file's date, and the question says so.
+    async function restoreBackupFile(event, file, day, mirrorDir = null, named = true) {
         const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
-        const synced = await askSync(event, "restore", day, staged.fromBackup ? `${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.\n\n` : "");
+        const unsure = named ? "" : "O nome do arquivo não diz o dia do backup: esta é a data do arquivo.\n\n";
+        const synced = await askSync(event, "restore", day, unsure + (staged.fromBackup ? `${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.\n\n` : ""));
         if (synced === false) {
             archive.discardPendingImport(dataDir);
             return { cancelled: true };
@@ -346,7 +349,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             type: "warning",
             title: "Restaurar backup",
             message: `Restaurar o backup de ${day} substitui os dados atuais.`,
-            detail: `Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
+            detail: `${unsure}Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
                 (staged.fromBackup ? ` ${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.` : "") +
                 "\n\nOs dados de hoje não são apagados: ficam numa pasta “before-import-…” dentro da pasta de dados. O KERYX vai reiniciar agora.",
             buttons: ["Restaurar e reiniciar", "Cancelar"],
@@ -358,7 +361,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             return { cancelled: true };
         }
         logger.info(`[keryx-restore] ${file} preparado (${staged.media} mídias, ${staged.fromBackup} do backup); reiniciando para aplicar`);
-        return restartToSwap({ kind: "restore", day, sync: synced });
+        return restartToSwap({ kind: "restore", day: named ? day : "", sync: synced });
     }
 
     async function restoreBackup(event, name) {
@@ -381,9 +384,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         const inside = path.relative(dataDir, file);
         if (!inside.startsWith("..") && !path.isAbsolute(inside)) throw new Error("Esse arquivo é o banco de dados em uso. Escolha um backup de uma pasta de backup ou do pen drive.");
         // The day from the name (a copy changes the file's date), else the file's date.
-        const named = /^keryx-(d{4})-(d{2})-(d{2})/.exec(path.basename(file));
-        const day = named ? `${named[3]}/${named[2]}/${named[1]}` : fs.statSync(file).mtime.toLocaleDateString("pt-BR");
-        return restoreBackupFile(event, file, day, path.join(path.dirname(file), "media"));
+        const named = backup.dayOf(path.basename(file));
+        const day = named ? named.split("-").reverse().join("/") : fs.statSync(file).mtime.toLocaleDateString("pt-BR");
+        return restoreBackupFile(event, file, day, path.join(path.dirname(file), "media"), Boolean(named));
     }
 
     async function chooseBackupDir(event) {

@@ -215,6 +215,36 @@ test("on a computer that syncs, the choice rides with the swap, not in the setti
     rig.store.close();
 });
 
+test("Restaurar de um arquivo… asks about the day in the file's name, not the file's date (DEZ-047)", async () => {
+    const pick = (name) => async () => {
+        const rig = restoreRig({ answer: 1, picked: (usb) => path.join(usb, name) });
+        rig.store.backupTo(path.join(rig.usb, name)); // its date is now
+        await rig.system.ops.chooseRestoreBackupFile(null);
+        rig.store.close();
+        return rig.prompts[0];
+    };
+    const named = await pick("keryx-2026-11-02-abc.db")();
+    assert.equal(named.message, "Restaurar o backup de 02/11/2026 substitui os dados atuais.");
+    assert.doesNotMatch(named.detail, /data do arquivo/);
+    // Downloaded twice, or an Explorer copy.
+    assert.match((await pick("keryx-2026-11-02-abc (1).db")()).message, /02\/11\/2026/);
+    // No day in the name: the file's date, said as such.
+    const other = await pick("igreja.db")();
+    assert.match(other.message, new RegExp(new Date().toLocaleDateString("pt-BR")));
+    assert.match(other.detail, /O nome do arquivo não diz o dia do backup: esta é a data do arquivo\./);
+});
+
+test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
+    const bodies = [];
+    const failing = (message) => {
+        const { system } = sys({}, { store: { pcId: "x", backupTo: () => { throw new Error(message); } }, notifications: { add: (n) => bodies.push(n.body), remove() {} } });
+        assert.throws(() => system.backupNow("manual"));
+    };
+    failing("Acesso negado aos arquivos");
+    failing("Sem permissões. ");
+    assert.deepEqual(bodies, ["Acesso negado aos arquivos. Confira a pasta de backup e o espaço disponível.", "Sem permissões. Confira a pasta de backup e o espaço disponível."]);
+});
+
 test("Console: confirm on close is on unless turned off; login only when installed", async () => {
     const { system, saved, store } = sys();
     assert.deepEqual(await system.ops.machineGet(), { confirmClose: true, login: { available: false, on: false, blocked: false } });
