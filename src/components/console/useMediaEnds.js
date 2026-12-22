@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
-import { endLookup, layerEnds, beforeEnd, pastEnd, endOps, MEDIA_END_SAY } from "@/lib/console/mediaEnd";
+import { endLookup, createEndWatch, endOps, MEDIA_END_SAY } from "@/lib/console/mediaEnd";
 
 // "Termina em" on air (owner 2026-12-05; the rules in mediaEnd.js): while a
 // file with an end of its own plays in any layer, the console takes it off
@@ -13,26 +13,13 @@ export function useMediaEnds(c, rows) {
     const ref = useRef({ endOf, c });
     ref.current = { endOf, c };
     useEffect(() => {
-        const armed = new Set();
-        const done = new Set();
+        const watch = createEndWatch();
         let busy = false;
         const tick = () => {
             if (busy) return;
             const { endOf: lookup, c: con } = ref.current;
-            const live = keryx.live.current?.();
-            const now = keryx.live.now();
-            const ends = layerEnds(live, lookup);
-            const keys = new Set(ends.map((e) => e.key));
-            // Forget what is no longer on air, so the sets stay small.
-            for (const k of armed) if (!keys.has(k)) armed.delete(k);
-            for (const k of done) if (!keys.has(k)) done.delete(k);
-            const due = ends.find((e) => {
-                if (done.has(e.key)) return false;
-                if (beforeEnd(e, now)) { armed.add(e.key); return false; }
-                return armed.has(e.key) && pastEnd(e, now);
-            });
+            const due = watch(keryx.live.current?.(), lookup, keryx.live.now());
             if (!due) return;
-            done.add(due.key);
             busy = true;
             (async () => {
                 try {

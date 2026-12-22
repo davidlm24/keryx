@@ -34,26 +34,28 @@ export function rowEnd(row) {
 }
 
 // A lookup from a live item to its row's end: by the Media id the item
-// carries, else by its url.
+// carries, else by its url. null = the file plays to its end; undefined = no
+// row knows it (deleted from the Mídia: createEndWatch keeps the last one).
 export function endLookup(rows) {
     const byId = new Map();
     const byUrl = new Map();
     for (const r of rows || []) {
         const end = rowEnd(r);
-        if (!end) continue;
         if (r.id) byId.set(String(r.id), end);
         // Every file of the row: its versions share its one Fim (mediaTakes.js).
-        for (const url of filesOfMedia(r)) byUrl.set(url, end);
+        for (const url of filesOfMedia(r)) if (end || !byUrl.has(url)) byUrl.set(url, end);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return null;
-        return (item.id && byId.get(String(item.id))) || (item.url && byUrl.get(item.url)) || null;
+        const own = item.id ? byId.get(String(item.id)) : undefined;
+        return own || (byUrl.get(item.url) ?? own);
     };
 }
 
 // Every layer playing a file with an end, as { layer, item, end, key }; the
-// key changes with each new item (a list advancing included), so each one
-// ends once. A song's own Fim on the same url leaves the file's alone.
+// key changes with each new item (a list advancing included) and with its
+// end, so each one ends once. `endOf` also gets the item's own part of the
+// key. A song's own Fim on the same url leaves the file's alone.
 export function layerEnds(live, endOf) {
     const out = [];
     if (!live || !endOf) return out;
@@ -61,9 +63,10 @@ export function layerEnds(live, endOf) {
         const item = live[layer];
         if (!item?.url || !item.playback) continue;
         if (live.content?.ends?.url && live.content.ends.url === item.url) continue;
-        const end = endOf(item);
+        const id = `${layer}:${item.url}:${item.shownAt || 0}`;
+        const end = endOf(item, id);
         if (!end) continue;
-        out.push({ layer, item, end, key: `${layer}:${item.url}:${item.shownAt || 0}` });
+        out.push({ layer, item, end, key: `${id}:${end.at}` });
     }
     return out;
 }
@@ -74,6 +77,36 @@ export const beforeEnd = (e, now) => livePosition(e.item.playback, now) < e.end.
 
 // At or past its end now, playing.
 export const pastEnd = (e, now) => !e.item.playback.paused && livePosition(e.item.playback, now) >= e.end.at;
+
+// The watcher: called with the live state, the lookup and the clock, it says
+// which file ends now (an entry of layerEnds, once per item and end), or null.
+// Only one that was seen before its end and CROSSES it: an end changed while
+// the file plays starts again (audit DEZ-273: moved behind the playhead it
+// took the video off the screens). A row that disappears keeps the end it
+// had; an end taken off lets the file play on.
+export function createEndWatch() {
+    let known = new Map();
+    let armed = new Set();
+    let done = new Set();
+    return (live, endOf, now) => {
+        // Rebuilt each time from what is on air, so they stay small.
+        const seen = new Map();
+        const ends = layerEnds(live, (item, id) => {
+            const row = endOf(item);
+            const end = row === undefined ? known.get(id) : row;
+            if (end) seen.set(id, end);
+            return end;
+        });
+        known = seen;
+        const keys = new Set(ends.map((e) => e.key));
+        armed = new Set([...armed].filter((k) => keys.has(k)));
+        done = new Set([...done].filter((k) => keys.has(k)));
+        for (const e of ends) if (beforeEnd(e, now)) armed.add(e.key);
+        const due = ends.find((e) => !done.has(e.key) && armed.has(e.key) && pastEnd(e, now)) || null;
+        if (due) done.add(due.key);
+        return due;
+    };
+}
 
 // The ops that end it, in order: a list goes on to its next item (as at the
 // file's natural end), a single file leaves with its fade and `ended` (the

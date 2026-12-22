@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, endOps, endLengthOf, endTimeText, rowStart, startLookup, trimSummary, trimPatch, DEFAULT_END_FADE } from "./mediaEnd.js";
+import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, createEndWatch, endOps, endLengthOf, endTimeText, rowStart, startLookup, trimSummary, trimPatch, DEFAULT_END_FADE } from "./mediaEnd.js";
 
 const T0 = 1_000_000;
 const pb = (position, { paused = false, at = T0 } = {}) => ({ position, paused, at, rate: 1, volume: 1 });
@@ -45,6 +45,37 @@ test("before and past the end, by the live clock; a paused file is never past it
     const paused = { ...e, item: { playback: pb(250, { paused: true }) } };
     assert.equal(pastEnd(paused, T0), false);
     assert.equal(beforeEnd(paused, T0), false);
+});
+
+// The watcher (useMediaEnds) as the console runs it, tick by tick.
+test("a Fim changed while the file plays must be crossed again; a row gone keeps its last one (DEZ-273)", () => {
+    const item = { id: "m1", url: clip.file_url, kind: "video", shownAt: T0, playback: pb(0) };
+    const at = (sec) => T0 + sec * 1000;
+    const row = (end_at) => endLookup([{ ...clip, end_at }]);
+    const onAir = { video: item };
+    // At its Fim, once.
+    let watch = createEndWatch();
+    assert.equal(watch(onAir, row(300), at(120)), null);
+    assert.equal(watch(onAir, row(300), at(300))?.layer, "video");
+    assert.equal(watch(onAir, row(300), at(300.2)), null, "once per item");
+    // Moved behind the playhead: it plays on; put ahead again, it ends there.
+    watch = createEndWatch();
+    watch(onAir, row(300), at(120));
+    assert.equal(watch(onAir, row(90), at(121)), null, "2:01 of a file now cut at 1:30");
+    assert.equal(watch(onAir, row(200), at(122)), null);
+    assert.equal(watch(onAir, row(200), at(200))?.end.at, 200);
+    // The row deleted from the Mídia: the cut part never plays.
+    watch = createEndWatch();
+    watch(onAir, row(300), at(120));
+    assert.equal(watch(onAir, endLookup([]), at(299)), null);
+    assert.equal(watch(onAir, endLookup([]), at(300))?.end.at, 300);
+    // The Fim taken off on purpose: it plays to the file's end.
+    watch = createEndWatch();
+    watch(onAir, row(300), at(120));
+    assert.equal(watch(onAir, row(null), at(121)), null);
+    assert.equal(watch(onAir, row(null), at(301)), null);
+    // The next file is another item.
+    assert.equal(watch({ video: { ...item, shownAt: at(302), playback: pb(0, { at: at(302) }) } }, endLookup([]), at(700)), null);
 });
 
 test("the ops: a single file leaves with its fade and ended, a list goes on", () => {

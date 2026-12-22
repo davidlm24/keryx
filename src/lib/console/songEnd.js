@@ -39,6 +39,11 @@ export function endBefore(live, now) {
     return livePosition(live[layer].playback, now) < ends.at;
 }
 
+// What the watcher follows: this song and this Fim. A Fim moved while the
+// song plays is another one, crossed only from before it (audit DEZ-273: moved
+// behind the playhead, it ended the song at once). null = no Fim.
+export const endKey = (live) => (live?.content?.ends ? `${live.content.startedAt}:${live.content.ends.at}` : null);
+
 // The song's length on the player's bar (owner 2026-11-12: "o player deve
 // respeitar essa marcação como final da música"): the Fim's mark when
 // `item` is the song's media, else null. The bar reaches its end where the

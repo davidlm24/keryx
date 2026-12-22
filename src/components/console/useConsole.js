@@ -15,7 +15,7 @@ import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
-import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
+import { endDue, endArgs, END_SAY, endBefore, endKey, startArgs } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -503,15 +503,14 @@ export function useConsole() {
 
     // The song's Fim (owner 2026-11-12): while its media plays, the console
     // ends it when it CROSSES the mark (seen before it, then at or past it),
-    // once per song sent (content.startedAt) — whether the letra automática
+    // once per song sent and per Fim (endKey) — whether the letra automática
     // runs or not, locked or not (an end works locked). Put back at or past
     // the Fim (Desfazer of that end, a seek past it), the song plays on.
-    const ends = live?.content?.ends;
-    const endKey = ends ? live.content.startedAt : null;
+    const fim = endKey(live);
     const endRef = useRef(end);
     endRef.current = end;
     useEffect(() => {
-        if (!endKey) return undefined;
+        if (!fim) return undefined;
         let done = false;
         let armed = false;
         const tick = () => {
@@ -525,7 +524,7 @@ export function useConsole() {
         tick();
         const id = setInterval(tick, 150);
         return () => clearInterval(id);
-    }, [endKey]);
+    }, [fim]);
 
     // O modo treino (owner 2026-11-30, quadro 1 = C): the whole console works
     // on a copy of the air (keryx.live.train, liveClient.js) that never

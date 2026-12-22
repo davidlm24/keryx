@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { endDue, endLayer, endArgs, endLength, endBefore } from "./songEnd.js";
+import { endDue, endLayer, endArgs, endLength, endBefore, endKey } from "./songEnd.js";
 import { songEnd, songContent, withManualIntro, END_FADE } from "./content.js";
 
 const T0 = 1_000_000;
@@ -80,6 +80,21 @@ test("endBefore: the watcher arms only while the song is before its Fim (owner 2
     assert.equal(endBefore(late, T0), false);
     assert.equal(endDue(late, T0), true, "due, but the watcher needs the crossing");
     assert.equal(endBefore(run([lyrics()]), T0), false, "nothing playing");
+});
+
+test("endKey: a new song, or its Fim moved while it plays, is watched anew (DEZ-273)", () => {
+    const live = run([lyrics(), ["audio.show", { url: URL }]]);
+    const key = endKey(live);
+    assert.ok(key);
+    assert.equal(endKey(applyOp(live, "content.goTo", { index: 0 }, T0 + S)), key, "the same song, the same Fim");
+    assert.equal(endKey(applyOp(live, "content.update", { title: "Outra" }, T0 + S)), key);
+    // Moved behind the playhead by a save (content.update keeps startedAt):
+    // the watcher starts again and must see the song before the new mark.
+    const moved = applyOp(live, "content.update", { ends: { url: URL, at: 12, fade: 4 } }, T0 + 20 * S);
+    assert.notEqual(endKey(moved), key);
+    assert.equal(endBefore(moved, T0 + 20 * S), false, "so it plays on");
+    assert.equal(endKey(applyOp(live, "content.update", { ends: null }, T0 + S)), null);
+    assert.equal(endKey(null), null);
 });
 
 test("endGain: full before the Fim, down over the fade, silent after (owner 2026-11-12)", async () => {
