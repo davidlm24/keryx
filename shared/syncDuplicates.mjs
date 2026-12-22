@@ -8,18 +8,18 @@
 // Likely the same: the same title and the same lyrics once case, accents,
 // punctuation, chords ([G], [Am7]) and spacing are set aside.
 
+import { CHORD_BODY } from "./chord.mjs";
+
 const fold = (text) => String(text ?? "")
     .normalize("NFD").replace(/\p{M}/gu, "")
     .toLocaleLowerCase("pt-BR");
 
 const words = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-// The text a song is compared by. A chord inside a word (Pri[G]meira) leaves
-// the word whole; one between words, or a part's name, is a space.
+// The text a song is compared by: a part's name alone on its row goes, and a
+// chord leaves the word it is in whole ("Pri[G]meira" is "Primeira").
 export function songKey(song) {
-    const lyrics = String(song?.lyrics ?? "")
-        .replace(/(?<=\p{L})(?:\[[^\]\n]{1,12}\])+(?=\p{L})/gu, "")
-        .replace(/\[[^\]\n]{1,12}\]/g, " ");
+    const lyrics = String(song?.lyrics ?? "").replace(/^\s*\[[^\][\n]+\]\s*$/gm, "\n").replace(/\[[^\]\n]{1,12}\]/g, "");
     return `${words(song?.title)}\u0000${words(lyrics)}`;
 }
 
@@ -61,8 +61,7 @@ export function keepPairs(songs) {
 }
 
 // What a copy may have that the other lacks ("mesma letra" says nothing of it).
-// A chord in the lyrics: src/lib/chords.js has the rule (the test holds them).
-const CHORD = /\[([A-G](?:#|b)?(?:maj|min|dim|aug|m|M|º|°|\+)?\d*M?(?:\([^()\s]{1,6}\))?(?:(?:sus|add)\d*)?(?:\/[A-G](?:#|b)?)?)\]/g;
+const CHORD = new RegExp(`\\[(${CHORD_BODY})\\]`, "g"); // a chord in the lyrics
 const chordsOf = (s) => [...String(s.lyrics ?? "").matchAll(CHORD)].map((m) => m[1]).join(" ");
 const numbers = (list) => (Array.isArray(list) ? list : []).filter((n) => typeof n === "number").join(" ");
 // The slides' times are what goes on air; line_starts alone may be an old copy

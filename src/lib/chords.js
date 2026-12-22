@@ -1,33 +1,46 @@
 // Chords, one module: what counts as a chord, how inline bracket chords
-// ([G]Deus é [D]fiel, ChordPro-style) are read, stripped and transposed, and
-// how a chords-over-lyrics block becomes inline. The projector never shows
-// chords: slides are built from the STRIPPED text (songImport.js,
-// content.js); the Palco draws the chorded lines (StageScreen). Pure, so
-// node --test checks it.
+// ([G]Deus é [D]fiel, ChordPro-style) are read, stripped and transposed. The
+// projector never shows chords: slides are built from the STRIPPED text
+// (songImport.js, content.js); the Palco draws the chorded lines
+// (StageScreen). Pure, so node --test checks it. Every output loads this
+// module: what only the console needs (a chords-over-lyrics block made
+// inline, the chords of a key) is cifra.js.
 
-const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
-const NOTE_RE = /^([A-G])([#b]?)(.*)$/;
+import { CHORD_BODY } from "../../shared/chord.mjs";
 
-const noteIndex = (letter, accidental) => {
-    let idx = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter];
-    if (accidental === "#") idx += 1;
-    if (accidental === "b") idx -= 1;
-    return ((idx % 12) + 12) % 12;
-};
-const indexToNote = (idx, useFlats) => (useFlats ? FLATS : SHARPS)[((idx % 12) + 12) % 12];
+// The notes by fifths, C = 0: F -1, G 1, D 2 … then F# 6; back from F, Bb -2,
+// Eb -3. A key moves every note of a song by the same number of steps here,
+// so each one keeps what it is in the key, and its spelling: G down to F
+// turns C into Bb, never A#.
+const LETTERS = "FCGDAEB";
+const WORDS = ["Fá", "Dó", "Sol", "Ré", "Lá", "Mi", "Si"];
+const sign = (acc) => (acc === "#" ? 7 : acc === "b" ? -7 : 0);
+const fifthOf = (letter, acc) => LETTERS.indexOf(letter) - 1 + sign(acc);
+// Never Cb, Fb, E# or B#: the plain note.
+const plain = (f) => (f > 10 ? f - 12 : f < -6 ? f + 12 : f);
+export const noteAt = (f, names = LETTERS) => { const i = plain(f); return names[(i + 8) % 7] + (i > 5 ? "#" : i < -1 ? "b" : ""); };
 
-// One chord token, anchored and strict: G, Am7, G/B, C#m, Bb, C7(9), Gsus4,
-// E7M, Cº. NOT section markers or words: Verso, Final (F + "inal" fails the
-// anchor), Bridge, x2, Deus. The old transpose regex matched [Final] as a
-// chord and corrupted it to [Ginal]; this one cannot.
-const CHORD_BODY = "[A-G](?:#|b)?(?:maj|min|dim|aug|m|M|º|°|\\+)?\\d*M?(?:\\([^()\\s]{1,6}\\))?(?:(?:sus|add)\\d*)?(?:\\/[A-G](?:#|b)?)?";
+// A song's Tom as it is typed: "G", "f#m", "Bb", "Sol", "Ré menor", "Cmaj7"
+// -> { root (by fifths), acc, minor, names, end }; null for what is not a key
+// ("Verso", "Casa", "").
+const KEY_RE = /^(\s*(d[oó]|r[eé]|mi|f[aá]|sol|l[aá]|si|[a-g])(?:\s*([#b]))?)\s*(m(?:in|eno?r?)?|ma(?:j|ior?))?(?![a-zà-ü]|\s*(?:be|su))/i;
+export function readKey(text) {
+    const m = KEY_RE.exec(text || "");
+    if (!m) return null;
+    const word = m[2].length > 1;
+    const at = word ? "fadosorelamisi".indexOf(m[2].normalize("NFD").slice(0, 2).toLowerCase()) / 2 : LETTERS.indexOf(m[2].toUpperCase());
+    const acc = (m[3] || "").toLowerCase();
+    return { root: at - 1 + sign(acc), acc, minor: /^(m(?!a)|ME)/.test(m[4] || ""), names: word ? WORDS : LETTERS, end: m[1].length };
+}
+
+// One chord token (shared/chord.mjs says what is one).
 export const CHORD_RE = new RegExp(`^${CHORD_BODY}$`);
 export const isChordToken = (t) => CHORD_RE.test(String(t || ""));
 
-// A line that is only chords ("C   G/B   Am7   F", or "[G] [D]").
+// A line that is only chords ("C   G/B   Am7   F", or "[G] [D]"), with its
+// bars and how many times ("| G | D | 2x").
 export const isChordLine = (line) => {
-    const words = String(line || "").trim().split(/\s+/).filter(Boolean);
+    const words = String(line || "").split(/\s+/).filter((w) => w && !/^([|–-]+|\(?(\d+x|x\d+)\)?)$/i.test(w));
     return words.length > 0 && words.every((w) => isChordToken(w.replace(/[()|[\]]/g, "")) || isChordToken(w.replace(/[|[\]]/g, "")));
 };
 
@@ -60,18 +73,16 @@ export const stripNote = (line) => {
 export const isNoteLine = (line) => hasNote(line) && !stripNote(line).trim();
 export const hasNotes = (text) => String(text ?? "").split("\n").some(hasNote);
 
+// The words of a line, and a line that has only chords ("[G] [D]"; a marker
+// like [Refrão] is not one).
+const wordsOf = (line) => stripLine(stripNote(line));
+const onlyChords = (line) => hasInlineChords(line) && !wordsOf(line).trim();
+
 // A whole text: inline chords and notes out of every line; a line that was
-// only chords ("[G] [D]", "G  D  Em") or only a note disappears; markers and
-// plain lines stay. What the projector shows.
-export function stripChords(text) {
-    return String(text ?? "").split("\n").filter((line) => {
-        const t = line.trim();
-        if (!t) return true;
-        if (isNoteLine(line)) return false;
-        if (/^\[[^\][]+\]$/.test(t)) return !isChordToken(t.slice(1, -1)); // a marker stays, [G] goes
-        return !(hasInlineChords(line) && !stripLine(stripNote(line)).trim());
-    }).map((line) => stripLine(stripNote(line))).join("\n");
-}
+// only chords or only a note disappears; markers and plain lines stay. What
+// the projector shows.
+export const stripChords = (text) => String(text ?? "").split("\n")
+    .filter((line) => !isNoteLine(line) && !onlyChords(line)).map(wordsOf).join("\n");
 
 // A chorded twin with its notes out (a screen whose Anotações is off).
 export const dropNotes = (twin) => String(twin ?? "").split("\n")
@@ -80,89 +91,71 @@ export const dropNotes = (twin) => String(twin ?? "").split("\n")
 // A chorded twin with its chords out and its notes kept: a Palco whose Cifra
 // is off still shows the notes. A chords-only line goes.
 export const notesOnly = (twin) => String(twin ?? "").split("\n")
-    .filter((line) => isNoteLine(line) || !(hasInlineChords(line) && !stripLine(stripNote(line)).trim()))
-    .map((line) => (isNoteLine(line) ? line : `${stripLine(stripNote(line)).replace(/\s+$/, "")}${hasNote(line) ? ` // ${noteOf(line)}` : ""}`))
+    .filter((line) => isNoteLine(line) || !onlyChords(line))
+    .map((line) => (isNoteLine(line) ? line : `${wordsOf(line).replace(/\s+$/, "")}${hasNote(line) ? ` // ${noteOf(line)}` : ""}`))
     .join("\n");
 
-// "C" -> "D"; a slash chord transposes root AND bass ("G/B" +2 -> "A/C#").
-export function transposeChord(chord, semitones) {
-    if (!semitones) return chord;
-    const [head, bass] = String(chord).split("/");
-    const one = (part) => {
-        const m = String(part || "").match(NOTE_RE);
-        if (!m) return part;
-        return indexToNote(noteIndex(m[1], m[2]) + semitones, m[2] === "b") + m[3];
-    };
-    return bass !== undefined ? `${one(head)}/${one(bass)}` : one(head);
+// The key's signature before and after `n` semitones, by fifths: Am is C's,
+// F#/Gb stays on the side the song is on. key: the song's Tom; one that is
+// not a key = the text's first chord. acc: "#" or "b" when the new key has a
+// spelling of its own (a version whose Tom is C#, mediaTakes.js).
+function move(text, n, key, acc) {
+    const s = String(text ?? "");
+    const first = [...s.matchAll(INLINE_RE)].map((m) => m[1]).find(isChordToken) || s.split("\n").find(isChordLine);
+    const { root, minor } = readKey(key) || readKey(/[A-G][#b]?(m(?!a))?/.exec(first)?.[0]) || { root: 0 };
+    let k = root - (minor ? 3 : 0);
+    if (k > 7) k -= 12;
+    const lo = k < 0 ? 6 : 5;
+    const to = ((((k + 7 * n + lo) % 12) + 12) % 12) - lo;
+    return [k, to + (acc === "#" && to < 0 ? 12 : acc === "b" && to > 0 ? -12 : 0)];
 }
+
+// One chord from the key `k` to the key `to`: "C" -> "D", its bass as it
+// stands to the root ("D/F#" -> "Eb/G"); what is not a note stays ("D7/9").
+// A note far from the key is one written with the other sign (A# in F).
+function moveChord(chord, [k, to], was = 0, now = 0) {
+    return chord.replace(/(^[([|]?|\/)([A-G])([#b]?)/g, (_, s, letter, acc) => {
+        const f = fifthOf(letter, acc);
+        const bass = s === "/";
+        let d = f - (bass ? was : k);
+        if (d < -5) d += 12;
+        else if (d > (bass ? 6 : acc ? 9 : 7)) d -= 12;
+        if (bass) return s + noteAt(now + d);
+        was = f;
+        now = plain(to + d);
+        return s + noteAt(now);
+    });
+}
+
+const moveInline = (s, keys) => s.replace(INLINE_RE, (all, tok) => (isChordToken(tok) ? `[${moveChord(tok, keys)}]` : all));
 
 // Bracket chords in a chorded line, transposed; everything else untouched.
-export const transposeInline = (text, semitones) => (!semitones ? String(text ?? "")
-    : String(text ?? "").replace(INLINE_RE, (all, tok) => (isChordToken(tok) ? `[${transposeChord(tok, semitones)}]` : all)));
+export const transposeInline = (text, n, key, acc) => (!n ? String(text ?? "") : moveInline(String(text ?? ""), move(text, n, key, acc)));
 
-// A legacy chords block line: bracket chords when it has them; a bare
-// chords-only line token by token; a lyric line untouched (the old code
+// A legacy chords block, line by line: bracket chords when it has them; a
+// bare chords-only line token by token; a lyric line untouched (the old code
 // transposed "Deus" to "Eeus").
-export function transposeLine(line, semitones) {
-    if (!semitones) return line;
-    if (hasInlineChords(line)) return transposeInline(line, semitones);
-    if (!isChordLine(line)) return line;
-    return String(line).split(/(\s+)/).map((tok) => (/^\s*$/.test(tok) ? tok : transposeChord(tok, semitones))).join("");
+export function transposeChords(text, n, key, acc) {
+    if (!text || !n) return text;
+    const keys = move(text, n, key, acc);
+    return String(text).split("\n").map((line) => (hasInlineChords(line) ? moveInline(line, keys)
+        : isChordLine(line) ? line.split(/(\s+)/).map((tok) => moveChord(tok, keys)).join("") : line)).join("\n");
 }
 
-export function transposeChords(chordsText, semitones) {
-    if (!chordsText || !semitones) return chordsText;
-    return String(chordsText).split("\n").map((l) => transposeLine(l, semitones)).join("\n");
-}
-
-// The chords of a key, for the song editor's chips: a major key's I ii iii
-// IV V vi ("D" -> D Em F#m G A Bm), a minor key's i III iv v VI VII
-// ("Am" -> Am C Dm Em F G). Flats where the key is written in flats (F, Bb,
-// Dm, Gm…). [] when the key is not one ("", "x", "Verso").
-const FLAT_MAJORS = new Set([5, 10, 3, 8, 1, 6]); // F Bb Eb Ab Db Gb
-export function keyChords(key) {
-    const m = /^([A-G])([#b]?)(m(?!aj))?/.exec(String(key || "").trim());
-    if (!m) return [];
-    const root = noteIndex(m[1], m[2]);
-    const minor = Boolean(m[3]);
-    const major = minor ? (root + 3) % 12 : root;
-    const flats = m[2] === "b" || (m[2] !== "#" && FLAT_MAJORS.has(major));
-    const steps = minor ? [[0, "m"], [3, ""], [5, "m"], [7, "m"], [8, ""], [10, ""]] : [[0, ""], [2, "m"], [4, "m"], [5, ""], [7, ""], [9, "m"]];
-    return steps.map(([s, q]) => indexToNote(root + s, flats) + q);
+// The Tom itself, in the names it is written with: "G" -> "A", "Sol" ->
+// "Lá", "Ré menor" -> "Mi menor". What is not a key stays as it is.
+export function transposeKey(text, n, acc) {
+    const s = String(text ?? "").trim();
+    const key = n ? readKey(s) : null;
+    if (!key) return s;
+    const keys = move("", n, s, acc);
+    const now = plain(keys[1] + (key.minor ? 3 : 0));
+    return noteAt(now, key.names) + moveChord(s.slice(key.end), keys, key.root, now);
 }
 
 export function semitoneLabel(semitones) {
     if (semitones === 0) return "Original";
     return (semitones > 0 ? "+" : "") + semitones;
-}
-
-// Chords-over-lyrics -> inline: a chords-only line drops its chords into the
-// lyric line below, each at its column (past the end: appended). A chord
-// line with nothing under it is dropped (intro bars belong in the notes).
-export function chordLinesToInline(raw) {
-    const lines = String(raw || "").replace(/\r/g, "").split("\n");
-    const out = [];
-    for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i];
-        if (!line.trim()) { out.push(""); continue; }
-        if (isChordLine(line)) {
-            const next = lines[i + 1];
-            if (next && next.trim() && !isChordLine(next)) {
-                const chords = [];
-                for (const m of line.matchAll(/\S+/g)) chords.push({ at: m.index, tok: m[0].replace(/[()|[\]]/g, "") });
-                let lyric = next;
-                for (let k = chords.length - 1; k >= 0; k -= 1) {
-                    const at = Math.min(chords[k].at, lyric.length);
-                    lyric = `${lyric.slice(0, at)}[${chords[k].tok}]${lyric.slice(at)}`;
-                }
-                out.push(lyric);
-                i += 1;
-            }
-            continue;
-        }
-        out.push(line);
-    }
-    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 // A chorded line as segments for rendering: [{ chord, text }], the chord

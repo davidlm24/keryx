@@ -532,6 +532,9 @@ test("remote: args checked by type, unknown keys dropped, v passed on", () => {
     assert.deepEqual(ok({ v: 2, action: "black", args: { on: false } }).args, { on: false });
     // oneOf: a reference XOR a book and chapter; a message XOR a preset
     assert.deepEqual(ok({ v: 2, action: "bibleSend", args: { book: "João", chapter: 3, verseStart: 16, version: "NVI" } }).args, { book: "João", chapter: 3, verseStart: 16, version: "NVI" });
+    const list = { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" };
+    for (const action of ["bibleSend", "setlist.add"]) assert.deepEqual(ok({ v: 2, action, args: list }).args, list, action);
+    bad({ v: 2, action: "bibleSend", args: { ...list, verses: "1,".repeat(30) } });
     bad({ v: 2, action: "bibleSend", args: { book: "João" } });
     bad({ v: 2, action: "bibleSend", args: { ref: "jo 3 16", book: "João", chapter: 3 } });
     bad({ v: 2, action: "bibleSend", args: { version: "NVI" } });

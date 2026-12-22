@@ -133,7 +133,7 @@ const remoteReads = (action) => PROTOCOL.actions[action]?.kind === "R";
 
 // What a bad argument is called on the phone.
 const argProblem = (key) => (/^(itemId|id|presetId)$/.test(key) ? "Item inválido."
-    : /^(ref|book|chapter|verseStart|verseEnd|version)$/.test(key) ? "Referência inválida." : "Comando inválido.");
+    : /^(ref|book|chapter|verseStart|verseEnd|verses|version)$/.test(key) ? "Referência inválida." : "Comando inválido.");
 
 // One argument against its schema: the value to keep, undefined when
 // absent, or an Error. str is trimmed (empty = absent).

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bibleGroups, licenceChip, editionMeta, ownSiglaGuess, ownSizeLabel, knownOwnEdition, ownNameGuess, retiredPrefsPatch } from "./bibleRows.js";
+import { bibleGroups, licenceChip, editionMeta, ownSiglaGuess, ownSizeLabel, knownOwnEdition, ownNameGuess, retiredPrefsPatch, installedSay } from "./bibleRows.js";
 import { BIBLE_VERSIONS } from "../bibleBooks.js";
 import { editionList } from "../bibleEditions.js";
 
@@ -58,6 +58,12 @@ test("a BKJ file is known by its abbreviation, file or title, never the KJA nor 
     assert.deepEqual(knownOwnEdition({ file: "x.xml", title: "Bíblia King James 1611" }), bkj);
     assert.equal(knownOwnEdition({ file: "kja.xml", title: "Bíblia King James Atualizada" }), null);
     assert.equal(knownOwnEdition({ file: "bkj.xml", title: "King James Atualizada" }), null);
+    // Called BKJA: the Atualizada too, with no title to say so (DEZ-153).
+    assert.equal(knownOwnEdition({ file: "BKJA.xml" }), null);
+    assert.equal(knownOwnEdition({ file: "BKJA.bbl.mybible", abbrev: "BKJA", title: "BKJA" }), null);
+    assert.equal(knownOwnEdition({ file: "PorBKJA_vpl.zip" }), null);
+    assert.equal(ownSiglaGuess({ file: "BKJA.xml" }), "BKJA");
+    assert.deepEqual(knownOwnEdition({ file: "PorBKJ_vpl.zip" }), bkj);
     assert.equal(knownOwnEdition({ file: "kjv1611.xml", title: "King James 1611", language: "Inglês" }), null);
     assert.equal(knownOwnEdition({ file: "nvi.xml", title: "Nova Versão Internacional" }), null);
     assert.equal(ownNameGuess({ file: "bkj1611.bbl.mybible", title: "BKJ" }), "Bíblia King James Fiel 1611");
@@ -78,4 +84,10 @@ test("the file's size in pt-BR", () => {
     assert.equal(ownSizeLabel(4.1 * 1024 * 1024), "4,1 MB");
     assert.equal(ownSizeLabel(820 * 1024), "820 kB");
     assert.equal(ownSizeLabel(10), "1 kB");
+});
+
+test("the toast after an install says the verses left out, when there are any (DEZ-193)", () => {
+    assert.equal(installedSay({ version: "NVI", verses: 31105 }), "NVI instalada: 31.105 versículos.");
+    assert.equal(installedSay({ version: "BKJ", verses: 31000, unread: 12 }), "BKJ instalada: 31.000 versículos. 12 versículos do arquivo ficaram de fora: não deu para ler o número deles.");
+    assert.equal(installedSay({ version: "BKJ", verses: 31000, unread: 1 }), "BKJ instalada: 31.000 versículos. 1 versículo do arquivo ficou de fora: não deu para ler o número dele.");
 });

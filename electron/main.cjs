@@ -40,7 +40,7 @@ const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
-const { installedVersions, installFromSource, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
+const { installedVersions, installFromSource, recoverInstalls, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
 const { createBibleSetup } = require("./bibleSetup.cjs");
 const { createConsoleZoom, zoomCommand } = require("./consoleZoom.cjs");
 const windowState = require("./windowState.cjs");
@@ -746,7 +746,9 @@ app.whenReady().then(async () => {
     bibleSetup = createBibleSetup({
         settings,
         known: Object.keys(BIBLE_SOURCES),
-        install: (version) => installFromSource(store, version),
+        install: (version, { ready }) => installFromSource(store, version, undefined, { ready }),
+        // Never while the church sees something (Tela preta and the Logo cover it).
+        busy: () => { const now = live && live.get(); return Boolean(now && now.screen === "show" && liveRules.isOnAir(now)); },
         installed: () => installedVersions(store),
         notify: (n) => notifications.add(n),
         onChange: (state) => broadcast("keryx:bible:setup", state),
@@ -1092,7 +1094,9 @@ app.whenReady().then(async () => {
         await system.backupSoon("ao abrir"); // off the main thread: the outputs' pages load meanwhile
     } catch { /* logged; the app still opens */ }
     if (!SMOKE) {
-        bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
+        // An edition a closed KERYX left half-way first (bibleWrite.cjs).
+        recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${(err.cause || err).message}`))
+            .then(() => bibleSetup.start()).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
         powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
     }
 
@@ -1163,7 +1167,7 @@ app.on("window-all-closed", () => { if (consoleMade) app.quit(); });
 app.on("will-quit", () => {
     // One that fails never keeps what is on air, the marker or the backup
     // below from being put away.
-    for (const part of [soundEngine, videoCuts, lyricVideo, sync, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
+    for (const part of [soundEngine, videoCuts, lyricVideo, sync, bibleSetup, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
         try { if (part) part.stop(); } catch (err) { logger.warn(`[keryx] ao fechar: ${err && err.message}`); }
     }
     if (live) live.flush();

@@ -19,6 +19,7 @@ export function searchTerms(query) {
     return [...new Set(terms)];
 }
 
+// What the main process's search answers with (electron/bibleSearch.cjs; its test checks it against this one).
 export const verseMatches = (text, terms) => {
     if (!terms.length) return false;
     const f = fold(text);

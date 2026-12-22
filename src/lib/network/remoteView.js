@@ -10,6 +10,7 @@ import { followLabel, followAction } from "../console/followWords.js";
 import { typeLabel, typeIcon } from "../console/setlist.js";
 import { readQuickRef } from "../console/quickRef.js";
 import { bibleBooks, BIBLE_VERSIONS, formatReference } from "../bibleBooks.js";
+import { verseSegments } from "../verseMarks.js";
 
 const { messages } = PROTOCOL;
 
@@ -157,34 +158,39 @@ export function presentRows(content) {
 // Controls on the page (owner 2026-11-08, "mais simples" N7 = A): the
 // passage on air controls itself from the Bíblia — the chapter open on the
 // phone is the one on air, so each verse knows its slide (the slides' "v. 14"
-// / "v. 14–16" labels, a split "(1/2)" counting as its first verse) and a tap
+// / "v. 14,16–17" labels, a cut one's verse on the "(2/3)" it starts on) and a tap
 // goes there. null when another chapter (or nothing of the Bíblia) is on air.
 //   -> null | { at, slideOf(n), stateOf(n) -> "air" | "next" | null }
-const VERSE_LABEL = /^v\.\s*(\d+)(?:\s*[–-]\s*(\d+))?/;
+// "14,16–17" -> [[14, 14], [16, 17]].
+const verseRuns = (text) => String(text || "").split(",").map((p) => p.split(/[–-]/).map(Number)).filter(([a]) => a > 0).map(([a, b = a]) => [a, b]);
+const labelRuns = (slide) => verseRuns(/^v\.\s*([\d,\s–-]+)/.exec(String(slide?.label || ""))?.[1]);
 export function bibleOnAir(content, ref) {
     const r = content?.ref;
     if (!r || !ref?.chapter || content?.kind !== "bible") return null;
     if (String(r.book || "") !== String(ref.book || "") || Number(r.chapter) !== Number(ref.chapter)) return null;
     const slides = content.slides || [];
+    const at = content.index || 0;
     const of = new Map();
+    const begins = slides.map((s) => verseSegments(s?.text, s?.marks || s?.label).map((x) => x.n));
+    const has = (i, n) => begins[i].includes(n);
     slides.forEach((sl, i) => {
-        const m = VERSE_LABEL.exec(String(sl?.label || ""));
-        if (!m) return;
-        const from = Number(m[1]);
-        const to = Number(m[2] || m[1]);
-        for (let n = from; n <= to; n += 1) if (!of.has(n)) of.set(n, i);
+        for (const [from, to] of labelRuns(sl)) for (let n = from; n <= to; n += 1) if (!of.has(n) || (has(i, n) && !has(of.get(n), n))) of.set(n, i);
     });
     if (!of.size) return null;
-    const at = content.index || 0;
+    // The last verse of the slide on air begun by then: a later piece goes on
+    // with it, and one that starts only further on is not on air yet.
+    let on = null;
+    const runs = labelRuns(slides[at]);
+    of.forEach((i, n) => { if (i <= at && has(i, n) && runs.some(([a, b]) => n >= a && n <= b)) on = n; });
     const slideOf = (n) => (of.has(n) ? of.get(n) : null);
-    return { at, slideOf, stateOf: (n) => (slideOf(n) === at ? "air" : slideOf(n) === at + 1 ? "next" : null) };
+    return { at, slideOf, stateOf: (n) => (slideOf(n) === at || n === on ? "air" : slideOf(n) === at + 1 ? "next" : null) };
 }
 // What the dock's arrows say: the verses of a passage ("v. 14" / "v. 16"),
 // else Anterior / Próximo.
 export function arrowLabels(content) {
     const slides = content?.slides || [];
     const at = content?.index || 0;
-    const verse = (i) => { const m = VERSE_LABEL.exec(String(slides[i]?.label || "")); return m ? `v. ${m[1]}` : ""; };
+    const verse = (i) => { const [run] = labelRuns(slides[i]); return run ? `v. ${run[0]}` : ""; };
     const bible = content?.kind === "bible";
     return { prev: (bible && at > 0 && verse(at - 1)) || "Anterior", next: (bible && at + 1 < slides.length && verse(at + 1)) || "Próximo" };
 }
@@ -212,16 +218,16 @@ export function endState({ live, ended = null, now = Date.now(), canUndo = false
 }
 
 // The Bíblia verse by verse (M4 = A): each verse of the chapter with how it
-// is marked, the ends of the range "sel", inside it "in".
+// is marked, the ends of the range "sel", inside it "in" (a list typed,
+// "28,38-39": each of its ranges).
 //   verses: the chapter from bibleFind { whole: true }, [{ n, text }]
 export function verseRows(verses, ref) {
     const s = ref?.verseStart ?? null;
-    const e = ref?.verseEnd ?? s;
-    return (verses || []).map((v) => ({
-        n: v.n,
-        text: v.text,
-        mark: s == null || v.n < s || v.n > e ? "" : v.n === s || v.n === e ? "sel" : "in",
-    }));
+    const runs = ref?.verses ? verseRuns(ref.verses) : s == null ? [] : [[s, ref.verseEnd ?? s]];
+    return (verses || []).map((v) => {
+        const run = runs.find(([a, b]) => v.n >= a && v.n <= b);
+        return { n: v.n, text: v.text, mark: !run ? "" : run.includes(v.n) ? "sel" : "in" };
+    });
 }
 
 // The slides sheet: one row per slide, the first line as its title.
@@ -418,12 +424,13 @@ export function addToSetlistArgs(key, id) {
 // ---- Bíblia (PR3b) ---------------------------------------------------------
 
 // The field: "jo 3 16", "Jo 3:16-18", "jo 3" (the console's quick jump
-// rules, quickRef.js). -> { book, chapter, verseStart, verseEnd } | null
+// rules, quickRef.js). -> { book, chapter, verseStart, verseEnd, verses? }
+// (verses only for a list, "28,38-39") | null
 export function fieldRef(text) {
     const r = readQuickRef(text);
     if (!r.book || !r.valid || !r.chapter) return null;
     const start = r.verseStart ?? null;
-    return { book: r.book.name, chapter: r.chapter, verseStart: start, verseEnd: start == null ? null : r.verseEnd ?? start };
+    return { book: r.book.name, chapter: r.chapter, verseStart: start, verseEnd: start == null ? null : r.verseEnd ?? start, ...(r.verses ? { verses: r.verses } : {}) };
 }
 // The book typed so far, before its chapter ("joã" → João), else null.
 export const fieldBook = (text) => readQuickRef(text).book?.name || null;
@@ -431,20 +438,24 @@ export const fieldBook = (text) => readQuickRef(text).book?.name || null;
 // the next tap starts again; the same verse again lets it go (the chapter).
 export function tapVerse(ref, verse) {
     const { verseStart: s, verseEnd: e } = ref;
-    if (s == null) return { ...ref, verseStart: verse, verseEnd: verse };
-    if (s === e && verse === s) return { ...ref, verseStart: null, verseEnd: null };
-    if (s === e) return { ...ref, verseStart: Math.min(s, verse), verseEnd: Math.max(s, verse) };
-    return { ...ref, verseStart: verse, verseEnd: verse };
+    if (s != null && s === e && verse === s) return clearBibleSelection(ref);
+    if (s != null && s === e) return { ...ref, verseStart: Math.min(s, verse), verseEnd: Math.max(s, verse) };
+    return { ...clearBibleSelection(ref), verseStart: verse, verseEnd: verse };
 }
 // Once a selected passage was sent, the chapter's next taps are navigation
 // again; leaving the old range marked made a tap extend it (HEUR-077).
-export const clearBibleSelection = (ref) => ref ? { ...ref, verseStart: null, verseEnd: null } : ref;
+export function clearBibleSelection(ref) {
+    if (!ref) return ref;
+    const { verses: _list, ...rest } = ref;
+    return { ...rest, verseStart: null, verseEnd: null };
+}
 // What the field says for a picked reference ("João 3:16-18", "João 3").
 export const refLabel = (ref) => (!ref ? "" : ref.chapter ? formatReference(ref) : ref.book);
 // bibleFind / bibleSend args (the structured group of the contract's oneOf).
 export function bibleArgs(ref, version = "") {
     const args = { book: ref.book, chapter: ref.chapter };
     if (ref.verseStart != null) { args.verseStart = ref.verseStart; args.verseEnd = ref.verseEnd ?? ref.verseStart; }
+    if (ref.verses) args.verses = ref.verses;
     if (version) args.version = version;
     return args;
 }

@@ -26,6 +26,13 @@ export function editionMeta(v, verses) {
     return v.online ? "Pela internet · baixe para usar sem rede" : "Não instalada · baixe para usar";
 }
 
+// The toast after an install: what the bridge answered ({ version, verses,
+// unread? }, electron/bible.cjs).
+export function installedSay({ version, verses, unread = 0 }) {
+    const out = unread ? ` ${unread.toLocaleString("pt-BR")} ${unread === 1 ? "versículo do arquivo ficou de fora: não deu para ler o número dele" : "versículos do arquivo ficaram de fora: não deu para ler o número deles"}.` : "";
+    return `${version} instalada: ${count(verses)}.${out}`;
+}
+
 // editions: editionList(own rows); installed: { NVI: 31105, … }.
 // -> [{ ...group, rows: [{ edition, title, chip, nt, meta, verses }] }],
 // an empty group left out (the church's own until it has one).
@@ -53,10 +60,10 @@ const KNOWN_OWN = [{
     name: "Bíblia King James Fiel 1611",
     retired: "BKJ1611",
     // Its abbreviation, its file's name or its title; never the King James
-    // Atualizada (KJA) nor an English or Spanish King James.
+    // Atualizada (KJA, or BKJA) nor an English or Spanish King James.
     is: (read, base) => !/^(Inglês|Espanhol)$/.test(read?.language || "")
-        && !/atualizada|\bkja\b/i.test(`${read?.title || ""} ${base}`)
-        && (/^bkj/i.test(read?.abbrev || "") || /bkj/i.test(base) || /king\s*james\s*(fiel|1611)/i.test(read?.title || "")),
+        && !/atualizada|\bb?kja/i.test(`${read?.title || ""} ${base}`)
+        && (/^bkj(?!a)/i.test(read?.abbrev || "") || /bkj(?!a)/i.test(base) || /king\s*james\s*(fiel|1611)/i.test(read?.title || "")),
 }];
 const fileBase = (read) => String(read?.file || "").replace(/(\.bbl)?\.[^.]+$/i, "").replace(/_vpl$/i, "");
 

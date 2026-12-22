@@ -497,6 +497,35 @@ test("meta: this database's own bookkeeping, JSON values, the computer's id not 
     assert.equal(s.outbox().length, 0, "nothing in the outbox");
 });
 
+test("the Bible question answered on a new computer never changes the church's version (DEZ-054)", async () => {
+    const { versionAfterSetup } = await import("../../src/lib/console/bibleSetup.js");
+    const { prefsOf } = await import("../../src/lib/prefs/schema.js");
+    const me = (s) => s.call("User", "get", [PROFILE_ID]);
+    const answer = (s) => { const u = me(s); const patch = versionAfterSetup(u, prefsOf(u).bible_version, ["ARA", "ARC"]); if (patch) s.call("User", "update", [PROFILE_ID, patch]); };
+    const church = fresh();
+    church.call("User", "update", [PROFILE_ID, { bible_version: "NAA", church_name: "Igreja" }]);
+    // Answered before the join (it knows no version of the church's yet)…
+    const before = fresh();
+    answer(before);
+    assert.equal(prefsOf(me(before)).bible_version, "ARA");
+    before.snapshot();
+    church.applyRemote(before.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    assert.ok(!me(church).bible_version_here, "one computer's answer stays on it");
+    // …and the church's wins there once it comes.
+    church.snapshot();
+    before.applyRemote(church.outbox());
+    assert.equal(prefsOf(me(before)).bible_version, "NAA");
+    // Answered after the join.
+    const after = fresh();
+    after.applyRemote(church.outbox());
+    after.setRecording(true);
+    answer(after);
+    church.applyRemote(after.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    assert.equal(prefsOf(me(after)).bible_version, "NAA");
+});
+
 test("snapshot: joining sends everything here, merging with what the others have", async () => {
     const a = fresh();
     const b = fresh();
@@ -876,6 +905,16 @@ test("inside a list each declared field is one value, or the list it should be",
     assert.deepEqual(quiz.slides, [{ text: "x" }]);
     const turma = s.call("BibleSchoolClass", "create", [{ name: "T", students: [{ name: "Ana", attendance: "sim" }, { name: "Bia", attendance: ["2026-12-20"] }] }]);
     assert.deepEqual(turma.students, [{ name: "Ana" }, { name: "Bia", attendance: ["2026-12-20"] }]);
+});
+
+// What the jsonc does not declare comes back whole: where a passage's verse
+// numbers are, a list of pairs (src/lib/console/bibleVerses.js), among it.
+test("a passage of the Setlist keeps its slides' marks and its second edition", () => {
+    const s = fresh();
+    const slides = [{ text: "28 Porque 29 Pois", label: "v. 28–29", marks: [[28, 0], [29, 10]], pair: { text: "28 E 29 Mas", version: "ARA", marks: [[28, 0], [29, 5]] } }];
+    const row = s.call("BiblePassage", "create", [{ reference: "Romanos 8:28-29", text: "…", slides }]);
+    assert.deepEqual(row.slides, slides);
+    assert.deepEqual(s.call("BiblePassage", "list", [])[0].slides, slides);
 });
 
 test("a row that came by the sync, and the list and the events, read the same way", () => {

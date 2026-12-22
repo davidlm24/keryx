@@ -8,6 +8,9 @@ const song = (id, title, lyrics, updated = "2026-10-01T00:00:00.000Z") => ({ id,
 
 test("the same title and lyrics, whatever the case, accents, punctuation, chords and spacing", () => {
     assert.equal(songKey(song("a", "Grande é o Senhor", "Grande é o Senhor\ne mui digno")), songKey(song("b", "  GRANDE E O SENHOR! ", "[G]Grande é o [D]Senhor,\n\ne mui  digno.")));
+    // A chord inside a word, a long part's name: the same song brought in
+    // again with its cifra (FUNC-009).
+    assert.equal(songKey(song("a", "Santo", "Santo é o Senhor\n\nDigno")), songKey(song("b", "Santo", "[Primeira Parte]\nSan[G]to é o Se[D/F#]nhor[C]\n[Refrão]\n[G]Digno")));
     assert.notEqual(songKey(song("a", "Santo", "Santo, santo")), songKey(song("b", "Santo", "Santo, santo, santo")));
     assert.notEqual(songKey(song("a", "Santo", "x")), songKey(song("b", "Santo Espírito", "x")));
 });
@@ -155,7 +158,7 @@ test("the length the kept copy had stays when the other's lyrics come without on
 });
 
 test("a chord is what src/lib/chords.js says it is", () => {
-    for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
+    for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "C7+", "G5+", "D7/9", "F#m7/9", "Cm7-5", "D7/9/F#", "G7(9)(13)", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
         const older = song("o", "Hino", `[${token}] letra`, "2026-01-01T00:00:00.000Z");
         const plan = mergePlan({ songs: [older, song("n", "Hino", "letra", "2026-02-01T00:00:00.000Z")] });
         assert.equal(Boolean(plan.patch), isChordToken(token), token);

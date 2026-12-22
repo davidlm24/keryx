@@ -17,7 +17,7 @@ import { rankRecordings, fmtLength } from "@/lib/console/lrcPick";
 // the page's gold band runs it. Windows order: the action, then Cancelar.
 const TABS = [["all", "Vídeos e áudios"], ["video", "Vídeos"], ["audio", "Áudios"]];
 
-export default function AlignDialog({ media = [], current = "", was = "", playName = "", title = "", artist = "", slides = [], total = 0, marked = 0, onRun, onClose }) {
+export default function AlignDialog({ media = [], current = "", was = "", playName = "", title = "", artist = "", slides = [], firsts = null, total = 0, marked = 0, onRun, onClose }) {
     const bridge = useRef(window.keryxDesktop?.lyrics || null);
     const boxRef = useRef(null);
     useDialogFocus(boxRef, true);
@@ -47,7 +47,8 @@ export default function AlignDialog({ media = [], current = "", was = "", playNa
     };
     useEffect(() => { if (source === "lrclib" && lrc.state === "idle") ask(); }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
     const duration = ref?.row?.duration > 0 ? ref.row.duration : null;
-    const ranked = useMemo(() => (lrc.state === "ready" ? rankRecordings(lrc.results, { slides, duration }).filter((r) => r.usable && !r.few).slice(0, 4) : []), [lrc, slides, duration]);
+    const at = (firsts || []).join(); // the page makes the list anew on every render
+    const ranked = useMemo(() => (lrc.state === "ready" ? rankRecordings(lrc.results, { slides, firsts, duration }).filter((r) => r.usable && !r.few).slice(0, 4) : []), [lrc, slides, at, duration]); // eslint-disable-line react-hooks/exhaustive-deps
     const fits = (r) => r.length !== "other";
     const [recId, setRecId] = useState(null);
     const rec = ranked.find((r) => r.id === recId && fits(r)) || ranked.find(fits) || null;

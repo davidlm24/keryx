@@ -84,7 +84,7 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -141,7 +141,8 @@ import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
-import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
+import { referenceNums } from "@/lib/console/bibleVerses";
+import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { readChapter } from "@/lib/bibleText";
 import { formatReference } from "@/lib/bibleBooks";
@@ -705,7 +706,7 @@ export default function Console() {
     const sendStage = useCallback(async (given, opts) => {
         if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
-        if (!stage && env === "biblia") { c.say("Selecione versículos ou digite a referência."); return; }
+        if (!stage && env === "biblia") { c.say(bibleApiRef.current?.why || "Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
         // window is closed, without taking the keyboard from the console. The
         // outputs poll can be seconds old, so ask now (beside the send, which
@@ -914,17 +915,12 @@ export default function Console() {
     const openReference = (ref) => { setBibleRequest({ ...ref, at: Date.now() }); setOpen(null); setEnv("biblia"); };
     // A reference from the palette, without leaving the console, in the
     // version chosen in the Bíblia (readChapter: online when not installed,
-    // an installed one when that fails; said so). The controle remoto may ask
-    // for another edition. pair: the Bíblia's 2ª versão of that chapter, when
-    // it can be read (else null: one edition, never the first one twice).
+    // an installed one when that fails; said so: `note`, biblePassage.js).
+    // The controle remoto may ask for another edition.
     const referenceVerses = async (ref, edition = null) => {
-        const wanted = edition || bibleVersionWanted();
-        const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
-        if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
-        else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
-        const w2 = getPrefs().bible_version_2;
-        const two = w2 && w2 !== version ? await readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
-        return { version, verses, pair: two?.version === w2 ? { version: w2, verses: two.verses } : null };
+        const got = await readReference(ref, { wanted: edition || bibleVersionWanted(), second: getPrefs().bible_version_2 }, readChapter);
+        if (got.note) c.say(got.note);
+        return got;
     };
     // Its verses as a stage (one verse: its chapter from there, as in the
     // Bíblia), null when it cannot be read (said so). The palette puts it
@@ -947,7 +943,7 @@ export default function Console() {
     // The passage takes the slot every door uses (Fase B); `end`: at the end
     // (the controle remoto). -> { title, at }
     const addPassage = async ({ ref, version, verses, pair, end = false }) => {
-        const passage = passageOf({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, pair, fit: c.fitFor("bible", pair ? lookDefaults(prefs).bible.pair || "side" : null) });
+        const passage = referencePassage({ ref, version, verses, pair, prefs, fitFor: c.fitFor });
         if (!passage) return null;
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
@@ -956,9 +952,10 @@ export default function Console() {
     };
     const addReference = async (ref) => {
         try {
-            const { version, verses, pair } = await referenceVerses(ref);
+            const { version, verses, pair, note } = await referenceVerses(ref);
             const added = await addPassage({ ref, version, verses, pair });
-            c.say(added ? saidAdded(added.title, added.at) : `${formatReference(ref)} não existe na ${version}.`);
+            // One toast: the next one would cover the note.
+            c.say(added ? [saidAdded(added.title, added.at), note].filter(Boolean).join(" ") : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
     // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
@@ -1714,7 +1711,9 @@ export default function Console() {
     // guard asks, then calls its onClose, winCloser above).
     const leaveVia = (key) => {
         const fn = winRefs.current.get(key)?.current;
-        if (fn) fn("detach");
+        // A page that answers and stays ends the request (nav.js staysPut).
+        const d = detaching.current;
+        if (fn) staysPut(d, key, fn("detach")).then((stays) => { if (stays && detaching.current === d) detaching.current = null; }).catch(() => {});
         else { const e = win.find((x) => x.key === key); if (e) winCloser(e)(false); }
     };
     const detachTop = () => {
@@ -1969,7 +1968,7 @@ export default function Console() {
             })()}
             {quick !== null && env === "biblia" && (
                 <BibleQuickJump initial={quick} onCancel={() => setQuick(null)}
-                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, at: Date.now() }); }} />
+                    onPick={(r) => { setQuick(null); setBibleRequest({ book: r.book.name, chapter: r.chapter, verseStart: r.verseStart, verseEnd: r.verseEnd ?? r.verseStart, verses: r.verses, at: Date.now() }); }} />
             )}
             {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
             <FileDrop media={data.media} confirm={askConfirm} say={c.say} />

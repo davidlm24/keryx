@@ -50,6 +50,29 @@ test("autoPick (S2 = B): only the same length with most slides found", () => {
     assert.equal(autoPick([]), null);
 });
 
+test("asked by line, the counts are of slides (DEZ-308)", () => {
+    const lines = slides.flatMap((s) => s.text.split("\n").map((text) => ({ text })));
+    const [r] = rankRecordings([{ id: "s", duration: 296, synced: lrc }], { slides: lines, firsts: [0, 2, 4, 6], duration: 296 });
+    assert.deepEqual([r.matched, r.total, r.marks.length], [3, 4, 7]);
+    assert.deepEqual(linesChip(r), ["3 de 4 slides batem", "ok"]);
+});
+
+test("autoPick: a slide the recording sings elsewhere, with others after it, is for the list to ask (DEZ-308)", () => {
+    const timed = (order) => order.map((k, i) => slides[k].text.split("\n").map((t, j) => `[00:${String(i * 6 + j * 3 + 1).padStart(2, "0")}.00]${t}`).join("\n")).join("\n");
+    const pick = (song, rec, by = null) => {
+        const own = by ? song.flatMap((k) => slides[k].text.split("\n").map((text) => ({ text }))) : song.map((k) => slides[k]);
+        const firsts = by ? song.map((_, i) => song.slice(0, i).reduce((n, k) => n + slides[k].text.split("\n").length, 0)) : null;
+        return autoPick(rankRecordings([{ id: "s", duration: 100, synced: timed(rec) }], { slides: own, firsts, duration: 100 }))?.id || null;
+    };
+    for (const by of [false, true]) {
+        assert.equal(pick([0, 1, 2, 3, 0, 2], [0, 1, 2, 3, 0, 2], by), "s");
+        // The second slide 2 is one more than the recording has.
+        assert.equal(pick([0, 1, 2, 2, 3, 0], [0, 1, 2, 3, 0], by), null);
+        // The one more is the last thing sung: nothing after it can be moved by it.
+        assert.equal(pick([0, 1, 2, 3, 0, 0], [0, 1, 2, 3, 0], by), "s");
+    }
+});
+
 test("chips and lengths say it in pt-BR", () => {
     assert.deepEqual(lengthChip({ length: "same" }), ["Mesma duração do playback", "ok"]);
     assert.deepEqual(lengthChip({ length: "other", diff: 25 }), ["25 s mais longa", "warn"]);

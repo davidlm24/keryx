@@ -29,6 +29,7 @@
 // credited in Configurações › Sobre.
 
 const { withDeadline, TimeoutError } = require("./deadline.cjs");
+const { writeEdition, removeEdition, recoverInstalls, installedVersions } = require("./bibleWrite.cjs");
 const crypto = require("node:crypto");
 const formats = require("./bibleFormats.cjs");
 const { readBible, cleanVerse, FormatError } = formats;
@@ -154,19 +155,20 @@ function assertVersion(version) {
     }
 }
 
-// Re-installing replaces the edition: its old verses go first, so a verse
-// the new file lacks does not linger (ids are deterministic).
-function installVerses(store, version, parsed, { nt = Boolean(SOURCES[version]?.nt) } = {}) {
+// Re-installing replaces the edition: a verse the new file lacks does not
+// linger, and the old one stays until the new one is whole. In turns, so main
+// goes on answering the slides and Esc meanwhile (bibleWrite.cjs).
+// `edition`: the BibleEdition row of one of the church's own.
+async function installVerses(store, version, parsed, { nt = Boolean(SOURCES[version]?.nt), edition = null } = {}) {
     if (!parsed.complete) assertComplete(parsed.verses, { nt });
-    const rows = toRows(version, parsed.verses);
-    store.dropRows("BibleVerse", "version", version);
-    store.importRows("BibleVerse", rows);
-    return { version, verses: rows.length };
+    const verses = await writeEdition(store, version, toRows(version, parsed.verses), edition);
+    // Verses of the file whose number could not be read (bibleFormats.cjs): said, never silent.
+    return { version, verses, ...(parsed.unread ? { unread: parsed.unread } : {}) };
 }
 
 // Either source's JSON is taken, by its shape (a copy picked on disk may
 // come from either).
-function installFromJson(store, version, raw) {
+async function installFromJson(store, version, raw) {
     assertVersion(version);
     const text = String(raw).charCodeAt(0) === 0xfeff ? String(raw).slice(1) : String(raw);
     let data = null;
@@ -184,7 +186,9 @@ async function installFromFile(store, version, bytes, name = "") {
     return installVerses(store, version, await read(bytes, name));
 }
 
-async function installFromSource(store, version, fetchImpl = fetch, { timeoutMs = INSTALL_TIMEOUT_MS } = {}) {
+// ready: what to wait for between the download and the writing
+// (bibleSetup.cjs: nothing on air).
+async function installFromSource(store, version, fetchImpl = fetch, { timeoutMs = INSTALL_TIMEOUT_MS, ready = null } = {}) {
     assertVersion(version);
     let raw;
     try {
@@ -199,6 +203,7 @@ async function installFromSource(store, version, fetchImpl = fetch, { timeoutMs 
         if (err instanceof TimeoutError) throw new BibleError(`O download da ${version} não terminou a tempo. Verifique a internet e tente de novo, ou instale a partir de um arquivo.`, 504);
         throw new BibleError("Sem conexão com a internet. Tente de novo quando estiver online, ou instale a partir de um arquivo.", 503);
     }
+    if (ready) await ready();
     if (typeof raw === "string") return installFromJson(store, version, raw);
     return installVerses(store, version, await read(raw, `${version}.zip`));
 }
@@ -235,11 +240,6 @@ async function fetchOnlineChapter({ code, book, chapter }, fetchImpl = fetch) {
         .filter((v) => v && Number.isInteger(v.verse) && typeof v.text === "string")
         .map((v) => ({ number: v.verse, text: cleanVerse(v.text) }))
         .filter((v) => v.text);
-}
-
-// { NVI: 31105, ... } for every version with verses in the database.
-function installedVersions(store) {
-    return store.countBy("BibleVerse", "version");
 }
 
 // -- Editions of the church's own (owner 2026-10-20, the "Bíblias" mockup) ---
@@ -308,7 +308,7 @@ function createOwnInstaller(store, { newToken = () => crypto.randomUUID() } = {}
         },
         // { token, sigla, name, rights, replace } -> { version, verses, name }.
         // `replace`: the own edition whose file is being swapped (its sigla stays).
-        install({ token, sigla, name, rights, replace = null } = {}) {
+        async install({ token, sigla, name, rights, replace = null } = {}) {
             if (!pending || pending.token !== token) throw new BibleError("Escolha o arquivo de novo.", 409);
             if (rights !== true) throw new BibleError("Confirme que a igreja tem o direito de usar esta edição.");
             const title = String(name ?? "").trim().slice(0, 80);
@@ -318,24 +318,23 @@ function createOwnInstaller(store, { newToken = () => crypto.randomUUID() } = {}
             if (replace && (normalizeSigla(replace) !== s || !own.some((e) => e.sigla === s))) throw new BibleError("A sigla de uma edição da igreja não muda ao trocar o arquivo.");
             const problem = siglaProblem(s, [...Object.keys(SOURCES), ...own.map((e) => e.sigla).filter((x) => x !== (replace ? s : null))]);
             if (problem) throw new BibleError(problem);
-            const { parsed, fileName } = pending;
-            const result = installVerses(store, s, parsed, { nt: false });
+            const reading = pending;
+            const { parsed, fileName } = reading;
             const info = describe(parsed);
-            const row = { sigla: s, name: title, format: parsed.format, file_name: fileName, verses: result.verses, books: info.books, testament: info.testament, language: info.language || "", rights_confirmed: true };
-            const old = own.find((e) => e.sigla === s);
-            if (old) store.call("BibleEdition", "update", [old.id, row]);
-            else store.call("BibleEdition", "create", [row]);
+            const row = { sigla: s, name: title, format: parsed.format, file_name: fileName, verses: info.verses, books: info.books, testament: info.testament, language: info.language || "", rights_confirmed: true };
+            // The reading is this install's; one that fails gives it back.
             pending = null;
-            return { version: s, verses: result.verses, name: title };
+            try {
+                const result = await installVerses(store, s, parsed, { nt: false, edition: row });
+                return { ...result, name: title };
+            } catch (err) { pending ||= reading; throw err; }
         },
         // Excluir…: the edition's verses and its row (the church keeps its file).
-        remove(sigla) {
+        async remove(sigla) {
             const s = normalizeSigla(sigla);
             const rows = ownEditions(store).filter((e) => e.sigla === s);
             if (!rows.length) throw new BibleError("Esta edição não foi instalada de um arquivo da igreja.", 404);
-            const verses = store.dropRows("BibleVerse", "version", s);
-            for (const r of rows) store.call("BibleEdition", "delete", [r.id]);
-            return { version: s, verses };
+            return { version: s, verses: await removeEdition(store, s) };
         },
     };
 }
@@ -357,4 +356,5 @@ module.exports = {
     cleanVerse,
     fetchOnlineChapter,
     installedVersions,
+    recoverInstalls,
 };

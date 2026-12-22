@@ -150,3 +150,52 @@ test("referenceFrom reads a reference typed either way, a chapter alone included
     assert.equal(referenceFrom(""), null);
     assert.equal(referenceFrom("xyz 3"), null);
 });
+
+test("chapters with a dash open the first one, never a verse (DEZ-199)", () => {
+    for (const [typed, book, chapter] of [["Sl 1-2", "Salmos", 1], ["gn 1-2", "Gênesis", 1], ["sl 119-120", "Salmos", 119], ["sl 23 - 24", "Salmos", 23], ["jo 3-16", "João", 3]])
+        assert.deepEqual(referenceFrom(typed), { book, chapter, verseStart: null, verseEnd: null }, typed);
+    // More than the book has chapters: it can only be a verse.
+    assert.deepEqual(referenceFrom("jo 3-36"), { book: "João", chapter: 3, verseStart: 36, verseEnd: 36 });
+    assert.equal(readQuickRef("sl 1-").valid, true);
+});
+
+test("a passage over two chapters is refused, said why (FUNC-007)", () => {
+    for (const typed of ["Jo 3:16-4:2", "jo 3 16-4 2", "jo 3.16-4.2", "sl 1-2:3"]) {
+        assert.equal(readQuickRef(typed).error, "Um capítulo de cada vez", typed);
+        assert.equal(referenceFrom(typed), null, typed);
+    }
+});
+
+test("a list of verses keeps only those, however it is typed (FUNC-007)", () => {
+    const r = readQuickRef("rm 8 28,38-39");
+    assert.equal(quickRefLabel(r), "Romanos 8:28,38-39");
+    assert.deepEqual(referenceFrom("rm 8 28,38-39"), { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" });
+    assert.deepEqual(referenceFrom("Rm 8:28,38-39"), referenceFrom("rm 8 28,38-39"));
+    assert.equal(quickRefLabel(readQuickRef("jo 3 16-18, 35-99")), "João 3:16-18,35-36");
+    assert.match(readQuickRef("jo 3 16,99").error, /36 versículos/);
+    // Still being typed.
+    assert.deepEqual([readQuickRef("jo 3 16,").verseStart, readQuickRef("jo 3 16-").verseEnd], [16, null]);
+});
+
+test("a one-chapter book: the number is its verse (FUNC-007)", () => {
+    assert.deepEqual(referenceFrom("jd 24"), { book: "Judas", chapter: 1, verseStart: 24, verseEnd: 24 });
+    assert.deepEqual(referenceFrom("jd 3-5"), { book: "Judas", chapter: 1, verseStart: 3, verseEnd: 5 });
+    assert.deepEqual(referenceFrom("jd 1-4"), { book: "Judas", chapter: 1, verseStart: 1, verseEnd: 4 });
+    assert.deepEqual(referenceFrom("jd 1 24"), { book: "Judas", chapter: 1, verseStart: 24, verseEnd: 24 });
+    assert.equal(referenceFrom("jd 1").verseStart, null);
+    assert.match(readQuickRef("jd 99").error, /25 versículos/);
+    assert.equal(readQuickRef("jd 3:16").error, "Judas tem 1 capítulo");
+    assert.equal(referenceFrom("Jd 3:16"), null);
+});
+
+test("the ways a reference is written by hand read in the quick jump too (DEZ-200)", () => {
+    for (const [typed, label] of [["I Co 13 4", "1 Coríntios 13:4"], ["1ª joão 4 8", "1 João 4:8"], ["fl 4 13", "Filipenses 4:13"], ["fil 4 13", "Filipenses 4:13"], ["jo 3v16", "João 3:16"], ["jo 3 16 a 18", "João 3:16-18"], ["jo 3 16–18", "João 3:16-18"]])
+        assert.equal(quickRefLabel(readQuickRef(typed)), label, typed);
+    // Pasted, the field shows how it was read; typed, the same.
+    assert.equal(typeQuickRef(null, "II Tm 3:16", false).text, "2 Tm 3:16");
+    assert.equal(typeKeys("1ª co 13").text, "1 Coríntios 13");
+    assert.equal(typeKeys("jo 3 16 a 18").text, "jo 3 16-18");
+    // With no chapter yet it can still be Filemom.
+    assert.equal(readQuickRef("fil").book, null);
+    assert.equal(typeKeys("file").text, "Filemom ");
+});

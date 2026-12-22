@@ -16,7 +16,7 @@ import { restoreArgs } from "@/lib/projection";
 import { stageFromHistory, stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
-import { referenceFrom } from "@/lib/console/quickRef";
+import { readQuickRef, referenceFrom } from "@/lib/console/quickRef";
 import { hasUpdate, canInstallNow, askInstall, onAir, phaseOf } from "@/lib/console/updates";
 import { unsaved } from "@/lib/console/unsaved";
 import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
@@ -472,6 +472,9 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
     const typed = q.trim();
     // "Jo 3:16", or the quick jump's "jo 3 16".
     const ref = typed ? referenceFrom(q) : null;
+    // Why a reference typed whole is not one ("Jo 3:16-4:2", "Jo 99").
+    const asRef = typed && !ref ? readQuickRef(q) : null;
+    const refError = asRef?.book ? asRef.error : "";
     const words = Boolean(!ref && onBibleSearch && fold(typed).length >= 3);
     // The Bíblia's words, a moment after typing stops (the installed edition
     // in use; none installed or the preview: the "Buscar" row alone).
@@ -643,7 +646,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
                             : <button type="button" tabIndex={-1} className="pal-more kx-t" onClick={() => toScope(g.id)}>Ver mais {g.more}</button>)}
                     </div>
                 ))}
-                {!flat.length && <Empty title={typed ? `Nada com "${typed}"${scope !== "all" ? ` em ${scopeName}` : ""}` : "Digite para buscar"}>{typed ? (scope !== "all" ? "Tab passa para outro tipo; Backspace volta a Tudo." : "Tente um título, um trecho, uma referência como Jo 3:16 ou um comando.") : "Músicas, versículos, mídia, avisos, Escola bíblica, setlist e comandos."}</Empty>}
+                {!flat.length && <Empty title={typed ? `Nada com "${typed}"${scope !== "all" ? ` em ${scopeName}` : ""}` : "Digite para buscar"}>{typed ? (scope !== "all" ? "Tab passa para outro tipo; Backspace volta a Tudo." : refError ? `${refError}.` : "Tente um título, um trecho, uma referência como Jo 3:16 ou um comando.") : "Músicas, versículos, mídia, avisos, Escola bíblica, setlist e comandos."}</Empty>}
             </div>
             <div className="pal-foot" aria-hidden="true">
                 <span><kbd>↑ ↓</kbd> escolher</span>

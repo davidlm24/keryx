@@ -308,6 +308,9 @@ test("a passage in two editions: each slide carries the second one's text and si
     assert.equal(s.content.slides[1].pair, undefined, "a slide without one shows one edition");
     assert.equal(s.content.style.pair, "stack");
     assert.equal(run([["content.show", { kind: "bible", slides: [{ text: "x", pair: { text: "y", version: "NVI" } }] }]]).content.style.pair, undefined, "no choice: the renderer puts them side by side");
+    const marked = run([["content.show", { kind: "bible", slides: [{ text: "3 a 5 b", marks: [[3, 0], [5, 4]], pair: { text: "3 c", version: "NVI", marks: [[3, 0]] } }] }]]).content.slides[0];
+    assert.deepEqual([marked.marks, marked.pair.marks], [[[3, 0], [5, 4]], [[3, 0]]], "where the verse numbers are (verseMarks.js)");
+    assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x", marks: [["a", 0]] }] }]]), LiveError);
     assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x", pair: "NVI" }] }]]), LiveError);
     assert.equal(run([["content.show", { kind: "bible", slides: [{ text: "x" }], style: { pair: "grid" } }]]).content.style.pair, undefined);
     assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x", pair: { text: "y", version: "SIGLA-LONGA-DEMAIS" } }] }]]), LiveError);

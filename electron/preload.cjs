@@ -197,6 +197,8 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
         onlineChapter: (code, book, chapter) => ipcRenderer.invoke("keryx:bible:online-chapter", { code, book, chapter }),
         install: (version) => ipcRenderer.invoke("keryx:bible:install", { version }),
         installFromFile: (version) => ipcRenderer.invoke("keryx:bible:install-file", { version }),
+        // Verses with every one of the folded `terms` -> { total, verses } (electron/bibleSearch.cjs).
+        search: (args) => ipcRenderer.invoke("keryx:bible:search", args),
         // Bíblias neste computador (electron/bibleSetup.cjs): the first
         // opening's question and the downloads it starts, in the background.
         setup: () => ipcRenderer.invoke("keryx:bible:setup", { op: "state" }),

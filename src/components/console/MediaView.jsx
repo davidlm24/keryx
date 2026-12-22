@@ -314,10 +314,15 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             const patch = { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) };
             const linked = syncedSongsForMedia(m, songs);
             if (!linked.length) await keryx.entities.Media.update(m.id, patch);
-            else await keryx.entities.Media.saveTimeline([
-                { entity: "Media", id: m.id, stamp: m.updated_date, patch },
-                ...linked.map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
-            ]);
+            else {
+                // Read again after the copy (it may take minutes): a row written
+                // meanwhile (the star, a still, another computer) refused the new file.
+                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => keryx.entities.Song.get(song.id))]);
+                await keryx.entities.Media.saveTimeline([
+                    { entity: "Media", id: m.id, stamp: row.updated_date, patch },
+                    ...tied.filter((song) => song.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
+                ]);
+            }
             c.say(`${m.title}: arquivo encontrado.`);
         } catch (err) { fail(err); }
     };

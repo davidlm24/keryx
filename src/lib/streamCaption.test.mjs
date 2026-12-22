@@ -26,9 +26,16 @@ test("a Bible slide: the text without its verse numbers, and the reference", () 
         (({ text, ref }) => ({ text, ref }))(streamCaption(passage)),
         { text: "Porque Deus amou Porque Deus enviou", ref: "João 3:16-17 · NVI" },
     );
+    const digits = show({ kind: "bible", title: "2 Samuel 10:6 · X", slides: [{ text: "5 Vieram 6 mil homens. 6 E foram.", marks: [[5, 0], [6, 23]] }] });
+    assert.equal(streamCaption(digits).text, "Vieram 6 mil homens. E foram.", "a number of the text stays");
     // A chapter goes out one verse per slide, each with its own reference.
     const chapter = show({ kind: "bible", title: "João 3 · NVI", slides: [{ text: "16 Porque Deus amou", ref: "João 3:16 · NVI" }] });
     assert.equal(streamCaption(chapter).ref, "João 3:16 · NVI");
+    // The slide's label says its verses: no number is left behind by a gap in
+    // the edition or by a piece that starts mid-verse (DEZ-186).
+    const gap = show({ kind: "bible", title: "Mateus 17", slides: [{ text: "20 Por causa da fé 22 Reunidos", label: "v. 20–22" }, { text: "na Galileia 23 e o matarão", label: "v. 22–23 (2/2)" }] });
+    assert.equal(streamCaption(gap).text, "Por causa da fé Reunidos");
+    assert.equal(streamCaption(applyOp(gap, "content.next", {}, T + 1)).text, "na Galileia e o matarão");
     // A number that is not a verse mark stays text.
     const years = show({ kind: "bible", title: "Gênesis 5:5 · NVI", slides: [{ text: "5 Adão viveu ao todo 930 anos" }] });
     assert.equal(streamCaption(years).text, "Adão viveu ao todo 930 anos");

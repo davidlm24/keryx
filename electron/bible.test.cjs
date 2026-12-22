@@ -63,7 +63,7 @@ test("every edition the UI offers installs, from the source bible.cjs knows", as
     assert.ok(BIBLE_VERSIONS.every((v) => v.install));
     // An edition read online from bolls.life installs from bolls.life under the same code (ACF installs from github).
     for (const v of BIBLE_VERSIONS.filter((x) => x.online && SOURCES[x.id].bolls)) assert.equal(SOURCES[v.id].bolls, v.online, v.id);
-    assert.throws(() => installFromJson(fresh(), "BKJ1611", JSON.stringify(fakeBible())), /não pode ser instalada/);
+    await assert.rejects(() => installFromJson(fresh(), "BKJ1611", JSON.stringify(fakeBible())), /não pode ser instalada/);
 });
 
 test("cleanVerse: the source's markup goes, footnote marks with their content, entities decoded", () => {
@@ -78,7 +78,7 @@ test("cleanVerse: the source's markup goes, footnote marks with their content, e
 test("a bolls.life edition installs from its JSON, its zip, or the download", async () => {
     const s = fresh();
     const json = JSON.stringify(fakeBolls("ARA"));
-    const r = installFromJson(s, "ARA", json);
+    const r = await installFromJson(s, "ARA", json);
     assert.equal(r.verses, 66 * 310);
     const jo = s.call("BibleVerse", "get", [verseId("ARA", 42, 3, 16)]);
     assert.equal(jo.book, "João");
@@ -104,7 +104,7 @@ test("a bolls.life edition installs from its JSON, its zip, or the download", as
 });
 
 test("a bolls.life file that is not a whole Bible, or not a zip, is refused", async () => {
-    assert.throws(() => installFromJson(fresh(), "ARA", JSON.stringify(fakeBolls("ARA", { perBook: 20 }))), /não parece uma Bíblia inteira/);
+    await assert.rejects(() => installFromJson(fresh(), "ARA", JSON.stringify(fakeBolls("ARA", { perBook: 20 }))), /não parece uma Bíblia inteira/);
     await assert.rejects(installFromFile(fresh(), "ARA", Buffer.from("PK broken zip")), /zip válido/);
     await assert.rejects(installFromFile(fresh(), "ARA", await zipOf("leia-me.txt", "x")), /não reconheceu este arquivo/);
 });
@@ -117,9 +117,9 @@ test("parseBibleJson strips the byte-order mark and rejects malformed files", ()
     assert.throws(() => parseBibleJson(JSON.stringify([{ chapters: [[1]] }])), /formato esperado/);
 });
 
-test("install stores every verse with canonical ids and testaments", () => {
+test("install stores every verse with canonical ids and testaments", async () => {
     const s = fresh();
-    const result = installFromJson(s, "ACF", BOM + JSON.stringify(fakeBible()));
+    const result = await installFromJson(s, "ACF", BOM + JSON.stringify(fakeBible()));
     assert.equal(result.verses, 65 * 6 + 3 + 3 + 16);
     assert.deepEqual(installedVersions(s), { ACF: result.verses });
 
@@ -133,27 +133,27 @@ test("install stores every verse with canonical ids and testaments", () => {
     assert.equal(s.call("BibleVerse", "get", [verseId("ACF", 39, 1, 1)]).testament, "Novo");
 });
 
-test("reinstalling replaces verses instead of duplicating them", () => {
+test("reinstalling replaces verses instead of duplicating them", async () => {
     const s = fresh();
-    installFromJson(s, "NVI", JSON.stringify(fakeBible("old")));
-    const second = installFromJson(s, "NVI", JSON.stringify(fakeBible("new")));
+    await installFromJson(s, "NVI", JSON.stringify(fakeBible("old")));
+    const second = await installFromJson(s, "NVI", JSON.stringify(fakeBible("new")));
     assert.deepEqual(installedVersions(s), { NVI: second.verses });
     assert.match(s.call("BibleVerse", "get", [verseId("NVI", 0, 1, 1)]).text, /^new /);
 });
 
-test("a chapter reads back in verse order, scoped to its version", () => {
+test("a chapter reads back in verse order, scoped to its version", async () => {
     const s = fresh();
-    installFromJson(s, "NVI", JSON.stringify(fakeBible("nvi")));
-    installFromJson(s, "AA", JSON.stringify(fakeBible("aa")));
+    await installFromJson(s, "NVI", JSON.stringify(fakeBible("nvi")));
+    await installFromJson(s, "AA", JSON.stringify(fakeBible("aa")));
     const chapter = s.call("BibleVerse", "filter", [{ version: "AA", book: "João", chapter: 3 }, "verse"]);
     assert.equal(chapter.length, 16);
     assert.deepEqual(chapter.slice(0, 3).map((v) => v.verse), [1, 2, 3]);
     assert.ok(chapter.every((v) => v.version === "AA"));
 });
 
-test("search ignores case and accents and returns canonical order", () => {
+test("search ignores case and accents and returns canonical order", async () => {
     const s = fresh();
-    installFromJson(s, "ACF", JSON.stringify(fakeBible()));
+    await installFromJson(s, "ACF", JSON.stringify(fakeBible()));
     const hits = s.call("BibleVerse", "filter", [{ version: "ACF", text: { $regex: "UNIGENITO" } }, "id", 10]);
     assert.equal(hits.length, 1);
     assert.equal(hits[0].book, "João");

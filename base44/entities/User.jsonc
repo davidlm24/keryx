@@ -43,6 +43,10 @@
       "type": "string",
       "description": "Versao padrao da Biblia (Configuracoes › Biblias; o ambiente Biblia troca tambem): a versao que a paleta e o planner usam. Nulo = NVI"
     },
+    "bible_version_here": {
+      "type": "string",
+      "description": "So deste computador (nunca sincroniza): a versao da Biblia escolhida em Biblias neste computador, usada enquanto a igreja nao tem a sua (bible_version nulo)"
+    },
     "bible_book_names": {
       "type": "string",
       "enum": ["short", "full"],

@@ -80,6 +80,7 @@ const LOCAL_USER_FIELDS = new Set([
     "console_hidden_modules",
     "language",
     "device_mode",
+    "bible_version_here",
 ]);
 
 // Columns with a date of their own (fieldVersions.cjs). A write of only these

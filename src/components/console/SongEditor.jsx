@@ -1,5 +1,5 @@
 import { useDraftRecovery } from "./useDraftRecovery";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useLibrary } from "./useConsoleData";
@@ -9,20 +9,24 @@ import { useExportVideo } from "./ExportVideoDialog";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Empty, WinBar, useUnloadGuard } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
-import { frameState } from "@/lib/console/lyricVideo";
+import { thumbFrames } from "@/lib/console/songThumbs";
 import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
-import { startsFromLines, followModeOf, remapMarks } from "@/lib/console/lyricSync";
-import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
+import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines } from "@/lib/songImport";
+import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
+import { songToEdit, draftToEdit, openMarks, carryMarks, followLyrics, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
+import { hasInlineChords, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
+import { keyChords } from "@/lib/cifra";
+import { parseSongText } from "@/lib/songFormats/text";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
-import { syncProps, lineMarksOf, linesMarkedOf, marksPatch } from "@/lib/console/songMarks";
+import { syncProps, linesMarkedOf, marksPatch } from "@/lib/console/songMarks";
+import { songRevision, songWrite, saveSongOver } from "@/lib/console/songRevision";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
@@ -48,12 +52,25 @@ const NEW_SONG = { title: "", artist: "", lyrics: "", duration: null, category: 
 const unCR = (t) => String(t ?? "").replace(/\r\n?/g, "\n");
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
+// One slide as the screens draw it: drawn again only when what it shows
+// changes (thumbFrames keeps the frame), so a letter typed redraws its slide.
+const SlideThumb = memo(function SlideThumb({ frame, i, sel, label, heading, note, fit, warn, fitTitle, onPick, onMenu }) {
+    return (
+        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
+            <ScreenRenderer state={frame} preview />
+            <span className="n">{i + 1}{note}</span>
+            {heading && <span className="lab">{label}</span>}
+            <span className={"fit" + (warn ? " is-warn" : "")} title={fitTitle}>{fit}</span>
+        </button>
+    );
+});
+
 // The song editor (canvas artboard 16), inside the console: song data and
 // style on the left, the lyrics in the middle, the live slide split and the
 // song's video or playback with lyric timing on the right. Nothing here
 // changes what is on air. Opening a song keeps its saved slides; editing the
 // lyrics (or the split) redoes them, keeping timings by position.
-export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onFileSync = null, autoSync = false }) {
+export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onFileSync = null, autoSync = false, onTimeline = null }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
     const [song, setSong] = useState(null);
@@ -72,34 +89,45 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const [cifraKept, setCifraKept] = useState(false);
     // The marks are the sung LINES' times (Song.line_starts, owner
     // 2026-11-10): the slides take their first marked line (startsFromLines),
-    // so changing the split never loses them.
-    const [lineStarts, setLineStarts] = useState([]);
-    // Por tempo (Rodada P7): each slide's own time, its exception (null:
-    // the song's). Read from a song saved Por tempo only — another mode's
-    // durations are the gaps between its marks, not exceptions.
-    const [secs, setSecs] = useState([]);
+    // so changing the split never loses them. Por tempo (Rodada P7), a slide's
+    // own seconds go the same way, on its first line. This is the baseline,
+    // as the song was opened, and where its lines are now (songDraft.js):
+    // the marks are read from it.
+    const [base, setBase] = useState(null);
     const [busy, setBusy] = useState("");
     // One save at a time: a held Ctrl+S or a double click created a new
     // song twice before the page swapped "new" for its id.
     const saving = useRef(false);
     const [dirty, setDirty] = useState(false);
+    // The song as it was opened (or last saved here): what Salvar compares
+    // with the row read again (songRevision.js), and its star.
+    const [opened, setOpened] = useState(null);
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
-    const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, song?.updated_date, dirty,
-        { song, split, lineStarts, secs, durationText, resplit, cifraKept }, (d) => {
-            setSong(d.song);
+    const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, opened?.rev, dirty,
+        { opened, song, split, marks: base, durationText, resplit, cifraKept }, (d, { stamp }) => {
+            // The revision it was made on stays: when the song changed since,
+            // Salvar asks before writing over it.
+            setOpened((now) => d.opened || (now && { ...now, rev: stamp }));
+            const { song: row, marks, resplit: again } = draftToEdit(d);
+            setSong(row);
             setSplit(d.split);
-            setLineStarts(d.lineStarts);
-            setSecs(d.secs);
+            setBase(marks);
             setDurationText(d.durationText);
-            setResplit(d.resplit);
+            setResplit(again);
             setCifraKept(d.cifraKept);
             setDirty(true);
-        });
+        }, { older: "a música mudou depois" });
     const ask = useConfirm();
     const bodyRef = useRef(null);
     const [narrow, setNarrow] = useState(false);
     const [timeline, setTimeline] = useState(autoSync);
+    // Opened on the timeline: leaving it leaves the page. `autoSync` itself
+    // follows the timeline while it is open (onTimeline: Destacar opens the
+    // window on it), so what it was at first is kept.
+    const [onlyTimeline] = useState(autoSync);
+    const timelineEsc = useRef(null);
+    const detachingNow = useRef(false);
     const pickedFile = useRef(null);
     useEffect(() => {
         const el = bodyRef.current;
@@ -125,18 +153,20 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             // A lyric pasted in Planejar o culto's quick add comes in as the draft.
             setSong({ ...NEW_SONG, ...(draft ? { title: String(draft.title || ""), lyrics: unCR(draft.lyrics || "") } : {}) });
             if (draft?.lyrics) setDirty(true);
+            setBase(openMarks({}));
             setResplit(true);
             setDurationText("");
             return undefined;
         }
-        keryx.entities.Song.get(songId).then((row) => {
+        keryx.entities.Song.get(songId).then((saved) => {
             if (!alive) return;
+            const { song: row, marks, resplit: again } = songToEdit(saved);
+            setOpened({ rev: songRevision(saved), starred: Boolean(saved.is_favorite) });
             setSong({ ...NEW_SONG, ...row, title: row.title || "", lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
-            setLineStarts(lineMarksOf(row));
-            setSecs(row.follow_mode === "time" ? (row.slides || []).map((s) => (s.duration > 0 ? s.duration : null)) : []);
-            setResplit(!(row.slides || []).length);
+            setBase(marks);
+            setResplit(again);
         }).catch((err) => { if (alive) setError(err?.message || "Música não encontrada."); });
         return () => { alive = false; };
     }, [songId, active, revision]); // eslint-disable-line react-hooks/exhaustive-deps -- refresh a clean draft after the linked timeline saves
@@ -144,15 +174,16 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // The lyrics as they are now (a Desfazer made renders ago reads them here).
     const lyricsNow = useRef("");
     lyricsNow.current = song?.lyrics || "";
+    const openedNow = useRef("");
+    openedNow.current = opened?.rev || "";
     // Every change of the lyrics carries the marks with their lines (owner
     // 2026-11-14: typing, the chips, Duplicar estrofe, 2/4 linhas, Desfazer;
-    // remapMarks in lyricSync.js), so no other slide's time moves.
+    // followLyrics in songDraft.js), so no other slide's time moves.
     const set = (patch) => {
         if (patch && "lyrics" in patch) {
-            const before = lyricsNow.current;
-            const after = patch.lyrics || "";
-            if (after !== before) setLineStarts((ls) => remapMarks(before, after, ls));
-            lyricsNow.current = after;
+            const lyrics = patch.lyrics || "";
+            lyricsNow.current = lyrics;
+            setBase((b) => b && followLyrics(b, lyrics));
         }
         setSong((s) => ({ ...s, ...patch }));
         setDirty(true);
@@ -165,13 +196,21 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // split change, then the live split of the lyrics (each with its chorded
     // twin, saved for the screens that show chords).
     // Por tempo, the marks stay (Pelas marcas again finds them) and the
-    // durations are the exceptions alone.
+    // durations are the exceptions alone. Saved slides that do not read the
+    // lyrics line for line keep their own marks until the letter is split.
+    const carried = useMemo(() => carryMarks(base, song?.lyrics, split), [base, song?.lyrics, split]);
+    const { starts: lineStarts, secs } = !resplit && base?.rows ? base.rows : carried;
+    useEffect(() => {
+        if (!resplit || !base?.lost) return;
+        c.say(lostWords(base.lost));
+        setBase((b) => ({ ...b, lost: 0 }));
+    }, [resplit, base]); // eslint-disable-line react-hooks/exhaustive-deps -- said once
     const baseSlides = useMemo(() => (!song ? [] : resplit ? slidesFromLyrics(song.lyrics, { lines: split, chorded: true }) : (song.slides || [])), [song, resplit, split]);
     const starts = useMemo(() => startsFromLines(baseSlides, lineStarts), [baseSlides, lineStarts]);
     const slides = useMemo(() => {
         if (!song) return [];
         // The same as "Editar este slide…" in the console (slideEdit.js).
-        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs, total: mediaOfFile(libMedia, song.audio_url)?.duration || song.duration || null });
+        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs: startsFromLines(baseSlides, secs), total: mediaOfFile(libMedia, song.audio_url)?.duration || song.duration || null });
     }, [song, baseSlides, starts, secs, libMedia]);
 
     // 2/4 linhas / Outro rewrite the lyrics as the slides read (owner
@@ -180,29 +219,28 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // still what the last pick wrote, another pick starts from the text
     // before it (so typing 1 then 12 in Outro, or 2 then 4, never stacks)
     // and Estrofe gives it back; once edited by hand, the text is the new
-    // start. The toast has Desfazer. The marks stay on their lines (set →
-    // remapMarks); Por tempo's per-slide exceptions are by slide index, so
-    // when the count changes they are cleared.
+    // start. The toast has Desfazer, which gives back all there was — unless
+    // the text was edited since. The marks and a slide's own seconds stay on
+    // their lines (pickLines, undoPick: songDraft.js).
     const reflowBase = useRef(null);
     const pickSplit = (n) => {
-        const lines = linesLimit(n);
-        if (lines === split && resplit) return;
-        const now = song.lyrics || "";
-        const base = reflowBase.current?.to === now ? reflowBase.current : null;
-        const source = base ? base.from : now;
-        const next = lines > 0 ? reflowLyrics(source, lines) : source;
-        const count = slidesFromLyrics(next, { lines }).length;
-        const was = split;
-        setSplit(lines); setResplit(true); setDirty(true);
-        if (next !== now) {
-            reflowBase.current = next === source ? null : { from: source, to: next };
-            set({ lyrics: next });
-        }
-        // The marks belong to the lines (2026-11-10): a new split keeps them.
-        if (count !== slides.length) setSecs([]);
-        if (next !== now) {
-            c.say(lines > 0 ? `Letra dividida em blocos de ${lines} ${lines === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", {
-                label: "Desfazer", run: () => { set({ lyrics: now }); setSplit(was); reflowBase.current = base; },
+        const before = { lyrics: song.lyrics || "", split, resplit, reflow: reflowBase.current };
+        const after = pickLines(before, n);
+        if (!after) return;
+        const rev = openedNow.current;
+        const put = (s) => {
+            if (s.lyrics !== lyricsNow.current) set({ lyrics: s.lyrics });
+            setSplit(s.split); setResplit(s.resplit); setDirty(true);
+            reflowBase.current = s.reflow;
+        };
+        put(after);
+        if (after.lyrics !== before.lyrics) {
+            c.say(after.split > 0 ? `Letra dividida em blocos de ${after.split} ${after.split === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", {
+                label: "Desfazer", run: () => {
+                    const back = undoPick(before, after, lyricsNow.current);
+                    // Saved meanwhile, the saved slides are the new ones: split again.
+                    if (back) put({ ...back, resplit: back.resplit || openedNow.current !== rev }); else c.say("A letra mudou depois da divisão: ela fica como está.");
+                },
             });
         }
     };
@@ -233,25 +271,34 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setTimeout(() => { if (el) { el.focus(); el.setSelectionRange(p, p); } }, 0);
     };
     // Tom − / +: the whole song a semitone down or up (the chords in the
-    // lyrics, the old chords block and the key).
+    // lyrics, the old chords block and the key, which says how they are
+    // spelled). A Tom that is not a key stays, and the toast says so.
     const transpose = (steps) => {
-        const lyrics = transposeInline(song.lyrics || "", steps);
-        const chords = transposeChords(song.chords || "", steps);
-        const key = song.song_key ? transposeChord(song.song_key.trim(), steps) : "";
-        if (lyrics === (song.lyrics || "") && chords === (song.chords || "") && !key) { c.say("Sem acordes para transpor: escreva-os na letra, [G]Deus é fiel."); return; }
+        const tom = String(song.song_key || "").trim();
+        const lyrics = transposeInline(song.lyrics || "", steps, tom);
+        const chords = transposeChords(song.chords || "", steps, tom);
+        const key = transposeKey(tom, steps);
+        if (lyrics === (song.lyrics || "") && chords === (song.chords || "") && !readKey(tom)) { c.say("Sem acordes para transpor: escreva-os na letra, [G]Deus é fiel."); return; }
         set({ lyrics, chords, song_key: key });
         setResplit(true);
+        if (tom && key === tom) c.say(`O Tom “${tom}” não mudou: escreva como G, Am ou Sol.`);
     };
 
-    // One rendered state, every thumbnail points at its slide (frameState:
+    // One rendered state, every thumbnail points at its slide (thumbFrames:
     // without the intro a song that follows its marks is sent with, which
-    // drew the background alone on every thumbnail).
+    // drew the background alone on every thumbnail). The previews come after
+    // the letter: what is typed shows at once, they follow (PERF-017).
+    const late = useDeferredValue(useMemo(() => ({ song, slides, starts }), [song, slides, starts]));
+    const [openedAt] = useState(() => keryx.live.now()); // a preview's time stands still
     const doc = useMemo(() => {
-        if (!song || !slides.length) return null;
+        if (!late.song || !late.slides.length) return null;
         // Stamped like a send: the default theme dresses it when it follows.
-        const t = keryx.live.now();
-        try { return applyWithFundo(emptyState(t), "content.show", c.stamp("content.show", { ...songContent({ ...song, slides }, {}, themes), kind: "lyrics" }), t); } catch { return null; }
-    }, [song, slides, themes, c.stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+        try { return applyWithFundo(emptyState(openedAt), "content.show", c.stamp("content.show", { ...songContent({ ...late.song, slides: late.slides }, {}, themes), kind: "lyrics" }), openedAt); } catch { return null; }
+    }, [late, themes, c.stamp, openedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    const drawn = useRef([]);
+    const frames = useMemo(() => (drawn.current = thumbFrames(doc, showChords, drawn.current)), [doc, showChords]);
+    const slideMenuNow = useRef(null);
+    const thumbMenu = useCallback((e, i) => slideMenuNow.current?.(e, i), []);
 
     // A part with no lyrics (Ministração) goes alone between blank lines:
     // it is a slide of its own (songImport.js isNoLyrics).
@@ -313,18 +360,28 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             { label: "Dividir em dois", icon: "minus", disabled: !span || rows.length < 2, onSelect: splitInTwo },
         ] });
     };
+    slideMenuNow.current = slideMenu;
     // Importing a cifra replaces the lyrics: with lyrics already there, ask.
     const confirmCifraReplace = async () => {
         if (!String(song?.lyrics || "").trim()) return true;
         return ask({ title: "Trocar a letra pela cifra?", text: "A letra que está no editor será substituída pelo texto importado. Os outros dados da música ficam como estão.", ok: "Trocar a letra", danger: true });
     };
+    // The cifra as KERYX writes lyrics: the parts under [Name], the chords
+    // inline (songFormats/text.js). The text goes whole, never trimmed first:
+    // the spaces before the first chord are its column. A "Tom: G" above it
+    // fills an empty Tom.
+    const readCifra = (raw) => {
+        const got = parseSongText(raw, { title: song.title, artist: song.artist });
+        return { lyrics: got.lyrics, tom: got.song_key && !String(song.song_key || "").trim() ? { song_key: got.song_key } : {} };
+    };
     const importCifra = async () => {
-        const raw = cifraText.trim();
-        if (!raw) return;
+        if (!cifraText.trim()) return;
+        const sections = parseChords(cifraText, { title: song.title, artist: song.artist });
+        // Only chords, or its heading alone: the lyrics here stay.
+        if (!sections.length) { c.say("Nenhuma letra encontrada."); return; }
         if (!(await confirmCifraReplace())) return;
-        const sections = parseChords(raw);
-        const lyrics = sections.map((s) => (s.section && !/^Parte \d+$/.test(s.section) ? `[${s.section}]\n${s.text}` : s.text)).join("\n\n");
-        set({ chords: raw, lyrics });
+        const lyrics = sections.map((s) => [s.section && `[${s.section}]`, s.text].filter(Boolean).join("\n")).join("\n\n");
+        set({ chords: cifraText.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd(), lyrics, ...readCifra(cifraText).tom });
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
@@ -333,12 +390,11 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
     const importCifraInline = async () => {
-        const raw = cifraText.trim();
-        if (!raw) return;
-        const inline = chordLinesToInline(raw);
+        if (!cifraText.trim()) return;
+        const { lyrics: inline, tom } = readCifra(cifraText);
         if (!hasInlineChords(inline)) { c.say("Nenhum acorde sobre a letra encontrado; use Só a letra."); return; }
         if (!(await confirmCifraReplace())) return;
-        set({ lyrics: inline, chords: "" });
+        set({ lyrics: inline, chords: "", ...tom });
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
@@ -347,18 +403,20 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // The legacy chords block merged into the lyrics as inline chords; the
     // block empties and goes, so the chords live in one place (C-19).
     const chordsToInline = () => {
-        const raw = (song.chords || "").trim();
-        if (!raw) return;
+        const raw = song.chords || "";
+        if (!raw.trim()) return;
         if (hasInlineChords(song.lyrics || "")) { c.say("A letra já tem acordes ([G]) · apague a cifra separada se ela sobrou."); return; }
-        const hasLyricLines = raw.split("\n").some((l) => l.trim() && !isChordLine(l));
-        if (!hasLyricLines) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
-        set({ lyrics: unCR(chordLinesToInline(raw)), chords: "" });
+        const { lyrics, tom } = readCifra(raw);
+        if (!sungLines(lyrics).some((l) => l.text)) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
+        set({ lyrics, chords: "", ...tom });
         setResplit(true);
         setCifraKept(false);
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
     };
     const showCifra = cifraKept || Boolean((song?.chords || "").trim());
-    const save = useCallback(async (patch = {}, fileChanges = []) => {
+    // `fileChanges`: the rows saved with it (Sincronizar's file and cut), made
+    // when the song is read again.
+    const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
         if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
         if (saving.current) return false;
@@ -376,24 +434,35 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             slides: slidesToSave(slides),
             ...patch,
         };
-        for (const k of ["id", "created_date", "updated_date", "created_by_id"]) delete data[k];
+        const isNew = songId === "new";
         let ok = false;
         try {
-            const changes = [...fileChanges];
-            changes.push({ entity: "Song", id: songId === "new" ? null : songId, stamp: song.updated_date, patch: data });
-            const saved = await keryx.entities.Media.saveTimeline(changes);
-            const row = saved.find((entry) => entry.entity === "Song").data;
-            setSong((previous) => ({ ...previous, ...row }));
-            recovery.clear();
-            setDirty(false);
-            c.say(songId === "new" ? `${data.title} criada.` : "Música salva.");
-            onSaved?.(row);
-            ok = true;
+            // The song sent on air meanwhile (its play count) saves without a
+            // word; one changed elsewhere asks (songRevision.js).
+            const saved = await saveSongOver({
+                opened: opened?.rev,
+                read: async () => (isNew ? null : keryx.entities.Song.get(songId)),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar o que está aqui por cima?`, ok: "Gravar por cima", danger: true }),
+                changes: async (fresh) => [...((await fileChanges?.()) || []), { entity: "Song", id: isNew ? null : songId, stamp: fresh?.updated_date, patch: songWrite(data, isNew ? undefined : opened?.starred) }],
+                write: (rows) => keryx.entities.Media.saveTimeline(rows),
+            });
+            if (saved) {
+                // This song is the last row sent: the file's other songs come
+                // before it (the first one's row was taken for this one's).
+                const row = saved[saved.length - 1].data;
+                setOpened({ rev: songRevision(row), starred: Boolean(row.is_favorite) });
+                setSong((previous) => ({ ...previous, ...row }));
+                recovery.clear();
+                setDirty(false);
+                c.say(isNew ? `${data.title} criada.` : "Música salva.");
+                onSaved?.(row);
+                ok = true;
+            }
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
         saving.current = false;
         setBusy("");
         return ok;
-    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear]);
+    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear, opened, ask]);
 
     const remove = async () => {
         // The same question as the Biblioteca's: it says which Setlists use
@@ -418,7 +487,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // unsaved); the (x) leaves the whole window the same way. Ctrl+S saves
     // — the editor's own key; it defers to a dialog over the editor (its
     // own scrim does not count) and sleeps while another page covers this.
-    if (escRef) escRef.current = (mode) => { if (mode === "esc" && cifraOpen) setCifraOpen(false); else close(mode === "all"); };
+    if (escRef) escRef.current = (mode) => { if (mode === "esc" && cifraOpen) { setCifraOpen(false); return undefined; } return close(mode === "all"); };
     useEffect(() => {
         const onKey = (e) => {
             if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") || !active || timeline) return;
@@ -441,30 +510,44 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const advance = followModeOf(draftSong, slides);
     const openSync = () => {
         if (file && !dirty && onFileSync && soundModeFor(media) !== "youtube") onFileSync(file, songId);
-        else { pickedFile.current = file; setTimeline(true); }
+        else { pickedFile.current = file; setTimeline(true); onTimeline?.(true); }
     };
     if (timeline) {
         const input = syncProps({ title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics, media,
             duration: file?.duration || parseDuration(durationText) || song.duration, introMode: song.intro_mode });
         const cut = cutFor(file, song);
-        const leave = (all) => { if (autoSync || all) onClose(all); else setTimeline(false); };
+        // Leaving the timeline goes back to the editor, except when the page
+        // goes with it — the ×, Destacar, a page that opened on it: the
+        // question counted the editor's changes too, so their draft goes as
+        // well (DEZ-142: it was offered back after a Descartar).
+        const leave = (all) => {
+            if (!onlyTimeline && !all && !detachingNow.current) { setTimeline(false); onTimeline?.(false); return; }
+            recovery.clear();
+            onClose(all);
+        };
+        if (escRef) escRef.current = async (mode) => {
+            detachingNow.current = mode === "detach";
+            try { await timelineEsc.current?.(mode); } finally { detachingNow.current = false; }
+        };
         const apply = async (marks, extra, nextCut, all) => {
             const url = extra.audio_url ?? media;
             const source = pickedFile.current?.file_url === url ? pickedFile.current : mediaOfFile(libMedia, url);
             const filePatch = source && cutPatch(source, nextCut);
             const patch = { ...marksPatch(draftSong, marks, extra, { total: source?.duration }), ...cutPatch(song, nextCut) };
-            const fileChanges = [];
-            if (filePatch && Object.keys(filePatch).length) {
+            // The other songs on the file are read again too: one just sent on
+            // air would refuse the whole save by its play count.
+            const fileChanges = async () => {
+                if (!filePatch || !Object.keys(filePatch).length) return [];
                 const others = librarySongs.filter((s) => filesOfMedia(source).includes(s.audio_url) && s.id !== songId);
-                fileChanges.push(timelineFile(source, filePatch), ...sharedCutChanges(others, nextCut));
-            }
+                return [timelineFile(source, filePatch), ...sharedCutChanges(await Promise.all(others.map((s) => keryx.entities.Song.get(s.id))), nextCut)];
+            };
             if (!(await save(patch, fileChanges))) return false;
             onClose(all);
             return true;
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
-            host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([song.updated_date, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
-            onApply={apply} onClose={leave} escRef={escRef} active={active} say={c.say} />;
+            host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([opened?.rev, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
+            onApply={apply} onClose={leave} escRef={timelineEsc} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
     // bar keeps Cancelar and Salvar, apart — audit C-40).
@@ -580,7 +663,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                 <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
                     <div className={"ed-thumbs is-" + thumbs}>
-                        {doc && slides.map((s, i) => {
+                        {doc && late.slides.map((s, i) => {
                             // The look the song goes on air with (its theme's
                             // size and font, stamped in doc), the font measured.
                             const sent = { ...doc.content.style, ...(doc.content.slides?.[i]?.style || {}) };
@@ -589,12 +672,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                                 ? (fit.wraps.length === 1 ? "A linha " + fit.wraps[0] + " é longa" : "As linhas " + fit.wraps.join(", ") + " são longas") + " para este tamanho de letra (cabem uns " + fit.limit + " caracteres por linha; a mais longa tem " + fit.longest + "): a fonte deste slide diminui para cada linha caber numa linha da tela"
                                 : fit.lines + (fit.lines === 1 ? " linha, " : " linhas, ") + fit.chars + " caracteres · cabe na tela";
                             return (
-                            <button type="button" key={i} className={`ed-th kx-t ${i === sel ? "is-sel" : ""}`} onClick={() => setSel(i)} onContextMenu={(e) => slideMenu(e, i)} title={s.label || `Slide ${i + 1}`}>
-                                <ScreenRenderer state={{ ...doc, content: { ...frameState(doc, i).content, ...(showChords ? { show: { chords: true, labels: true } } : {}) } }} preview />
-                                <span className="n">{i + 1}{advance === "time" ? (s.duration > 0 ? ` · ${s.duration} s` : "") : Number.isFinite(starts[i]) ? ` · ${mmss(starts[i])}` : ""}</span>
-                                {s.label && (i === 0 || slides[i - 1].label !== s.label) && <span className="lab">{s.label}</span>}
-                                <span className={"fit" + (fit.wraps.length ? " is-warn" : "")} title={fitTitle}>{fit.lines} l · {fit.chars} c{fit.wraps.length ? " · fonte menor" : ""}</span>
-                            </button>
+                                <SlideThumb key={i} frame={frames[i]} i={i} sel={i === sel} label={s.label || ""} heading={Boolean(s.label) && (i === 0 || late.slides[i - 1].label !== s.label)}
+                                    note={advance === "time" ? (s.duration > 0 ? ` · ${s.duration} s` : "") : Number.isFinite(late.starts[i]) ? ` · ${mmss(late.starts[i])}` : ""}
+                                    fit={`${fit.lines} l · ${fit.chars} c${fit.wraps.length ? " · fonte menor" : ""}`} warn={fit.wraps.length > 0} fitTitle={fitTitle} onPick={setSel} onMenu={thumbMenu} />
                             );
                         })}
                     </div>

@@ -13,9 +13,10 @@ import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCategories";
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
-import { syncInputFor, marksPatch } from "@/lib/console/songMarks";
+import { syncInputFor, marksPatch, marksOver, marksRevision } from "@/lib/console/songMarks";
 import TakesList from "./MediaTakes";
 import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
+import { songRevision, saveSongOver } from "@/lib/console/songRevision";
 import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, timelineFile, mediaRevision, sharedCutChanges } from "@/lib/console/mediaEdit";
 
 const same = (a, b) => String(a) === String(b);
@@ -116,7 +117,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     // The page's input for the lyric linked, as it was when it was linked
     // (or read again): the song changing elsewhere never moves a draft.
     const input = useMemo(
-        () => (song ? { props: syncInputFor(song, { duration: row.duration || null, media: row.file_url }), stamp: song.updated_date || "" } : null),
+        () => (song ? { props: syncInputFor(song, { duration: row.duration || null, media: row.file_url }), song, seen: songRevision(song), rev: marksRevision(song) } : null),
         [linkId, rev, Boolean(song)], // eslint-disable-line react-hooks/exhaustive-deps
     );
     // The row as the Mídia has it now, and every file of it: a lyric on any of
@@ -140,14 +141,15 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     };
 
     // The song saved elsewhere (the Editor de música opened from here, another
-    // computer) while nothing here changed: read it again.
-    const stamp = song?.updated_date || "";
+    // computer) while nothing here changed: read it again. Sent on air is not
+    // changed: the page (and the media playing in it) stays as it is.
+    const songRev = useMemo(() => songRevision(song), [song]);
     useEffect(() => {
-        if (!input || stamp === input.stamp || pageNow().dirty || hostDirty) return;
+        if (!input || songRev === input.seen || pageNow().dirty || hostDirty) return;
         const { adopted: _a, ...cut } = cutFor(row, song);
         setCut0(cut);
         setRev((r) => r + 1);
-    }, [stamp, active]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [songRev, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Another lyric in the window (or none). The cut made here stays; a file
     // with no cut takes the one the song had.
@@ -197,33 +199,45 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         if (saving.current) return;
         saving.current = true;
         try {
-            const fresh = song ? await keryx.entities.Song.get(song.id) : null;
-            if (fresh && input && (fresh.updated_date || "") !== input.stamp
-                && !(await ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }))) { saving.current = false; return; }
-            const changes = [];
-            const filePatch = { ...infoPatch(row, info), ...cutPatch(row, cut) };
-            if (Object.keys(filePatch).length) changes.push(timelineFile(row, filePatch));
-            for (const sid of removed) {
-                if (same(sid, linkId)) continue;
-                const was = await keryx.entities.Song.get(sid);
-                if (files.includes(was?.audio_url)) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
-            }
-            if (song) {
-                // The page's extra says what changed there; the cut goes as it IS now.
-                const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
-                const patch = {
-                    ...(cut.marksDirty ? marksPatch(fresh, marks, own, { total: row.duration || null }) : {}),
-                    ...cutPatch(fresh, cut),
-                    ...(!files.includes(fresh.audio_url) ? { audio_url: row.file_url } : {}),
-                };
-                if (Object.keys(patch).length) changes.push({ entity: "Song", id: song.id, stamp: fresh.updated_date, patch });
-            }
-            // The file has one cut. Alternate versions keep their own marks,
-            // introduction, advance and playback mode.
-            if (["start_at", "end_at", "end_fade"].some((key) => key in filePatch)) {
-                changes.push(...sharedCutChanges(others, cut));
-            }
-            const saved = await keryx.entities.Media.saveTimeline(changes);
+            const changesOver = async (fresh) => {
+                const changes = [];
+                const filePatch = { ...infoPatch(row, info), ...cutPatch(row, cut) };
+                if (Object.keys(filePatch).length) changes.push(timelineFile(row, filePatch));
+                for (const sid of removed) {
+                    if (same(sid, linkId)) continue;
+                    const was = await keryx.entities.Song.get(sid);
+                    if (files.includes(was?.audio_url)) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
+                }
+                if (fresh) {
+                    // The page's extra says what changed there; the cut goes as it IS now.
+                    const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
+                    // The marks are by the lines of the lyrics the page opened:
+                    // over lyrics saved since, each goes to its line there.
+                    const over = marksOver(input.song, fresh, marks, own);
+                    const patch = {
+                        ...(cut.marksDirty ? marksPatch(fresh, over.marks, over.extra, { total: row.duration || null, byLine: over.byLine }) : {}),
+                        ...cutPatch(fresh, cut),
+                        ...(!files.includes(fresh.audio_url) ? { audio_url: row.file_url } : {}),
+                    };
+                    if (Object.keys(patch).length) changes.push({ entity: "Song", id: song.id, stamp: fresh.updated_date, patch });
+                }
+                // The file has one cut. Alternate versions keep their own marks,
+                // introduction, advance and playback mode (each read again: one
+                // just sent on air would refuse the save by its play count).
+                if (["start_at", "end_at", "end_fade"].some((key) => key in filePatch)) {
+                    changes.push(...sharedCutChanges(await Promise.all(others.map((s) => keryx.entities.Song.get(s.id))), cut));
+                }
+                return changes;
+            };
+            const saved = await saveSongOver({
+                opened: input?.rev,
+                rev: marksRevision,
+                read: async () => (song ? keryx.entities.Song.get(song.id) : null),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }),
+                changes: changesOver,
+                write: (rows) => keryx.entities.Media.saveTimeline(rows),
+            });
+            if (!saved) return;
             const current = saved.find((entry) => entry.entity === "Song" && same(entry.data.id, linkId));
             if (current) onSongSaved?.(current.data);
             c.say(savedWord(row));
@@ -234,11 +248,11 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     };
 
     // Esc closes the lyric picker first; the rest is the page's.
-    if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) setPicking(false); else inner.current?.(mode); };
+    if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) { setPicking(false); return undefined; } return inner.current?.(mode); };
 
     const host = {
         recoveryId: `timeline:media:${initialRow.id}:${linkId || ""}`,
-        stamp: JSON.stringify([mediaRevision(row), input?.stamp]),
+        stamp: JSON.stringify([mediaRevision(row), input?.rev]),
         infoDraft: info,
         restoreInfo: setInfo,
         title: song ? "Sincronizar" : editorTitle(row),

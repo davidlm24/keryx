@@ -312,7 +312,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
 
     // Every change of the marks can be undone (Backspace, Desfazer). Any
     // change ends the dashed marks (they are ordinary now) and the tap's note.
-    const snapshot = () => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned }]);
+    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned, ...more }]);
     // A mark touched while the adjustment runs cancels it, and says why; the
     // offer goes too ("A faixa fica até você ajustar … ou mexer numa marca").
     const marksTouched = () => {
@@ -379,6 +379,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (entry.endFade !== undefined) setEndFade(entry.endFade);
         if (entry.start !== undefined) setStart(entry.start);
         if (entry.lineRows !== undefined && entry.lineRows !== lineRows) { setLineRows(entry.lineRows); setGroupRows(entry.groupRows); setPicked(new Set()); }
+        if (entry.inserted !== undefined) setDurations((d) => (d ? d.filter((_, i) => i !== entry.inserted) : d));
         if (entry.aligned !== undefined) setAligned(entry.aligned);
         setUndo((u) => u.slice(0, -1));
         // The gold back on the slide whose mark changed (its first line).
@@ -593,7 +594,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             // Salvar / Aplicar: what the bar's button does, then on where it was going.
             if (a === "save") {
                 if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou Cancele." : host?.blocked || "Nada para salvar."); return; }
-                apply(all);
+                await apply(all);
                 return;
             }
         }
@@ -623,7 +624,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         else if (mode === "esc" && picked.size) setPicked(new Set());
         else if (mode === "esc" && rec !== null) stopRecording();
         else if (mode === "esc" && endRec) setEndRec(false);
-        else leave(mode === "all");
+        else return leave(mode === "all");
+        return undefined;
     };
 
     // The page's keys, before the console's (← → move what is on air there).
@@ -859,7 +861,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const g = slideOf[k];
         if (!g || split > 0 || !lineRows) return;
         const at = g.end;
-        snapshot();
+        snapshot({ inserted: k + 1 });
+        // Por tempo, each slide's own seconds stay with it (DEZ-166).
+        setDurations((d) => { const now = d || savedDurations || []; return now.some((v) => v > 0) ? slideOf.flatMap((_, i) => (i === k ? [now[i] ?? null, null] : [now[i] ?? null])) : d; });
         setLineRows((rs) => [...rs.slice(0, at), { text: "", label, part: true }, ...rs.slice(at)]);
         setGroupRows((gs) => {
             const out = gs.map((x) => (x.first >= at ? { ...x, first: x.first + 1 } : x));
@@ -1220,8 +1224,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         </Panel>
                 </div>
             </div>
-            {alignDlg && <AlignDialog media={libMedia} current={media} was={mediaIn} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} total={byLine ? slideOf.length : n} marked={byLine ? slidesMarked : marked} onRun={runOther} onClose={() => setAlignDlg(false)} />}
-            {find && <SyncMarks title={title} artist={artist} duration={duration} slides={slides} auto={find.auto} onUse={takeRecording} onClose={() => setFind(null)} />}
+            {alignDlg && <AlignDialog media={libMedia} current={media} was={mediaIn} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} firsts={byLine ? firsts : null} total={byLine ? slideOf.length : n} marked={byLine ? slidesMarked : marked} onRun={runOther} onClose={() => setAlignDlg(false)} />}
+            {find && <SyncMarks title={title} artist={artist} duration={duration} slides={slides} firsts={byLine ? firsts : null} auto={find.auto} onUse={takeRecording} onClose={() => setFind(null)} />}
         </>
     );
 }

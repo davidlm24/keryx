@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PAGE_TITLES, pageTitle, isEditorPage, winSize, openStack, push, pop, top, backLabel, replaceTop, stackFromParams, detachSpec, janelaName } from "./nav.js";
+import { PAGE_TITLES, pageTitle, isEditorPage, winSize, openStack, push, pop, top, backLabel, replaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "./nav.js";
 
 test("openStack: one level, no Voltar", () => {
     const s = openStack({ page: "media" });
@@ -122,6 +122,24 @@ test("detachSpec: every page of the window can leave for its own, and comes back
     }
     // The Mídia's intent (Do computador…) already ran in the console.
     assert.equal(new URLSearchParams(detachSpec(openStack({ page: "media", props: { intent: "upload" } })).query).get("media"), "1");
+});
+
+test("detaching the timeline inside the Editor de música: one window, on the timeline, nothing pending (DEZ-141)", async () => {
+    // The editor's entry says its timeline is open (WinPages onTimeline).
+    const stack = replaceTop(openStack({ page: "song", props: { id: "s1" } }), { id: "s1", sync: true }, { keep: true });
+    const spec = detachSpec(stack);
+    assert.equal(spec.pop, 1);
+    assert.deepEqual(top(stackFromParams(new URLSearchParams(spec.query))).props, { id: "s1", sync: true });
+    const key = top(stack).key;
+    // The page left (the console popped its level): nothing to drop here.
+    const left = { spec, keys: [key] };
+    assert.equal(await staysPut(left, key, Promise.resolve().then(() => { left.keys.pop(); })), false);
+    // It answered and is still there: the request is over.
+    assert.equal(await staysPut({ spec, keys: [key] }, key, Promise.resolve()), true);
+    // The page below asks next: its own answer counts, not the one that left.
+    assert.equal(await staysPut({ spec, keys: ["below"] }, key, Promise.resolve()), false);
+    // A page that says nothing back keeps the request while its question is open.
+    assert.equal(await staysPut({ spec, keys: [key] }, key, undefined), false);
 });
 
 test("detachSpec: a level pushed from another leaves alone; Sincronizar takes its editor along", () => {
