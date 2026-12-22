@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyOp, emptyState, followIndex, followPosition, layerHidden, toolTime } from "../../../shared/live-state.mjs";
+import { applyOp, emptyState, followIndex, followPosition, layerHidden, restoreState, toolTime } from "../../../shared/live-state.mjs";
 import { applyBatch, withBatch } from "../../../shared/live-batch.mjs";
 import { historyStage, restoreArgs, undoEndOps, undoneSay } from "./restore.js";
 import { withTransitions } from "./transitions.js";
@@ -452,6 +452,20 @@ test("Desfazer: \"Tocar todos\" goes on at its item, at the second it was", () =
     const pictures = applyOp(emptyState(T), "media.playlist", { items: list.map((m) => ({ ...m, kind: "image" })), index: 2 }, T);
     const [[, args]] = undoEndOps(pictures, T + 9000);
     assert.deepEqual([args.index, args.position], [2, undefined], "a picture starts its time again");
+});
+
+// KERYX opens with a list paused on a picture; after an Esc and its Desfazer the
+// clip that comes next played by itself (FUNC-003's rule, from this door).
+test("Desfazer: a list paused on a picture comes back paused, so the clip after it makes no sound by itself", () => {
+    const items = [{ kind: "image", url: "keryx-media://p.jpg" }, { kind: "video", url: "keryx-media://v.mp4" }];
+    const on = applyOp(emptyState(T), "media.playlist", { items }, T);
+    const next = (s) => applyOp(s, "media.advance", { fromIndex: 0, shownAt: s.media.shownAt }, T + 900_000).media;
+    for (const paused of [true, false]) {
+        const before = paused ? restoreState(JSON.parse(JSON.stringify(on)), T + 1000) : on;
+        const back = undone(before);
+        assert.deepEqual([back.media.playlistIndex, back.media.playback.paused], [0, paused]);
+        assert.deepEqual([next(back).url, next(back).playback.paused], ["keryx-media://v.mp4", paused]);
+    }
 });
 
 // DEZ-014: the Início of a Mídia file rode only on the send that put it on air.

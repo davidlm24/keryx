@@ -62,9 +62,10 @@ export const historyStage = (entry, media) => stageFromHistory(entry, restoreArg
 // -> [[op, args, { ago?, than?, follow?, since? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 const whereItWas = ({ playback }, endedAt) => ({ position: livePosition(playback, endedAt ?? playback?.at) || 0, paused: Boolean(playback?.paused), fadeIn: true });
-// `from`: its Início. A picture has no second to go on from.
+// `from`: its Início. A picture has no second to go on from, but a list paused
+// on one is still paused: the clip after it never sounds by itself (listItem).
 function goesOn(item, endedAt, from) {
-    if (item.kind !== "video" && item.kind !== "audio" && item.kind !== "youtube") return {};
+    if (item.kind !== "video" && item.kind !== "audio" && item.kind !== "youtube") return item.playlist && item.playback?.paused ? { paused: true } : {};
     const was = whereItWas(item, endedAt);
     return { ...was, position: item.duration > 0 && was.position >= item.duration ? from : Math.max(from, was.position) };
 }
