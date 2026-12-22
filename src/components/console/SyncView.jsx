@@ -24,7 +24,7 @@ import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./Vide
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
-import { hearable, fileName, changedMarks, marksOwner, swapMarks, withoutAligned, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
+import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -488,7 +488,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setStarts(kept.starts);
         setAligned(null);
         setOwner(kept.owner);
-        setUndo((u) => u.map(withoutAligned));
+        setUndo((u) => u.map((entry) => swapEntry(entry, { from: media, to })));
         pause();
         setPlaying(false);
         setMediaDur(null);

@@ -66,11 +66,6 @@ export function refRowOf(media, id, { current = "" } = {}) {
 // against, else the first of the list that can be used.
 export const firstRef = (media, opts = {}) => refRows(media, opts).find((r) => !r.off) || null;
 
-// The page (or one of its undo entries) as it was before the result that
-// waits on it: a result belongs to the file it was made for, so it leaves
-// with it.
-export const withoutAligned = (at) => (at.aligned ? { ...at, starts: at.aligned.before, aligned: null } : at);
-
 // The file the marks belong to (DEZ-121: it was always the file just left,
 // so after a wrong playback the marks were adjusted from that one).
 // `owner` = { url, kept }: their file, and the marks as they were when the
@@ -86,13 +81,22 @@ export function marksOwner(owner, { media, starts }) {
 // Another file comes in ("" = the media goes): the marks that stay, whose
 // they are, and the file to offer the adjustment from ("" = none).
 // `placing`: LRCLIB marks still to be placed on the file (`sug`), which are
-// of no file of the Mídia. -> { starts, aligned: null, owner, offer }
+// of no file of the Mídia. A result waiting (`aligned`) was made for the file
+// that goes, so it goes too: the marks before it come back.
+// -> { starts, aligned: null, owner, offer }
 export function swapMarks({ owner, starts, aligned = null, from, to, placing = false }) {
-    const back = withoutAligned({ starts, aligned }).starts;
+    const back = aligned ? aligned.before : starts;
     if (placing) return { starts: back, aligned: null, owner: { url: to, kept: [] }, offer: "" };
     const url = marksOwner(owner, { media: from, starts: back });
     const offer = back.some(isMark) && url !== to && hearable(url) && hearable(to) ? url : "";
     return { starts: back, aligned: null, owner: { url, kept: back.slice() }, offer };
+}
+
+// One of the page's undo entries, across the same swap: Ctrl+Z puts its marks
+// on the new file, and they are still whose they were.
+export function swapEntry(entry, { from, to }) {
+    const { starts, aligned, owner } = swapMarks({ ...entry, from, to });
+    return { ...entry, starts, aligned, owner };
 }
 
 // The marks that differ between two lists (indexes).

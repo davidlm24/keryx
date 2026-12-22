@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
 import { spliceMarks } from "./lyricSync.js";
 
 const media = [
@@ -84,9 +84,20 @@ test("swapMarks: a result still waiting goes with the file it was made for (DEZ-
     const c = swapMarks({ owner: b.owner, starts: [15, 40, 60], aligned, from: B, to: C });
     assert.deepEqual(c.starts, [10, 30, 50], "the marks before the result, never the dashed ones as ordinary");
     assert.equal(c.offer, A);
-    assert.deepEqual(withoutAligned({ starts: [15, 40, 60], aligned, end: 9 }), { starts: [10, 30, 50], aligned: null, end: 9 });
-    const plain = { starts: [1], aligned: null };
-    assert.equal(withoutAligned(plain), plain);
+});
+
+test("swapEntry: Ctrl+Z past a swap still knows whose marks they are (DEZ-121)", () => {
+    // A mark moved on A (its undo entry says "A's, none left from before"),
+    // then B comes in and that move is undone: the marks are A's, not B's.
+    const entry = { starts: [10, 28, 50], aligned: null, owner: pageA.owner, end: 9 };
+    const onB = swapEntry(entry, { from: A, to: B });
+    assert.equal(marksOwner(onB.owner, { media: B, starts: onB.starts }), A);
+    assert.equal(swapMarks({ ...onB, from: B, to: C }).offer, A);
+    assert.equal(onB.end, 9);
+    // An entry with a result waiting goes back to the marks before it.
+    const aligned = alignedFrom({ starts: [15, 40, 60], low: [], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] });
+    const waiting = swapEntry({ ...entry, starts: [15, 40, 60], aligned }, { from: A, to: B });
+    assert.deepEqual([waiting.starts, waiting.aligned], [[10, 30, 50], null]);
 });
 
 test("marksOwner: marks all made anew on a file are that file's (DEZ-121)", () => {
