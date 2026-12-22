@@ -154,7 +154,7 @@ test("the clip rides in each page's view, so the Multiview and the cards draw it
     // A song's clip goes on air with its still; a slide of the air in the
     // Prévia is that slide, never the clip over it.
     assert.match(src("lib/console/sendChain.js"), /"video\.show", args: \{[^}]*poster: stillOf\(stage\.video\)/);
-    assert.match(src("components/console/CenterPanel.jsx"), /applyOp\(\{ \.\.\.cur, locked: false, video: null \}, "content\.goTo"/);
+    assert.match(src("lib/console/previewDoc.js"), /applyOp\(\{ \.\.\.cur, locked: false, video: null \}, "content\.goTo"/);
     // The clip covers a drawing of the screen's own whole, as on the page.
     for (const file of ["components/console/MultiView.jsx", "components/console/settings/OutputPreview.jsx"]) assert.match(src(file), /clipOver\(/, file);
 });
