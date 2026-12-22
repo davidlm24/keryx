@@ -171,13 +171,16 @@ function fromJson(text) {
 // "GEN 1:1 No princípio…", one verse a line (eBible.org's _vpl.txt; a book
 // may be any code or name the table knows: "1 Samuel 3:4 …").
 const VPL_LINE = /^\s*(.+?)\s+(\d+):(\S+)\s+(.*)$/;
+const VPL_OTHER = /^\s*(.+?)\s+\d+\s*[:.,]\s*\d/;
 function fromVpl(text) {
     const raw = [];
     for (const line of text.split(/\r?\n/)) {
         const m = line.match(VPL_LINE);
-        // A line of a book with no reference to read counts as unread.
-        if (m) raw.push({ b: bookOf(m[1]), c: Number(m[2]), v: m[3], text: m[4] });
-        else raw.push({ b: bookOf(line.trim().split(/\s+/, 1)[0]), c: null, v: null, text: line });
+        if (m) { raw.push({ b: bookOf(m[1]), c: Number(m[2]), v: m[3], text: m[4] }); continue; }
+        // A verse written another way ("GEN 1.2 …") counts as unread; a
+        // heading ("Gênesis", "Gênesis 1") or a wrapped line is not a verse.
+        const other = line.match(VPL_OTHER);
+        if (other) raw.push({ b: bookOf(other[1]), c: null, v: null, text: line });
     }
     return { format: "Texto por versículo (VPL)", ...verseList(raw) };
 }

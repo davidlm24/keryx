@@ -154,7 +154,7 @@ for (const [name, text] of Object.entries(joined)) {
 }
 
 test("the verses a file has and KERYX could not read are counted", async () => {
-    const vpl = "GEN 1:1 um\nGEN 1:2 dois\nGEN 1:x tres\nGEN capítulo dois\n# um comentário\n\nTOB 1:1 fora\nGEN 1:4 quatro\nGEN 1:5 cinco\nGEN 1:6 seis\n";
+    const vpl = "GEN 1:1 um\nGEN 1:2 dois\nGEN 1:x tres\nGEN 1.3 tres\nGênesis\nGênesis 1\nos céus e a terra\n# um comentário\n\nTOB 1:1 fora\nGEN 1:4 quatro\nGEN 1:5 cinco\nGEN 1:6 seis\n" + [7, 8, 9, 10, 11, 12].map((n) => `GEN 1:${n} texto\n`).join("");
     assert.equal((await readBible(Buffer.from(vpl), "x_vpl.txt")).unread, 2);
     const zef = '<XMLBIBLE><BIBLEBOOK bnumber="1"><CHAPTER cnumber="1"><VERS vnumber="1">um</VERS><VERS vnumber="?">dois</VERS><VERS vnumber="3"></VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>';
     assert.equal((await readBible(Buffer.from(zef), "x.xml")).unread, 1);
