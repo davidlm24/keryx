@@ -8,6 +8,7 @@
 import { livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
+import { mediaOfFile, songForTake, takesOf } from "./mediaTakes.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -54,6 +55,22 @@ export function endsByItself(item, song = null) {
     if (t === "VIDEO" || t === "AUDIO") return true;
     if (t === "SONG" && (song?.audio_url || hasMarks(song))) return true;
     return Number(item?.duration) > 0;
+}
+
+// The song of a Setlist item with the version of its playback that plays: the
+// one on air now (an item keeps what it started with), else the one it picked
+// (ServiceItem.take_id, mediaTakes.js). The library's rows name the default's
+// file, so an item on another version never ended. null = not a song.
+export function itemSong(item, { songs = [], media = [], live = null } = {}) {
+    if (TYPE(item) !== "SONG") return null;
+    const song = songs.find((s) => s.id === item.contentId) || null;
+    const file = song ? mediaOfFile(media, song.audio_url) : null;
+    if (!file) return song;
+    const urls = [live?.audio?.url, live?.video?.url, live?.media?.url, live?.ended?.url];
+    const takes = takesOf(file);
+    const playing = urls.map((u) => (u ? takes.find((t) => t.file_url === u)?.id : null)).find(Boolean);
+    const take = playing || item.take_id;
+    return take ? songForTake(song, file, take) : song;
 }
 
 // The layer playing the item's own file: [layer, item] or null. A media

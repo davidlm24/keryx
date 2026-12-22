@@ -92,7 +92,7 @@ test("the Palco gets the take's key and the chords transposed; slides and marks 
 
 test("a song plays the take's file, and knows its key", () => {
     const song = { id: "s1", title: "Santo", audio_url: G.file_url, song_key: "G" };
-    assert.deepEqual(songForTake(song, row, "a2"), { ...song, audio_url: Ano.file_url, playKey: "A" });
+    assert.deepEqual(songForTake(song, row, "a2"), { ...song, audio_url: Ano.file_url, playKey: "A", take: "a2" });
     assert.deepEqual(songForTake(song, row), { ...song, audio_url: G.file_url, playKey: "G" });
     const gone = songForTake(song, { ...row, takes: [G, A, { ...Ano, missing: true, syncing: false }] }, "a2");
     assert.equal(gone.mediaMissing, true);

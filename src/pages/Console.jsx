@@ -6,7 +6,7 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
-import { mediaPreviewReady } from "@/lib/console/mediaPreview";
+import { refreshedPreview, songSavedOnAir, songSavedPreview } from "@/lib/console/mediaPreview";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
@@ -134,7 +134,6 @@ import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
-import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
 import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
@@ -230,15 +229,23 @@ export default function Console() {
     // when they arrive the Prévia becomes the presentation, so Enter sends it
     // without picking it again (a setlist item keeps its ref).
     // A file still coming by the sync is rebuilt the same way once it arrives
-    // (audit 2026-11-28, HEUR-017).
+    // (audit 2026-11-28, HEUR-017), and so are a song or a file whose row
+    // changed while it waited there: a new Início, the download, a lyric
+    // corrected on another computer (mediaPreview.js). A moment later: a song
+    // saved here has filled the Prévia by then (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        if (!cPrev?.args?.id) return;
-        const row = data.media.find((m) => m.id === cPrev.args.id);
-        if (!mediaPreviewReady(cPrev, row, presentationBlock(row || {}))) return;
-        const s = stageFromMedia(row, { songs: data.songs, themes: data.themes });
-        cSetPrev(cPrev.args.ref ? { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...cPrev.args.ref } } } : s);
-        cSay(`${row.title || "Arquivo"} chegou e está pronto na Prévia.`);
+        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes });
+        const now = again();
+        if (!now) return undefined;
+        const put = ({ stage, ready, lyric }) => {
+            cSetPrev(stage);
+            if (ready) cSay(`${stage.title || "Arquivo"} chegou e está pronto na Prévia.`);
+            else if (lyric) cSay(`A letra de "${stage.title}" mudou · a Prévia já está com a nova.`);
+        };
+        if (!now.lyric) { put(now); return undefined; }
+        const id = setTimeout(() => put(now), 400);
+        return () => clearTimeout(id);
     }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
@@ -654,21 +661,21 @@ export default function Console() {
     const songSaved = useCallback(async (row) => {
         if (!row?.id) return;
         const prev = c.prev;
-        if (prev?.id === `song:${row.id}`) {
-            const s = stageFromSong(row, prev.args?.ref || {}, data.themes);
-            c.setPrev({ ...s, index: Math.min(prev.index || 0, Math.max(0, s.slides.length - 1)) });
-        }
+        // Each with the version of the playback it plays (mediaPreview.js).
+        if (prev?.id === `song:${row.id}` && !prev.airSlide) c.setPrev(songSavedPreview(prev, row, { media: data.media, themes: data.themes }));
         const on = c.cur?.content;
         if (on?.kind !== "lyrics" || on.ref?.songId !== row.id) return;
         if (c.locked) { c.say("Telas travadas · a música no ar muda quando for enviada de novo."); return; }
-        const s = stageFromSong(row, on.ref, data.themes);
+        const s = songSavedOnAir(c.cur, row, { media: data.media, themes: data.themes });
         // Its Fim too (owner 2026-11-12): marked, moved or taken off while the
         // song is on air, the watcher (songEnd.js) follows at once.
         // The slide on screen stays the same words, wherever the edit moved
         // them (FUNC-001); in the introduction nothing moves.
         const index = on.intro ? undefined : slideOnAirAfterEdit(on.slides, on.index, s.args.slides);
-        try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { /* callOp said why */ }
-    }, [c, data.themes]);
+        try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { return; /* callOp said why */ }
+        // A slide of it waiting in the Prévia stays on the same words too.
+        if (prev?.airSlide && prev.id === `song:${row.id}`) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
+    }, [c, data.media, data.themes]);
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after
@@ -759,7 +766,7 @@ export default function Console() {
     // Setlist automática (Rodada N2, useSetlistAutoplay.js): with the culto's
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
-    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, prefs, projectorOpen: soundOut, buildStage, sendStage });
+    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
     const endsAlone = useCallback((it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null), [data.songs]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a

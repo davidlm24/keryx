@@ -53,6 +53,7 @@ import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
 import { liveAction, escapeTarget, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { missingSay } from "@/lib/console/sendBlock";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
@@ -112,7 +113,7 @@ function useJanelaConsole() {
     }, []);
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
+        if (stage?.missing) say(missingSay(stage));
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);

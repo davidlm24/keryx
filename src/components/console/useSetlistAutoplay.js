@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { reportedDuration } from "./meterStore";
-import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
@@ -15,12 +15,12 @@ import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, c
 // note. Cancelled by Esc (escapeTarget "countdown"), the row's or the
 // toast's Cancelar, anything sent meanwhile, and the switch going off.
 // -> { pending: { kind: "count", nextId, until } | { kind: "paused", nextId, why } | null, cancel }
-export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorOpen, buildStage, sendStage }) {
+export function useSetlistAutoplay({ c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
     const [pending, setPending] = useState(null);
     const on = Boolean(service?.autoplay);
     const latest = useRef(null);
-    latest.current = { c, service, items, songs, prefs, projectorOpen, buildStage, sendStage, pending };
-    const songOf = (item) => (String(item?.type || "").toUpperCase() === "SONG" ? (latest.current.songs || []).find((s) => s.id === item.contentId) || null : null);
+    latest.current = { c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage, pending };
+    const songOf = (item) => itemSong(item, { ...latest.current, live: keryx.live.current() || latest.current.c.cur });
 
     const cancel = useCallback(() => {
         if (!latest.current.pending) return;

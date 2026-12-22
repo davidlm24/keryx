@@ -9,6 +9,7 @@ import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
 import { presentationBlock } from "@/lib/presentation";
 import { verifyMediaState } from "@/lib/console/verifyMedia";
+import { mediaOfFile, songForTake, withTake } from "@/lib/console/mediaTakes";
 
 // Verificar: the readiness check before the service. Every line is a real
 // check, never a promise: output windows and network screens, every media
@@ -62,10 +63,12 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
             if (MEDIA_TYPES.includes(type)) {
                 const m = data.media.find((x) => x.id === it.contentId);
                 if (m && !m.missing && presentationBlock(m)) docs.push(line(it.title || m.title || "Apresentação", m.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-                files.push({ title: it.title || m?.title || "Mídia", what: "Arquivo", url: m?.file_url || "", media: true, row: m });
+                // The version the item picked (mediaTakes.js), not the row's default.
+                const file = m ? withTake(m, it.take_id || "") : m;
+                files.push({ title: it.title || m?.title || "Mídia", what: "Arquivo", url: file?.file_url || "", media: true, row: file });
             } else if (type === "SONG") {
                 const s = data.songs.find((x) => x.id === it.contentId);
-                if (s?.audio_url) files.push({ title: s.title, what: "Playback", url: s.audio_url });
+                if (s?.audio_url) files.push({ title: s.title, what: "Playback", url: songForTake(s, it.take_id ? mediaOfFile(data.media, s.audio_url) : null, it.take_id).audio_url });
                 if (s?.background_image && !s.background_image.includes("gradient")) files.push({ title: s.title, what: "Fundo", url: s.background_image });
             }
         }
