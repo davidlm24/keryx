@@ -173,7 +173,7 @@ the pages and node:test):
   a wrong clock still counts the same seconds (`keryx.live.now()`).
 - **Restart:** `live.json` in the data folder (debounced); restored with the
   same content and `screen: "black"`, playback paused. One click resumes.
-  The Aviso rápido goes with it, unless it was a crash.
+  The Aviso rápido does not come back, unless it was a crash.
   **After a crash** (owner 2026-10-20): `running.json` (`electron/runMarker.cjs`)
   sits in the data folder while KERYX runs and is removed on a normal quit.
   Found at start with a sign of life under 20 min old, the screen comes back
@@ -189,7 +189,8 @@ the pages and node:test):
   times that count in the document (`shift`) in one change, so the music, the
   timers and the Culto há go on where they were. When an item went on air is
   never rewritten (`startedAt`/`shownAt` say which item it is): read it with
-  `airedAt`.
+  `airedAt`. What an earlier run left with a later time (KERYX opened with the
+  clock years behind) keeps it.
 - **Media** in the document is `keryx-media://` like the database; each
   window and network screen maps it to a URL it can load.
 
