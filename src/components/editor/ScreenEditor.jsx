@@ -19,7 +19,7 @@ import {
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
-    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches,
+    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, countTyped,
     OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
@@ -102,6 +102,13 @@ function CanvasPreview({ previewRef, children }) {
     const [preview, setPreview] = useState(null);
     useImperativeHandle(previewRef, () => setPreview, []);
     return children(preview);
+}
+
+// "Quantos" of Próximos itens: emptied, it waits for the number being typed.
+function CountField({ value, onChange }) {
+    const [text, setText] = useState(null);
+    const typed = (e) => { setText(e.target.value); const n = countTyped(e.target.value); if (n) onChange(n); };
+    return <input className="pl-input le-num" type="number" min={1} max={10} step={1} value={text ?? value} onChange={typed} onBlur={() => setText(null)} aria-label="Quantos itens" />;
 }
 
 export default function ScreenEditor(props) {
@@ -895,7 +902,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
                                         <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
                                     </>}
-                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={1} max={10} step={1} value={selected.props.count || 1} onChange={(e) => setProp(selected.id, "count", Math.max(1, Math.min(10, Math.round(Number(e.target.value) || 1))))} aria-label="Quantos itens" /><span className="kx-meta">1 a 10 itens</span></span></>}
+                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><CountField key={selected.id} value={selected.props.count || 1} onChange={(n) => setProp(selected.id, "count", n)} /><span className="kx-meta">1 a 10 itens</span></span></>}
                                         {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
                                         {selected.type === "image" && <>
                                             <span className="k">Imagem</span>

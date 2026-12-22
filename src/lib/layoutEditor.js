@@ -83,6 +83,10 @@ export function followSwitches(design, was, now) {
     return { ...design, elements: design.elements.map((e) => { const m = moved.get(e.id); return m ? { ...e, ...m.hidden, props: { ...e.props, ...m.props } } : e; }) };
 }
 
+// "Quantos" of Próximos itens as typed: 1 to 10 (the screens draw at least
+// one), null while the field is empty, on its way to another number.
+export const countTyped = (text) => (String(text).trim() === "" ? null : Math.max(1, Math.min(10, Math.round(Number(text) || 1))));
+
 // ---- The text bar (TextBar.jsx speaks the theme's keys) ----
 // What the bar shows for an element: its weight, align and colour under the
 // theme's names, the rest as they are.

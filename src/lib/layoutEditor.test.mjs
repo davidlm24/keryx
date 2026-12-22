@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches } from "./layoutEditor.js";
+import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, countTyped } from "./layoutEditor.js";
 import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
 import { pageDesign, normalizePref } from "./outputPrefs.js";
@@ -247,6 +247,10 @@ test("zoom from 100 to 400 %, the arrows 0,1 % (E5)", () => {
     assert.equal(zoomWheel(1, 100), 1);
     assert.equal(zoomWheel(3.9, -100), 4);
     assert.deepEqual(NUDGE, { step: 0.1, big: 1 });
+});
+
+test("Quantos takes 1 to 10, and an emptied field waits for the number (DEZ-116)", () => {
+    assert.deepEqual(["", "5", "0", "15", "2.6", "-3", "x"].map(countTyped), [null, 5, 1, 10, 3, 1, 1]);
 });
 
 test("a switch of Ajustes turned while the drawing has changes reaches it, and nothing else moves (DEZ-111)", () => {
