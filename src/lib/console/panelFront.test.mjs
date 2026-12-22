@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frontModules, revealPanel } from "./panelFront.js";
-import { fromArrangement, fitDock, returnModule, moveModules, pathOf } from "./dock.js";
+import { frontModules, reachable, revealPanel } from "./panelFront.js";
+import { fromArrangement, fitDock, returnModule, moveModules, hideModule, pathOf } from "./dock.js";
 import { DEFAULT_LAYOUT } from "./layout.js";
 
 // The Painel brought back on a notebook: it joins the Prévia as a tab.
@@ -60,4 +60,27 @@ test("Ver on a pedido's toast shows the Painel whatever hides it, in one layout 
     // Already there: the same layout, so nothing is written.
     const seen = { ...DEFAULT_LAYOUT, folded: {} };
     assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "pedidos" }).layout, seen);
+});
+
+test("folded on a notebook, the Painel opened by Ver comes in front of the Prévia it then joins (DEZ-365)", () => {
+    for (const [width, height, tier] of [[1354, 656, "medium"], [1228, 736, "medium"], [948, 536, "narrow"]]) {
+        const opts = { width, height, tier, onairSpan: "columns" };
+        const dock = returnModule(fromArrangement({}, opts), "abas", opts);
+        const fit = (l) => fitDock(l.dock, width, height, { gone: ["onair"], folded: Object.keys(l.folded) });
+        const layout = { ...DEFAULT_LAYOUT, dock, folded: { camadas: true, abas: true } };
+        // A strip beside the Prévia: nothing joined yet.
+        assert.ok(frontModules(fit(layout)).includes("previa") && !frontModules(fit(layout)).includes("abas"));
+        const to = revealPanel(layout, { dock, frame: fit(layout), fit, id: "abas", row: "panel", tab: "chat" });
+        assert.deepEqual(to.layout.folded, { camadas: true });
+        assert.ok(frontModules(fit(to.layout), to.shown || {}).includes("abas"), `${width} × ${height}`);
+    }
+});
+
+test("a Painel in a window of its own is within reach though a smaller console has it in the tray (DEZ-365)", () => {
+    const dock = fromArrangement({}, NB);
+    assert.ok(dock.hidden.includes("abas"));
+    assert.equal(reachable(DEFAULT_LAYOUT, dock, "abas"), false, "the words say where: Ver › Painel");
+    assert.equal(reachable({ ...DEFAULT_LAYOUT, detached: { abas: true } }, dock, "abas"), true, "its window comes forward");
+    assert.equal(reachable(DEFAULT_LAYOUT, notebook(), "abas"), true);
+    assert.equal(reachable(DEFAULT_LAYOUT, hideModule(notebook(), "abas"), "abas"), false);
 });

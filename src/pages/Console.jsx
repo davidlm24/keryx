@@ -88,7 +88,7 @@ import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
-import { frontModules, revealPanel } from "@/lib/console/panelFront";
+import { frontModules, reachable, revealPanel } from "@/lib/console/panelFront";
 import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
@@ -1299,19 +1299,20 @@ export default function Console() {
     // The player idle is a 28 px strip (G3 = A): the Programa's column gives
     // the other 36 px of its slot to the band under it (fitDock's playerIdle).
     const playerIdle = playerLayers(c.cur).length === 0 && !clockFollow(c.cur?.content?.follow);
-    const dockFrame = useMemo(() => fitDock(dock, mainSize.w, mainSize.h, {
+    const fitFolded = (shut) => fitDock(dock, mainSize.w, mainSize.h, {
         playerIdle,
         gone: gone ? gone.split(",") : [],
         locked: { onair: onAirH, ...(camadasFitH ? { camadas: PANEL_HEAD + camadasFitH } : {}), ...(temasFitH ? { temas: PANEL_HEAD + temasFitH } : {}) },
-        folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
+        folded: shut ? shut.split(",") : [], head: PANEL_HEAD,
         away: away ? away.split(",") : [],
-    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]);
+    });
+    const dockFrame = useMemo(() => fitFolded(folded), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]); // eslint-disable-line react-hooks/exhaustive-deps
     const idleSlot = idlePlayerIn(dockFrame);
     // The tab in front of a group the window's size joined (DockView), and
     // the layout, dock and frame as they are when a late answer comes.
     const [dockShown, setDockShown] = useState({});
     const dockNow = useRef(null);
-    dockNow.current = { layout, setLayout, dock, frame: dockFrame };
+    dockNow.current = { layout, setLayout, dock, frame: dockFrame, fit: (l) => fitFolded(editing ? "" : foldedList(l.folded).join()) };
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1323,7 +1324,7 @@ export default function Console() {
     // On screen for the operator: not folded, nor behind another tab, nor
     // under THE window — a pedido there is not read and has its toast (DEZ-364).
     const panelVisible = env === "culto" && !winOpen && !isDetached(layout, "abas") && frontModules(dockFrame, dockShown).includes("abas");
-    const pedidosReachable = onScreen("abas");
+    const pedidosReachable = reachable(layout, dock, "abas");
     const focusTeamTab = (id) => {
         setOpen(null); setPanelTab(id);
         // The Painel in a window of its own: that window, on the tab.
@@ -1333,7 +1334,7 @@ export default function Console() {
         leaveWin(() => {
             setEnvState("culto");
             const now = dockNow.current;
-            const to = revealPanel(now.layout, { dock: now.dock, frame: now.frame, id: "abas", row: "panel", tab: id });
+            const to = revealPanel(now.layout, { dock: now.dock, frame: now.frame, fit: now.fit, id: "abas", row: "panel", tab: id });
             if (to.layout !== now.layout) now.setLayout(to.layout);
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
         });

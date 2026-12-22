@@ -7,6 +7,7 @@
 // it: the Painel there marked the pedidos as read and said no toast. Pure:
 // no DOM.
 import { pathKey, pathOf, setActive } from "./dock.js";
+import { isDetached } from "./detach.js";
 import { showTab } from "./panelTabs.js";
 
 // The tab in front of a fitted group.
@@ -23,12 +24,19 @@ export function frontModules(frame, shown = {}) {
     return groupsOf(frame).filter((f) => !f.fold?.on).map((f) => frontOf(f, shown)).filter(Boolean);
 }
 
+// Whether Ver can show the panel at all: placed in the dock, or in a window
+// of its own — which it keeps while a smaller console has it in the tray
+// (detach.js trayed). Else the words say where it is (S9 = B: the dock never
+// moves by itself).
+export const reachable = (layout, dock, id) => Boolean(pathOf(dock?.tree, id)) || isDetached(layout, id);
+
 // The toast's Ver, the bell and the menus: module `id` in front, with `tab`
 // checked in its row, whatever hides it. -> { layout, shown }: the layout
 // with everything at once (the same one when nothing changed: two writes in
 // a row lose the first), and the tab to show in a group the window's size
-// joined, else null.
-export function revealPanel(layout, { dock, frame, id, row = null, tab = null }) {
+// joined, else null. `fit(layout)`: the frame once it is open — a panel
+// folded to a strip fits beside the Prévia on a notebook, open it joins it.
+export function revealPanel(layout, { dock, frame, fit = null, id, row = null, tab = null }) {
     let next = layout;
     if (row && tab) {
         const list = next.tabs?.[row];
@@ -39,7 +47,8 @@ export function revealPanel(layout, { dock, frame, id, row = null, tab = null })
         const { [id]: _was, ...folded } = next.folded;
         next = { ...next, folded };
     }
-    const g = groupsOf(frame).find((f) => f.tabs.includes(id));
+    const open = next.folded !== layout.folded && fit ? fit(next) : frame;
+    const g = groupsOf(open).find((f) => f.tabs.includes(id));
     if (g?.collapsed) return { layout: next, shown: { [pathKey(g.path)]: id } };
     if (g && g.tabs.length > 1 && g.active !== id) next = { ...next, dock: setActive(dock, pathOf(dock.tree, id), id) };
     return { layout: next, shown: null };
