@@ -16,6 +16,11 @@ export const clipOver = (state) => ({
     clip: state?.video && !covered(state) ? 1 : 0,
 });
 
+// The clip fading out over the page (`ghost`: useExitGhost), gone at once when
+// the console covers the screen. The rule's own black or Logo (Sem item da
+// lista) is no cover: it is what the clip fades out over.
+export const clipLeaving = (state, live, ghost) => (covered(state) && covered(live) ? null : ghost?.from?.video || null);
+
 // The Aviso rápido over the clip (`clip`: the one playing or fading out), in
 // this screen's look; none while the screen is covered, as on the renderer.
 // One already up when the clip came in does not make its entrance again.

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { clipOver, clipAlert } from "./clipOver.js";
+import { clipOver, clipLeaving, clipAlert } from "./clipOver.js";
 import { normalizePref, prefState } from "./outputPrefs.js";
 import { TEXT_KINDS } from "./contentKinds.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
@@ -65,6 +65,20 @@ test("Letras: the clip covers it by the page's default, whatever Sem item da lis
     assert.deepEqual(over("/LyricProjection", live, pref), SEEN, "the rule's own black is for a screen with nothing");
     assert.deepEqual(over("/LyricProjection", applyOp(live, "screen.set", { mode: "black" }, T0 + 1), pref), { box: 1, clip: 0 });
     assert.equal(prefState("/LyricProjection", applyOp(live, "video.clear", {}, T0 + 1), pref).screen, "black", "the clip gone, the rule's black");
+});
+
+test("a clip that leaves fades out over the rule's own black or Logo; the console's cover hides it at once", () => {
+    const live = run(["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    const gone = applyOp(live, "clear", { fade: 500 }, T0 + 1);
+    const at = (page, st, pref = null) => clipLeaving(prefState(page, st, pref), st, { from: prefState(page, live, pref) })?.title ?? null;
+    for (const empty of ["wall", "black", "logo"]) {
+        assert.equal(at("/Projection", gone, row("/Projection", { content_rule: { kinds: ["video"], empty } })), "Clipe", `Sem item da lista: ${empty}`);
+    }
+    const black = applyOp(gone, "screen.set", { mode: "black" }, T0 + 2);
+    assert.equal(at("/Projection", black), null, "Tela preta while it fades");
+    assert.equal(at("/Projection", applyOp(gone, "screen.set", { mode: "logo" }, T0 + 2)), null);
+    assert.equal(at("/VideoProjection", applyOp(gone, "screen.set", { mode: "logo" }, T0 + 2)), "Clipe", "Vídeo never takes the console's Logo");
+    assert.equal(clipLeaving(prefState("/Projection", gone, null), gone, null), null, "no ghost");
 });
 
 test("the Aviso rápido goes over the clip, in the screen's look, never over a cover (DEZ-097)", () => {

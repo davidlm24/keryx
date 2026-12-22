@@ -3,7 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { projection } from "@/lib/projection";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { changeFade, videoExitMs } from "@/lib/exitFade";
-import { clipOver, clipAlert, covered } from "@/lib/clipOver";
+import { clipOver, clipLeaving, clipAlert } from "@/lib/clipOver";
 import { prefState } from "@/lib/outputPrefs";
 import LiveVideo from "@/components/projection/LiveVideo";
 import { AlertLayer } from "@/components/screen/AlertBar";
@@ -27,7 +27,7 @@ export default function TabletVideoReceiver({ page, live, pref, muted = false, t
     const ghost = useExitGhost(state, live?.rev, videoExitMs);
     const video = state?.video || (!muted && live?.video) || null;
     const seen = clipOver(state);
-    const leaving = (!covered(state) && ghost?.from?.video) || null;
+    const leaving = clipLeaving(state, live, ghost);
     if (!video && !leaving) return null;
     const alert = clipAlert(state, state?.video || leaving);
     const veil = (on) => ({ opacity: on, transition: `opacity ${changeFade(live)}ms linear` });
