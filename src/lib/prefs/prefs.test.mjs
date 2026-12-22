@@ -11,7 +11,7 @@ test("prefs: an empty or old row reads as the defaults", () => {
     assert.deepEqual(prefsOf({ bible_version: null, import_lines: null }), defaults);
 });
 
-test("prefs: this computer's Bible version counts only while the church has none", () => {
+test("prefs: the first question's Bible version counts only while none was picked on this computer", () => {
     assert.equal(prefsOf({ bible_version_here: "ARA" }).bible_version, "ARA");
     assert.equal(prefsOf({ bible_version: "", bible_version_here: "ARA" }).bible_version, "ARA");
     assert.equal(prefsOf({ bible_version: "NAA", bible_version_here: "ARA" }).bible_version, "NAA");
