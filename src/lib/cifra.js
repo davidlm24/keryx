@@ -44,8 +44,8 @@ export function chordLinesToInline(raw) {
                 // Never inside the note after the words ("Santo // suave").
                 // In a row sung twice ("//Santo//", sungRow) only its words take them.
                 const twice = sungRow(next) !== next;
-                const from = twice ? /^\s*(\/\/:?\s*)?/.exec(next)[0].length : 0;
-                const end = twice ? next.search(/\s*:?\/\/[^/]*$/) : stripNote(next).length;
+                const from = twice ? /^\s*(\/\/+:?\s*)?/.exec(next)[0].length : 0;
+                const end = twice ? next.search(/\s*:?\/\/+[^/]*$/) : stripNote(next).length;
                 // From the last to the first, each at its column of the line
                 // as typed: the ones put in already never move it.
                 for (const m of [...line.matchAll(/\S+/g)].reverse()) {

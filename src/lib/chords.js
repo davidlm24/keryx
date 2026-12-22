@@ -64,14 +64,16 @@ const NOTE_MARK_RE = /(^|[^:])\/\/(.*)$/;
 // Printed lyrics write "cante duas vezes" as //Santo é o Senhor// (or
 // "//: … ://"): a row opened and closed with // is sung (owner 2026-12-22,
 // mark 23 = A). -> it without the marks, what comes after the closing one
-// ("2x") its note; any other row as it is. A count alone is not words.
-const REPEAT_RE = /^\s*\/\/(?=.*[^\s/:\dx()]).*(\/\/\s*$|[^\s/:]\/\/|:\/\/\s)/;
+// ("2x") its note, a comma there the words'; any other row as it is. The mark
+// closes against a word, or with only a count after it ("// Santo // 2x").
+// A count alone is not words, and only chords are the band's.
+const REPEAT_RE = new RegExp("^\\s*//(?!N).*(//N|[^\\s/:]//|://\\s)".replace(/N/g, "([\\s/:\\d().x]|bis|vez(es)?)*$"), "i");
 export const sungRow = (line) => {
     const s = String(line ?? "");
-    if (!REPEAT_RE.test(stripLine(s))) return s;
-    const [first, ...rest] = s.split(/\s*:?\/\/:?\s*/);
+    const [first, ...rest] = s.replace(/(\S)\s*:?\/\/+([.,;!?]+)/g, "$1$2//").split(/\s*:?\/\/+:?\s*/);
     const note = rest.pop();
-    return `${first}${rest.filter(Boolean).join(" ")}${stripLine(note).trim() ? " // " : note && " "}${note}`;
+    const words = rest.filter(Boolean).join(" ");
+    return !REPEAT_RE.test(stripLine(s)) || isChordLine(words) ? s : `${first}${words}${stripLine(note).trim() ? " // " : note && " "}${note}`;
 };
 export const hasNote = (line) => NOTE_MARK_RE.test(sungRow(line));
 export const noteOf = (line) => { const m = NOTE_MARK_RE.exec(sungRow(line)); return m ? m[2].trim() : ""; };

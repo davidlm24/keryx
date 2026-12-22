@@ -134,9 +134,17 @@ test("a row opened and closed with // is sung, without the marks; // suave and l
         assert.deepEqual([stripNote(row), noteOf(row), isNoteLine(row)], [words, note, false], row);
         assert.equal(sungRow(row), `${words} // ${note}`);
     }
+    // The closing mark may stand apart from the words when only a count is after it.
+    for (const [row, words, note] of [["// Santo é o Senhor // 2x", "Santo é o Senhor", "2x"], ["// Aleluia // (2 vezes)", "Aleluia", "(2 vezes)"], ["//Aleluia // Bis", "Aleluia", "Bis"], ["//: Santo ://2x", "Santo", "2x"]]) {
+        assert.deepEqual([stripNote(row), noteOf(row)], [words, note], row);
+    }
+    // Three times, and a comma after the mark, which is the words'.
+    for (const [row, words] of [["///Santo///", "Santo"], ["//Santo, santo//,", "Santo, santo,"], ["//Glória//, //amém//!", "Glória, amém!"], ["//: Santo ://.", "Santo."]]) assert.deepEqual([stripNote(row), noteOf(row)], [words, ""], row);
     // Notes as before: no closing mark, a count alone, a link, nothing in it.
-    for (const row of ["// suave", "//suave", "// suave // 2x", "// 2x //", "// (2x)", "//", "////", "// ver https://x.org/a"]) assert.deepEqual([isNoteLine(row), sungRow(row)], [true, row], row);
+    for (const row of ["// suave", "//suave", "// suave // forte", "// 2x //", "// (2x)", "// bis //", "//2 vezes//", "//", "////", "// ver https://x.org/a"]) assert.deepEqual([isNoteLine(row), sungRow(row)], [true, row], row);
     for (const row of ["linha // 2x", "a // b //", "https://x.org/a//", "linha"]) assert.equal(sungRow(row), row);
+    // Only chords: how the band plays it, never the congregation's.
+    for (const row of ["// G D/F# Em C //", "//: | G | D | :// 2x", "//[G] [D]//"]) assert.deepEqual([sungRow(row), stripChords(row)], [row, ""], row);
     assert.equal(stripNote("Rompe cadeias // 2x"), "Rompe cadeias");
     // The finding's own lyrics.
     const text = "Santo, santo\n//Santo é o Senhor//\nCantarei // de todo o coração\n// Aleluia //\n// suave";

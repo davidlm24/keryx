@@ -74,4 +74,6 @@ test("chords over a row opened and closed with // go into its words, never into 
     assert.equal(chordLinesToInline("G                    D\n//: Santo é o Senhor ://"), "//: [G]Santo é o Senhor[D] ://");
     assert.equal(chordLinesToInline(" G                     D\n//Santo é o Senhor// 2x"), "//[G]Santo é o Senhor[D]// 2x");
     for (const row of ["//[G]Santo é[D] o Senhor//", "//: [G]Santo é o Senhor[D] ://", "//[G]Santo é o Senhor[D]// 2x"]) assert.equal(stripChords(row), "Santo é o Senhor");
+    assert.equal(chordLinesToInline("G\n///Santo///"), "///[G]Santo///");
+    assert.equal(chordLinesToInline("G           D\n// Aleluia // 2x"), "// [G]Aleluia[D] // 2x");
 });
