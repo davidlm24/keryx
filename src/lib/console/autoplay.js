@@ -189,7 +189,8 @@ export const itemEnded = (o) => endedAt(o) !== null;
 //          after AWAY_MS without a look: the PC slept with the item on air.
 //   training: the air is the training's copy; coming or going, it is another air.
 // A song counts as it was sent, with its playback or its lyrics alone
-// (songAsSent), whatever its file does meanwhile. What came back on air with
+// (songAsSent), whatever its file does meanwhile. `base`: the lists already
+// playing when it was sent (putOver). What came back on air with
 // the item (a Desfazer: the song under the timer, the music) is not new.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
@@ -212,7 +213,7 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
     song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
+    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), base: same && sent === watch.sent ? watch.base : listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.
@@ -240,12 +241,33 @@ export function nextPlayable(items, currentId) {
     return list.slice(i + 1).find((x) => !isSection(x) && x.enabled !== false && !x.lost) || null;
 }
 
+// "Ele espera você" (December 2026, mark 20 = A). The Tela preta or the Logo
+// over the item that ended ("" = the screens show it): the wait is held, the
+// row says so (heldSay), and it starts again when the cover comes off.
+export const coverOn = (live) => (live?.screen === "black" ? "Tela preta" : live?.screen === "logo" ? "Logo" : "");
+export const heldSay = ({ cover, nextId, fromId }) => `${cover}: ${nextId && nextId === fromId ? "a repetição espera" : "o próximo espera"}`;
+// What the operator put over the item after it was sent (a verse, an aviso, a
+// timer, a picture, a clip), its layer, or null: the Setlist never takes that
+// off by itself. `watch`: watchStep's. What was there before the item is not
+// over it: an older song under a video that ended, the avisos going round
+// under a music.
+export function putOver(live, item, watch) {
+    const layer = ["video", "tool", "communication", "media", "content"].find((k) => live?.[k]);
+    const top = layer && live[layer];
+    if (!top || !watch || !(airedAt(top) > watch.sent)) return null;
+    if (item?.contentId && [top, ...(top.playlist || [])].some((x) => x.id === item.contentId)) return null;
+    return TYPE(item) === "AUDIO" && top.playlist && listsOn(live)[layer] === watch.base?.[layer] ? null : layer;
+}
+
 // Whether the Setlist may move on now. Locked: nothing new goes on air
-// (Travar telas). No way out for the sound (`projectorOpen` false: only the
+// (Travar telas). Something put over the item, or the screens covered: it
+// waits (above). No way out for the sound (`projectorOpen` false: only the
 // browser preview with its Projeção tab closed; the desktop's sound engine
 // always plays) with something to hear: it stops and says so (amber).
-export function shouldAdvance({ locked = false, projectorOpen = true, hasSound: sound = false } = {}) {
+export function shouldAdvance({ locked = false, over = false, covered = false, projectorOpen = true, hasSound: sound = false } = {}) {
     if (locked) return { ok: false, why: "locked" };
+    if (over) return { ok: false, why: "over" };
+    if (covered) return { ok: false, why: "covered" };
     if (!projectorOpen && sound) return { ok: false, why: "projector" };
     return { ok: true, why: null };
 }
@@ -288,6 +310,7 @@ export const waitOver = (pending, live, now) => now - onClock(pending, live).unt
 // What the console says (pt-BR, the mockup's words).
 export const AUTOPLAY_SAY = {
     locked: "Telas travadas: a Setlist não avançou.",
+    over: "O item terminou por baixo do que está no ar: a Setlist espera você.",
     projector: "A janela do projetor está fechada: a Setlist parou. Abra a Projeção em Saídas.",
     last: "Era o último item: a Setlist parou.",
     cancel: "Cancelado: o próximo não entra sozinho.",

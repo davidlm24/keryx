@@ -26,7 +26,7 @@ import useRowStep from "./useRowStep";
 import { menuItem } from "@/lib/console/menuLabels";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { usePrefs } from "@/hooks/useUser";
-import { END_ACTIONS, END_LABEL, END_ICON, END_TIP, endChoice, NO_DURATION, gapOf, gapLabel, pauseWord, GAPS } from "@/lib/console/autoplay";
+import { END_ACTIONS, END_LABEL, END_ICON, END_TIP, endChoice, NO_DURATION, gapOf, gapLabel, pauseWord, GAPS, heldSay } from "@/lib/console/autoplay";
 import { isYouTubeRow, linkNote } from "@/lib/youtubeLinks";
 import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { editsInWindow } from "@/lib/console/mediaEdit";
@@ -112,9 +112,11 @@ export function SetlistFooter({ autoplay, prev, next, onStep, count = "" }) {
 }
 
 // "Próximo em 5 s · Cancelar" on the next row while the pause counts down;
-// amber when the Setlist stopped instead (the projector window closed).
+// "Tela preta: o próximo espera" while the screens are covered; amber when
+// the Setlist stopped instead (the projector window closed).
 function NextChip({ pending, onCancel }) {
     const now = useLiveNow(250, pending.kind === "count");
+    if (pending.kind === "held") return <span className="rund-cd is-held" title={`${heldSay(pending)}. A contagem recomeça quando as telas voltarem a mostrar`}>{pending.cover}<span className="rund-cd-w">{heldSay(pending).slice(pending.cover.length)}</span></span>;
     if (pending.kind !== "count") return <span className="rund-cd is-warn" title="A Setlist parou: a janela do projetor está fechada. Abra a Projeção em Saídas e envie este item">Parou<span className="rund-cd-w">: projetor fechado</span></span>;
     const left = Math.max(1, Math.ceil((pending.until - (now || keryx.live.now())) / 1000));
     return (

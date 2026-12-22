@@ -20,8 +20,8 @@ export const playbackGone = (song) => Boolean(song?.audio_url && (song.mediaMiss
 // with a song saved here never puts the older lyric back). `duration`: the
 // song's own, for the Setlist item made of it (DEZ-430); never in `args`,
 // content.show does not know it. `takeId`: the version of its playback the
-// item picked, here or not: no other takes its place (in the ref too: a song brought back
-// plays the same one, songBack.js).
+// item picked, here or not: no other takes its place (in the ref too: a song
+// brought back plays the same one, songBack.js).
 export function songStage(row, ref = {}, themes = []) {
     const gone = playbackGone(row) ? { why: row.mediaSyncing ? "syncing" : "missing", word: songMedia(row).video ? "vídeo" : "playback" } : null;
     const song = gone ? { ...row, audio_url: "" } : row;
