@@ -5,6 +5,7 @@ import { Btn, Empty, Seg } from "../kx";
 import { Switch, desktopOnly, CfgKey, Reading, FormRow, CfgGroup } from "./parts";
 import { useDisplays } from "./useDisplays";
 import { useLibrary } from "../useConsoleData";
+import { appVersion } from "../packages";
 import OutputPreview from "./OutputPreview";
 import { normalizePref, isDefaultPref, designOf, outputLook } from "@/lib/outputPrefs";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
@@ -328,7 +329,7 @@ export default function TelasSection({ c, onOpenScreen }) {
     // output's screen and "Abrir ao iniciar", and every page's Ajustes.
     const exportPrefs = async () => {
         try {
-            const file = buildOutputsFile({ outputs, prefRows, themes, layouts: layoutRows, displays: list, appVersion: keryx.versions?.app || "" });
+            const file = buildOutputsFile({ outputs, prefRows, themes, layouts: layoutRows, displays: list, appVersion: await appVersion() });
             const res = await displays.exportFile(JSON.stringify(file, null, 2), fileName());
             if (res?.error) c.say(res.error.message);
             else if (res?.data?.file) c.say(`Ajustes das saídas exportados: ${res.data.file}`);

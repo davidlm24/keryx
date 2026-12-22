@@ -20,6 +20,11 @@ export function needsPoster(row) {
     return row.type === "image" && /\/media\//.test(url) && stillPicture(url);
 }
 
+// An audio file whose length nobody read yet (the import saves 0): the console
+// reads it once (usePosterBackfill). The Mídia's grid used to open every audio
+// of the church for it, known or not (DEZ-209).
+export const needsLength = (row) => row?.type === "audio" && !row.missing && !(Number(row.duration) > 0) && String(row.file_url || "").startsWith("http");
+
 // What a gallery tile draws for a picture: its small copy once it is here,
 // else the file. (A video's tile is its still, VideoStill or the row's.)
 export const tileUrl = (row) => (row?.thumbnail_url && !row.posterSyncing ? row.thumbnail_url : row?.file_url || "");

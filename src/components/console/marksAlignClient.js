@@ -5,16 +5,15 @@
 // decoded here once more), then the harmony in a worker
 // (audioAlign.worker.js), so the page keeps playing. Console only.
 import { ALIGN_SR, mixDown } from "@/lib/console/audioAlign";
+import { readSound } from "@/lib/console/soundFile";
 
-// The last two files decoded (the reference and the playback of a page).
+// The last two files decoded (the reference and the playback of a page),
+// until the page closes (forgetDecoded): a song's samples are 26 MB.
 const DECODED = new Map();
-export async function decodeMono(url) {
+export const forgetDecoded = () => DECODED.clear();
+async function decodeMono(url, signal) {
     if (DECODED.has(url)) return DECODED.get(url);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buf = await res.arrayBuffer();
-    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const audio = await new Ctx(1, 1, ALIGN_SR).decodeAudioData(buf);
+    const audio = await readSound(url, ALIGN_SR, { signal });
     const mono = mixDown(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)));
     DECODED.set(url, mono);
     while (DECODED.size > 2) DECODED.delete(DECODED.keys().next().value);
@@ -23,12 +22,13 @@ export async function decodeMono(url) {
 
 // One run: the reference's marks carried to the playback.
 // -> { promise (audioAlign's mapMarks result), cancel }. A file that cannot
-// be read rejects with { unreadable: <its url> }.
+// be read rejects with { unreadable: <its url>, long: it is too long }.
 export function runAlign({ refUrl, playUrl, starts, onProgress }) {
     let worker = null;
     let cancelled = false;
+    const ctrl = new AbortController();
     const promise = (async () => {
-        const read = async (url) => { try { return await decodeMono(url); } catch { throw Object.assign(new Error("unreadable"), { unreadable: url }); } };
+        const read = async (url) => { try { return await decodeMono(url, ctrl.signal); } catch (err) { throw Object.assign(new Error("unreadable"), { unreadable: url, long: err?.long === true }); } };
         onProgress?.(0);
         const ref = await read(refUrl);
         if (cancelled) throw Object.assign(new Error("cancelled"), { cancelled: true });
@@ -51,6 +51,6 @@ export function runAlign({ refUrl, playUrl, starts, onProgress }) {
             worker.postMessage({ ref: a, play: b, starts, sr: ALIGN_SR }, [a.buffer, b.buffer]);
         });
     })();
-    const cancel = () => { cancelled = true; worker?.terminate(); };
+    const cancel = () => { cancelled = true; ctrl.abort(); worker?.terminate(); };
     return { promise, cancel };
 }

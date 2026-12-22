@@ -68,3 +68,9 @@ export function jobLine(job) {
     if (job.phase === "failed") return job.error || "Não foi possível fazer o vídeo.";
     return "";
 }
+
+// The toast when it ends. `beside`: the old video under the name chosen was
+// open in another program, so the new one was kept under another.
+export const savedSay = (job) => (job.beside
+    ? `O arquivo escolhido está aberto em outro programa. O vídeo novo foi salvo como ${job.out}`
+    : `Vídeo com a letra salvo: ${job.out}`);

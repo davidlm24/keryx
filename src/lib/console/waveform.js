@@ -25,6 +25,18 @@ export function peaks(channels, buckets = BUCKETS) {
     return out;
 }
 
+// Whether a file may be heard whole on the page (soundFile.js): the browser
+// decodes all of it at once, 32 bits a sample, two channels at 44.1 kHz, and
+// holds the file too. `duration` s and `size` bytes, 0 or none = unknown.
+export const MAX_SOUND_S = 20 * 60;
+const MAX_BYTES = 800e6;
+export function canReadWave({ duration, size } = {}) {
+    const s = Number(duration) > 0 ? Number(duration) : 0;
+    const bytes = Number(size) > 0 ? Number(size) : 0;
+    if (!s) return bytes <= MAX_BYTES / 2;
+    return s <= MAX_SOUND_S && bytes + s * 44100 * 4 * 2 <= MAX_BYTES;
+}
+
 // One height (0–1) per column of a window `span` seconds wide from `from`,
 // over a song `duration` seconds long; beyond the file, 0.
 export function columns(p, duration, from, span, width) {
