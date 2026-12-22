@@ -28,7 +28,7 @@ function fakeGerar({ requests = [], linked = [], messages = [], lock = () => nul
             if (method === "GET" && path.startsWith("event_live_requests?select=*")) return requests;
             if (method === "GET" && path.startsWith("event_live_requests?select=status,version")) return fresh ? [fresh] : [];
             if (method === "GET" && path.startsWith("keryx_request_links?")) return linked;
-            if (method === "GET" && path.startsWith("event_live_messages?")) return messages;
+            if (method === "GET" && path.startsWith("event_live_messages?")) return typeof messages === "function" ? messages(path) : messages;
             if (method === "GET" && path.startsWith("events?")) return [EV];
             if (method === "POST" && path === "keryx_request_links") {
                 const err = lock(opts.body.request_id);
@@ -201,4 +201,117 @@ test("what this computer brought queues its files (wave 4)", async () => {
     await inbox.pass();
     assert.deepEqual(queued, ["r11"]);
     assert.ok(ran >= 1);
+});
+
+// The GERAR's chat as it answers: after the cursor asked for, oldest first.
+const chatOf = (messages) => (path) => {
+    const at = decodeURIComponent(/created_at=gt\.([^&]+)/.exec(path)[1]);
+    return messages.filter((m) => m.created_at > at).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+};
+const msg = (id, at) => ({ id, event_id: "ev-1", side: "team", sender_name: "Ana", text: id, created_at: `2026-11-23T${at}Z`, events: EV });
+const settle = () => new Promise((r) => setTimeout(r, 10));
+
+test("a live message never jumps over the ones not brought yet (DEZ-075)", async () => {
+    const messages = [msg("a", "19:01:00"), msg("b", "19:02:00")];
+    const g = fakeGerar({ messages: chatOf(messages) });
+    const got = [];
+    let mute = true;
+    const cons = { deliver: async ({ items }) => { if (mute) return { error: "timeout" }; got.push(...items.map((i) => i.message.id)); return { results: [] }; } };
+    const { inbox, settings } = make(g, cons);
+    inbox.start();
+    await inbox.pass(); // the console is still loading: nothing taken, the cursor stays
+    mute = false;
+    messages.push(msg("c", "19:03:00"));
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: { ...msg("c", "19:03:00"), events: undefined } });
+    await settle();
+    assert.deepEqual(got, ["a", "b", "c"], "all three, in order, as soon as the live one came");
+    assert.equal(settings.data.gerar.msgCursor, "2026-11-23T19:03:00Z");
+    await inbox.pass();
+    assert.deepEqual(got, ["a", "b", "c"], "never handed over again: one the operator deleted would come back");
+    inbox.stop();
+});
+
+test("a live message behind the cursor (two sent at once) still comes, once; the desk's own asks nothing", async () => {
+    const messages = [msg("b", "19:02:00.200")];
+    const g = fakeGerar({ messages: chatOf(messages) });
+    const got = [];
+    const cons = { deliver: async ({ items }) => { got.push(...items.map((i) => i.message.id)); return { results: [] }; } };
+    const { inbox } = make(g, cons);
+    inbox.start();
+    await inbox.pass();
+    const late = msg("a", "19:02:00.100");
+    messages.push(late);
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: late });
+    await settle();
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: msg("b", "19:02:00.200") });
+    await settle();
+    assert.deepEqual(got, ["b", "a"]);
+    const asked = g.calls.length;
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: { ...msg("d", "19:05:00"), side: "desk" } });
+    await settle();
+    assert.equal(g.calls.length, asked);
+    inbox.stop();
+});
+
+test("a long backlog comes page by page, with no hole when a live message arrives in the middle", async () => {
+    const at = (i) => new Date(Date.parse("2026-11-23T19:00:00Z") + i * 1000).toISOString();
+    const messages = Array.from({ length: 250 }, (_, i) => ({ ...msg(`m${i}`, "00:00:00"), created_at: at(i) }));
+    const paged = chatOf(messages);
+    const g = fakeGerar({ messages: (path) => paged(path).slice(0, 200) });
+    const got = [];
+    const cons = { deliver: async ({ items }) => { got.push(...items.map((i) => i.message.id)); return { results: [] }; } };
+    const { inbox } = make(g, cons);
+    inbox.start();
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: messages[249] });
+    await settle();
+    assert.equal(new Set(got).size, 250);
+    assert.equal(got.length, 250, "each one once");
+    inbox.stop();
+});
+
+test("a live message that finds the console closed waits for the next pass", async () => {
+    const messages = [];
+    const g = fakeGerar({ messages: chatOf(messages) });
+    const got = [];
+    let mute = true;
+    const cons = { deliver: async ({ items }) => { if (mute) return { error: "closed" }; got.push(...items.map((i) => i.message.id)); return { results: [] }; } };
+    const { inbox } = make(g, cons);
+    inbox.start();
+    await inbox.pass();
+    messages.push(msg("a", "19:01:00"));
+    inbox._onChange({ table: "event_live_messages", eventType: "INSERT", new: messages[0] });
+    await settle();
+    mute = false;
+    await inbox.pass();
+    assert.deepEqual(got, ["a"]);
+    inbox.stop();
+});
+
+test("a download that takes long never holds the search for requests and chat (DEZ-083)", async () => {
+    const g = fakeGerar({ requests: [req("r12")] });
+    const cons = fakeConsole();
+    const files = { queue: () => {}, run: () => new Promise(() => {}) };
+    const settings = memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" });
+    const inbox = createGerarInbox({ link: g.link, deliver: cons.deliver, settings, files, log: () => {}, timers: manual() });
+    const asked = () => g.calls.filter((c) => c.path.startsWith("event_live_requests?select=*")).length;
+    let passes = 0;
+    inbox.pass().then(() => { passes += 1; });
+    await settle();
+    inbox.pass().then(() => { passes += 1; });
+    await settle();
+    assert.equal(asked(), 2);
+    assert.equal(passes, 2);
+});
+
+test("the session refused while a file came down: the inbox stops", async () => {
+    const g = fakeGerar();
+    const cons = fakeConsole();
+    const files = { queue: () => {}, run: async () => { throw pgError("42501", 403); } };
+    const settings = memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" });
+    const inbox = createGerarInbox({ link: g.link, deliver: cons.deliver, settings, files, log: () => {}, timers: manual() });
+    inbox.start();
+    await inbox.pass();
+    await settle();
+    assert.equal(g.state.refused, "revoked");
+    assert.equal(inbox.running(), false);
 });

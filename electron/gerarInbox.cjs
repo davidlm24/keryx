@@ -22,7 +22,8 @@
 // The chat has no lock in the GERAR: the console finds a row by its GERAR id
 // (external_id) and a message two computers both brought shows once in the
 // Painel (oneGerarCopy); a cursor (the newest message brought) keeps the
-// catch-up short.
+// catch-up short. The chat is always read from the cursor on, a live message
+// too (chat): the cursor never passes one not brought yet.
 //
 // A 42501 on a read is the GERAR refusing this device: precisa de você
 // (gerarLink.refused), no loop.
@@ -31,6 +32,8 @@ const RESERVE_MS = 60 * 1000;
 // The Realtime token is renewed this often (the access token lasts an hour).
 const REAUTH_MS = 20 * 60 * 1000;
 const PAGE = 200;
+// How many chat messages are remembered as brought (or waiting) here.
+const KEEP = 500;
 const ACTIVE = "not.in.(completed,declined,cancelled)";
 // How far back the state of what this computer brought is kept in step.
 const STATUS_DAYS = 3;
@@ -147,17 +150,59 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
             // Its attached files come down next (gerarFiles.cjs).
             if (files) files.queue(req.id);
         }
+        bringFiles();
+    }
+
+    // The attached files come down on their own: a download of an hour never
+    // holds a pass (DEZ-083). It runs once however many ask.
+    function bringFiles() {
         if (files) files.run().catch((err) => { if (!guard(err)) log(`[gerar] anexos: ${err.message}`); });
     }
 
+    // -> false when the console did not take them (kept for the next pass).
     async function importMessages(list) {
         const team = list.filter((m) => m && m.side === "team");
-        if (!team.length) return;
+        if (!team.length) return true;
         for (const m of team) if (!m.events && m.event_id) m.events = await eventOf(m.event_id);
         const results = await hand(team.map((m) => ({ type: "message", message: m })));
-        if (!results) return;
+        if (!results) return false;
+        for (const m of team) {
+            brought.add(m.id);
+            if (brought.size > KEEP) brought.delete(brought.values().next().value);
+        }
         const newest = team.reduce((at, m) => (m.created_at > at ? m.created_at : at), "");
         setCursor(newest);
+        return true;
+    }
+
+    // The chat since the cursor, one read at a time. `live`: the rows Realtime
+    // brought and nobody took yet; one behind the cursor (two sent at once) is
+    // not in what is read, so it goes too, unless it already went (`brought`:
+    // the operator may have deleted it). A full page = there is more: read on.
+    const live = new Map();
+    const brought = new Set();
+    let chatting = null;
+    let chatAgain = false;
+    async function readChat() {
+        if (!deviceId()) return;
+        const late = [...live.values()];
+        const rows = await link.rest("GET", `event_live_messages?select=id,event_id,side,sender_name,text,link,created_at,${EVENT_EMBED}&side=eq.team&created_at=gt.${enc(cursor())}&order=created_at.asc&limit=${PAGE}`);
+        const list = Array.isArray(rows) ? [...rows] : [];
+        for (const m of list) remember(m);
+        const more = list.length >= PAGE;
+        for (const m of late) if (!brought.has(m.id) && !list.some((x) => x.id === m.id) && !(more && m.created_at > cursor())) list.push(m);
+        if (!(await importMessages(list))) return;
+        for (const m of late) live.delete(m.id);
+        if (more) chatAgain = true;
+    }
+    function chat(row = null) {
+        if (row) live.set(row.id, row);
+        if (live.size > KEEP) live.delete(live.keys().next().value);
+        if (chatting) { chatAgain = true; return chatting; }
+        chatting = (async () => {
+            do { chatAgain = false; await readChat(); } while (chatAgain);
+        })().finally(() => { chatting = null; });
+        return chatting;
     }
 
     async function statusUpdates(list) {
@@ -183,9 +228,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         const since = new Date(now() - STATUS_DAYS * 86400000).toISOString();
         const linked = await link.rest("GET", `keryx_request_links?select=request_id,event_live_requests(${REQUEST_COLS})&device_id=eq.${enc(me)}&keryx_message_id=not.is.null&imported_at=gte.${enc(since)}&limit=${PAGE}`);
         await statusUpdates((Array.isArray(linked) ? linked : []).map((l) => l.event_live_requests).filter(Boolean));
-        const msgs = await link.rest("GET", `event_live_messages?select=id,event_id,side,sender_name,text,link,created_at,${EVENT_EMBED}&side=eq.team&created_at=gt.${enc(cursor())}&order=created_at.asc&limit=${PAGE}`);
-        for (const m of Array.isArray(msgs) ? msgs : []) remember(m);
-        await importMessages(Array.isArray(msgs) ? msgs : []);
+        await chat();
     }
 
     // One pass at a time; a call while one runs asks for one more after it.
@@ -196,7 +239,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
                 again = false;
                 try {
                     await catchUp();
-                    if (files) await files.run();
+                    bringFiles();
                 } catch (err) {
                     if (!guard(err)) log(`[gerar] busca: ${err.status || ""} ${err.pg || ""} ${err.message}`);
                 }
@@ -213,7 +256,8 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         const row = payload && payload.new;
         if (!row) return;
         if (table === "event_live_messages" && payload.eventType === "INSERT") {
-            importMessages([row]).catch((err) => { if (!guard(err)) log(`[gerar] chat: ${err.message}`); });
+            if (row.side !== "team") return; // the desk's own
+            chat(row).catch((err) => { if (!guard(err)) log(`[gerar] chat: ${err.message}`); });
         } else if (table === "event_live_requests" && payload.eventType === "INSERT") {
             if (["completed", "declined", "cancelled"].includes(row.status)) return;
             importRequests([row]).catch((err) => { if (!guard(err)) log(`[gerar] pedido: ${err.message}`); });
