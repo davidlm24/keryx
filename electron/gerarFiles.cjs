@@ -11,7 +11,13 @@
 // got: { id: the file already copied }, tries: { id: n }, failed }]): a
 // download cut short (KERYX closed, no internet, a transfer that broke or
 // went silent) is done again at the next pass, and a file the console did not
-// answer for is only handed over again. Never twice the same attachment.
+// answer for is only handed over again. Never twice the same attachment
+// ("gerar".filesSeen: the ones already dealt with here).
+//
+// The GERAR opens "attach a file" only once the request exists, so with KERYX
+// connected the request is already here, its files asked for and found none,
+// when the file is sent: each pass (and each change of a request) also asks
+// for the attachments made lately (late).
 
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -26,6 +32,13 @@ const IDLE_MS = 60 * 1000;
 // A file that breaks (or that the console cannot write) this many times is a
 // failure: it never holds the queue, nor comes down for ever.
 const MAX_TRIES = 5;
+// How far back an attachment made after its request is looked for, and how
+// many ids are remembered as dealt with.
+const LATE_DAYS = 14;
+const LATE = 200;
+const SEEN = 500;
+// A request nobody works on any more.
+const CLOSED = ["completed", "declined", "cancelled"];
 const enc = encodeURIComponent;
 // What the Mídia takes (a video, an audio, a picture, a PDF); any other
 // attachment stays in the GERAR (src/lib/console/gerarImport.js gerarMediaType).
@@ -33,19 +46,34 @@ const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|mp3|m4a|wav|ogg|aac|flac|jpe?g|png|we
 // A storage path, each segment encoded, its slashes kept.
 const storagePath = (p) => String(p || "").split("/").map(enc).join("/");
 
-function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn, timers = { setTimeout, clearTimeout } }) {
+// The pedidos whose file never came on an older version (again, below), of the
+// ServiceMessage rows: the card still says so, and neither the operator
+// (Atendido: the file was brought by hand, or not needed) nor the GERAR closed
+// them. -> their GERAR ids.
+const withoutFile = (rows) => (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && r.external_id && r.gerar_file && r.status !== "done" && !CLOSED.includes(r.gerar_status)).map((r) => String(r.external_id));
+
+function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn, now: clock = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
     let running = null;
+    let asked = false;
 
     const cfg = () => {
         const c = settings.get(KEY, null);
         return c && typeof c === "object" ? c : {};
     };
     const list = () => (Array.isArray(cfg().files) ? cfg().files : []);
+    // Past the most it holds, the ones of before (`old`) go first.
     const save = (next) => {
         const c = cfg();
         if (!c.device) return;
-        settings.set(KEY, { ...c, files: next.slice(-MAX_QUEUE) });
+        const kept = next.length > MAX_QUEUE ? [...next.filter((e) => e.old), ...next.filter((e) => !e.old)].slice(-MAX_QUEUE) : next;
+        settings.set(KEY, { ...c, files: kept });
     };
+    // The attachments already dealt with: brought here, or given up on.
+    const seen = () => (Array.isArray(cfg().filesSeen) ? cfg().filesSeen : []);
+    const dealt = (id) => { if (cfg().device) settings.set(KEY, { ...cfg(), filesSeen: [...seen().filter((x) => x !== id), id].slice(-SEEN) }); };
+    // What the Mídia takes and was not dealt with yet.
+    const wanted = (a) => Boolean(a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !seen().includes(a.id));
     const update = (requestId, fn) => save(list().map((e) => (e.requestId === requestId ? fn(e) : e)));
     const remove = (requestId) => save(list().filter((e) => e.requestId !== requestId));
 
@@ -106,22 +134,47 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     // KERYX 0.2.33 to 0.2.38 took every copy for a failure, so no attachment
     // ever came and the queue forgot it: the requests THIS computer brought
     // (its links in the GERAR) whose card says "arquivo não veio", or still
-    // "baixando…" (failedBefore: their GERAR ids), go through the queue again,
-    // once (`filesAgain`).
+    // "baixando…" (failedBefore: their GERAR ids, withoutFile), go through the
+    // queue again, once (`filesAgain`), after what comes now (`old`).
     async function again() {
         if (!failedBefore || !cfg().device || cfg().filesAgain) return;
         try {
             const ids = [...new Set(failedBefore() || [])].slice(-MAX_QUEUE);
             const rows = ids.length ? await link.rest("GET", `keryx_request_links?select=request_id&device_id=eq.${enc(cfg().device.id)}&request_id=in.(${ids.map(enc).join(",")})`) : [];
             const mine = new Set((Array.isArray(rows) ? rows : []).map((r) => r && r.request_id));
-            for (const id of ids) if (mine.has(id)) queue(id);
+            for (const id of ids) if (mine.has(id)) queue(id, true);
         } catch (err) {
             // No answer, or this device out: the next pass asks again. Anything
             // else never holds the files that come now.
-            if (err.code === "offline" || err.code === "needs" || err.pg === "42501") throw err;
+            if (stops(err)) throw err;
             log(`[gerar] anexos de antes: ${err.message}`);
         }
         if (cfg().device) settings.set(KEY, { ...cfg(), filesAgain: true });
+    }
+
+    // The attachments made lately on a request THIS computer brought (its link
+    // in the GERAR) and nobody closed: a file attached after the request came
+    // here. `others`: the ones of another computer's requests, asked once.
+    const stops = (err) => err.code === "offline" || err.code === "needs" || err.pg === "42501";
+    const others = new Set();
+    async function late() {
+        if (!cfg().device) return;
+        try {
+            const since = new Date(clock() - LATE_DAYS * 86400000).toISOString();
+            const rows = await link.rest("GET", `attachments?select=id,owner_id,file_name,storage_path&owner_type=eq.live_request&created_at=gte.${enc(since)}&order=created_at.desc&limit=${LATE}`);
+            const news = (Array.isArray(rows) ? rows : []).filter((a) => wanted(a) && a.owner_id && !others.has(a.id) && !list().some((e) => e.requestId === a.owner_id)).reverse();
+            if (!news.length) return;
+            const owners = [...new Set(news.map((a) => a.owner_id))];
+            const links = await link.rest("GET", `keryx_request_links?select=request_id,event_live_requests(status)&device_id=eq.${enc(cfg().device.id)}&request_id=in.(${owners.map(enc).join(",")})`);
+            const open = new Set((Array.isArray(links) ? links : []).filter((l) => l && l.event_live_requests && !CLOSED.includes(l.event_live_requests.status)).map((l) => l.request_id));
+            for (const a of news) {
+                if (open.has(a.owner_id)) queue(a.owner_id);
+                else others.add(a.id);
+            }
+        } catch (err) {
+            if (stops(err)) throw err;
+            log(`[gerar] anexos novos: ${err.message}`);
+        }
     }
 
     // One request's files. true = the queue goes on; false = nobody is there
@@ -130,7 +183,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         const now = () => list().find((e) => e.requestId === requestId) || {};
         const note = (key, id, value) => update(requestId, (e) => ({ ...e, [key]: { ...e[key], [id]: value } }));
         const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(requestId)}&order=created_at.asc`);
-        const todo = (Array.isArray(atts) ? atts : []).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !(now().done || []).includes(a.id));
+        const todo = (Array.isArray(atts) ? atts : []).filter((a) => wanted(a) && !(now().done || []).includes(a.id));
         if (todo.length) {
             await tell(requestId, "downloading");
             update(requestId, (e) => ({ ...e, told: true }));
@@ -164,6 +217,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
                 update(requestId, (e) => ({ ...e, failed: true }));
             }
             update(requestId, (e) => ({ ...e, done: [...(e.done || []), att.id] }));
+            dealt(att.id);
         }
         if (waits) return true;
         // The card's last word: with no answer it is said again at the next pass.
@@ -175,24 +229,37 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         return true;
     }
 
-    // A request this computer brought: its files come down next.
-    function queue(requestId) {
+    // A request this computer brought: its files come down next (`old`: one of
+    // before, after the ones of now).
+    function queue(requestId, old = false) {
         if (!requestId || list().some((e) => e.requestId === requestId)) return;
-        save([...list(), { requestId: String(requestId), done: [] }]);
+        save([...list(), { requestId: String(requestId), done: [], ...(old ? { old: true } : {}) }]);
     }
 
     return {
         queue,
-        // One pass over the queue, one file at a time; stops when the GERAR
-        // cannot be reached.
+        // One pass over the queue, one file at a time, each request once; what
+        // is queued meanwhile goes too, before the ones of before. Stops when
+        // the GERAR cannot be reached. Asked while it runs = the late ones are
+        // looked for once more at its end.
         run() {
-            if (running) return running;
+            if (running) { asked = true; return running; }
             running = (async () => {
                 await again();
-                for (const entry of list()) {
-                    const ok = await one(entry);
-                    if (!ok) return;
-                }
+                const tried = new Set();
+                const next = () => {
+                    const left = list().filter((e) => !tried.has(e.requestId));
+                    return left.find((e) => !e.old) || left[0];
+                };
+                do {
+                    asked = false;
+                    await late();
+                    for (let entry = next(); entry; entry = next()) {
+                        tried.add(entry.requestId);
+                        const ok = await one(entry);
+                        if (!ok) return;
+                    }
+                } while (asked);
             })().finally(() => { running = null; });
             return running;
         },
@@ -203,4 +270,4 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     };
 }
 
-module.exports = { createGerarFiles, MAX_BYTES, IDLE_MS, MAX_TRIES };
+module.exports = { createGerarFiles, withoutFile, MAX_BYTES, IDLE_MS, MAX_TRIES };

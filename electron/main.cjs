@@ -32,7 +32,7 @@ const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const { createGerarLink } = require("./gerarLink.cjs");
 const { createGerarInbox, supabaseRealtime } = require("./gerarInbox.cjs");
 const { createGerarOutbox } = require("./gerarOutbox.cjs");
-const { createGerarFiles } = require("./gerarFiles.cjs");
+const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
@@ -961,8 +961,7 @@ app.whenReady().then(async () => {
         deliver: gerarDeliver,
         importFile: ({ sourcePath, name }) => importMedia({ mediaDir, sourcePath, name }, { log: (m) => logger.warn(m) }),
         tmpDir: path.join(dataDir, "gerar-anexos"),
-        failedBefore: () => store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido" }, "sentAt"])
-            .filter((r) => r.external_id && r.gerar_file && r.gerar_status !== "cancelled" && r.gerar_status !== "declined").map((r) => String(r.external_id)),
+        failedBefore: () => withoutFile(store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido" }, "sentAt"])),
         fetchImpl: googleFetch,
         log: (m) => logger.warn(m),
     });

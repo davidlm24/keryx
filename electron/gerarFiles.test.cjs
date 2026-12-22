@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createGerarFiles } = require("./gerarFiles.cjs");
+const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
 const { importMedia } = require("./mediaImport.cjs");
 
 const CONFIG = { url: "https://gerar.example", anonKey: "anon" };
@@ -30,7 +30,7 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
             asked.push(p);
             if (p.startsWith("keryx_request_links?")) return links;
             assert.match(p, /^attachments\?/);
-            return atts;
+            return typeof atts === "function" ? atts(p) : atts;
         },
     };
     const fetchImpl = async (url, init) => {
@@ -97,7 +97,7 @@ test("the internet blinks in the middle of a file: it stays queued, and the next
 });
 
 test("a file that always breaks: the others behind it still come, and after five times the card says it did not", async () => {
-    const t = setup({ atts: [att("a1", "a.mp4")], body: () => broken("VID") });
+    const t = setup({ atts: (p) => (p.includes("owner_id=eq.") ? [att(`a-${/owner_id=eq\.(\w+)/.exec(p)[1]}`, "a.mp4")] : []), body: () => broken("VID") });
     t.files.queue("r1");
     t.files.queue("r2");
     await t.files.run();
@@ -252,4 +252,73 @@ test("the requests whose files never came (0.2.33 to 0.2.38) are queued again, o
     assert.equal(t.data.gerar.filesAgain, true);
     await t.files.run();
     assert.equal(t.items.filter((i) => i.type === "file").length, 1, "never a second time");
+});
+
+// The GERAR's attachments table: `rows` with their request and when they were
+// made; asked by request, or the ones made lately.
+const tableOf = (rows) => (p) => {
+    const owner = /owner_id=eq\.(\w+)/.exec(p);
+    return rows.filter((r) => (owner ? r.owner_id === owner[1] : r.created_at >= decodeURIComponent(/created_at=gte\.([^&]+)/.exec(p)[1])));
+};
+const made = (id, name, owner, at = new Date().toISOString()) => ({ ...att(id, name), owner_id: owner, created_at: at });
+const openLink = (id, status = "in_review") => ({ request_id: id, event_live_requests: { status } });
+const FILE = { "u1/live_request/r1/a.mp3": "A", "u1/live_request/r1/b.mp3": "B" };
+
+test("a file attached after the request came here (the GERAR's own order) still comes down, once (DEZ-073)", async () => {
+    const rows = [];
+    const t = setup({ atts: tableOf(rows), storage: FILE, links: [openLink("r1")] });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.equal(t.files.pending(), 0, "none yet: the request leaves the queue");
+    rows.push(made("a1", "a.mp3", "r1"));
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "file:r1:a.mp3", "r1:"]);
+    rows.push(made("a2", "b.mp3", "r1"));
+    await t.files.run();
+    await t.files.run();
+    assert.deepEqual(t.imported.map((i) => i.name), ["a.mp3", "b.mp3"], "the second one alone, and never twice");
+    assert.equal(t.files.pending(), 0);
+});
+
+test("a late file of another computer's request, of a closed one, an old one or a .docx: nothing comes, and it is asked once", async () => {
+    const old = new Date(Date.now() - 20 * 86400000).toISOString();
+    const t = setup({ atts: tableOf([made("a1", "a.mp3", "r-other"), made("a2", "a.mp3", "r-closed"), made("a3", "a.mp3", "r1", old), made("a4", "letra.docx", "r1")]), storage: FILE, links: [openLink("r-closed", "completed")] });
+    await t.files.run();
+    await t.files.run();
+    assert.equal(t.fetched.length, 0);
+    assert.equal(t.items.length, 0);
+    assert.equal(t.asked.filter((p) => p.startsWith("keryx_request_links?")).length, 1);
+});
+
+test("a file given up on is not looked for again; asked while a pass runs, the late ones are looked for at its end", async () => {
+    const rows = [made("a1", "sumiu.mp3", "r1")];
+    let after = null;
+    const t = setup({ atts: tableOf(rows), storage: FILE, links: [openLink("r1"), openLink("r2")], answer: (it) => { if (it.state === "failed") after?.(); return { results: [] }; } });
+    after = () => { after = null; rows.push(made("a2", "a.mp3", "r2")); t.files.run(); };
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "r1:failed", "r2:downloading", "file:r2:a.mp3", "r2:"]);
+    await t.files.run();
+    assert.equal(t.fetched.length, 2);
+});
+
+test("the ones of before never hold, nor push out, the file of a pedido that comes now", async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => `o${i}`);
+    const storage = { "u1/live_request/r1/a.mp3": "A" };
+    let first = true;
+    const t = setup({
+        atts: (p) => { const o = /owner_id=eq\.(\w+)/.exec(p); return o ? [att(`a-${o[1]}`, "a.mp3")] : []; },
+        storage, failedBefore: () => ids, links: ids.map((id) => ({ request_id: id })),
+        answer: (it) => { if (first && it.type === "file") { first = false; t.files.queue("new"); } return { results: [] }; },
+    });
+    t.files.queue("now");
+    await t.files.run();
+    const came = t.items.filter((i) => i.type === "file").map((i) => i.requestId);
+    assert.deepEqual(came.slice(0, 2), ["now", "new"], "both before the hundred of before");
+    assert.ok(came.length >= 100);
+});
+
+test("of the pedidos of an older version, only the ones still open ask for their file again", () => {
+    const row = (external_id, extra = {}) => ({ external_id, gerar_file: "failed", status: "", gerar_status: "in_review", ...extra });
+    assert.deepEqual(withoutFile([row("a"), row("b", { gerar_file: "downloading" }), row("c", { gerar_file: "" }), row("d", { status: "done" }), row("e", { gerar_status: "completed" }), row("f", { gerar_status: "cancelled" }), row(""), null]), ["a", "b"]);
+    assert.deepEqual(withoutFile(null), []);
 });

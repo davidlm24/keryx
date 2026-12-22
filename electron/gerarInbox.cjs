@@ -308,6 +308,8 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
             importRequests([row]).catch((err) => { if (!guard(err)) log(`[gerar] pedido: ${err.message}`); });
         } else if (table === "event_live_requests" && payload.eventType === "UPDATE") {
             statusUpdates([row]).catch(() => {});
+            // A file attached to it changes it too (gerarFiles.cjs, late).
+            if (!CLOSED.includes(row.status)) bringFiles();
         }
     }
 
