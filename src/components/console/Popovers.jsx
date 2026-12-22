@@ -3,7 +3,7 @@ import { dblSends } from "./dblSend";
 import { versionsBetween, parseNotes } from "@/lib/console/releaseNotes";
 import { RELEASE_NOTES, RELEASE_IMAGES } from "@/lib/console/releaseNotesData";
 import ShortcutList from "./ShortcutList";
-import { keyHint } from "@/lib/console/keys";
+import { doubleClick, escKey, keyHint } from "@/lib/console/keys";
 import { END_GOES, END_STAYS } from "@/lib/console/airActions";
 import { firstSteps } from "@/lib/console/firstSteps";
 import { usePrefs } from "@/hooks/useUser";
@@ -88,14 +88,14 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
 
 // Ajuda › Primeiros passos (Rodada M0): the console in seven steps
 // (src/lib/console/firstSteps.js), each with the button that opens what it
-// names (`onGo(id)`). Its keys follow the church's Teclas de uma letra.
+// names (`onGo(id)`). Its keys follow the church's Teclas de uma letra, Esc and Duplo clique.
 export function FirstSteps({ open, setOpen, onGo }) {
-    const letters = usePrefs().letter_keys;
+    const prefs = usePrefs();
     const box = useRef(null);
     useDialogFocus(box, open === "passos");
     useDialogStart(box, open === "passos");
     if (open !== "passos") return null;
-    const steps = firstSteps((action) => keyHint(action, letters));
+    const steps = firstSteps((action) => keyHint(action, prefs.letter_keys), { esc: escKey(prefs.esc_key), dbl: doubleClick(prefs.double_click) });
     return (
         <div ref={box} className="dialog fs" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Primeiros passos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Primeiros passos</div>
@@ -342,7 +342,7 @@ export function Outputs({ onSimulate, training, open, setOpen, health, locked, o
             {!rows.length && <Empty icon="monitor" title="Nenhuma saída">No navegador as telas abrem em abas; no computador do culto, em Telas e saídas.</Empty>}
             <div className="kx-menu-sep" />
             {/* Travar telas: rehearse with the screens frozen (shared/live-state.mjs, WHILE_LOCKED). */}
-            <div className="kx-menu-h" title="Com as telas travadas o console prepara normalmente; nada novo vai ao ar. Tela preta, Logo, Limpar e Esc continuam valendo.">
+            <div className="kx-menu-h" title="Com as telas travadas o console prepara normalmente; nada novo vai ao ar. Tela preta, Logo, Limpar e Encerrar continuam valendo.">
                 <span className="kx-section">Travar telas</span><span style={{ flex: 1 }} />
                 <Seg small label="Travar telas" value={locked ? "on" : "off"} onChange={(v) => onLock?.(v === "on")} options={[["off", "Destravadas"], ["on", "Travadas"]]} />
             </div>

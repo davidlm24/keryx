@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { dblSends } from "./dblSend";
+import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field } from "./kx";
@@ -111,7 +111,7 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
             <div className="kx-timer-presets" role="group" aria-label="Timers prontos">
                 {timers.map((t) => (
                     <span key={t.minutes} className={`kx-preset kx-timer-chip ${minutes === t.minutes ? "is-on" : ""}`}>
-                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia · dois cliques mostram nas telas`}
+                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia${dblWord(" · dois cliques mostram nas telas")}`}
                             onClick={() => { setMinutes(t.minutes); onPrepare(timerStage(t.minutes)); }}
                             onDoubleClick={!dblSends() ? undefined : () => { setMinutes(t.minutes); onGo ? onGo(timerStage(t.minutes)) : onPrepare(timerStage(t.minutes)); }}>{minutesLabel(t.minutes)}</button>
                         {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}

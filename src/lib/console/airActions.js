@@ -83,5 +83,11 @@ export function endTip(esc = "end") {
     return `${AIR_ACTIONS.end.label} (pergunta antes) · ${tail}`;
 }
 
+// The Primeiros passos' line on ending it all, by the same choice.
+export function endStep(esc = "end") {
+    const how = esc === "ask" ? "Esc pergunta antes de encerrar" : esc === "off" ? "Esc não encerra: use Encerrar, no Programa" : "Esc encerra na hora";
+    return `${how}; Desfazer (Ctrl+Z) volta o que estava. ${END_STAYS}`;
+}
+
 // The shortcut list's line for a letter key.
 export const airShortcut = (id) => { const a = AIR_ACTIONS[id]; return a ? `${a.label}: ${a.short}` : ""; };

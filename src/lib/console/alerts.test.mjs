@@ -50,7 +50,7 @@ test("locked: a status alert, the word Travadas and Destravar", () => {
     const [card] = alertCards({ locked: true });
     assert.equal(card.role, "status");
     assert.equal(card.title, "Travadas");
-    assert.match(card.tip, /Tela preta, Logo, Limpar e Esc continuam valendo/);
+    assert.match(card.tip, /Tela preta, Logo, Limpar e Encerrar continuam valendo/);
     assert.equal(card.main.label, "Destravar");
     assert.equal(card.menu, null);
 });
