@@ -426,7 +426,7 @@ the times; the top bar's service clock stays.)
   the lesson materials (`BibleMaterial`, grouped by lesson, edited in place:
   slides, quiz, text, video, image, teacher's notes, colours) and, on the
   right, the console's own Programa and Prévia. Materials go on air like
-  any stage (`stageFromMaterial`, `src/lib/console/school.js`, tested):
+  any stage (`stageFromMaterial`, `src/lib/console/stage.js`, tested):
   slides and text as `content` slides (a slide's image is drawn above its
   text), the activities (quiz, Verdadeiro ou falso, Complete a frase,
   Memorizar, Discussão; Rodada E4) as slides carrying `activity`, revealed

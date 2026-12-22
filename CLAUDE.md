@@ -490,8 +490,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   2026-11-09, `noticeHasGround`). Escola bíblica materials go on air as ordinary
   stages (`stageFromMaterial`; teacher notes ride in `content.stage` —
   each question's in `stage.slide_notes` (`materialStage`) —, a video's or a
-  picture's in the media item's `notes`, never on the projector; one saved
-  while on air changes on the screens at once, `materialSave.js`). Each
+  picture's in the media item's `notes`, never on the projector; slides
+  saved while on air change on the screens at once, `materialSave.js`, a video
+  or a picture only when sent again). Each
   student of a turma (`BibleSchoolClass.students[]`) has an `id`: write
   through `writeTurma`, by it, never by position. **Activities** (owner 2026-10-16, Rodada E4): a slide may
   carry `activity` (`ACTIVITY_KINDS` in `shared/live-state.mjs`: choice —
@@ -572,7 +573,7 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   **Nothing enters the Mídia twice without a question** (owner 2026-11-07,
   `src/lib/mediaRepeats.js`, tested): a picked file with the same kind, title
   and size as a Mídia row or one of its versions (a version kept with no name:
-  its size alone; `pickRepeats` in mediaImport.js: the Mídia's Do
+  its size alone, unless the file's name says another key; `pickRepeats` in mediaImport.js: the Mídia's Do
   computador… and the Biblioteca's +), or a YouTube link whose video id is
   already there — in any form of the link, or downloaded (`source_url`):
   `youtubeRow`, also what `mediaFromYouTube` reuses (`force` makes a copy) —
@@ -673,7 +674,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   background); a Mídia picture is "Tirar dos fundos" (its BackgroundPref
   goes, the Mídia keeps it). While a theme, a culto, an aviso or the screens
   still show the file, the BackgroundPref of either is only hidden, for its
-  dim and blur (`backgroundUse.js`), and "Trazer da Mídia…" brings it back.
+  dim and blur (`backgroundUse.js`; the December audit's DEZ-380, still for
+  the owner to confirm), and "Trazer da Mídia…" brings it back.
   A hidden row (an old Oculto too) is never
   listed and offers nothing (`backgroundActions` → []). **The
   categories are the church's** (owner 2026-10-16), **edited inside the
@@ -865,8 +867,8 @@ the warnings stay). **Menus
   (its list, plus the settings a pencil opened; `Measure` in kx.jsx) and
   the No ar strip as tall as the slide on air with the most lines (the
   song's editor decides them; `onAirHeight`): heights the console passes
-  to `fitDock` as `locked` (dock.js, tested) — exact, only for a module
-  alone down a column. They keep the console's 6 px gap: a gap a locked
+  to `fitDock` as `locked` (dock.js, tested) — exact (the strip's up to
+  its cap, below), only for a module alone down a column. They keep the console's 6 px gap: a gap a locked
   module would own is a `.dock-gap` without a handle (Dock.jsx), and a
   neighbour's splitter still resizes the neighbour, the locked one moving
   whole (owner 2026-10-14). **The No ar strip is pinned** (`MODULES.onair.pinned`):
@@ -1334,10 +1336,11 @@ the warnings stay). **Menus
   da tela"; `openEditor`'s `from` carries the label), Esc / the Voltar
   chip / the scrim pop ONE level (the first closes), the (x) closes the
   whole stack, and every exit goes through the page's `escRef`
-  (modes "esc" | "back" | "all" | "detach"; the (x), and what a toast or a
-  detached window opens, ask every page, the top one first, and stop at the
+  (modes "esc" | "back" | "all" | "detach"; the (x), and what a toast
+  opens, ask every page, the top one first, and stop at the
   first that stays: `createLeaving` in nav.js, tested, `leaveWin` in
-  Console.jsx — never `setWin` over a page), so the one unsaved guard asks —
+  Console.jsx — never `setWin` over a page; Configurações asked by a detached
+  window opens a level above, `configFromOutside`), so the one unsaved guard asks —
   **"Mudanças não salvas" via `useConfirm`** (owner's pick, Rodada C;
   Esc answers "continuar"), never the old two-step toast — **with three
   answers** (vistoria de UX 2026-12-07, Fase C, owner's marks C1 = A, C2 =
@@ -1755,7 +1758,7 @@ the warnings stay). **Menus
   colour (owner 2026-11-30, mockup "Console ao vivo", quadro 4 = B; it was
   a dot; `pillState` in caption.js, tested): No ar (green, only while some
   screen shows the item), Nenhuma tela / No ar / Projetor fechado / YouTube
-  recusou (orange: none open or showing it, a screen leaving it out, an output failing),
+  recusou / Não abriu (orange: none open or showing it, a screen leaving it out, an output failing),
   Travado (blue), Tela preta / Logo (the covered look, the item under it as
   the title), Nada no ar (grey) — the Barra do ar was weighed and not
   built —, the title (fg-1, **no "Programa"
@@ -3610,7 +3613,7 @@ com o alternador Temas | Telas e o guarda de dois toques) morreu: a rota
     tracejado); a lista mostra a regra como chip (`whenLabel`, as palavras
     do select Aparece; nenhum para Sempre), esmaece a linha e traceja o
     olho, e o tooltip do canvas e a linha sob ele dizem o porquê e a saída
-    (`ghostReason`). **Rodada P, P8-3 = A** (owner 2026-10-22;
+    (`ghostReason`; os dois em layoutEditor.js). **Rodada P, P8-3 = A** (owner 2026-10-22;
     `src/lib/layoutEditor.js`, testado, fora do caminho das saídas, com as
     dicas do Adicionar, `ELEMENT_HINTS`): a barra de texto fixa no topo da
     coluna enquanto um elemento de texto está marcado (o tamanho num
