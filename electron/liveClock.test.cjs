@@ -92,6 +92,7 @@ test("the time a tool, an aviso and the palco's message have left stays the same
     const pc = computer();
     const { live, rules } = await onAir(pc);
     live.call("stage.set", { text: "Repete", minutes: 3 });
+    live.call("alert.show", { message: "Carro" });
     live.call("tool.show", { mode: "timer", durationMs: 5 * MIN });
     pc.pass(MIN);
     pc.wall -= 10 * MIN;
@@ -100,6 +101,7 @@ test("the time a tool, an aviso and the palco's message have left stays the same
     near(rules.toolTime(doc.tool, doc.serverNow) / 1000, 240, "the timer");
     near((doc.stage.until - doc.serverNow) / 1000, 120, "the palco's countdown");
     assert.equal(doc.tool.endsAt - doc.tool.startedAt, 5 * MIN, "still a 5 min timer");
+    near((doc.serverNow - rules.airedAt(doc.alert)) / 1000, 60, "how long the Aviso rápido is up (the Painel)");
     live.call("communication.show", { item: { type: "countdown", duration: 300, text: "Já" } });
     const at = live.get().communication.startedAt;
     pc.pass(MIN);

@@ -5,7 +5,7 @@
 // hours asleep as played (DEZ-316, DEZ-317). Here is what the holder of the
 // state (live.cjs) does about each:
 //   - the clock moved: every time that counts moves with it, in one change;
-//     what says WHICH item is on air (content.startedAt, shownAt) never does —
+//     what says WHICH item is on air (startedAt, shownAt, alert.since) never does —
 //     the screens key their entrances, ghosts and chimes by it —, its layer
 //     says how much it moved (`moved`, airedAt);
 //   - the PC sleeps: what plays waits, paused, where it was, as after a
@@ -40,7 +40,7 @@ const playbackPlus = (p, ms) => (p ? { ...plus(p, ms, "at"), ...(p.ramp ? { ramp
 // clock right (a PC that started years behind): it is right as it is.
 function shift(state, ms, was = Infinity) {
     const next = { clockMoved: (state.clockMoved || 0) + ms };
-    const movedBy = (l) => ({ ...l, ...((l.startedAt ?? l.shownAt ?? 0) + (l.moved || 0) > was ? {} : { moved: (l.moved || 0) + ms }) });
+    const movedBy = (l) => ({ ...l, ...((l.startedAt ?? l.shownAt ?? l.since ?? 0) + (l.moved || 0) > was ? {} : { moved: (l.moved || 0) + ms }) });
     for (const k of ["media", "video", "audio"]) if (state[k]) next[k] = { ...movedBy(state[k]), playback: playbackPlus(state[k].playback, ms) };
     const c = state.content;
     if (c) {
@@ -49,6 +49,7 @@ function shift(state, ms, was = Infinity) {
         if (c.revealed) next.content.revealed = Object.fromEntries(Object.entries(c.revealed).map(([i, r]) => [i, plus(r, ms, "at")]));
     }
     if (state.communication) next.communication = movedBy(state.communication);
+    if (state.alert) next.alert = movedBy(state.alert);
     if (state.tool && !(state.tool.startedAt > was)) next.tool = plus(state.tool, ms, "startedAt", "endsAt");
     if (state.session && !(state.session.startedAt > was)) next.session = plus(state.session, ms, "startedAt", "itemAt");
     if (state.ended) next.ended = plus(state.ended, ms, "at");

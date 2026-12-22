@@ -1375,7 +1375,7 @@ export function mainLayer(state) {
 
 // When a layer went on air, on the clock as it is now: the computer's may have
 // been put right since (`moved`, electron/liveClock.cjs).
-export const airedAt = (l) => (l?.startedAt ?? l?.shownAt ?? 0) + (l?.moved || 0);
+export const airedAt = (l) => (l?.startedAt ?? l?.shownAt ?? l?.since ?? 0) + (l?.moved || 0);
 
 // Seconds into the media at time `now`.
 export function livePosition(playback, now) {
