@@ -13,6 +13,7 @@ import { presentationBlock, pagesLabel } from "../presentation.js";
 import { findBook } from "../bibleBooks.js";
 import { referenceFrom } from "./quickRef.js";
 import { songSlidesFor } from "../songImport.js";
+import { readSaved } from "./songRepeats.js";
 import { partOf } from "./songTheme.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { pedidoMediaKind } from "./pedidos.js";
@@ -392,7 +393,7 @@ export function requestsPage({ messages = [], kind = null, skip = 0, limit = lim
 // lines with the chords inline as the Palco shows them (the slides'
 // chorded twins). Cut at limits.stateBytes.
 export function songTextOf(song) {
-    const { slides, chordedSlides } = songSlidesFor(song);
+    const { slides, chordedSlides } = songSlidesFor(readSaved(song));
     const parts = [];
     slides.forEach((slide, i) => {
         const name = partOf(slide);

@@ -2348,7 +2348,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             }
             step("simulation " + [result.simOpen, result.simText, result.simTags, result.simIsolated, result.simLayout, result.simClosed].join(","));
             await rightClick(hymn.title);
-            await click(".ctx-menu button", "Sincronizar");
+            await click(".ctx-menu button", "Marcar os tempos");
             result.timelineOpen = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video'))"));
             if (result.timelineOpen) {
                 await js("window.smokeClip = document.querySelector('.sync-stage video'); true");
@@ -2440,7 +2440,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 alternative = await timelineDb("Song", "create", [{ title: "Outra versão", lyrics: "Outra", slides: [{ text: "Outra", start: 0 }], playback_mode: "video" }]);
                 await waitText(webContents, alternative.title);
                 await rightClick(alternative.title);
-                await click(".ctx-menu button", "Sincronizar");
+                await click(".ctx-menu button", "Marcar os tempos");
                 result.timelineClock = await waitFor(() => js("Boolean(document.querySelector('.sync-stage .sync-src')) && !document.querySelector('.sync-stage video, .sync input[aria-label^=Fim]')"));
                 await click(".sync button", "Vídeo ou playback");
                 await click(".ed-mpick-list .kx-row", clip.title);

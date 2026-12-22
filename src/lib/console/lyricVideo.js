@@ -50,10 +50,10 @@ export function exportBlock(song, { desktop = true, ffmpeg = true, media = [] } 
     if (!desktop) return "Só no programa, não na prévia do navegador.";
     if (ffmpeg === false) return "Este KERYX não trouxe o ffmpeg: o vídeo com a letra não pode ser feito aqui.";
     if (!song) return "Escolha uma música.";
-    if (!song.audio_url) return "A música não tem playback: escolha um em Sincronizar › Vídeo ou playback…";
+    if (!song.audio_url) return "A música não tem playback: escolha um em Marcar os tempos › Vídeo ou playback…";
     if (isYouTube(song.audio_url)) return "Um link do YouTube não serve: baixe-o para a Mídia e escolha o arquivo.";
     const marked = listOf(song.slides).some((s) => isMark(s?.start)) || listOf(song.line_starts).some(isMark);
-    if (!marked) return "Marque os tempos primeiro (Sincronizar).";
+    if (!marked) return "Nenhum slide tem tempo: use Marcar os tempos primeiro.";
     if (!videoLength(song, media)) return "Preencha a duração da música.";
     return "";
 }

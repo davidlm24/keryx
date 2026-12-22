@@ -3,6 +3,7 @@
 // `inherit` says what the default theme may fill in when it is sent
 // (withThemeDefaults, themes.js); it never reaches the live state.
 import { songSlidesFor } from "../songImport.js";
+import { readSaved } from "./songRepeats.js";
 import { isFactoryLook } from "./themes.js";
 import { bgSpec, bgArgs } from "./backgroundSpec.js";
 import { songStep, steppedSize } from "./songSize.js";
@@ -94,7 +95,7 @@ export function songFollow(song, slides) {
 // synced, carried by the .keryx package) and are not read here. `themes`
 // is kept in the signature for the callers.
 export function songContent(song, ref = {}, _themes = []) {
-    const built = songSlidesFor(song);
+    const built = songSlidesFor(readSaved(song));
     const follow = songFollow(song, built.slides);
     const start = songStart(song, built.slides);
     const slides = withFollowStarts(built.slides, follow, start?.at || 0);

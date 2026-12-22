@@ -61,11 +61,25 @@ export const stripLine = (line) => String(line ?? "").replace(INLINE_RE, (all, t
 // Equipe's Cifra) draw it in italics where it was written and the projector
 // never shows it. "://" (a link) is not one.
 const NOTE_MARK_RE = /(^|[^:])\/\/(.*)$/;
-export const hasNote = (line) => NOTE_MARK_RE.test(String(line ?? ""));
-export const noteOf = (line) => { const m = NOTE_MARK_RE.exec(String(line ?? "")); return m ? m[2].trim() : ""; };
+// Printed lyrics write "cante duas vezes" as //Santo é o Senhor// (or
+// "//: … ://"): a row opened and closed with // is sung (owner 2026-12-22,
+// mark 23 = A). -> it without the marks, what comes after the closing one
+// ("2x") its note, a comma there the words'; any other row as it is. The mark
+// closes against a word, or with only a count after it ("// Santo // 2x").
+// A count alone is not words, and only chords are the band's.
+const REPEAT_RE = new RegExp("^\\s*//(?!N).*(//N|[^\\s/:]//|://\\s)".replace(/N/g, "([\\s/:\\d().x]|bis|vez(es)?)*$"), "i");
+export const sungRow = (line) => {
+    const s = String(line ?? "");
+    const [first, ...rest] = s.replace(/(\S)\s*:?\/\/+([.,;!?]+)/g, "$1$2//").split(/\s*:?\/\/+:?\s*/);
+    const note = rest.pop();
+    const words = rest.filter(Boolean).join(" ");
+    return !REPEAT_RE.test(stripLine(s)) || isChordLine(words) ? s : `${first}${words}${stripLine(note).trim() ? " // " : note && " "}${note}`;
+};
+export const hasNote = (line) => NOTE_MARK_RE.test(sungRow(line));
+export const noteOf = (line) => { const m = NOTE_MARK_RE.exec(sungRow(line)); return m ? m[2].trim() : ""; };
 // The line without its note (its chords stay).
 export const stripNote = (line) => {
-    const s = String(line ?? "");
+    const s = sungRow(line);
     const m = NOTE_MARK_RE.exec(s);
     return m ? s.slice(0, m.index + m[1].length).replace(/\s+$/, "") : s;
 };

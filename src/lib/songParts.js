@@ -55,11 +55,14 @@ export function partRow(row, { bare = false } = {}) {
     return ok && (!bars || b[2]) ? { name: b[1].trim(), bars } : null;
 }
 
-// A name as a file brought in gives it to the song: "REFRÃO" is "Refrão", any
-// other as it is written.
+// A name as a file brought in gives it to the song: "REFRÃO" is "Refrão", a
+// stanza is an Estrofe ("Verso 2" is "Estrofe 2": owner 2026-12-22, one word
+// for it, and "verso" is the Bíblia's), any other as it is written. Only what
+// comes in: a song saved with [Verso 2] is read and shown as it is.
 export const tidyName = (name) => {
     const s = String(name || "").replace(/\s+/g, " ").trim();
-    return s === s.toLocaleUpperCase("pt-BR") ? s.charAt(0) + s.slice(1).toLocaleLowerCase("pt-BR") : s;
+    const said = s === s.toLocaleUpperCase("pt-BR") ? s.charAt(0) + s.slice(1).toLocaleLowerCase("pt-BR") : s;
+    return said.replace(/^verso(?= ?\d*( ?\(?(\d+x|x\d+|bis)\)?)?$)/i, "Estrofe");
 };
 
 // The lyrics in blocks: a blank line ends one, and so does a part's name

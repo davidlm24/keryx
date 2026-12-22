@@ -9,6 +9,7 @@ import { CfgGroup } from "./settings/parts";
 import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { usePrefs } from "@/hooks/useUser";
+import { labelOf } from "@/lib/console/menuLabels";
 import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCategories";
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
@@ -242,7 +243,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         // The row as the draft saw it comes back too: Salvar asks when the
         // same field was changed elsewhere since (fileOver).
         restoreInfo: (d) => { setInfo(d.info); setRow((r) => ({ ...r, ...d.was })); },
-        title: song ? "Sincronizar" : editorTitle(row),
+        title: song ? labelOf("marcarTempos") : editorTitle(row),
         song,
         // Linked here to this file, its marks are still of the one it had.
         marksOf: song && !files.includes(song.audio_url) ? song.audio_url || "" : "",
@@ -270,7 +271,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         letraEmpty: (
             <div className="me-empty">
                 <span className="kx-meta">Sem letra: o {what} toca como está. Ligue uma música da Biblioteca para a letra andar sozinha no tempo deste arquivo.</span>
-                <div><Btn small kind="outline" onClick={() => setPicking(true)}><Icon name="music" />Sincronizar com uma letra…</Btn></div>
+                <div><Btn small kind="outline" onClick={() => setPicking(true)}><Icon name="music" />{labelOf("marcarTempos")} com uma letra…</Btn></div>
             </div>
         ),
     };
@@ -279,7 +280,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         <>
             <SyncView key={`${linkId || "none"}:${rev}`} host={host} {...props} onApply={save} onClose={onClose} escRef={inner} active={active && !picking} say={c.say} />
             {picking && <SongPickDialog media={row} songs={songs.filter((s) => !same(s.id, linkId))} onPick={pick} onClose={() => setPicking(false)}
-                heading="Sincronizar com uma letra" hint={`${row.title || "Este arquivo"} · escolha a música; a letra dela passa a andar no tempo deste arquivo.`} />}
+                hint={`${row.title || "Este arquivo"} · escolha a música; a letra dela passa a andar no tempo deste arquivo.`} />}
         </>
     );
 }
@@ -352,9 +353,9 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
                 <Panel noHead bodyStyle={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
                     <div className="nv-scroll sync-host">
                         <InfoGroup row={row} info={info} setInfo={setInfo} cats={cats} />
-                        <CfgGroup id="mediaedit.link" title="Cortar e sincronizar" fold={false}>
+                        <CfgGroup id="mediaedit.link" title="Cortar e marcar os tempos" fold={false}>
                             <div className="me-empty">
-                                <span className="kx-meta">Este vídeo toca pelo YouTube. Baixe para a Mídia para cortar o início e o fim ou sincronizar com uma letra.</span>
+                                <span className="kx-meta">Este vídeo toca pelo YouTube. Baixe para a Mídia para cortar o início e o fim ou marcar os tempos com uma letra.</span>
                                 <div><Btn small kind="outline" onClick={() => downloadToMedia(row, { askText, say: c.say })}><Icon name="download" />Baixar para a Mídia</Btn></div>
                             </div>
                         </CfgGroup>

@@ -14,7 +14,7 @@ test("the bar: the menus of the owner's picks, in order (Rodada D4, A; E0; M0)",
     // Where each thing lives (the artifact's table).
     for (const [id, labels] of Object.entries({
         culto: ["Planejar o culto", "Novo culto", "Modelos de culto", "Exportar a setlist em PDF", "Pedidos da equipe", "Chat da equipe"],
-        musica: ["Nova música", "Buscar letras na internet…", "Importar músicas…", "Importar uma pasta…", "Abrir pacote do KERYX…", "Sincronizar música", "Letra automática", "Temas e fundos",
+        musica: ["Nova música", "Buscar letras na internet…", "Importar músicas…", "Importar uma pasta…", "Abrir pacote do KERYX…", "Marcar os tempos", "Letra automática", "Temas e fundos",
             "Tema da Bíblia…", "Escolher as Bíblias…", "Bíblias instaladas"],
         midia: ["Mídia", "Do computador…", "Link do YouTube…", "Fundos"],
         ferramentas: ["Avisos", "Novo aviso", "Aviso rápido…", "Timers", "Escola bíblica", "Relatórios", "KERYX no celular", "Sincronizar agora", "Sincronização"],
@@ -39,7 +39,7 @@ test("items say their state and act through the console", () => {
     assert.equal(sunday.checked, true);
     assert.equal(sunday.kbd, "18/10");
     sunday.onSelect();
-    find(menus, "musica", "Sincronizar música").onSelect();
+    find(menus, "musica", "Marcar os tempos").onSelect();
     find(menus, "midia", "Pausar o player").onSelect();
     find(menus, "ferramentas", "Timers").sub[0].onSelect();
     // The live clock waits for Iniciar, refused while locked.
@@ -118,7 +118,7 @@ test("Pedidos and Chat wear the gold dot while something new waits", () => {
 
 test("what is off when there is nothing to act on", () => {
     const menus = buildMenus({});
-    assert.equal(find(menus, "musica", "Sincronizar música").disabled, true);
+    assert.equal(find(menus, "musica", "Marcar os tempos").disabled, true);
     assert.equal(find(menus, "culto", "Exportar a setlist em PDF").disabled, true);
     // The shared Setlist exports too: what stops it is having no items (DEZ-235).
     for (const ctx of [{}, { serviceId: "s1", itemsCount: 0 }]) assert.equal(find(buildMenus(ctx), "culto", "Exportar a setlist em PDF").title, "A Setlist está vazia");
@@ -135,12 +135,12 @@ test("what is off when there is nothing to act on", () => {
     // … and opens the page that has the choice, on the song on air, never the Prévia's (DEZ-233).
     const synced = [];
     const still = find(buildMenus({ songOnAir: "b2", songId: "a1", act: { syncSong: (id) => synced.push(id) } }), "musica", "Letra automática").sub;
-    assert.deepEqual(still.map((x) => x.label), ["A música no ar não avança sozinha", `Sincronizar › ${FOLLOW_LABEL}`]);
+    assert.deepEqual(still.map((x) => x.label), ["A música no ar não avança sozinha", `Marcar os tempos › ${FOLLOW_LABEL}`]);
     still[1].onSelect();
     assert.deepEqual(synced, ["b2"]);
     const read = (f) => readFileSync(new URL(`../../components/console/${f}`, import.meta.url), "utf8");
     assert.match(read("SyncView.jsx"), /<span>\{FOLLOW_LABEL\}<\/span><Seg small label="Avanço da letra"/, "the row is named from the same place");
-    for (const f of ["SongEditor.jsx", "MediaEditor.jsx"]) assert.match(read(f), /title: (song \? )?"Sincronizar"/, `${f}: the page's name`);
+    for (const f of ["SongEditor.jsx", "MediaEditor.jsx"]) assert.match(read(f), /title: (song \? )?labelOf\("marcarTempos"\)/, `${f}: the page's name`);
     const timed = buildMenus({ follow: { source: "time" } });
     assert.equal(find(timed, "musica", "Letra automática").sub[1].label, "Iniciar a letra por tempo");
     const clock = buildMenus({ follow: { source: "clock" } });
@@ -234,7 +234,7 @@ test("flattenMenus: submenus inline, state carried over, same handlers", () => {
     const svc = flat[at("A")];
     assert.equal(svc.checked, true);
     assert.equal(svc.kbd, "18/10");
-    assert.equal(flat[at("Sincronizar música")].disabled, true);
+    assert.equal(flat[at("Marcar os tempos")].disabled, true);
     assert.deepEqual(calls, [["timer", 5]]);
 });
 

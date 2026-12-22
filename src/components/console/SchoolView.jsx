@@ -294,7 +294,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
                                                 {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title={labelOf("adicionarSetlist")} aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
-                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Projetar ${m.title}`}>Projetar</Btn>
+                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Enviar ${m.title} ao ar`}>{labelOf("enviarAoAr")}</Btn>
                                             </>} />
                                     ))}
                                 </React.Fragment>
