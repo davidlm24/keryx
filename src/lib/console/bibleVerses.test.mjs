@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOf, chapterOnAir, airVerse, airVerses, airPassage, slideWithVerse, rebuiltIndex, verseNear, airStyle } from "./bibleVerses.js";
+import { rangeLabel, numsFromLabel, notePassage, copyText, missingWords, verseStep, groupVerses, referenceNums, passageOf, chapterOf, chapterOnAir, airVerse, airVerses, airPassage, slideWithVerse, rebuiltIndex, verseNear, airStyle } from "./bibleVerses.js";
 
 const verses = [1, 2, 3, 4, 5].map((n) => ({ number: n, text: `texto ${n}` }));
 const at = { version: "NVI", book: "João", chapter: 3 };
@@ -259,4 +259,45 @@ test("rebuilt, the passage stays at the same verse and as far into it", () => {
     const whole = chapterOf({ verses: other, n: 16, how: "1", ...at }).passage.slides;
     assert.equal(whole[rebuiltIndex(on, whole, 16)].label, "v. 16", "not cut any more: its slide");
     assert.equal(rebuiltIndex(on, whole, 17), slideWithVerse(whole, 17), "another verse (this edition lacks the first): from its start");
+});
+
+// -- What the reading does with a selection (audit 2026-12-20) --
+test("a favourite opens on its own verses, picked apart or not (DEZ-197)", () => {
+    for (const nums of [[16], [3, 4, 5], [3, 5], [3, 4, 5, 9], [1, 3, 5, 6, 7, 20]]) assert.deepEqual(numsFromLabel(rangeLabel(nums)), nums);
+    assert.deepEqual(numsFromLabel(""), []);
+    assert.deepEqual(numsFromLabel("abc"), [], "not a list of verses");
+    assert.deepEqual(numsFromLabel("1-999999999"), [], "nor one no chapter has");
+    assert.deepEqual(notePassage({ reference: "João 3:3-5,9", book: "João", chapter: 3, verse: 3 }), { book: "João", chapter: 3, nums: [3, 4, 5, 9] });
+    assert.deepEqual(notePassage({ reference: "João 3:3,5", book: "João", chapter: "3", verse: 3 }), { book: "João", chapter: 3, nums: [3, 5] });
+    assert.deepEqual(notePassage({ reference: "João 3:3,5" }), { book: "João", chapter: 3, nums: [3, 5] }, "an old row, only its reference");
+    assert.deepEqual(notePassage({ reference: "Jo 3:16-18" }), { book: "João", chapter: 3, nums: [16, 17, 18] });
+    assert.deepEqual(notePassage({ reference: "1 João 4", book: "1 João", chapter: 4, verse: null }), { book: "1 João", chapter: 4, nums: [] }, "a whole chapter");
+    assert.deepEqual(notePassage({ reference: "?", book: "João", chapter: 3, verse: 7 }), { book: "João", chapter: 3, nums: [7] });
+    assert.equal(notePassage({ reference: "nada disso" }), null);
+    assert.equal(notePassage(null), null);
+});
+
+test("copying a verse names the edition it was read in (DEZ-198)", () => {
+    assert.equal(copyText({ verse: { number: 16, text: "Porque Deus" }, book: "João", chapter: 3, edition: "NVI" }), "Porque Deus (João 3:16 NVI)");
+    assert.equal(copyText({ verse: { number: 16, text: "Porque Deus" }, book: "João", chapter: 3 }), "Porque Deus (João 3:16)");
+});
+
+test("a verse the edition does not have is said, and ↑/↓ go on from it (DEZ-202)", () => {
+    const vs = ten.filter((v) => v.number !== 4);
+    const where = { book: "Mateus", chapter: 17, version: "NVI" };
+    assert.equal(missingWords(vs, [3], where), null);
+    assert.deepEqual(missingWords(vs, [4], where), { all: true, text: "Mateus 17:4 não existe na NVI" });
+    assert.deepEqual(missingWords(vs, [3, 4, 5], where), { all: false, text: "4 não existe na NVI" });
+    assert.deepEqual(missingWords(vs, [9, 11, 12], where), { all: false, text: "11-12 não existem na NVI" });
+    assert.equal(missingWords([], [4], where), null, "still being read: nothing is known");
+    assert.equal(missingWords(vs, [], where), null);
+    assert.equal(verseStep(vs, 4, 1), 5);
+    assert.equal(verseStep(vs, 4, -1), 3);
+    assert.equal(verseStep(vs, 3, 1), 5);
+    assert.equal(verseStep(vs, null, 1), 1);
+    assert.equal(verseStep(vs, null, -1), 10);
+    assert.equal(verseStep(vs, 10, 1), 10);
+    assert.equal(verseStep(vs, 1, -1), 1);
+    assert.equal(verseStep(vs, 30, 1), 10, "past the end: the last");
+    assert.equal(verseStep([], 4, 1), null);
 });

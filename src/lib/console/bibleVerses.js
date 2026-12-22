@@ -6,6 +6,7 @@
 // chapter too). Pure, no I/O; tested in bibleVerses.test.mjs. The stage
 // around it is stageFromVerses in stage.js.
 import { verseSegments } from "../verseMarks.js";
+import { parseReference } from "../bibleBooks.js";
 import { chunkText } from "./textBudget.js";
 
 // [3, 4, 5, 9] -> "3-5,9"
@@ -17,6 +18,51 @@ export const rangeLabel = (nums) => {
     parts.push(a === b ? `${a}` : `${a}-${b}`);
     return parts.join(",");
 };
+
+// "3-5,9" -> [3, 4, 5, 9] (rangeLabel back; [] when it is not one).
+export function numsFromLabel(label) {
+    const nums = [];
+    for (const part of String(label || "").split(",")) {
+        const m = /^\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?\s*$/.exec(part);
+        if (!m) return [];
+        for (let n = Number(m[1]); n <= Number(m[2] || m[1]); n++) nums.push(n);
+    }
+    return nums;
+}
+
+// Where a favourite or a note (a BibleNote row) opens: { book, chapter,
+// nums }, null when it names no passage. Its verses are the ones of its
+// reference, which may be picked apart ("João 3:3,5": a reference typed by
+// hand has one range only), else the row's own verse.
+export function notePassage(row) {
+    const [, head, label] = /^(.*?)(?::([^:]*))?$/.exec(String(row?.reference || "").trim());
+    const r = (row?.book && row.chapter && parseReference(`${row.book} ${row.chapter}`)) || parseReference(head);
+    if (!r) return null;
+    const nums = numsFromLabel(label);
+    return { book: r.book, chapter: r.chapter, nums: nums.length || !row.verse ? nums : [Number(row.verse)] };
+}
+
+// Copiar o texto: the verse and where it is, in the edition it was read in.
+export const copyText = ({ verse, book, chapter, edition }) => `${verse.text} (${book} ${chapter}:${verse.number}${edition ? ` ${edition}` : ""})`;
+
+// The verses asked for that this edition leaves out (Mateus 17:21), in words:
+// { all: none of them is there, text }, or null. Nothing is known while the
+// chapter is being read (no verses).
+export function missingWords(verses, nums, { book, chapter, version }) {
+    if (!verses.length) return null;
+    const gone = nums.filter((n) => !verses.some((v) => v.number === n));
+    if (!gone.length) return null;
+    const all = gone.length === nums.length;
+    return { all, text: all ? `${book} ${chapter}:${rangeLabel(gone)} não existe na ${version}` : `${rangeLabel(gone)} ${gone.length === 1 ? "não existe" : "não existem"} na ${version}` };
+}
+
+// ↑/↓ (d = -1, 1) from a verse: the next one of the chapter, also from a
+// verse it does not have; from none (null), the first or the last.
+export function verseStep(verses, at, d) {
+    if (!verses.length) return null;
+    const next = d > 0 ? verses.find((v) => at == null || v.number > at) : verses.findLast((v) => at == null || v.number < at);
+    return (next || (d > 0 ? verses.at(-1) : verses[0])).number;
+}
 
 // A second edition of the same chapter (the Bíblia's "2ª versão", Rodada
 // P): { verses, version }, the same verse numbers in another edition. Each

@@ -13,7 +13,7 @@ import BibleSearchPanel, { useBibleSearch } from "./BibleSearchPanel";
 import BibleCompareView from "./BibleCompareView";
 import { useBibleNotes } from "./useBibleNotes";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
-import { bibleBooks, BIBLE_VERSIONS, parseReference } from "@/lib/bibleBooks";
+import { bibleBooks, BIBLE_VERSIONS } from "@/lib/bibleBooks";
 import { editionCredit, editionOption, versionGroups, installableEditions } from "@/lib/bibleEditions";
 import OwnBibleDialog from "./settings/OwnBibleDialog";
 import { lookDefaults } from "@/lib/console/lookDefaults";
@@ -24,7 +24,7 @@ import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/cons
 import { restoreArgs } from "@/lib/console/restore";
 import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
+import { rangeLabel, notePassage, copyText, missingWords, verseStep, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
 import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useLibraryPicker } from "./library/libraryContext";
@@ -307,8 +307,11 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir, pair, look, fit }), [verses, how, ver, book, chapter, onAir, pair, look, fit]);
     const verseStage = useCallback((n) => stageFor([n]), [stageFor]);
     const picked = verses.filter((v) => sel.includes(v.number));
-    // A chapter that cannot load has nothing selected (C-48), whatever was asked.
-    const reference = sel.length && !error ? `${book} ${chapter}:${rangeLabel(sel)}` : "";
+    // Verses asked for that this edition leaves out (Mateus 17:21, DEZ-202).
+    const missing = error ? null : missingWords(verses, sel, { book, chapter, version: ver });
+    // A chapter that cannot load has nothing selected (C-48), whatever was
+    // asked; nor has one without any of the verses asked for.
+    const reference = sel.length && !error && !missing?.all ? `${book} ${chapter}:${rangeLabel(sel)}` : "";
     const stage = useMemo(() => stageFor(sel), [stageFor, sel]);
     // Selecionado: the slides that go out — a range's, or one verse's slide
     // of its chapter, grouped as the bar says (1/2/3/Auto).
@@ -357,17 +360,18 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         }
         if (!verses.length) return;
         const at = sel.length ? (d > 0 ? Math.max(...sel) : Math.min(...sel)) : airHere && airVerseNums.length ? airVerseNums[0] : null;
-        const idx = at == null ? (d > 0 ? 0 : verses.length - 1) : Math.max(0, Math.min(verses.length - 1, verses.findIndex((v) => v.number === at) + d));
-        const n = verses[idx].number;
+        const n = verseStep(verses, at, d);
         setSel([n]);
         setAnchor(n);
         readingRef.current?.querySelector(`[data-verse="${n}"]`)?.scrollIntoView({ block: "nearest" });
     }, [mode, search.result, book, chapter, verses, sel, airHere, airVerseNums, pickResult]);
+    // Why Enter has nothing to send, when it is not that nothing was chosen.
+    const why = error ? `${book} ${chapter} indisponível nesta versão.` : !verses.length ? `Carregando ${book} ${chapter}…` : missing?.all ? `${missing.text}.` : "";
     useEffect(() => {
         if (!apiRef) return undefined;
-        apiRef.current = { move };
+        apiRef.current = { move, why };
         return () => { apiRef.current = null; };
-    }, [apiRef, move]);
+    }, [apiRef, move, why]);
 
     // Click: select that verse. Shift+click: a range from the last one.
     // Ctrl+click: add or remove one verse.
@@ -381,7 +385,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setSel([n]);
         setAnchor(n);
     };
-    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(r.verseStart ? Array.from({ length: r.verseEnd - r.verseStart + 1 }, (_, i) => r.verseStart + i) : []); setAnchor(r.verseStart || null); return true; };
+    // A favourite or a note, opened on its own verses (DEZ-197).
+    const goNote = (row) => { const r = notePassage(row); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return; } setBook(r.book); setChapter(r.chapter); setSel(r.nums); setAnchor(r.nums[0] ?? null); setMode("ler"); };
     // Installing downloads the edition: without internet the buttons say so
     // instead of failing after a click.
     const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
@@ -429,7 +434,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             two = r && !r.failed ? r : null;
         }
         const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair: two, fit: fitWith(Boolean(two)) });
-        if (!passage) { c.say("Selecione versículos do capítulo."); return; }
+        if (!passage) { c.say(why || "Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
             const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
@@ -446,7 +451,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // The 2ª versão rides too (none when it is that version).
     const sendVersion = (v, vs) => {
         const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir, pair, look, fit });
+        const gone = st ? null : missingWords(vs, sel, { book, chapter, version: v });
         if (st) onSend(st);
+        else if (gone) c.say(`${gone.text}.`);
     };
     const switchVersion = (v) => { chooseVersion(v); c.say(`Bíblia na ${v}.`); };
 
@@ -473,8 +480,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // Right-click on a verse (ContextMenu.jsx): select it, copy it, send it.
     const menu = useContextMenu();
     const copyVerse = (v) => {
-        const text = `${v.text} (${book} ${chapter}:${v.number}${version ? ` ${version}` : ""})`;
-        Promise.resolve(navigator.clipboard?.writeText(text)).then(() => c.say("Versículo copiado."), () => c.say("Não foi possível copiar o versículo."));
+        Promise.resolve(navigator.clipboard?.writeText(copyText({ verse: v, book, chapter, edition: ver }))).then(() => c.say("Versículo copiado."), () => c.say("Não foi possível copiar o versículo."));
     };
     const installHint = online ? "" : " · sem internet";
     // The edition, only when something is off (owner 2026-10-16: no line of
@@ -796,9 +802,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     <ListMenu icon="history" label="Recentes" unit={["capítulo", "capítulos"]} empty="Os capítulos que você abrir aparecem aqui."
                         rows={(mem.recent || []).map(([b, ch]) => ({ key: `${b}${ch}`, icon: "history", title: `${b} ${ch}`, onPick: () => { setBook(b); setChapter(ch); setSel([]); setMode("ler"); } }))} />
                     <ListMenu icon="star" label="Favoritos" unit={["favorito", "favoritos"]} empty="Selecione versículos e use a estrela."
-                        rows={notesApi.favorites.map((fv) => ({ key: fv.id, icon: "star", title: fv.reference, onPick: () => { if (goRef(fv.reference)) setMode("ler"); } }))} />
+                        rows={notesApi.favorites.map((fv) => ({ key: fv.id, icon: "star", title: fv.reference, onPick: () => goNote(fv) }))} />
                     <ListMenu icon="text" label="Anotações" unit={["anotação", "anotações"]} empty="Selecione um versículo e escreva à direita."
-                        rows={notesApi.notes.map((n) => ({ key: n.id, icon: "text", title: n.reference, meta: n.note_text, onPick: () => { if (goRef(n.reference)) setMode("ler"); } }))} />
+                        rows={notesApi.notes.map((n) => ({ key: n.id, icon: "text", title: n.reference, meta: n.note_text, onPick: () => goNote(n) }))} />
                 </div>
                 <div className={`bread-b ${readNow === READ_DEFAULT ? "" : "is-sized"}`} ref={readRef} style={{ "--bread-k": readScale(readNow) }}>
                     {mode === "ler" && (
@@ -865,7 +871,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     place, 40 px; the slides that go out stay listed below, as
                     tall as what they hold. */}
                 <div className="bsend">
-                    <Btn kind="prev" className="kx-btn-live bsend-go" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={sendTip(c.locked)}><span className="bsend-t">{SEND_LABEL}{reference && <span className="bsend-ref"> · {reference}</span>}</span></Btn>
+                    <Btn kind="prev" className="kx-btn-live bsend-go" disabled={!stage || c.locked} onClick={() => onSend(stage)} title={c.locked || !missing ? sendTip(c.locked) : missing.all ? missing.text : `${sendTip(false)} · ${missing.text}`}><span className="bsend-t">{SEND_LABEL}{reference && <span className="bsend-ref"> · {reference}</span>}</span></Btn>
                     <Btn disabled={!reference} onClick={addToService} title="Adicionar à setlist" aria-label="Adicionar à setlist"><Icon name="plus" />Setlist</Btn>
                     <Btn kind="icon" on={notesApi.isFavorite(reference)} disabled={!reference} onClick={toggleFav} title={notesApi.isFavorite(reference) ? "Tirar dos favoritos" : "Favoritar"}><Icon name="star" /></Btn>
                 </div>
@@ -880,7 +886,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     </div>
                 )}
                 <div className="kx-panel-h bsel-h">
-                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
+                    <span className="kx-section">Selecionado <span className="kx-count">· {error ? `${book} ${chapter} indisponível nesta versão` : missing?.all ? missing.text : sel.length ? `${reference}${sel.length > 1 ? ` · ${slides.length} ${slides.length === 1 ? "slide" : "slides"}` : " · capítulo a partir daqui"}` : "nenhum"}</span></span>
                 </div>
                 <div className="vgroup bsel">
                     {!slides.length && !error && <p className="bsel-hint">Clique num versículo ou use ↑ ↓. Enter projeta.</p>}
