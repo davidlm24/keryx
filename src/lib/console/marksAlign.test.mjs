@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
 import { spliceMarks } from "./lyricSync.js";
 
 const media = [
@@ -212,4 +212,17 @@ test("otherWhy: what the door needs", () => {
     assert.equal(otherWhy({ media: "", slides: 3 }), "Escolha o vídeo ou playback primeiro");
     assert.match(otherWhy({ media: media[2].file_url, slides: 3 }), /YouTube/);
     assert.equal(otherWhy({ media: media[0].file_url, slides: 3 }), "");
+});
+
+test("saveWhy: every Salvar of the page waits for the dashed marks (DEZ-126)", () => {
+    // Marks of another recording waiting, one of them set by hand (Gravar at
+    // the last slide says "Todos os slides marcados"): the others still wait.
+    const waiting = touchAligned(alignedFrom({ starts: [15, 40, 60], low: [false, true, false], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] }), [2]);
+    assert.deepEqual(waiting.low, [1]);
+    assert.equal(saveWhy({ aligned: waiting }), "Use ou desfaça as marcas tracejadas");
+    assert.equal(saveWhy({ sug: { from: "x" } }), "Marque o 1º slide com Espaço, ou Pular");
+    assert.equal(saveWhy({ align: { phase: "run" } }), "Espere o ajuste das marcas terminar");
+    assert.equal(saveWhy({ align: { phase: "offer" } }), "");
+    assert.equal(saveWhy({ blocked: "O nome está vazio" }), "O nome está vazio");
+    assert.equal(saveWhy({}), "");
 });

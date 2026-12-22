@@ -142,6 +142,18 @@ export function alignedFrom(res, { from, door, before }) {
     return { from, door, dashed, low, match: Boolean(res.match), held: Boolean(res.held), before: (before || []).slice() };
 }
 
+// Why the page cannot save yet ("" when it can): the marks brought in are
+// still waiting (LRCLIB's `sug`, a result's `aligned`), an adjustment runs,
+// or the host says no (`blocked`). One rule for every Salvar of the page: the
+// bar's, Ctrl+S and "Todos os slides marcados" (DEZ-126: that one saved the
+// orange marks nobody had checked).
+export function saveWhy({ sug = null, aligned = null, align = null, blocked = "" } = {}) {
+    if (sug) return "Marque o 1º slide com Espaço, ou Pular";
+    if (aligned) return "Use ou desfaça as marcas tracejadas";
+    if (align?.phase === "run") return "Espere o ajuste das marcas terminar";
+    return blocked || "";
+}
+
 // "Conferir a próxima": the next orange mark still dashed after `t` (from
 // the first again after the last), and where to play from: 3 s before it.
 // -> { i, at } | null

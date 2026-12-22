@@ -24,7 +24,7 @@ import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./Vide
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
-import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
+import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -479,7 +479,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const splitBy = (k) => { setSplit(k); setRec(null); setAligned(null); setStarts((s) => onFirsts(s, chunkGroups(n, k).map((g) => g.first), n)); };
     // The file on the page goes (another one comes in; "" = none): it stops,
     // and with it the adjustment going and the result waiting, which were for
-    // it (swapMarks: the marks before it come back). -> what swapMarks says
+    // it (swapMarks: the marks before it come back), and so does "Todos os
+    // slides marcados", said of that file. -> what swapMarks says
     const leaveFile = (to) => {
         alignJob.current?.cancel();
         alignJob.current = null;
@@ -489,6 +490,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setAligned(null);
         setOwner(kept.owner);
         setUndo((u) => u.map((entry) => swapEntry(entry, { from: media, to })));
+        setFinished(false);
+        setEndRec(false);
         pause();
         setPlaying(false);
         setMediaDur(null);
@@ -524,6 +527,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         alignJob.current?.cancel();
         const play = media;
         const run = { starts, lineRows, media };
+        setFinished(false);
+        setEndRec(false);
         setAlign({ phase: "run", progress: 0, ref, door, play: fileName(play, libMedia) });
         const job = runAlign({ refUrl: ref.url, playUrl: play, starts: marks, onProgress: (p) => setAlign((a) => (a?.phase === "run" ? { ...a, progress: p } : a)) });
         alignJob.current = job;
@@ -632,6 +637,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         onClose(all);
     };
     const apply = async (all = false) => {
+        if (!canApply) return;
         const extra = {
             ...options, ...(durations ? { durations } : {}),
             ...((media || "") !== (mediaIn || "") ? { audio_url: media } : {}), ...(split > 0 ? { split } : {}),
@@ -644,7 +650,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         };
         if (await onApply(timesDirty ? starts : initial, extra, { start, end, endFade, marksDirty }, all)) recovery.clear();
     };
-    const canApply = dirtyAll && !sug && !aligned && align?.phase !== "run" && !host?.blocked;
+    const waitWhy = saveWhy({ sug, aligned, align, blocked: host?.blocked });
+    const canApply = dirtyAll && !waitWhy;
+    const saveTip = waitWhy || "Salvar alterações · Ctrl+S";
     if (escRef) escRef.current = (mode) => {
         if (mode === "esc" && picking) setPicking(false);
         else if (mode === "esc" && find) setFind(null);
@@ -1042,7 +1050,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                 actions={<>
                     <Btn small onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={sug ? "Marque o 1º slide com Espaço, ou Pular" : aligned ? "Use ou desfaça as marcas tracejadas" : align?.phase === "run" ? "Espere o ajuste das marcas terminar" : host.blocked || "Salvar alterações · Ctrl+S"}>{applyWord}</Btn>
+                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={saveTip}>{applyWord}</Btn>
                 </>} />
             {recovery.banner}
             <div className="win-body sync">
@@ -1137,7 +1145,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                     <b>Todos os slides marcados</b>
                                     <span>{endRec ? "Toque e aperte Espaço onde a música acaba: ali entra o Fim, e o som desce em fade." : "Toque e confira. Uma fora do lugar: clique nela, ✕ e Espaço, ou − / +."}</span>
                                 </span>
-                                <Btn small kind="brand" disabled={Boolean(host?.blocked)} onClick={() => apply()}>{applyWord}</Btn>
+                                <Btn small kind="brand" disabled={!canApply} title={saveTip} onClick={() => apply()}>{applyWord}</Btn>
                             </div>
                         )}
                         {done && (
