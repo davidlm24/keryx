@@ -942,7 +942,7 @@ const OPS = {
     // and the Logo go over it, never a text sent after it.
     "video.show": (s, a, now) => {
         const video = { ...mediaItem(a), shownAt: now, playback: playbackFor(a, now) };
-        return { ...hush(s, "video", video, a.transition, now), video, fade: exitFade(a.fade, now) };
+        return { ...hush(s, "video", video, a.transition, now), screen: "show", video, fade: exitFade(a.fade, now) };
     },
     "video.clear": (s, a, now) => (s.video && refusedHere(s.video, a) ? { video: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("video", s.video, now) : {}), ...refusedPatch("video", s.video, a, now) } : null),
 
