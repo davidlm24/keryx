@@ -72,6 +72,32 @@ test("an item added to the list that goes, before that computer knew, reaches th
     assert.deepEqual(a.shows(), b.shows(), "in the same order");
 });
 
+// The move is KERYX's, on whichever computer hears first: as an edit of the
+// rows it brought back what the other had just taken out, and undid the rest.
+test("the join undoes nothing the other computer did to its list before it knew", async () => {
+    const { a, b, ra, rb, net } = apart();
+    a.song(ra.id, "do A", 0);
+    const out = b.song(rb.id, "sai", 0);
+    const stays = b.song(rb.id, "fica", 1);
+    const asked = b.call("ServiceMessage", "create", { serviceId: rb.id, kind: "request", text: "Um pedido" });
+    net.send(b, a);
+    later();
+    b.call("ServiceItem", "delete", out.id);
+    b.call("ServiceItem", "update", stays.id, { requested_by: "Maria" });
+    b.call("ServiceMessage", "delete", asked.id);
+    later();
+    await a.join();
+    net.all();
+    await a.join();
+    await b.join();
+    net.all();
+    for (const pc of [a, b]) {
+        assert.deepEqual(pc.shows(), ["do A", "fica"]);
+        assert.equal(pc.call("ServiceItem", "get", stays.id).requested_by, "Maria");
+        assert.equal(pc.call("ServiceMessage", "filter", {}).length, 0);
+    }
+});
+
 test("the notes, the papel de parede and the theme of the list that goes come along once, and never over the kept one's", async () => {
     const { a, b, ra, rb, net } = apart();
     const sea = { kind: "color", value: "#123456" };
