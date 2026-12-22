@@ -20,12 +20,13 @@ test("Desfazer after Esc puts the song back on the same slide", () => {
 test("a picture over the song comes back over it; the video channel and Tela preta too", () => {
     let before = song(emptyState(T));
     before = applyOp(before, "media.show", { kind: "image", url: "keryx-media://a.png", title: "Foto" }, T + 1);
-    before = applyOp(before, "video.show", { kind: "video", url: "keryx-media://v.mp4", title: "Clipe" }, T + 2);
+    before = applyOp(before, "video.show", { kind: "video", url: "keryx-media://v.mp4", title: "Clipe", poster: "keryx-media://v.webp" }, T + 2);
     before = applyOp(before, "screen.set", { mode: "black" }, T + 3);
     const after = run(applyOp(before, "clear", {}, T + 4), undoEndOps(before));
     assert.equal(after.content.title, "Canto");
     assert.equal(after.media.title, "Foto");
     assert.equal(after.video.title, "Clipe");
+    assert.equal(after.video.poster, "keryx-media://v.webp", "with its still, for the previews");
     assert.equal(after.screen, "black");
 });
 

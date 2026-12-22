@@ -52,7 +52,7 @@ export function undoEndOps(before, endedAt) {
         ops.push(layer === "media" ? asItWas(op, before.media) : op);
     }
     const v = before.video;
-    if (v) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, ...startArgs(before.content?.starts, v.url) }], v));
+    if (v) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...startArgs(before.content?.starts, v.url) }], v));
     // A fundo musical never stopped (Esc leaves it): putting it back would restart it.
     if (before.audio && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
     if (ops.length && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);

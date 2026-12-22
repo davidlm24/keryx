@@ -8,6 +8,7 @@ import { undoEndOps } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale } from "@/lib/console/lastOnAir";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
+import { stillOf } from "@/lib/videoFiles";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
@@ -437,7 +438,8 @@ export function useConsole() {
         try {
             if (!live?.session) await projection.startSession(ref.serviceId || null);
             if (sound) await callOp("media.toAudio", {});
-            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, ...startArgs(stage.args?.starts, stage.video) });
+            // Its still (Media.thumbnail_url) rides along, for the previews.
+            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(stage.args?.starts, stage.video) });
             // A song's playback: the audio channel, with the player (Rodada
             // D4); a video there when the song plays only its sound.
             if (stage.playback) await callOp("audio.show", { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(stage.args?.starts, stage.playback) });

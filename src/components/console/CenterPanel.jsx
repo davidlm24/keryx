@@ -30,8 +30,9 @@ import { sendBlock } from "@/lib/console/sendBlock";
 export function previewDoc(stage, cur, now, stamp) {
     if (!stage) return null;
     if (stage.airSlide && cur?.content) {
-        // A preview, never sent: the lock (which refuses goTo) does not apply to it.
-        try { return applyOp({ ...cur, locked: false }, "content.goTo", { index: stage.index }, now); } catch { return cur; }
+        // A preview, never sent: the lock (which refuses goTo) does not apply to it,
+        // nor does a clip over the slides (it would hide the slide chosen).
+        try { return applyOp({ ...cur, locked: false, video: null }, "content.goTo", { index: stage.index }, now); } catch { return cur; }
     }
     const base = { ...emptyState(now), background: cur?.background || null, lockedLayers: cur?.lockedLayers || [], logo: cur?.logo || emptyState().logo, overlays: cur?.overlays || [] };
     try {
