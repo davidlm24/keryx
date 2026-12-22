@@ -52,6 +52,11 @@ test("failed: Reabrir is offered when a renderer exhausted automatic recovery", 
     const [card] = alertCards({ banner });
     assert.equal(card.main.label, "Reabrir");
     assert.deepEqual(card.menu.map((m) => m.label), ["Ver saídas", "Esquecer"]);
+    // The failure is main's, not this session's memory: only closing the dead
+    // window ends it, or the alert came straight back (DEZ-283).
+    assert.equal(card.menu[1].act, "close");
+    const [closed] = alertCards({ banner: { ...banner, kind: "closed" } });
+    assert.equal(closed.menu[1].act, "forget");
 });
 
 test("locked: a status alert, the word Travadas and Destravar", () => {

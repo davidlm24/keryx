@@ -1958,6 +1958,7 @@ export default function Console() {
                     else if (act === "outs") setOpen("outs");
                     else if (act === "reopen" && health.banner) openOutput(health.banner.row.key);
                     else if (act === "forget" && health.banner) forgetOutput(health.banner.row.id);
+                    else if (act === "close" && health.banner) closeOutput(health.banner.row.key);
                     else if (act === "unlock") c.setLocked(false);
                 }} />
             {/* O modo treino (quadro 1 = C): a mode, in the flow like Editar painéis. */}

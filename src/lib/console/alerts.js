@@ -7,7 +7,7 @@
 // and the filled main action; the old explanation is the title's tooltip
 // (`tip`) and the rest of the actions its right click (`menu`). A new `id`
 // pulses its ring again. The actions are names the console wires
-// (Console.jsx): black, logo, outs, reopen, forget, unlock.
+// (Console.jsx): black, logo, outs, reopen, forget, close, unlock.
 export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () => "—", locked = false } = {}) {
     const out = [];
     const more = banner?.more ? ` · e mais ${banner.more}` : "";
@@ -30,7 +30,10 @@ export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () =
             main: reopen ? { label: "Reabrir", act: "reopen" } : { label: "Ver saídas", act: "outs" },
             menu: [
                 reopen ? { label: "Ver saídas", act: "outs" } : null,
-                { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
+                // One that stopped answering is forgotten by closing its dead window (DEZ-283).
+                banner.kind === "failed"
+                    ? { label: "Esquecer", act: "close", title: "Fechar esta saída e não avisar mais sobre ela" }
+                    : { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
             ].filter(Boolean),
         });
     }
