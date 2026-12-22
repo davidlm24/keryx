@@ -499,6 +499,16 @@ test("after a crash the screens come back as the audience saw them, sound still 
     assert.equal(restoreState(saved, T0, { afterCrash: false }).locked, false);
 });
 
+// DEZ-389: last Sunday's car came back over this Sunday's first song.
+test("the Aviso rápido is of its moment: a normal start drops it, a crash keeps it", () => {
+    const s = run([["content.show", song], ["alert.show", { message: "Carro ABC-1234 com o farol aceso", type: "message" }], ["clear"]]);
+    assert.ok(s.alert, "Esc leaves it on: it has its own ×");
+    const saved = JSON.parse(JSON.stringify(s));
+    const sunday = applyOp(restoreState(saved, T0 + 7 * 86_400_000), "content.show", song, T0 + 7 * 86_400_000);
+    assert.deepEqual([mainLayer(sunday), sunday.alert], ["content", null]);
+    assert.equal(restoreState(saved, T0 + 60_000, { afterCrash: true }).alert.message, "Carro ABC-1234 com o farol aceso", "as the audience saw it");
+});
+
 test("idle screen: logo or black, part of the document", () => {
     let s = emptyState(T0);
     assert.equal(s.idle, "logo");

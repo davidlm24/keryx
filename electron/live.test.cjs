@@ -116,7 +116,8 @@ test("saved to disk and restored black after a restart", async () => {
     const s = again.get();
     assert.equal(s.screen, "black");
     assert.equal(s.content.index, 1);
-    assert.equal(s.alert.message, "Aviso");
+    assert.equal(s.alert, null, "last service's Aviso rápido stays in it (DEZ-389)");
+    assert.equal(createLive({ file, rules, log: () => {}, afterCrash: true }).get().alert.message, "Aviso", "after a crash it is still on");
     assert.ok(s.rev > last.rev, "a new run is past every rev the last one sent");
     assert.equal(fs.existsSync(`${file}.tmp`), false);
 });

@@ -1300,10 +1300,11 @@ export function applyOp(state, op, args = {}, now = Date.now()) {
 // A document read back from disk after a restart: same content, screen
 // black (nothing reappears on the projector by itself), playback paused
 // where the last command left it (how far it played after that is unknown),
-// and the screens unlocked (a lock is for the session it was set in).
+// the screens unlocked (a lock is for the session it was set in) and the
+// Aviso rápido gone (it came back over the next service's first song).
 // `afterCrash` (owner 2026-10-20: KERYX died minutes ago, mid-service; main
 // decides it, electron/runMarker.cjs): the screen stays as the audience saw
-// it and the lock holds; playback is still paused.
+// it, the lock holds and the Aviso rápido is still on; playback is still paused.
 export function restoreState(saved, now = Date.now(), { afterCrash = false } = {}) {
     const base = emptyState(now);
     if (!isPlainObject(saved) || saved.version !== LIVE_VERSION || !Number.isInteger(saved.rev)) return base;
@@ -1325,7 +1326,7 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         tool: layer(saved.tool),
         communication: layer(saved.communication),
         overlays: Array.isArray(saved.overlays) ? saved.overlays.filter(isPlainObject) : [],
-        alert: layer(saved.alert),
+        alert: afterCrash ? layer(saved.alert) : null,
         logo: { ...base.logo, ...(layer(saved.logo) || {}) },
         ...restoreIdle(saved),
         hiddenLayers: hiddenOf(saved.hiddenLayers),
