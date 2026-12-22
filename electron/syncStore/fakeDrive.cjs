@@ -153,7 +153,7 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
         return meta(make(name, bytes));
     }
 
-    async function download(id, toFile) {
+    async function download(id, toFile, { room = null } = {}) {
         check("download", nameOf(id));
         const o = objects.get(id);
         if (!live(o)) throw Object.assign(new Error("o arquivo não está mais no Drive"), { code: "gone" });
@@ -170,6 +170,10 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
             await fsp.writeFile(toFile, o.bytes.subarray(0, upTo));
             stats.downloaded += upTo;
             return;
+        }
+        if (room && !(await room())) {
+            await fsp.appendFile(toFile, o.bytes.subarray(have, Math.ceil(o.bytes.length / 2)));
+            throw Object.assign(new Error("o disco deste computador está cheio"), { code: "ENOSPC" });
         }
         const cut = cuts.get("download");
         const upTo = cut != null ? Math.min(o.bytes.length, have + cut) : o.bytes.length;

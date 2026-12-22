@@ -36,6 +36,7 @@ const { pathToFileURL } = require("node:url");
 const { DatabaseSync } = require("node:sqlite");
 const { createSyncEngine, stateAfterRestore, STATE_KEY } = require("./sync.cjs");
 const { createDriveStore } = require("./syncStore/drive.cjs");
+const { formatSize } = require("./mediaImport.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
 
 const KEY = "sync";
@@ -52,6 +53,8 @@ const DUPLICATES_WATCH_MS = 15 * 60 * 1000;
 const GOOGLE_BELL = "sync-google";
 // The church's account full: the files wait, the bell says so once.
 const FULL_BELL = "sync-full";
+// The bell's note about this computer's disk having no room for what comes.
+const DISK_BELL = "sync-disk";
 // The upload sessions kept for the next run (drive.cjs): Drive forgets one
 // after a week.
 const UPLOADS_KEY = "syncUploads";
@@ -248,6 +251,29 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (dismiss) dismiss(FULL_BELL);
         }
     }
+    // This computer's disk with no room for the church's files, or for the
+    // database itself: the same, once and gone when they fit.
+    let diskTold = null;
+    function bellDisk(state) {
+        if (!notify) return;
+        const short = state.noRoom;
+        if ((short || state.diskFull) && !diskTold) {
+            diskTold = true;
+            const files = short && (short.files === 1 ? "Um arquivo da igreja espera" : `${short.files} arquivos da igreja esperam`);
+            notify({
+                key: DISK_BELL,
+                kind: "warn",
+                title: "Falta espaço no disco deste computador",
+                body: short
+                    ? `${files} para chegar aqui (${formatSize(short.need)}). Libere ${formatSize(short.lacks)} no disco: ${short.files === 1 ? "ele vem sozinho" : "eles vêm sozinhos"}.`
+                    : "O KERYX não consegue guardar o que muda. Libere espaço no disco.",
+                action: "settings:sincronizacao",
+            });
+        } else if (state.state === "ok" && short === null && diskTold !== false) {
+            diskTold = false;
+            if (dismiss) dismiss(DISK_BELL);
+        }
+    }
     // Músicas repetidas after a join (shared/syncDuplicates.mjs): the bell
     // once, when the merged library has songs that look the same.
     let watchDuplicates = 0;
@@ -301,6 +327,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     // After a pass, and as the files beside it go and come.
     function tell(state) {
         bellFull(state);
+        bellDisk(state);
         if (told) {
             try {
                 told(state);
@@ -590,9 +617,11 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (dismiss) {
                 dismiss(BELL);
                 dismiss(FULL_BELL);
+                dismiss(DISK_BELL);
             }
             belled = null;
             fullTold = false;
+            diskTold = false;
             return status();
         },
     };
@@ -649,4 +678,4 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     };
 }
 
-module.exports = { createSyncControl, sealWith, BELL, FULL_BELL };
+module.exports = { createSyncControl, sealWith, BELL, FULL_BELL, DISK_BELL };

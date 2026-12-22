@@ -232,6 +232,30 @@ test("a download cut half-way goes on by Range into the same .partial; another f
     await assert.rejects(store.download("sumiu", to), { code: "gone" });
 });
 
+test("a disk that fills up during a download is said as it is, not as a cut", async (t) => {
+    const srv = await fakeDrive();
+    t.after(() => srv.close());
+    const { store } = adapter(srv, { store: { roomEvery: 64 * 1024 } });
+    const f = srv.add("media/culto.mp4", crypto.randomBytes(512 * 1024));
+    const to = path.join(tmp(), ".culto.mp4.sync.partial");
+    let asked = 0;
+    await assert.rejects(store.download(f.id, to, { room: async () => { asked += 1; return asked < 2; } }), { code: "ENOSPC" });
+    assert.equal(asked, 2, "asked again as it grows");
+    assert.ok(fs.statSync(to).size < 512 * 1024);
+
+    const open = fs.promises.open;
+    fs.promises.open = async (...args) => {
+        const fh = await open(...args);
+        fh.write = async () => { throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); };
+        return fh;
+    };
+    t.after(() => { fs.promises.open = open; });
+    await assert.rejects(store.download(f.id, to), { code: "ENOSPC" });
+    fs.promises.open = open;
+    await store.download(f.id, to);
+    assert.equal(fs.statSync(to).size, 512 * 1024, "goes on when there is room");
+});
+
 test("offline is offline; a sign-in Google refuses is said, not taken for offline; about gives the space", async (t) => {
     const srv = await fakeDrive();
     t.after(() => srv.close());

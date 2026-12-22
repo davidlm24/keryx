@@ -1468,6 +1468,13 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
       only the lane that sends, asked again after 10 minutes or by Sincronizar
       agora; the status says `full` and `unsentMedia`, the bell once
       (`sync-full`), and the cloud stays amber.
+    - **This computer's disk** (DEZ-437): a file is begun only when its bytes
+      fit with 1 GB to spare (`DISK_RESERVE`, `freeSpaceOf`; what a cut left
+      counts), `download`'s `room()` asks again every 64 MB, and one that does
+      not fit gives back what it had (a full disk is "ENOSPC", never a cut to
+      go on from). The smaller ones still come, it is asked again every pass,
+      the status says `noRoom` ({ files, need, free, lacks }) and the bell once
+      (`sync-disk`).
 
 ## 9. Project layout after the change
 

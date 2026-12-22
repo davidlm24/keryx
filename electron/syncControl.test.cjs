@@ -75,6 +75,7 @@ function computer(name, opts = {}) {
         log: () => {},
         google,
         driveOptions,
+        engineOptions: { freeSpace: opts.freeSpace || (async () => Infinity) },
         ...(opts.now ? { now: opts.now } : {}),
     });
     const call = (op, args) => control.ops[op](null, args);
@@ -401,6 +402,37 @@ test("the account full: the texts go on, the bell says it once and takes it back
     assert.ok(a.bell.some((n) => n.dismissed === "sync-full"));
     await b.control.engine.pass();
     assert.equal(fs.statSync(path.join(b.mediaDir, "culto.mp4")).size, 5000);
+    a.close();
+    b.close();
+});
+
+test("this computer's disk with no room: the bell says how much is missing, once, and takes it back when the file fits", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const GB = 1024 ** 3;
+    let free = 0.5 * GB;
+    const a = computer("A", { srv });
+    let b = computer("B", { srv, freeSpace: async () => free });
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(5000, 7));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    await a.control.engine.pass({ flush: true });
+    await b.control.engine.pass();
+    await b.control.engine.pass();
+    const notes = () => b.bell.filter((n) => n.key === "sync-disk");
+    assert.equal(notes().length, 1);
+    assert.equal(notes()[0].body, "Um arquivo da igreja espera para chegar aqui (4,9 KB). Libere 512 MB no disco: ele vem sozinho.");
+
+    // KERYX opened again: the note is not taken back before the disk is looked at.
+    b.close();
+    b = computer("B", { srv, dir: b.dir, settings: b.settings, google: b.google, freeSpace: async () => free });
+    await b.control.engine.pass();
+    assert.ok(!b.bell.some((n) => n.dismissed === "sync-disk"));
+    free = 4 * GB;
+    await b.control.engine.pass();
+    assert.ok(b.bell.some((n) => n.dismissed === "sync-disk"));
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "culto.mp4")));
     a.close();
     b.close();
 });

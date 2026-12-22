@@ -69,6 +69,9 @@ const metaOf = (f) => ({
 });
 const copy = (m) => ({ ...m, props: { ...m.props } });
 
+// A download asks again whether the disk has room each time this much came.
+const ROOM_EVERY = 64 * 1024 * 1024;
+
 // Retry-After in seconds or as a date, in ms (null: none).
 function retryAfter(res, now) {
     const v = res.headers.get("retry-after");
@@ -109,7 +112,7 @@ function idleSignal(ms) {
 
 function createDriveStore({
     auth, fetchImpl = fetch, key = "drive", where = "Google Drive", api = API, upload: uploadUrl = UPLOAD,
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), freshMs = FRESH_MS, chunk = CHUNK,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), freshMs = FRESH_MS, chunk = CHUNK, roomEvery = ROOM_EVERY,
     tries = TRIES, idleMs = IDLE_MS, minRate = MIN_RATE, kept = null,
 }) {
     let index = null; // Map id -> meta
@@ -420,7 +423,7 @@ function createDriveStore({
     }
 
     // Into toFile, going on from what it holds when its `.id` names this file.
-    async function download(id, toFile) {
+    async function download(id, toFile, { room = null } = {}) {
         const tag = `${toFile}.id`;
         let have = 0;
         try {
@@ -447,11 +450,20 @@ function createDriveStore({
             if (!res.ok) throw await driveError(res);
             const fh = await fsp.open(toFile, res.status === 206 ? "a" : "w");
             try {
+                let since = 0;
                 for await (const part of res.body) {
                     idle.touch();
+                    since += part.length;
+                    if (since >= roomEvery) {
+                        since = 0;
+                        if (room && !(await room())) throw fail("O disco deste computador está cheio.", "ENOSPC");
+                    }
                     await fh.write(part);
                 }
-            } catch {
+            } catch (err) {
+                // A disk with nothing left is not a line that fell: what is
+                // here gives its room back instead of waiting to go on.
+                if (err && err.code === "ENOSPC") throw err;
                 throw fail("download interrompido", "cut");
             } finally {
                 await fh.close();

@@ -58,6 +58,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { isSynced, SYNC_ENTITIES } = require("./db/syncScope.cjs");
+const { freeSpaceOf } = require("./mediaImport.cjs");
 const { keysFor, readPairing, writePairing, matches, pairingFile, removedOf, secretOf } = require("./syncPairing.cjs");
 const { changesName, parseChanges, PC_DIR } = require("./syncStore/index.cjs");
 
@@ -76,6 +77,9 @@ const MISSING_LIMIT = 20000;
 const EAGER_BYTES = 8 * 1024 * 1024;
 // A full account is asked again for room this much later, or when someone asks.
 const FULL_RETRY_MS = 10 * 60 * 1000;
+// What a file that comes down leaves free on this computer's disk: the
+// database, the settings and Windows itself write there, during the service.
+const DISK_RESERVE = 1024 * 1024 * 1024;
 // A lane working through many small files saves and says so this often.
 const LANE_SAY_MS = 1000;
 // computers/<pc>.json: { pc, name, version, bibles, at, sig } — who the
@@ -101,6 +105,9 @@ const COMPACT_EVERY_MS = 14 * 24 * 60 * 60 * 1000;
 // keryx-media://<file> in a row; the app's own files (keryx-media://bundled/…)
 // ship with every copy and never travel.
 const MEDIA_REF = /keryx-media:\/\/([A-Za-z0-9][A-Za-z0-9._-]*)(?![A-Za-z0-9._/-])/g;
+
+// This computer's disk has nothing left: Windows says so, or SQLite does.
+const diskIsFull = (err) => Boolean(err && (err.code === "ENOSPC" || err.errcode === 13 || /database or disk is full/i.test(err.message || "")));
 
 // The end line; a compacted object's also says which numbers it holds.
 const endLine = (n, range = null) => `${JSON.stringify(range ? { keryx: "end", lines: n, range } : { keryx: "end", lines: n })}\n`;
@@ -290,6 +297,7 @@ function createSyncEngine({
     store, mediaDir, getStore = null, getPairing = () => null, describe = null, log = console.warn, batch = BATCH, now = () => new Date(), onStatus = null, onFiles = null,
     gcEveryMs = GC_EVERY_MS, gcGraceMs = GC_GRACE_MS, writeWaitMs = WRITE_WAIT_MS,
     compactAgeMs = COMPACT_AGE_MS, compactEveryMs = COMPACT_EVERY_MS,
+    freeSpace = freeSpaceOf, reserve = DISK_RESERVE,
 }) {
     const pc = String(store.pcId).toLowerCase();
     // A complete line that is not JSON, by object: the object's size when it
@@ -316,6 +324,11 @@ function createSyncEngine({
     const sentNow = new Set();
     const refused = new Set();
     let sentTo = null; // the store they went to
+    // The files this computer's disk has no room for (name -> bytes), and
+    // what was free when it last looked.
+    const tooBig = new Map();
+    let freeNow = 0;
+    let looked = false; // the lane went through what was missing, in this run
     // When the account was found full, and when the windows last heard.
     let fullAt = null;
     let toldAt = 0;
@@ -362,12 +375,20 @@ function createSyncEngine({
 
     // The status with what the lanes know now. `busy`: a pass runs or a file
     // goes or comes (the cloud's dot pulses); full: the account has no room
-    // for what waits here.
+    // for what waits here; noRoom: this computer's disk has none for what is
+    // coming ({ files, need: their bytes, free, lacks: what to free }; null:
+    // it has; undefined: not known yet).
     const view = () => ({
         ...status,
         busy: Boolean(running || sending || bringing),
-        ...(status.missingMedia === undefined ? {} : { missingMedia: live.missing.length, unsentMedia: live.uploads.length, full: fullAt !== null }),
+        ...(status.missingMedia === undefined ? {} : { missingMedia: live.missing.length, unsentMedia: live.uploads.length, full: fullAt !== null, noRoom: live.missing.length && !looked ? undefined : noRoom() }),
     });
+
+    function noRoom() {
+        const sizes = live.missing.map((m) => tooBig.get(m.name)).filter((n) => n !== undefined);
+        const need = sizes.reduce((a, b) => a + b, 0);
+        return sizes.length ? { files: sizes.length, need, free: freeNow, lacks: Math.max(0, need + reserve - freeNow) } : null;
+    }
 
     // The files still to come, or to go, changed: saved, and the windows told.
     // Losing the last of them is harmless (a file that is here, or there, is
@@ -575,7 +596,8 @@ function createSyncEngine({
     // Through a hidden name, kept after a cut so the next try goes on from
     // it. Returns true when the file is here now.
     // -> true when the file is here now; false when it did not come, "cut"
-    // when it stopped on its way.
+    // when it stopped on its way. One the disk has no room for (its bytes and
+    // the reserve) is not begun, and what it had here gives its room back.
     async function fetchFile(shared, media, name, expected) {
         const local = path.join(mediaDir, name);
         if ((await sizeOf(local)) >= 0) return true;
@@ -592,12 +614,26 @@ function createSyncEngine({
         if (!objs.length) return false;
         await fsp.mkdir(mediaDir, { recursive: true });
         const tmp = path.join(mediaDir, tempOf(name));
+        const roomLeft = async () => {
+            freeNow = await freeSpace(mediaDir);
+            return freeNow;
+        };
+        const giveUp = async (o) => {
+            tooBig.set(name, o.size);
+            for (const f of [tmp, `${tmp}.id`]) await fsp.rm(f, { force: true }).catch(() => {});
+        };
         for (const o of objs) {
+            const kept = (await fsp.readFile(`${tmp}.id`, "utf8").catch(() => "")).trim() === o.id ? Math.max(0, await sizeOf(tmp)) : 0;
+            if (o.size - kept + reserve > (await roomLeft())) {
+                await giveUp(o);
+                continue;
+            }
             arriving = { name, size: o.size, tmp };
             try {
-                await shared.download(o.id, tmp);
+                await shared.download(o.id, tmp, { room: async () => (await roomLeft()) >= reserve });
             } catch (err) {
                 if (stops(err)) throw err;
+                if (diskIsFull(err)) await giveUp(o);
                 if (err && err.code === "cut") cut = true;
                 continue; // cut or locked: retried, from where it stopped
             } finally {
@@ -609,6 +645,7 @@ function createSyncEngine({
             }
             if ((await sizeOf(local)) < 0) await fsp.rename(tmp, local);
             await fsp.rm(tmp, { force: true }).catch(() => {});
+            tooBig.delete(name);
             return true;
         }
         return cut ? "cut" : false;
@@ -1254,7 +1291,7 @@ function createSyncEngine({
             sending = lane(sendFiles).then(ended).finally(() => { sending = null; });
         }
         if (!bringing && live.missing.length) {
-            bringing = lane(bringFiles).then(ended).finally(() => { bringing = null; });
+            bringing = lane(bringFiles).then(() => { looked = true; }).then(ended).finally(() => { bringing = null; });
         }
     }
 
@@ -1400,7 +1437,15 @@ function createSyncEngine({
                 logOnce(`indisponível: ${message}`);
                 return;
             }
-            setStatus({ ...status, state: "error", folder: where, lastPass: at, error: `Não foi possível sincronizar: ${message}` });
+            const diskFull = diskIsFull(err);
+            setStatus({
+                ...status,
+                state: "error",
+                folder: where,
+                lastPass: at,
+                error: diskFull ? "O disco deste computador está cheio. Libere espaço para o KERYX voltar a sincronizar." : `Não foi possível sincronizar: ${message}`,
+                diskFull,
+            });
             logOnce(`erro: ${message}`);
         }
     }

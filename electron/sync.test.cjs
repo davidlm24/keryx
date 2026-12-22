@@ -40,6 +40,8 @@ function computer(where, opts = {}) {
         log: () => {},
         // The outbox goes at every pass here; the wait for a burst has its own test.
         writeWaitMs: 0,
+        // Not this PC's own disk: the disk has its own tests.
+        freeSpace: async () => Infinity,
         ...opts.engine,
     });
     return { dir, file, mediaDir, store, engine, pair: (p) => { pairing = p; }, close: () => store.close() };
@@ -1387,6 +1389,89 @@ test("an object this computer never finished writing never holds the cleanup bac
     assert.ok(!titles(b).length && !b.store.call("Media", "list", []).length, "the delete reached B");
     a.close();
     b.close();
+});
+
+test("a disk with no room for a video: the texts and what fits come, nothing half stays, and it comes when there is room", async () => {
+    const drive = createFakeDrive();
+    const disk = { free: 6000 };
+    const a = computer(drive);
+    const b = computer(drive, { engine: { freeSpace: async () => disk.free, reserve: 1000 } });
+    await b.engine.pass();
+    fs.writeFileSync(path.join(a.mediaDir, "grande.mp4"), Buffer.alloc(8000, 1));
+    a.store.call("Media", "create", [{ title: "Grande", type: "video", file_url: "keryx-media://grande.mp4" }]);
+    // The half of it a cut had left here.
+    const half = path.join(b.mediaDir, ".grande.mp4.sync.partial");
+    fs.writeFileSync(half, Buffer.alloc(100, 1));
+    fs.writeFileSync(`${half}.id`, "outro objeto");
+    fs.writeFileSync(path.join(a.mediaDir, "pequeno.mp4"), Buffer.alloc(500, 2));
+    a.store.call("Media", "create", [{ title: "Pequeno", type: "video", file_url: "keryx-media://pequeno.mp4" }]);
+    song(a, "Letra");
+    await a.engine.pass();
+    const st = await b.engine.pass();
+    assert.deepEqual(titles(b), ["Letra"]);
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "pequeno.mp4")), "the one that fits");
+    assert.ok(!fs.existsSync(path.join(b.mediaDir, "grande.mp4")));
+    assert.ok(!fs.existsSync(half) && !fs.existsSync(`${half}.id`), "the half one gave its space back");
+    assert.deepEqual(st.noRoom, { files: 1, need: 8000, free: 6000, lacks: 3000 });
+    assert.equal(st.missingMedia, 1);
+    disk.free = 9000;
+    assert.equal((await b.engine.pass()).noRoom, null);
+    assert.equal(fs.statSync(path.join(b.mediaDir, "grande.mp4")).size, 8000);
+    a.close();
+    b.close();
+});
+
+test("what a cut left of a video counts as room it already has", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(8000, 1));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    await a.engine.pass();
+    const [o] = await drive.list("media/");
+    const b = computer(drive, { engine: { freeSpace: async () => 2000, reserve: 1000 } });
+    const half = path.join(b.mediaDir, ".culto.mp4.sync.partial");
+    fs.writeFileSync(half, Buffer.alloc(7000, 1));
+    fs.writeFileSync(`${half}.id`, o.id);
+    assert.equal((await b.engine.pass()).noRoom, null);
+    assert.equal(fs.statSync(path.join(b.mediaDir, "culto.mp4")).size, 8000);
+    a.close();
+    b.close();
+});
+
+test("the disk filling up while a video comes down: it stops at the reserve and leaves nothing behind", async () => {
+    const drive = createFakeDrive();
+    const answers = [9000, 900];
+    const a = computer(drive);
+    const b = computer(drive, { engine: { freeSpace: async () => answers.shift() ?? 900, reserve: 1000 } });
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(8000, 1));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    await a.engine.pass();
+    const st = await b.engine.pass();
+    assert.deepEqual(fs.readdirSync(b.mediaDir), []);
+    assert.equal(st.noRoom.files, 1);
+    const before = drive.stats.downloaded;
+    await b.engine.pass();
+    assert.equal(drive.stats.downloaded, before, "not downloaded again while there is no room");
+    a.close();
+    b.close();
+});
+
+test("a database that finds the disk full says so in pt-BR", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    await a.engine.pass();
+    const setMeta = a.store.setMeta;
+    a.store.setMeta = () => { throw Object.assign(new Error("database or disk is full"), { errcode: 13 }); };
+    song(a, "Uma");
+    const st = await a.engine.pass();
+    a.store.setMeta = setMeta;
+    assert.equal(st.state, "error");
+    assert.match(st.error, /O disco deste computador está cheio/);
+    assert.equal(st.diskFull, true);
+    const after = await a.engine.pass();
+    assert.equal(after.state, "ok");
+    assert.ok(!after.diskFull);
+    a.close();
 });
 
 test("an own object that is whole is never taken off Drive, even when this computer does not know it was confirmed", async () => {
