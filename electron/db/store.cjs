@@ -723,6 +723,20 @@ function createStore({ file, schema, log = console.warn }) {
             .run(entity, id, kind, op, row == null ? null : JSON.stringify(row), at, pc);
     }
 
+    // What is parked and still has something to give after an update: the
+    // changes of unknown entities, and the fields of rows that are here.
+    function parkedRows() {
+        const rows = [];
+        for (const p of prepare(`SELECT entity, id, kind, row FROM ${quote(PARKED)} WHERE row IS NOT NULL`).all()) {
+            const def = schema.entities[p.entity];
+            if (p.kind === "fields" && !(def && prepare(`SELECT 1 FROM ${quote(def.table)} WHERE id = ?`).get(p.id))) continue;
+            try {
+                rows.push(JSON.parse(p.row));
+            } catch { /* unreadable: replayParked drops it */ }
+        }
+        return rows;
+    }
+
     // The fields of a remote row this version's table does not have.
     const unknownFields = (def, row) => Object.keys(row || {}).filter((k) => !def.columns[k] && !SYSTEM_FIELDS.has(k) && row[k] !== undefined);
     const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
@@ -903,6 +917,7 @@ function createStore({ file, schema, log = console.warn }) {
         adoptFrom,
         applyRemote,
         replayParked,
+        parkedRows,
         parkedCount: () => Number(prepare(`SELECT COUNT(*) AS n FROM ${quote(PARKED)}`).get().n),
         // The changes still waiting to go (Sincronização's "7 mudanças esperando").
         outboxCount: () => Number(prepare(`SELECT COUNT(*) AS n FROM ${quote(OUTBOX)}`).get().n),

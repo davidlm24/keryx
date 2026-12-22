@@ -1418,12 +1418,15 @@ function createSyncEngine({
             const { totals, computers, present } = await readIn(shared, media, state);
             for (const o of own) present.add(o.id);
             // A file no row here names any more is neither waited for nor owed.
+            // One named only by what a newer KERYX sent and this one keeps for
+            // its update still comes: afterwards nothing would ask for it.
             const names = liveRefs();
+            const kept = state.missing.length ? new Set(store.parkedRows().flatMap(mediaRefs)) : names;
             for (const m of state.missing) {
-                if (names.has(m.name) || arriving.some((a) => a.name === m.name)) continue;
+                if (names.has(m.name) || kept.has(m.name) || arriving.some((a) => a.name === m.name)) continue;
                 for (const f of [tempOf(m.name), `${tempOf(m.name)}.id`]) await fsp.rm(path.join(mediaDir, f), { force: true }).catch(() => {});
             }
-            state.missing = state.missing.filter((m) => names.has(m.name));
+            state.missing = state.missing.filter((m) => names.has(m.name) || kept.has(m.name));
             state.uploads = state.uploads.filter((u) => names.has(u.name));
             compacted = 0;
             const collected = gcDue(state) ? await collect(shared, state, names, media, own, present) : 0;

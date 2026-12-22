@@ -29,7 +29,7 @@ function computer(where, opts = {}) {
     const mediaDir = path.join(dir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
     const file = path.join(dir, "keryx.db");
-    const store = createStore({ file, schema, log: () => {} });
+    const store = createStore({ file, schema: opts.schema || schema, log: () => {} });
     const pick = typeof where === "function" ? where : () => where;
     let pairing = opts.pairing === undefined ? CHURCH : opts.pairing;
     const engine = createSyncEngine({
@@ -1431,6 +1431,39 @@ test("a small file a pass brings while the lane brings a video: the cloud keeps 
     assert.equal(got.length, 2, "the one that failed and the lane's");
     assert.equal(fs.readFileSync(path.join(b.mediaDir, "fonte.ttf"), "utf8"), "font");
     assert.equal(b.store.call("Media", "get", [font.id]).title, "Igreja Nova");
+    a.close();
+    b.close();
+});
+
+test("a file named only by what a newer KERYX sent comes all the same: after the update nothing would ask for it", async () => {
+    const drive = createFakeDrive();
+    const older = structuredClone(schema);
+    delete older.entities.Media.columns.takes;
+    const a = computer(drive);
+    let b = computer(drive, { schema: older });
+    const takes = [{ id: "g", key: "G", vocal: "back", file_url: "keryx-media://sol.mp4" }, { id: "a", key: "A", vocal: "noback", file_url: "keryx-media://la.mp4" }];
+    for (const name of ["sol.mp4", "la.mp4"]) fs.writeFileSync(path.join(a.mediaDir, name), crypto.randomBytes(2000));
+    const row = a.store.call("Media", "create", [{ title: "Playback", type: "video", file_url: "keryx-media://sol.mp4", takes, take_id: "g" }]);
+    const gone = a.store.call("Media", "create", [{ title: "Outro", type: "video", takes: [{ id: "x", file_url: "keryx-media://outro.mp4" }] }]);
+    fs.writeFileSync(path.join(a.mediaDir, "outro.mp4"), crypto.randomBytes(2000));
+    drive.failNext("download", 99, (name) => name === "media/outro.mp4");
+    await rounds([a, b], 1);
+    await a.engine.pass();
+    let status = await b.engine.pass();
+    assert.deepEqual(b.engine.missing(), ["outro.mp4"]);
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "la.mp4")), "the version this KERYX does not know");
+    // Its row deleted: not waited for.
+    await tick();
+    a.store.call("Media", "delete", [gone.id]);
+    await a.engine.pass();
+    status = await b.engine.pass();
+    assert.equal(status.missingMedia, 0);
+
+    b.close();
+    b = computer(drive, { dir: b.dir });
+    assert.deepEqual(b.store.call("Media", "get", [row.id]).takes, takes);
+    status = await b.engine.pass();
+    assert.equal(status.missingMedia, 0);
     a.close();
     b.close();
 });
