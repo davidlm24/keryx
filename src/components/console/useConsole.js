@@ -26,6 +26,7 @@ import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
 import { LOCKED_SAY, PENDING_SKIP, sendBlock } from "@/lib/console/sendBlock";
+import { noPlaybackSay } from "@/lib/console/songStage";
 
 // The console's own state around the live state. One console, always live:
 // every operation goes to the live state (shared/live-state.mjs).
@@ -374,6 +375,8 @@ export function useConsole() {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         if (stage && pendingUrls(stage, pending, PENDING_SKIP).length) say(`${stage.title || "O arquivo"} ainda está baixando da sincronização · vai ao ar quando terminar.`);
         else if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
+        // A song whose playback is not here goes with its lyrics alone (songStage.js).
+        else if (stage?.noPlayback) say(noPlaybackSay(stage));
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
         // it until the pages are ready (presentationPreviewStatus; Rodada H).
@@ -456,7 +459,7 @@ export function useConsole() {
         if (sound) {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
-        }
+        } else if (stage.noPlayback) say(noPlaybackSay(stage, { sent: true }));
         return true;
     }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind]);
 

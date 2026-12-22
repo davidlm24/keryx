@@ -8,6 +8,7 @@
 import { livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
+import { playbackGone } from "./songStage.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -35,6 +36,9 @@ export const gapOf = (service, prefs) => {
 
 const TYPE = (item) => String(item?.type || "").toUpperCase();
 const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT"]);
+// The song's file, when it can play here: one that is gone (or still coming)
+// went on air as its lyrics alone (songStage.js) and ends as a song with no media.
+const fileOf = (song) => (playbackGone(song) ? null : song?.audio_url || null);
 const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
@@ -43,7 +47,7 @@ const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.s
 // it closed the Setlist never moves on to (or from) one.
 export function hasSound(item, song = null) {
     const t = TYPE(item);
-    return t === "VIDEO" || t === "AUDIO" || (t === "SONG" && Boolean(song?.audio_url));
+    return t === "VIDEO" || t === "AUDIO" || (t === "SONG" && Boolean(fileOf(song)));
 }
 
 // Whether an item can end by itself: its file ends, or it has a duration.
@@ -52,7 +56,7 @@ export function hasSound(item, song = null) {
 export function endsByItself(item, song = null) {
     const t = TYPE(item);
     if (t === "VIDEO" || t === "AUDIO") return true;
-    if (t === "SONG" && (song?.audio_url || hasMarks(song))) return true;
+    if (t === "SONG" && (fileOf(song) || hasMarks(song))) return true;
     return Number(item?.duration) > 0;
 }
 
@@ -74,7 +78,7 @@ function itemMedia(live, item, song) {
     }
     return null;
 }
-const songUrl = (live, song) => song?.audio_url || live?.content?.follow?.url || null;
+const songUrl = (live, song) => fileOf(song) || live?.content?.follow?.url || null;
 
 // How close to the end counts as the end (a report can come a frame late).
 export const END_SLACK = 0.25;

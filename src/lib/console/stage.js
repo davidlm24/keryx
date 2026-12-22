@@ -2,8 +2,9 @@
 // passage, a media file, a communication piece, a tool) as the live-state
 // operation that would put it on air, plus what the console needs to show it
 // (title, slides, a start index). Pure: no I/O, no React.
-import { songContent, passageContent } from "@/lib/console/content";
-import { songMedia, syncedSongsForMedia } from "@/lib/console/videoSound";
+import { passageContent } from "@/lib/console/content";
+import { songStage } from "@/lib/console/songStage";
+import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import { noticeLabel } from "@/lib/console/notice";
 import { materialStage, materialMeta } from "@/lib/console/school";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "@/lib/console/bibleVerses";
@@ -11,7 +12,7 @@ import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "
 import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
 import { START_FADE_MS } from "./songEnd.js";
-import { contentInKey, songForTake, withTake } from "./mediaTakes.js";
+import { songForTake, withTake } from "./mediaTakes.js";
 
 // A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
 // its show op starts there with a short fade in, as a song's (songEnd.js
@@ -26,10 +27,8 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // A song whose playback has versions (mediaTakes.js) carries the key of the
 // one that plays as `playKey`: the Palco gets that key and the chords in it
 // (contentInKey); its slides and marks are the same in every version.
-export function stageFromSong(song, ref = {}, themes = []) {
-    const content = contentInKey(songContent(song, ref, themes), song.playKey);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
-}
+// A file that is not here never holds the lyrics back (songStage.js).
+export const stageFromSong = (song, ref = {}, themes = []) => songStage(song, ref, themes);
 
 export function stageFromPassage(passage, ref = {}) {
     const content = passageContent(passage, ref);

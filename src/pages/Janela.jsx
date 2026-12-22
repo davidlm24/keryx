@@ -57,6 +57,7 @@ import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
+import { noPlaybackSay } from "@/lib/console/songStage";
 import { setVideoFiles } from "@/lib/videoFiles";
 
 // Where a control keeps the focus after a mouse click: overlays that run
@@ -113,6 +114,7 @@ function useJanelaConsole() {
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
+        else if (stage?.noPlayback) say(noPlaybackSay(stage));
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);

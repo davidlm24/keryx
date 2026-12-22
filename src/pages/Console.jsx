@@ -649,6 +649,22 @@ export default function Console() {
     // whose file is gone is refused like the Biblioteca's (FLOW-003).
     const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
 
+    // A song prepared without its playback (songStage.js): when the file
+    // arrives, or is located, the Prévia takes it back, on the same slide.
+    useEffect(() => {
+        if (!cPrev?.noPlayback) return undefined;
+        let alive = true;
+        const ref = cPrev.args?.ref || {};
+        const at = items.findIndex((i) => i.id === ref.serviceItemId);
+        const row = data.songs.find((s) => cPrev.id === `song:${s.id}`);
+        Promise.resolve(at >= 0 ? buildStage(items[at], at, { interactive: false }) : row ? stageFromSong(row, ref, data.themes) : null).then((s) => {
+            if (!alive || s?.id !== cPrev.id || s.noPlayback) return;
+            cSetPrev(stageAt(s, cPrev.index));
+            cSay(`O ${cPrev.noPlayback.word} de “${s.title}” chegou e está pronto na Prévia.`);
+        }).catch(() => {});
+        return () => { alive = false; };
+    }, [cPrev, cSetPrev, cSay, buildStage, items, data.songs, data.themes]);
+
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
     const songSaved = useCallback(async (row) => {

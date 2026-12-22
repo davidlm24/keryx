@@ -455,7 +455,8 @@ export function createRemoteRunner(deps) {
         let why = null;
         if (stage.versions) return refuse(stage.blocked, 409, "blocked");
         const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
-        if (went) return ok(remoteSay(action, said), { title: stage.title || "" });
+        // Its playback is not on this computer (songStage.js): said too.
+        if (went) return ok(remoteSay(action, stage.noPlayback ? `${said} · sem o ${stage.noPlayback.word}` : said), { title: stage.title || "" });
         if (why?.code === "missing") return fail("missing", M.fileMissing);
         if (why?.code === "syncing") return fail("syncing", M.syncing);
         if (why) return refuse(why.message, why.status || 409, why.code);

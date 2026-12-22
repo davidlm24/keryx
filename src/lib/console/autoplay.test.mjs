@@ -94,6 +94,17 @@ test("a song: its playback's end; without media, its duration while on air", () 
     assert.equal(itemEnded({ live: plain, item: { ...item, duration: 0 }, song: {}, now: T0 + 10e6 }), false, "no duration, never");
 });
 
+test("a song on air without its playback (the file is not here) ends by its duration, never waits for the file", () => {
+    const song = { id: "s1", audio_url: "keryx-media://pb.mp3", mediaMissing: true };
+    const item = { id: "i1", type: "SONG", contentId: "s1", duration: 240 };
+    const live = run([["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i1" } }, T0], onAir("i1")]);
+    assert.equal(itemEnded({ live, item, song, now: T0 + 239_000 }), false);
+    assert.equal(itemEnded({ live, item, song, now: T0 + 240_000 }), true, "DEZ-131: it used to wait for ever");
+    assert.equal(endsByItself({ ...item, duration: 0 }, song), false, "no file and no duration: said in the row's menu");
+    assert.equal(hasSound(item, song), false);
+    assert.equal(hasSound(item, { ...song, mediaMissing: false }), true);
+});
+
 test("text, Bíblia and a timer: their duration; a picture list past its last picture", () => {
     const text = { id: "t1", type: "TEXT", duration: 60 };
     const live = run([["content.show", { kind: "text", title: "Oração", slides: [{ text: "Oremos" }], ref: { serviceItemId: "t1" } }, T0], onAir("t1")]);
