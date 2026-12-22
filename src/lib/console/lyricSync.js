@@ -5,6 +5,7 @@
 // for a slide with no mark. Pure: the page (SyncView.jsx) keeps the media.
 
 import { sungLines, lineKey } from "../songImport.js";
+import { marksWithoutNames } from "../songParts.js";
 
 export const STEP = 0.1;
 // The Fim's own step: a hundredth (Alt on its − / +, the flag's Alt + ← →).
@@ -145,7 +146,7 @@ export function spliceMarks(lineStarts, first, oldRows, newRows) {
 // unmarked and a removed one takes its mark away. Lines nothing changed
 // return the marks as they were.
 export function remapMarks(oldLyrics, newLyrics, marks) {
-    const m = (marks || []).map((v) => (isMark(v) ? v : null));
+    const m = marksWithoutNames(oldLyrics, (marks || []).map((v) => (isMark(v) ? v : null)));
     const key = (l) => (l.text ? lineKey(l.text) : `§${l.label}`);
     const a = sungLines(oldLyrics).map(key);
     const b = sungLines(newLyrics).map(key);

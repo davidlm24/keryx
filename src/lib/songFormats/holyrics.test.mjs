@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseHolyrics, isHolyrics } from "./holyrics.js";
-import { songsFromFile, sniffSongFile } from "../songImport.js";
+import { songsFromFile, sniffSongFile, readSongFile, importPlan, importSummary } from "../songImport.js";
 
 // A real Holyrics export (2026-10-21, the church's library), seven songs as
 // exported, every lyric line replaced by "Linha n da letra".
@@ -65,4 +65,39 @@ test("one paragraph, one slide; the import preference still cuts long ones", () 
     const cut = byTitle(songsFromFile("export.json", raw, { lines: 2 }), "A Alma Abatida");
     assert.equal(cut.slides.length, 16);
     assert.equal(cut.lines_per_slide, 2);
+});
+
+// Audit DEZ-310, DEZ-302: what a lone marker cannot say is told, never hidden.
+const song = (...paragraphs) => ({ title: "Hino", lyrics: { paragraphs: paragraphs.map((text, i) => ({ number: i + 1, text, description: "" })) } });
+const slides = (...paragraphs) => songsFromFile("h.json", JSON.stringify([song(...paragraphs)]))[0].slides.map((x) => [x.text, x.label || ""]);
+
+test("[Refrao] sings [Refrão] again: the accents do not matter", () => {
+    assert.deepEqual(slides("v1", "[Refrão]\nr1", "v2", "[Refrao] (2x)"), [["v1", ""], ["r1", "Refrão"], ["v2", "Estrofe"], ["r1", "Refrão"]]);
+});
+
+test("[Instrumental] alone is KERYX's part with no lyrics; [2ª Estrofe] and the like name theirs", () => {
+    assert.deepEqual(slides("v1", "[Refrão]\nr1", "[Instrumental]", "v3"), [["v1", ""], ["r1", "Refrão"], ["", "Instrumental"], ["v3", ""]]);
+    assert.deepEqual(slides("[Refrão]\nr1", "[Solo]", "[Refrão]"), [["r1", "Refrão"], ["", "Solo"], ["r1", "Refrão"]]);
+    assert.deepEqual(slides("[Refrão]\nr1", "[2ª Estrofe]\nv3", "[PONTE]\np1"), [["r1", "Refrão"], ["v3", "2ª Estrofe"], ["p1", "Ponte"]]);
+    // Words after the name are sung; a repeat note, in any words, is not.
+    assert.deepEqual(slides("[Refrão] r1\nr2", "[Coro][repete até desaparecer]\nc1"), [["r1\nr2", "Refrão"], ["c1", "Coro"]]);
+});
+
+test("a repeat KERYX cannot be sure of is said: the chorus may go on in the next paragraph, or not be there", () => {
+    const check = (...paragraphs) => parseHolyrics([song(...paragraphs)])[0].check;
+    assert.equal(check("[Refrão]\nr1\nr2", "r3\nr4", "v3", "[Refrão] (2 Vezes)"), "Refrão");
+    assert.equal(check("v1", "v2", "[Coro]"), "Coro");
+    assert.ok(parseHolyrics([song("v1", "v2", "[Coro]")])[0].lyrics.endsWith("\n\n[Coro]"), "the row stays: the editor shows the gap");
+    // Nothing to doubt: the chorus is one paragraph, or what follows it is a verse sung before.
+    for (const sure of [["v1", "[Refrão]\nr1", "[Refrão]"], ["v1", "[Refrão]\nr1", "v1", "[Refrão]"], ["[Refrão]\nr1", "r2"], ["v1", "[Solo]"]]) assert.equal(check(...sure), undefined, JSON.stringify(sure));
+    assert.ok(parseHolyrics(data).every((s) => !("check" in s)), "the church's export");
+});
+
+test("the doubt goes to the import's toast, never to the song", () => {
+    const rows = readSongFile("h.json", JSON.stringify([song("[Refrão]\nr1", "r2", "v", "[Refrão]")]));
+    const { items } = importPlan([{ name: "h.json", ...rows }]);
+    assert.equal(items[0].check, "Refrão");
+    assert.equal("check" in items[0].row, false);
+    assert.equal(importSummary({ made: 2, check: ["Hino"] }), "2 músicas importadas · confira as partes repetidas de Hino.");
+    assert.equal(importSummary({ made: 9, check: ["A", "B", "C", "D", "E"] }), "9 músicas importadas · confira as partes repetidas de A, B, C e mais 2.");
 });

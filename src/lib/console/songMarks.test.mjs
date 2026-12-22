@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch } from "./songMarks.js";
+import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch, songDraft } from "./songMarks.js";
+import { remapMarks } from "./lyricSync.js";
 import { slidesToSave } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
 
@@ -101,4 +102,51 @@ test("switching to timed advance does not reuse mark intervals as overrides", ()
     const withException = marksPatch(marked, patch.line_starts, { follow_mode: "time", durations: [null, 8, null] });
     assert.equal(withException.slides[1].duration, 8);
     assert.deepEqual(withException.line_starts, patch.line_starts);
+});
+
+test("a part's name saved as a row of a slide leaves it, and every mark stays on its line (audit DEZ-309)", () => {
+    // As it was saved before: "[Refrão]" counted as a sung line.
+    const song = {
+        id: "s", title: "Santo", lyrics: "a\nb\n[Refrão]\nc\n\nd",
+        slides: [{ text: "a\nb\n[Refrão]\nc", start: 5 }, { text: "d", start: 20 }],
+        line_starts: [5, null, 9, null, 20],
+    };
+    const input = syncInputFor(song);
+    assert.deepEqual(input.slides.map((s) => s.text), ["a\nb\nc", "d"]);
+    assert.deepEqual(input.starts, [5, null, 9, 20]);
+    assert.equal(input.canInsert, true, "the slides read the lyrics line for line again");
+    const patch = marksPatch(song, input.starts, { parts: [{ before: 3, label: "Ministração" }] });
+    assert.deepEqual(patch.slides.map((s) => [s.text, s.label || "", s.start ?? null]), [["a\nb", "", 5], ["c", "Refrão", 9], ["", "Ministração", 20], ["d", "Refrão", null]]);
+});
+
+// The review of DEZ-309: a cifra pasted in the editor before this rule, its
+// "[Intro] G  D" a slide of its own with a mark, its "[Solo]" a sung line.
+test("a saved song whose lyrics count other lines now is read again, every mark with its line", () => {
+    const old = {
+        id: "s", title: "Santo", lyrics: "[Intro] G  D\n\n[Primeira Parte]\na\nb\n[Solo]\n\nc",
+        slides: [{ text: "[Intro] G  D", start: 2 }, { text: "[Primeira Parte]\na\nb\n[Solo]", start: 10 }, { text: "c", start: 30 }],
+        line_starts: [2, null, 10, null, 20, 30],
+    };
+    const { song, marks, resplit } = songDraft(old);
+    assert.equal(resplit, true);
+    assert.deepEqual(marks, [10, null, 20, 30]);
+    const input = syncInputFor(old);
+    assert.deepEqual(input.slides, [{ text: "a\nb", label: "Primeira Parte" }, { text: "", label: "Solo" }, { text: "c" }]);
+    assert.deepEqual([input.starts, input.canInsert], [marks, true]);
+    // A line written in the first stanza moves no other time.
+    assert.deepEqual(remapMarks(song.lyrics, song.lyrics.replace("b\n", "b\nb2\n"), marks), [10, null, null, 20, 30]);
+    // Marked by slide only (before the marks by line): the same.
+    assert.deepEqual(songDraft({ ...old, line_starts: [] }).marks, [10, null, null, 30]);
+    // The Intro's own time goes to the line after it when that has none.
+    assert.deepEqual(songDraft({ ...old, line_starts: [2, null, null, null, null, 30] }).marks, [2, null, null, 30]);
+});
+
+test("a saved song keeps its own slides when they read the lyrics, go by Por tempo or were made apart", () => {
+    const one = { lyrics: "a\nb\n\nc", slides: [{ text: "a" }, { text: "b" }, { text: "c" }], line_starts: [1, 2, 3] };
+    assert.deepEqual([songBase(one), songDraft(one).resplit, songDraft(one).marks], [one.slides, false, [1, 2, 3]]);
+    const apart = { lyrics: "a\n\n[Intro] G  D\n\nb", slides: [{ text: "outra" }, { text: "letra" }] };
+    assert.deepEqual([songBase(apart), songDraft(apart).resplit], [apart.slides, false]);
+    const timed = { follow_mode: "time", lyrics: "[Intro] G  D\n\na", slides: [{ text: "[Intro] G  D", duration: 12 }, { text: "a" }] };
+    assert.deepEqual([songDraft(timed).resplit, songBase(timed).map((s) => s.duration)], [false, [12, undefined]]);
+    assert.equal(songDraft({ lyrics: "a" }).resplit, true, "no slides saved: split now");
 });

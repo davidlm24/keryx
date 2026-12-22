@@ -6,6 +6,7 @@
 // text_with_comment). Read from a real church export (fixtures/holyrics.json,
 // its lyrics replaced by placeholders). Pure: data in, songs out;
 // songImport.js turns them into Song rows.
+import { isNoLyrics, partRow, tidyName } from "../songParts.js";
 
 // Is this parsed JSON a Holyrics export (a list, or one song)?
 export const isHolyrics = (data) => (Array.isArray(data) ? data : [data])
@@ -25,15 +26,30 @@ function header(text) {
     return out;
 }
 
-// A paragraph that opens with a part's name: "[Refrão]", "[Coro][2x]",
-// "[Refrão] (2 Vezes)". The repeat note after it is dropped.
-const PART_LINE = /^\s*\[\s*(refr[ãa]o|coro|ponte|verso|estrofe|pr[ée]-?refr[ãa]o|pr[ée]-?coro|intro|introdu[çc][ãa]o|final|interl[úu]dio|solo|chorus|bridge|verse|tag)\s*(\d*)\s*\](.*)$/i;
-const capital = (s) => s.charAt(0).toLocaleUpperCase("pt-BR") + s.slice(1).toLocaleLowerCase("pt-BR");
+// A paragraph that opens with a part's name (partRow, the rule of every
+// lyric): "[Refrão]", "[Refrão] (2 Vezes)", and the notes Holyrics puts after
+// it in any words, "[Coro][repete até desaparecer]"; the note is dropped.
+// Words after the name are sung: "[Refrão] Santo" is a row "Santo" under it.
+const NOTED = /^(\s*\[[^\][]+\])\s*(?:(?:\[[^\][]*\]|\([^()]*\))\s*)+$/;
+const WORDS = /^\s*(\[[^\][]+\])\s*([^\s[(].*)$/;
+function partOf(row = "") {
+    const part = partRow(NOTED.exec(row)?.[1] ?? row);
+    if (part) return { label: tidyName(part.name), rest: [] };
+    const m = WORDS.exec(row);
+    const named = m && NAMED.test(m[1]) && partRow(m[1]);
+    return named ? { label: tidyName(named.name), rest: [m[2]] } : null;
+}
+// The names that may have words after them; any other bracket is text.
+const NAMED = /^\[\s*(refr[ãa]o|coro|ponte|verso|estrofe|pr[ée]-?refr[ãa]o|pr[ée]-?coro|final|chorus|bridge|verse|tag)\s*\d*\s*\]$/i;
 
 const letters = (s) => String(s || "").replace(/[^\p{L}\p{N}]+/gu, "").toLocaleLowerCase("pt-BR");
+// The same name with or without its accents ("[Refrao]", "[Refrão]").
+const nameKey = (s) => letters(String(s || "").normalize("NFD").replace(/\p{M}/gu, ""));
 const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
-// One song -> { title, artist, lyrics, song_key?, copyright?, bpm? } | null.
+// One song -> { title, artist, lyrics, song_key?, copyright?, bpm?, check? } |
+// null. check: the part a lone marker sings again and KERYX cannot be sure
+// of, for the import's toast (importPlan takes it off the row).
 function holyricsSong(song) {
     const paragraphs = song.lyrics.paragraphs.map((p) => ({ text: String(p?.text ?? "").replace(/\r/g, ""), description: clean(p?.description) }));
     const head = header(paragraphs[0]?.text);
@@ -41,22 +57,47 @@ function holyricsSong(song) {
 
     // Stanzas with their labels: a lone "[Refrão] (2 Vezes)" sings the chorus
     // again; after a named part, the next unnamed one is an [Estrofe] (a
-    // KERYX label lasts until the next one).
+    // KERYX label lasts until the next one). A chorus of two paragraphs has
+    // its name on the first alone, so an unnamed one right after it (not a
+    // verse sung before) may be its second half: singing it again is a doubt.
+    // A lone marker that finds no part is one too, and its row stays in the
+    // lyrics, for the editor to show the gap.
     const blocks = [];
     const byLabel = new Map();
+    const unnamed = new Set();
     let current = "";
+    let last = null; // the named part the paragraph before this one was
+    let check = "";
     for (const p of paragraphs) {
         let rows = p.text.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
         let label = p.description;
-        const m = rows.length ? PART_LINE.exec(rows[0]) : null;
-        if (m) { label = `${capital(m[1])}${m[2] ? ` ${m[2]}` : ""}`; rows = rows.slice(1); }
+        const part = rows.length ? partOf(rows[0]) : null;
+        if (part) { label = part.label; rows = [...part.rest, ...rows.slice(1)]; }
         if (!rows.length) {
-            const again = label && byLabel.get(label.toLowerCase());
-            if (again) { blocks.push(`[${label}]\n${again}`); current = label; }
+            const again = label && byLabel.get(nameKey(label));
+            if (again) {
+                blocks.push(`[${again.label}]\n${again.body}`);
+                current = again.label;
+                if (again.goesOn) check = check || again.label;
+            } else if (part) {
+                blocks.push(`[${label}]`);
+                if (isNoLyrics(label)) current = ""; // a part with no lyrics: the label ends with it
+                else { current = label; check = check || label; }
+            }
+            last = null;
             continue;
         }
         const body = rows.join("\n");
-        if (label) { byLabel.set(label.toLowerCase(), body); current = label; blocks.push(`[${label}]\n${body}`); continue; }
+        if (label) {
+            last = { label, body, goesOn: false };
+            byLabel.set(nameKey(label), last);
+            current = label;
+            blocks.push(`[${label}]\n${body}`);
+            continue;
+        }
+        if (last && !unnamed.has(letters(body))) last.goesOn = true;
+        last = null;
+        unnamed.add(letters(body));
         if (current && current !== "Estrofe") { current = "Estrofe"; blocks.push(`[Estrofe]\n${body}`); continue; }
         blocks.push(body);
     }
@@ -77,6 +118,7 @@ function holyricsSong(song) {
     if (clean(song.copyright)) out.copyright = clean(song.copyright);
     const bpm = Number(song.bpm) > 0 ? Number(song.bpm) : Number(String(head?.bpm ?? "").replace(",", "."));
     if (Number.isFinite(bpm) && bpm > 0) out.bpm = bpm;
+    if (check) out.check = check;
     return out;
 }
 

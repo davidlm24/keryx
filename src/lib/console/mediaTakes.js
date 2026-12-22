@@ -15,7 +15,7 @@
 // default plays everywhere but in a Setlist item that picked another; and the
 // Palco shows the take's key and transposes the chords by itself.
 // Pure; console only (never in the outputs' path).
-import { transposeChord, transposeChords, transposeInline } from "../chords.js";
+import { readKey, transposeKey, transposeChords, transposeInline } from "../chords.js";
 
 export const TAKE_KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 export const TAKE_VOCALS = [["", "Sem dizer"], ["back", "Com back"], ["noback", "Sem back"]];
@@ -80,9 +80,7 @@ export function takesTip(m) {
 }
 
 // ---- The key ----
-const NOTE = /^([A-G])([#b]?)/;
-const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const noteOf = (key) => { const m = NOTE.exec(str(key).trim()); return m ? (SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + 12) % 12 : null; };
+const noteOf = (key) => { const k = readKey(str(key)); return k && (((k.root * 7) % 12) + 12) % 12; };
 // How far the take's key is from the song's, the short way round (−5…+6);
 // null when either is not a key.
 export function semitonesBetween(from, to) {
@@ -104,13 +102,15 @@ export function contentInKey(content, playKey) {
     if (n === null) return content.stage.song_key ? content : { ...content, stage: { ...content.stage, song_key: key } };
     if (n === 0) return content;
     const stage = content.stage;
+    // The chords spelled as the take's Tom is ("C#", "Db").
+    const acc = readKey(key).acc;
     return {
         ...content,
         stage: {
             ...stage,
-            song_key: transposeChord(String(stage.song_key).trim(), n),
-            chords: transposeChords(stage.chords || "", n),
-            ...(stage.chordedSlides ? { chordedSlides: stage.chordedSlides.map((s) => (typeof s === "string" ? transposeInline(s, n) : s)) } : {}),
+            song_key: transposeKey(stage.song_key, n, acc),
+            chords: transposeChords(stage.chords || "", n, stage.song_key, acc),
+            ...(stage.chordedSlides ? { chordedSlides: stage.chordedSlides.map((s) => (typeof s === "string" ? transposeInline(s, n, stage.song_key, acc) : s)) } : {}),
         },
     };
 }
