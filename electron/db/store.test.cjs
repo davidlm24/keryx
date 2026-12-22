@@ -812,6 +812,15 @@ test("Localizar…: everything that named the lost file names the one found, in 
     assert.deepEqual(store.call("Media", "relocate", [media, { title: "Vídeo" }, { from: "", to }]).moved, {}, "an empty address is in every row: it moves none");
 });
 
+test("Localizar… on a PDF that two rows of the Mídia have: the other one's pages were the lost file's too (DEZ-375)", () => {
+    const store = fresh();
+    const pdf = { title: "Estudo", type: "pdf", file_url: "keryx-media://a.pdf", pages: [{ url: "keryx-media://a-1.jpg", w: 1920, h: 1080 }] };
+    const [one, two] = [pdf, pdf].map((row) => store.call("Media", "create", [row]).id);
+    store.call("Media", "relocate", [one, { file_url: "keryx-media://b.pdf", pages: [] }, { from: pdf.file_url, to: "keryx-media://b.pdf" }]);
+    const back = store.call("Media", "get", [two]);
+    assert.deepEqual([back.file_url, back.pages], ["keryx-media://b.pdf", []]);
+});
+
 test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {
     const a = fresh();
     const b = fresh();
