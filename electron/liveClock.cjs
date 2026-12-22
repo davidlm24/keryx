@@ -40,6 +40,7 @@ const playbackPlus = (p, ms) => (p ? { ...plus(p, ms, "at"), ...(p.ramp ? { ramp
 // clock right (a PC that started years behind): it is right as it is.
 function shift(state, ms, was = Infinity) {
     const next = { clockMoved: (state.clockMoved || 0) + ms };
+    was += JUMP_MS; // the two clocks are never together to the millisecond
     const ours = (o, ...keys) => plus(o, ms, ...keys.filter((k) => !(o[k] > was)));
     const movedBy = (l) => ({ ...l, ...((l.startedAt ?? l.shownAt ?? l.since ?? 0) + (l.moved || 0) > was ? {} : { moved: (l.moved || 0) + ms }) });
     for (const k of ["media", "video", "audio"]) if (state[k]) next[k] = { ...movedBy(state[k]), playback: playbackPlus(state[k].playback, ms) };
@@ -80,7 +81,10 @@ function hold(state, at, now, { livePosition, audioOver }) {
 }
 
 // How much the wall clock moved by itself since the last answer that was not
-// 0, told by a clock that only counts (on Windows, through a sleep too).
+// 0, told by a clock that only counts (on Windows, through a sleep too). No two
+// clocks run alike, so what they part by little by little is followed, a
+// millisecond a look: added up over a service it would look like a clock put
+// right, and the music would jump by it.
 function steadyWatch({ now, steady }) {
     const apart = () => {
         const before = steady();
@@ -93,7 +97,7 @@ function steadyWatch({ now, steady }) {
             const is = apart();
             if (is === null || base === null) { base ??= is; return 0; }
             const ms = is - base;
-            if (Math.abs(ms) <= JUMP_MS) return 0;
+            if (Math.abs(ms) <= JUMP_MS) { base += Math.sign(ms); return 0; }
             base = is;
             return ms;
         },

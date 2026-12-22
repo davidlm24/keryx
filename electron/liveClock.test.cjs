@@ -181,6 +181,36 @@ test("the two clocks a little apart, or read far apart, move nothing", async () 
     assert.equal(busy.jump(), 0);
 });
 
+// No two clocks run alike: half a second apart after some hours is no clock
+// put right, and the song that has just started must not jump by it.
+test("a clock that runs a little fast never moves the music", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    live.call("audio.clear");
+    const run = (seconds) => { for (let i = 0; i < seconds; i++) { pc.pass(1000); if (i % 20 === 0) pc.wall += 1; live.settle(); } };
+    run(9500);
+    live.call("audio.show", { kind: "audio", url: FILE, title: "Hino", duration: 3600 });
+    const { rev, audio } = live.get();
+    run(3000);
+    const { serverNow: now, ...doc } = live.get();
+    assert.equal(doc.rev, rev, "nothing to put right");
+    assert.deepEqual(doc.audio, audio);
+    assert.ok(Math.abs(rules.livePosition(doc.audio.playback, now) - 3000) < 0.2);
+});
+
+test("sent a moment before the clock is put right, with the two a little apart: of this run all the same", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    pc.wall += 400;
+    live.call("alert.show", { message: "Carro" });
+    live.call("tool.show", { mode: "timer", durationMs: 5 * MIN });
+    pc.wall += 10 * MIN;
+    live.settle();
+    const doc = live.get();
+    near((doc.serverNow - rules.airedAt(doc.alert)) / 1000, 0, "the Aviso rápido has just gone up");
+    near(rules.toolTime(doc.tool, doc.serverNow) / 1000, 300, "the timer");
+});
+
 // The PC goes to sleep and wakes: with the event, and with only its timers
 // noticing (a suspend that never arrived).
 async function asleep({ told, hours = 2, mode, corrected = 0 }) {
