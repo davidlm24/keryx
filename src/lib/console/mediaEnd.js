@@ -13,8 +13,9 @@
 // outputs know nothing of it (the outputs' bundle stays as it was); the
 // watcher is useMediaEnds.
 import { livePosition, EXIT_FADE_MS } from "../../../shared/live-state.mjs";
+import { listOf } from "../rowShape.js";
 import { filesOfMedia } from "./mediaTakes.js";
-import { songEnd } from "./content.js";
+import { songEnd, songStart } from "./content.js";
 import { crossedAway } from "./songEnd.js";
 
 export const DEFAULT_END_FADE = 3;
@@ -175,18 +176,30 @@ export function rowStart(row) {
 // same file and starts where the SONG says; by url the player's bar counted
 // from the file's Início while the sound started at 0). An item under an id
 // that is no row's is an Escola material: it plays its file's row as the Mídia
-// does (materialFile.js), so its Início is that row's, found by the file.
-export function startLookup(rows) {
+// does (materialFile.js), so its Início is that row's, found by the file. A
+// song's playback (it carries no id) takes the song's own, by the file and the
+// song's title as endLookup does: its Início still holds once its text left
+// the screens (Limpar, a verse sent over it; audit DEZ-015).
+export function startLookup(rows, songs = []) {
     const byId = new Map();
     const byUrl = new Map();
+    const bySong = new Map();
+    const files = new Map();
     for (const r of rows || []) {
         const at = rowStart(r) || 0;
         if (r.id) byId.set(String(r.id), at);
-        for (const url of filesOfMedia(r)) if (!byUrl.has(url)) byUrl.set(url, at);
+        const urls = filesOfMedia(r);
+        for (const url of urls) {
+            if (!byUrl.has(url)) byUrl.set(url, at);
+            files.set(url, urls);
+        }
+    }
+    for (const s of songs || []) {
+        if (s?.audio_url) for (const url of files.get(s.audio_url) || [s.audio_url]) bySong.set(`${url}|${s.title || ""}`, songStart(s, listOf(s.slides))?.at || 0);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return 0;
-        return (item.id && (byId.get(String(item.id)) ?? byUrl.get(item.url))) || 0;
+        return (item.id ? byId.get(String(item.id)) ?? byUrl.get(item.url) : bySong.get(`${item.url}|${item.title || ""}`)) || 0;
     };
 }
 

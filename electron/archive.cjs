@@ -22,6 +22,7 @@ const { DatabaseSync } = require("node:sqlite");
 const yauzl = require("yauzl");
 const { writeZipLeaving } = require("./zipWrite.cjs");
 const { retrying, isBusy, pause } = require("./retry.cjs");
+const { timeStamp } = require("./backup.cjs");
 
 const FORMAT = "keryx-export";
 const VERSION = 1;
@@ -53,8 +54,6 @@ class ArchiveError extends Error {
         this.name = "ArchiveError";
     }
 }
-
-const stamp = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
 
 // Already-compressed media is stored as is; recompressing a 500 MB video
 // costs minutes and saves nothing.
@@ -312,12 +311,16 @@ function discardPendingImport(dataDir) {
     }
 }
 
+// The folders the replaced data went to, the oldest name first.
+const asides = (dataDir) => fs.readdirSync(dataDir).filter((n) => /^before-import-\d{8}-\d{6}$/.test(n)).sort();
+
 // Written only after the operator's answer, right before the restart: what
 // it is ("import" | "restore"), the backup's day and, on a computer that
 // syncs, their choice ("all" | "leave"), which so never outlives the swap.
+// `had`: the folders older imports left here (begunSwap).
 function confirmPendingImport(dataDir, { kind = "import", day = "", sync = null, now = new Date() } = {}) {
     const file = path.join(dataDir, PENDING, CONFIRMED);
-    fs.writeFileSync(`${file}.partial`, JSON.stringify({ kind, day, sync, at: now.toISOString() }), { flush: true });
+    fs.writeFileSync(`${file}.partial`, JSON.stringify({ kind, day, sync, at: now.toISOString(), had: asides(dataDir) }), { flush: true });
     fs.renameSync(`${file}.partial`, file);
 }
 
@@ -381,7 +384,7 @@ function applyPendingImport(dataDir, now = new Date(), { wait = pause, log = () 
             log("[keryx-import] preparação não confirmada (o KERYX fechou antes da resposta): descartada");
             return null;
         }
-        return { ...swapIn(dataDir, now, wait, yes.at), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
+        return { ...swapIn(dataDir, now, wait, yes.had), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
     } finally {
         try {
             discardPendingImport(dataDir);
@@ -406,27 +409,27 @@ function importWords({ error = "", archived = null, kind = "import", day = "" })
 
 const LIVE = ["media", "keryx.db", "keryx.db-wal", "keryx.db-shm"];
 
-// The folder this very swap already set the old data aside in: made after the
-// yes, so it is never an older import's. Null when it had not begun.
-function begunSwap(dataDir, at) {
-    if (Number.isNaN(Date.parse(at))) return null;
-    const since = `before-import-${stamp(new Date(at))}`;
-    const name = fs.readdirSync(dataDir).filter((n) => /^before-import-\d{8}-\d{6}$/.test(n) && n >= since).sort().at(-1);
+// The folder this very swap already set the old data aside in: one that was
+// not here at the yes, so it is never an older import's (their names do not
+// say: up to 0.2.39 they were in UTC, DEZ-327). Null when it had not begun.
+function begunSwap(dataDir, had) {
+    if (!Array.isArray(had)) return null;
+    const name = asides(dataDir).filter((n) => !had.includes(n)).at(-1);
     return name ? path.join(dataDir, name) : null;
 }
 
-function swapIn(dataDir, now, wait, at) {
+function swapIn(dataDir, now, wait, had) {
     const staging = path.join(dataDir, PENDING);
     const stagedDb = path.join(staging, "keryx.db");
     const liveDb = path.join(dataDir, "keryx.db");
     const has = (dir, n) => fs.existsSync(path.join(dir, n));
     // The power went in the middle of the swap: it goes on from where it
     // stopped, with the same folder, whatever was already moved or placed.
-    let begun = begunSwap(dataDir, at);
+    let begun = begunSwap(dataDir, had);
     const dbIsIn = Boolean(begun) && has(begun, "keryx.db") && !has(staging, "keryx.db");
     // Never over what is already set aside: another folder, then.
     if (begun && !dbIsIn && LIVE.some((n) => has(begun, n) && has(dataDir, n))) begun = null;
-    const archived = begun || path.join(dataDir, `before-import-${stamp(now)}`);
+    const archived = begun || path.join(dataDir, `before-import-${timeStamp(now)}`);
     fs.mkdirSync(archived, { recursive: true });
     const moved = begun ? LIVE.filter((n) => has(begun, n)) : []; // live items now in `archived`
     const placed = dbIsIn ? ["keryx.db", "media"].filter((n) => !has(staging, n)) : []; // imported items now in dataDir

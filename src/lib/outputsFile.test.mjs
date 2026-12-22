@@ -36,7 +36,7 @@ test("the file carries every output's placement and every page's settings, never
     assert.equal(f.prefs["/VideoProjection"].text_scale, 100); // no row: the defaults
     assert.ok(!("id" in f.prefs["/Projection"]) && !("created_date" in f.prefs["/Projection"]));
     assert.equal(f.displays.length, 2);
-    assert.equal(fileName(Date.UTC(2026, 9, 12)), "keryx-saidas-2026-10-12.json");
+    assert.equal(fileName(new Date(2026, 9, 12).getTime()), "keryx-saidas-2026-10-12.json");
 });
 
 test("read back on the same computer: everything applies, nothing to note", () => {

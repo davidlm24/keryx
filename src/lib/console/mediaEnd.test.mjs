@@ -202,6 +202,19 @@ test("a row's start: a video or audio file, over 0 and a tenth before its end", 
     assert.equal(startLookup([{ ...clip, start_at: 3 }, { id: "m2", type: "video", file_url: clip.file_url }])({ id: "m2", url: clip.file_url }), 0, "a row with none of its own keeps none");
 });
 
+test("a song's playback starts where the song says, its lyrics on the screens or not (DEZ-015)", () => {
+    const rows = [{ ...clip, start_at: 3, takes: [{ id: "a", key: "G", vocal: "", file_url: clip.file_url }, { id: "b", key: "A", vocal: "", file_url: "u-la" }], take_id: "a" }];
+    const songs = [{ title: "Hino", audio_url: clip.file_url, start_at: "20" }, { title: "Outro", audio_url: clip.file_url }];
+    const startOf = startLookup(rows, songs);
+    assert.equal(startOf({ url: clip.file_url, title: "Hino" }), 20);
+    assert.equal(startOf({ url: "u-la", title: "Hino" }), 20, "another version of the file");
+    assert.equal(startOf({ url: clip.file_url, title: "Outro" }), 0, "a song with none: never the file's");
+    assert.equal(startOf({ id: "m1", url: clip.file_url, title: "Hino" }), 3, "the file itself, from the Mídia");
+    assert.equal(startOf({ id: "bm1", url: clip.file_url, title: "Hino" }), 3, "an Escola material on that file, a song's title or not: the file's (DEZ-338)");
+    // A row whose slides are not a list never takes the player down.
+    assert.equal(startLookup(rows, [{ title: "Hino", audio_url: "u", start_at: "20", follow_mode: "marks", slides: {} }])({ url: "u", title: "Hino" }), 20);
+});
+
 test("the Mídia's line and the patch Aplicar gives back", () => {
     assert.equal(trimSummary({ ...clip, end_at: null }), "Toca o arquivo inteiro");
     assert.equal(trimSummary({ ...clip, start_at: 3 }), "Começa em 0:03 · termina em 3:20 · fade 2 s");

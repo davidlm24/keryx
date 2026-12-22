@@ -1110,7 +1110,7 @@ export default function Console() {
     // does (playerAct.js). Whether there was something to do.
     const playerDo = useRef(null);
     playerDo.current = (layer, action) => {
-        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media });
+        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media, songs: data.songs });
         if (op) c.callOp(op[0], op[1]).catch(() => {});
         return Boolean(op);
     };
