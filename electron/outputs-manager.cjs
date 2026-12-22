@@ -26,6 +26,8 @@ function createReloadLimiter({ max = 3, windowMs = 60000, now = Date.now } = {})
             times.push(t);
             return true;
         },
+        // Somebody asked for it again (Reabrir o console, crashPlan.cjs).
+        reset() { times = []; },
     };
 }
 

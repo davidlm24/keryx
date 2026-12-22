@@ -26,7 +26,10 @@ const { createNetworkAwake } = require("./networkAwake.cjs");
 const { createRemoteRelay } = require("./remoteRelay.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { watchSleep, SLEPT_NOTE } = require("./liveClock.cjs");
-const { createRunMarker } = require("./runMarker.cjs");
+const { createRunMarker, readMarker } = require("./runMarker.cjs");
+const { backupPrefs } = require("./backup.cjs");
+const { openOrRescue } = require("./dataRescue.cjs");
+const { afterLimit, consoleQuestion } = require("./crashPlan.cjs");
 const { startWatchdog } = require("./watchdog.cjs");
 const closeGuard = require("./closeGuard.cjs");
 const { createLyrics } = require("./lyrics.cjs");
@@ -228,6 +231,23 @@ function recoverFromCrashes(win) {
         return output ? `A saída ${output.label}` : win === mainWindow ? "O console" : "Uma janela do KERYX";
     };
     const alive = () => !quitting && !win.isDestroyed() && !webContents.isDestroyed();
+    const reopen = () => {
+        if (!alive()) return;
+        webContents.reload();
+        if (win === mainWindow) {
+            webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: remoteRelay?.acted() ? "Enquanto isso, o celular mudou as telas." : "Nada saiu do ar." }));
+        }
+    };
+    // The console alone, once it stopped coming back (crashPlan.cjs).
+    const askReopen = async () => {
+        const { response } = await (win.isVisible() ? dialog.showMessageBox(win, consoleQuestion) : dialog.showMessageBox(consoleQuestion));
+        if (!alive()) return undefined;
+        if (response === 0) {
+            limiter.reset();
+            return reopen();
+        }
+        return (await letGo()) ? app.quit() : askReopen();
+    };
 
     webContents.on("render-process-gone", (_event, details) => {
         if (details.reason === "clean-exit" || !alive()) return;
@@ -236,18 +256,17 @@ function recoverFromCrashes(win) {
         if (!limiter.allow()) {
             logger.error(`[keryx-crash] ${who} reiniciou 3 vezes em 1 minuto; não vai reiniciar de novo (${details.reason})`);
             const key = outputKeyForUrl(webContents.getURL(), appOrigin);
-            if (key) outputs?.markFailed(key, details.reason);
+            const next = afterLimit({ console: win === mainWindow, output: key });
+            if (next === "ask" && !SMOKE) {
+                askReopen().catch((err) => logger.error(`[keryx-crash] ${err && err.message}`));
+                return;
+            }
+            if (next === "markFailed") outputs?.markFailed(key, details.reason);
             notify({ key: `crash:${who}`, kind: "warn", title: `${who} reiniciou 3 vezes`, body: "Salve o diagnóstico em Configurações › Backup e atualizações.", action: "settings:backup" });
             return;
         }
         logger.error(`[keryx-crash] ${who} caiu (${details.reason}); reiniciando`);
-        setTimeout(() => {
-            if (!alive()) return;
-            webContents.reload();
-            if (win === mainWindow) {
-                webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: remoteRelay?.acted() ? "Enquanto isso, o celular mudou as telas." : "Nada saiu do ar." }));
-            }
-        }, RELOAD_DELAY_MS);
+        setTimeout(reopen, RELOAD_DELAY_MS);
     });
     // A page silent for 4 s is crashed on purpose, which goes through the
     // handler above (log, limit, reload).
@@ -614,12 +633,34 @@ app.whenReady().then(async () => {
         }
     }
 
+    // A damaged database: Windows asks to restore the newest backup that opens
+    // (electron/dataRescue.cjs), and KERYX goes on opening with it.
+    let rescued = null;
     try {
-        store = createStore({ file: path.join(dataDir, "keryx.db"), schema, log: (m) => console.warn(m) });
+        const open = () => createStore({ file: path.join(dataDir, "keryx.db"), schema, log: (m) => console.warn(m) });
+        const opened = SMOKE ? { store: open(), restored: null } : await openOrRescue({
+            open,
+            dataDir,
+            mediaDir,
+            dirs: [backupPrefs(settings.get("backup", {})).dir, path.join(dataDir, "backups")],
+            marker: readMarker(path.join(dataDir, "running.json")),
+            uptimeMs: os.uptime() * 1000,
+            known: settings.get("pcId", null),
+            ask: async (question) => {
+                if (splash) { splash.close(); splash = null; }
+                return (await dialog.showMessageBox(question)).response;
+            },
+            showFolder: () => shell.openPath(dataDir),
+            log: (m) => logger.warn(m),
+        });
+        if (!opened) { app.exit(0); return; }
+        ({ store, restored: rescued } = opened);
     } catch (err) {
         fatal("KERYX não conseguiu abrir os dados", `Não foi possível abrir ${path.join(dataDir, "keryx.db")}:\n${err.message}`);
         return;
     }
+    // Kept outside the database too: one damaged beyond reading still goes on as this computer.
+    if (settings.get("pcId", null) !== store.pcId) settings.keep("pcId", store.pcId);
 
     // Copies and downloads cut short last time, before anything makes new ones.
     cleanLeftovers({ dataDir, mediaDir, tmpDir: os.tmpdir(), log: (m) => logger.info(m) });
@@ -706,7 +747,8 @@ app.whenReady().then(async () => {
     const broadcast = (channel, payload) => sendToAll(BrowserWindow.getAllWindows(), channel, payload, { log: (m) => logger.warn(m) });
     const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list), log: (m) => logger.warn(m) });
     notify = (n) => notifications.add(n);
-    if (importOutcome && !importOutcome.error) notify({ key: "import-applied", kind: "info", ...importWords(importOutcome), action: "settings:backup" });
+    const applied = rescued || (importOutcome?.error ? null : importOutcome);
+    if (applied) notify({ key: "import-applied", kind: "info", ...importWords(applied), action: "settings:backup" });
     const recovered = recoveredNote(settings.recovered());
     if (recovered) notify(recovered);
     const autoUpdates = () => Boolean((settings.get("updates", {}) || {}).auto);

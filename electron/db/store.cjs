@@ -166,8 +166,19 @@ function toIso(value) {
     return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+// One that does not open is let go of: Windows never moves a file somebody
+// holds, and a backup may take its place (dataRescue.cjs).
 function createStore({ file, schema, log = console.warn }) {
     const db = new DatabaseSync(file);
+    try {
+        return storeOver(db, { schema, log });
+    } catch (err) {
+        db.close();
+        throw err;
+    }
+}
+
+function storeOver(db, { schema, log }) {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
 
     // Substring match for $regex that ignores case and accents, so "coracao"

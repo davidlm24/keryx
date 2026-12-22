@@ -243,6 +243,14 @@ test("the reload limiter allows 3 reloads a minute, then refuses until the windo
     assert.equal(limiter.allow(), true, "the first reload aged out");
 });
 
+test("asked to, the limiter starts over (Reabrir o console)", () => {
+    const limiter = createReloadLimiter({ now: () => 0 });
+    for (let i = 0; i < 3; i += 1) limiter.allow();
+    assert.equal(limiter.allow(), false);
+    limiter.reset();
+    assert.deepEqual([limiter.allow(), limiter.allow(), limiter.allow(), limiter.allow()], [true, true, true, false]);
+});
+
 test("open replaces an output whose renderer crashed instead of focusing the dead window", () => {
     const { outputs, opened } = manager({ monitors: [display(1, 0, true)] });
     outputs.open("/Projection");
