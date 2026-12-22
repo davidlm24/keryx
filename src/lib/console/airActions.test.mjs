@@ -91,6 +91,8 @@ test("a slide moved under something says so, by what covers it", () => {
     assert.equal(said(["screen.set", { mode: "black" }]), "");
     // The video channel (a song with its own clip) does not cover the lyrics.
     assert.equal(said(["video.show", { kind: "video", url: "keryx-media://v.mp4" }]), "");
+    // One sent there after the song does (a YouTube link always goes there).
+    assert.equal(said(["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5]), "O slide mudou por baixo: o vídeo está por cima.");
     // At the last slide, or the first, nothing moved: nothing is said.
     const video = ["media.show", { kind: "video", url: "keryx-media://v.mp4" }];
     assert.equal(step(run([song, video]), "content.prev"), "", "← on the first slide");
