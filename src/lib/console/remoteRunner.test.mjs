@@ -372,6 +372,11 @@ test("alert: a message or a ready one; alertClear needs one on air and works loc
     await run(d, "alert", { presetId: "ap" });
     assert.deepEqual(d.calls.at(-1), ["callOp", "alert.show", { message: "Carro com farol aceso", type: "message" }]);
     assert.equal((await run(d, "alert", { presetId: "zz" })).code, "not_found");
+    // Under the Logo nobody sees it: "no ar" was not true (DEZ-390).
+    assert.equal((await run(d, "alert", { message: "Culto às 19h" })).message, "Celular: aviso rápido no ar.");
+    const covered = fakeConsole();
+    covered.cur = { ...covered.cur, screen: "logo" };
+    assert.equal((await run(covered, "alert", { message: "Culto às 19h" })).message, "Celular: aviso rápido enviado, aparece quando o logo sair.");
     const l = lock(fakeConsole());
     assert.equal((await run(l, "alertClear")).code, "nothing");
     l.cur = { ...l.cur, alert: { message: "x" } };

@@ -130,7 +130,7 @@ export function AlertSheet({ live, state, c, onClose }) {
                     {presets.map((p) => <button key={p.id} type="button" className="rm-chip" aria-pressed={p.message === text} onClick={() => setText(p.message)}>{p.message}</button>)}
                 </div>
             )}
-            {text.trim() && <><p className="rm-hint">Assim aparece na tela:</p><div className="rm-alert-prev" aria-hidden="true"><div className="rm-alert-band">{text.trim()}</div></div></>}
+            {text.trim() && <><p className="rm-hint">Assim aparece na tela{live?.screen === "logo" ? " quando o logo sair" : live?.screen === "black" ? " quando a tela preta sair" : ""}:</p><div className="rm-alert-prev" aria-hidden="true"><div className="rm-alert-band">{text.trim()}</div></div></>}
             <div className="rm-pair">
                 <Cmd c={c} action="alert" args={args} className="is-go" disabled={!text.trim()} then={onClose}>Mostrar na tela</Cmd>
                 {live?.alert

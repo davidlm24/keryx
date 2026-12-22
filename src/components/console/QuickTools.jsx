@@ -7,6 +7,7 @@ import { stageFromTool } from "@/lib/console/stage";
 import { clockOf } from "@/lib/console/notice";
 import { cleanPreset, canKeep, presetOf, orderPresets } from "@/lib/console/alertPresets";
 import { timerChoices, canKeepTimer, cleanMinutes, minutesLabel, ADJUST_STEPS } from "@/lib/console/timerPresets";
+import { alertCovered } from "@/lib/console/airActions";
 import { toolTime } from "@shared/live-state.mjs";
 import { useLiveNow } from "@/hooks/useLiveState";
 
@@ -34,10 +35,16 @@ function AlertSince({ since }) {
 // mensagens prontas.
 export function QuickAlert({ c, data, autoFocus = false }) {
     const [alertText, setAlertText] = useState("");
+    // Under Tela preta or the Logo nobody sees it yet: it says so, with the
+    // button that uncovers the screens (DEZ-390).
+    const show = (message) => c.callOp("alert.show", { message, type: "message" }).then(() => {
+        const under = alertCovered(keryx.live.current() || c.cur);
+        if (under) c.say(under.say, { label: under.off, run: () => { if ((keryx.live.current() || c.cur)?.screen === under.by) c.callOp("screen.set", { mode: "show" }).catch(() => {}); } });
+    });
     const showAlert = () => {
         const text = alertText.trim();
         if (!text) return;
-        c.callOp("alert.show", { message: text, type: "message" }).then(() => setAlertText("")).catch(() => {});
+        show(text).then(() => setAlertText("")).catch(() => {});
     };
     const presets = orderPresets(data.alertPresets);
     const kept = presetOf(alertText, presets);
@@ -47,7 +54,7 @@ export function QuickAlert({ c, data, autoFocus = false }) {
         keryx.entities.AlertPreset.create({ message: cleanPreset(alertText) }).then(() => c.say("Mensagem salva.")).catch((err) => c.say(err?.message || "Não foi possível salvar a mensagem."));
     };
     const dropPreset = (p) => keryx.entities.AlertPreset.delete(p.id).catch((err) => c.say(err?.message || "Não foi possível excluir a mensagem."));
-    const sendPreset = (p) => c.callOp("alert.show", { message: p.message, type: "message" }).catch(() => {});
+    const sendPreset = (p) => show(p.message).catch(() => {});
     const alert = c.cur?.alert;
     return (
         <>
@@ -69,7 +76,7 @@ Clique coloca no campo${dblWord(" · dois cliques mostram nas telas")}`} onClick
             {alert && (
                 <div className="kx-alert">
                     <Icon name="megaphone" className="kx-banner-i" />
-                    <span className="kx-alert-t">{alert.message}</span>
+                    <span className="kx-alert-t" title={alertCovered(c.cur)?.say}>{alert.message}</span>
                     <AlertSince since={alert.since} />
                     <Btn onClick={() => c.callOp("alert.clear").catch(() => {})}>Tirar</Btn>
                 </div>
