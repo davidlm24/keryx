@@ -2474,6 +2474,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The Prévia's badge: its caption mirrors the Programa's (green word while
    something is prepared, blue while the screens are locked). */
 .console .kx-prog-cap.is-prevcap .kx-live-cap { color: var(--prev-fg); }
+/* With the item's title on the screen the badge covered its start with the same
+   name: it keeps the word and the position (owner 2026-12-22, mark 6 = A). The
+   title as the screen drew it: the slide's, an introduction's, a drawing's. */
+.console .prev-panel .kx-mon-screen:has(.ks-title, .ks-intro, .kl-title .kl-v) .kx-mon-badge > .kx-mon-t { display: none; }
 /* Its glyph (owner 2026-10-28, P1/P2 = A: the viewfinder wherever "Prévia"
    is written) takes the word's colour; on a narrow Prévia the glyph alone
    stands for the word, unless "travado" has to be read. */
