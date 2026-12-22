@@ -22,7 +22,8 @@ import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, 
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
-import { syncKey } from "@/lib/console/syncKeys";
+import { syncKey, stepRow } from "@/lib/console/syncKeys";
+import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
@@ -65,7 +66,8 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // One timeline for both media and lyrics. The host owns the library
 // records, the timeline owns timing, transport and preview preferences.
 // Keys: Espaço marks the next slide (recording) or plays / pauses,
-// Backspace undoes the last mark, ← / → go back / ahead 2 s, [ / ] speed.
+// Backspace undoes the last mark, ← / → go back / ahead 2 s, ↑ / ↓ the slide
+// before / after, [ / ] speed (syncKeys.js: a focused control keeps its own).
 // "Buscar marcas…" (owner 2026-10-22, the mockup "Sincronizar · marcas do
 // LRCLIB", S1–S4; SyncMarks.jsx, src/lib/console/lrcPick.js): the marks of a
 // recording found on LRCLIB come in dashed, in that recording's times
@@ -77,8 +79,8 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // Line by line (owner 2026-11-10): the rows are the sung LINES (`lines`),
 // the slides their groups (`groups`: each slide's first line and label);
 // a slide comes in at its first marked line, so the split can change later.
-// The gold row is always the one Espaço marks: a click on a row, its ✕ or
-// Backspace bring it back there; at the last line the media pauses and says
+// The gold row is always the one Espaço marks: a click on a row, ↑ ↓, its ✕
+// or Backspace bring it back there; at the last line the media pauses and says
 // so. The video or playback can be chosen here too (PlaybackPicker, the
 // computer's files entering the Mídia); Aplicar takes it with the marks.
 // The Início (owner 2026-11-28, mockup "Cortar o começo da música", C1–C3
@@ -702,7 +704,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         else if (k === "forward") seek(now() + SEEK_SECONDS);
         else if (k === "slower") toSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);
         else if (k === "faster") toSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]);
-        else return;
+        else {
+            // ↑ ↓: the gold to the slide before or after, as a click on its row.
+            const row = rows[stepRow(goldRow, k, rows.length)];
+            if (!row) return;
+            goToRow(row);
+            setWalked((v) => v + 1);
+        }
         e.preventDefault(); e.stopPropagation();
     };
     useEffect(() => {
@@ -850,6 +858,16 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // dragged, or − / + on one, moves them all by the same amount (shiftMarks).
     const rowOfLine = (i) => rows.findIndex((r) => (r.g ? i >= r.g.first && i < r.g.end : r.i === i));
     const holderOf = (r) => (r.g ? slideRange(r.g).find((x) => isMark(starts[x])) ?? r.g.first : r.i);
+    // The gold row: the slide marked next while recording, else the one
+    // chosen. A plain click on a row, Enter on its name and ↑ ↓ put it there
+    // (DEZ-220), the time on its mark; ↑ ↓ keep it in view, and the focus
+    // with it when it is on a row's name.
+    const goldRow = rowOfLine(rec !== null ? rec : sel);
+    const goToRow = ({ k, i, value }) => { if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); };
+    const listRef = useRef(null);
+    const [walked, setWalked] = useState(0);
+    useKeepInView(listRef, ".sync-row:has(> .sync-slide[aria-pressed='true'])", [walked], { enabled: walked > 0 });
+    useFocusFollows(listRef, ".sync-slide", ".sync-slide[aria-pressed='true']", [goldRow]);
     const pickedLines = () => [...picked].map((k) => rows[k]).filter(Boolean).map(holderOf);
     // Shift takes from the row clicked last (a plain click counts: owner
     // 2026-12-19), else from the gold row, to this one (pickRange).
@@ -932,7 +950,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const introRow = (
         <>
                             {!live && n > 0 && !mediaOnly && follow === "marks" && (!isMark(rows[0]?.value) || rows[0].value > zero) && (
-                                <div className="sync-row sync-intro" title="O que as telas mostram antes do 1º slide entrar">
+                                <div className="sync-row sync-intro" role="listitem" title="O que as telas mostram antes do 1º slide entrar">
                                     <span className="n">Intro</span>
                                     <span className="sync-txt sync-lines"><span>Antes do 1º slide{isMark(rows[0]?.value) ? ` · ${fmtTime(zero).slice(0, -3)}–${fmtTime(rows[0].value).slice(0, -3)}` : ""}</span></span>
                                     <Seg small label="Antes do 1º slide" value={intro || "blank"} onChange={(v) => setIntro(v === "blank" ? "" : v)}
@@ -948,15 +966,19 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const holder = g ? slideRange(g).find((x) => isMark(starts[x])) ?? g.first : i;
                                 const dashed = dashedSet.has(holder);
                                 const low = dashed && lowSet.has(holder);
+                                const onAir = (g ? slideNow === k : i === playingIdx) && !sug;
                                 return (
-                                    <div key={k} role="button" tabIndex={-1} className={`sync-row ${(g ? slideNow === k : i === playingIdx) && !sug ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
-                                        onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { pickRow(k, e); return; } if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); }}
+                                    <div key={k} role="listitem" className={`sync-row ${onAir ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
+                                        onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) { pickRow(k, e); return; } goToRow({ k, i, value }); }}
                                         onContextMenu={(e) => rowMenu(e, k, g, i)} title={text}>
-                                        <span className="n">{k + 1}</span>
-                                        <span className="sync-txt sync-lines">
-                                            {label && <b className="sync-lab">[{label}]</b>}
-                                            {text ? String(text).split("\n").map((l, x) => <span key={x}>{l}</span>) : <span className="sync-silent">sem letra</span>}
-                                        </span>
+                                        {/* The slide itself is the button (its click is the row's); the field and the actions stand beside it, not inside. */}
+                                        <button type="button" className="sync-slide" tabIndex={k === Math.max(0, goldRow) ? 0 : -1} aria-pressed={k === goldRow} aria-current={onAir ? "true" : undefined}>
+                                            <span className="n">{k + 1}</span>
+                                            <span className="sync-txt sync-lines">
+                                                {label && <b className="sync-lab">[{label}]</b>}
+                                                {text ? String(text).split("\n").map((l, x) => <span key={x}>{l}</span>) : <span className="sync-silent">sem letra</span>}
+                                            </span>
+                                        </button>
                                         {low && <span className="sync-check" title={aligned?.door === "cuts" ? "Uma troca duvidosa ou estimada: toque um pouco antes e confira" : "As gravações se parecem pouco aqui: toque um pouco antes e confira"}>confira</span>}
                                         <TimeField onBad={badTime} value={value} sug={Boolean(sug) || dashed} low={low} onCommit={(v) => (g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
                                         <span className="sync-acts">
@@ -1202,7 +1224,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </>}
                             <IconBtn name="help" title={mediaOnly
                                 ? "Como usar: a régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço toca · ← → andam 2 s"
-                                : `Verde indica o slide atual e dourado indica o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · [ ] mudam a velocidade`} />
+                                : `Verde indica o slide atual e dourado indica o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade`} />
                             <IconBtn name="undo" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
                         </div>
                         <SyncTimeline duration={duration} t={t} from={from} span={span} laneRef={laneRef} media={live ? "" : media} tip={dragTip}
@@ -1251,7 +1273,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                         </div>}
                                         <div className="sync-hostacts">{markActs}</div>
                         {!n && !mediaOnly && <Empty icon="list" title="Nenhum slide">{live ? "Escreva a letra no editor primeiro." : "Escreva a letra no editor para marcar os slides. O início e o fim já dá para marcar."}</Empty>}
-                                        <div className="sync-list">
+                                        <div className="sync-list" ref={listRef} role="list" aria-label="Slides">
                                             {introRow}
                                             {rowsEl}
                                         </div>

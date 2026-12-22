@@ -1,6 +1,7 @@
 // node --test src/lib/console/syncKeys.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { syncKey, stepRow } from "./syncKeys.js";
 
 // A focused element: what it is and what it sits in, as selectors.
@@ -59,4 +60,12 @@ test("↑ ↓ walk the slides and stop at the ends (DEZ-220)", () => {
     assert.equal(stepRow(-1, "down", 9), 0, "no slide chosen: the first");
     assert.equal(stepRow(0, "down", 0), -1, "no slides");
     assert.equal(press("ArrowDown", body, { shiftKey: true }), null);
+});
+
+test("a slide's row is a list item with one button for the slide, never a button around the field and the actions (DEZ-220)", () => {
+    const page = fs.readFileSync(new URL("../../components/console/SyncView.jsx", import.meta.url), "utf8");
+    const rows = [...page.matchAll(/<div\b[^>]*?className=(?:"|\{`)sync-row[^>]*/g)].map((m) => m[0]);
+    assert.ok(rows.length > 3, "the rows are read from SyncView.jsx");
+    for (const row of rows) assert.doesNotMatch(row, /role="button"/);
+    assert.match(page, /<button type="button" className="sync-slide"[^>]*aria-pressed=/);
 });
