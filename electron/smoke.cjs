@@ -3220,6 +3220,9 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.presetShown = await waitFor(() => live.get().alert && live.get().alert.message === "Kids: chamar os pais da sala 2" && live.get().alert.type === "message");
         live.call("alert.clear");
         await click(".kx-preset-x", "");
+        // Excluir asks first (UX-021).
+        await waitFor(() => js("Boolean(document.querySelector('.console .confirm-dialog'))"), 3000);
+        await click(".console .confirm-dialog button", "Excluir");
         result.presetDeleted = await waitFor(async () => !(await presetRows()).some((r) => r.message === "Kids: chamar os pais da sala 2"));
         for (const r of await presetRows()) await js(`window.keryxDesktop.db.call("AlertPreset", "delete", [${JSON.stringify(r.id)}])`).catch(() => {});
 
@@ -3250,6 +3253,8 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await waitFor(() => js(`!document.querySelector(".kx-timer-air")`));
         await sleep(400);
         await click(".kx-timer-chip:has(.kx-preset-x) .kx-preset-x");
+        await waitFor(() => js("Boolean(document.querySelector('.console .confirm-dialog'))"), 3000);
+        await click(".console .confirm-dialog button", "Excluir");
         result.timerDeleted = await waitFor(async () => !(await timerRows()).some((r) => r.minutes === 7));
         for (const r of await timerRows()) await js(`window.keryxDesktop.db.call("TimerPreset", "delete", [${JSON.stringify(r.id)}])`).catch(() => {});
 

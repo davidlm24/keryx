@@ -3,6 +3,7 @@ import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field } from "./kx";
+import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { stageFromTool } from "@/lib/console/stage";
 import { clockOf } from "@/lib/console/notice";
 import { cleanPreset, canKeep, presetOf, orderPresets } from "@/lib/console/alertPresets";
@@ -53,7 +54,11 @@ export function QuickAlert({ c, data, autoFocus = false }) {
         if (!keep.ok) { c.say(keep.why); return; }
         keryx.entities.AlertPreset.create({ message: cleanPreset(alertText) }).then(() => c.say("Mensagem salva.")).catch((err) => c.say(err?.message || "Não foi possível salvar a mensagem."));
     };
-    const dropPreset = (p) => keryx.entities.AlertPreset.delete(p.id).catch((err) => c.say(err?.message || "Não foi possível excluir a mensagem."));
+    const confirm = useConfirm();
+    const dropPreset = async (p) => {
+        if (!(await confirm(deleteQuestion("a mensagem", p.message)))) return;
+        keryx.entities.AlertPreset.delete(p.id).catch((err) => c.say(err?.message || "Não foi possível excluir a mensagem."));
+    };
     const sendPreset = (p) => show(p.message).catch(() => {});
     const alert = c.cur?.alert;
     return (
@@ -69,7 +74,7 @@ export function QuickAlert({ c, data, autoFocus = false }) {
                     <span key={p.id} role="listitem" className={`kx-preset ${kept?.id === p.id ? "is-on" : ""}`}>
                         <button type="button" className="kx-t kx-preset-t" title={`${p.message}
 Clique coloca no campo${dblWord(" · dois cliques mostram nas telas")}`} onClick={() => setAlertText(p.message)} onDoubleClick={!dblSends() ? undefined : () => sendPreset(p)}>{p.message}</button>
-                        <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir a mensagem: ${p.message}`} title="Excluir esta mensagem pronta" onClick={() => dropPreset(p)}><Icon name="x" size={12} /></button>
+                        <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir a mensagem: ${p.message}`} title="Excluir esta mensagem pronta…" onClick={() => dropPreset(p)}><Icon name="x" size={12} /></button>
                     </span>
                 ))}
             </div>
@@ -112,7 +117,11 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
         if (!keepTimer.ok) { c.say(keepTimer.why); return; }
         keryx.entities.TimerPreset.create({ minutes: cleanMinutes(minutes) }).then(() => c.say(`${minutesLabel(cleanMinutes(minutes))} salvo.`)).catch((err) => c.say(err?.message || "Não foi possível salvar o tempo."));
     };
-    const dropTimer = (t) => keryx.entities.TimerPreset.delete(t.id).catch((err) => c.say(err?.message || "Não foi possível excluir o tempo."));
+    const confirm = useConfirm();
+    const dropTimer = async (t) => {
+        if (!(await confirm(deleteQuestion("o tempo", minutesLabel(t.minutes))))) return;
+        keryx.entities.TimerPreset.delete(t.id).catch((err) => c.say(err?.message || "Não foi possível excluir o tempo."));
+    };
     const timerStage = (m) => stageFromTool("timer", { minutes: m });
     return (
         <>
@@ -122,7 +131,7 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
                         <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia${dblWord(" · dois cliques mostram nas telas")}`}
                             onClick={() => { setMinutes(t.minutes); onPrepare(timerStage(t.minutes)); }}
                             onDoubleClick={!dblSends() ? undefined : () => { setMinutes(t.minutes); onGo ? onGo(timerStage(t.minutes)) : onPrepare(timerStage(t.minutes)); }}>{minutesLabel(t.minutes)}</button>
-                        {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}
+                        {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo…" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}
                     </span>
                 ))}
             </div>
