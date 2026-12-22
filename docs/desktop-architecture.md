@@ -1523,6 +1523,9 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          Before, the whole row went with a new date and undid a rename or a
          cut made elsewhere moments before. They go with their file
          (`READ_FROM`): where the file was swapped, the old file's still loses.
+         A Setlist item's `order` is one of them too (DEZ-052): a song added
+         or dragged above numbers every row below it again, which brought back
+         an item taken out elsewhere and undid who sings it.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

@@ -93,6 +93,9 @@ const LOCAL_USER_FIELDS = new Set([
 const OWN_DATE_FIELDS = {
     Media: ["thumbnail_url", "duration", "video_codec", "video_bit_depth", "video_chroma", "pages", "youtube_state"],
     ServiceMessage: ["status", "mediaId", "gerar_status", "gerar_file", "external_id"],
+    // Its place in the Setlist: a song added or dragged above numbers every row
+    // below it again, and those are rows nobody edited (audit DEZ-052).
+    ServiceItem: ["order"],
 };
 // The column of the file those were read from: another file, another still.
 const READ_FROM = { Media: "file_url" };

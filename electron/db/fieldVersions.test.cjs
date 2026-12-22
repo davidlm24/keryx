@@ -77,6 +77,40 @@ test("what KERYX fills by itself never undoes an edit made on another computer m
     for (const s of [a, b]) assert.deepEqual([get(s, "Media", other.id).title, get(s, "Media", other.id).thumbnail_url], ["Outro nome", "keryx-media://o.webp"]);
 });
 
+// Numbering the Setlist again (a song added or dragged above) is no edit of the
+// rows below: nobody touched them (audit DEZ-052).
+test("a Setlist numbered again never brings back an item taken out elsewhere, nor undoes who sings it", () => {
+    const a = fresh();
+    const b = fresh();
+    const c = fresh();
+    const net = link(a, b, c);
+    const [um, dois, tres] = ["um", "dois", "tres"].map((title, order) => a.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title, order }]));
+    net.all();
+    later();
+    a.call("ServiceItem", "delete", [tres.id]);
+    a.call("ServiceItem", "update", [dois.id, { requested_by: "Maria", notes: "tom de sol" }]);
+    later();
+    // B, not told yet, adds a song above them: the rows below move down one.
+    const moved = b.call("ServiceItem", "bulkUpdate", [[{ id: dois.id, order: 2 }, { id: tres.id, order: 3 }]]);
+    assert.equal(moved[0].updated_date, dois.updated_date, "not an edit: the row keeps its date");
+    b.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "nova", order: 1 }]);
+    net.send(b, c); // the third one hears of the new order before the delete
+    net.all();
+    for (const s of [a, b, c]) {
+        const rows = s.call("ServiceItem", "filter", [{ serviceId: "s" }, "order"]);
+        assert.deepEqual(rows.map((r) => [r.title, r.order]), [["um", 0], ["nova", 1], ["dois", 2]]);
+        assert.deepEqual([rows[2].requested_by, rows[2].notes], ["Maria", "tom de sol"]);
+    }
+    // And the other way: an edit of the row, from a list not told of the new
+    // order, keeps its place.
+    later();
+    a.call("ServiceItem", "bulkUpdate", [[{ id: um.id, order: 2 }, { id: dois.id, order: 0 }]]);
+    later();
+    b.call("ServiceItem", "update", [um.id, { end_action: "stop" }]);
+    net.all();
+    for (const s of [a, b, c]) assert.deepEqual([get(s, "ServiceItem", um.id).order, get(s, "ServiceItem", um.id).end_action], [2, "stop"]);
+});
+
 test("a computer that joins later gets the whole row from a line KERYX wrote by itself, and an older KERYX too", () => {
     const a = fresh();
     const video = a.call("Media", "create", [{ title: "Clipe", type: "video", file_url: "keryx-media://v.mp4" }]);
