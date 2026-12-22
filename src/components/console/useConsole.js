@@ -524,7 +524,7 @@ export function useConsole() {
     const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoEndOps(before, endedAt, kept, startLookup(...startRows.current)));
+            await liveOps(undoEndOps(before, endedAt, kept, startLookup(...startRows.current), keryx.live.current() || liveRef.current));
             say(undoneSay(before, kept));
         } catch { /* liveOps said why */ }
     }, [locked, liveOps, say]);
