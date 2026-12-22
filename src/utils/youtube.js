@@ -74,3 +74,20 @@ export function loadYouTubeApi() {
     }
     return apiPromise;
 }
+
+// The API for one player. Every window has its own iframe and network, so a
+// script that did not come (a TV with no internet) only refuses the link in
+// the window that watches its start (`watching()`: LiveVideo's watchStart);
+// anywhere else the player stays black and asks again until it is `gone()`.
+export const API_RETRY_MS = 10000;
+export async function youTubeApi(watching, gone, load = loadYouTubeApi, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+    for (;;) {
+        try {
+            return await load();
+        } catch (err) {
+            if (watching()) throw err;
+            await wait(API_RETRY_MS);
+            if (gone()) throw err;
+        }
+    }
+}

@@ -39,7 +39,7 @@ export default function TabletVideoReceiver({ page, live, pref, muted = false, t
                 <div className="fixed inset-0 bg-black z-50 ks-stage" style={veil(seen.box)}>
                     <div className="absolute inset-0" style={veil(seen.clip)}>
                         {name(video)}
-                        <LiveVideo item={video} muted={muted} meter="video" className="w-full h-full" onEnded={() => { if (keryx.isDesktop) projection.clearVideo({ ended: true }).catch(() => {}); }} onRefused={(code) => { if (keryx.isDesktop && !keryx.isNetworkScreen) projection.clearVideo({ refused: code, url: video.url }).catch(() => {}); }} />
+                        <LiveVideo item={video} muted={muted} watchStart={!muted} meter="video" className="w-full h-full" onEnded={() => { if (keryx.isDesktop) projection.clearVideo({ ended: true }).catch(() => {}); }} onRefused={(code) => { if (keryx.isDesktop && !keryx.isNetworkScreen) projection.clearVideo({ refused: code, url: video.url }).catch(() => {}); }} />
                     </div>
                 </div>
             )}
