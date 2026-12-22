@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn } from "./kx";
-import { draftPrefix, draftWriter, pickDraft, draftQuestion } from "@/lib/console/draftRecovery";
+import { draftPrefix, draftStep, draftWriter, pickDraft, draftQuestion } from "@/lib/console/draftRecovery";
 
 // A local checkpoint is never committed automatically. Keep each window's
 // writes separate and only recover against the same saved revision (which
 // draft is offered: draftRecovery.js). `older`: the words for one made on
 // another revision, for a page that can take it (its Salvar asks first).
-export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = "" } = {}) {
+// `hold`: the draft stays as it is meanwhile (draftStep).
+export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = "", hold = false } = {}) {
     const prefix = id && draftPrefix(id);
     const [owner] = useState(() => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`);
     const [offer, setOffer] = useState(null);
@@ -25,11 +26,12 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
         setOffer(latest);
     }, [prefix, stamp, key, older]);
     const clear = useCallback(() => { if (key) drafts.clear(key); }, [key, drafts]);
+    const step = draftStep({ dirty, hold });
     useEffect(() => {
-        if (!key) return;
-        if (!dirty) { clear(); return; }
+        if (!key || step === "keep") return;
+        if (step === "clear") { clear(); return; }
         drafts.put(key, stamp, snapshot);
-    }, [key, stamp, dirty, snapshot, clear, drafts]);
+    }, [key, stamp, step, snapshot, clear, drafts]);
     useEffect(() => {
         window.addEventListener("pagehide", drafts.flush);
         return () => { window.removeEventListener("pagehide", drafts.flush); drafts.flush(); };

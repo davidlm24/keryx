@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftQuestion } from "./draftRecovery.js";
+import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftQuestion, draftStep } from "./draftRecovery.js";
 import { focusesCancel } from "./confirm.js";
 import { songRevision } from "./songRevision.js";
 
@@ -120,4 +120,13 @@ test("every Salvar of an editor goes one at a time, over the row read again", ()
     assert.equal(media.match(/saving\.current\) return/g)?.length, 2);
     assert.equal(media.match(/=> mediaChanges\(|await mediaChanges\(/g)?.length, 2);
     assert.doesNotMatch(media, /entities\.Media\.update\(/);
+});
+
+test("draftStep: a result waiting to be used keeps the draft there was (DEZ-127)", () => {
+    assert.equal(draftStep({ dirty: true }), "write");
+    assert.equal(draftStep({ dirty: false }), "clear");
+    // Marks brought in and still dashed are not written over it, and are no
+    // reason to throw it away: it holds the marks made by hand before them.
+    assert.equal(draftStep({ dirty: true, hold: true }), "keep");
+    assert.equal(draftStep({ dirty: false, hold: true }), "keep");
 });

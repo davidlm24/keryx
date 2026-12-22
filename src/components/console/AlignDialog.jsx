@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Field, Seg } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
-import { refRows } from "@/lib/console/marksAlign";
+import { refRows, refRowOf, firstRef } from "@/lib/console/marksAlign";
 import { rankRecordings, fmtLength } from "@/lib/console/lrcPick";
 
 // Marcar os tempos › Buscar marcas ▾ › "De outra gravação da Mídia…"
@@ -23,14 +23,11 @@ export default function AlignDialog({ media = [], current = "", was = "", playNa
     useDialogFocus(boxRef, true);
     const [tab, setTab] = useState("all");
     const [query, setQuery] = useState("");
-    const rows = refRows(media, { current, tab, query, prefer: title });
-    // At first: the file the song had when the page opened (the marks were
-    // made against it) when it was swapped here, else one named like the song.
-    const [refId, setRefId] = useState(() => {
-        const usable = refRows(media, { current, prefer: title }).filter((r) => !r.off);
-        return (usable.find((r) => was && r.row.file_url === was) || usable[0])?.id || null;
-    });
-    const ref = refRows(media, { current }).find((r) => r.id === refId && !r.off) || null;
+    const rows = refRows(media, { current, tab, query, prefer: title, was });
+    // At first: the file the marks were made against when it was swapped
+    // here, else one named like the song.
+    const [refId, setRefId] = useState(() => firstRef(media, { current, prefer: title, was })?.id || null);
+    const ref = refRowOf(media, refId, { current });
     const [source, setSource] = useState(marked ? "current" : "lrclib");
     // LRCLIB: asked once, ranked against the reference's length.
     const [lrc, setLrc] = useState({ state: "idle" });
@@ -117,7 +114,7 @@ export default function AlignDialog({ media = [], current = "", was = "", playNa
                 </div>
                 <div className="im-foot">
                     <span className="kx-meta sm-src">Alguns segundos. Nada muda até você usar.</span>
-                    <Btn kind="brand" disabled={!ready} onClick={run}>Trazer marcas</Btn>
+                    <Btn kind="brand" disabled={!ready} title={ref ? undefined : "Escolha a gravação com as marcas"} onClick={run}>Trazer marcas</Btn>
                     <Btn onClick={onClose}>Cancelar</Btn>
                 </div>
             </div>
