@@ -1,14 +1,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, safeStorage, screen, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell } = require("electron");
 const { startStaticServer, MEDIA_PREFIX } = require("./server.cjs");
 const { createStore } = require("./db/store.cjs");
 const { registerDataIpc } = require("./data-ipc.cjs");
+const { sendToAll } = require("./broadcast.cjs");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
-const { createSettings } = require("./settings.cjs");
+const { createSettings, recoveredNote } = require("./settings.cjs");
 const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
-const { createSoundEngine, ROUTE: SOUND_ROUTE } = require("./soundEngine.cjs");
+const { createSoundEngine, ROUTE: SOUND_ROUTE, SILENT_NOTE } = require("./soundEngine.cjs");
 const { createLyricVideo, registerLyricVideo } = require("./lyricVideo.cjs");
 const { createVideoCuts, registerVideoCuts } = require("./videoCuts.cjs");
 const { registerSoundOut } = require("./soundOut.cjs");
@@ -21,6 +22,7 @@ const { createCheckSchedule } = require("./updateSchedule.cjs");
 const { createNotifications } = require("./notifications.cjs");
 const { createSystem } = require("./system.cjs");
 const { createNetwork } = require("./network.cjs");
+const { createNetworkAwake } = require("./networkAwake.cjs");
 const { remoteReads, relayRole } = require("./lan.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createRunMarker } = require("./runMarker.cjs");
@@ -137,6 +139,7 @@ let youtube = null;
 // The hidden window that plays every sound (electron/soundEngine.cjs).
 let soundEngine = null;
 let videoCuts = null; // "Achar os cortes da letra" (electron/videoCuts.cjs)
+let lyricVideo = null; // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs)
 // running.json while KERYX runs (electron/runMarker.cjs): found at start, the
 // last run died instead of quitting.
 let runMarker = null;
@@ -160,6 +163,8 @@ app.on("before-quit", () => { quitting = true; });
 // The console's X is closing every other window before the quit (closeGuard):
 // a dock panel's window closing then is not the operator taking it back.
 let consoleClosing = false;
+// The console's window was made once: before that KERYX is still opening.
+let consoleMade = false;
 // The open dock panels' windows (Painéis em janela), by kind (panel-<id>):
 // one per panel, a second open only brings it forward.
 const panelWindows = new Map();
@@ -171,7 +176,12 @@ const panelBack = (module) => { if (mainWindow && !mainWindow.isDestroyed()) mai
 // Same database, same port: a second launch just focuses the first.
 if (!gotLock) app.quit();
 app.on("second-instance", () => {
-    if (!mainWindow) return;
+    // Still opening, or closing: nothing to bring forward. A console that is
+    // gone while KERYX runs is made again: this click is the only way back to it.
+    if (!mainWindow) {
+        if (consoleMade && !quitting) createMainWindow(appSettings);
+        return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
 });
@@ -404,7 +414,7 @@ function keepConsolePlacement(win, settings) {
     if (SMOKE || win.isDestroyed()) return;
     const previous = settings.get(windowState.SETTINGS_KEY, null);
     const state = windowState.windowStateToSave({ normal: win.getNormalBounds(), maximized: win.isMaximized() || win.isFullScreen(), minimized: win.isMinimized() }, previous);
-    if (state) settings.set(windowState.SETTINGS_KEY, state);
+    if (state) settings.keep(windowState.SETTINGS_KEY, state);
 }
 
 // A detached page (/Janela, one window per kind of page): the console's
@@ -439,8 +449,28 @@ function keepJanelaPlacement(win, kind) {
     if (SMOKE || !appSettings || win.isDestroyed()) return;
     const all = appSettings.get(windowState.JANELA_KEY, {}) || {};
     const state = windowState.windowStateToSave({ normal: win.getNormalBounds(), maximized: win.isMaximized(), minimized: win.isMinimized() }, all[kind]);
-    if (state) appSettings.set(windowState.JANELA_KEY, { ...all, [kind]: state });
+    if (state) appSettings.keep(windowState.JANELA_KEY, { ...all, [kind]: state });
 }
+
+// The windows that are neither the console nor an output (the detached pages).
+const otherWindows = () => BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && !outputKeyForUrl(w.webContents.getURL(), appOrigin) && !(soundEngine && soundEngine.isEngine(w)));
+// While the other windows close for the quit, a dock panel's closing
+// keeps it detached (consoleClosing); kept open, it counts again.
+const keptOpen = () => {
+    consoleClosing = false;
+    for (const m of panelsClosedForQuit) panelBack(m);
+    panelsClosedForQuit.clear();
+};
+// Whether KERYX may close or restart now: every page with unsaved changes
+// answers first, "Continuar editando" keeps it open (closeGuard.letGo).
+const letGo = (opts) => closeGuard.letGo({ ...opts, dialog, win: mainWindow, others: otherWindows, closing: () => { consoleClosing = true; }, keptOpen });
+// The same for Instalar e reiniciar. An installer that never started leaves
+// KERYX running: the panels whose windows closed for it come back.
+const letGoToInstall = async (opts) => {
+    const ok = await letGo(opts);
+    if (ok) setTimeout(() => { if (!quitting) keptOpen(); }, 10000).unref();
+    return ok;
+};
 
 function createMainWindow(settings) {
     const placement = consolePlacement(settings);
@@ -463,6 +493,7 @@ function createMainWindow(settings) {
         // console (electron/consoleZoom.cjs).
         webPreferences: { ...webPreferences, zoomMode: "isolated", zoomFactor: consoleZoom ? consoleZoom.get() : 1 },
     });
+    consoleMade = true;
     guardWindow(mainWindow);
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
@@ -482,32 +513,27 @@ function createMainWindow(settings) {
     // without it, so that restart is untouched; the updater's quitAndInstall
     // is already quitting, and app.quit() then does nothing more.
     // The X always asks first (closeGuard.cjs): staying open is the default; the smoke answers through setAsk.
-    // Then the windows that are neither the console nor an output (the Editor)
-    // close before the quit: one with unsaved changes asks, and "Continuar
+    // Then what has unsaved changes asks (letGo), before the quit: "Continuar
     // editando" keeps KERYX open, console and all.
     mainWindow.on("close", (event) => {
+        // Held before anything else: an error below left the console closed
+        // and KERYX running behind it, the screens lit (DEZ-026).
+        if (!quitting) event.preventDefault();
         keepConsolePlacement(mainWindow, settings);
         if (quitting) return; // a quit already decided closes every window
-        event.preventDefault();
         const enabled = closeGuard.machinePrefs(appSettings?.get(closeGuard.MACHINE_KEY, {})).confirmClose;
         const onAir = Boolean(liveRules?.isOnAir && live && liveRules.isOnAir(live.get()));
         const asked = closeGuard.shouldConfirmClose({ enabled, quitting }) ? closeGuard.askClose(dialog, mainWindow, onAir) : Promise.resolve(true);
-        const others = () => BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && !outputKeyForUrl(w.webContents.getURL(), appOrigin) && !(soundEngine && soundEngine.isEngine(w)));
-        // While the other windows close for the quit, a dock panel's closing
-        // keeps it detached (consoleClosing); kept open, it counts again.
-        const keptOpen = () => {
-            consoleClosing = false;
-            for (const m of panelsClosedForQuit) panelBack(m);
-            panelsClosedForQuit.clear();
-        };
-        asked.then((close) => { consoleClosing = Boolean(close); return close ? closeGuard.closeAll(others()) : false; })
-            .then((closed) => { if (closed) app.quit(); else keptOpen(); }, keptOpen);
+        asked.then((close) => (close ? letGo() : false))
+            .then((closed) => { if (closed) app.quit(); })
+            .catch((err) => logger.warn(`[keryx] ao fechar o console: ${err && err.message}`));
     });
     mainWindow.on("closed", () => { mainWindow = null; });
     // Windows is shutting down or logging off (it may not wait for will-quit):
     // not a crash, so neither the watchdog nor the next start brings anything back.
     mainWindow.on("session-end", () => {
         if (live) live.flush();
+        if (appSettings) appSettings.flush();
         if (runMarker) runMarker.clear();
     });
     mainWindow.loadURL(appUrl + START_PATH).catch((err) => {
@@ -553,11 +579,10 @@ app.whenReady().then(async () => {
     appSettings = settings;
     // The sync's answer came with the swap: kept until it is carried out
     // (below), so a start that stops half-way still does it at the next one.
-    if (importOutcome?.sync) {
-        try {
-            settings.set("syncAfterImport", { mode: importOutcome.sync, kind: importOutcome.kind, archived: importOutcome.archived, swapped: true });
-        } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* it stays in memory */ }
-    }
+    // This start goes by its own copy: a settings.json held by another program
+    // wins over what was kept before it opened.
+    const syncAnswer = importOutcome?.sync ? { mode: importOutcome.sync, kind: importOutcome.kind, archived: importOutcome.archived, swapped: true } : null;
+    if (syncAnswer) settings.keep("syncAfterImport", syncAnswer);
     if (splashEnabled()) {
         try {
             const placement = consolePlacement(settings);
@@ -640,8 +665,10 @@ app.whenReady().then(async () => {
     });
     // First run: the main projector opens with the app (the operator can
     // turn it off in Telas e saídas). Smoke runs manage outputs themselves.
-    if (!SMOKE && settings.get("outputs") === undefined) {
-        settings.set("outputs", { "/Projection": { target: "auto", openAtLaunch: true } });
+    // Never when the settings are there and could not be read yet: that is
+    // not a first run.
+    if (!SMOKE && settings.get("outputs") === undefined && !settings.unread()) {
+        settings.keep("outputs", { "/Projection": { target: "auto", openAtLaunch: true } });
     }
     outputs = createOutputManager({
         screen,
@@ -652,17 +679,18 @@ app.whenReady().then(async () => {
         // Before the console exists (the outputs open first, 2026-11-30): the
         // monitor it will open on, so an output never goes full screen there.
         consoleBounds: () => consolePlacement(settings).bounds,
+        onChange: () => { if (runMarker) runMarker.touch(); },
         log: (m) => console.warn(m),
     });
 
     // The bell (notifications.cjs) and the updater push to every window; the
     // console listens (system.onNotifications / onUpdate in preload.cjs).
-    const broadcast = (channel, payload) => {
-        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
-    };
-    const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list) });
+    const broadcast = (channel, payload) => sendToAll(BrowserWindow.getAllWindows(), channel, payload, { log: (m) => logger.warn(m) });
+    const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list), log: (m) => logger.warn(m) });
     notify = (n) => notifications.add(n);
-    if (importOutcome && !importOutcome.error) notifications.add({ key: "import-applied", kind: "info", ...importWords(importOutcome), action: "settings:backup" });
+    if (importOutcome && !importOutcome.error) notify({ key: "import-applied", kind: "info", ...importWords(importOutcome), action: "settings:backup" });
+    const recovered = recoveredNote(settings.recovered());
+    if (recovered) notify(recovered);
     const autoUpdates = () => Boolean((settings.get("updates", {}) || {}).auto);
     const updater = createUpdater({
         app,
@@ -675,7 +703,7 @@ app.whenReady().then(async () => {
                 notifications.add({ key: `update:${v}`, kind: "update", title: `Nova versão do KERYX: ${v}`, body: autoUpdates() ? "Baixando automaticamente." : "Atualize pelo menu do KERYX (Atualizar agora) ou em Configurações.", action: "update" });
             } else if (state.status === "downloaded" && before.status !== "downloaded") {
                 // Kept for after the restart: the bell says what this version brings.
-                settings.set("pendingNotes", { version: v, notes: state.notes || "" });
+                settings.keep("pendingNotes", { version: v, notes: state.notes || "" });
                 notifications.add({ key: `update:${v}`, kind: "update", title: `Versão ${v} pronta para instalar`, body: "O KERYX fecha e abre de novo em uns 30 segundos, e as telas apagam nesse tempo. Instale fora do culto.", action: "update" });
             } else if (state.status === "error" && before.status === "downloading") {
                 notifications.add({ key: "update-error", kind: "warn", title: "A atualização não foi baixada", body: state.message, action: "update" });
@@ -691,13 +719,13 @@ app.whenReady().then(async () => {
         notifications.add(updated);
         // The console opens "Novidades" once, with every version since this
         // one (cleared when the operator closes it: whatsNewSeen).
-        settings.set("whatsNew", { from: lastVersion, to: version });
+        settings.keep("whatsNew", { from: lastVersion, to: version });
     }
     if (lastVersion !== version) {
-        settings.set("lastVersion", version);
-        settings.set("pendingNotes", null);
+        settings.keep("lastVersion", version);
+        settings.keep("pendingNotes", null);
     }
-    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null) });
+    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall });
     // Relatar um problema: the reports a computer offline kept go now, every
     // 10 min while any waits, and when the PC wakes (electron/reportQueue.cjs).
     if (!SMOKE) {
@@ -825,9 +853,7 @@ app.whenReady().then(async () => {
         try { if (JSON.stringify(msg).length > 1024 * 1024) return; } catch { return; }
         if (event.sender === mainWindow.webContents) {
             const out = { ...msg, from: "console" };
-            for (const w of BrowserWindow.getAllWindows()) {
-                if (w !== mainWindow && !w.isDestroyed() && isJanelaUrl(w.webContents.getURL())) w.webContents.send("keryx:janela", out);
-            }
+            sendToAll(BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && isJanelaUrl(w.webContents.getURL())), "keryx:janela", out, { log: (m) => logger.warn(m) });
         } else if (isJanelaUrl(event.senderFrame && event.senderFrame.url)) {
             mainWindow.webContents.send("keryx:janela", { ...msg, from: "janela" });
         }
@@ -836,8 +862,10 @@ app.whenReady().then(async () => {
     if (splash) await splash.step("network");
     // Tablets and TVs on the church network (off until enabled in Settings).
     // KERYX_LAN_PORT=0 lets a smoke run use a free port.
+    const networkAwake = createNetworkAwake({ blocker: powerSaveBlocker, log: (m) => logger.warn(m) });
     network = createNetwork({
         onRemote,
+        onClients: networkAwake.clients,
         store,
         live,
         settings,
@@ -1042,6 +1070,7 @@ app.whenReady().then(async () => {
     // (it waited for the console's ready-to-show). They are placed by the
     // monitor the console will open on (consoleBounds above).
     outputs.openAtLaunch(crash && crash.lit ? crash.outputs : []);
+    runMarker.settled();
     // The opening backup, then what may write to the store by itself (the
     // Bíblias downloading, the sync below), so the backup is still taken
     // before anything of this session changes the data.
@@ -1058,11 +1087,9 @@ app.whenReady().then(async () => {
     // what the operator chose before the restart (system.cjs syncQuestion),
     // now that the swapped-in database is open. Without `swapped` it is an
     // older version's answer, whose swap is not known to have happened.
-    const afterImport = settings.get("syncAfterImport", null);
+    const afterImport = syncAnswer || settings.get("syncAfterImport", null);
     if (afterImport) {
-        try {
-            settings.set("syncAfterImport", null);
-        } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* a full disk never keeps KERYX from opening */ }
+        settings.keep("syncAfterImport", null);
         if (afterImport.swapped) sync.afterImport(afterImport.mode, { archived: afterImport.archived, kind: afterImport.kind });
     }
     // The windows hear which media files rows name that have not come down
@@ -1080,26 +1107,25 @@ app.whenReady().then(async () => {
     const win = createMainWindow(settings);
     // Every sound of this computer plays in one hidden window, the sound
     // engine; the outputs are muted (owner 2026-11-08).
-    soundEngine = createSoundEngine({ BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger });
+    soundEngine = createSoundEngine({
+        BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger,
+        onSilent: () => notify(SILENT_NOTE),
+        onBack: () => notifications.remove((n) => n.key === SILENT_NOTE.key),
+    });
     // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs): a hidden page
     // draws the slides, the installer's ffmpeg (the YouTube tools' folder)
     // joins them with the playback's sound.
-    registerLyricVideo({
-        ipcMain,
+    lyricVideo = createLyricVideo({
         BrowserWindow,
-        isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url),
+        dialog,
+        url: appUrl + "/Render",
+        webPreferences,
+        toolsDir: app.isPackaged ? path.join(process.resourcesPath, "youtube") : path.join(__dirname, "..", "vendor", "youtube"),
+        mediaDir,
+        emit: (job) => broadcast("keryx:lyricVideo", job),
         log: logger,
-        video: createLyricVideo({
-            BrowserWindow,
-            dialog,
-            url: appUrl + "/Render",
-            webPreferences,
-            toolsDir: app.isPackaged ? path.join(process.resourcesPath, "youtube") : path.join(__dirname, "..", "vendor", "youtube"),
-            mediaDir,
-            emit: (job) => broadcast("keryx:lyricVideo", job),
-            log: logger,
-        }),
     });
+    registerLyricVideo({ ipcMain, BrowserWindow, isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url), log: logger, video: lyricVideo });
     // "Achar os cortes da letra" (electron/videoCuts.cjs): the same ffmpeg
     // reads where a lyric video's picture changes, for Marcar os tempos.
     videoCuts = createVideoCuts({
@@ -1110,22 +1136,29 @@ app.whenReady().then(async () => {
     registerVideoCuts({ ipcMain, isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url), cuts: videoCuts, log: logger });
     win.once("ready-to-show", () => soundEngine.start());
     if (SMOKE) require("./smoke.cjs").runSmokeTest(win, { dev: Boolean(DEV_URL), outputs, screen, system, settings, network, live, dataDir, importOutcome });
+}).catch((err) => {
+    // A step of the start failed where nothing answers for it: said out loud,
+    // never a KERYX running with no window (the next click on its icon would
+    // find it "open" and show nothing).
+    logger.error("[keryx] a abertura parou:", err && err.stack ? err.stack : err);
+    if (mainWindow && !mainWindow.isDestroyed()) return;
+    fatal("KERYX não conseguiu iniciar", `A abertura parou no meio: ${err && err.message ? err.message : err}\n\nAbra o KERYX de novo.`);
 });
 
-app.on("window-all-closed", () => app.quit());
+// Before the console's window exists the only one is the opening window's, and
+// its going is not the operator closing KERYX.
+app.on("window-all-closed", () => { if (consoleMade) app.quit(); });
 app.on("will-quit", () => {
-    if (soundEngine) soundEngine.stop();
-    if (videoCuts) videoCuts.stop();
-    if (sync) sync.stop();
-    if (gerarInbox) gerarInbox.stop();
-    if (gerarOutbox) gerarOutbox.stop();
-    if (gerarLibrary) gerarLibrary.stop();
-    if (gerar) gerar.stop();
-    if (youtube) youtube.stop();
-    if (network) network.stop();
+    // One that fails never keeps what is on air, the marker or the backup
+    // below from being put away.
+    for (const part of [soundEngine, videoCuts, lyricVideo, sync, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
+        try { if (part) part.stop(); } catch (err) { logger.warn(`[keryx] ao fechar: ${err && err.message}`); }
+    }
     if (live) live.flush();
     // A normal quit: nothing to recover, and the watchdog lets it go.
     if (runMarker) runMarker.clear();
+    // Last word of this computer's settings: a save the disk refused gets one more try.
+    if (appSettings) appSettings.flush();
     if (system) {
         try {
             system.backupNow("ao fechar");

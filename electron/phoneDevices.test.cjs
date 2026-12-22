@@ -66,6 +66,36 @@ test("check: the right key only; it marks the phone seen and saves at most every
     assert.equal(writes(), before + 1);
 });
 
+// DEZ-438: lastSeen is saved inside the check of every request of the phone.
+test("a disk that refuses the save never turns the phone away; one try every 10 minutes, saved once it can", () => {
+    const start = Date.parse("2026-11-08T12:00:00Z");
+    const clock = { t: start };
+    let saved = [];
+    let refuse = false;
+    let tries = 0;
+    const logs = [];
+    const d = createDevices({
+        load: () => saved, now: () => clock.t, log: (m) => logs.push(m),
+        save: (r) => { tries += 1; if (refuse) throw Object.assign(new Error("ENOSPC: no space left"), { code: "ENOSPC" }); saved = r; },
+    });
+    const { device, cookie } = d.redeem(d.ticket("control").ticket, { agent: "Android" });
+    refuse = true;
+    tries = 0;
+    clock.t += SAVE_EVERY_MS;
+    assert.equal(d.check(cookie)?.id, device.id, "the phone is still itself");
+    clock.t += 1000;
+    assert.equal(d.check(cookie)?.id, device.id);
+    assert.equal(tries, 1, "not one try per tap");
+    assert.match(logs.join(), /ENOSPC/);
+    assert.doesNotThrow(() => d.flush(), "nor does it hold the way out");
+    // What the operator asks for still says it failed.
+    assert.throws(() => d.rename(device.id, "Celular da Ana"), /ENOSPC/);
+    refuse = false;
+    clock.t += SAVE_EVERY_MS;
+    d.check(cookie);
+    assert.equal(saved[0].lastSeen, new Date(clock.t).toISOString());
+});
+
 test("rename, remove, Desconectar todos of one door; flush saves what was only seen", () => {
     const { d, clock, saved } = fixture();
     const a = d.redeem(d.ticket("control").ticket, { name: "A" });

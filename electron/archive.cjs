@@ -21,6 +21,7 @@ const { pipeline } = require("node:stream/promises");
 const { DatabaseSync } = require("node:sqlite");
 const yauzl = require("yauzl");
 const { writeZipLeaving } = require("./zipWrite.cjs");
+const { retrying, isBusy, pause } = require("./retry.cjs");
 
 const FORMAT = "keryx-export";
 const VERSION = 1;
@@ -361,30 +362,10 @@ function keepComputerId(stagedDb, liveDb) {
     return liveId ? "kept" : "new";
 }
 
-// An antivirus or Explorer holds a file for a moment: the rename is tried
-// again for about 3 seconds before the swap gives up.
-const HELD = new Set(["EPERM", "EBUSY", "EACCES"]);
-const RENAME_TRIES = 12;
-const RENAME_WAIT_MS = 250;
-function waitSync(ms) {
-    try {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-    } catch { // not allowed on this thread: the wait must never fail the swap
-        const until = Date.now() + ms;
-        while (Date.now() < until) { /* wait */ }
-    }
-}
-function renameHeld(from, to, wait) {
-    for (let left = RENAME_TRIES; ; left -= 1) {
-        try {
-            fs.renameSync(from, to);
-            return;
-        } catch (err) {
-            if (!HELD.has(err.code) || left <= 1) throw err;
-            wait(RENAME_WAIT_MS);
-        }
-    }
-}
+// An antivirus or Explorer holds a file for a moment (retry.cjs): the rename
+// is tried again for about 3 seconds before the swap gives up.
+const RENAME_WAITS = Array(11).fill(250);
+const renameHeld = (from, to, wait) => retrying(() => fs.renameSync(from, to), RENAME_WAITS, { wait });
 
 // Call at startup, before the database is opened and only by the KERYX that
 // holds the single-instance lock (another one's staging may still be going
@@ -392,7 +373,7 @@ function renameHeld(from, to, wait) {
 // else { archived, pcId: "kept" | "new", kind, day, sync }. When it throws,
 // the live data is as it was (what could not be put back is in the error's
 // `archived`) and the staging is gone: that import is over.
-function applyPendingImport(dataDir, now = new Date(), { wait = waitSync, log = () => {} } = {}) {
+function applyPendingImport(dataDir, now = new Date(), { wait = pause, log = () => {} } = {}) {
     if (!fs.existsSync(path.join(dataDir, PENDING))) return null;
     const yes = confirmedImport(dataDir);
     try {
@@ -485,7 +466,7 @@ function swapIn(dataDir, now, wait, at) {
                 renameHeld(path.join(archived, n), path.join(dataDir, n), wait);
             } catch { /* best effort */ }
         }
-        const failed = HELD.has(err.code) ? new ArchiveError(`Outro programa está usando um arquivo da pasta de dados do KERYX (${err.message}).`) : err;
+        const failed = isBusy(err) ? new ArchiveError(`Outro programa está usando um arquivo da pasta de dados do KERYX (${err.message}).`) : err;
         try {
             fs.rmdirSync(archived);
         } catch {

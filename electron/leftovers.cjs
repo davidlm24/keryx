@@ -6,6 +6,7 @@
 // Pure Node (no Electron), so it is unit tested.
 const fs = require("node:fs");
 const path = require("node:path");
+const { WORK } = require("./lyricVideo.cjs");
 
 // mediaImport.cjs's temporary name: ".<uuid>[.ext].partial". The sync's own
 // (".<file>.sync.partial") goes on from where it stopped: never touched.
@@ -18,11 +19,11 @@ const list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; }
 
 // -> how many things went.
 function cleanLeftovers({ dataDir, mediaDir, tmpDir, now = Date.now(), log = () => {} }) {
-    const old = (file) => { try { return now - fs.statSync(file).mtimeMs > TEMP_AGE_MS; } catch { return false; } };
+    const old = (dir) => { try { const st = fs.statSync(dir); return st.isDirectory() && now - st.mtimeMs > TEMP_AGE_MS; } catch { return false; } };
     const found = [
         ...list(mediaDir).filter(halfImport).map((n) => path.join(mediaDir, n)),
         ...[path.join(dataDir, "youtube", "dl"), path.join(dataDir, "gerar-anexos")].flatMap((dir) => list(dir).map((n) => path.join(dir, n))),
-        ...list(tmpDir).filter((n) => n.startsWith("keryx-video-")).map((n) => path.join(tmpDir, n)).filter(old),
+        ...list(tmpDir).filter((n) => n.startsWith(WORK)).map((n) => path.join(tmpDir, n)).filter(old),
     ];
     let gone = 0;
     for (const file of found) {

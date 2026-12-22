@@ -98,8 +98,9 @@ function syncQuestion(kind, { day = "", others = 0 } = {}) {
 }
 
 // syncInfo() -> the sync's status (syncControl.status), or null: whether
-// this computer syncs, and with how many others.
-function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null }) {
+// this computer syncs, and with how many others. letGo() -> whether KERYX may
+// restart now (main.cjs).
+function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null, letGo = null }) {
     const dataSize = cachedSize();
     const autoUpdates = () => Boolean((settings.get(UPDATES_KEY, {}) || {}).auto);
     const updateState = () => ({ ...updater.state(), auto: autoUpdates() });
@@ -710,7 +711,14 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
                 return notifications?.list() || [];
             },
             updateDownload: async () => { updater.download(); return info(); },
-            updateInstall: async () => { updater.installAndRestart(); return info(); },
+            // The restart closes every window: the pages with unsaved changes
+            // answer first (closeGuard.letGo). kept: one of them stayed, and
+            // so did KERYX. auto: the popup's countdown, not a click.
+            updateInstall: async (_event, { auto = false } = {}) => {
+                if (letGo && updater.state().status === "downloaded" && !(await letGo({ quiet: auto === true }))) return { ...info(), kept: true };
+                updater.installAndRestart();
+                return info();
+            },
         },
     };
 }

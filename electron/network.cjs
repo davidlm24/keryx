@@ -16,14 +16,16 @@ const PIN = /^\d{4,8}$/;
 const newRemoteCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 const newRemoteSecret = () => crypto.randomBytes(32).toString("hex");
 
-function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null }) {
+function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null, onClients }) {
     if (port === undefined || Number.isNaN(port)) port = DEFAULT_PORT;
     const config = () => {
         const saved = settings.get(SETTINGS_KEY, {}) || {};
         // The secret signs the PIN cookie; a new one is made once and kept.
         if (!saved.secret) {
             const withSecret = { ...saved, secret: crypto.randomBytes(32).toString("hex") };
-            settings.set(SETTINGS_KEY, withSecret);
+            // Kept in memory when the disk refuses it: a phone asking for the
+            // page is no reason to fail.
+            try { settings.set(SETTINGS_KEY, withSecret); } catch (err) { logger.warn(`[keryx-network] ${err.message}`); }
             return withSecret;
         }
         return saved;
@@ -35,14 +37,16 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         load: () => config().devices || [], save: (rows) => save({ devices: rows }),
         // Invite links (N9): only their hash, kept so a link outlives a restart.
         loadInvites: () => config().invites || [], saveInvites: (rows) => save({ invites: rows }),
+        log: (m) => logger.warn(m),
     });
     // The screens on the network by their own id ("network".screens, this
     // computer's alone): their names and the page chosen for each (R1–R3).
     const screens = createScreens({
         load: () => config().screens || {}, save: (map) => save({ screens: map }),
         pages: NETWORK_SCREENS.map((s) => s.path),
+        log: (m) => logger.warn(m),
     });
-    const lan = createLanServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m) });
+    const lan = createLanServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, onClients, log: (m) => logger.warn(m) });
     // Whether Windows lets the phones in on this network (firewall.cjs).
     const firewall = createFirewall({ log: (m) => logger.warn(m) });
     // The controle remoto's settings ("network".remote): on/off, its code and

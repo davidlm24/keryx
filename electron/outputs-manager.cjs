@@ -34,6 +34,7 @@ function createReloadLimiter({ max = 3, windowMs = 60000, now = Date.now } = {})
 // (CI), require("electron") tries to download it and fails when GitHub does.
 function createOutputManager({
     screen, settings, getOrigin, openWindow = null, operatorWindow = () => null, consoleBounds = () => null, log = console.warn,
+    onChange = () => {}, // an output opened or closed (runMarker.cjs)
     BrowserWindow: Win = require("electron").BrowserWindow, powerSaveBlocker: blocker = require("electron").powerSaveBlocker,
 }) {
     const windows = new Map(); // output key -> BrowserWindow
@@ -47,8 +48,25 @@ function createOutputManager({
     const shown = new WeakMap();
     const waiting = (win) => Boolean(win && !win.isDestroyed() && (shown.get(win) === "fullscreen" || shown.get(win) === "hidden"));
     // The monitor each window was put full screen on: an output on
-    // "Automático" keeps it while it is free (autoScreens).
+    // "Automático" keeps it while it is free (autoScreens), and hidden it
+    // waits for that one.
     const heldOn = new WeakMap();
+    // The windows whose monitor left -> the ids of the other monitors there
+    // were (autoScreens' passed), until each is full screen again.
+    const passed = new WeakMap();
+    let known = new Set(); // the ids at the last look
+    // Which monitor is gone, looked at when Windows says they changed.
+    const noteMonitors = (current) => {
+        const ids = current.map((d) => d.id);
+        for (const w of windows.values()) {
+            const held = heldOn.get(w);
+            if (held === undefined || passed.has(w) || ids.includes(held)) continue;
+            // Only those of before: Windows may give the same projector
+            // another id (another port), out and in within one look.
+            passed.set(w, new Set([...known].filter((id) => id !== held)));
+        }
+        known = new Set(ids);
+    };
     // Windows this manager took off the taskbar (Electron has no getter).
     const offTaskbar = new WeakSet();
     // Outputs are not in the taskbar (as in Holyrics): only the console is.
@@ -103,7 +121,7 @@ function createOutputManager({
     // in the list: where it would go if it opened now).
     const openNow = (key) => {
         const open = [];
-        for (const [k, w] of windows) if (!w.isDestroyed()) open.push({ key: k, assignment: assignmentFor(k), held: heldOn.get(w) ?? null });
+        for (const [k, w] of windows) if (!w.isDestroyed()) open.push({ key: k, assignment: assignmentFor(k), held: heldOn.get(w) ?? null, passed: passed.get(w) });
         if (key && !open.some((o) => o.key === key)) open.push({ key, assignment: assignmentFor(key), held: null });
         return open;
     };
@@ -229,6 +247,7 @@ function createOutputManager({
             }
             setPointer(win, true);
             heldOn.set(win, placement.display.id);
+            passed.delete(win);
         } else if (placement.mode === "hidden") {
             // Hidden first (Windows has moved it onto the console's monitor).
             // On Windows, leaving full screen shows a hidden window again, at
@@ -240,9 +259,9 @@ function createOutputManager({
                 if (win.isVisible()) win.hide();
             }
             setPointer(win, true);
-            heldOn.delete(win);
         } else {
             heldOn.delete(win);
+            passed.delete(win);
             if (win.isFullScreen()) win.setFullScreen(false);
             if (!wasWindow) enterWindowMode(win);
             hideFromTaskbar(win);
@@ -265,8 +284,10 @@ function createOutputManager({
         // Forget it as soon as it starts closing, so opening the output again
         // right away makes a new window instead of focusing the closing one.
         const forget = () => {
-            if (windows.get(key) === win) windows.delete(key);
+            const mine = windows.get(key) === win;
+            if (mine) windows.delete(key);
             keepAwake();
+            if (mine) onChange();
         };
         win.on("close", forget);
         win.on("closed", forget);
@@ -289,6 +310,7 @@ function createOutputManager({
         win.webContents.once("did-finish-load", back);
         setTimeout(() => giveBack(win, opener), 1000);
 
+        known = new Set(displays().map((d) => d.id));
         const placement = placementFor(key);
         const { webContents } = win;
         if (placement.mode !== "window") frameless.add(win);
@@ -329,6 +351,7 @@ function createOutputManager({
             syncPointer(win);
         });
         setPointer(win, placement.mode !== "window");
+        onChange();
         // An output has no title bar to close it by: Ctrl+W, or Fechar in Settings.
         webContents.on("before-input-event", (event, input) => {
             if (input.type === "keyDown" && input.control && !input.shift && !input.alt && input.key.toLowerCase() === "w") {
@@ -343,6 +366,7 @@ function createOutputManager({
     // never changes where the next goes in the same pass.
     function reapplyAll() {
         const current = displays();
+        noteMonitors(current);
         const placements = [...windows].map(([key, win]) => [key, win, placementFor(key, current)]);
         for (const [key, win, placement] of placements) {
             try {
@@ -388,6 +412,11 @@ function createOutputManager({
         const next = normalizeAssignment({ ...assignmentFor(key), ...(assignment || {}) });
         settings.set(SETTINGS_KEY, { ...assignments(), [key]: next });
         const win = windows.get(key);
+        // A new choice of Destino: no more waiting for the monitor that left.
+        if (win && assignment && assignment.target !== undefined && passed.has(win)) {
+            passed.delete(win);
+            heldOn.delete(win);
+        }
         // Every open output again: one named on a monitor sends an output on
         // "Automático" that was there to the next free one (autoScreens).
         if (win && !win.isDestroyed() && next.removed) win.close();

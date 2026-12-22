@@ -536,3 +536,28 @@ test("syncingFrom: a computer that syncs through the account is asked; not paire
     assert.equal(syncingFrom({ store: "folder", folder: null, paired: true }), null);
     assert.equal(syncingFrom(null), null);
 });
+
+// DEZ-024: the restart closed every window at once, unsaved changes and all.
+test("Instalar e reiniciar: only after every page with unsaved changes let go", async () => {
+    const calls = [];
+    const updater = (status) => ({ state: () => ({ status }), enabled: () => true, installAndRestart: () => calls.push("install") });
+    let answer = false;
+    let quiet = null;
+    const letGo = async (opts) => { calls.push("ask"); quiet = opts.quiet; return answer; };
+    const ready = sys({}, { updater: updater("downloaded"), letGo }).system;
+    const kept = await ready.ops.updateInstall(null, {});
+    assert.equal(kept.kept, true, "the popup leaves Reiniciando…");
+    assert.deepEqual(calls, ["ask"]);
+    assert.equal(quiet, false, "a click: the question may come up");
+    await ready.ops.updateInstall(null, { auto: true });
+    assert.equal(quiet, true, "the countdown never asks");
+    calls.length = 1;
+    answer = true;
+    const gone = await ready.ops.updateInstall(null, {});
+    assert.equal(gone.kept, undefined);
+    assert.deepEqual(calls, ["ask", "ask", "install"]);
+    // Nothing downloaded: no window closes for it.
+    calls.length = 0;
+    await sys({}, { updater: updater("idle"), letGo }).system.ops.updateInstall(null, {});
+    assert.deepEqual(calls, ["install"]);
+});

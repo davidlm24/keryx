@@ -77,7 +77,7 @@ function normalizeDevices(list, now = Date.now()) {
 // load() -> the saved array; save(array) writes it; loadInvites/saveInvites
 // the same for the invites (none given: invites live in memory). now() for
 // the tests.
-function createDevices({ load, save, loadInvites = null, saveInvites = null, now = () => Date.now() } = {}) {
+function createDevices({ load, save, loadInvites = null, saveInvites = null, now = () => Date.now(), log = () => {} } = {}) {
     const memInvites = { rows: [] };
     const invites = () => (loadInvites ? loadInvites() : memInvites.rows)
         .filter((v) => v && typeof v.hash === "string" && ROLES.has(v.role) && Number(v.expires) > now());
@@ -91,6 +91,12 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
 
     const read = () => normalizeDevices(load(), now()).map((d) => (pending.has(d.id) ? { ...d, lastSeen: pending.get(d.id) } : d));
     const write = (rows) => { save(rows); for (const d of rows) { pending.delete(d.id); savedAt.set(d.id, now()); } };
+    // "Last seen" alone is worth no error: a disk that refuses it now (full,
+    // the file held by another program) never turns a phone away nor stops
+    // KERYX from closing. It stays in memory for the next save.
+    const writeSeen = () => {
+        try { write(read()); } catch (err) { log(`[keryx-lan] a última vez dos celulares não foi guardada: ${err.message}`); }
+    };
     const dropOld = () => { for (const [t, v] of tickets) if (v.expires <= now() && !v.deviceId) tickets.delete(t); };
 
     return {
@@ -165,7 +171,8 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             if (!d || !sameHex(hashOf(m[2]), d.hash)) return null;
             const at = iso();
             pending.set(d.id, at);
-            if (now() - (savedAt.get(d.id) || 0) >= SAVE_EVERY_MS) write(read());
+            // Tried now counts as saved: one try every 10 minutes, not one per tap.
+            if (now() - (savedAt.get(d.id) || 0) >= SAVE_EVERY_MS) { savedAt.set(d.id, now()); writeSeen(); }
             return { ...d, lastSeen: at };
         },
         // For the console: never the hash.
@@ -194,7 +201,7 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             if (gone.length) write(rows.filter((x) => x.role !== role));
             return gone;
         },
-        flush() { if (pending.size) write(read()); },
+        flush() { if (pending.size) writeSeen(); },
     };
 }
 

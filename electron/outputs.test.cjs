@@ -88,6 +88,13 @@ test("an output already full screen on a free monitor keeps it when another open
     assert.equal(autoScreens([auto("/LyricProjection", projector.id), named], [laptop, projector, tv], laptop.id).get("/LyricProjection"), tv);
 });
 
+test("auto: an output waiting for its monitor passes by the ones that were free before; any other output takes them (ARCH-002)", () => {
+    const waiting = { ...auto("/Projection", projector.id), passed: new Set([laptop.id, tv.id]) };
+    assert.equal(autoScreens([waiting], [laptop, tv], laptop.id).get("/Projection"), null);
+    assert.equal(autoScreens([waiting, auto("/LyricProjection")], [laptop, tv], laptop.id).get("/LyricProjection"), tv);
+    assert.equal(autoScreens([waiting], [laptop, projector, tv], laptop.id).get("/Projection"), projector);
+});
+
 test("auto with one display opens a window the operator can see", () => {
     assert.deepEqual(resolvePlacement(main, [laptop], { target: "auto" }), { mode: "window" });
 });

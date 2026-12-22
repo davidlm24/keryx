@@ -17,13 +17,14 @@ function createNotifications({ settings, now = () => new Date(), onChange = () =
         return Array.isArray(list) ? list.filter((n) => n && n.id && n.title) : [];
     };
     let list = load();
-    // The windows are told whatever happens to the file: a full disk is what
-    // the note is often about, and whoever adds one never fails for it.
+    // A note never costs the caller anything (a start, a crash message, a
+    // download), and the windows are told whatever happens to the file: a full
+    // disk is often what the note is about.
     const save = () => {
         try {
             settings.set(SETTINGS_KEY, list);
         } catch (err) {
-            log(`[keryx-notifications] não foi possível gravar: ${err.message}`);
+            log(`[keryx-notifications] não foi possível guardar os avisos do sino: ${err.message}`);
         }
         onChange(list);
     };

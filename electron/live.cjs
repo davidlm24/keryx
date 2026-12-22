@@ -13,14 +13,17 @@ const { pathToFileURL } = require("node:url");
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const SAVE_DELAY_MS = 300;
+// A save the disk refused (Windows holding the file, no space) tries again.
+const RETRY_MS = [1000, 5000, 30000];
 
 // ESM from CommonJS: loaded once at startup, before the first window opens.
 const loadLiveRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "live-state.mjs")).href);
 
-function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, afterCrash = false }) {
+function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, retryMs = RETRY_MS, afterCrash = false }) {
     const listeners = new Set();
     let timer = null;
     let dirty = false;
+    let failures = 0;
 
     let state;
     // fresh: nothing usable was saved (a new install, a lost file); main
@@ -37,13 +40,17 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
     function save() {
         timer = null;
         if (!dirty) return;
-        dirty = false;
         try {
             const tmp = `${file}.tmp`;
             fs.writeFileSync(tmp, JSON.stringify(state));
             fs.renameSync(tmp, file);
+            dirty = false;
+            failures = 0;
         } catch (err) {
-            log(`[keryx-live] não foi possível salvar ${file}: ${err.message}`);
+            if (!failures) log(`[keryx-live] não foi possível salvar ${file}, a tentar de novo: ${err.message}`);
+            timer = setTimeout(save, retryMs[Math.min(failures, retryMs.length - 1)]);
+            timer.unref?.();
+            failures += 1;
         }
     }
 
@@ -57,7 +64,9 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         }
         state = next;
         dirty = true;
-        if (!timer) timer = setTimeout(save, saveDelayMs);
+        // After a refused save, a change does not wait for its turn.
+        if (failures) clearTimeout(timer);
+        if (!timer || failures) timer = setTimeout(save, saveDelayMs);
         const snap = snapshot();
         for (const listener of listeners) {
             try {
@@ -81,6 +90,8 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         flush() {
             if (timer) clearTimeout(timer);
             save();
+            clearTimeout(timer);
+            timer = null;
         },
     };
 }

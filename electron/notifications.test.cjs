@@ -17,6 +17,22 @@ function memorySettings(initial = {}) {
     return { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; }, store };
 }
 
+// DEZ-040: the crash note is added in the middle of the start; a disk that
+// refused settings.json then left KERYX running with no window.
+test("a note whose settings cannot be written is on the bell all the same, and costs the caller nothing", () => {
+    const logs = [];
+    const pushed = [];
+    const settings = { get: (_k, d) => d, set: () => { throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); } };
+    const n = createNotifications({ settings, onChange: (l) => pushed.push(l.length), log: (m) => logs.push(m) });
+    const note = n.add({ key: "keryx-crashed", kind: "warn", title: "O KERYX fechou sozinho e abriu de novo" });
+    assert.equal(note.key, "keryx-crashed");
+    assert.equal(n.unread(), 1);
+    n.markAllRead();
+    n.dismiss(note.id);
+    assert.deepEqual(pushed, [1, 1, 0]);
+    assert.match(logs[0], /EPERM/);
+});
+
 test("added notifications are unread, newest first, kept in settings, and pushed", () => {
     const settings = memorySettings();
     const pushed = [];

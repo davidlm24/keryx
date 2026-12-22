@@ -47,7 +47,7 @@ function normalizeScreens(saved, pages, now = Date.now()) {
 
 // load() -> the saved map; save(map) writes it; pages: the paths a screen may
 // show (lan.cjs NETWORK_SCREENS); now() for the tests.
-function createScreens({ load, save, pages, now = () => Date.now() } = {}) {
+function createScreens({ load, save, pages, now = () => Date.now(), log = () => {} } = {}) {
     const allowed = new Set(pages || []);
     const savedAt = new Map(); // id -> when its lastSeen was last written
     const pending = new Map(); // id -> lastSeen not written yet
@@ -64,19 +64,24 @@ function createScreens({ load, save, pages, now = () => Date.now() } = {}) {
         write(map);
         return map[id];
     };
+    // What a screen does by itself (it connected) never fails for a disk that
+    // refuses the save: it would lose its stream.
+    const quietly = (fn) => { try { fn(); } catch (err) { log(`[keryx-lan] as telas na rede não foram guardadas: ${err.message}`); } };
     return {
         validId,
         get: (id) => (validId(id) ? read()[id] || null : null),
         list: () => read(),
         // The page the operator chose for this screen ("" or "/" = none).
         setPage: (id, page) => change(id, { page: allowed.has(page) ? page : "" }),
+        // The page picked on the screen itself, from its start page.
+        picked: (id, page) => quietly(() => change(id, { page: allowed.has(page) ? page : "" })),
         rename: (id, name) => change(id, { name: cleanName(name) }),
         // A screen connected: its lastSeen, saved now if it is new or was
         // last written over SAVE_EVERY_MS ago.
         seen(id) {
             if (!validId(id)) return;
             const map = read();
-            if (!map[id] || now() - (savedAt.get(id) || 0) >= SAVE_EVERY_MS) { change(id, {}); return; }
+            if (!map[id] || now() - (savedAt.get(id) || 0) >= SAVE_EVERY_MS) { quietly(() => change(id, {})); return; }
             pending.set(id, stamp());
         },
         // On stop: the lastSeen kept in memory.
@@ -85,7 +90,7 @@ function createScreens({ load, save, pages, now = () => Date.now() } = {}) {
             const map = read();
             for (const [id, at] of pending) if (map[id]) map[id] = { ...map[id], lastSeen: at };
             pending.clear();
-            write(map);
+            quietly(() => write(map));
         },
     };
 }

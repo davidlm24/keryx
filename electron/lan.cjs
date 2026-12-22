@@ -414,7 +414,7 @@ function readBody(req, limit = MAX_BODY) {
 // devices: the phones paired by QR (phoneDevices.cjs createDevices), or null.
 // `screens`: the network screens by their own id (screenDevices.cjs): their
 // names and the page the operator chose for each (R1–R3, 2026-11-15).
-function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS }) {
+function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, onClients = () => {} }) {
     // NETWORK_SCREENS with the operator's names on them (NetworkHome, Rede).
     const screensOf = () => { const names = screenLabels(store); return NETWORK_SCREENS.map((sc) => ({ ...sc, label: names[sc.path] || sc.label })); };
     const dist = path.resolve(distDir);
@@ -641,9 +641,11 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
         const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
         clients.add(client);
-        req.on("close", () => clients.delete(client));
+        onClients(clients.size);
+        // Every way a stream ends comes here: the screen left, it was dropped, the server stopped.
+        req.on("close", () => { clients.delete(client); onClients(clients.size); });
         if (screenId) {
-            if (url.searchParams.get("picked") === "1" && screen) screens.setPage(screenId, screen);
+            if (url.searchParams.get("picked") === "1" && screen) screens.picked(screenId, screen);
             else {
                 screens.seen(screenId);
                 const kept = screens.get(screenId)?.page || "";

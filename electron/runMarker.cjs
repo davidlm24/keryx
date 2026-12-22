@@ -64,10 +64,15 @@ function createRunMarker({ file, now = Date.now, pid = process.pid, fs = nodeFs,
     const startedAt = now();
     let outputs = () => [];
     let timer = null;
+    let started = false;
     let cleared = false;
+    // Coming back from a crash: what was open then counts as open until this
+    // start had its chance to reopen it (settled), or a second crash
+    // meanwhile would bring back only the outputs of Abrir ao iniciar.
+    let recovering = plan ? plan.outputs : [];
 
     function write() {
-        if (cleared) return;
+        if (!started || cleared) return;
         const doc = { pid, startedAt, aliveAt: now(), outputs: safeOutputs(), restarts: plan ? plan.restarts : [] };
         try {
             const tmp = `${file}.tmp`;
@@ -81,9 +86,9 @@ function createRunMarker({ file, now = Date.now, pid = process.pid, fs = nodeFs,
     function safeOutputs() {
         try {
             const list = outputs();
-            return Array.isArray(list) ? list.filter((k) => typeof k === "string") : [];
+            return [...new Set([...recovering, ...(Array.isArray(list) ? list.filter((k) => typeof k === "string") : [])])];
         } catch {
-            return [];
+            return [...recovering];
         }
     }
 
@@ -94,11 +99,17 @@ function createRunMarker({ file, now = Date.now, pid = process.pid, fs = nodeFs,
         // Starts writing; `openOutputs` lists the output keys open now.
         start(openOutputs) {
             if (typeof openOutputs === "function") outputs = openOutputs;
+            started = true;
             write();
             if (!timer) {
                 timer = every(write, aliveEveryMs);
                 if (timer && typeof timer.unref === "function") timer.unref();
             }
+        },
+        // The outputs of this start are open: only what is open counts now.
+        settled() {
+            recovering = [];
+            write();
         },
         // Writes now (an output opened or closed).
         touch: write,
