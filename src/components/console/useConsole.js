@@ -13,6 +13,7 @@ import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
+import { movedUnder } from "@/lib/console/airActions";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
@@ -197,7 +198,8 @@ export function useLiveOps(live, say, bgPrefs) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
-        callOp(d > 0 ? "content.next" : "content.prev").catch(() => {});
+        const under = movedUnder(live);
+        callOp(d > 0 ? "content.next" : "content.prev").then(() => { if (under) say(under); }, () => {});
     }, [live, locked, callOp, say]);
 
     const goTo = useCallback((index) => {

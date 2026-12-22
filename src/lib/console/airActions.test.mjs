@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip } from "./airActions.js";
+import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, movedUnder } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 const T0 = 1_000_000;
@@ -71,4 +71,24 @@ test("the words: a tooltip with the key, a menu's line, the shortcut list", () =
     assert.match(endTip("ask"), /Esc pergunta também/);
     assert.match(endTip("off"), /Esc não encerra/);
     for (const a of Object.values(AIR_ACTIONS)) assert.ok(a.does.length <= 90, `${a.label}: a tooltip is one line`);
+});
+
+// UX-012: with a video over the song the arrows still walk it, and the song
+// came back two slides ahead with nothing said. What the arrows do under a
+// video is the owner's to change; here the console says it.
+test("a slide moved under something says so, by what covers it", () => {
+    const song = ["content.show", { kind: "lyrics", slides: [{ text: "um" }, { text: "dois" }] }];
+    const said = (...ops) => movedUnder(run([song, ...ops]));
+    assert.equal(said(), "", "on the screens: nothing to say");
+    assert.equal(said(["media.show", { kind: "video", url: "keryx-media://v.mp4" }]), "O slide mudou por baixo: o vídeo está por cima.");
+    assert.equal(said(["media.show", { kind: "youtube", url: "https://youtu.be/x" }]), "O slide mudou por baixo: o vídeo está por cima.");
+    assert.equal(said(["media.show", { kind: "image", url: "keryx-media://a.png" }]), "O slide mudou por baixo: a imagem está por cima.");
+    assert.equal(said(["tool.show", { mode: "timer", durationMs: 60000 }]), "O slide mudou por baixo: o timer está por cima.");
+    assert.equal(said(["tool.show", { mode: "clock" }]), "O slide mudou por baixo: o relógio está por cima.");
+    assert.equal(said(["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }]), "O slide mudou por baixo: o aviso está por cima.");
+    // Tela preta and Logo are the operator's own cover: nothing to say.
+    assert.equal(said(["screen.set", { mode: "black" }]), "");
+    // The video channel (a song with its own clip) does not cover the lyrics.
+    assert.equal(said(["video.show", { kind: "video", url: "keryx-media://v.mp4" }]), "");
+    assert.equal(movedUnder(null), "");
 });
