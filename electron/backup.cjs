@@ -65,7 +65,9 @@ function ownerPart(owner) {
 // never leaves a half-written file where a good backup used to be.
 // With the disk full, this computer's oldest copies give their place, one at a
 // time and never the newest, as long as they can make the room (`need`: what
-// the copy takes, else the size of the last one; DEZ-441).
+// the copy takes, else the size of the last one; DEZ-441). With room to spare,
+// or on a disk that does not say, the trouble is another (a quota, a limit of
+// the share): no copy goes for nothing.
 // `prepared`: the copy already made by prepareBackup, which only takes its place.
 function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null }) {
     fs.mkdirSync(dir, { recursive: true });
@@ -99,8 +101,9 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
         } catch (err) {
             fs.rmSync(temp, { force: true });
             const [last, ...older] = isFull(err) ? own() : [];
-            const room = older.reduce((n, b) => n + b.size, freeSpace(dir));
-            if (!older.length || room < (need || last.size)) throw err;
+            const takes = need || last?.size || 0;
+            const free = freeSpace(dir);
+            if (!older.length || free > 2 * takes || older.reduce((n, b) => n + b.size, free) < takes) throw err;
             remove(older.at(-1));
         }
     }
@@ -113,13 +116,15 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
 // second for the 4 usual Bíblias on an SSD, several on a slow pen drive, and
 // the main process also serves the outputs' pages and the live state
 // (PERF-007). -> the file for runBackup, or null (logged): what fails here is
-// done again there, on the main thread, which knows about a full disk.
+// done again there, on the main thread, which knows about a full disk. Only
+// its start has a limit: a thread cannot be ended in the middle of the copy
+// (terminate waits for it), so a slow one is waited for, never made twice.
 const COPY = `const { workerData } = require("node:worker_threads");
 const { DatabaseSync } = require("node:sqlite");
 const db = new DatabaseSync(workerData.from, { readOnly: true });
 db.prepare("VACUUM INTO ?").run(workerData.to);
 db.close();`;
-async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout = 60000, log = () => {} }) {
+async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout = 60000, log = () => {}, copy = COPY }) {
     const mine = ownerPart(owner);
     const to = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db.bg.partial`);
     let worker = null;
@@ -128,10 +133,11 @@ async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout 
         fs.mkdirSync(dir, { recursive: true });
         fs.rmSync(to, { force: true });
         await new Promise((resolve, reject) => {
-            worker = new Worker(COPY, { eval: true, workerData: { from, to } });
+            worker = new Worker(copy, { eval: true, workerData: { from, to } });
             worker.on("error", reject);
             worker.on("exit", (code) => (code ? reject(new Error(`a cópia parou (${code})`)) : resolve()));
-            timer = setTimeout(() => reject(new Error("a cópia não respondeu")), timeout);
+            timer = setTimeout(() => reject(new Error("a cópia não começou")), timeout);
+            worker.on("online", () => clearTimeout(timer));
         });
         return to;
     } catch (err) {

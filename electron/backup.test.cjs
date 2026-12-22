@@ -446,6 +446,11 @@ test("a full disk never costs the newest copy, nor old ones that would not make 
     seedDays(other, 4);
     assert.throws(() => runBackup({ ...fullDisk(other, 0, FULL.windows), need: 5000, dir: other, now: new Date(2026, 10, 20), owner: "pc1" }), /ENOSPC/);
     assert.equal(listBackups(other).length, 4, "nothing deleted for a copy that would not fit anyway");
+    // Room to spare, or a share that does not say how much: not the old copies' fault.
+    for (const freeSpace of [() => 1e12, () => Infinity]) {
+        assert.throws(() => runBackup({ ...fullDisk(other, 0, FULL.sqlite), freeSpace, need: 100, dir: other, now: new Date(2026, 10, 20), owner: "pc1" }), /disk is full/);
+        assert.equal(listBackups(other).length, 4, "nothing deleted when it cannot help");
+    }
     assert.throws(() => runBackup({ store: { backupTo: () => { throw new Error("EIO"); } }, dir: other, now: new Date(2026, 10, 20), owner: "pc1" }), /EIO/);
     assert.equal(listBackups(other).length, 4, "another error deletes nothing");
 });
@@ -791,6 +796,19 @@ test("a copy prepared off the main thread takes the day's place; a leftover of o
     const logged = [];
     assert.equal(await prepareBackup({ from: path.join(data, "nada.db"), dir, owner: "pc1", now, log: (m) => logged.push(m) }), null);
     assert.equal(logged.length, 1);
+    assert.equal(await prepareBackup({ from: path.join(data, "keryx.db"), dir, owner: "pc1", now, timeout: 0, log: (m) => logged.push(m) }), null);
+    assert.match(logged[1], /não começou/);
     assert.deepEqual(fs.readdirSync(dir), [path.basename(file)]);
     store.close();
+});
+
+test("a slow pen drive's copy is waited for, never thrown away and made again on the main thread", async () => {
+    const dir = tmp();
+    const logged = [];
+    // Longer than the limit, which is only for the thread to start.
+    const copy = `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+require("node:fs").writeFileSync(require("node:worker_threads").workerData.to, "devagar");`;
+    const file = await prepareBackup({ from: "x", dir, owner: "pc1", timeout: 1500, copy, log: (m) => logged.push(m) });
+    assert.deepEqual(logged, []);
+    assert.equal(fs.readFileSync(file, "utf8"), "devagar");
 });
