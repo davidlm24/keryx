@@ -32,7 +32,7 @@ import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 // console shows many previews at once. Without WebGL a still gradient of
 // the colours stands in.
 const FPS = 30;
-const GeneratorGrain = React.lazy(() => import("./GeneratorGrain"));
+const GeneratorGrain = React.lazy(() => import("./GeneratorGrain").catch(() => ({ default: () => null })));
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 const UNIFORMS = ["u_res", "u_time", "u_speed", "u_scale", "u_intensity", "u_spacing", "u_persistence", "u_contrast", "u_detail", "u_audio", "u_vignette",
     "u_ncol", "u_c0", "u_c1", "u_c2", "u_c3", "u_c4", "u_ncol2", "u_blend", "u_bpos", "u_bwid", "u_d0", "u_d1", "u_d2", "u_d3", "u_d4"];

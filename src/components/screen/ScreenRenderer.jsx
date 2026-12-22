@@ -18,8 +18,8 @@ import { fitScale, fitSearch, clampShift, LINE_MIN } from "@/lib/screenFit";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
-// stays in App.jsx's list).
-const ActivityView = lazy(() => import("./ActivityView"));
+// stays in App.jsx's list). One that did not come draws the slide's text.
+const ActivityView = lazy(() => import("./ActivityView").catch(() => ({ default: ({ content }) => <Content content={content} showTitle={false} still /> })));
 import { useContentFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";

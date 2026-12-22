@@ -37,6 +37,16 @@ export default function ScreenStart() {
         };
     }, []);
 
+    // What an output loads only when it first draws it, fetched a moment
+    // after the page: a TV left on through an update of KERYX would ask the
+    // new version for files it does not have (lateChunks.test.mjs).
+    useEffect(() => {
+        const id = setTimeout(() => {
+            for (const part of [import("@/components/screen/ActivityView"), import("@/components/screen/GeneratorGrain"), import("@/lib/generatorShaders"), import("@/lib/generatorCanvas")]) part.catch(() => {});
+        }, 5000);
+        return () => clearTimeout(id);
+    }, []);
+
     // A click (a tap ends in one) and a key carry the gesture a browser asks for.
     useEffect(() => {
         const once = () => {
