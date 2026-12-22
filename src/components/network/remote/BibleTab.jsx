@@ -15,15 +15,13 @@ import { Cmd, SendBar, Sheet } from "./parts";
 // Salmos 23:1-3 · ARC" sends what is marked (nothing marked: the chapter),
 // once the chapter came (the computer then sends it at once);
 // "+ Setlist" beside it (a console with the `plan` cap) only with verses.
-// readOnly (the Equipe, Rodada Q PR4): the text to read, nothing to mark or
-// send — the Equipe never touches the air.
 // "Mais simples" (owner 2026-11-08): the bar is on top, under the header
 // (N4 = A: "Mateus 5 ▾" — book and chapter in one —, the version, the lupa),
 // so the bottom is only the send bar and the dock; the send bar is the dock's
 // first row (N3); and the chapter on air controls itself (N7 = A): its verse
 // on air green, the next with the grey ring, a tap puts that verse on air —
 // marking verses is for a chapter that is not on air.
-export default function BibleTab({ live = null, state, caps, c, readOnly = false, active = true }) {
+export default function BibleTab({ live = null, state, caps, c, active = true }) {
     const versions = bibleVersions(state?.bible);
     const [version, setVersion] = useState("");
     const shownVersion = version || state?.bible?.version || versions[0]?.id || "";
@@ -67,15 +65,14 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const passage = `${label}|${version}`;
     useEffect(() => { setAdded((a) => stillAdded(a, passage)); }, [added, passage]);
     const sendVersion = found?.ok ? found.version || shownVersion : shownVersion;
-    const plan = !readOnly && caps.has("plan") ? biblePlanArgs(ref, version) : null;
+    const plan = caps.has("plan") ? biblePlanArgs(ref, version) : null;
     const rows = found?.ok ? verseRows(found.verses, ref) : [];
     const marked = ref?.verseStart != null;
     // N7: this chapter on air, a tap goes to that verse's slide.
-    const air = readOnly ? null : bibleOnAir(live?.content, ref);
+    const air = bibleOnAir(live?.content, ref);
     const cover = air && coverOf(live);
     const canGoto = canRun(caps, "goto");
     const tap = (n) => {
-        if (readOnly) return;
         if (air && !marked && canGoto && air.slideOf(n) != null) { c.run(`goto-${n}`, "goto", { index: air.slideOf(n) }); return; }
         setRef((r) => tapVerse(r, n));
     };
@@ -94,7 +91,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
         </div>
     );
     // The send bar: marked verses, or a chapter that is not the one on air.
-    const sending = !readOnly && ref?.chapter && (marked || !air);
+    const sending = ref?.chapter && (marked || !air);
     return (
         <div className="rm-main is-split">
             <span className="rm-sr" role="status">{plan && added === passage ? "Na setlist" : ""}</span>{/* first: the list is the last child (remote.css) */}
@@ -112,20 +109,18 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 {ref?.chapter && (
                     <div className="rm-pttl">
                         <b>{book ? `${book.name} ${ref.chapter}` : label}</b>
-                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${(ref.verses || `${ref.verseStart}-${ref.verseEnd}`).replace(/-/g, "–")}`} · ${sendVersion}` : air ? `${cover ? `${cover} nas telas` : "No ar"} · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
+                        <small>{!rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${(ref.verses || `${ref.verseStart}-${ref.verseEnd}`).replace(/-/g, "–")}`} · ${sendVersion}` : air ? `${cover ? `${cover} nas telas` : "No ar"} · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
                     </div>
                 )}
                 {ref?.chapter && finding && !found && <p className="rm-hint">Buscando no computador…</p>}
                 {found && !found.ok && <p className="rm-empty">{found.message}</p>}
                 {rows.length > 0 && (
                     <div className="rm-vlist">
-                        {rows.map((v) => readOnly
-                            ? <p key={v.n} className="rm-vrow" data-v={v.n}><span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span></p>
-                            : (
-                                <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""} ${cover ? "is-covered" : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
-                                    <span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span>
-                                </button>
-                            ))}
+                        {rows.map((v) => (
+                            <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""} ${cover ? "is-covered" : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
+                                <span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span>
+                            </button>
+                        ))}
                     </div>
                 )}
                 {found?.truncated && <p className="rm-hint">O capítulo continua no computador.</p>}
@@ -136,7 +131,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                             <span className="rm-k">{found.reference} · {found.version}</span>
                             <span className="rm-v is-prose is-read">{found.text}</span>
                         </div>
-                        {!readOnly && book && (
+                        {book && (
                             <div className="rm-grid">
                                 {Array.from({ length: book.verses[ref.chapter - 1] || 0 }, (_, i) => i + 1).map((n) => {
                                     const inRange = marked && n >= ref.verseStart && n <= ref.verseEnd;
@@ -148,7 +143,6 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                     </>
                 )}
             </div>
-            {ref?.chapter && readOnly && <div className="rm-foot"><p className="rm-hint">Só leitura: quem põe no ar é o operador.</p></div>}
             {sending && (
                 <SendBar active={active}>
                             <div className="rm-sendrow">
@@ -166,7 +160,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 <Sheet title="Versão" onClose={() => setSheet(null)}>
                     <div className="rm-list">
                         {versions.map((v) => (
-                            <button key={v.id} type="button" className={`rm-item ${v.id === shownVersion ? "is-sel" : ""}`} onClick={() => { setVersion(v.id === state?.bible?.version ? "" : v.id); setSheet(null); }}>
+                            <button key={v.id} type="button" className={`rm-item ${v.id === shownVersion ? "is-sel" : ""}`} aria-current={v.id === shownVersion || undefined} onClick={() => { setVersion(v.id === state?.bible?.version ? "" : v.id); setSheet(null); }}>
                                 <span className="rm-item-t"><b>{v.id}</b><small>{v.installed ? "Instalada no computador" : "Pela internet"}</small></span>
                                 {v.id === state?.bible?.version && <span className="rm-tag">a do console</span>}
                             </button>
@@ -220,14 +214,14 @@ function PassageSheet({ start, current, onOpen, onClose }) {
                 <section key={name} aria-label={name} className="rm-bsec">
                     <h2 className="rm-sec">{name}</h2>
                     <div className="rm-cells">
-                        {books.map((b) => <button key={b.name} type="button" className={bookName === b.name ? "is-sel" : ""} aria-label={b.name} onClick={() => pickBook(b)}>{b.short}</button>)}
+                        {books.map((b) => <button key={b.name} type="button" className={bookName === b.name ? "is-sel" : ""} aria-current={bookName === b.name || undefined} aria-label={b.name} onClick={() => pickBook(b)}>{b.short}</button>)}
                     </div>
                 </section>
             ))}
             {step === "chapter" && book && (
                 <div className="rm-cells">
                     {Array.from({ length: book.chapters }, (_, i) => i + 1).map((n) => (
-                        <button key={n} type="button" className={current?.book === book.name && current?.chapter === n ? "is-sel" : ""} onClick={() => onOpen({ book: book.name, chapter: n, verseStart: null, verseEnd: null })}>{n}</button>
+                        <button key={n} type="button" className={current?.book === book.name && current?.chapter === n ? "is-sel" : ""} aria-current={(current?.book === book.name && current?.chapter === n) || undefined} onClick={() => onOpen({ book: book.name, chapter: n, verseStart: null, verseEnd: null })}>{n}</button>
                     ))}
                 </div>
             )}

@@ -396,6 +396,37 @@ test("Desfazer after the clock was put right: an aviso, a timer and the band's c
     }
 });
 
+// The same with the clock put right between Esc and Desfazer: what Desfazer
+// keeps is the state before Esc, which nobody shifts.
+test("Desfazer when the clock was put right after Esc: what counts comes back with the time it had", () => {
+    const slides = [{ text: "um", start: 0 }, { text: "dois", start: 100 }];
+    const put = (...ops) => ops.reduce((s, [op, args]) => applyOp(s, op, args, T), emptyState(T));
+    const again = (before, jump) => {
+        const ended = applyOp(before, "clear", {}, T + 60_000);
+        const now = jump ? shift(ended, jump) : ended;
+        const ops = undoEndOps(before, ended.updatedAt, null, null, now).map(([op, args, more]) => ({ op, args, ...more }));
+        return applyBatch(applyOp, now, ops, T + 64_000 + jump);
+    };
+    const discussion = [{ text: "Conversem", activity: { kind: "discussion", minutes: 10 } }];
+    for (const jump of [0, 600_000, -600_000]) {
+        // 64 s after each began, 4 of them off the air.
+        const at = T + 64_000 + jump;
+        assert.equal(toolTime(again(put(["tool.show", { mode: "timer", durationMs: 600_000 }]), jump).tool, at), 536_000, `the timer, ${jump}`);
+        assert.equal(toolTime(again(put(["tool.show", { mode: "stopwatch" }]), jump).tool, at), 64_000, `the cronômetro, ${jump}`);
+        const aviso = again(put(["communication.show", { item: { type: "countdown", text: "O culto começa em", duration: 600 } }]), jump).communication;
+        assert.equal(noticeTime(aviso.item, at - airedAt(aviso)), 536_000, `the aviso, ${jump}`);
+        const song = again(put(["content.show", { title: "Canto", slides, follow: { source: "clock" } }], ["content.follow", { action: "start" }]), jump);
+        assert.equal(followPosition(song, at), 64, `the letra automática, ${jump}`);
+        const lesson = again(put(["content.show", { kind: "text", title: "Aula", slides: discussion }], ["content.reveal", {}]), jump).content;
+        assert.equal(discussionTime(discussion[0].activity, lesson.revealed[0], at).left, 536_000, `the discussion, ${jump}`);
+        // A file goes on from its own second, which no clock moves.
+        assert.equal(again(put(["media.show", { kind: "video", url: "keryx-media://v.mp4" }]), jump).media.playback.position, 60, `the video, ${jump}`);
+    }
+    // The console hands it the state on air now.
+    const src = readFileSync(new URL("../../components/console/useConsole.js", import.meta.url), "utf8");
+    assert.match(src, /undoEndOps\(before, endedAt, kept, startLookup\(\.\.\.startRows\.current\), keryx\.live\.current\(\) \|\| liveRef\.current\)/);
+});
+
 test("Desfazer and Voltar ao anterior: what the activities had revealed stays revealed, a discussion goes on (DEZ-332)", () => {
     const slides = [
         { text: "Quem escreveu?", activity: { kind: "choice", options: ["Paulo", "Pedro"], correct: 0 } },

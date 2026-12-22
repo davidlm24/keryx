@@ -68,7 +68,7 @@ export default function ConteudoBlock({ ctx }) {
                             <span className="kx-section">Por cima de tudo</span>
                             <div className="cfg-kinds kx-checks" role="group" aria-label="Por cima de tudo">
                                 <Kind on={rule.top.alert} label="Aviso rápido" hint="A barra do Aviso rápido por cima do que estiver na tela" onChange={(on) => setRule({ top: { alert: on } })} />
-                                <Kind on={rule.top.logo} label="Logo no canto" hint="A camada Logo do console, no canto desta tela" onChange={(on) => setRule({ top: { logo: on } })} />
+                                <Kind on={rule.top.logo} label="Logo no canto" hint="A camada Logo no canto, sobre esta tela" onChange={(on) => setRule({ top: { logo: on } })} />
                             </div>
                         </div>
                         <span className="kx-meta cfg-rule-note">O que não está na lista deixa a tela no que está por baixo; a música de uma letra continua tocando.</span>

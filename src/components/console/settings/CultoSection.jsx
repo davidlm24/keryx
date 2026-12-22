@@ -43,6 +43,7 @@ export default function CultoSection({ c }) {
     const team = useRows("WorshipTeam", "worshipTeam", "name");
     const [newMember, setNewMember] = useState({ name: "", role: "vocalist" });
     const confirmAsk = useConfirm();
+    const whose = defaultFundoFrom(c.cur);
     const setDuration = (key, text, label) => {
         const d = defaultDuration(key, text);
         if (d.error) { c.say(d.error); return false; }
@@ -107,14 +108,14 @@ export default function CultoSection({ c }) {
                         noneLabel={churchFundo(user) ? "Sem papel de parede (tela ociosa)" : undefined}
                         onPick={(spec) => save({ default_background: spec || null, standby_background: spec?.kind === "image" ? spec.value : "" }, spec ? "Papel de parede salvo." : "Sem papel de parede: vale a tela ociosa.")} />
                     <span className="kx-meta">o papel de parede dos cultos sem um próprio</span>
-                    {defaultFundoFrom(c.cur) === "culto" && <span className="kx-meta" style={{ color: "var(--warn-fg)" }}>Hoje o culto tem o seu papel de parede (Camadas › Fundo); este fica guardado.</span>}
+                    {(whose === "culto" || whose === "setlist") && <span className="kx-meta" style={{ color: "var(--warn-fg)" }}>{whose === "culto" ? "Hoje o culto" : "A Setlist"} tem o seu papel de parede (Camadas › Fundo); este fica guardado.</span>}
                 </FormRow>
                 {/* With no papel de parede the screens show the Tela ociosa:
                     the whole app's, edited in the Editor de telas (owner
                     2026-10-19), so this row only points there. */}
                 <FormRow k="Sem papel de parede">
                     <span className="kx-meta">as telas mostram a tela ociosa</span>
-                    <Btn small onClick={() => { const r = openEditor({ screen: IDLE_SCREEN, from: "Culto" }); if (r?.error) c.say(r.error); }}>Editar a tela ociosa…</Btn>
+                    <Btn small onClick={() => { const r = openEditor({ screen: IDLE_SCREEN, from: "Culto" }); if (r?.error) c.say(r.error); }}>Editar a tela ociosa</Btn>
                 </FormRow>
             </div>
             </CfgGroup>

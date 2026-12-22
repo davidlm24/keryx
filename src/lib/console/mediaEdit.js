@@ -114,7 +114,7 @@ export function fileOver(opened, fresh, info = {}, cut = {}, { timed = false } =
     return { patch: { ...info, ...written }, cut: cutHere ? cut : stored, clash: other ? "file" : both ? "fields" : "" };
 }
 export const fileQuestion = (file, clash) => (clash === "file"
-    ? { title: "O arquivo mudou em outro lugar", text: `"${file.title || "Arquivo"}" toca outro arquivo agora: a versão foi trocada em outra janela ou computador. As marcas e o corte daqui foram feitos no de antes. Gravar por cima?`, ok: "Gravar por cima", danger: true }
+    ? { title: "O arquivo mudou em outro lugar", text: `"${file.title || "Arquivo"}" toca outro arquivo agora: a versão foi trocada em outra janela ou computador. As marcas e o corte daqui foram feitos no de antes. Salvar por cima?`, ok: "Salvar por cima", danger: true }
     : movedQuestion("O arquivo", file.title || "Arquivo"));
 
 // The rows Editar vídeo's Salvar sends to the store's one transaction

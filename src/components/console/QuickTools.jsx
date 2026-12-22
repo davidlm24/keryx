@@ -74,7 +74,7 @@ export function QuickAlert({ c, data, alertLeft, autoFocus = false }) {
                 <IconBtn name="star" on={Boolean(kept)} disabled={!kept && !alertText.trim()} title={kept ? "Esta mensagem já está salva" : "Salvar esta mensagem como pronta"} aria-label="Mensagem pronta" onClick={keepAlert} />
             </div>
             <div className="kx-presets" role="list" aria-label="Mensagens prontas">
-                {!presets.length && <span className="kx-meta kx-presets-empty">Escreva um aviso e use a estrela para guardá-lo como mensagem pronta. Ex.: Chamar pessoa, Kids, Carro.</span>}
+                {!presets.length && <span className="kx-meta kx-presets-empty">Escreva um aviso e use a estrela para salvá-lo como mensagem pronta. Ex.: Chamar pessoa, Kids, Carro.</span>}
                 {presets.map((p) => (
                     <span key={p.id} role="listitem" className={`kx-preset ${kept?.id === p.id ? "is-on" : ""}`}>
                         <button type="button" className="kx-t kx-preset-t" title={`${p.message}
@@ -163,7 +163,7 @@ export function ToolsPicker({ c, data, onPrepare, onGo }) {
         <>
             <div className="kx-tools">
                 {[["clock", "Relógio"], ["stopwatch", "Cronômetro"], ["timer", "Timer"]].map(([mode, label]) => (
-                    <button type="button" key={mode} className={`kx-tool kx-t ${tool === mode || c.cur?.tool?.mode === mode ? "is-on" : ""}`} onClick={() => pickTool(mode)}>
+                    <button type="button" key={mode} className={`kx-tool kx-t ${tool === mode || c.cur?.tool?.mode === mode ? "is-on" : ""}`} aria-pressed={c.cur?.tool?.mode === mode} aria-expanded={mode === "timer" ? tool === "timer" : undefined} onClick={() => pickTool(mode)}>
                         <Icon name="clock" />{label}
                     </button>
                 ))}

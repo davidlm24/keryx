@@ -10,6 +10,15 @@ import { bgSpec, bgArgs } from "./backgroundSpec.js";
 // background.set's arguments; null when it has none.
 export const themeBackgroundArgs = (t) => bgArgs(bgSpec(t), t?.name || "Tema");
 
+// The theme a screen wears as its own, its picture as the library has it
+// (`pref`, its BackgroundPref row) where the theme says nothing: what the
+// console stamps on the Fundo of every other (withBackgroundDefaults), which
+// this one never passes by.
+export function withPictureLook(theme, pref) {
+    const spec = pref && bgSpec(theme);
+    return spec ? { ...theme, background: { dim: pref.dim_pct == null ? null : pref.dim_pct / 100, blur: pref.blur_px, fit: pref.fit, position: pref.position, ...spec } } : theme;
+}
+
 // The default theme (Configurações › Temas e fundos, "Tornar padrão"):
 // the one marked, the most recently changed if several are; none when none
 // is (then the factory look applies — never the first theme by surprise).

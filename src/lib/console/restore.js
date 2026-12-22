@@ -59,6 +59,10 @@ export const historyStage = (entry, media) => stageFromHistory(entry, restoreArg
 // clip its Fim left there still came before it (`than`). What Camadas' eye hid
 // comes back hidden (audit DEZ-388), and Tela preta or the Logo that was up
 // with nothing under it comes back too (FUNC-006).
+// `now`: the state on air as Desfazer is pressed. `before` is a copy nobody
+// shifts, so when the computer's clock was put right since Esc
+// (electron/liveClock.cjs) every time of day it holds moves by the difference
+// here; the order of its layers and the seconds of its files are its own.
 // -> [[op, args, { ago?, than?, follow?, since? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 const whereItWas = ({ playback }, endedAt) => ({ position: livePosition(playback, endedAt ?? playback?.at) || 0, paused: Boolean(playback?.paused), fadeIn: true });
@@ -75,6 +79,7 @@ function musicBack(a, endedAt) {
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
 }
+const moved = (o, ms, ...keys) => ({ ...o, ...Object.fromEntries(keys.filter((k) => Number.isFinite(o[k])).map((k) => [k, o[k] + ms])) });
 function inOrder(ops, before, kept) {
     const upAt = ([op]) => { const layer = op.split(".")[0]; return UP_AT[layer] && airedAt(before[layer]); };
     const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
@@ -85,8 +90,9 @@ function inOrder(ops, before, kept) {
         return ago > 0 ? [op, args, { ...more, ago }] : it;
     });
 }
-export function undoEndOps(before, endedAt, kept = null, startOf = null) {
+export function undoEndOps(before, endedAt, kept = null, startOf = null, now = before) {
     if (!before) return [];
+    const ms = (now?.clockMoved || 0) - (before.clockMoved || 0);
     const from = (item) => startFrom(before, item) || startOf?.(item) || 0;
     const ops = [];
     const back = (layer) => before[layer] && !kept?.[layer];
@@ -97,11 +103,13 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
         if (!back(layer)) continue;
         const op = restoreArgs({ layer, data: before[layer] });
         op[1] = { ...op[1], ...under };
+        if (op[1].revealed) op[1].revealed = Object.fromEntries(Object.entries(op[1].revealed).map(([i, r]) => [i, moved(r, ms, "at")]));
         // A list starts each item at 0 ("Tocar todos" has no Início).
         if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
-        if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
-        const beside = layer === "content" && before.content.follow ? { follow: before.content.follow }
-            : layer === "communication" && noticeTime(before.communication.item, 0) !== null ? { since: airedAt(before.communication) } : null;
+        if (layer === "tool") op[1] = moved({ ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt }, ms, "startedAt", "endsAt");
+        const follow = layer === "content" && before.content.follow;
+        const beside = follow ? { follow: follow.clock ? { ...follow, clock: moved(follow.clock, ms, "at") } : follow }
+            : layer === "communication" && noticeTime(before.communication.item, 0) !== null ? { since: airedAt(before.communication) + ms } : null;
         ops.push(layer === "media" ? asItWas(op, before.media) : beside ? [...op, beside] : op);
         if (layer === "content") ops.push(...hidden("content"));
     }
@@ -113,9 +121,9 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
     // Esc may have put the papel de parede on the Fundo: the one the item was
     // shown over comes back first (not while the padlock holds the Fundo).
     const held = (before.lockedLayers || []).includes("background");
-    const now = kept ? kept.background : before.defaultBackground;
+    const shown = kept ? kept.background : before.defaultBackground;
     if (ops.length) ops.unshift(...hidden("background"));
-    if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(now)) {
+    if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(shown)) {
         ops.unshift(before.background ? ["background.set", { ...before.background }] : ["background.clear", {}]);
     }
     return inOrder(ops, before, kept);

@@ -65,7 +65,8 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const inUse = (t) => {
         if (themePending(t, pending)) { c.say(PENDING_SAY); return; }
         const undo = pickTheme(now.current, t);
-        c.say(`${named(t)} em uso.`, undo ? { label: "Desfazer", undo: true, run: () => undo(now.current) } : null);
+        // Its button only: Ctrl+Z's `undo` is the air's (Esc), see activateCulto.js.
+        c.say(`${named(t)} em uso.`, undo ? { label: "Desfazer", run: () => undo(now.current) } : null);
     };
     // The mouse's click waits for the second one of a double click, which only
     // edits (UX-009: it dressed the air before the editor opened); the
@@ -85,7 +86,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
             await keryx.entities.Service.update(sid, { theme_id: t.id });
             c.setThemeId(t.id);
             c.say(`${named(t)} é o tema ${shared ? "da Setlist" : "do culto"}.`);
-        } catch (err) { c.say(err?.message || "Não foi possível gravar o tema do culto."); }
+        } catch (err) { c.say(err?.message || "Não foi possível salvar o tema do culto."); }
     };
     const edit = (id) => { const r = openEditor({ theme: id }); if (r?.error) c.say(r.error); };
     const chooseBg = async (t) => {
@@ -105,7 +106,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
         .catch((err) => c.say(err?.message || "Não foi possível."));
     const themeMenu = (e, t) => menu(e, { title: themeName(t), items: [
         { label: "Aplicar no ar", icon: "play", onSelect: () => (themePending(t, pending) ? c.say(PENDING_SAY) : applyThemeOnAir(c, t)) },
-        { label: "Editar tema", icon: "edit", onSelect: () => edit(t.id) },
+        menuItem("editarTema", { onSelect: () => edit(t.id) }),
         menuItem("duplicar", { onSelect: () => duplicateTheme(c, t, edit) }),
         ...(themeHasBackground(t) ? [] : [{ label: "Escolher fundo…", icon: "image", onSelect: () => chooseBg(t) }]),
         { label: t.id === def?.id ? "É o tema padrão" : "Tornar padrão", icon: "star", disabled: t.id === def?.id, onSelect: () => run(keryx.entities.ProjectionTheme.bulkUpdate(defaultChanges(themes, t.id)), `${named(t)} é o tema padrão.`) },
@@ -120,7 +121,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     // and how the panel shows itself. The library
     // button beside it is where the 9 are pinned.
     const plusMenu = (e) => menu(e, { title: "Temas", items: [
-        { label: "Novo tema…", icon: "plus", onSelect: () => newTheme(c) },
+        menuItem("novoTema", { onSelect: () => newTheme(c) }),
         ...(onSettings ? [{ label: "Configurações › Temas e fundos", icon: "sliders", onSelect: () => onSettings("temas") }] : []),
         "sep",
         { label: useFor, disabled: !current || cultoTheme === current?.id, onSelect: () => setForCulto(current) },

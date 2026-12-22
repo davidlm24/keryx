@@ -567,7 +567,7 @@ export default function Console() {
         if (next.density !== prefs.console_density) patch.console_density = next.density;
         const hidden = hiddenList(next.hidden);
         if (hidden.join() !== hiddenList(hiddenMap(prefs.console_hidden_modules)).join()) patch.console_hidden_modules = hidden;
-        if (Object.keys(patch).length) updateUser(patch).catch(() => say("Não foi possível salvar o layout."));
+        if (Object.keys(patch).length) updateUser(patch).catch(() => say("Não foi possível salvar os painéis."));
     }, [profile, prefs.console_density, prefs.console_hidden_modules, say]);
     // Everything back to the console's own (the density too; every module on
     // screen), but the named arrangements stay and the church's old hidden
@@ -595,7 +595,7 @@ export default function Console() {
         setLayout(next);
         c.say(words, back ? { label: "Desfazer", run: () => { const now = dockNow.current; now.setLayout(back(now.layout)); } } : null);
     };
-    const restoreLayout = () => replaceLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }, "Layout padrão restaurado.");
+    const restoreLayout = () => replaceLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }, "Painéis restaurados.");
     // The trimmable tab rows (panelTabs.js): what each shows, the (+) list.
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => setLayout({ ...layout, tabs: { ...tabLists, [row]: list } });
@@ -1819,7 +1819,7 @@ export default function Console() {
     const menus = buildMenus({
         desktop: desktopApp, helpKey: keyHint("help", letters), update: upd.update,
         services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked, training: c.training,
-        songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && Boolean(c.cur.content.ref?.songId),
+        songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && c.cur.content.ref?.songId,
         playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused && !playedOut(c.cur, barLayer)),
         timers: timerChoices(data.timerPresets).map((t) => ({ minutes: t.minutes, label: minutesLabel(t.minutes) })),
         teamUnread, sync: { act: syncAct, running: syncRunning, signing: syncSigning }, gerar,

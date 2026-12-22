@@ -36,7 +36,7 @@ export function clashes(was, draft, fresh, groups = []) {
 // `was` / `draft`: the row as the editor opened it and as it is there now, both
 // as `fields` reads a row; `finish`: what is derived from them (a title, a
 // class's name), over the two sides joined. `overwrite` and `recreate` ask
-// ("Gravar por cima", "Salvar como novo"). -> the row saved, or null when the
+// ("Salvar por cima", "Salvar como novo"). -> the row saved, or null when the
 // operator said no.
 export async function saveRow({ was, draft, fields = (row) => row, groups = [], finish = (d) => d, read, update, create, overwrite, recreate }) {
     const asNew = async () => ((await recreate()) ? create(finish(draft)) : null);
@@ -55,8 +55,8 @@ const she = (the) => /^A /.test(the);
 const there = "em outra janela ou computador depois que você abriu";
 export const movedQuestion = (the, name) => ({
     title: `${the} mudou em outro lugar`,
-    text: `"${name}" foi ${she(the) ? "salva" : "salvo"} ${there} ${she(the) ? "esta" : "este"}. Gravar o que está aqui por cima?`,
-    ok: "Gravar por cima", danger: true,
+    text: `"${name}" foi ${she(the) ? "salva" : "salvo"} ${there} ${she(the) ? "esta" : "este"}. Salvar o que está aqui por cima?`,
+    ok: "Salvar por cima", danger: true,
 });
 export const goneQuestion = (the, name, more = "") => ({
     title: `${the} foi ${she(the) ? "excluída" : "excluído"} em outro lugar`,

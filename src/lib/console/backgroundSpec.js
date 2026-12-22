@@ -24,6 +24,14 @@ const num = (v, lo, hi) => {
 };
 const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
+// The key of a background in BackgroundPref.source: bundled:<id> for the ones
+// that ship with KERYX (whatever host serves them), else the URL itself.
+export function sourceOf(url) {
+    const s = String(url || "");
+    const bundled = /\/bundled\/backgrounds\/([0-9a-f-]+)\.webp(?:$|[?#])/.exec(s) || /^https:\/\/images\.unsplash\.com\/photo-([0-9a-f-]+)/.exec(s);
+    return bundled ? `bundled:${bundled[1]}` : s;
+}
+
 // A spec cleaned up: known kind, a value, a complete generator; null if
 // it is not a background.
 export function cleanSpec(v) {

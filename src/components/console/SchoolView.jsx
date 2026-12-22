@@ -10,8 +10,8 @@ import { deleteSeveral } from "./bulkActions";
 import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
-import { materialUrl } from "@/lib/console/materialFile";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
+import { missingSay } from "@/lib/console/sendBlock";
 import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, stillTyped, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
@@ -21,7 +21,7 @@ import { useWinCol } from "./winLayout";
 import { useContextMenu } from "./ContextMenu";
 import { rowKey } from "@/lib/console/gridNav";
 import { keyHint } from "@/lib/console/keys";
-import { menuItem } from "@/lib/console/menuLabels";
+import { labelOf, menuItem } from "@/lib/console/menuLabels";
 
 const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
@@ -144,12 +144,12 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // to take it out and F2 renames (gridNav.js rowKey).
     const classItems = (k) => [
         { label: "Dados da turma", icon: "edit", onSelect: () => { setClassId(k.id); setGroupOpen("school.turma", true, false); } },
-        askText && menuItem("renomear", { onSelect: () => renameClass(k) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameClass(k) }),
         menuItem("excluir", { label: "Excluir turma…", kbd: keyHint("delete"), onSelect: () => removeClass(k) }),
     ];
     const studentItems = (i) => [
         { label: isPresent(cls.students[i], today) ? "Desmarcar a presença de hoje" : "Marcar presença hoje", icon: "check", onSelect: () => togglePresence(i) },
-        askText && menuItem("renomear", { onSelect: () => renameStudent(i) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameStudent(i) }),
         menuItem("tirar", { label: "Tirar da turma…", kbd: keyHint("delete"), onSelect: () => removeStudent(i) }),
     ];
     // A right click on a marked row, with others marked, acts on them all.
@@ -159,7 +159,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const materialItems = (m) => [
         menuItem("porNaPrevia", { onSelect: () => prepare(m) }),
         onEditMaterial && menuItem("editar", { onSelect: () => onEditMaterial(m.id) }),
-        askText && menuItem("renomear", { onSelect: () => renameMaterial(m) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameMaterial(m) }),
         onAddToSetlist && menuItem("adicionarSetlist", { onSelect: () => onAddToSetlist(m) }),
         menuItem("excluir", { kbd: keyHint("delete"), onSelect: () => removeMaterial(m) }),
         menuItem("enviarAoAr", { air: true, onSelect: () => send(m) }),
@@ -190,7 +190,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // One too long to go on air says so here: the console's Prévia, which
     // shows why, is behind this window.
     const prepare = (m) => { const st = stageFromMaterial(m, media); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
-    const send = (m) => { const st = stageFromMaterial(m, media); if (st.missing && !materialUrl(m)) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
+    const send = (m) => { const st = stageFromMaterial(m, media); if (st.missing) { c.say(missingSay(st)); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
     // nothing to guard here, it just leaves. Every other key is the
@@ -293,7 +293,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                             onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
-                                                {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title="Adicionar ao fim da setlist" aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
+                                                {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title={labelOf("adicionarSetlist")} aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
                                                 <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Projetar ${m.title}`}>Projetar</Btn>
                                             </>} />
                                     ))}

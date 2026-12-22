@@ -374,7 +374,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                         </button>
                                     );
                                 })}
-                                {!(themeMode ? themes : withBg).length && <span className="kx-meta">Nenhum tema ainda. Crie um em Configurações › Temas e fundos › Novo tema…</span>}
+                                {!(themeMode ? themes : withBg).length && <span className="kx-meta">Nenhum tema ainda. Crie um em Configurações › Temas e fundos › Novo tema.</span>}
                             </div>
                         )}
                         {(tab === "image" || tab === "video") && view === "categories" && <FundoCategories c={c} entries={list} onDone={() => setView("grid")} />}
@@ -439,7 +439,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                         <span className="k">Escurecer</span>
                                         <Seg small label="Escurecer" value={String(sel.dim ?? 0)} options={[["0", "0"], ["0.3", "30%"], ["0.45", "45%"], ["0.7", "70%"]]} onChange={(v) => setSel(cleanSpec({ ...sel, dim: Number(v) }))} />
                                     </span>} />
-                                    : <span className="kx-meta">Um fundo que as telas calculam: escolha um look ao lado, depois as cores e o movimento.</span>}
+                                    : <span className="kx-meta">Fundos que as telas calculam: escolha um ao lado, depois as cores e o movimento.</span>}
                             </div>
                         )}
                         {tab === "color" && (

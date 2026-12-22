@@ -26,6 +26,8 @@ test("everything the culto puts on the screens that is not an item's own file", 
     assert.deepEqual(titles({}), ["papel de parede da igreja", "logo da igreja"]);
     assert.deepEqual(titles({ default_background: null }), ["Tela ociosa", "logo da igreja"]);
     assert.deepEqual(cultoLooks({}), []);
+    // No culto active: the list is the shared Setlist (EXT-007).
+    assert.equal(cultoLooks({ service: { ...service, service_type: "console" } })[0].title, "papel de parede da Setlist");
 });
 
 test("judged by the library's rows, and only the addresses no row holds are asked for", () => {

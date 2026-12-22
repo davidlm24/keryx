@@ -83,6 +83,12 @@ export function copyItems(items, serviceId, after = 0) {
         }));
 }
 
+// What Camadas › Fundo's pencil edits and says (EXT-007): the culto's papel de
+// parede, or the shared Setlist's while no culto is active.
+export const wallpaperWords = (service) => service && !isConsoleSetlist(service)
+    ? { title: "Papel de parede do culto", saved: "Papel de parede do culto salvo.", back: "O culto volta ao papel de parede da igreja." }
+    : { title: "Papel de parede da Setlist", saved: "Papel de parede da Setlist salvo.", back: "A Setlist volta ao papel de parede da igreja." };
+
 // The Setlist panel's title (U2 = A): the culto's name while one is active,
 // "Setlist" otherwise.
 export const setlistTitle = (view) => (view?.active && view.service ? view.service.title || "Culto sem nome" : "Setlist");

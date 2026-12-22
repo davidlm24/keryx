@@ -3,6 +3,7 @@ import { videoLink } from "../youtubeLinks.js";
 import { searchText } from "../searchText.js";
 import { timerTitle } from "./stage.js";
 import { isPowerPoint, presentationMeta, PPTX_HINT } from "../presentation.js";
+import { missingSay } from "./sendBlock.js";
 import { placesOf, savePlaces } from "./setlistOrder.js";
 
 // Planejar o culto's quick add and where a new item lands (owner 2026-11-30,
@@ -45,7 +46,7 @@ export async function insertItem(store, list, row, at) {
 export function fileLine(m) {
     if (isPowerPoint(m)) return { note: presentationMeta(m), blocked: PPTX_HINT };
     if (m.syncing) return { note: "Baixando…", blocked: null };
-    if (m.missing) return { note: "Arquivo não encontrado", blocked: `Arquivo não encontrado: ${m.title}. Localize o arquivo na Mídia antes de pôr na setlist.` };
+    if (m.missing) return { note: "Arquivo não encontrado", blocked: missingSay(m) };
     return { note: "", blocked: null };
 }
 

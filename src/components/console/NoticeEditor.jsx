@@ -23,9 +23,11 @@ import { deleteSeveral } from "./bulkActions";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
 import { noticeTextSummary, noticeBackgroundSummary } from "@/lib/console/pageGroups";
+import { SIZE_PRESETS } from "@/lib/textSize";
 
-const SIZES = [["small", "P"], ["medium", "M"], ["large", "G"], ["xlarge", "GG"], ["xxlarge", "XG"]];
-const EFFECTS = [["shadow", "Sombra"], ["double-shadow", "Sombra dupla"], ["glow", "Brilho"], ["outline", "Contorno"], ["3d", "3D"], ["neon", "Neon"], ["none", "Nenhum"]];
+// The themes' names for the same sizes and effects ("Vazado" = hollow letters).
+const SIZES = SIZE_PRESETS.slice(1).map(([k, name]) => [k, name]); // no PP
+const EFFECTS = [["shadow", "Sombra"], ["double-shadow", "Sombra dupla"], ["glow", "Brilho"], ["outline", "Vazado"], ["3d", "3D"], ["neon", "Neon"], ["none", "Nenhum"]];
 const LOGO = [["none", "Sem"], ["top-left", "Alto esq."], ["top-right", "Alto dir."], ["bottom-left", "Baixo esq."], ["bottom-right", "Baixo dir."]];
 
 // The aviso editor (canvas artboard "Editor de aviso"), a view inside the
@@ -283,7 +285,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
                                 {EFFECTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                             </select>
                             <span className="k">Alinhar</span><Seg small label="Alinhar" value={draft.text_position_h || "center"} onChange={(v) => set({ text_position_h: v })} options={[["left", "Esq."], ["center", "Centro"], ["right", "Dir."]]} />
-                            <span className="k">Posição</span><Seg small label="Posição" value={draft.text_position_v || "middle"} onChange={(v) => set({ text_position_v: v })} options={[["top", "Topo"], ["middle", "Meio"], ["bottom", "Base"]]} />
+                            <span className="k">Posição</span><Seg small label="Posição" value={draft.text_position_v || "middle"} onChange={(v) => set({ text_position_v: v })} options={[["top", "Alto"], ["middle", "Meio"], ["bottom", "Baixo"]]} />
                         </div>
                         </CfgGroup>
 

@@ -65,7 +65,7 @@ export default function BibleSetupDialog({ open, first = false, setup, say, onCl
             say?.(chosenWords(n, typeof navigator === "undefined" || navigator.onLine !== false));
             onClose();
         } catch (err) {
-            say?.(err?.message || "Não foi possível guardar a escolha.");
+            say?.(err?.message || "Não foi possível salvar a escolha.");
         } finally { setBusy(false); }
     };
     const later = async () => {
@@ -101,7 +101,7 @@ export default function BibleSetupDialog({ open, first = false, setup, say, onCl
                 <p className="bs-note kx-meta">Com direitos da editora: baixadas de repositórios públicos; a licença de uso é da igreja. Abertas: podem ser copiadas, com o crédito (eBible.org).</p>
                 <div className="im-foot">
                     <span className="im-counts" aria-live="polite">{n ? `${n} para baixar` : "Nada para baixar"}</span>
-                    <Btn kind="brand" disabled={busy || !n} onClick={download}>{busy ? "Guardando…" : n ? `Baixar ${n} ${n === 1 ? "Bíblia" : "Bíblias"}` : "Baixar"}</Btn>
+                    <Btn kind="brand" disabled={busy || !n} onClick={download}>{busy ? "Salvando…" : n ? `Baixar ${n} ${n === 1 ? "Bíblia" : "Bíblias"}` : "Baixar"}</Btn>
                     <Btn disabled={busy} onClick={first ? later : onClose}>{first ? "Agora não" : "Cancelar"}</Btn>
                 </div>
             </div>

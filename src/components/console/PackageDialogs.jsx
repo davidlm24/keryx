@@ -66,7 +66,7 @@ function ExportPackageDialog({ request, onClose, onBusy, say }) {
                     <span className="im-title">{exportTitle(kind, rows.length)}</span>
                     <IconBtn name="x" small title="Fechar · Esc" onClick={close} disabled={busy} />
                 </div>
-                <div className="pkg-body" role="radiogroup" aria-label="O que gravar">
+                <div className="pkg-body" role="radiogroup" aria-label="O que exportar">
                     <label className={`pkg-radio ${!lyrics ? "is-on" : ""}`}>
                         <input type="radio" name="pkg-how" checked={!lyrics} disabled={busy} onChange={() => setHow("files")} />
                         <span className="pkg-radio-t">{kind === "songs" ? "Com os arquivos (recomendado)" : "Um pacote do KERYX"}</span>

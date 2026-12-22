@@ -58,7 +58,7 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(
 // changes (thumbFrames keeps the frame), so a letter typed redraws its slide.
 const SlideThumb = memo(function SlideThumb({ frame, i, sel, label, heading, note, fit, warn, fitTitle, onPick, onMenu }) {
     return (
-        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
+        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} aria-current={sel ? "true" : undefined} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
             <ScreenRenderer state={frame} preview />
             <span className="n">{i + 1}{note}</span>
             {heading && <span className="lab">{label}</span>}
@@ -447,7 +447,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             const saved = await saveSongOver({
                 opened: opened?.rev,
                 read: async () => (isNew ? null : keryx.entities.Song.get(songId)),
-                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar o que está aqui por cima?`, ok: "Gravar por cima", danger: true }),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Salvar o que está aqui por cima?`, ok: "Salvar por cima", danger: true }),
                 recreate: isNew ? null : () => ask(goneQuestion("A música", data.title, "Na setlist ela não volta sozinha.")),
                 changes: async (fresh) => {
                     const file = fileChanges ? await fileChanges() : { rows: [] };

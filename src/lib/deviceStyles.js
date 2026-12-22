@@ -79,33 +79,6 @@ export function typography(style = {}) {
   return out;
 }
 
-export const DEVICE_TYPE_LABELS = {
-  projector: "Projetor",
-  tv: "Smart TV",
-  tablet: "Tablet",
-  pc: "PC",
-};
-
-export const DEVICE_ROLE_LABELS = {
-  lyrics: "Letras / Bíblia",
-  media: "Multimídia",
-  control: "Controlo Remoto",
-  bible: "Bíblia",
-  announcements: "Avisos",
-  mixed: "Misto",
-};
-
-export const CONTENT_TYPE_LABELS = {
-  lyrics: "Letras",
-  bible: "Bíblia",
-  video: "Vídeo",
-  image: "Imagem",
-  announcement: "Aviso",
-  countdown: "Contagem",
-  blank: "Tela Vazia",
-  logo: "Logo",
-};
-
 export function generatePairingCode() {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
 }

@@ -11,8 +11,16 @@ export const PENDING_SKIP = { skip: ["poster", "thumbnail_url"] };
 
 // A file of the Mídia that is gone (`stage.missing`): there the file is the
 // item. A song never carries it: its lyrics go without the playback, and its
-// stage says so (`noPlayback`, songStage.js).
-export const missingSay = (stage) => `Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`;
+// stage says so (`noPlayback`, songStage.js). Localizar… is in the Mídia, so
+// the words name it (DEZ-228). A material of the Escola keeps its file's address
+// itself, and that file may be in no row of the Mídia (or it never had one):
+// the door that always mends it is the material's.
+export const MISSING_SAY = "Arquivo não encontrado · abra a Mídia e use Localizar…";
+const isMaterial = (stage) => String(stage?.id || "").startsWith("material:");
+export function missingSay(stage) {
+    if (!isMaterial(stage)) return `Arquivo não encontrado: ${stage.title}. Abra a Mídia e use Localizar… primeiro.`;
+    return stage.args?.url ? `Arquivo não encontrado: ${stage.title}. Edite o material.` : `“${stage.title}” não tem arquivo: edite o material.`;
+}
 // What putting a stage in the Prévia says, here or in a window of its own:
 // its file on its way (a syncing row is marked missing too), gone, the song
 // without its playback (once: `was`, the Prévia before), or null.
@@ -28,7 +36,7 @@ export function sendBlock(stage, { locked = false, pending = null, progress = nu
     if (locked) return { status: 423, code: "locked", message: LOCKED_SAY };
     if (!stage) return { status: 409, code: "nothing", message: "Nada na prévia. Escolha um item da Setlist, uma música ou um versículo." };
     if (pendingUrls(stage, pending, PENDING_SKIP).length) return { status: 409, code: "syncing", message: PENDING_SAY };
-    if (stage.missing) return { status: 409, code: "missing", message: "Arquivo não encontrado · Localizar… antes de enviar." };
+    if (stage.missing) return { status: 409, code: "missing", message: isMaterial(stage) ? missingSay(stage) : MISSING_SAY };
     if (stage.blocked) return { status: 409, code: "blocked", message: stageBlock(stage, progress) };
     return null;
 }

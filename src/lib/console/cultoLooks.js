@@ -10,6 +10,7 @@ import { filesOfMedia, takesOf } from "./mediaTakes.js";
 import { materialFile } from "./materialFile.js";
 import { bgSpec } from "./backgroundSpec.js";
 import { serviceFundo, churchFundo } from "./defaultFundo.js";
+import { isConsoleSetlist } from "./consoleSetlist.js";
 import { themeForKind, themeName, THEME_KINDS } from "./themes.js";
 import { idleLookOf, idleMedia } from "../../../shared/idleLook.mjs";
 
@@ -45,7 +46,7 @@ export function cultoLooks({ items = [], pieces = [], materials = [], media = []
     }
     const own = serviceFundo(service);
     const church = churchFundo(user);
-    if (own) add("papel de parede do culto", own.value, { kind: "planner", label: "Planejar o culto" });
+    if (own) add(`papel de parede ${isConsoleSetlist(service) ? "da Setlist" : "do culto"}`, own.value, { kind: "planner", label: "Planejar o culto" });
     else if (church) add("papel de parede da igreja", church.value, CFG("culto"));
     // The Tela ociosa only shows with no papel de parede.
     else add("Tela ociosa", idleMedia(idleLookOf(user?.idle_look))?.value, CFG("fundos"));

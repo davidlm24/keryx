@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isConsoleSetlist, cultosOf, consoleSetlistOf, consoleSetlistRow, visibleService, mergePlan, mergedOrders, copyItems, setlistTitle, clearsActive } from "./consoleSetlist.js";
+import { isConsoleSetlist, cultosOf, consoleSetlistOf, consoleSetlistRow, visibleService, mergePlan, mergedOrders, copyItems, setlistTitle, clearsActive, wallpaperWords } from "./consoleSetlist.js";
 
 const shared = (id, created) => ({ id, title: "Setlist", service_type: "console", created_date: created });
 const culto = (id, title = "Culto de 27/10") => ({ id, title, service_type: "culto", date: "2026-10-27" });
@@ -87,4 +87,16 @@ test("no text on screen is of the Setlist from before the shared one", () => {
     const said = fs.readdirSync(src, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
         .flatMap((f) => fs.readFileSync(path.join(src, f), "utf8").split("\n").filter((l) => old.test(l)).map((l) => `${f}: ${l.trim().slice(0, 120)}`));
     assert.deepEqual(said, []);
+});
+
+// The one live door of the papel de parede (Camadas › Fundo's pencil) said
+// "de hoje", the words of the daily draft that is gone (EXT-007).
+test("the papel de parede is the culto's or the Setlist's, by the list on screen", () => {
+    assert.equal(wallpaperWords({ id: "a", service_type: "sunday" }).title, "Papel de parede do culto");
+    for (const s of [null, { id: "s", service_type: "console" }]) {
+        const w = wallpaperWords(s);
+        assert.equal(w.title, "Papel de parede da Setlist");
+        assert.equal(w.saved, "Papel de parede da Setlist salvo.");
+        assert.equal(w.back, "A Setlist volta ao papel de parede da igreja.");
+    }
 });

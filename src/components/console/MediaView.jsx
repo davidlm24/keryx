@@ -166,10 +166,10 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         const visual = list.filter(playsInSequence);
         const skipped = list.filter(isDoc).length;
         // Said only of what went: a refusal says its own words (DEZ-422).
-        if (!visual.length && audios.length) { if ((await onSend(stageFromAudioList(audios))) !== false) c.say(`${audios.length} áudios em sequência no canal de áudio · Esc para a música.`); return; }
+        if (!visual.length && audios.length) { if ((await onSend(stageFromAudioList(audios))) !== false) c.say(`${audios.length} áudios em sequência no canal de áudio · Parar, no player, interrompe.`); return; }
         if (!visual.length) { c.say(skipped ? "Apresentações não tocam em sequência: envie uma por vez." : "Nada para tocar: escolha vídeos ou imagens."); return; }
         if ((await onSend(stageFromMediaList(visual))) === false) return;
-        c.say(`${visual.length} em sequência nas telas${audios.length ? " · os áudios ficam de fora (use Áudios)" : ""}${skipped ? ` · ${skipped === 1 ? "a apresentação fica" : "as apresentações ficam"} de fora (envie uma por vez)` : ""} · Esc interrompe.`);
+        c.say(`${visual.length} em sequência nas telas${audios.length ? " · os áudios ficam de fora (use Áudios)" : ""}${skipped ? ` · ${skipped === 1 ? "a apresentação fica" : "as apresentações ficam"} de fora (envie uma por vez)` : ""} · Encerrar, no Programa, interrompe.`);
     };
     const upload = async (files) => {
         // What is already in the Mídia asks first (mediaRepeats.js, owner
@@ -383,7 +383,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                     {/* The search and the list's buttons, with the filters
                         (the bar keeps the window's: the kinds, adding). */}
                     <span className="mv-tools">
-                        <Field value={q} onChange={setQ} placeholder="Pesquisar na Mídia" style={{ width: 200 }} />
+                        <Field value={q} onChange={setQ} placeholder="Buscar na Mídia…" style={{ width: 200 }} />
                         <Btn small onClick={sequence} title="Toca os selecionados (ou todos os mostrados) um após o outro">Tocar todos</Btn>
                         <SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />
                         <IconBtn name="layers" small on={view === "grid"} title="Grade" onClick={() => setView("grid")} />

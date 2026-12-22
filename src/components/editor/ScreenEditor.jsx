@@ -29,6 +29,8 @@ import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
 import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, prefClass, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
+import { useBackgroundPrefs } from "../console/useConsoleData";
+import { themeOnScreen } from "@/lib/console/backgroundPrefs";
 import { useChurch } from "@/hooks/useChurch";
 import { fold } from "@/lib/bibleSearch";
 import { sampleLive, sampleNotice, sampleAlert, sampleTimer, sampleVideo, samplePdf, SAMPLE_ITEMS } from "../console/settings/sample";
@@ -542,7 +544,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const showAlertSample = (on, fresh = false) => setAlertSample((cur) => (on ? (cur && !fresh ? cur : { ...sampleAlert(Date.now()), ...(sampleLook ? { look: sampleLook } : {}) }) : null));
     // The preview is always THIS screen, with its real settings: prefState +
     // the kp-out vars (renderer pages), the Escala alone (Palco e Pastor).
-    const ctxTheme = renderer && pref.themeId ? themes.find((t) => t.id === pref.themeId) || null : null;
+    const bgPrefs = useBackgroundPrefs();
+    const ctxTheme = renderer && pref.themeId ? themeOnScreen(themes.find((t) => t.id === pref.themeId) || null, bgPrefs) : null;
     const screenState = renderer ? prefState(path, live, pref, ctxTheme) : undefined;
     // The Aviso rápido over the whole drawing, in this screen's look, as the
     // page draws it (OutputScreen, StageView); the Pastor's draws none.

@@ -15,7 +15,7 @@ import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
 import { CfgGroup, CfgDisc } from "./settings/parts";
 import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
-import { FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
+import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
@@ -71,7 +71,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // "Buscar marcas…" (owner 2026-10-22, the mockup "Sincronizar · marcas do
 // LRCLIB", S1–S4; SyncMarks.jsx, src/lib/console/lrcPick.js): the marks of a
 // recording found on LRCLIB come in dashed, in that recording's times
-// (`sug`), and Aplicar waits; Espaço while the playback plays sets the first
+// (`sug`), and Salvar waits; Espaço while the playback plays sets the first
 // of them where the singing starts and every other mark moves by the same
 // amount (`done`, with Desfazer); Pular keeps them as they came. Any other
 // change while they are dashed (a time typed, − / +, Aqui, a marker
@@ -82,7 +82,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // The gold row is always the one Espaço marks: a click on a row, ↑ ↓, its ✕
 // or Backspace bring it back there; at the last line the media pauses and says
 // so. The video or playback can be chosen here too (PlaybackPicker, the
-// computer's files entering the Mídia); Aplicar takes it with the marks.
+// computer's files entering the Mídia); Salvar takes it with the marks.
 // The Início (owner 2026-11-28, mockup "Cortar o começo da música", C1–C3
 // A): where the file starts playing on air (Song.start_at), a white flag
 // with the part before it hatched; "Achar o som" puts it a little before the
@@ -92,7 +92,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // `mediaOnly` (owner 2026-12-07: "a marcação deve ser uma das funções do
 // editor de vídeos / música com o timeline"): a Mídia file with no song —
 // "Início e fim…" opens this page on it, only the Início and the Fim with
-// its fade; nothing of lyrics, marks or the playback picker. Aplicar gives
+// its fade; nothing of lyrics, marks or the playback picker. Salvar gives
 // back { start_at, end_at, end_fade } (the host saves the Media row). A
 // song with media and no slides gets the Início and Fim rows too.
 export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", canInsert = false, onApply, onClose, escRef, active = true, say }) {
@@ -122,7 +122,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const rangeFrom = useRef(null);
     const menu = useContextMenu();
     // Lyrics that are one slide (owner 2026-11-11, option 1): split them
-    // here, in 2 or 4 lines, before marking; Aplicar takes the split along.
+    // here, in 2 or 4 lines, before marking; Salvar takes the split along.
     const [split, setSplit] = useState(0);
     const groupsNow = split > 0 ? chunkGroups(n, split, groupRows?.[0]?.label || "") : groupRows;
     // One time per slide (owner 2026-11-11): the marks live on each slide's
@@ -612,7 +612,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // dashed (`aligned`, door "cuts"); marks there were are asked first
     // (Desfazer brings them back, and the offer with them).
     const takeCuts = async () => {
-        if (align?.phase === "run") { say?.("Espere o ajuste das marcas terminar, ou Cancele."); return; }
+        if (align?.phase === "run") { say?.("Espere o ajuste das marcas terminar, ou cancele."); return; }
         const count = byLine ? slideOf.length : n;
         const plan = cutsPlan(cutsHere, count, { left: zero, right: isMark(end) ? end : duration });
         if (plan.kind === "none") return;
@@ -638,9 +638,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (dirtyAll) {
             const a = await ask(unsavedQuestion(`"${host.sub || title}" tem mudanças não salvas.`));
             if (!a) return;
-            // Salvar / Aplicar: what the bar's button does, then on where it was going.
+            // Salvar: what the bar's button does, then on where it was going.
             if (a === "save") {
-                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou Cancele." : host?.blocked || "Nada para salvar."); return; }
+                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de salvar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou cancele." : host?.blocked || "Nada para salvar."); return; }
                 await apply(all);
                 return;
             }
@@ -1085,7 +1085,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                     <Panel className="is-head-wrap" title={sourceWord} actions={<>
                         {/* How fast the media plays: the media's (Rodada O, O7). */}
                         {!mediaOnly && host.chooseMedia && <span className="pl-popwrap" ref={pickAnchor}>
-                            <Btn small className={picking ? "is-on" : ""} disabled={align?.phase === "run"} onClick={() => setPicking(!picking)} title={align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou Cancele" : "O vídeo ou o playback para marcar: da Mídia, ou do computador"} aria-haspopup="dialog" aria-expanded={picking}>{media ? "Trocar…" : "Vídeo ou playback…"}</Btn>
+                            <Btn small className={picking ? "is-on" : ""} disabled={align?.phase === "run"} onClick={() => setPicking(!picking)} title={align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou cancele" : "O vídeo ou o playback para marcar: da Mídia, ou do computador"} aria-haspopup="dialog" aria-expanded={picking}>{media ? "Trocar…" : "Vídeo ou playback…"}</Btn>
                         </span>}
                         {host?.canUnlink && media && <Btn small onClick={() => { leaveFile(""); clk.current = { base: 0, at: null }; setMedia(""); }}>Desvincular mídia</Btn>}
                         {picking && <PlaybackPicker anchorRef={pickAnchor} media={libMedia} current={media} onPick={chooseMedia} onClose={() => setPicking(false)} onComputer={() => { setPicking(false); fileRef.current?.click(); }} />}
@@ -1269,7 +1269,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             {soundModeFor(media) === "switch" && <div className="ed-adv">
                                                 <span>No ar</span><Seg small label="Reprodução do vídeo" value={songSoundWhy(songOptions, markedSlides) ? "sound" : "video"} options={[["sound", "Só o som"], ["video", "Vídeo e letra"]]} onChange={(v) => setOptions((prev) => ({ ...prev, playback_mode: v }))} />
                                             </div>}
-                                            <div className="ed-adv"><span>Avanço</span><Seg small label="Avanço da letra" value={follow} options={FOLLOW_MODES} onChange={(v) => setOptions((prev) => ({ ...prev, follow_mode: v }))} /></div>
+                                            <div className="ed-adv"><span>{FOLLOW_LABEL}</span><Seg small label="Avanço da letra" value={follow} options={FOLLOW_MODES} onChange={(v) => setOptions((prev) => ({ ...prev, follow_mode: v }))} /></div>
                                             {follow === "time" && <>
                                                 <div className="ed-adv"><span>Cada slide</span><NumBox label="Segundos por slide" min={SLIDE_SECONDS_RANGE[0]} max={SLIDE_SECONDS_RANGE[1]} unit="s" value={each} onChange={(v) => setOptions((prev) => ({ ...prev, slide_seconds: v }))} /></div>
                                                 {slideOf.length > 0 && <div className="ed-adv">

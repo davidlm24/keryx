@@ -140,7 +140,7 @@ test("a PowerPoint or a file that is gone is listed with why, and never becomes 
     assert.deepEqual(pptx, { note: "Salve como PDF", blocked: PPTX_HINT });
     const gone = fileLine({ type: "video", title: "Clipe", missing: true });
     assert.equal(gone.note, "Arquivo não encontrado");
-    assert.match(gone.blocked, /^Arquivo não encontrado: Clipe\./);
+    assert.match(gone.blocked, /^Arquivo não encontrado: Clipe\. Abra a Mídia e use Localizar…/);
     assert.deepEqual(fileLine({ type: "video", title: "Clipe", missing: true, syncing: true }), { note: "Baixando…", blocked: null }, "on its way: a culto is planned days ahead");
     assert.deepEqual(fileLine({ type: "pdf", title: "Estudo" }), { note: "", blocked: null });
     // The click, Enter and the drag of the list all ask it.

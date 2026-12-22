@@ -3,6 +3,7 @@ import QRCode from "react-qr-code";
 import Icon from "../Icon";
 import { Btn } from "../kx";
 import { phonesSummary } from "@/lib/console/cfgSummaries";
+import { codeQuestion, dropQuestion } from "@/lib/console/cfgQuestions";
 import { FormRow, Switch, CfgGroup, CfgKey } from "./parts";
 import { useConfirm } from "../ConfirmDialog";
 import { useContextMenu } from "../ContextMenu";
@@ -28,18 +29,18 @@ const DOORS = {
         switchLabel: "Ligar o Controle",
         on: "Controle ligado: no celular, escolha Controle e digite o código.", off: "Controle desligado.",
         none: "Desligado · nenhum celular pode mexer nas telas",
-        what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. Cada comando aparece aqui no console.",
+        what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. O que o celular põe no ar aparece aqui no console.",
     },
-    // The Equipe: the worship team's phones — song requests, messages to the
-    // operator, the lyrics, the Bíblia and the Setlist to read. Never the
-    // air nor the setlist (lan.cjs refuses it, not only the phone).
+    // The Equipe: the worship team's phones (TEAM_TABS): the chat with the
+    // song requests, the library and the Setlist to read. Never the air nor
+    // the setlist (lan.cjs refuses it, not only the phone).
     team: {
         key: "team", k: "Equipe", icon: "user",
         ops: { set: "setTeam", reveal: "revealTeamCode", code: "newTeamCode", drop: "disconnectTeam" },
         switchLabel: "Ligar a Equipe",
         on: "Equipe ligada: no celular, escolha Equipe e digite o código da equipe.", off: "Equipe desligada.",
         none: "Desligada · nenhum celular da equipe entra",
-        what: "Para a equipe de louvor: pedidos, chat, letras, Bíblia e a setlist. Só lê: nunca mexe no ar.",
+        what: "Para a equipe de louvor: o chat com os pedidos, a biblioteca (letras, vídeos e áudios) e a setlist. Só lê: nunca mexe no ar.",
     },
 };
 
@@ -124,7 +125,6 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
     const state = info[d.key] || { enabled: false, hasCode: false };
     const [run, busy] = useRun(c, network, setInfo);
     const [code, setCode] = useState("");
-    const [confirm, setConfirm] = useState(null);
     useEffect(() => {
         if (!code) return undefined;
         const t = setTimeout(() => setCode(""), SHOW_MS);
@@ -135,16 +135,19 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
         const data = await run(d.ops.reveal);
         if (data?.code) setCode(data.code);
     };
-    const twice = (key, message, go) => {
-        if (confirm !== key) { setConfirm(key); c.say(message); return; }
-        setConfirm(null);
-        go();
-    };
     const phones = phonesOf(info, role);
     const paired = devicesOf(info, role);
     const byCode = codePhonesOf(info, role);
     const [pairing, setPairing] = useState(false);
     const confirmAsk = useConfirm();
+    const newCode = async () => {
+        if (!(await confirmAsk(codeQuestion(role)))) return;
+        await run(d.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo.");
+        setCode("");
+    };
+    const dropAll = async () => {
+        if (await confirmAsk(dropQuestion(role))) await run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código.");
+    };
     const menu = useContextMenu();
     const rename = async (dv) => {
         const name = await askText?.({ title: "Renomear o aparelho", initial: dv.name, placeholder: "Celular do João", ok: "Renomear" });
@@ -158,7 +161,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
         e.preventDefault();
         menu(e, { title: dv.name, items: [
             // F2 does nothing here: no key in the menu (a key only where it works).
-            menuItem("renomear", { kbd: undefined, onSelect: () => rename(dv) }),
+            menuItem("renomearPergunta", { kbd: undefined, onSelect: () => rename(dv) }),
             { label: "Desconectar…", icon: "unplug", air: true, onSelect: () => disconnect(dv) },
         ] });
     };
@@ -179,7 +182,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                     <FormRow k="Código">
                         {code ? <span className="kx-countdown cfg-pin">{code.split("").join(" ")}</span> : <span className="kx-meta cfg-pin" aria-hidden="true">••••••</span>}
                         <Btn disabled={busy} on={Boolean(code)} onClick={reveal}>{code ? "Ocultar" : "Mostrar código"}</Btn>
-                        <Btn kind={confirm === "code" ? "air" : ""} disabled={busy} onClick={() => twice("code", "Clique de novo em Trocar o código: os celulares que digitaram este código vão pedir o novo. Os conectados por QR continuam.", async () => { await run(d.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo."); setCode(""); })}>{confirm === "code" ? "Trocar mesmo" : "Trocar o código"}</Btn>
+                        <Btn disabled={busy} onClick={newCode}>Trocar o código…</Btn>
                     </FormRow>
                 </div>
             )}
@@ -191,9 +194,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                     {/* The settings search jumps here (settingsSearch.js): the Controle's comes first. */}
                     <CfgKey k="Conectar um aparelho" className="cfg-devs-acts">
                         <Btn kind="brand" disabled={busy || !url} title={url ? "" : "Primeiro ligue as telas em Configurações › Telas na rede"} onClick={() => setPairing(true)}><Icon name="qr" />Conectar um aparelho…</Btn>
-                        <Btn kind={confirm === "drop" ? "air" : ""} disabled={busy || (!phones.length && !paired.length)} onClick={() => twice("drop", "Clique de novo para desconectar todos: os conectados por QR também.", () => run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código."))}>
-                            {confirm === "drop" ? "Desconectar mesmo" : "Desconectar todos"}
-                        </Btn>
+                        <Btn disabled={busy || (!phones.length && !paired.length)} onClick={dropAll}>Desconectar todos…</Btn>
                     </CfgKey>
                 </div>
             )}

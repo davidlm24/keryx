@@ -189,7 +189,8 @@ export const itemEnded = (o) => endedAt(o) !== null;
 //          after AWAY_MS without a look: the PC slept with the item on air.
 //   training: the air is the training's copy; coming or going, it is another air.
 // A song counts as it was sent, with its playback or its lyrics alone
-// (songAsSent), whatever its file does meanwhile.
+// (songAsSent), whatever its file does meanwhile. What came back on air with
+// the item (a Desfazer: the song under the timer, the music) is not new.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
 export const AWAY_MS = 120_000;
@@ -211,7 +212,7 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
     song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
+    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, on: itemOnAir(live, [item]), up: LAYERS.filter((k) => live[k]), lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.
@@ -224,8 +225,9 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     if (end === null) return { watch: w, act: false, late: false };
     // Answered either way: one that waits stays so when its output reports the end after this.
     w.done = true;
-    if (end < w.from) return { watch: w, act: false, late: itemOnAir(live, [item]) };
-    return { watch: w, act: !newOnAir(live, end, watch?.lists || w.lists), late: false };
+    if (end < w.from) return { watch: w, act: false, late: w.on };
+    const back = same && w.on && !watch.on ? w.up.filter((k) => !watch.up.includes(k)) : [];
+    return { watch: w, act: !newOnAir(live, end, watch?.lists || w.lists, back), late: false };
 }
 
 // The next item that can go on air after `currentId`: sections are headers,
@@ -258,12 +260,13 @@ export function listsOn(live) {
 // Whether something new went on air after `since` (the live clock): a send
 // by hand, from the phone or another window — a wait for the next item gives
 // way to it. What leaves (the ended video's layer cleared) is not new, nor
-// is a list of `lists` (listsOn, taken then) that goes on by itself.
+// is a list of `lists` (listsOn, taken then) that goes on by itself, nor the
+// layers `back` (watchStep).
 const LAYERS = ["content", "media", "video", "audio", "tool", "communication"];
-export function newOnAir(live, since, lists = {}) {
+export function newOnAir(live, since, lists = {}, back = []) {
     const now = listsOn(live);
     return Number(live?.session?.itemAt) > since
-        || LAYERS.some((k) => airedAt(live?.[k]) > since && !(now[k] && now[k] === lists[k]));
+        || LAYERS.some((k) => airedAt(live?.[k]) > since && !back.includes(k) && !(now[k] && now[k] === lists[k]));
 }
 
 // A wait for the next item (`pending`), looked at again when the air or the

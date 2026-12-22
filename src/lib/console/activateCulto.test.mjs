@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { activateCulto } from "./activateCulto.js";
+import { emptyToasts, pushToast, nextToast } from "./toastQueue.js";
 
 // The church's pointer and its cultos, as the window sees them.
 function church(active = "") {
@@ -22,7 +23,7 @@ test("activating a culto says so with Desfazer, which gives every computer the o
     assert.equal(await activateCulto(s.cultos.get("qua"), s.deps), true);
     assert.equal(s.active, "qua");
     assert.equal(s.last().text, "“Culto de quarta” ativado em todos os computadores.");
-    assert.deepEqual([s.last().action.label, s.last().action.undo], ["Desfazer", true], "Ctrl+Z too");
+    assert.deepEqual([s.last().action.label, s.last().action.undo], ["Desfazer", undefined], "its button; Ctrl+Z is the air's");
     await s.last().action.run();
     assert.equal(s.active, "dom");
     assert.equal(s.last().text, "“Culto de domingo” ativado em todos os computadores.");
@@ -39,6 +40,19 @@ test("activating a culto says so with Desfazer, which gives every computer the o
     assert.equal(s.active, "");
     await s.last().action.run();
     assert.equal(s.active, "dom");
+});
+
+test("right after Esc the way back of the air stays on screen, and the culto's waits behind it", async () => {
+    const s = church("dom");
+    const esc = { id: 1, text: "Projeção encerrada.", action: { label: "Desfazer", undo: true, air: true } };
+    let toasts = pushToast(emptyToasts, esc);
+    s.deps.say = (text, action) => { toasts = pushToast(toasts, { id: 2, text, action }); };
+    await activateCulto(s.cultos.get("qua"), s.deps);
+    assert.equal(toasts.cur.id, 1, "Ctrl+Z puts back what Esc took off, never the culto of every computer");
+    toasts = nextToast(toasts);
+    assert.equal(toasts.cur.text, "“Culto de quarta” ativado em todos os computadores.");
+    await toasts.cur.action.run();
+    assert.equal(s.active, "dom", "its button still works in its turn");
 });
 
 test("Desfazer never takes back what another computer activated since, nor a culto that is gone", async () => {

@@ -228,6 +228,21 @@ test("on a computer that syncs, the choice rides with the swap, not in the setti
     rig.store.close();
 });
 
+// Settings' own "clique de novo" is gone (UX-101): the one question says it.
+test("restoring with something on air says the screens go dark, in the one question", async () => {
+    const ask = async (onAir, extra = {}) => {
+        const rig = restoreRig({ answer: 1, extra: { onAir: () => onAir, ...extra } });
+        const { file } = rig.system.backupNow("manual");
+        await rig.system.ops.restoreBackup(null, { name: path.basename(file) });
+        rig.store.close();
+        assert.equal(rig.prompts.length, 1);
+        return rig.prompts[0].detail;
+    };
+    assert.match(await ask(true), /^Há algo no ar: as telas apagam enquanto o KERYX reinicia\./);
+    assert.doesNotMatch(await ask(false), /no ar/);
+    assert.match(await ask(true, { syncInfo: () => ({ store: "drive", paired: true, engine: { computers: [{ pc: "a" }] } }) }), /^Há algo no ar/);
+});
+
 test("Restaurar de um arquivo… asks about the day in the file's name, not the file's date (DEZ-047)", async () => {
     const pick = (name) => async () => {
         const rig = restoreRig({ answer: 1, picked: (usb) => path.join(usb, name) });

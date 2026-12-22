@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React from "react";
 import { Btn } from "../../kx";
+import { useConfirm } from "../../ConfirmDialog";
+import { resetQuestion } from "@/lib/console/cfgQuestions";
 import { FormRow } from "../parts";
 import { PREF_OUTPUTS, normalizePref, isDefaultSettings, screenDesign, ruleOf } from "@/lib/outputPrefs";
 import { useLayoutRows } from "@/hooks/useLayout";
@@ -31,10 +33,9 @@ export default function OutputAjustes({ output, row, themes = [], c, alertSample
     const shown = screenDesign(path, pref, layoutRows);
     const design = shown.own ? shown.layout : null;
     const { save, saveOpt, saveOptions, options, forgetOptions } = useOutputPrefSave(path, row, pref, c.say);
-    const [confirmReset, setConfirmReset] = useState(false);
-    const reset = () => {
-        if (!confirmReset) { setConfirmReset(true); c.say(`Clique de novo para voltar os ajustes de ${label} ao padrão (o desenho fica).`); return; }
-        setConfirmReset(false);
+    const confirmAsk = useConfirm();
+    const reset = async () => {
+        if (!(await confirmAsk(resetQuestion(label)))) return;
         forgetOptions();
         save(DEFAULTS);
     };
@@ -57,7 +58,7 @@ export default function OutputAjustes({ output, row, themes = [], c, alertSample
             <DiagnosticoBlock ctx={ctx} />
             <div className="frm cfg-outprefs-form cfg-outprefs-tail">
                 <FormRow k="">
-                    <Btn small kind={confirmReset ? "air" : ""} disabled={isDefaultSettings(pref)} onClick={reset} title="Volta os ajustes desta tela ao padrão; o desenho fica">{confirmReset ? "Restaurar mesmo" : "Restaurar padrão"}</Btn>
+                    <Btn small disabled={isDefaultSettings(pref)} onClick={reset} title="Volta os ajustes desta tela ao padrão; o desenho fica">Restaurar padrão…</Btn>
                 </FormRow>
             </div>
         </div>

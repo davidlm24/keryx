@@ -1,7 +1,9 @@
 // Activating a culto is one click and changes the list on every computer of
 // the church (User.active_service_id, useActiveService.js), so its toast has
 // Desfazer (audit UX-014): the one active before, while the pointer is still
-// where this click left it — never over what another computer activated since.
+// where this click left it — never over what another computer activated since. Its
+// button only: Ctrl+Z's `undo` is the air's, and with it this toast took the
+// place of Esc's (toastQueue.js).
 // Pure: tested in activateCulto.test.mjs.
 import { isConsoleSetlist } from "./consoleSetlist.js";
 
@@ -28,6 +30,6 @@ export async function activateCulto(service, { now, write, read, say, undo = tru
         await activateCulto(was, { now, write, read, say, undo: false });
     };
     say(id ? `${cultoName(service)} ativado em todos os computadores.` : "De volta à Setlist em todos os computadores.",
-        undo ? { label: "Desfazer", undo: true, run: back } : null);
+        undo ? { label: "Desfazer", run: back } : null);
     return true;
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { topSongs, playsByCategory, servicesByMonth, servicesInPeriod, ccliReport, ccliText, ccliCsv, periodStart } from "./reports.js";
+import { readFileSync } from "node:fs";
+import { emptySay, topSongs, playsByCategory, servicesByMonth, servicesInPeriod, ccliReport, ccliText, ccliCsv, periodStart } from "./reports.js";
 
 const now = new Date("2026-10-08T12:00:00Z");
 const history = [
@@ -44,4 +45,19 @@ test("the 30-day chart can cross three months and excludes earlier and future se
     const end = new Date(2026, 2, 1, 12);
     const months = servicesInPeriod(data, periodStart("30", end), end);
     assert.deepEqual(months.map((m) => m.count), [1, 1, 1]);
+});
+
+// "Nenhuma música…" is a fact of the read, not of the wait (UX-113).
+test("an empty report says it is still reading, or that the read failed", () => {
+    const ok = { isPending: false, isError: false };
+    const none = "Nenhuma música enviada ao ar neste período.";
+    assert.equal(emptySay([ok, ok], none), none);
+    assert.equal(emptySay([ok, { isPending: true, isError: false }], none), "Carregando…");
+    assert.equal(emptySay([{ isPending: true, isError: false }, { isPending: false, isError: true }], none), "Não foi possível ler o histórico.");
+    // Every read of the page is one emptySay knows: the cultos por mês too,
+    // whose columns said 0 while they were read.
+    const page = readFileSync(new URL("../../components/console/ReportsView.jsx", import.meta.url), "utf8");
+    const reads = [...page.matchAll(/const (\w+) = useQuery\(/g)].map((m) => m[1]);
+    assert.equal(reads.length, 3);
+    for (const r of reads) assert.match(page, new RegExp(`emptySay\\(\\[[^\\]]*\\b${r}\\b`), r);
 });

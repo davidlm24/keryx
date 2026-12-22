@@ -184,7 +184,7 @@ test("a screen reads only what the screens' pages use, and hears of nothing else
     const f = await started(undefined, { heartbeatMs: 50 });
     t.after(() => f.lan.stop());
     f.store.call("WorshipTeam", "create", [{ name: "Ana" }]);
-    for (const entity of ["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]) assert.equal((await f.db({ entity, op: "list", args: [] })).status, 200, entity);
+    for (const entity of ["OutputPref", "ScreenLayout", "ProjectionTheme", "BackgroundPref", "ServiceItem", "Media"]) assert.equal((await f.db({ entity, op: "list", args: [] })).status, 200, entity);
     assert.equal((await f.db({ entity: "User", op: "get", args: ["me"] })).status, 200);
     for (const entity of ["WorshipTeam", "BibleSchoolClass", "ServiceMessage", "Service", "Song", "SongHistory", "BibleNote", "User", "toString", "__proto__"]) {
         const res = await f.db({ entity, op: "list", args: [] });

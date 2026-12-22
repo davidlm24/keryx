@@ -9,6 +9,8 @@ import {
     watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver,
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
+import { undoEndOps } from "./restore.js";
+import { applyBatch } from "../../../shared/live-batch.mjs";
 import { shift } from "../../../electron/liveClock.cjs";
 
 const T0 = 1_000_000;
@@ -364,6 +366,43 @@ test("a timer or an aviso over \"Tocar todos\" ends by its own time", () => {
     // The picture itself, in its turn of the list: the list's end counts.
     const inTurn = run([["media.show", { kind: "image", url: "keryx-media://a.jpg", id: "a" }, T0], onAir("p1"), pics]);
     assert.deepEqual(watched(() => ({ live: inTurn, item: { id: "p1", type: "IMAGE", contentId: "a", duration: 60 } }), T0, T0 + 2 * MIN).did, []);
+});
+
+// Esc by mistake over a timer or an aviso that counts, and Desfazer once its
+// time is over: it comes back with the time it had, and what goes up again
+// under it or beside it in the same change was not sent now.
+test("put back by Desfazer past its end, with something under it: the Setlist goes on", () => {
+    const esc = T0 + 56_000;
+    const again = T0 + 62_000;
+    const song = ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1" } }, T0 - MIN];
+    const picture = ["media.show", { kind: "image", url: "keryx-media://f.jpg", id: "m9" }, T0 - MIN];
+    const music = ["audio.show", { url: "keryx-media://a.mp3" }, T0 - MIN];
+    const tracks = ["audio.playlist", { items: [{ url: "keryx-media://1.mp3", kind: "audio" }, { url: "keryx-media://2.mp3", kind: "audio" }] }, T0 - MIN];
+    const timer = [["tool.show", { mode: "timer", durationMs: MIN }, T0], { id: "k1", type: "TIMER", duration: 60 }];
+    const row = { ...newNotice("timer"), id: "c1", duration: 60 };
+    const aviso = [["communication.show", { item: row }, T0], { id: "k1", ...noticeItem(row) }];
+    for (const [show, item] of [timer, aviso]) {
+        for (const [name, under] of Object.entries({ nothing: [], song: [song], picture: [picture], music: [music], list: [tracks], all: [song, music, picture] })) {
+            const on = run([...under, show, onAir("k1")]);
+            const off = applyOp(on, "clear", {}, esc);
+            const back = applyBatch(applyOp, off, undoEndOps(on, off.updatedAt).map(([op, args, more]) => ({ op, args, ...more })), again);
+            const air = (now) => ({ live: now < esc ? on : now < again ? off : back, item });
+            // A look a moment after the change, and one a moment before it.
+            for (const start of [T0, T0 + 1, T0 - 1, T0 + 100]) {
+                const { did } = watched(air, start, T0 + 5 * MIN);
+                assert.deepEqual(did.map(([w]) => w), ["act"], `${item.type} over ${name}`);
+                assert.ok(did[0][1] - 62_000 < TICK, `${item.type} over ${name}: as soon as it is back`);
+            }
+        }
+    }
+    // A music put on by hand while a clock covered the passage is new: it holds the Setlist, as before.
+    const on = passageOn();
+    const covered = applyOp(on, "tool.show", { mode: "clock" }, T0 + 50_000);
+    const played = applyOp(covered, "audio.show", { url: "keryx-media://a.mp3" }, T0 + 61_000);
+    const bare = applyOp(played, "tool.clear", {}, T0 + 70_000);
+    const air = (music) => (now) => ({ live: now < T0 + 50_000 ? on : now < T0 + 61_000 ? covered : now < T0 + 70_000 ? (music ? played : covered) : music ? bare : on, item: bible });
+    assert.deepEqual(watched(air(true), T0, T0 + 5 * MIN).did, []);
+    assert.deepEqual(watched(air(false), T0, T0 + 5 * MIN).did, [["act", 70_000]]);
 });
 
 // The hook itself needs React: what it owes watchStep is read in its source.
