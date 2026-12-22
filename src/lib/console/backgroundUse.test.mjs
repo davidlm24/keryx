@@ -17,6 +17,9 @@ test("who still shows a background, by name (DEZ-380)", () => {
     assert.deepEqual(say({ themes: [{ background_image: PIC }], pieces: [{ background_image: PIC }, { background_video: CLIP }] }, [PIC]), [true, "1 tema e 1 aviso usam este fundo: continuam como estão."], "a theme from before backgrounds were one field");
     assert.deepEqual(say({ user: { default_background: spec(PIC, "image") } }, [PIC]), [true, "O papel de parede da igreja usa este fundo: continua como está."]);
     assert.deepEqual(say({ user: { idle_look: { bg: "media", media: spec(PIC, "image") } } }, [PIC]), [true, "A Tela ociosa usa este fundo: continua como está."]);
+    // An Escola material picks its Fundo in the same library, and takes the look from here when it is sent.
+    assert.deepEqual(say({ materials: [{ background_image: PIC }] }, [PIC]), [true, "1 material usa este fundo: continua como está."]);
+    assert.deepEqual(say({ pieces: [{ background_image: PIC }], materials: [{ background_image: PIC }, { background_image: PIC }] }, [PIC]), [true, "1 aviso e 2 materiais usam este fundo: continuam como estão."]);
     // Only on air (its theme was changed since): the look must stay, with nobody to name.
     assert.deepEqual(say({ lives: [null, { background: spec(CLIP) }] }), [true, ""]);
     assert.deepEqual(say({ lives: [{ defaultBackground: spec(CLIP) }] }), [true, ""]);
@@ -24,6 +27,7 @@ test("who still shows a background, by name (DEZ-380)", () => {
     assert.equal(several.say([CLIP, PIC, "x"]), "2 temas usam algum deles: continuam como estão.");
     // A list that could not be read: nothing is lost by a guess.
     assert.deepEqual(say({ themes: null }), [true, ""]);
+    assert.deepEqual(say({ user: null }), [true, ""], "the profile too: it has the papel de parede and the Tela ociosa");
 });
 
 test("the look of a background still in use stays when its file leaves the library (DEZ-380)", () => {

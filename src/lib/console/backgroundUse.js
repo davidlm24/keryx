@@ -1,8 +1,8 @@
 // Who still shows a background of the library (audit DEZ-380). Its dim, blur,
 // fit and position live in its BackgroundPref alone (backgroundPrefs.js), so
-// the row stays, hidden, while a theme, a culto, a modelo, an aviso, the papel
-// de parede, the Tela ociosa or the screens name the file: deleted with the
-// tile, a clip at 60 % went to full brightness on air. Pure.
+// the row stays, hidden, while a theme, a culto, a modelo, an aviso, an Escola
+// material, the papel de parede, the Tela ociosa or the screens name the file:
+// deleted with the tile, a clip at 60 % went to full brightness on air. Pure.
 import { sourceOf } from "./backgroundPrefs.js";
 import { bgSpec } from "./backgroundSpec.js";
 import { serviceFundo, churchFundo } from "./defaultFundo.js";
@@ -11,14 +11,15 @@ import { idleLookOf, idleMedia } from "../../../shared/idleLook.mjs";
 // Each list as read from the store now (null: it could not be read, and then
 // everything counts as in use); `lives`: the live states a window knows.
 // -> { inUse(url), say(urls) }: say is the question's line, "" with nobody.
-export function backgroundUse({ themes = [], services = [], templates = [], pieces = [], user = null, lives = [] } = {}) {
-    const unread = [themes, services, templates, pieces].includes(null);
+export function backgroundUse({ themes = [], services = [], templates = [], pieces = [], materials = [], user = {}, lives = [] } = {}) {
+    const unread = [themes, services, templates, pieces, materials, user].includes(null);
     const picks = (list, of) => (list || []).map((r) => of(r).filter(Boolean).map(sourceOf));
     const rows = [
         [picks(themes, (t) => [bgSpec(t)?.value]), "tema", "temas"],
         [picks(services, (s) => [serviceFundo(s)?.value]), "culto", "cultos"],
         [picks(templates, (t) => [serviceFundo(t)?.value]), "modelo de culto", "modelos de culto"],
         [picks(pieces, (p) => [p?.background_image, p?.background_video]), "aviso", "avisos"],
+        [picks(materials, (m) => [m?.background_image]), "material", "materiais"],
     ];
     const single = [[churchFundo(user)?.value, "o papel de parede da igreja"], [idleMedia(idleLookOf(user?.idle_look))?.value, "a Tela ociosa"]]
         .filter(([v]) => v).map(([v, name]) => [sourceOf(v), name]);
