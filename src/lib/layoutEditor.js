@@ -5,7 +5,7 @@
 // (ScreenLayout rows: "Salvar como modelo", beside the factory ones in
 // "Começar de um modelo…" — owner's choice 2026-10-22, the old catalog's rows
 // become the church's models). Pure (tested in layoutEditor.test.mjs).
-import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine } from "./layouts.js";
+import { normalizeLayout, layoutFields, MIN_SIDE, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine } from "./layouts.js";
 
 // The Aparece select: every rule of layouts.js (WHEN_IDS) with its words.
 export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool", "Com relógio ou timer no ar"], ["tool_only", "Com relógio ou timer, sem letra"], ["idle", "Sem letra nem timer"], ["blank", "Com a tela vazia"], ["video", "Com vídeo no ar"]];
@@ -125,8 +125,56 @@ export function barToElement(patch) {
     return out;
 }
 
-// ---- Several elements marked (Ctrl/Shift + click) ----
+// ---- The canvas's geometry (in % of it; out of layouts.js, which every output loads) ----
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const num = (v, d) => (v === "" || v == null || !Number.isFinite(Number(v)) ? d : Number(v));
 const round1 = (n) => Math.round(n * 10) / 10;
+export const clampRect = (r) => {
+    const w = clamp(round1(num(r.w, MIN_SIDE)), MIN_SIDE, 100);
+    const h = clamp(round1(num(r.h, MIN_SIDE)), MIN_SIDE, 100);
+    return { x: clamp(round1(num(r.x, 0)), 0, 100 - w), y: clamp(round1(num(r.y, 0)), 0, 100 - h), w, h };
+};
+
+// A move or a resize snapped to the canvas's edges and centre and to the
+// other elements' edges and centres, within `tol` %. -> { rect, guides }:
+// the guides ([{ axis: "x" | "y", at }]) are the lines the editor draws.
+export function snapRect(rect, others = [], { tol = 1.2, resize = null, margin = 0 } = {}) {
+    const xs = [0, 50, 100], ys = [0, 50, 100];
+    if (margin > 0) { xs.push(margin, 100 - margin); ys.push(margin, 100 - margin); }
+    for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
+    const guides = [];
+    let { x, y, w, h } = rect;
+    const nearest = (cands, v) => { let best = null; for (const c of cands) { const d = Math.abs(c - v); if (d <= tol && (best === null || d < best.d)) best = { c, d }; } return best; };
+    if (!resize) {
+        // Moving: whichever of the left edge, centre and right edge is nearest a guide.
+        const hx = [[x, 0], [x + w / 2, w / 2], [x + w, w]].map(([v, off]) => ({ off, hit: nearest(xs, v) })).filter((c) => c.hit).sort((a, b) => a.hit.d - b.hit.d)[0];
+        if (hx) { x = hx.hit.c - hx.off; guides.push({ axis: "x", at: hx.hit.c }); }
+        const hy = [[y, 0], [y + h / 2, h / 2], [y + h, h]].map(([v, off]) => ({ off, hit: nearest(ys, v) })).filter((c) => c.hit).sort((a, b) => a.hit.d - b.hit.d)[0];
+        if (hy) { y = hy.hit.c - hy.off; guides.push({ axis: "y", at: hy.hit.c }); }
+    } else {
+        // Resizing: the edge being dragged snaps; the opposite edge stays.
+        if (resize.includes("e")) { const hit = nearest(xs, x + w); if (hit) { w = hit.c - x; guides.push({ axis: "x", at: hit.c }); } }
+        if (resize.includes("w")) { const hit = nearest(xs, x); if (hit) { w = x + w - hit.c; x = hit.c; guides.push({ axis: "x", at: hit.c }); } }
+        if (resize.includes("s")) { const hit = nearest(ys, y + h); if (hit) { h = hit.c - y; guides.push({ axis: "y", at: hit.c }); } }
+        if (resize.includes("n")) { const hit = nearest(ys, y); if (hit) { h = y + h - hit.c; y = hit.c; guides.push({ axis: "y", at: hit.c }); } }
+    }
+    return { rect: clampRect({ x, y, w, h }), guides };
+}
+
+// The rect after dragging a handle ("n", "s", "e", "w", "ne", "nw", "se",
+// "sw") by dx, dy (%), never thinner than MIN_SIDE and never off the canvas.
+export function resizeRect(rect, handle, dx, dy) {
+    let { x, y, w, h } = rect;
+    if (handle.includes("e")) w = clamp(w + dx, MIN_SIDE, 100 - x);
+    if (handle.includes("s")) h = clamp(h + dy, MIN_SIDE, 100 - y);
+    if (handle.includes("w")) { const nx = clamp(x + dx, 0, x + w - MIN_SIDE); w += x - nx; x = nx; }
+    if (handle.includes("n")) { const ny = clamp(y + dy, 0, y + h - MIN_SIDE); h += y - ny; y = ny; }
+    return clampRect({ x, y, w, h });
+}
+
+export const moveRect = (rect, dx, dy) => clampRect({ ...rect, x: rect.x + dx, y: rect.y + dy });
+
+// ---- Several elements marked (Ctrl/Shift + click) ----
 // The box around some elements, in % of the screen.
 export function boxOf(els) {
     if (!els.length) return null;

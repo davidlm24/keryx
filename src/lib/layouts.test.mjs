@@ -6,13 +6,14 @@ import { stageLines } from "./activity.js";
 import { stageFromMaterial } from "./console/stage.js";
 import { restoreArgs } from "./console/restore.js";
 import { streamCaption } from "./streamCaption.js";
+import { clockOf } from "./console/notice.js";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
-    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
+    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
 import { upgradeDesign, DESIGN_V, WHEN_IDS } from "./layouts.js";
 import { shift } from "../../electron/liveClock.cjs";
-import { WHEN, whenLabel, ghostReason } from "./layoutEditor.js";
+import { WHEN, whenLabel, ghostReason, snapRect, resizeRect, moveRect } from "./layoutEditor.js";
 
 const T0 = Date.UTC(2026, 9, 12, 19, 30, 0);
 
@@ -53,6 +54,7 @@ test("the Palco with a timer, a clock, a stopwatch or a text on air and no lyric
     assert.deepEqual([now.label, now.inline], ["Agora", true]);
     assert.equal(drawn(tool({ mode: "timer", durationMs: 3_726_000 })).palco_timer, "1:02:05");
     assert.equal(drawn(tool({ mode: "timer", durationMs: 1000 })).palco_timer, "0:00");
+    for (const ms of [272_400, 272_600, 599_500, 754_000, 3_600_000, 36_061_000]) assert.equal(`${drawn(tool({ mode: "timer", durationMs: ms + 1000 })).palco_timer}`, clockOf(ms).replace(/^0/, ""), `${ms}: the second the projector shows`);
     assert.equal(drawn(tool({ mode: "stopwatch" })).palco_timer, "0:01");
     assert.match(drawn(tool({ mode: "clock" })).palco_timer, /^\d\d:\d\d:\d\d$/);
     assert.equal(drawn(tool({ mode: "freetext", text: "Silêncio" })).palco_timer, "Silêncio");
