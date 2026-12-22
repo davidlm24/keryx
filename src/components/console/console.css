@@ -1072,6 +1072,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* No room for the second line: the name and the button. */
 @container prev-screen (max-width: 339px) { .console .prev-panel .kx-mon-screen > .panel-fail { gap: var(--space-1); } .console .prev-panel .panel-fail > span:not(.kx-empty-t) { display: none; } }
 @container (max-height: 130px) { .console .mx-fit > .panel-fail > span:not(.kx-empty-t) { display: none; } }
+/* The same in a module as low as No ar and Temas are: the button was cut off. */
+.console .fail-panel > .kx-panel-b { container-type: size; }
+@container (max-height: 139px) {
+  .console .fail-panel .panel-fail { gap: var(--space-1); padding: var(--space-1); }
+  .console .fail-panel .panel-fail > span:not(.kx-empty-t) { display: none; }
+}
 .console .win-body > .win-fail { flex: 1; min-width: 0; }
 /* The console's own error page (ConsoleError.jsx): one panel in the middle. */
 .console.con-error { align-items: center; justify-content: center; }

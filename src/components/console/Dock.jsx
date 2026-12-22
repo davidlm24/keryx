@@ -436,7 +436,7 @@ export default function DockView({ frame, dock, dockOpts, onDock, render, editin
                 {/* Always a provider, so entering the edit never remounts the panel. */}
                 <DockEditCtx.Provider value={editing ? editOf(active, tabs) : null}>
                     {/* A module that fails keeps its place and its name; the others go on (PanelGuard). */}
-                    <PanelGuard key={active} name={`o painel ${nameOf(active)}`} resetOn={resetOn} frame={(body) => <Panel title={nameOf(active)} fold={fold}>{body}</Panel>}>{render(active, fold)}</PanelGuard>
+                    <PanelGuard key={active} name={`o painel ${nameOf(active)}`} resetOn={resetOn} frame={(body) => <Panel title={nameOf(active)} fold={fold} className="fail-panel">{body}</Panel>}>{render(active, fold)}</PanelGuard>
                 </DockEditCtx.Provider>
             </div>
         );

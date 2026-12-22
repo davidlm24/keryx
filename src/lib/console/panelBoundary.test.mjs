@@ -120,6 +120,9 @@ const src = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "u
 test("every dock module, monitor, page of THE window and row of the Biblioteca has its own", () => {
     const dock = src("components/console/Dock.jsx");
     assert.match(dock, /<PanelGuard key=\{active\}[^\n]*resetOn=\{resetOn\}[^\n]*>\{render\(active, fold\)\}<\/PanelGuard>/);
+    // No ar (76 px) and Temas (61) hold two lines and the button, no more.
+    assert.match(dock, /frame=\{\(body\) => <Panel [^\n]*className="fail-panel">/);
+    assert.match(src("components/console/console.css"), /\.fail-panel > \.kx-panel-b \{ container-type: size; \}\s*@container \(max-height: 139px\)/);
     const page = src("pages/Console.jsx");
     assert.match(page, /const drawnFrom = \[c\.live, c\.prev, data\.songs, data\.media/, "a list that failed draws again when its rows change");
     assert.equal(page.match(/resetOn(=\{|: )drawnFrom/g).length, 4, "the culto's dock, the Bíblia and its dock, the Camadas drawer");
