@@ -976,12 +976,14 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         navigate(id, to) {
             if (!screens || !screens.validId(id) || !navigable(to)) return null;
             if (screens.shared(id)) return 0;
-            screens.setPage(id, to === "/" ? "" : to);
             let told = 0;
-            for (const client of [...clients]) {
-                if (client.screenId !== id || client.screen === REMOTE_PATH) continue;
-                if (writeFrame(client, navFrame(to))) told += 1;
-                else clients.delete(client);
+            // The disk refusing to keep the page: it goes there, then the error.
+            try { screens.setPage(id, to === "/" ? "" : to); } finally {
+                for (const client of [...clients]) {
+                    if (client.screenId !== id || client.screen === REMOTE_PATH) continue;
+                    if (writeFrame(client, navFrame(to))) told += 1;
+                    else clients.delete(client);
+                }
             }
             return told;
         },

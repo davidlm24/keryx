@@ -185,3 +185,72 @@ test("parear por QR: a ticket only for an open door; info() lists the phones, ne
     await n.ops.removeDevice(null, { id: "a".repeat(16) });
     assert.deepEqual(n.info().devices, []);
 });
+
+// As settings.cjs with a disk that refuses the file: the value is in memory,
+// and whoever asked hears the error.
+function refusing(network) {
+    const saved = { network };
+    const settings = {
+        get: (k, d) => saved[k] ?? d,
+        set: (k, v) => { saved[k] = v; throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); },
+        keep: (k, v) => { saved[k] = v; },
+    };
+    const did = [];
+    let up = true;
+    const lan = {
+        running: () => up, port: () => 7701, clients: () => [], NETWORK_SCREENS: [],
+        start: async () => { up = true; did.push("start"); return { port: 7701 }; }, stop: () => { up = false; did.push("stop"); },
+        dropRemotes: (role) => did.push(role), dropDevice: (id) => did.push(id), dropScreens: () => did.push("screens"),
+    };
+    const n = net({}, { settings, createServer: () => lan });
+    return { ops: n.ops, info: n.info, saved, did };
+}
+const PHONE = (id, role) => ({ id: id.repeat(16), role, name: `Celular ${id}`, hash: "1".repeat(64), createdAt: new Date().toISOString(), lastSeen: new Date().toISOString(), agent: "" });
+const OPEN = () => ({ secret: "s", enabled: true, remote: { enabled: true, code: "111111", secret: "r" }, team: { enabled: true, code: "222222", secret: "t" }, devices: [PHONE("a", "control"), PHONE("b", "pulpit"), PHONE("c", "team")] });
+
+test("Desconectar todos, a new code or a door off, with a disk that refuses it: every phone leaves at the first press, then the error (EXT-003)", async () => {
+    let t = refusing(OPEN());
+    await assert.rejects(t.ops.disconnectRemotes(), /EPERM/);
+    assert.deepEqual(t.did, ["control", "pulpit"]);
+    assert.deepEqual(t.saved.network.devices.map((d) => d.role), ["team"], "the paired phones went too");
+    assert.notEqual(t.saved.network.remote.secret, "r", "the cookies of before stop working");
+
+    t = refusing(OPEN());
+    await assert.rejects(t.ops.disconnectTeam(), /EPERM/);
+    assert.deepEqual(t.did, ["team"]);
+    assert.deepEqual(t.saved.network.devices.map((d) => d.role), ["control", "pulpit"]);
+
+    t = refusing(OPEN());
+    await assert.rejects(t.ops.newRemoteCode(), /EPERM/);
+    await assert.rejects(t.ops.newTeamCode(), /EPERM/);
+    assert.deepEqual(t.did, ["control", "team"]);
+
+    t = refusing(OPEN());
+    await assert.rejects(t.ops.setRemote(null, false), /EPERM/);
+    assert.deepEqual(t.did, ["control", "pulpit"]);
+    await assert.rejects(t.ops.setTeam(null, false), /EPERM/);
+    assert.deepEqual(t.did, ["control", "pulpit", "team"]);
+
+    t = refusing(OPEN());
+    await assert.rejects(t.ops.setPhones(null, false), /EPERM/);
+    assert.deepEqual(t.did, ["control", "pulpit", "team"]);
+
+    t = refusing(OPEN());
+    await assert.rejects(t.ops.removeDevice(null, { id: "a".repeat(16) }), /EPERM/);
+    assert.deepEqual(t.did, ["a".repeat(16)]);
+});
+
+test("the switches, with a disk that refuses them: what is in force is what they say, then the error (EXT-003)", async () => {
+    const t = refusing(OPEN());
+    await assert.rejects(t.ops.setEnabled(null, false), /EPERM/);
+    assert.deepEqual(t.did, ["stop"]);
+    await assert.rejects(t.ops.setEnabled(null, true), /EPERM/);
+    assert.deepEqual(t.did, ["stop", "start"]);
+    const closed = refusing({ secret: "s", phones: { enabled: false } });
+    await assert.rejects(closed.ops.setPhones(null, true), /EPERM/);
+    assert.deepEqual(closed.info().phones, { enabled: true }, "both doors opened, not only the switch");
+    assert.equal(closed.saved.network.team.enabled, true);
+    const one = refusing({ secret: "s", phones: { enabled: false } });
+    await assert.rejects(one.ops.setTeam(null, true), /EPERM/);
+    assert.deepEqual(one.info().phones, { enabled: true });
+});
