@@ -388,6 +388,8 @@ export default function Console() {
     }, []);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
+    // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
+    useFocusReturn(Boolean(ctxMenu));
     const openMenu = useCallback((e, spec) => { e.preventDefault(); e.stopPropagation(); setCtxMenu(menuRequest(e, spec)); }, []);
     const closeMenu = useCallback(() => setCtxMenu(null), []);
     const openSettings = useCallback((section = "telas") => {

@@ -57,6 +57,7 @@ import { openLayers } from "@/lib/console/layerStore";
 import { selections } from "@/lib/console/selectionStore";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
+import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
@@ -197,6 +198,8 @@ function DetachedPage() {
     // The KERYX package (a detached Mídia's Exportar…).
     const pkg = usePackageHost(say);
     const [ctxMenu, setCtxMenu] = useState(null);
+    // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
+    useFocusReturn(Boolean(ctxMenu));
     const openMenu = useCallback((e, spec) => { e.preventDefault(); e.stopPropagation(); setCtxMenu(menuRequest(e, spec)); }, []);
 
     // The stack (nav.js), as the console's: Esc, Voltar and the (x) go
