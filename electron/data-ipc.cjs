@@ -183,7 +183,8 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
         try {
             return { data: await fn(event, payload || {}) };
         } catch (err) {
-            if (!err.status) log(`[keryx-bible] ${err && err.stack}`);
+            // cause: the disk's own refusal, said in pt-BR to the dialog (bibleWrite.cjs).
+            if (!err.status || err.cause) log(`[keryx-bible] ${(err.cause || err).stack}`);
             return { error: { message: err.message, status: err.status || 500 } };
         }
     };

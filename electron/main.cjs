@@ -1095,7 +1095,7 @@ app.whenReady().then(async () => {
     } catch { /* logged; the app still opens */ }
     if (!SMOKE) {
         // An edition a closed KERYX left half-way first (bibleWrite.cjs).
-        recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`))
+        recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${(err.cause || err).message}`))
             .then(() => bibleSetup.start()).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
         powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
     }

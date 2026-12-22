@@ -72,6 +72,16 @@ test("the answer is kept, the editions download one by one, the bell says what c
     assert.equal(r.notes.length, 1);
 });
 
+test("a disk that refuses an edition: the bell says it, the log keeps SQLite's own words", async () => {
+    const warned = [];
+    const full = Object.assign(new Error("Falta espaço no disco dos dados do KERYX.", { cause: new Error("database or disk is full") }), { status: 507 });
+    const r = rig({ answers: { NVI: () => { throw full; } }, logger: { info() {}, warn: (m) => warned.push(m) } });
+    await r.setup.choose(["NVI"]);
+    await r.setup.flush();
+    assert.match(r.notes[0].body, /^NVI: Falta espaço no disco/);
+    assert.match(warned[0], /507.*Falta espaço no disco.*database or disk is full/);
+});
+
 test("no internet ends the pass; the next pass goes on from where it stopped, with no bell in between", async () => {
     const r = rig({ answers: { ARA: 503 } });
     await r.setup.choose(["NVI", "ARA", "ARC"]);

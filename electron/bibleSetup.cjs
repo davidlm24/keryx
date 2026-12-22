@@ -74,7 +74,7 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
                     } catch (err) {
                         if (stopped) break; // KERYX is closing: the next launch goes on
                         outcome = { error: { status: Number(err?.status) || 0, message: err?.message || String(err) } };
-                        logger.warn(`[keryx-biblias] ${version} não baixou (${outcome.error.status || "?"}): ${outcome.error.message}`);
+                        logger.warn(`[keryx-biblias] ${version} não baixou (${outcome.error.status || "?"}): ${outcome.error.message}${err?.cause ? ` · ${err.cause.message}` : ""}`);
                     }
                     const { state: next, stop } = m.afterInstall(read(m), version, outcome);
                     write(m, next, "keep");
