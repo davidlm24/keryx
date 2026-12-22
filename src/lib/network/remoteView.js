@@ -10,6 +10,7 @@ import { followLabel, followAction } from "../console/followWords.js";
 import { typeLabel, typeIcon } from "../console/setlist.js";
 import { readQuickRef } from "../console/quickRef.js";
 import { bibleBooks, BIBLE_VERSIONS, formatReference } from "../bibleBooks.js";
+import { REVEAL_WORDS } from "../revealWords.js";
 
 const { messages } = PROTOCOL;
 
@@ -102,7 +103,8 @@ export function bannerOf({ stale = false, unknown = false, locked = false, canUn
 // "Página 3"), else that it is a picture.
 export const slideText = (slide) => String(slide?.text || "").trim() || slide?.label || (slide?.image_url ? "Imagem" : "");
 
-// Ao vivo's cards and arrows from the content on air.
+// Ao vivo's cards and arrows from the content on air. reveal: false, or what
+// → does there instead of changing slide (REVEAL_WORDS).
 //   -> { has, index, count, now, next, reveal }
 export function slideInfo(content) {
     const slides = content?.slides || [];
@@ -110,7 +112,7 @@ export function slideInfo(content) {
     const index = content.index || 0;
     const cur = slides[index];
     // An activity not fully revealed: → reveals it before changing slide.
-    const reveal = activitySteps(cur) > revealStep(content, index);
+    const reveal = activitySteps(cur) > revealStep(content, index) && (REVEAL_WORDS[cur.activity.kind] || REVEAL_WORDS.choice);
     return { has: true, index, count: slides.length, now: slideText(cur), next: slides[index + 1] ? slideText(slides[index + 1]) : "", reveal };
 }
 // What covers the slides on air: the church sees this, the slides wait under
@@ -143,9 +145,9 @@ export function nowBarInfo(live) {
         tone: h.tone,
         now: oneLine(s.now) || title,
         pos: s.count > 1 ? `${s.index + 1}/${s.count}` : "",
-        next: s.reveal ? "Próximo: revelar a resposta" : s.next ? `Próximo: ${oneLine(s.next)}` : title,
+        next: s.reveal ? `Próximo: ${s.reveal[0]}` : s.next ? `Próximo: ${oneLine(s.next)}` : title,
         arrows: true,
-        reveal: s.reveal,
+        reveal: s.reveal && s.reveal[1],
     };
 }
 // Whether anything is on air (a layer, Tela preta, the Logo): the dock's
@@ -515,7 +517,7 @@ export function pulpitView(live, { stale = false, unknown = false } = {}) {
             pos: s.count > 1 ? `${s.index + 1}/${s.count}` : "",
             text: intro ? "" : s.now,
             empty: intro ? "Introdução: a letra entra no próximo." : "",
-            next: s.reveal ? "Próximo: revelar a resposta" : intro ? `Próximo: ${oneLine(s.now)}` : s.next ? `Próximo: ${oneLine(s.next)}` : "Último slide",
+            next: s.reveal ? `Próximo: ${s.reveal[0]}` : intro ? `Próximo: ${oneLine(s.now)}` : s.next ? `Próximo: ${oneLine(s.next)}` : "Último slide",
             arrows: true, covered, banner,
         };
     }

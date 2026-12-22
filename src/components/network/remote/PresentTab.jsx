@@ -84,7 +84,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary, active = t
                     {arrows && (
                         <div className="rm-huge">
                             <Cmd c={c} action="prev" label="Slide anterior"><Icon name="chevron-left" size={28} />{label.prev}</Cmd>
-                            <Cmd c={c} action="next" className="is-go" label={n?.reveal ? "Revelar" : "Próximo slide"}>{n?.reveal ? "Revelar" : label.next}<Icon name="chevron-right" size={28} /></Cmd>
+                            <Cmd c={c} action="next" className="is-go" label={n?.reveal || "Próximo slide"}>{n?.reveal || label.next}<Icon name="chevron-right" size={28} /></Cmd>
                         </div>
                     )}
                     <div className="rm-pair">
