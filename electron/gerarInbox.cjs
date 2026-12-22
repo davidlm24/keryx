@@ -150,6 +150,9 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         const mine = [...resume];
         for (const req of fresh) {
             if (taken.has(req.id)) continue;
+            // Another code, or Desconectar, meanwhile: a lock with the old id
+            // would be refused, and read as this computer being out.
+            if (deviceId() !== me) return;
             try {
                 await link.rest("POST", "keryx_request_links", { body: { request_id: req.id, device_id: me }, prefer: "return=minimal" });
                 mine.push(req);
@@ -269,11 +272,16 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         if (!wanted()) return;
         const me = deviceId();
         const { fresh, resume } = await openRequests(me);
-        await importRequests(fresh, resume);
+        // The GERAR shows a device only its OWN locks: what another computer
+        // (or this one, before a new code) took reads as free, and is found out
+        // one refused lock at a time. A request nobody took is still "new": those
+        // are handed over first, and the rest is tried after the chat.
+        await importRequests(fresh.filter((r) => r.status === "new"), resume);
         const since = new Date(now() - STATUS_DAYS * 86400000).toISOString();
         const linked = await link.rest("GET", `keryx_request_links?select=request_id,event_live_requests(${REQUEST_COLS})&device_id=eq.${enc(me)}&keryx_message_id=not.is.null&imported_at=gte.${enc(since)}&limit=${PAGE}`);
         await statusUpdates((Array.isArray(linked) ? linked : []).map((l) => l.event_live_requests).filter(Boolean));
         await chat();
+        await importRequests(fresh.filter((r) => r.status !== "new"));
     }
 
     // One pass at a time; a call while one runs asks for one more after it.

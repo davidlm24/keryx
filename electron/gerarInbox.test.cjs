@@ -376,3 +376,43 @@ test("Desconectar while the chat was being handed over: the cursor is not writte
     await inbox.pass();
     assert.equal(settings.data.gerar, null);
 });
+
+test("requests another computer took (the GERAR hides its locks) never hold a new one, nor the chat (DEZ-084)", async () => {
+    const old = Array.from({ length: 150 }, (_, i) => req(`o${i}`, { status: "in_review", created_at: "2026-11-01T19:00:00Z" }));
+    const g = fakeGerar({ requests: [...old, req("n1"), req("p1", { status: "preparing" })], messages: [msg("a", "19:01:00")], lock: (id) => (id.startsWith("o") ? pgError("23505") : null) });
+    const cons = fakeConsole();
+    const { inbox } = make(g, cons);
+    await inbox.pass();
+    assert.deepEqual(cons.got.map((i) => (i.request || i.message).id), ["n1", "a", "p1"], "one a person moved on in the GERAR still comes, last");
+    const posts = g.calls.filter((c) => c.method === "POST").map((c) => c.body.request_id);
+    assert.equal(posts[0], "n1", "before the refusals");
+    await inbox.pass();
+    assert.equal(g.calls.filter((c) => c.method === "POST").length, posts.length + 2, "the refused ones are asked once");
+});
+
+test("a new code while the locks are being made: no lock with the old id (it would read as this computer being out)", async () => {
+    const settings = memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" });
+    const g = fakeGerar({ requests: [req("r40"), req("r41")], lock: () => { settings.data.gerar = { device: { id: "dev-2" }, linkedAt: "2026-11-23T19:30:00Z" }; return null; } });
+    const { inbox } = make(g, fakeConsole(), settings);
+    await inbox.pass();
+    const posts = g.calls.filter((c) => c.method === "POST").map((c) => c.body);
+    assert.deepEqual(posts, [{ request_id: "r40", device_id: "dev-1" }]);
+    assert.equal(g.state.refused, null);
+});
+
+test("Realtime: a request that changed (a file attached to it) asks for its files; a closed one does not", async () => {
+    const g = fakeGerar();
+    let ran = 0;
+    const files = { queue: () => {}, run: async () => { ran += 1; } };
+    const settings = memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" });
+    const inbox = createGerarInbox({ link: g.link, deliver: fakeConsole().deliver, settings, files, log: () => {}, timers: manual() });
+    inbox.start();
+    await inbox.pass();
+    await settle();
+    const before = ran;
+    inbox._onChange({ table: "event_live_requests", eventType: "UPDATE", new: req("r50", { status: "completed" }) });
+    assert.equal(ran, before);
+    inbox._onChange({ table: "event_live_requests", eventType: "UPDATE", new: req("r50", { status: "in_review" }) });
+    assert.equal(ran, before + 1);
+    inbox.stop();
+});
