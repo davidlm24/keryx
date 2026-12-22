@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
 import { spliceMarks } from "./lyricSync.js";
 
 const media = [
@@ -174,6 +174,19 @@ test("alignBand: the band's words", () => {
     assert.equal(bad.title, "As duas gravações não batem");
     assert.match(bad.text, /entre “ao vivo.mp4” e “playback.mp3”/);
     assert.equal(alignBand(null), null);
+});
+
+test("alignLine: files that do not match say whether the marks moved (DEZ-123)", () => {
+    const bad = { ...res, match: false };
+    const held = alignLine(alignedFrom({ ...bad, held: true }, { from: "x", door: "swap", before: [] }));
+    const moved = alignLine(alignedFrom({ ...bad, held: false }, { from: "x", door: "swap", before: [] }));
+    assert.equal(held, "Laranja: as duas gravações não batem, as marcas ficaram onde estavam. Confira cada uma.");
+    assert.doesNotMatch(moved, /ficaram onde estavam/);
+    assert.match(moved, /foram levadas ao trecho que mais se parece.*Desfazer volta às de antes/);
+    const good = alignedFrom(res, { from: "ao vivo", door: "swap", before: [] });
+    assert.equal(alignLine(good), "Tracejadas: as marcas de “ao vivo” já levadas a este arquivo. Laranja: confira.");
+    assert.equal(alignLine({ ...good, door: "cuts", low: [] }), "Tracejadas: as marcas dos cortes do vídeo.");
+    assert.equal(alignLine(null), "");
 });
 
 test("the offer and the run", () => {

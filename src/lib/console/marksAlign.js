@@ -4,7 +4,7 @@
 // the page is SyncView.jsx, the dialog AlignDialog.jsx.
 // `aligned` is the result while it waits on the page, dashed as the LRCLIB
 // marks are: { from, door: "swap" | "other" | "cuts", dashed: [line], low: [line],
-// match, before } — `dashed` the marks not used yet (a mark the operator
+// match, held, before } — `dashed` the marks not used yet (a mark the operator
 // touches leaves it, and orange with it), `low` the ones to check
 // ("confira"), `before` the marks there were (Desfazer).
 import { mediaIcon, mmss } from "./libraryRows.js";
@@ -135,7 +135,7 @@ export function shiftAligned(aligned, at, by = 1) {
 export function alignedFrom(res, { from, door, before }) {
     const dashed = (res.starts || []).flatMap((v, i) => (isMark(v) ? [i] : []));
     const low = res.match ? dashed.filter((i) => res.low[i]) : dashed.slice();
-    return { from, door, dashed, low, match: Boolean(res.match), before: (before || []).slice() };
+    return { from, door, dashed, low, match: Boolean(res.match), held: Boolean(res.held), before: (before || []).slice() };
 }
 
 // "Conferir a próxima": the next orange mark still dashed after `t` (from
@@ -166,6 +166,19 @@ export function alignBand(aligned, { play = "" } = {}) {
     const what = cuts ? `${n} ${n === 1 ? "marca" : "marcas"} dos cortes do vídeo` : aligned.door === "swap" ? `${n} ${n === 1 ? "marca ajustada" : "marcas ajustadas"}` : `${n} ${n === 1 ? "marca trazida" : "marcas trazidas"} de ${q(aligned.from)}`;
     return { tone: "ask", title: check ? `${what} · ${check} para conferir` : what,
         text: check ? (cuts ? "Tracejadas até você usar. As laranja são trocas duvidosas ou estimadas: toque um pouco antes e confira." : "Tracejadas até você usar. As laranja ficaram onde as gravações menos se parecem: toque um pouco antes e confira.") : "Tracejadas até você usar. Toque e confira." };
+}
+
+// The line under the timeline while a result waits: what the dashed and the
+// orange marks are. Two files that do not match either left the marks where
+// they were (`held`) or carried them to what they do share (DEZ-123: it said
+// they had stayed when they had moved).
+export function alignLine(aligned) {
+    if (!aligned) return "";
+    const check = aligned.low.length ? " Laranja: confira." : "";
+    if (aligned.door === "cuts") return `Tracejadas: as marcas dos cortes do vídeo.${check}`;
+    if (aligned.match) return `Tracejadas: as marcas de ${q(aligned.from)} já levadas a este arquivo.${check}`;
+    return aligned.held ? "Laranja: as duas gravações não batem, as marcas ficaram onde estavam. Confira cada uma."
+        : "Laranja: as duas gravações não batem; as marcas foram levadas ao trecho que mais se parece. Confira cada uma, ou Desfazer volta às de antes.";
 }
 
 // The band while it is offered after a swap, and while it runs (`pct` apart:

@@ -315,9 +315,10 @@ export function mapFrame(fi, path, d, segs, gaps) {
 }
 
 // Every mark of the reference (seconds, null where none) carried to the
-// playback. -> { starts, low: [bool], conf: [0–1 | null], match, cover }
+// playback. -> { starts, low: [bool], conf: [0–1 | null], match, held, cover }
 // `low` = "confira" (orange); `match` false = the two files do not match
-// (C1 = A: the page shows every mark orange with the warning).
+// (C1 = A: the page shows every mark orange with the warning); `held` = the
+// marks were left where they were, not carried (DEZ-123: the page says which).
 export function mapMarks(starts, { path, d, hop, nx, ny }) {
     const { segs, gaps } = segmentsOf(path);
     const count = path.length / 2;
@@ -358,7 +359,7 @@ export function mapMarks(starts, { path, d, hop, nx, ny }) {
     const lows = low.filter(Boolean).length;
     const match = !none && meanD <= MISMATCH_D && cover >= MIN_COVER && (!marked || lows / marked < LOW_SHARE);
     const span = count ? { ref: [path[0] * hop, path[2 * (count - 1)] * hop], play: [path[1] * hop, path[2 * count - 1] * hop] } : null;
-    return { starts: out, low, conf, match, cover: Math.round(cover * 100) / 100, meanD: Math.round(meanD * 1000) / 1000, span };
+    return { starts: out, low, conf, match, held: none, cover: Math.round(cover * 100) / 100, meanD: Math.round(meanD * 1000) / 1000, span };
 }
 
 // The whole thing, for the worker and scripts/align-check.mjs: two mono
