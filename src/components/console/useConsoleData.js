@@ -1,5 +1,6 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
+import { pageFile, pagesGone } from "@/lib/presentation";
 import { isLocalMedia, askedWhile, comingFiles } from "@/lib/console/cultoFiles";
 import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere, stillComing } from "@/lib/console/cultoLooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +43,8 @@ function useMediaFiles(rows) {
     // Every file of a row: one that holds several versions (mediaTakes.js)
     // gets each of them marked, so a Setlist item on a version not here yet
     // is refused like any missing file (a song's lyrics go without it).
-    const urls = useMemo(() => [...new Set(rows.flatMap((m) => filesOfMedia(m)))], [rows]);
+    // And a PDF's first page: pictures gone are made again (presentation.js pagesGone).
+    const urls = useMemo(() => [...new Set(rows.flatMap((m) => [...filesOfMedia(m), pageFile(m)]).filter(Boolean))], [rows]);
     const key = useMemo(() => urls.join("|"), [urls]);
     const pending = usePendingMedia();
     const client = useQueryClient();
@@ -73,12 +75,14 @@ function useMediaFiles(rows) {
             const syncing = coming.has(m.file_url);
             const posterSyncing = Boolean(m.thumbnail_url) && pending.has(m.thumbnail_url);
             const takes = takesHere(m, info, coming);
+            const pagesMissing = pagesGone(m, info, coming);
             if (!i && !syncing && !posterSyncing && !takes) return m;
             return {
                 ...m,
                 ...(i ? { missing: !i.exists, size: i.size } : {}),
                 ...(syncing ? { missing: true, syncing: true } : {}),
                 ...(posterSyncing ? { posterSyncing: true } : {}),
+                ...(pagesMissing ? { pagesMissing: true } : {}),
                 ...(takes ? { takes } : {}),
             };
         });

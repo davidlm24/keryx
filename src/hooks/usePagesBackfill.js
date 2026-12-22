@@ -39,6 +39,13 @@ export function relayPagesRetry(fn) { retryVia = fn; }
 // new file and a new chance), so a file that cannot be read is not retried
 // over and over.
 const tried = new Set();
+// When this window first missed the pages of a PDF that is here (pagesGone).
+const missedAt = new Map();
+const missedSince = (m, now) => {
+    if (!m.pagesMissing) return null;
+    if (!missedAt.has(m.id)) missedAt.set(m.id, now);
+    return missedAt.get(m.id);
+};
 const workListeners = new Set();
 const wakeWork = () => { for (const fn of workListeners) fn(); };
 const subscribeWork = (fn) => { workListeners.add(fn); return () => workListeners.delete(fn); };
@@ -74,7 +81,7 @@ export function usePagesBackfill(rows) {
         if (busy || !keryx.isDesktop || keryx.isNetworkScreen) return undefined;
         const due = rows.filter((m) => needsPages(m) && !tried.has(`${m.id}|${m.file_url}`));
         const now = Date.now();
-        const waitOf = (m) => pagesWait(m, { mine: madeHere.has(m.id), syncs, now });
+        const waitOf = (m) => pagesWait(m, { mine: madeHere.has(m.id), syncs, since: missedSince(m, now), now });
         const row = due.find((m) => waitOf(m) === 0);
         if (!row) {
             // A PDF from another computer: its pages are probably on the way.

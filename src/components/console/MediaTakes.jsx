@@ -21,7 +21,7 @@ import {
 } from "@/lib/console/mediaTakes";
 
 // A file's length, read from the file itself (0 when it cannot be read).
-const lengthOf = (url) => new Promise((resolve) => {
+export const lengthOf = (url) => new Promise((resolve) => {
     const el = document.createElement("video");
     let done = false;
     const end = (v) => { if (done) return; done = true; el.removeAttribute("src"); el.load(); resolve(v); };

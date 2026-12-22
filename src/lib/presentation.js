@@ -44,8 +44,19 @@ export function pageScale(width, height, maxW = PAGE_MAX_W, maxH = PAGE_MAX_H) {
     return Math.min(maxW / w, maxH / h);
 }
 
-// The pages a row has (only the ones with a picture).
-export const pagesOf = (row) => (Array.isArray(row?.pages) ? row.pages.filter((p) => p && typeof p.url === "string" && p.url) : []);
+// The pages a row has (only the ones with a picture; none when their pictures
+// are gone from this computer: pagesGone).
+export const pagesOf = (row) => (Array.isArray(row?.pages) && !row.pagesMissing ? row.pages.filter((p) => p && typeof p.url === "string" && p.url) : []);
+
+// The first page's picture, which stands for them all, and whether the pages
+// are gone while the PDF is here (a church restored without its media folder,
+// a PDF located before DEZ-375): the console makes them again. `info`: what
+// the disk answered; `coming`: the files the sync is still bringing.
+export const pageFile = (row) => (isPdf(row) && pagesOf(row)[0]?.url) || null;
+export function pagesGone(row, info, coming) {
+    const page = pageFile(row);
+    return Boolean(page && info?.[row.file_url]?.exists && info[page] && !info[page].exists && !coming.has(page));
+}
 
 // A PDF of the library without its pages yet. Files that are not on this
 // computer, and links, are left alone.
@@ -64,11 +75,12 @@ export function needsPages(row) {
 // `syncs`: this computer syncs (a folder and the church's code). Only then
 // can a row come from another computer, so a computer that does not goes
 // now — a PDF sent from a detached Mídia window included; null (not known
-// yet) waits, as before.
+// yet) waits, as before. `since`: when pages that are gone (pagesGone) were
+// first missed here: they may be on their way, their names not read yet.
 export const PAGES_WAIT_MS = 5 * 60 * 1000;
-export function pagesWait(row, { mine = false, syncs = null, now = Date.now() } = {}) {
+export function pagesWait(row, { mine = false, syncs = null, since = null, now = Date.now() } = {}) {
     if (mine || syncs === false) return 0;
-    const made = Date.parse(row?.created_date || "");
+    const made = row?.pagesMissing && since ? since : Date.parse(row?.created_date || "");
     if (!Number.isFinite(made)) return 0;
     return Math.max(0, made + PAGES_WAIT_MS - now);
 }

@@ -14,7 +14,7 @@ import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepe
 import { useDropTarget } from "./FileDrop";
 import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
-import { codecFields } from "@/lib/videoCodec";
+import { locatedPatch } from "@/lib/console/mediaLocate";
 import { playsInSequence } from "@/lib/presentation";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
@@ -38,7 +38,7 @@ import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouT
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
 import { cleanSourceUrl, sourceLink, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
 import { getYouTubeId } from "@/utils/youtube";
-import TakesList, { JoinTakesDialog, useTakeActions } from "./MediaTakes";
+import TakesList, { JoinTakesDialog, lengthOf, useTakeActions } from "./MediaTakes";
 import { canHaveTakes, canJoin, defaultTake, takesOf, takesCount, takesTip } from "@/lib/console/mediaTakes";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
@@ -308,10 +308,8 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         try {
             // A video that may freeze is refused here too (uploadFile).
             const { file_url, codec } = await uploadFile(file);
-            // The old still and codec go with the old file: the console takes
-            // a new still, and the codec is the new file's (read now, else
-            // cleared for the backfill).
-            const patch = { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) };
+            const duration = m.type === "video" || m.type === "audio" ? await lengthOf(file_url) : 0;
+            const patch = locatedPatch(m, { file_url, codec, duration });
             const linked = syncedSongsForMedia(m, songs);
             if (!linked.length) await keryx.entities.Media.update(m.id, patch);
             else {
