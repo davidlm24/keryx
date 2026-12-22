@@ -181,3 +181,15 @@ test("an element two rules make a container keeps every name a query asks for", 
     const rund = givers(inside(...CONSOLE, "div.rund.kx-acts-list"), "container").at(-1).value;
     assert.deepEqual(names(rund).sort(), ["console-items", "rund"]);
 });
+
+// DEZ-396: `.rp-bar` was both the Período row and a chart's row.
+test("one class never lays out two things: no selector gets two displays in console.css", () => {
+    const first = new Map(), twice = [];
+    for (const r of RULES) {
+        if (!r.at.startsWith("console.css") || !("display" in r.decls)) continue;
+        const was = first.get(r.selector);
+        if (was && was.decls.display !== r.decls.display) twice.push(`${r.selector}: ${was.decls.display} (${was.at}), ${r.decls.display} (${r.at})`);
+        first.set(r.selector, r);
+    }
+    assert.deepEqual(twice, []);
+});

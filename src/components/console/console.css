@@ -2122,8 +2122,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 
 /* Relatórios */
 .console .rp .kx-panel-b { padding: var(--space-2); }
-/* Período and the search, at the top of the page (Rodada O, O7). */
-.console .rp-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1) var(--space-3) 0; }
+/* Período and the search, at the top of the page (Rodada O, O7); rp-bar is
+   one row of a chart, below. */
+.console .rp-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1) var(--space-3) 0; }
 /* Inside a window's panel a section has no fill of its own (owner
    2026-12-08, mockup "Auditoria de layout 08/12", I1 = A): the window already
    raises its panel one step, and a card in it was a third (a box in a box in
