@@ -1,6 +1,7 @@
 // node --test src/lib/songFormats/text.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { parseSongText } from "./text.js";
 import { songsFromFile, songFromText, parseChords, songSlidesFor, sungLines, readSongFile, importPlan, importRowSize } from "../songImport.js";
 
 const file = (text, name = "Hino de exemplo.txt", opts) => songsFromFile(name, text, opts)[0];
@@ -70,6 +71,13 @@ test("the rows of a heading go from under a title KERYX does not know; who wrote
     assert.equal("song_key" in file("G\nlinha a\n\nTom: A\nA\nlinha b"), false);
     const credits = file("Letra e música: Beltrano\nMúsica: Beltrano\n\nG\nlinha a", "Hino.txt");
     assert.deepEqual([credits.title, read(credits)], ["Hino", [["linha a", "", false]]]);
+});
+
+test("a cifra with no words gives no lyrics: the editor keeps the ones it has", () => {
+    for (const raw of ["[Intro] G  D/F#  Em  C", "Tom: G\n[Intro] G  D", "G  D  Em", "[Refrão]\nG  D"]) {
+        assert.deepEqual(parseChords(raw, { title: "Santo" }), [], raw);
+        assert.equal(sungLines(parseSongText(raw, { title: "Santo" }).lyrics).some((l) => l.text), false, raw);
+    }
 });
 
 // Audit DEZ-302 and FUNC-009: names, chords and parts of a cifra kept.
