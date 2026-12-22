@@ -296,7 +296,10 @@ compositions), it is given.
   new pedido or chat message: `say(…, { important: true })`) shows 6 s at
   least, is never swallowed by a plain one and sends two gold rings off its
   border three times, then keeps one thin gold ring (forced colours and
-  reduced motion: only the fixed ring). Said by the one polite
+  reduced motion: only the fixed ring). A ring is an outline that moves up to
+  6 px out, the same on every side, never a scale: scaled, it grew by the
+  alert's width, thickened, ran over its neighbours and was cut by the top
+  bar, whose alerts (`tb-alert`) use the same ring. Said by the one polite
   live region, never by a `role="status"` that mounts with its text.
 
 ### Window

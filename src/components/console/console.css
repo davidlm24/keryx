@@ -104,7 +104,7 @@
 .console .topbar .tb-alert-act { height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-round); background: var(--st); color: var(--st-on); font-weight: 600; }
 .console .topbar .tb-alert-act:hover { background: color-mix(in srgb, var(--st) 85%, var(--fg-1)); }
 .console .topbar .tb-alert-act:active { background: color-mix(in srgb, var(--st) 85%, var(--bg-0)); }
-.console .topbar .tb-alert-wave { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--st); opacity: 0; pointer-events: none; animation: kx-toast-wave calc(var(--dur-fold) * 9) linear 3 both; }
+.console .topbar .tb-alert-wave { position: absolute; inset: 0; border-radius: inherit; outline: 2px solid var(--st); outline-offset: -1px; opacity: 0; pointer-events: none; animation: kx-toast-wave calc(var(--dur-fold) * 9) ease-out 3 both; }
 .console .topbar .tb-alert-wave.is-2 { animation-delay: calc(var(--dur-fold) * 2); }
 @media (prefers-reduced-motion: reduce) { .console .topbar .tb-alert-wave { display: none; } }
 /* Narrow: the glyph and the button stay, the title goes to the tooltip. */
