@@ -62,3 +62,22 @@ test("Esc follows the church's choice: an output ends the air only when Esc ends
     assert.equal(press("Escape", live, { esc_key: "ask" }), null, "an output window cannot ask");
     assert.equal(press("Escape", live, { esc_key: "off" }), null);
 });
+
+// DEZ-248: the church turned the letters off (or asked for Shift), and in a
+// clicked Projeção a bare B still blacked the screens out.
+test("the letters follow the church's Teclas de uma letra on an output too", () => {
+    const off = { letter_keys: "off" };
+    const shift = { letter_keys: "shift" };
+    for (const k of ["b", "l", "c"]) {
+        assert.equal(press(k, song, off), null, `${k} off`);
+        assert.equal(press(k.toUpperCase(), song, off, { shiftKey: true }), null, `Shift+${k} off`);
+        assert.equal(press(k, song, shift), null, `${k} com Shift`);
+        assert.ok(press(k.toUpperCase(), song, shift, { shiftKey: true }), `Shift+${k} com Shift`);
+        for (const prefs of [null, {}, { letter_keys: null }, { letter_keys: "on" }]) assert.ok(press(k, song, prefs), `${k} by default`);
+    }
+    for (const prefs of [off, shift]) {
+        assert.equal(press("ArrowRight", song, prefs)[0], "content.next");
+        assert.equal(press("PageUp", song, prefs)[0], "content.prev");
+        assert.equal(press("Escape", song, prefs)[0], "clear");
+    }
+});

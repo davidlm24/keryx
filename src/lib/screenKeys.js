@@ -17,7 +17,7 @@ import { withTransitions } from "./console/transitions.js";
 // e: a keydown event (key, modifiers, target); live: the live state; prefs:
 // the church's (User) prefs. -> [op, args] to send, or null.
 export function screenKeyOp(e, live, prefs) {
-    const action = liveAction(e);
+    const action = liveAction(e, prefs?.letter_keys);
     const op = (name, args = {}) => [name, withTransitions(name, args, prefs)];
     switch (action) {
         case "next": case "prev":
