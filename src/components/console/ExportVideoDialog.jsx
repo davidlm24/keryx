@@ -108,7 +108,8 @@ function RunningVideoDialog({ first, say, onClose }) {
     const runs = jobRuns(job);
     const close = () => { if (runs) goesOn(say, bridge, job); onClose(); };
     useDialogFocus(boxRef, true, { onEsc: close });
-    useEffect(() => { outRef.current?.focus(); }, []);
+    // Again when it ends: Cancelar goes, and the focus it had with it.
+    useEffect(() => { outRef.current?.focus(); }, [runs]);
     useJobNews(bridge, job.id, setJob);
     // It may have ended while this was opening.
     useEffect(() => { bridge?.call("list").then((r) => { const j = (r?.data || []).find((x) => x.id === first.id); if (j) setJob(j); }).catch(() => {}); }, [bridge, first.id]);

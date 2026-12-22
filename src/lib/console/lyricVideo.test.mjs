@@ -60,6 +60,10 @@ test("exportButtons: while the video is made the dialog closes and the work goes
     const src = readFileSync(new URL("../../components/console/ExportVideoDialog.jsx", import.meta.url), "utf8");
     assert.doesNotMatch(src, /if \(!busy\)/);
     assert.equal(src.match(/onEsc: close \}/g)?.length, 2);
+    // The button pressed goes when the video stops: the focus stays in the dialog,
+    // or the next Enter was the console's.
+    assert.match(src, /outRef\.current\?\.focus\(\); \}, \[runs\]\)/);
+    assert.match(src, /firstRef\.current\?\.focus\(\), 0\); return \(\) => clearTimeout\(t\); \}, \[busy, done\]\)/);
 });
 
 test("jobNews: what the console says of an export no dialog shows", () => {
