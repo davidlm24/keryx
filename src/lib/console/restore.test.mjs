@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyOp, emptyState, followIndex, followPosition, toolTime } from "../../../shared/live-state.mjs";
+import { applyOp, emptyState, followIndex, followPosition, layerHidden, toolTime } from "../../../shared/live-state.mjs";
 import { applyBatch, withBatch } from "../../../shared/live-batch.mjs";
-import { historyStage, restoreArgs, undoEndOps } from "./restore.js";
+import { historyStage, restoreArgs, undoEndOps, undoneSay } from "./restore.js";
 import { withTransitions } from "./transitions.js";
 import { stageFromHistory, stageOp } from "./stage.js";
 import { withManualIntro } from "./content.js";
@@ -119,9 +119,53 @@ test("Desfazer of a song's Fim: the song comes back under the aviso, the timer o
     }
 });
 
-test("nothing was on air: nothing to undo (not even Tela preta)", () => {
+test("nothing was on air: nothing to undo", () => {
     assert.deepEqual(undoEndOps(null), []);
-    assert.deepEqual(undoEndOps(applyOp(emptyState(T), "screen.set", { mode: "black" }, T)), []);
+    assert.deepEqual(undoEndOps(emptyState(T)), []);
+});
+
+// FUNC-006: Esc takes Tela preta and the Logo off too, and with nothing under
+// them there was no Desfazer: the screens lit up in the middle of a prayer.
+test("Esc over Tela preta or the Logo alone: Desfazer covers the screens again, over the Fundo there was", () => {
+    let papel = applyOp(emptyState(T), "background.default", { background: { kind: "color", value: "#101010" } }, T);
+    papel = applyOp(papel, "background.set", { kind: "color", value: "#223344" }, T);
+    for (const mode of ["black", "logo"]) {
+        const alone = applyOp(emptyState(T), "screen.set", { mode }, T);
+        assert.deepEqual(undoEndOps(alone), [["screen.set", { mode }]]);
+        assert.equal(undone(alone).screen, mode);
+        const over = applyOp(papel, "screen.set", { mode }, T);
+        const back = undone(over);
+        assert.deepEqual([back.screen, back.background.value], [mode, "#223344"]);
+        assert.equal(undoneSay(alone), mode === "black" ? "Tela preta de volta." : "Logo de volta.");
+        assert.equal(undoneSay(applyOp(song(emptyState(T)), "screen.set", { mode }, T)), "Projeção de volta.");
+        // The song's Fim leaves them up: not started again (DEZ-001).
+        assert.deepEqual(undoEndOps(alone, T + 9, alone), []);
+    }
+    const music = applyOp(emptyState(T), "audio.show", { url: "keryx-media://a.mp3" }, T);
+    assert.equal(undoneSay(music), "Projeção e música de volta.");
+    assert.equal(undoneSay(applyOp(song(emptyState(T)), "audio.show", { url: "keryx-media://a.mp3", bed: true }, T)), "Projeção de volta.");
+    assert.equal(undoneSay(applyOp(song(music), "clear", { ended: true }, T), { audio: music.audio }), "Projeção de volta.");
+});
+
+// DEZ-388: the words hidden by Camadas' eye came back in front of everyone.
+test("Desfazer: a layer the operator had hidden comes back hidden", () => {
+    const hide = (s, layer) => applyOp(s, "layers.hide", { layer }, T + 5);
+    const text = hide(song(emptyState(T)), "content");
+    assert.deepEqual(undoEndOps(text).map(([op]) => op), ["content.show", "layers.hide"], "right after what it hides");
+    const back = undone(text);
+    assert.deepEqual([back.hiddenLayers, back.content.title], [["content"], "Canto"]);
+    assert.deepEqual(undone(song(emptyState(T))).hiddenLayers, []);
+    // The Fundo, over another one or the papel de parede itself.
+    const papel = { kind: "color", value: "#101010" };
+    let s = applyOp(emptyState(T), "background.default", { background: papel }, T);
+    for (const value of ["#223344", "#101010"]) {
+        const over = hide(hide(song(applyOp(s, "background.set", { kind: "color", value }, T)), "background"), "content");
+        assert.equal(layerHidden(applyOp(over, "clear", {}, T + 9), "background"), false, "Esc shows the papel de parede");
+        const again = undone(over);
+        assert.deepEqual([[...again.hiddenLayers].sort(), again.background.value], [["background", "content"], value]);
+    }
+    // The next song sent still shows its words.
+    assert.deepEqual(song(back).hiddenLayers, []);
 });
 
 test("a history entry still restores as before (Voltar ao anterior)", () => {

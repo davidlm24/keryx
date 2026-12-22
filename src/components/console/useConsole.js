@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
-import { undoEndOps } from "@/lib/console/restore";
+import { undoEndOps, undoneSay } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
@@ -542,8 +542,7 @@ export function useConsole() {
         if (locked) { say(LOCKED_SAY); return; }
         try {
             await liveOps(undoEndOps(before, endedAt, kept, startLookup(mediaRows.current)));
-            // A fundo musical never stopped: only what left came back.
-            say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
+            say(undoneSay(before, kept));
         } catch { /* liveOps said why */ }
     }, [locked, liveOps, say]);
 

@@ -54,7 +54,9 @@ export const historyStage = (entry, media) => stageFromHistory(entry, restoreArg
 // It is one change (liveOps), so everything goes up at one time; what went up
 // first still did (`ago`, live-batch.mjs): a clip sent over the verse covers it
 // as before, a song's own clip is still the song's, and a song put back under a
-// clip its Fim left there still came before it (`than`).
+// clip its Fim left there still came before it (`than`). What Camadas' eye hid
+// comes back hidden (audit DEZ-388), and Tela preta or the Logo that was up
+// with nothing under it comes back too (FUNC-006).
 // -> [[op, args, { ago?, than?, follow? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 const whereItWas = ({ playback }, endedAt) => ({ position: livePosition(playback, endedAt ?? playback?.at) || 0, paused: Boolean(playback?.paused), fadeIn: true });
@@ -86,6 +88,8 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
     const ops = [];
     const back = (layer) => before[layer] && !kept?.[layer];
     const under = kept ? { under: true } : {};
+    // Right after what it hides goes up, in the same change: never seen.
+    const hidden = (layer) => ((before.hiddenLayers || []).includes(layer) ? [["layers.hide", { layer }]] : []);
     for (const layer of ["content", "media", "communication", "tool"]) {
         if (!back(layer)) continue;
         const op = restoreArgs({ layer, data: before[layer] });
@@ -95,18 +99,31 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
         if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
         const follow = layer === "content" ? before.content.follow : null;
         ops.push(layer === "media" ? asItWas(op, before.media) : follow ? [...op, { follow }] : op);
+        if (layer === "content") ops.push(...hidden("content"));
     }
     const v = before.video;
     if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...goesOn(v, endedAt, from(v)), ...under }], v));
     // A fundo musical never stopped (Esc leaves it): putting it back would restart it.
     if (back("audio") && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
-    if (ops.length && !kept && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);
+    if (!kept && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);
     // Esc may have put the papel de parede on the Fundo: the one the item was
     // shown over comes back first (not while the padlock holds the Fundo).
     const held = (before.lockedLayers || []).includes("background");
     const now = kept ? kept.background : before.defaultBackground;
+    if (ops.length) ops.unshift(...hidden("background"));
     if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(now)) {
         ops.unshift(before.background ? ["background.set", { ...before.background }] : ["background.clear", {}]);
     }
     return inOrder(ops, before, kept);
+}
+
+// What the console says of a Desfazer (useConsole undoEnd; `before` and `kept`
+// as undoEndOps took them). A fundo musical never stopped: only what left came
+// back. The screens covered with nothing under them: what covers them.
+export function undoneSay(before, kept = null) {
+    if (before?.audio && !before.audio.bed && !kept?.audio) return "Projeção e música de volta.";
+    const shown = ["content", "media", "communication", "tool", "video"].some((layer) => before?.[layer]);
+    if (!shown && !kept && before?.screen === "black") return "Tela preta de volta.";
+    if (!shown && !kept && before?.screen === "logo") return "Logo de volta.";
+    return "Projeção de volta.";
 }
