@@ -49,6 +49,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { isSynced, SYNC_ENTITIES } = require("./db/syncScope.cjs");
+const { dbProblem, dbMessage } = require("./db/dbErrors.cjs");
 const { keysFor, readPairing, writePairing, matches, pairingFile, removedOf, secretOf } = require("./syncPairing.cjs");
 const { changesName, parseChanges, PC_DIR } = require("./syncStore/index.cjs");
 
@@ -1148,7 +1149,8 @@ function createSyncEngine({
             });
             logOnce("");
         } catch (err) {
-            const message = err && err.message ? err.message : String(err);
+            // This computer's disk (full, read only) is said in the page's words.
+            const message = dbProblem(err) ? dbMessage(err).message : err && err.message ? err.message : String(err);
             // Drive gone mid-pass (the internet, the sign-in): the states a
             // pass would have said at its start; what is not done waits.
             const code = err && err.code;
