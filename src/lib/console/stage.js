@@ -160,14 +160,16 @@ export function stageFromPieceList(list) {
     return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 } };
 }
 
+// A timer's name, the same in its Setlist row (plannerAdd.js timerRow), in the
+// Prévia and on air: "Timer 10 min", "Timer 5:30".
+export const timerTitle = (seconds) => `Timer ${seconds % 60 ? mmss(seconds) : `${seconds / 60} min`}`;
 // `seconds`: a Setlist timer's own length, which need not be whole minutes
-// (DEZ-432: "Timer 1:30" counted from 2:00).
+// (DEZ-432, DEZ-163: "Timer 1:30" counted from 2:00).
 export function stageFromTool(mode, { text = "", minutes = 5, seconds = minutes * 60 } = {}) {
-    minutes = seconds / 60;
-    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: seconds % 60 ? `Timer ${mmss(seconds)}` : `Timer ${minutes} min`, freetext: "Texto livre" };
+    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: timerTitle(seconds), freetext: "Texto livre" };
     const args = { mode, text };
     if (mode === "timer") args.durationMs = seconds * 1000;
-    return { kind: "tool", id: `tool:${mode}:${text}:${minutes}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
+    return { kind: "tool", id: `tool:${mode}:${text}:${seconds / 60}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
 }
 
 // An Escola bíblica material (BibleMaterial, src/lib/console/school.js):

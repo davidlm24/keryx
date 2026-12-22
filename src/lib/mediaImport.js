@@ -2,6 +2,7 @@ import { keryx } from "@/api/keryxClient";
 import { PPTX_HINT } from "@/lib/presentation";
 import { FONTS_IN_EDITOR_HINT, FONT_EXTENSIONS } from "@/lib/fonts";
 import { readVideoCodec, fileReader, codecFields, codecRefusal, refusalSummary, VIDEO_NAME } from "@/lib/videoCodec";
+import { videoLink } from "@/lib/youtubeLinks";
 import { youtubeRow, repeatedFiles, repeatQuestion, skippedSay } from "@/lib/mediaRepeats";
 
 // The Media type of a picked file, by MIME type and extension.
@@ -40,8 +41,8 @@ export async function pickRepeats(files, media, confirm) {
 // unless `force` (the operator's "Adicionar mesmo assim"). `state`: what
 // the Link do YouTube check found (Media.youtube_state).
 export async function mediaFromYouTube(url, { title = "Vídeo do YouTube", category = "other", state, force = false } = {}) {
-    const u = String(url || "").trim();
-    if (!/youtu\.?be/.test(u)) throw new Error("Cole um link do YouTube.");
+    const u = videoLink(url);
+    if (!u) throw new Error("Cole um link do YouTube.");
     const existing = force ? [] : [youtubeRow(u, (await keryx.entities.Media.filter({ type: "video" })).filter((m) => m.category !== "background"))].filter(Boolean);
     if (existing[0]) {
         if (state && existing[0].youtube_state !== state) return keryx.entities.Media.update(existing[0].id, { youtube_state: state });

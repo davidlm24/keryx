@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isYouTubeRow, checkWords, linkActions, stateOfCheck, stateOfCode, jobMeta, jobFraction, jobActive, refusedWords, linkNote } from "./youtubeLinks.js";
+import { isYouTubeRow, checkWords, linkActions, stateOfCheck, stateOfCode, jobMeta, jobFraction, jobActive, refusedWords, linkNote, videoLink } from "./youtubeLinks.js";
 
 const link = { type: "video", file_url: "https://youtu.be/aBcDeFgHiJk", title: "Abertura" };
 
@@ -9,6 +9,12 @@ test("isYouTubeRow: a link, never a downloaded file", () => {
     assert.equal(isYouTubeRow({ type: "video", file_url: "keryx-media://a.mp4", source_url: link.file_url }), false);
     assert.equal(isYouTubeRow({ type: "image", file_url: link.file_url }), false);
     assert.equal(isYouTubeRow(null), false);
+});
+
+test("videoLink: one clean URL, from any form of the link or a message with it (DEZ-168)", () => {
+    const clean = "https://www.youtube.com/watch?v=aBcDeFgHiJk";
+    for (const text of ["https://youtu.be/aBcDeFgHiJk?si=x", "youtube.com/shorts/aBcDeFgHiJk", "Tu és fiel\nhttps://youtu.be/aBcDeFgHiJk", clean]) assert.equal(videoLink(text), clean, text);
+    for (const text of ["", null, "https://www.youtube.com/@igreja", "Tu és fiel"]) assert.equal(videoLink(text), null);
 });
 
 test("the check: words and the dialog's buttons", () => {

@@ -11,7 +11,7 @@ import { singerOf, PEDIDO_MAX } from "@/lib/console/pedidos";
 const SINGER_MAX = PEDIDO_MAX.singer;
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
-import { takeOutManyQuestion } from "@/lib/console/bulkDelete";
+import { takeOutManyQuestion, takenOutSay } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { useContextMenu } from "./ContextMenu";
 import useKeepInView from "./useKeepInView";
@@ -163,8 +163,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
         if (!(await ask(takeOutManyQuestion(rows.map((it) => it.title || typeLabel(it.type)))))) return;
         try {
             const failed = await takeOutMany(rows);
-            ms.clear();
-            onSay?.(`${rows.length - failed} ${rows.length - failed === 1 ? "item tirado" : "itens tirados"} da setlist.`);
+            if (!failed) ms.clear();
+            onSay?.(takenOutSay(rows.length, failed));
         } catch (err) { onSay?.(err?.message || "Não foi possível tirar os itens."); }
     };
     // Quem canta (owner 2026-11-10): who sings an item is the item's own
