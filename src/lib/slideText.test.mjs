@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { drawsText, lyricsEffect, cased } from "./slideText.js";
 import { currentSlide } from "../../shared/live-state.mjs";
+import { songSlidesFor } from "./songImport.js";
 
 const css = readFileSync(new URL("../components/screen/screen.css", import.meta.url), "utf8");
 const renderer = readFileSync(new URL("../components/screen/ScreenRenderer.jsx", import.meta.url), "utf8");
@@ -17,8 +18,19 @@ test("a slide with no words draws no text element: no empty band or block (DEZ-1
     assert.equal(drawsText({ text: "Legenda", image_url: "/media/a.png" }), true, "a picture with its words");
     assert.equal(drawsText({ text: "" }, { text: "Porque Deus", version: "NVI" }), true, "a second edition");
     // The renderer asks it, and nothing else, whether to draw the element.
-    assert.match(renderer, /const words = drawsText\(slide, pair\);/);
+    assert.match(renderer, /const words = drawsText\(slide, pair \|\| chorded\);/);
     assert.match(renderer, /\) : words && \(\s*<div ref=\{textRef\}/);
+});
+
+test("a part with no lyrics keeps the musicians' note on a screen with Anotações; the introduction draws nothing", () => {
+    const { slides, chordedSlides } = songSlidesFor({ lyrics: "[Verso]\n[G]Grande é o Senhor\n\n[Solo]\n// só violão\n\nE mui digno" });
+    assert.equal(slides[1].text, "");
+    assert.equal(chordedSlides[1], "// só violão", "the twin ScreenRenderer gets from twinFor");
+    assert.equal(drawsText(slides[1], chordedSlides[1]), true);
+    assert.equal(drawsText(slides[1], null), false, "Anotações off");
+    // In the introduction content.index is 0 already: the first slide's twin is not its words.
+    assert.equal(currentSlide({ kind: "lyrics", slides, index: 0, intro: true }), null);
+    assert.match(renderer, /const current = currentSlide\(content\);[\s\S]*const chorded = lyrics && current \? twinFor\(/);
 });
 
 test("letters in degradê are never split: the pieces would be invisible (DEZ-132)", () => {

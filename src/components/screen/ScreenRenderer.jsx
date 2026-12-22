@@ -438,7 +438,8 @@ function useFit(on, lines, size, nudge, deps) {
 function Content({ content, showTitle = true, still = false }) {
     const style = slideStyle(content);
     // The item's own choice (Camadas) wins over the church's (showTitle).
-    const slide = currentSlide(content) || { text: "" };
+    const current = currentSlide(content); // null in the introduction
+    const slide = current || { text: "" };
     // A part with no lyrics (Ministração, a solo): only the background, no title.
     const silent = content.kind === "lyrics" && !slide.text && !slide.image_url;
     const titled = silent ? false : style.title === "hide" ? false : style.title === "show" ? true : showTitle;
@@ -458,13 +459,13 @@ function Content({ content, showTitle = true, still = false }) {
     const bible = content.kind === "bible";
     const lyrics = content.kind === "lyrics";
     const show = content.show || {};
-    const chorded = lyrics ? twinFor(content.stage, content.index, slide.text, { chords: show.chords, annotations: show.annotations }) : null;
+    const chorded = lyrics && current ? twinFor(content.stage, content.index, slide.text, { chords: show.chords, annotations: show.annotations }) : null;
     const reference = slide.ref || content.ref?.reference || content.title;
     const key = `${content.startedAt}:${content.index}`;
     // Two editions: each block says its sigla, so the reference drops it.
     const pair = bible && slide.pair?.text ? slide.pair : null;
     const refMode = pair && style.ref_line !== "none" ? "plain" : style.ref_line;
-    const words = drawsText(slide, pair);
+    const words = drawsText(slide, pair || chorded);
     const { boxRef, textRef, probeRef, fit } = useFit(words, lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
     const body = bible ? verseNodes(slide.text, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
     // Before the first measure the nudge is as the theme says (cqw); then

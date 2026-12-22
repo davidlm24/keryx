@@ -5,7 +5,9 @@
 // Whether a slide has words to draw. The introduction and a part with no
 // lyrics ([Ministração], a solo) have none, so no text element either: a
 // theme's band or block stayed on the screen, an empty box (DEZ-103).
-export const drawsText = (slide, pair) => Boolean(slide?.text || pair);
+// `more`: a second edition, or the slide's twin — a screen with Anotações
+// draws the musicians' note of a part with no lyrics ("// só violão").
+export const drawsText = (slide, more) => Boolean(slide?.text || more);
 
 // Foco aleatório ("focus") and Revelar por linha ("lines") animate pieces of
 // the lyrics; "" is every other case, drawn whole. Letters in degradê are
