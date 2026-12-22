@@ -10,7 +10,7 @@
 // w, h), each with a rule for when it shows, a text look (size in cqmin,
 // font, weight, colour, alignment) and the options of its type. Pure (no
 // React, tested in layouts.test.mjs): the renderer and the editor only draw.
-import { toolTime, slideProgress, mainLayer, livePosition, airedAt, revealStep } from "../../shared/live-state.mjs";
+import { toolTime, slideProgress, mainLayer, livePosition, airedAt, revealStep, layerHidden } from "../../shared/live-state.mjs";
 import { classText } from "./activity.js";
 import { captionParts, airFor } from "./console/caption.js";
 
@@ -412,6 +412,8 @@ export function videoOnAir(live) {
 // Escola item with the words its activity still hides as gaps, `step` for its
 // answer (stageLines) and none of the teacher's notes (DEZ-343).
 export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null, teacher = false } = {}) {
+    // Camadas' eye on Texto principal: the church sees no text, the musicians do.
+    if (!teacher && layerHidden(live, "content")) live = { ...live, content: null };
     const base = baseContext({ live, now, upcoming, hasService, church, teacher });
     const video = videoOnAir(live);
     const videoTakes = Boolean(video) && (elements || []).some((e) => e.when === "video" && !e.hidden);
@@ -425,6 +427,13 @@ export function layoutContext({ live, now, upcoming = [], hasService, church = n
         elapsed: video.playback ? Math.max(0, Math.floor(livePosition(video.playback, now))) : 0,
     };
 }
+
+// Tela preta and the Logo cover a public screen's drawing whole: its Projeção
+// element went dark and the elements around it (a Letra atual, the clock, the
+// Aviso rápido) stayed in sight. `state` is the screen's view (prefState: a
+// screen of avisos alone is never covered). The Palco's and the Pastor's are
+// not the church's, and the editor's canvas has to stay in sight.
+export const coversDrawing = (state, { teacher = false, ghost = false } = {}) => !teacher && !ghost && (state?.screen === "black" || state?.screen === "logo");
 
 const forClass = (c) => (c?.ref?.materialId ? { ...c, stage: {}, slides: c.slides.map((s, i) => ({ ...s, text: classText(s, revealStep(c, i)) })) } : c);
 
