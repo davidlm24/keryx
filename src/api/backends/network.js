@@ -7,20 +7,28 @@
 import { initialConnection, nextConnection } from "../../lib/network/connection.js";
 
 const RELOAD_AFTER_AUTH_LOSS_MS = 2000;
-const SCREEN_ID = "keryx.screenId";
+// The server's heartbeat comes every 10 s: this long without a word and the
+// link is dead, whatever the stream says (the phone's STALE_MS).
+const SILENT_MS = 25000;
+const WATCH_MS = 5000;
+// The computer's clock and this device's moved apart by this much.
+const CLOCK_MS = 500;
 
 // This screen's own id (owner 2026-11-15, R2 = A): random letters and digits
-// kept in this browser, so the console can name it and choose what it shows
-// (electron/screenDevices.cjs). "" where storage is closed (a private tab):
-// then the screen is known by its address, as before.
-export function screenId() {
+// kept in this browser ("localStorage"), so the console can name it and
+// choose what it shows (electron/screenDevices.cjs); and this window's
+// ("sessionStorage"), since two windows of one browser share the first. ""
+// where storage is closed (a private tab): then the screen is known by its
+// address, as before.
+function ownId(storage) {
     try {
-        let id = localStorage.getItem(SCREEN_ID) || "";
+        const box = window[storage];
+        let id = box.getItem("keryx.screenId") || "";
         if (!/^[a-z0-9]{12,32}$/.test(id)) {
             const bytes = new Uint8Array(10);
             crypto.getRandomValues(bytes);
             id = Array.from(bytes, (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 16);
-            localStorage.setItem(SCREEN_ID, id);
+            box.setItem("keryx.screenId", id);
         }
         return id;
     } catch {
@@ -96,13 +104,40 @@ export function createNetworkBridge() {
         }
     }
 
+    // The live state again. One that fails is read at the next heartbeat.
+    let skew = NaN;
+    const reread = (at) => getJson("/api/live").then(({ data }) => {
+        skew = data ? at : NaN;
+        if (data) emitLive(data);
+    });
+
+    // A link can die without a word (the computer's Wi-Fi drops): the stream
+    // stays "open", or its next try hangs. A new one, whose onopen reads what
+    // was missed. Checked at once when a page comes back on screen: in the
+    // background its timers sleep.
+    let tried = 0;
+    const watch = () => {
+        if (Date.now() - Math.max(tried, lastEventAt) < SILENT_MS) return;
+        source?.close();
+        source = null;
+        onConn("error");
+        connect();
+    };
+
     function connect() {
         if (source) return;
+        if (!tried) {
+            setInterval(watch, WATCH_MS);
+            window.addEventListener("pageshow", watch);
+            document.addEventListener("visibilitychange", watch);
+        }
+        tried = Date.now();
         // Which page this screen shows, for the console's list of screens,
         // and this screen's own id (the console names it and sends it to a page).
-        const id = screenId();
+        const id = ownId("localStorage");
+        const win = ownId("sessionStorage");
         const picked = pickedHere();
-        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}` : ""}${picked ? "&picked=1" : ""}`);
+        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}&win=${win}` : ""}${picked ? "&picked=1" : ""}`);
         source.onmessage = (event) => {
             heard();
             let change;
@@ -119,7 +154,15 @@ export function createNetworkBridge() {
                 }
             }
         };
-        source.addEventListener("hb", heard);
+        source.addEventListener("hb", (event) => {
+            heard();
+            // The heartbeat says the computer's time: a TV that just learned
+            // the date, or a PC whose clock was corrected, had the timer and
+            // the video wrong until the next change on air. A late heartbeat
+            // only costs a read more.
+            const at = JSON.parse(event.data).t - Date.now();
+            if (!(Math.abs(at - skew) < CLOCK_MS)) reread(at);
+        });
         // The console chose another page for this screen ("Mostra ▾"): a full
         // load, so the stream comes back saying the new page.
         source.addEventListener("nav", (event) => {
@@ -140,7 +183,7 @@ export function createNetworkBridge() {
             // again here.
             if (wasOpen) {
                 window.dispatchEvent(new Event("online"));
-                getJson("/api/live").then((res) => { if (res.data) emitLive(res.data); });
+                reread(skew);
             }
             wasOpen = true;
             heard();
