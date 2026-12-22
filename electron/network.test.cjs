@@ -281,4 +281,20 @@ test("opening a door while the settings file is only read now: its own values st
     // The same press again does what it says.
     await t.n.ops.setPhones(null, true);
     assert.deepEqual([t.saved.network.phones.enabled, t.saved.network.remote.enabled, t.saved.network.team.enabled], [true, true, false]);
+    // Celulares off keeps each door's own switch: the door asked for is on in
+    // the file, and the press refused opened both by turning Celulares on.
+    const off = () => ({ ...closed(), remote: { ...closed().remote, enabled: true } });
+    for (const op of ["setRemote", "setTeam"]) {
+        t = late(off());
+        await assert.rejects(t.n.ops[op](null, true), /só foram lidos agora/);
+        assert.deepEqual(t.saved.network, off(), op);
+        assert.deepEqual(t.n.info().phones, { enabled: false });
+        await t.n.ops[op](null, true);
+        assert.deepEqual(t.n.info().phones, { enabled: true }, "asked again, over what the page now shows");
+    }
+    // A church from before the main switch, its doors off.
+    const before = () => ({ secret: "s", remote: closed().remote, team: { ...closed().team, enabled: false } });
+    t = late(before());
+    await assert.rejects(t.n.ops.setPhones(null, true), /só foram lidos agora/);
+    assert.deepEqual(t.saved.network, before());
 });
