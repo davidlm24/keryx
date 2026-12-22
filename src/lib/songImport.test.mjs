@@ -504,10 +504,11 @@ test("a row between // is sung wherever the lyrics come from, and the import say
     // "// suave" and "//Deus poderoso", which no // closes on its row: two.
     assert.equal(noteRows(raw), 2);
     assert.equal(noteRows("//Santo// 2x\nCantarei // forte\n//\n"), 0, "a sung row with a note is still a row");
+    assert.equal(noteRows("Cantarei //de todo o coração//\nSanto //é o Senhor// 2x\nhttps://x.org/a//b"), 2, "a repeat in the middle of a row loses its words too");
     assert.deepEqual([noteRowsSay(0), noteRowsSay(1), noteRowsSay(2)], ["", "1 linha virou anotação", "2 linhas viraram anotação"]);
     const kept = { title: "Outra", lyrics: "// suave\num", slides: [] };
     const { items } = importPlan([{ name: "a.txt", format: "texto", rows: [{ ...row, artist: "Fulano" }, { title: "Sem", lyrics: "um", slides: [] }] }, { name: "k.json", format: "KERYX", rows: [kept] }]);
-    assert.equal(importRowMeta(items[0]), "Fulano · 2 linhas viraram anotação");
+    assert.equal(importRowMeta(items[0]), "2 linhas viraram anotação · Fulano", "first: a long artist never cuts it");
     assert.deepEqual(items.map((it) => it.notes || 0), [2, 0, 0], "KERYX's own export: they were notes already");
     assert.equal("notes" in items[0].row, false, "never into the library");
     assert.equal(importSummary({ made: 2, notes: 2 }), "2 músicas importadas · 2 linhas viraram anotação.");

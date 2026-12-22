@@ -161,10 +161,11 @@ export function readSongFile(name, raw, { lines = 0 } = {}) {
 
 // -- Importar músicas (ImportSongsDialog) ---------------------------------------
 
-// The rows of a lyric that are only a musicians' note ("// suave"): the import
-// says how many (owner 2026-12-22, DEZ-312), for a printed lyric may have
-// written // for something else and those never reach the projector.
-export const noteRows = (lyrics) => String(lyrics || "").split(/\r?\n/).filter((row) => isNoteLine(row) && noteOf(row)).length;
+// The rows of a lyric that are only a musicians' note ("// suave"), or whose
+// note closes a mark opened after the first words ("Santo //é o Senhor//"):
+// the import says how many (owner 2026-12-22, DEZ-312), for a printed lyric
+// may have written // for something else and those never reach the projector.
+export const noteRows = (lyrics) => String(lyrics || "").split(/\r?\n/).filter((row) => /[^\s:]\/\//.test(noteOf(row)) || (isNoteLine(row) && noteOf(row))).length;
 export const noteRowsSay = (n) => (n ? `${n} ${n === 1 ? "linha virou" : "linhas viraram"} anotação` : "");
 
 // What the import will do, file by file: one item per song (ok, or
@@ -206,7 +207,7 @@ export function importRowMeta(item) {
     if (item.status === "bad") return item.reason;
     if (item.status === "repeated") return item.where === "library" ? "parece repetida · já está na biblioteca" : "parece repetida · já está nesta importação";
     const { row } = item;
-    return [row.artist, row.song_key && `Tom ${row.song_key}`, noteRowsSay(item.notes)].filter(Boolean).join(" · ");
+    return [noteRowsSay(item.notes), row.artist, row.song_key && `Tom ${row.song_key}`].filter(Boolean).join(" · ");
 }
 export function importRowSize(row) {
     const slides = listOf(row?.slides);
