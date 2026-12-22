@@ -138,7 +138,7 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, bibleKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, bibleKey, slideKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
@@ -1225,6 +1225,9 @@ export default function Console() {
                 if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
                 if (ref) return;
             }
+            // 1–9 and R: the song on air, never in the Bíblia (bibleKey above).
+            const jump = env === "biblia" ? null : slideKey(e, letters);
+            if (jump && !e.repeat && liveKeyPasses("slide", { ...over, window: winOpen && winTop?.page !== "school" })) c.jumpTo(jump);
             const action = liveAction(e, letters);
             if (!action) return;
             const keyAt = performance.now();

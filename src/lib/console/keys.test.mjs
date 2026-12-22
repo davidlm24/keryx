@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, slideKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -343,10 +343,48 @@ test("with something open over the Bíblia a reference's letter does nothing: ne
     assert.equal(bibleKey({ key: "L", shiftKey: true, target: { tagName: "BODY", closest: () => null } }, "shift", true), null, "com Shift it is the Logo's");
 });
 
+// Mark 16 (owner 2026-12-22, UX-018): 1 to 9 and R jump on the song on air,
+// under the same choice as B, L and C.
+test("1 to 9 and R: ligadas, com Shift, desligadas; never typing, never with Ctrl or Alt", () => {
+    const at = (k, target = nothing, mods = {}, letters = "on") => slideKey({ key: k, target, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods }, letters);
+    for (let n = 1; n <= 9; n++) assert.equal(at(String(n)), n);
+    assert.equal(at("0"), null);
+    assert.deepEqual([at("r"), at("R")], ["chorus", "chorus"], "Caps Lock too, as B");
+    assert.equal(at("5", button), 5, "from a focused button, as B");
+    assert.equal(at("5", tab), 5);
+    assert.equal(at("5", input), null, "typing");
+    assert.equal(at("r", input), null);
+    assert.equal(at("r", el("SELECT", ["select"], ["select"])), null, "a select keeps its type-ahead");
+    for (const mod of ["ctrlKey", "altKey", "metaKey"]) { assert.equal(at("1", nothing, { [mod]: true }), null, mod); assert.equal(at("r", nothing, { [mod]: true }), null, mod); }
+    // Com Shift: the row's digit is a sign there (Shift+1 = "!"), so the key itself says it.
+    assert.equal(at("!", nothing, { shiftKey: true, code: "Digit1" }, "shift"), 1);
+    assert.equal(at("(", nothing, { shiftKey: true, code: "Digit9" }, "shift"), 9);
+    assert.equal(at(")", nothing, { shiftKey: true, code: "Digit0" }, "shift"), null);
+    assert.equal(at("R", nothing, { shiftKey: true, code: "KeyR" }, "shift"), "chorus");
+    assert.equal(at("R", nothing, { code: "KeyR" }, "shift"), null, "Caps Lock is not Shift");
+    assert.equal(at("3", nothing, { code: "Digit3" }, "shift"), null, "a stray 3 does nothing");
+    assert.equal(at("!", nothing, { shiftKey: true, code: "Digit1" }), null, "ligadas: Shift+1 is a sign");
+    for (const k of ["1", "r"]) for (const shiftKey of [false, true]) assert.equal(at(k, nothing, { shiftKey, code: k === "1" ? "Digit1" : "KeyR" }, "off"), null);
+    // Not the outputs' (screenKeys.js) nor the phone's: the console alone.
+    for (const k of ["1", "r"]) assert.equal(key(k, nothing), null);
+    assert.equal(liveKeyPasses("slide", { popover: "outs" }), false);
+    assert.equal(liveKeyPasses("slide", { window: true }), false);
+    // Named where it works, and off with the letters.
+    const listed = (letters) => shortcutsFor(letters).filter((s) => s.action === "slide" || s.action === "chorus").map((s) => s.keys);
+    assert.deepEqual(listed("on"), ["1 a 9", "R"]);
+    assert.deepEqual(listed("shift"), ["Shift+1 a 9", "Shift+R"]);
+    assert.deepEqual(listed("off"), []);
+    for (const letters of ["on", "shift"]) assert.match(LETTER_KEYS_HINT[letters], /1 a 9/);
+});
+
 test("the shortcut list and the keys never drift apart, for every choice of the letter keys", () => {
     const body = { tagName: "BODY", closest: () => null };
     for (const [letters] of LETTER_KEYS) {
-        const press = (probe) => liveAction({ target: body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...probe }, letters);
+        const press = (probe) => {
+            const e = { target: body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...probe };
+            const jump = slideKey(e, letters);
+            return liveAction(e, letters) || (jump && (jump === "chorus" ? "chorus" : "slide"));
+        };
         const listed = new Set();
         for (const s of shortcutsFor(letters)) {
             for (const [action, probe] of [[s.action, s.probe], ...(s.also || [])]) {
@@ -358,15 +396,15 @@ test("the shortcut list and the keys never drift apart, for every choice of the 
         // Every action the console handles is in the list ("blur" is only
         // leaving a text field): sweep the keys.
         const handled = new Set();
-        for (const k of ["Enter", "Escape", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "b", "B", "l", "L", "c", "C", "/", "?", "f", "z"]) {
+        for (const k of ["Enter", "Escape", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "b", "B", "l", "L", "c", "C", "/", "?", "f", "z", "1", "9", "r", "R"]) {
             for (const mods of [{}, { shiftKey: true }, { ctrlKey: true }]) {
                 const a = press({ key: k, ...mods });
                 if (a) handled.add(a);
             }
         }
         for (const action of handled) assert.ok(listed.has(action), `${letters}: ${action} is not in the shortcut list`);
-        if (letters === "on") for (const a of ["send", "next", "prev", "selUp", "selDown", "black", "logo", "clear", "end", "undo", "search", "help", "play"]) assert.ok(handled.has(a), a);
-        if (letters === "off") for (const a of ["black", "logo", "clear", "help"]) assert.ok(!listed.has(a), `off: ${a} listed`);
+        if (letters === "on") for (const a of ["send", "next", "prev", "selUp", "selDown", "black", "logo", "clear", "end", "undo", "search", "help", "play", "slide", "chorus"]) assert.ok(handled.has(a), a);
+        if (letters === "off") for (const a of ["black", "logo", "clear", "help", "slide", "chorus"]) assert.ok(!listed.has(a), `off: ${a} listed`);
     }
     assert.deepEqual(SHORTCUTS, shortcutsFor("on"));
     assert.ok(shortcutsFor("on").some((s) => s.keys.startsWith("Ctrl+=")), "the console's zoom is listed");

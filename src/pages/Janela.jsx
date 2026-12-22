@@ -52,7 +52,7 @@ import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, createLeaving } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
-import { liveAction, focusKind, escapeTarget, overConsole, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, focusKind, slideKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
 import { preparedSay } from "@/lib/console/sendBlock";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { openLayers } from "@/lib/console/layerStore";
@@ -326,6 +326,9 @@ function DetachedPage() {
         const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, dialog: openLayers.any() };
         // Rows marked and the focus nowhere: Delete and Ctrl+A are that list's (UX-017).
         if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
+        // 1–9 and R: the song on air, where the console's live keys are.
+        const jump = winTop?.page === "school" || winTop?.page === "panel" ? slideKey(e, letters) : null;
+        if (jump && !e.repeat && liveKeyPasses("slide", over)) c.jumpTo(jump);
         if (!action) return;
         const keyAt = performance.now();
         if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
