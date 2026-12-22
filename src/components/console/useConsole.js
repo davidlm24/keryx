@@ -17,6 +17,7 @@ import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed, startArgs } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
+import { playedOut } from "@/lib/console/player";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
@@ -489,8 +490,10 @@ export function useConsole() {
         // A Fim that arrived late (something else is on air already) ended nothing.
         if (ended && after?.content) return;
         keepLast(before, after);
-        // A fundo musical plays on through Esc (owner 2026-12-01): the toast says so.
-        const what = before?.audio?.bed ? "projeção encerrada; o fundo musical continua." : before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
+        // A fundo musical plays on through Esc (owner 2026-12-01): the toast
+        // says so, unless it had already played out.
+        const plays = before?.audio?.bed && !playedOut(before, "audio");
+        const what = plays ? "projeção encerrada; o fundo musical continua." : before?.audio && !before.audio.bed ? "projeção encerrada e música parada." : "projeção encerrada.";
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
         const kept = ended ? after : null;

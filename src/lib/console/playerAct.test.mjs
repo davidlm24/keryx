@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyOp, emptyState, livePosition, playbackPlan } from "../../../shared/live-state.mjs";
+import { playerAct, playerOver } from "./playerAct.js";
+
+const T0 = 1_000_000;
+const S = 1000;
+const LENGTH = 240;
+const url = "keryx-media://fundo.mp3";
+const start = (op, args) => applyOp(emptyState(T0), op, args, T0);
+// What the sound engine's element, stopped at the file's end, does with it.
+const plan = (live, now) => playbackPlan({ currentTime: LENGTH, paused: true, ended: true, duration: LENGTH }, live.audio.playback, now);
+const act = (live, action, now, extra = {}) => {
+    const op = playerAct({ live, layer: "audio", action, now, reported: LENGTH, ...extra });
+    return op ? applyOp(live, op[0], op[1], now) : live;
+};
+
+// A fundo musical of 4 min that ended 160 s ago (audit DEZ-391): the file's end
+// is only marked, its clock runs on.
+const single = applyOp(start("audio.show", { url, title: "Fundo", bed: true }), "audio.ended", { url }, T0 + LENGTH * S);
+// A list stops, paused, at its last track.
+const list = applyOp(start("audio.playlist", { items: [{ url: "keryx-media://a.mp3" }, { url }], index: 1 }), "audio.advance", { fromIndex: 1 }, T0 + LENGTH * S);
+
+test("a finished file or list: Tocar starts it again, at once (DEZ-391)", () => {
+    const now = T0 + 400 * S;
+    for (const live of [single, list]) {
+        assert.equal(playerOver(live, "audio", now, LENGTH), true);
+        // Space and the menu know no length: the end's mark is enough.
+        for (const extra of [{}, { reported: null }]) {
+            const again = act(live, "toggle", now, extra);
+            assert.deepEqual([again.audio.playback.paused, again.audio.playback.position, again.audio.playback.at], [false, 0, now]);
+            assert.deepEqual(plan(again, now), { volume: 1, seek: 0, play: true });
+            assert.equal(playerOver(again, "audio", now + 9 * S, LENGTH), false, "the old mark is of the time before");
+            // Then the button is Pausar and Tocar again.
+            const held = act(again, "toggle", now + 10 * S);
+            assert.deepEqual([held.audio.playback.paused, held.audio.playback.position], [true, 10]);
+            assert.equal(livePosition(act(held, "toggle", now + 20 * S).audio.playback, now + 21 * S), 11);
+        }
+    }
+    // At the Início, when it has one: the Mídia row's, or the song's.
+    const rows = [{ id: "m1", type: "audio", file_url: url, start_at: 4 }];
+    const cut = applyOp(start("audio.show", { url, id: "m1" }), "audio.ended", { url }, T0 + LENGTH * S);
+    assert.equal(act(cut, "toggle", now, { rows }).audio.playback.position, 4);
+    // Its second end is an end too (the Setlist automática reads the mark).
+    const again = act(single, "toggle", now);
+    assert.equal(applyOp(again, "audio.ended", { url }, now + LENGTH * S).ended.at, now + LENGTH * S);
+});
+
+test("a finished file: −10 counts from its end, not from the clock that ran on", () => {
+    const now = T0 + 400 * S;
+    const back = act(single, "back", now);
+    assert.equal(back.audio.playback.position, LENGTH - 10);
+    assert.deepEqual(plan(back, now), { volume: 1, seek: LENGTH - 10, play: true });
+    assert.equal(act(list, "back", now).audio.playback.position, LENGTH - 10);
+});
+
+test("while it plays: the buttons as they were, kept after the Início and within the end", () => {
+    const live = start("audio.show", { url, id: "m1" });
+    const at = (sec) => T0 + sec * S;
+    assert.equal(playerOver(live, "audio", at(100), LENGTH), false);
+    assert.equal(playerOver(live, "audio", at(241), LENGTH), true, "past the file's own length, no mark yet");
+    assert.equal(playerOver(live, "audio", at(241)), false, "nothing says how long it is");
+    assert.equal(act(live, "toggle", at(100)).audio.playback.paused, true);
+    assert.equal(act(live, "forward", at(100)).audio.playback.position, 110);
+    assert.equal(act(live, "forward", at(100), { end: 105 }).audio.playback.position, 105, "the Fim");
+    const rows = [{ id: "m1", type: "audio", file_url: url, start_at: 30 }];
+    assert.equal(act(live, "back", at(35), { rows }).audio.playback.position, 30);
+    assert.equal(act(live, "prev", at(35), { rows }).audio.playback.position, 30);
+    assert.equal(act(live, "seek", at(35), { pos: 500 }).audio.playback.position, LENGTH);
+    assert.equal(playerAct({ live, layer: "audio", action: "volume", now: at(1), volume: 0.4 })[1].volume, 0.4);
+    assert.equal(playerAct({ live, layer: null, action: "toggle", now: at(1) }), null);
+    assert.equal(playerOver(null, "audio", at(1)), false);
+});

@@ -16,14 +16,13 @@ import { pedidoMediaKind } from "./pedidos.js";
 import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, teamState, pulpitState, messageRow, sameMessage, requestsPage, songTextOf } from "./remote.js";
 import { isSection, neighbours } from "./setlist.js";
 import { playerLayer, playerLayers, playerOp, videoSwap, followsItem, clockFollow } from "./player.js";
+import { playerAct } from "./playerAct.js";
 import { followAction } from "./followWords.js";
 import { referenceNums } from "./bibleVerses.js";
 import { lookDefaults } from "./lookDefaults.js";
 import { formatReference, BIBLE_VERSIONS } from "../bibleBooks.js";
 import { timerChoices } from "./timerPresets.js";
 import { orderPresets } from "./alertPresets.js";
-import { livePosition } from "../../../shared/live-state.mjs";
-import { startFrom, fromOp } from "./songEnd.js";
 
 const M = PROTOCOL.messages;
 const STATUS = PROTOCOL.codes;
@@ -70,10 +69,10 @@ async function player({ d, live, args }) {
     if (args.do === "volume" && args.volume === undefined) return refuse("Comando inválido.", 400);
     if (args.do === "seek" && args.to === undefined) return refuse("Comando inválido.", 400);
     // As the console's player: the item's length, else what its output reported, else the song's.
-    const duration = item.duration || d.reportedDuration?.(layer, item.url) || (followsItem(follow, item) ? follow.length || null : null);
-    const pos = args.do === "seek" ? args.to : livePosition(item.playback, d.now());
-    // Never before the song's Início (the phone's bar stays in the file's time).
-    const op = fromOp(playerOp(live, layer, args.do, { pos, duration, volume: args.volume === undefined ? null : args.volume / 100 }), startFrom(live, item));
+    const reported = d.reportedDuration?.(layer, item.url) || null;
+    const end = item.duration || reported || (followsItem(follow, item) ? follow.length || null : null);
+    // Never before the Início (the phone's bar stays in the file's time).
+    const op = playerAct({ live, layer, action: args.do, now: d.now(), pos: args.do === "seek" ? args.to : null, volume: args.volume === undefined ? null : args.volume / 100, reported, end, rows: d.media });
     if (!op) return fail("nothing", args.do === "next" ? "Não há próxima faixa." : M.nothingPlaying);
     await d.callOp(op[0], op[1]);
     return ok(remoteSay("player", args.do === "volume" ? `volume ${args.volume}%` : PLAYER_WORD[args.do]));

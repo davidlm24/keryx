@@ -993,7 +993,7 @@ const OPS = {
     "audio.ended": (s, a, now) => {
         const audio = s.audio;
         if (!audio || audio.playlist || !isAbout(audio, a)) return null;
-        if (s.ended?.layer === "audio" && s.ended.url === audio.url && s.ended.at >= audio.shownAt) return null;
+        if (s.ended?.layer === "audio" && s.ended.url === audio.url && s.ended.at >= audio.playback.at) return null;
         return endedMark("audio", audio, now);
     },
     // Parar: the music stops, fading out over `fade` ms (live.leaving).
@@ -1057,7 +1057,8 @@ const OPS = {
     // `fade` (ms, Ao pausar o som, Rodada G3): pause brings the volume down
     // to 0 and only then pauses (playback.ramp; playbackPlan waits for it),
     // play brings it up from 0. A ramp starts where the sound is, so a quick
-    // Pausar-Tocar never clicks; a volume change keeps it.
+    // Pausar-Tocar never clicks; a volume change keeps it. Play with a `time`
+    // starts there, paused or not: Tocar on a file that played out.
     "transport": (s, { layer = "video", action, time, volume, fade }, now) => {
         oneOf(layer, ["media", "video", "audio"], "Camada");
         const current = need(s[layer], "em reprodução");
@@ -1069,7 +1070,8 @@ const OPS = {
             // A pause still fading out played on meanwhile: go on from there.
             const tail = pb.ramp?.to === 0 ? Math.min(Math.max(0, now - pb.ramp.at), pb.ramp.ms) / 1000 : 0;
             const from = pb.ramp ? playbackGain(pb, now) : 0;
-            playback = pb.paused ? ramped({ ...pb, paused: false, position: position + tail, at: now }, ms ? { at: now, ms, from, to: 1 } : null) : null;
+            const start = time === undefined ? position + tail : count(time, "Posição");
+            playback = pb.paused || time !== undefined ? ramped({ ...pb, paused: false, position: start, at: now }, ms ? { at: now, ms, from, to: 1 } : null) : null;
         } else if (action === "pause") {
             playback = pb.paused ? null : ramped({ ...pb, paused: true, position, at: now }, ms ? { at: now, ms, from: playbackGain(pb, now), to: 0 } : null);
         } else if (action === "seek") {

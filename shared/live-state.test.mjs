@@ -1508,6 +1508,12 @@ test("ended: a medium that played out is marked, a medium taken off is not", () 
     assert.equal(applyOp(played, "audio.ended", { url: MUSIC.url }, T0 + 5), played, "a second report changes nothing");
     assert.equal(applyOp(one, "audio.ended", { url: "keryx-media://other.mp3" }, T0 + 4), one, "another file");
     assert.equal(applyOp(tracks, "audio.ended", { url: MUSIC.url }, T0 + 4), tracks, "a list ends by audio.advance");
+    // Played again (Tocar with a `time`: from there, paused or not): a new end.
+    const replay = applyOp(played, "transport", { layer: "audio", action: "play", time: 2 }, T0 + 9);
+    assert.deepEqual([replay.audio.playback.paused, replay.audio.playback.position, replay.audio.playback.at], [false, 2, T0 + 9]);
+    assert.equal(applyOp(replay, "audio.ended", { url: MUSIC.url }, T0 + 20).ended.at, T0 + 20);
+    const stopped = applyOp(tracks, "audio.advance", { fromIndex: 0 }, T0 + 3);
+    assert.deepEqual(applyOp(stopped, "transport", { layer: "audio", action: "play", time: 0, fade: 200 }, T0 + 9).audio.playback, { paused: false, position: 0, at: T0 + 9, volume: 1, ramp: { at: T0 + 9, ms: 200, from: 0, to: 1 } });
     // It works locked: it puts nothing on air.
     assert.ok(WHILE_LOCKED.has("audio.ended"));
     assert.equal(applyOp(applyOp(one, "screens.lock", { locked: true }, T0), "audio.ended", { url: MUSIC.url }, T0 + 4).ended.layer, "audio");
