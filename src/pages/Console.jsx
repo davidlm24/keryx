@@ -699,7 +699,7 @@ export default function Console() {
     const sendStage = useCallback(async (given, opts) => {
         if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
-        if (!stage && env === "biblia") { c.say("Selecione versículos ou digite a referência."); return; }
+        if (!stage && env === "biblia") { c.say(bibleApiRef.current?.why || "Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
         // window is closed, without taking the keyboard from the console. The
         // outputs poll can be seconds old, so ask now (beside the send, which

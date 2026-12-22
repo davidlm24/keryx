@@ -19,7 +19,7 @@ export function streamCaption(state) {
     const raw = String(slide?.text || "").trim();
     if (!raw) return null;
     const bible = content.kind === "bible";
-    const text = bible ? withoutMarks(slide.text, slide.marks) : raw;
+    const text = bible ? withoutMarks(slide.text, slide.marks || slide.label) : raw;
     if (!text) return null;
     return {
         key: `${content.startedAt || 0}:${content.index || 0}`,

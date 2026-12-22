@@ -195,7 +195,9 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     }));
     ipcMain.handle("keryx:bible:status", bibleOp(() => bible.installedVersions(store)));
     ipcMain.handle("keryx:bible:online-chapter", bibleOp((_e, args) => bible.fetchOnlineChapter(args)));
-    ipcMain.handle("keryx:bible:install", bibleOp((_e, { version }) => bible.installFromSource(store, version)));
+    // An edition that came is told to every window, not only to the one that asked.
+    const installedNow = (res) => { if (res) bibleSetup?.push(); return res; };
+    ipcMain.handle("keryx:bible:install", bibleOp(async (_e, { version }) => installedNow(await bible.installFromSource(store, version))));
     // Buscar por palavra (electron/bibleSearch.cjs): { version, terms, books, limit }.
     const bibleSearch = createBibleSearch(store, { books: bible.BOOK_NAMES });
     ipcMain.handle("keryx:bible:search", bibleOp((_e, args) => bibleSearch(args)));
@@ -224,7 +226,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     };
     ipcMain.handle("keryx:bible:install-file", bibleOp(async (event, { version }) => {
         const file = await pickBible(event, `Escolha o arquivo da ${version}`);
-        return file ? bible.installFromFile(store, version, file.bytes, file.name) : null;
+        return installedNow(file ? await bible.installFromFile(store, version, file.bytes, file.name) : null);
     }));
     // Instalar uma edição própria…: read the file the church picks (what the
     // dialog shows), then install it with its sigla and name, or delete one.

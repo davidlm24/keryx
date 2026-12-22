@@ -344,10 +344,10 @@ function textExtra(style) {
 }
 
 // Bible slides carry "16 Porque Deus… 17 Porque…": the numbers become marks.
-// Which ones is src/lib/verseMarks.js (of: the slide, or its second edition).
-function verseNodes({ text, marks }, numbers = "sup") {
-    if (numbers === "hide") return withoutVerseMarks(text, marks);
-    const segs = verseSegments(text, marks);
+// Which ones is src/lib/verseMarks.js (by: the slide's marks, else its label).
+function verseNodes(text, numbers, by) {
+    if (numbers === "hide") return withoutVerseMarks(text, by);
+    const segs = verseSegments(text, by);
     if (segs.length === 1 && segs[0].n === null) return text;
     return segs.flatMap((x, i) => (x.n === null ? [x.text] : [<sup key={i}>{x.n}</sup>, x.text]));
 }
@@ -481,7 +481,7 @@ function Content({ content, showTitle = true, still = false }) {
     const pair = bible && slide.pair?.text ? slide.pair : null;
     const refMode = pair && style.ref_line !== "none" ? "plain" : style.ref_line;
     const { boxRef, textRef, probeRef, fit } = useFit(Boolean(slide.text || pair), lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
-    const body = bible ? verseNodes(slide, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
+    const body = bible ? verseNodes(slide.text, style.verse_numbers, slide.marks || slide.label) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
     // Before the first measure the nudge is as the theme says (cqw); then
     // the measured one, held inside the safe area (px).
     const shift = fit.shift === null ? (style.text_nudge ? `0 ${(style.text_nudge * 0.5625).toFixed(2)}cqw` : null) : fit.shift ? `0 ${fit.shift}px` : null;
@@ -514,7 +514,7 @@ function Content({ content, showTitle = true, still = false }) {
                         or under each other (style.pair), each with its sigla. */}
                     {pair ? (
                         <div className={`ks-pair is-${style.pair || "side"}`}>
-                            {[[body, refVersion(reference)], [verseNodes(pair, style.verse_numbers), pair.version]].map(([b, v], i) => (
+                            {[[body, refVersion(reference)], [verseNodes(pair.text, style.verse_numbers, pair.marks || slide.label), pair.version]].map(([b, v], i) => (
                                 <div key={i} className="ks-text" style={{ ...textStyle(style), ...textExtra(style) }}>{b}{v && <span className="ks-sigla">{v}</span>}</div>
                             ))}
                         </div>
