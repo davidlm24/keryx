@@ -118,16 +118,22 @@ export function Toggle({ title, sub, on, onChange, disabled = false, busy = fals
 
 // What the last command said; after Encerrar tudo it holds Desfazer for 8 s.
 // docked (the Controle, vistoria 2026-11-07): right above the dock, never
-// over it; the Equipe's sits under its strip.
+// over it; the Equipe's sits under its strip. A screen reader hears it from a
+// region that is always on the page (one born with its words in it is often
+// skipped: DEZ-225); the key says the same refusal again.
 export function Toast({ toast, onUndo, onClose, canUndo, docked = false }) {
-    if (!toast) return null;
     return (
-        <div className={`rm-toast ${docked ? "is-docked" : ""} ${toast.bad ? "is-bad" : ""}`} role="status" aria-live="polite" key={toast.id}>
-            <span>{toast.text}</span>
-            {toast.undo && canUndo
-                ? <button type="button" className="rm-toast-act" onClick={() => { onClose(); onUndo(); }}>Desfazer</button>
-                : <button type="button" className="rm-toast-x" onClick={onClose} aria-label="Fechar"><Icon name="x" size={16} /></button>}
-        </div>
+        <>
+            <span className="rm-sr" role="status" aria-live={toast?.bad ? "assertive" : "polite"}>{toast && <span key={toast.id}>{toast.text}</span>}</span>
+            {toast && (
+                <div className={`rm-toast ${docked ? "is-docked" : ""} ${toast.bad ? "is-bad" : ""}`} key={toast.id}>
+                    <span>{toast.text}</span>
+                    {toast.undo && canUndo
+                        ? <button type="button" className="rm-toast-act" onClick={() => { onClose(); onUndo(); }}>Desfazer</button>
+                        : <button type="button" className="rm-toast-x" onClick={onClose} aria-label="Fechar"><Icon name="x" size={16} /></button>}
+                </div>
+            )}
+        </>
     );
 }
 

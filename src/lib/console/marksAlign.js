@@ -117,13 +117,15 @@ export function alignBand(aligned, { play = "" } = {}) {
         text: check ? (cuts ? "Tracejadas até você usar. As laranja são trocas duvidosas ou estimadas: toque um pouco antes e confira." : "Tracejadas até você usar. As laranja ficaram onde as gravações menos se parecem: toque um pouco antes e confira.") : "Tracejadas até você usar. Toque e confira." };
 }
 
-// The band while it is offered after a swap, and while it runs.
+// The band while it is offered after a swap, and while it runs (`pct` apart:
+// the title is said once, the percentage is only seen, DEZ-224).
 export const offerWords = (count, from) => ({
     title: `${count === 1 ? "A marca é" : `As ${count} marcas são`} de ${q(from)}`,
     text: "Ajuste ao novo arquivo: o KERYX ouve os dois e leva cada marca ao mesmo ponto da música.",
 });
 export const runWords = (progress, from, play, door = "swap") => ({
-    title: `Ajustando as marcas ${door === "swap" ? "ao novo arquivo" : "a este arquivo"}… ${Math.round((progress || 0) * 100)}%`,
+    title: `Ajustando as marcas ${door === "swap" ? "ao novo arquivo" : "a este arquivo"}…`,
+    pct: Math.round((progress || 0) * 100),
     text: `Comparando a harmonia de ${q(from)}${play ? ` e ${q(play)}` : ""}.`,
 });
 

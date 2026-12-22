@@ -96,6 +96,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const sending = !readOnly && ref?.chapter && (marked || !air);
     return (
         <div className="rm-main is-split">
+            <span className="rm-sr" role="status">{plan && added === passage ? "Na setlist" : ""}</span>{/* first: the list is the last child (remote.css) */}
             {bar}
             <div className="rm-scroll rm-btext" ref={scroller}>
                 {!ref?.chapter && (
@@ -152,7 +153,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                             <div className="rm-sendrow">
                                 <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={!found?.ok} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
                                 {plan && (added === passage
-                                    ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
+                                    ? <span className="rm-b is-plan is-added"><Icon name="check" size={18} />Na setlist</span>
                                     : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={!found?.ok} label={`Adicionar ${label} à setlist`} then={() => setAdded(passage)}><Icon name="plus" size={18} />Setlist</Cmd>)}
                                 {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef((r) => ({ ...r, verseStart: null, verseEnd: null }))} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
                             </div>

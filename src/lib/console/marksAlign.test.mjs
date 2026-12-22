@@ -91,8 +91,10 @@ test("alignBand: the band's words", () => {
 
 test("the offer and the run", () => {
     assert.equal(offerWords(18, "ao vivo.mp4").title, "As 18 marcas são de “ao vivo.mp4”");
-    assert.equal(runWords(0.62, "ao vivo.mp4", "playback.mp3").title, "Ajustando as marcas ao novo arquivo… 62%");
-    assert.equal(runWords(0.3, "ao vivo.mp4", "playback.mp3", "other").title, "Ajustando as marcas a este arquivo… 30%");
+    const run = runWords(0.62, "ao vivo.mp4", "playback.mp3");
+    assert.equal(run.title, "Ajustando as marcas ao novo arquivo…");
+    assert.equal(run.pct, 62);
+    assert.equal(runWords(0.3, "ao vivo.mp4", "playback.mp3", "other").title, "Ajustando as marcas a este arquivo…");
 });
 
 test("otherWhy: what the door needs", () => {

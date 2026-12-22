@@ -1054,10 +1054,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         {align?.phase === "run" && (() => {
                             const w = runWords(align.progress, align.ref.name, align.play, align.door);
                             return (
-                                <div className="sync-note" role="status" aria-live="polite">
+                                <div className="sync-note">
                                     <span className="sync-note-t">
-                                        <b>{w.title}</b><span>{w.text}</span>
-                                        <span className="sync-bar" role="progressbar" aria-label="Ajuste das marcas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(align.progress * 100)}><i style={{ width: `${Math.round(align.progress * 100)}%` }} /></span>
+                                        <b><span role="status">{w.title}</span> {w.pct}%</b><span>{w.text}</span>
+                                        <span className="sync-bar" role="progressbar" aria-label="Ajuste das marcas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.pct}><i style={{ width: `${w.pct}%` }} /></span>
                                     </span>
                                     <Btn small onClick={cancelAlign} title="Para o cálculo: as marcas ficam como estavam · Esc">Cancelar</Btn>
                                 </div>

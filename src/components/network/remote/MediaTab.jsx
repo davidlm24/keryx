@@ -106,6 +106,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
     }
     return (
         <div className="rm-main is-split">
+            <span className="rm-sr" role="status">{plan && added === pick ? "Na setlist" : ""}</span>{/* first: the list is the last child (remote.css) */}
             <div className="rm-fix">
                 <label className="rm-field">
                     <Icon name="search" size={20} />
@@ -153,7 +154,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
                             ? <button type="button" className="rm-b is-go" disabled={!canPick} onClick={() => setWhere(true)}>Enviar ao ar · {picked.title}</button>
                             : <Cmd c={c} k="sendMedia" action="sendMedia" args={sendMediaArgs(picked.songId ? "songs" : chip, picked.songId || picked.id)} className="is-go" then={sentSong}>Enviar ao ar · {picked.title}</Cmd>}
                         {plan && (added === picked.id
-                            ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
+                            ? <span className="rm-b is-plan is-added"><Icon name="check" size={18} />Na setlist</span>
                             : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" label={`Adicionar ${picked.title} à setlist`} then={() => setAdded(picked.id)}><Icon name="plus" size={18} />Setlist</Cmd>)}
                         <button type="button" className="rm-b rm-unpick" onClick={() => setPick(null)} aria-label="Desfazer a escolha"><Icon name="x" size={18} /></button>
                     </div>
