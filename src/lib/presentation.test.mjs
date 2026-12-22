@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { applyOp, emptyState, mainLayer } from "../../shared/live-state.mjs";
 import { streamCaption } from "./streamCaption.js";
 import {
-    PPTX_HINT, PAGES_PENDING, PAGES_FAILED, pageScale, pagesOf, needsPages, presentationSlides, presentationStage, presentationBlock, stageBlock, pagesLabel, presentationMeta, presentationPreviewStatus, pdfFailure, pdfFailureMessage, playsInSequence, pagesWait, PAGES_WAIT_MS,
+    PPTX_HINT, PAGES_PENDING, PAGES_FAILED, pageScale, pagesOf, needsPages, presentationSlides, presentationStage, presentationBlock, stageBlock, pagesLabel, presentationMeta, presentationPreviewStatus, pdfFailure, pdfFailureMessage, playsInSequence, pagesWait, PAGES_WAIT_MS, pageFile, pagesGone,
 } from "./presentation.js";
 
 const pages = [{ url: "http://127.0.0.1:7700/media/a-1.jpg", w: 1920, h: 1080 }, { url: "http://127.0.0.1:7700/media/a-2.jpg", w: 1920, h: 1080 }];
@@ -25,6 +25,25 @@ test("which PDFs still need their pages, and the pages a row has", () => {
     assert.equal(needsPages({ ...pdf, pages: [], file_url: "keryx-media://a.pdf" }), false, "only a URL the window can load");
     assert.equal(needsPages({ type: "powerpoint", file_url: "http://x/a.pptx" }), false, "PowerPoint is never converted");
     assert.deepEqual(pagesOf({ pages: [{ url: "" }, null, pages[0]] }), [pages[0]]);
+});
+
+test("a PDF that is here while its pages' pictures are gone: no pages, so they are made again (DEZ-375)", () => {
+    const [first] = pages;
+    const here = { [pdf.file_url]: { exists: true }, [first.url]: { exists: false } };
+    assert.equal(pageFile(pdf), first.url);
+    assert.equal(pageFile({ ...pdf, pages: [] }), null);
+    assert.equal(pageFile({ ...pdf, type: "image" }), null, "only a PDF has pages");
+    assert.equal(pagesGone(pdf, here, new Set()), true);
+    assert.equal(pagesGone(pdf, here, new Set([first.url])), false, "the sync is bringing them: never made twice");
+    assert.equal(pagesGone(pdf, { ...here, [first.url]: { exists: true } }, new Set()), false);
+    assert.equal(pagesGone(pdf, { ...here, [pdf.file_url]: { exists: false } }, new Set()), false, "the PDF is gone too: nothing to make them from");
+    assert.equal(pagesGone(pdf, { [pdf.file_url]: { exists: true } }, new Set()), false, "nobody looked yet");
+    assert.equal(pagesGone(pdf, undefined, new Set()), false);
+    const row = { ...pdf, pagesMissing: true };
+    assert.deepEqual(pagesOf(row), []);
+    assert.equal(needsPages(row), true);
+    assert.equal(presentationBlock(row), PAGES_PENDING, "never on air as a broken picture");
+    assert.equal(presentationMeta(row), "Preparando páginas…");
 });
 
 test("a PDF with pages is a presentation stage: one slide per page, its title, ref { mediaId }", () => {
@@ -98,6 +117,14 @@ test("pagesWait: a PDF sent here goes now; one from another computer waits for t
     assert.equal(pagesWait(at(60 * 1000), { now }), PAGES_WAIT_MS - 60 * 1000);
     assert.equal(pagesWait(at(PAGES_WAIT_MS + 1), { now }), 0, "nobody sent them: this computer makes them");
     assert.equal(pagesWait({ type: "pdf" }, { now }), 0, "rows from before have no date to wait from");
+});
+
+test("pagesWait: pages gone on a computer that syncs wait from when they were missed: the waiting list may still come", () => {
+    const now = Date.parse("2026-10-16T20:00:00.000Z");
+    const old = { type: "pdf", created_date: "2026-01-01T00:00:00.000Z", pagesMissing: true };
+    assert.equal(pagesWait(old, { syncs: true, since: now - 1000, now }), PAGES_WAIT_MS - 1000);
+    assert.equal(pagesWait(old, { syncs: true, since: now - PAGES_WAIT_MS, now }), 0);
+    assert.equal(pagesWait(old, { syncs: false, since: now, now }), 0, "alone, nobody else has them");
 });
 
 test("pagesWait: only a computer that syncs waits; not known yet waits as before", () => {

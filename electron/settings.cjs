@@ -17,6 +17,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { retrying } = require("./retry.cjs");
+const { timeStamp } = require("./backup.cjs");
 
 const WAITS = [10, 40, 100];
 const READ_WAITS = [50, 150, 400, 900];
@@ -42,7 +43,7 @@ function createSettings(file, log = () => {}, { waits = WAITS, readWaits = READ_
         try { return parse(fs.readFileSync(bak, "utf8")); } catch { return null; }
     };
     const setAside = () => {
-        const aside = path.join(path.dirname(file), `settings-corrompido-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}.json`);
+        const aside = path.join(path.dirname(file), `settings-corrompido-${timeStamp(new Date())}.json`);
         try {
             retrying(() => fs.renameSync(file, aside), waits);
         } catch {

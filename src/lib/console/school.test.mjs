@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, teacherNotes, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
+import { changedFields } from "./rowSave.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -57,21 +59,20 @@ test("what saving says of the questions with no text (DEZ-349)", () => {
 test("a new material takes the turma it came from once, and never over what was typed (DEZ-328)", () => {
     const jovens = { id: "t1", name: "Jovens", age_group: "youth" };
     const blank = blankMaterial(null);
-    const orig = JSON.stringify(blank);
-    assert.equal(seedMaterial({ draft: blank, orig, classes: [], classId: "t1" }), null, "the turmas are still coming");
-    assert.equal(seedMaterial({ draft: blank, orig, classes: [jovens], classId: "" }), null, "from Todos: no turma");
-    const first = seedMaterial({ draft: blank, orig, classes: [jovens], classId: "t1" });
+    assert.equal(seedMaterial({ draft: blank, classes: [], classId: "t1" }), null, "the turmas are still coming");
+    assert.equal(seedMaterial({ draft: blank, classes: [jovens], classId: "" }), null, "from Todos: no turma");
+    const first = seedMaterial({ draft: blank, classes: [jovens], classId: "t1" });
     assert.deepEqual(first.draft, blankMaterial(jovens));
-    assert.equal(first.orig, JSON.stringify(first.draft), "nothing to save yet");
+    assert.deepEqual(changedFields(first.was, first.draft), [], "nothing to save yet");
     // Set to Todas as turmas and typed over: another presence, another list, the same draft.
     const typed = { ...first.draft, class_id: "", title: "Quiz", quiz_questions: [{ question: "Quem?" }] };
-    assert.equal(seedMaterial({ draft: typed, orig: first.orig, classes: [{ ...jovens }], classId: "t1", seeded: true }), null);
+    assert.equal(seedMaterial({ draft: typed, classes: [{ ...jovens }], classId: "t1", seeded: true }), null);
     // Typed before the turmas came: only the turma is filled in, and it still counts as not saved.
-    const early = seedMaterial({ draft: { ...blank, title: "Quiz" }, orig, classes: [jovens], classId: "t1" });
+    const early = seedMaterial({ draft: { ...blank, title: "Quiz" }, classes: [jovens], classId: "t1" });
     assert.deepEqual(early.draft, { ...blankMaterial(jovens), title: "Quiz" });
-    assert.notEqual(JSON.stringify(early.draft), early.orig);
+    assert.deepEqual(changedFields(early.was, early.draft), ["title"]);
     const chosen = { ...blank, title: "Quiz", class_id: "t2" };
-    assert.equal(seedMaterial({ draft: chosen, orig, classes: [jovens], classId: "t1" }).draft, chosen, "the turma chosen meanwhile stays");
+    assert.equal(seedMaterial({ draft: chosen, classes: [jovens], classId: "t1" }).draft, chosen, "the turma chosen meanwhile stays");
 });
 
 test("a material of a turma that was deleted is every turma's again (DEZ-345)", () => {
@@ -92,7 +93,10 @@ test("a material of a turma that was deleted is every turma's again (DEZ-345)", 
 test("Salvar waits for the file being copied, and says when a video or an image was saved with none", () => {
     const d = { ...blankMaterial(null), title: "Paulo", type: "video" };
     assert.equal(materialSaveBlock(d), "");
-    assert.equal(materialSaveBlock(d, { copying: true }), "O arquivo ainda está sendo copiado. Espere terminar para salvar.");
+    // The copy is waited for before the draft is read (useFileCopies), and the
+    // draft is checked again: it may have changed meanwhile.
+    const editor = readFileSync(new URL("../../components/console/MaterialView.jsx", import.meta.url), "utf8");
+    assert.match(editor, /if \(!\(await copies\.settle\("o material é salvo"\)\) \|\| refused\(\)\) return null;[^]*const sent = draftRef\.current;/);
     assert.equal(materialSaveBlock({ ...d, title: "  " }), "Dê um título ao material.");
     // Its right option left empty (DEZ-329): said by the same door.
     const noRight = { title: "Reis", type: "quiz", quiz_questions: [{ question: "Quem?", options: ["", "Davi", "Saul"], correct: 0 }] };
@@ -102,6 +106,8 @@ test("Salvar waits for the file being copied, and says when a video or an image 
     assert.equal(say(d), "Material salvo sem o arquivo: escolha o vídeo antes de projetar.");
     assert.equal(say({ ...d, type: "image" }), "Material salvo sem o arquivo: escolha a imagem antes de projetar.");
     assert.equal(say({ ...d, video_url: "keryx-media://v.mp4" }), "Material salvo · está na Prévia.");
+    const gone = { id: "m", ...d, video_url: "keryx-media://v.mp4" };
+    assert.equal(savedSay(gone, stageFromMaterial(gone, [{ file_url: gone.video_url, missing: true }])), "Material salvo. Arquivo não encontrado: Paulo. Localize o arquivo antes de projetar.", "it has a file: the one that is gone");
     assert.equal(say({ ...d, type: "quiz", quiz_questions: [{ question: "Quem?" }, { question: "", notes: "x" }] }), "Material salvo · está na Prévia · 1 pergunta sem texto fica de fora.");
     assert.match(say({ ...d, type: "truefalse", quiz_questions: [{ question: "a", explain: "x".repeat(501) }] }), /^Material salvo\. Afirmação: a explicação passa/);
 });

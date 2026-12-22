@@ -30,7 +30,12 @@ import { useChurchFonts } from "../console/useConsoleData";
 import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
-import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
+import { ConfirmContext } from "../console/ConfirmDialog";
+import { deleteSeveral } from "../console/bulkActions";
+import { useRowFollow } from "../console/useRowFollow";
+import { useDraftQuestion } from "../console/useDraftRecovery";
+import { songRevision } from "@/lib/console/songRevision";
+import { saveRow, draftOver, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
 import { historyKey, hasOwnUndo } from "@/lib/editorHistory";
@@ -67,6 +72,8 @@ const BLANK = {
     background_image: "", background_fit: "", background_dim: "", background_blur: "",
 };
 const FIELDS = Object.keys(BLANK);
+// Saved together (rowSave.js): half of a background is another background.
+const GROUPS = [Object.keys(bgFields(null)), ["text_position", "text_nudge"]];
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const pick = (row) => { const out = { ...BLANK }; for (const k of FIELDS) if (row?.[k] != null) out[k] = row[k]; return { ...out, ...bgFields(bgSpec(row)) }; };
 
@@ -75,7 +82,7 @@ const pick = (row) => { const out = { ...BLANK }; for (const k of FIELDS) if (ro
 // Cancelar and Salvar tema as its actions; ⧉ Destacar from the window, or
 // onDetach) and no footer. Both hosts — the console's window and a detached
 // /Janela — mount it hosted; unhosted it keeps the panel header and footer.
-export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, escRef = null, leaveRef = null, active = true, hosted = false, onDetach = null }) {
+export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, onDeleted = null, escRef = null, leaveRef = null, active = true, hosted = false, onDetach = null }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colAjustes = useWinCol("theme.ajustes", { name: "Ajustes", def: 400, min: 340, max: 720 });
     const client = useQueryClient();
@@ -95,6 +102,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const askCtx = useContext(ConfirmContext);
     const churchFonts = useChurchFonts();
     const [busy, setBusy] = useState(false);
+    const saving = useRef(false);
     // What is being dragged: "move" (the box), "width" (its handles),
     // "margin" (the safe area's corners), or false.
     const [dragging, setDragging] = useState(false);
@@ -116,6 +124,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const [demo, setDemo] = useState({ n: 0, on: false });
     const showTransition = useCallback(() => setDemo((d) => ({ n: d.n + 1, on: true })), []);
     const loaded = useRef(false);
+    const rowRef = useRef(null); // the row as it was read
+    const adopt = (row) => { rowRef.current = row; const start = pick(row); setDraft(start); setSaved(start); resetHistory(start); };
     const screenRef = useRef(null);
     const drag = useRef(null);
     const dragFrame = useRef(0);
@@ -125,13 +135,23 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (isNew || loaded.current) return undefined;
         let alive = true;
         keryx.entities.ProjectionTheme.get(themeId)
-            .then((row) => { if (!alive) return; loaded.current = true; const start = pick(row); setDraft(start); setSaved(pick(row)); resetHistory(start); })
+            .then((row) => { if (!alive) return; loaded.current = true; adopt(row); })
             .catch((err) => { if (alive) setError(err?.message || "Tema não encontrado."); });
         return () => { alive = false; };
-    }, [themeId, isNew, resetHistory]);
+    }, [themeId, isNew, resetHistory]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const savedId = useRef(isNew ? "" : themeId);
     const dirty = useMemo(() => draft && !sameJson(draft, saved ?? { ...BLANK }), [draft, saved]);
+    const latest = useRef(draft);
+    latest.current = draft;
+    useRowFollow("ProjectionTheme", !dirty && !busy && !dragging ? rowRef.current : null, (row) => { if (sameJson(pick(row), saved)) rowRef.current = row; else adopt(row); });
+    // Kept on this computer while it is being made (DEZ-361).
+    const kept = useMemo(() => ({ saved, draft }), [saved, draft]);
+    const stamp = useMemo(() => (saved ? songRevision(saved) : "new"), [saved]);
+    const forget = useDraftQuestion(draft && `theme:${saved ? savedId.current : "new"}`, stamp, Boolean(dirty), kept, (d) => {
+        setSaved(d.saved);
+        setDraft(d.draft);
+    }, { ask: askCtx, active, what: saved ? `O tema "${(saved.name || "").trim() || "sem nome"}"` : "O novo tema", older: "O tema mudou depois." });
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const bg = bgSpec(draft || {});
     const setBg = (patch) => set(bgFields(patch && bg ? { ...bg, ...patch } : patch));
@@ -150,21 +170,37 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const name = (draft.name || "").trim();
         const data = { ...draft, name };
         if (!bgSpec(data)) { say(NEEDS_BG); chooseBg(); return null; }
+        // One save at a time: a held Ctrl+S made a new theme twice.
+        if (saving.current) return null;
+        saving.current = true;
         setBusy(true);
         try {
-            const row = isNew && !saved ? await keryx.entities.ProjectionTheme.create(data) : await keryx.entities.ProjectionTheme.update(savedId.current, data);
+            const rows = keryx.entities.ProjectionTheme;
+            const ask = (q) => (askCtx ? askCtx(q) : (say(`${q.title}.`), false));
+            const row = isNew && !saved ? await rows.create(data) : await saveRow({
+                was: saved, draft, fields: pick, groups: GROUPS, finish: (d) => ({ ...d, name: (d.name || "").trim() }),
+                read: () => rows.get(savedId.current),
+                update: (patch) => rows.update(savedId.current, patch),
+                create: (all) => rows.create(all),
+                overwrite: () => ask(movedQuestion("O tema", themeName(saved))),
+                recreate: () => ask(goneQuestion("O tema", themeName(saved), "Os cultos que usavam o tema excluído continuam sem ele.")),
+            });
+            if (!row) return null;
+            forget();
             savedId.current = row.id;
-            setSaved(pick(row));
+            rowRef.current = row;
+            loaded.current = true;
             const fresh = pick(row);
-            setDraft(fresh);
-            history.reset(fresh);
+            setSaved(fresh);
+            // What was changed while it was being saved stays, not saved yet.
+            const next = draftOver(draft, latest.current, fresh, GROUPS);
+            setDraft(next);
+            history.reset(next);
             say("Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
             onSaved?.(row);
-            setBusy(false);
             return row;
-        } catch (err) { say(err?.message || "Não foi possível salvar o tema."); }
-        setBusy(false);
-        return null;
+        } catch (err) { say(err?.message || "Não foi possível salvar o tema."); return null; }
+        finally { saving.current = false; setBusy(false); }
     };
     // The guard is the one question (Rodada C, ConfirmDialog), in the
     // console's window and in a detached /Janela alike; with no provider the
@@ -175,9 +211,14 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         return false;
     };
     const removeTheme = async () => {
-        if (askCtx) { if (!(await askCtx(deleteQuestion("o tema", draft.name || "Tema sem nome")))) return; }
-        else if (confirm !== "delete") { setConfirm("delete"); say(`Clique de novo para excluir "${draft.name || "o tema"}".`); return; }
-        try { await keryx.entities.ProjectionTheme.delete(savedId.current); say("Tema excluído."); (onSwitch || onClose)("new"); } catch (err) { say(err?.message || "Não foi possível excluir."); }
+        if (!askCtx && confirm !== "delete") { setConfirm("delete"); say(`Clique de novo para excluir "${draft.name || "o tema"}".`); return; }
+        try {
+            const [gone] = await deleteSeveral({ confirm: askCtx || (async () => true), say, entity: "ProjectionTheme", kind: "theme", rows: [{ id: savedId.current, name: draft.name }], nameOf: (t) => themeName(t) });
+            if (!gone) return;
+            forget();
+            onDeleted?.(gone.id);
+            (onSwitch || onClose)("new");
+        } catch (err) { say(err?.message || "Não foi possível excluir."); }
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
@@ -185,12 +226,14 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
             const a = await askCtx(unsavedQuestion(`O tema "${(draft?.name || "").trim() || "sem nome"}" tem mudanças não salvas.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
+        forget();
         onClose(all);
     };
     const switchTo = async (id) => {
         if (id === (savedId.current || themeId)) return;
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · escolha de novo para descartar."); return; }
         if (askCtx && !(await askDiscard())) return;
+        forget();
         onSwitch?.(id);
     };
     useUnsaved(dirty);

@@ -6,6 +6,7 @@ const os = require("node:os");
 const { EventEmitter } = require("node:events");
 const { segments, fadePlan, ffmpegArgs, mediaPathOf, fileNameFor, createLyricVideo } = require("./lyricVideo.cjs");
 const { cleanLeftovers } = require("./leftovers.cjs");
+const { halfCores } = require("./lowPriority.cjs");
 
 test("segments: the background before the first mark, each slide to the next, the last to the end", () => {
     assert.deepEqual(segments([12, 20, 30], 40), [
@@ -93,9 +94,17 @@ test("the song's Início: the video leaves out the part before it (2026-11-28)",
     assert.ok(!ffmpegArgs({ segs: segments([1], 10), fade: 0, frameFile: (f) => `F/${f}.png`, audio: "A/p.mp3", out: "O/z.mp4", total: 10 }).includes("-ss"));
 });
 
+// What capturePage gives: 2 × 1 pixels, BGRA. Compressing it to a PNG on the
+// main process is what held the live changes back (DEZ-208).
+const shot = (over = {}) => ({
+    getSize: () => ({ width: 2, height: 1 }),
+    toBitmap: () => Buffer.from([1, 2, 3, 255, 4, 5, 6, 255]),
+    toPNG: () => assert.fail("a PNG compressed on the main process"),
+    ...over,
+});
 // The exporter over a temp folder, a window that draws nothing and an ffmpeg
 // that only starts.
-function rig() {
+function rig({ held = [], image = shot() } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lyricvideo-test-"));
     const toolsDir = path.join(root, "tools");
     const tmpRoot = path.join(root, "tmp");
@@ -107,7 +116,7 @@ function rig() {
     class Win {
         constructor() {
             this.gone = false;
-            this.webContents = Object.assign(new EventEmitter(), { capturePage: async () => ({ toPNG: () => Buffer.from("png") }) });
+            this.webContents = Object.assign(new EventEmitter(), { capturePage: async () => image });
             wins.push(this);
         }
         loadURL() { return Promise.resolve(); }
@@ -115,14 +124,25 @@ function rig() {
         destroy() { this.gone = true; }
     }
     const killed = [];
+    const procs = [];
+    const lowered = [];
+    const told = [];
     const video = createLyricVideo({
         BrowserWindow: Win, dialog: { showSaveDialog: async () => ({ filePath: out }) }, url: "http://127.0.0.1/Render", webPreferences: {},
-        toolsDir, mediaDir: root, tmpRoot, log: { warn() {}, error() {} },
-        spawnProc: () => {
-            fs.writeFileSync(out, "half a video");
-            return Object.assign(new EventEmitter(), { pid: 1, stdout: new EventEmitter(), stderr: new EventEmitter() });
+        toolsDir, mediaDir: root, tmpRoot, log: { warn() {}, error() {} }, emit: (job) => told.push(job),
+        spawnProc: (exe, args) => {
+            fs.writeFileSync(args.at(-1), "the new video");
+            const proc = Object.assign(new EventEmitter(), { pid: 1, args, stdout: new EventEmitter(), stderr: new EventEmitter() });
+            procs.push(proc);
+            return proc;
         },
         killTree: (proc) => killed.push(proc.pid),
+        lower: (proc) => lowered.push(proc.pid),
+        // A name another program holds open: Windows refuses the rename.
+        rename: (from, to) => {
+            if (held.includes(path.basename(to))) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+            fs.renameSync(from, to);
+        },
     });
     const song = { title: "Canto", doc: { content: { slides: [{ text: "a", start: 0 }] } }, total: 30, fade: 0 };
     const works = () => fs.readdirSync(tmpRoot);
@@ -135,7 +155,9 @@ function rig() {
         video.drawn(event, { id });
         return id;
     };
-    return { video, out, wins, killed, song, works, encoding, root, tmpRoot };
+    // What is beside the video: the one there before, a part of the new one.
+    const beside = () => fs.readdirSync(root).filter((n) => n.endsWith(".mp4"));
+    return { video, out, wins, killed, song, works, encoding, root, tmpRoot, procs, lowered, told, beside };
 }
 
 // DEZ-035: closing KERYX in the middle left the half video and the drawn
@@ -164,6 +186,120 @@ test("stopped, or canceled, before ffmpeg wrote anything: the file already there
     }
 });
 
+// DEZ-090: ffmpeg wrote straight over the video chosen, so Cancelar took last
+// week's file and a failure left an MP4 that does not open under its name.
+test("an export that does not end leaves the video that was there, and nothing of its own", async () => {
+    const ways = {
+        cancel: (r, id) => r.video.ops.cancel({ id }),
+        stop: (r) => r.video.stop(),
+        "exit 1": (r) => r.procs[0].emit("close", 1),
+        "never opened": (r) => r.procs[0].emit("error", new Error("ENOENT")),
+    };
+    for (const [how, end] of Object.entries(ways)) {
+        const r = rig();
+        fs.writeFileSync(r.out, "last week's");
+        const id = await r.encoding();
+        end(r, id);
+        assert.equal(fs.readFileSync(r.out, "utf8"), "last week's", how);
+        assert.deepEqual(r.beside(), ["Culto.mp4"], `${how}: no half video beside it`);
+        assert.deepEqual(r.works(), [], how);
+    }
+});
+
+test("an export that ends takes the name chosen, over the one that was there", async () => {
+    const r = rig();
+    fs.writeFileSync(r.out, "last week's");
+    await r.encoding();
+    assert.match(path.basename(r.procs[0].args.at(-1)), /^Culto\..+\.mp4$/, "ffmpeg picks the container by the ending");
+    assert.equal(fs.readFileSync(r.out, "utf8"), "last week's", "untouched while it is made");
+    r.procs[0].emit("close", 0);
+    assert.equal(fs.readFileSync(r.out, "utf8"), "the new video");
+    assert.deepEqual(r.beside(), ["Culto.mp4"]);
+    assert.deepEqual([r.told.at(-1).phase, r.told.at(-1).out, r.told.at(-1).beside], ["done", r.out, false]);
+});
+
+// DEZ-207: an export during the service took every core at the projector's own
+// priority.
+test("the encode runs one priority down, on half the cores", async () => {
+    const r = rig();
+    await r.encoding();
+    assert.deepEqual(r.lowered, [1]);
+    const { args } = r.procs[0];
+    const half = String(halfCores());
+    assert.equal(args[args.indexOf("-c:v") + 2], "-threads");
+    assert.deepEqual([args[args.indexOf("-threads") + 1], args[args.indexOf("-filter_complex_threads") + 1]], [half, half]);
+    r.video.stop();
+});
+
+// DEZ-208.
+test("a slide is kept as it was drawn, uncompressed, off the main thread", async () => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    const event = { sender: r.wins[0].webContents };
+    assert.deepEqual(await r.video.frame(event, { id, frame: "bg" }), { ok: true });
+    const dir = path.join(r.tmpRoot, r.works()[0]);
+    const bmp = fs.readFileSync(path.join(dir, "bg.bmp"));
+    assert.equal(bmp.toString("latin1", 0, 2), "BM");
+    assert.deepEqual([bmp.length, bmp.readUInt32LE(2), bmp.readUInt32LE(10)], [62, 62, 54]);
+    assert.deepEqual([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28)], [2, -1, 32], "2 wide, 1 high from the top, 32 bits");
+    assert.deepEqual([...bmp.subarray(54)], [1, 2, 3, 255, 4, 5, 6, 255]);
+    r.video.stop();
+    // Pixels that are not the size it says (another scale): the PNG, never a broken picture.
+    const odd = rig({ image: shot({ getSize: () => ({ width: 1, height: 1 }), toPNG: () => Buffer.from("png") }) });
+    await odd.encoding();
+    assert.ok(odd.procs[0].args.some((a) => a.endsWith("slide-0.png")));
+    odd.video.stop();
+});
+
+test("the disk full while the slides are drawn: it says so, at once", async (t) => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    t.mock.method(fs.promises, "writeFile", async () => { throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); });
+    assert.deepEqual(await r.video.frame({ sender: r.wins[0].webContents }, { id, frame: "bg" }), { ok: false });
+    assert.equal(r.told.at(-1).phase, "failed");
+    assert.match(r.told.at(-1).error, /Falta espaço no disco/);
+    assert.deepEqual(r.works(), []);
+});
+
+test("Cancelar while a slide is being kept: nothing of it comes back", async () => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    const keeping = r.video.frame({ sender: r.wins[0].webContents }, { id, frame: "bg" });
+    await Promise.resolve();
+    r.video.ops.cancel({ id });
+    assert.deepEqual(await keeping, { ok: false });
+    assert.deepEqual(r.works(), []);
+    assert.equal(r.told.at(-1).phase, "canceled");
+});
+
+test("only the last exports are remembered, never their slides; one being made always is", async () => {
+    const r = rig();
+    const { id: open } = await r.video.start(r.song);
+    for (let i = 0; i < 12; i++) {
+        const { id } = await r.video.start(r.song);
+        r.video.ops.cancel({ id });
+        assert.equal(r.video.jobs.get(id).doc, null);
+    }
+    assert.ok(r.video.jobs.size <= 9, String(r.video.jobs.size));
+    assert.equal(r.video.jobs.get(open).phase, "frames");
+    assert.ok(r.video.ops.doc({ id: open }).doc);
+    assert.throws(() => r.video.ops.doc({ id: [...r.video.jobs.keys()].at(-1) }), (e) => e.status === 404);
+    r.video.stop();
+});
+
+test("the old video open in a player: the new one is kept under a free name, and says so", async () => {
+    const r = rig({ held: ["Culto.mp4"] });
+    fs.writeFileSync(r.out, "last week's");
+    fs.writeFileSync(path.join(r.root, "Culto (2).mp4"), "another one");
+    await r.encoding();
+    r.procs[0].emit("close", 0);
+    const end = r.told.at(-1);
+    assert.deepEqual([end.phase, path.basename(end.out), end.beside], ["done", "Culto (3).mp4", true]);
+    assert.equal(fs.readFileSync(end.out, "utf8"), "the new video");
+    assert.equal(fs.readFileSync(r.out, "utf8"), "last week's");
+    assert.deepEqual(r.beside().sort(), ["Culto (2).mp4", "Culto (3).mp4", "Culto.mp4"]);
+});
+
 test("what a KERYX that died left in the temp folder goes a day later, and nothing else does", async () => {
     const r = rig();
     const old = path.join(r.tmpRoot, "keryx-video-old");
@@ -180,4 +316,29 @@ test("what a KERYX that died left in the temp folder goes a day later, and nothi
     assert.equal(fs.existsSync(other), true);
     assert.equal(r.works().length, 2, "the export under way keeps its folder");
     r.video.stop();
+});
+
+test("the half video of a KERYX that died goes with its folder; a file of the church named there never does", async () => {
+    const r = rig();
+    fs.writeFileSync(r.out, "last week's");
+    await r.encoding();
+    const twoDays = new Date(Date.now() - 2 * 86400000);
+    const dir = path.join(r.tmpRoot, r.works()[0]);
+    const clean = () => { fs.utimesSync(dir, twoDays, twoDays); cleanLeftovers({ dataDir: r.root, mediaDir: r.root, tmpDir: r.tmpRoot }); };
+    assert.equal(r.beside().length, 2, "ffmpeg died with KERYX: its part is there");
+    clean();
+    assert.deepEqual([r.beside(), r.works()], [["Culto.mp4"], []]);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "half.txt"), r.out);
+    clean();
+    assert.deepEqual([r.beside(), r.works()], [["Culto.mp4"], []]);
+});
+
+test("the new video held by an antivirus: kept under the name it has", async () => {
+    const r = rig({ held: ["Culto.mp4", "Culto (2).mp4"] });
+    await r.encoding();
+    r.procs[0].emit("close", 0);
+    const end = r.told.at(-1);
+    assert.deepEqual([end.phase, end.beside, r.beside()], ["done", true, [path.basename(end.out)]]);
+    assert.equal(fs.readFileSync(end.out, "utf8"), "the new video");
 });

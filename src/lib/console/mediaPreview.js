@@ -3,7 +3,8 @@
 // would only reach it when picked again. These say when it is built again
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
-import { stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
+import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
+import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
@@ -25,10 +26,27 @@ const SONG = "song:";
 // or would go without its playback, and the file is here now; lyric: a
 // song's title or words are others. Neither = a silent change (its file, its
 // Início, its marks).
-export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [] } = {}) {
+// `materialMedia`: where an Escola material finds its file (useLibrary).
+export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [], materials = [], materialMedia = media } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
     if (prev.kind === "piece") return pieceAgain(prev, pieces);
+    if (String(prev.id || "").startsWith("material:")) return materialAgain(prev, { materials, media: materialMedia });
     return String(prev.id || "").startsWith(SONG) ? songAgain(prev, { songs, media, themes }) : mediaAgain(prev, { songs, media, themes });
+}
+
+// An Escola material with a file: found again (Localizar…), or the same file
+// at another address (its link downloaded). A material edited is not followed:
+// the list still catching up would undo the one just saved.
+function materialAgain(prev, { materials, media }) {
+    const row = materials.find((m) => prev.id === `material:${m.id}`);
+    const built = row && (prev.missing || prev.args?.url) ? stageFromMaterial(row, media) : null;
+    if (!built?.args.url || built.missing) return null;
+    // Only a file seen on the disk is back: not one no list knows (yet).
+    if (prev.missing && isLocalMedia(built.args.url) && materialFile(row, media).missing !== false) return null;
+    const stage = prev.args.ref ? { ...built, args: { ...built.args, ref: prev.args.ref } } : built;
+    if (prev.missing) return { stage, ready: true, lyric: false };
+    if (built.args.url === prev.args.url || rowOfAddress(prev.args.url, media)?.file_url !== built.args.url) return null;
+    return { stage, ready: false, lyric: false };
 }
 
 function mediaAgain(prev, { songs, media, themes }) {
@@ -77,9 +95,9 @@ export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlaybac
 // `row` in its place: the aviso itself, still the Setlist's item it was; its
 // entry in Tocar todos; `draft`: a new one put there before it had a row
 // (NoticeEditor.jsx). Any other Prévia: the same object.
-export function prevAfterNoticeSave(prev, row, { draft = false } = {}) {
+export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } = {}) {
     if (!prev || !row?.id) return prev;
-    if (prev.id === `piece:${row.id}` || (draft && prev.id === "piece:rascunho")) {
+    if (prev.id === `piece:${row.id}` || prev.id === `piece:${was}` || (draft && prev.id === "piece:rascunho")) {
         const stage = stageFromPiece(row);
         return { ...stage, args: { ...prev.args, ...stage.args } };
     }

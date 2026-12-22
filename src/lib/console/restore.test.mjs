@@ -531,6 +531,12 @@ test("a cut video never comes back from before its Início: Voltar ao anterior, 
         const song = applyOp(applyOp(emptyState(T), show_, show({ duration: 400 }), T), "content.show", { title: "Canto", slides: ["um"], under: true, starts: { url: "keryx-media://v.mp4", at: 20 } }, T);
         assert.equal(undone(song, { startOf })[layer].playback.position, 20);
     }
+    // A song's clip playing on under a verse, which took the song's own Início
+    // off the screens with it (DEZ-015): the console gives the songs too.
+    const songs = [{ title: "Canto", audio_url: "keryx-media://v.mp4", start_at: "20" }];
+    const clip = applyOp(applyOp(emptyState(T), "video.show", { ...show({ duration: 400 }), id: undefined, title: "Canto" }, T), "content.show", { kind: "bible", title: "João 3", slides: ["16"], under: true }, T);
+    assert.equal(undone(clip, { startOf: startLookup([{ id: "m1", type: "video", file_url: "keryx-media://v.mp4", start_at: "12" }], songs) }).video.playback.position, 20);
+    assert.match(readFileSync(new URL("../../components/console/useConsole.js", import.meta.url), "utf8"), /startRows\.current = \[useMediaRows\(\), useSongRows\(\)\];[^]*startLookup\(\.\.\.startRows\.current\)/);
 });
 
 test("every list of what was on air goes back through historyStage, with the Mídia's rows (DEZ-014)", () => {

@@ -4,12 +4,14 @@
 // Deploy with verify_jwt = false: the app has no account and ships no key.
 // POST multipart/form-data:
 //   report  JSON { id (uuid, the app's), writtenAt, church, version, os,
-//                  install, text, doing, contact }
+//                  install (uuid, the computer's), text, doing, contact }
 //   diag    the diagnostic zip (optional, at most 5 MB)
 // Answers (electron/reportQueue.cjs reads them):
 //   200 { id, code }           saved (also when that id was saved before)
 //   400 { code: "invalid" }    413 { code: "too_big" }    429 { code: "rate" }
-//   anything else: try again later (the app keeps it in its queue).
+//   anything else: try again later (the app keeps it in its queue). The limit
+//   for everyone is a 503 { code: "busy" }: the app never sends a 429 again.
+// shared/relatoFunction.test.mjs runs this file.
 // It never answers with a report: the table and the bucket have no policies.
 //
 // Optional notice to the owner (mark 4): with the secrets RESEND_API_KEY and
@@ -22,6 +24,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const MAX_TEXT = 4000;
 const MAX_ZIP = 5 * 1024 * 1024;
 const PER_DAY = 10;
+// The address is public and an install id is only what the caller says, so a
+// loop with made-up ones is held by what comes from everyone in 24 hours
+// (audit DEZ-085): from WHOLE_PER_DAY on a report keeps its text alone, with no
+// zip and no e-mail, and from ALL_PER_DAY on it waits in the app's queue.
+const WHOLE_PER_DAY = 30;
+const ALL_PER_DAY = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Crockford's base32, no I L O U: the same as shared/support.mjs reportCode.
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -39,9 +47,6 @@ function reportCode(id: string) {
 }
 
 async function notify(row: Record<string, unknown>) {
-  const key = Deno.env.get("RESEND_API_KEY");
-  const to = Deno.env.get("REPORT_NOTIFY_TO");
-  if (!key || !to) return;
   const lines = [
     `Relato ${row.code}`,
     [row.church, row.version ? `KERYX ${row.version}` : "", row.os].filter(Boolean).join(" · "),
@@ -53,6 +58,16 @@ async function notify(row: Record<string, unknown>) {
     "",
     row.diag_path ? `Diagnóstico: bucket relatos/${row.diag_path}` : "Sem diagnóstico.",
   ];
+  await mail(`KERYX ${row.version || ""} · relato ${row.code}`.replace(/\s+/g, " "), lines.join("\n"));
+}
+
+const notifyFlood = () => mail("KERYX · muitos relatos hoje",
+  `Chegaram mais de ${WHOLE_PER_DAY} relatos em 24 horas. Daqui em diante eles ficam só com o texto, sem o diagnóstico e sem aviso por e-mail, até o movimento baixar.\n\nTodos estão na tabela problem_reports.`);
+
+async function mail(subject: string, text: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  const to = Deno.env.get("REPORT_NOTIFY_TO");
+  if (!key || !to) return;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -60,8 +75,8 @@ async function notify(row: Record<string, unknown>) {
       body: JSON.stringify({
         from: Deno.env.get("REPORT_NOTIFY_FROM") || "KERYX <onboarding@resend.dev>",
         to: [to],
-        subject: `KERYX ${row.version || ""} · relato ${row.code}`.replace(/\s+/g, " "),
-        text: lines.join("\n"),
+        subject,
+        text,
       }),
     });
     if (!res.ok) console.error("relato: aviso por e-mail", res.status, await res.text());
@@ -83,7 +98,9 @@ Deno.serve(async (req: Request) => {
   try { report = JSON.parse(String(form.get("report") || "")); } catch { return json({ code: "invalid" }, 400); }
   const id = str(report.id, 36).toLowerCase();
   const text = str(report.text, MAX_TEXT);
-  if (!UUID.test(id) || !text) return json({ code: "invalid" }, 400);
+  // The app always sends its install id (electron/system.cjs installId).
+  const install = str(report.install, 64).toLowerCase();
+  if (!UUID.test(id) || !UUID.test(install) || !text) return json({ code: "invalid" }, 400);
   const diag = form.get("diag");
   const zip = diag instanceof File && diag.size > 0 ? diag : null;
   if (zip && zip.size > MAX_ZIP) return json({ code: "too_big" }, 413);
@@ -95,16 +112,18 @@ Deno.serve(async (req: Request) => {
   const { data: known } = await admin.from("problem_reports").select("id").eq("id", id).maybeSingle();
   if (known) return json({ id, code });
 
-  const install = str(report.install, 64);
-  if (install) {
-    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    const { count } = await admin.from("problem_reports").select("id", { count: "exact", head: true })
-      .eq("install_id", install).gte("received_at", since);
-    if ((count ?? 0) >= PER_DAY) return json({ code: "rate" }, 429);
-  }
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const recent = () => admin.from("problem_reports").select("id", { count: "exact", head: true }).gte("received_at", since);
+  const mine = await recent().eq("install_id", install);
+  const all = await recent();
+  if (mine.error || all.error) { console.error("relato:", mine.error || all.error); return json({ error: "Não deu para guardar o relato." }, 500); }
+  if ((mine.count ?? 0) >= PER_DAY) return json({ code: "rate" }, 429);
+  const today = all.count ?? 0;
+  if (today >= ALL_PER_DAY) return json({ code: "busy" }, 503);
+  const whole = today < WHOLE_PER_DAY;
 
   let diagPath: string | null = null;
-  if (zip) {
+  if (zip && whole) {
     const bytes = new Uint8Array(await zip.arrayBuffer());
     if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return json({ code: "invalid" }, 400);
     diagPath = `${id}.zip`;
@@ -119,7 +138,7 @@ Deno.serve(async (req: Request) => {
     church: str(report.church, 120) || null,
     version: str(report.version, 40) || null,
     os: str(report.os, 120) || null,
-    install_id: install || null,
+    install_id: install,
     text,
     doing: str(report.doing, MAX_TEXT) || null,
     contact: str(report.contact, 200) || null,
@@ -127,6 +146,7 @@ Deno.serve(async (req: Request) => {
   };
   const { error } = await admin.from("problem_reports").insert(row);
   if (error && error.code !== "23505") { console.error("relato:", error); return json({ error: "Não deu para guardar o relato." }, 500); }
-  if (!error) await notify(row);
+  if (!error && whole) await notify(row);
+  else if (!error && today === WHOLE_PER_DAY) await notifyFlood();
   return json({ id, code });
 });

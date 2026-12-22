@@ -174,11 +174,13 @@ test("a new page saved on its way to its own window opens there on the row it ma
         const saved = detachSaved(spec, "r9");
         assert.deepEqual([opens(saved).page, opens(saved).props.id, saved.pop], [page, "r9", 1], page);
     }
-    // Discarded, nothing was saved: a new one, as asked. A page that had its row keeps it.
+    // Discarded, nothing was saved: a new one, as asked. A page that had its
+    // row keeps it, unless that row was gone and Salvar made another (DEZ-442).
     const fresh = detachSpec(openStack({ page: "notice", props: { id: "new" } }));
     assert.equal(detachSaved(fresh, undefined), fresh);
     const old = detachSpec(openStack({ page: "song", props: { id: "s1", sync: true } }));
-    assert.equal(detachSaved(old, "s2"), old);
+    assert.equal(detachSaved(old, "s1"), old);
+    assert.deepEqual(opens(detachSaved(old, "s2")).props, { id: "s2", sync: true });
     assert.equal(detachSaved(detachSpec(openStack({ page: "material", props: { id: null, classId: "k1" } })), "r9").query, "page=material&material=r9&class=k1");
 });
 

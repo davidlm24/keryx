@@ -28,7 +28,9 @@ export function mediaTypeOf(file) {
 export async function pickRepeats(files, media, confirm) {
     const all = Array.from(files || []);
     const { fresh, repeated } = repeatedFiles(all, media, mediaTypeOf);
-    if (!repeated.length || await confirm(repeatQuestion(repeated.map((x) => x.file.name)))) return { list: all, skipped: 0, there: [] };
+    const [first] = repeated;
+    const how = { version: first?.version ? first.row.title || "Arquivo" : "", bySize: repeated.some((x) => x.version === "size") };
+    if (!repeated.length || await confirm(repeatQuestion(repeated.map((x) => x.file.name), how))) return { list: all, skipped: 0, there: [] };
     return { list: fresh, skipped: repeated.length, there: repeated.map((x) => x.row).filter(Boolean) };
 }
 

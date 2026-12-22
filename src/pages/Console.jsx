@@ -23,7 +23,8 @@ import { useChurchLogo } from "@/hooks/useChurchLogo";
 import { usePosterBackfill } from "@/hooks/usePosterBackfill";
 import { useCodecBackfill } from "@/hooks/useCodecBackfill";
 import { setVideoFiles } from "@/lib/videoFiles";
-import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
+import { useAirHold } from "@/hooks/useAirHold";
+import { usePagesBackfill, useWantedPages, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits } from "@/lib/console/defaultFundo";
@@ -234,13 +235,15 @@ export default function Console() {
     useAudioFeed(c.live, realAir);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
-    usePosterBackfill(allMedia);
+    // None of it while something is on air (PERF-008), but the PDFs needed now.
+    const airHold = useAirHold(realAir);
+    usePosterBackfill(allMedia, airHold);
     // The previews draw a video background's still instead of playing it
     // (videoFiles.js), and each video's codec is read (videoCodec.js).
     useEffect(() => { setVideoFiles(allMedia); }, [allMedia]);
-    useCodecBackfill(allMedia);
+    useCodecBackfill(allMedia, airHold);
     // Every PDF's pages as pictures (Media.pages): a presentation on air.
-    usePagesBackfill(data.media);
+    usePagesBackfill(data.media, airHold);
     // A PDF put in the Prévia before its pages were ready (stage.blocked):
     // when they arrive the Prévia becomes the presentation, so Enter sends it
     // without picking it again (a setlist item keeps its ref).
@@ -253,7 +256,7 @@ export default function Console() {
     // (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces });
+        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces, materials: data.materials, materialMedia: data.materialMedia });
         const now = again();
         if (!now) return undefined;
         const put = ({ stage, ready, lyric }) => {
@@ -264,7 +267,7 @@ export default function Console() {
         if (!now.lyric) { put(now); return undefined; }
         const id = setTimeout(() => put(now), 400);
         return () => clearTimeout(id);
-    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces]);
+    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces, data.materials, data.materialMedia]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
@@ -584,6 +587,7 @@ export default function Console() {
     // No computer chooses its own culto any more.
     const active = useActiveService(c.say, askConfirm);
     const { services, view, items, loaded: rundownLoaded } = useRundown(active.activeId, data);
+    useWantedPages(c.prev, items);
     const service = view.service;
     const serviceId = service?.id || null;
     useActiveServiceNews(active.activeId, services, c.say);
@@ -708,7 +712,7 @@ export default function Console() {
     // The library's rows, decorated with missing/syncing, so a Setlist item
     // whose file is gone is refused like the Biblioteca's (FLOW-003), and a
     // song goes without the playback that is not here (songStage.js).
-    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
+    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, materialMedia: data.materialMedia });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
@@ -1115,7 +1119,7 @@ export default function Console() {
     // does (playerAct.js). Whether there was something to do.
     const playerDo = useRef(null);
     playerDo.current = (layer, action) => {
-        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media });
+        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media, songs: data.songs });
         if (op) c.callOp(op[0], op[1]).catch(() => {});
         return Boolean(op);
     };

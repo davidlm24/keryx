@@ -5,6 +5,7 @@ import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, Field, Seg, WinBar } from "./kx";
 import { PERIODS, periodStart, topSongs, playsByCategory, servicesInPeriod, ccliReport, ccliText, ccliCsv } from "@/lib/console/reports";
+import { localDate } from "@/lib/console/serviceDefaults";
 
 const EMPTY = [];
 const when = (iso) => {
@@ -59,7 +60,7 @@ export default function ReportsView({ c, onClose, escRef }) {
         const blob = new Blob(["﻿" + ccliCsv(ccli)], { type: "text/csv;charset=utf-8" });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = `keryx_ccli_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `keryx_ccli_${localDate(new Date())}.csv`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         c.say("Relatório CCLI salvo em CSV.");

@@ -44,7 +44,7 @@ export function useRemote({ c, data, service, items, kept, rows, prefs, playerPi
         // A 2ª versão that comes late is left out: it may not hold the passage.
         referenceVerses: (ref, version) => referenceVerses(ref, version, { pairMs: 2500 }),
         // A passage from the phone is cut by the Bíblia theme's measure too.
-        stages: { ...STAGES, media: (row, options = {}) => stageFromMedia(row, { ...options, songs: data.songs, themes: data.themes }), verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
+        stages: { ...STAGES, media: (row, options = {}) => stageFromMedia(row, { ...options, songs: data.songs, themes: data.themes }), material: (row) => stageFromMaterial(row, data.materialMedia), verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
         // The culto's Avançar sozinho, written without a toast of its own (the runner says it).
         // No list yet: the shared Setlist is made first (consoleSetlist.js).
         setAutoplay: async (on) => keryx.entities.Service.update(service?.id || await ensureService(), { autoplay: Boolean(on) }),

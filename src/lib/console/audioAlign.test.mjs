@@ -120,6 +120,24 @@ test("an unrelated recording: they do not match, every mark is low", () => {
     assert.deepEqual(res.starts, marksAt(ref.starts, PICKS));
 });
 
+test("held: the marks stay only when almost nothing is shared; a part shared moves them (DEZ-123)", () => {
+    const ref = render(song, { total: length(song) + 2, at: 1, voice: true });
+    const marks = marksAt(ref.starts, PICKS);
+    const kept = (res) => res.starts.every((v, k) => v === marks[k]);
+    const other = progression(97);
+    const none = alignAudio(ref.samples, render(other, { total: length(other) + 2, at: 1 }).samples, marks);
+    assert.equal(none.match, false);
+    assert.equal(none.held, true);
+    assert.equal(kept(none), true);
+    // The first third is the song, the rest another one: no match either,
+    // and here the marks were moved, so the page cannot say they were not.
+    const mixed = [...song.slice(0, 8), ...other.slice(0, 16)];
+    const part = alignAudio(ref.samples, render(mixed, { total: length(mixed) + 9, at: 7 }).samples, marks);
+    assert.equal(part.match, false);
+    assert.equal(part.held, false);
+    assert.equal(kept(part), false);
+});
+
 test("slides with no mark stay without one; the order is kept", () => {
     const ref = render(song, { total: length(song) + 2, at: 1 });
     const play = render(song, { total: length(song) + 5, at: 4 });

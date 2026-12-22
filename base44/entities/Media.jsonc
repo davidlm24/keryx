@@ -100,7 +100,8 @@
           "key": { "type": "string", "description": "O tom da versão, como o KERYX escreve o tom (G, A, Bb); vazio = sem tom" },
           "vocal": { "type": "string", "enum": ["", "back", "noback"], "description": "Com back vocal, sem back vocal, ou vazio = não diz" },
           "file_url": { "type": "string", "description": "O arquivo da versão (na pasta de mídia)" },
-          "duration": { "type": "number", "description": "Duração em segundos" }
+          "duration": { "type": "number", "description": "Duração em segundos" },
+          "title": { "type": "string", "description": "O nome do arquivo quando entrou (como o title de uma linha): acha a versão quando o mesmo arquivo é escolhido de novo (src/lib/mediaRepeats.js); vazio nas de antes de 2026-12-22" }
         }
       },
       "description": "Versões de um playback (2026-12-19, src/lib/console/mediaTakes.js): os arquivos da mesma gravação em outros tons, com ou sem back vocal, numa linha só da Mídia. Todas dividem a letra, as marcas, o Início e o Fim da linha. Vazio = uma mídia de um arquivo só, como sempre"

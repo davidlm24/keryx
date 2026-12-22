@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto } from "./bulkDelete.js";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto } from "./bulkDelete.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { focusesCancel } from "./confirm.js";
 import { backgroundList } from "./backgroundPrefs.js";
 
@@ -38,6 +40,30 @@ test("rows a Setlist uses: said once, by culto; their items leave too", () => {
     assert.deepEqual(itemsUsing([""], items), [], "an item that points at nothing is never matched");
 });
 
+test("rows a modelo de culto uses: said, and what each modelo is left with (DEZ-379)", () => {
+    const templates = [{ id: "t1", items: [{ contentId: "s1", order: 0 }, { contentId: "s2", order: 1 }] }, { id: "t2", items: [{ contentId: "s2", order: 0 }] }, { id: "t3", items: null }];
+    assert.deepEqual(templateLines(["s1"], templates), ["Ela está em 1 modelo de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s2"], templates, NOUNS.notice), ["Ele está em 2 modelos de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s1", "s2"], templates), ["2 estão em 2 modelos de culto: saem de lá também."]);
+    assert.deepEqual(templateLines(["s1", "s9"], templates), ["1 está em 1 modelo de culto: sai de lá também."]);
+    assert.deepEqual(templateLines(["s9"], templates), []);
+    assert.deepEqual(templatesWithout(["s1"], templates), [{ id: "t1", items: [{ contentId: "s2", order: 0 }] }]);
+});
+
+test("a playback deleted takes its versions with it: who had picked one (DEZ-381)", () => {
+    const row = { id: "m1", type: "audio", file_url: "u/g", take_id: "g", takes: [{ id: "g", key: "G", vocal: "back", file_url: "u/g" }, { id: "a", key: "A", vocal: "noback", file_url: "u/a" }] };
+    const songs = [{ id: "s1", title: "Santo", audio_url: "u/g" }, { id: "s2", title: "Outra", audio_url: "u/z" }];
+    const item = (extra) => ({ id: "i", serviceId: "dom", type: "SONG", title: "Santo", contentId: "s1", take_id: "a", ...extra });
+    const uses = "“Santo” usa este playback: fica só com a versão padrão, as outras saem.";
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item()] }), ["“Santo” está na versão A · sem back na setlist de Domingo 20/10: volta para a padrão.", uses]);
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item({ take_id: "" }), item({ take_id: "g" }), item({ take_id: "x" }), item({ contentId: "s2" })] }), [uses], "the default, or a version that is not there: nothing to lose");
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [], templates: [{ name: "Ceia", items: [item()] }] }), ["“Santo” está na versão A · sem back no modelo de culto Ceia: volta para a padrão.", uses]);
+    assert.deepEqual(versionLines([row], { songs, services, serviceItems: [item(), item({ serviceId: "qua" })] })[0], "2 itens de setlist escolheram outra versão: voltam para a padrão.");
+    assert.deepEqual(versionLines([{ ...row, takes: null }], { songs, services, serviceItems: [item()] }), [], "one file: the song keeps it");
+    assert.deepEqual(versionLines([row], { songs: [songs[1]], services }), []);
+    assert.deepEqual(versionLines([row], { songs: [songs[0], { id: "s3", title: "Santo 2", audio_url: "u/a" }], services }), ["2 músicas usam este playback: ficam só com a versão padrão, as outras saem."]);
+});
+
 test("themes: the default and everything that names them", () => {
     const themes = [{ id: "t1", name: "Azul noturno", is_default: true }, { id: "t2", name: "" }];
     const lines = themeLines(["t1", "t2"], {
@@ -49,10 +75,28 @@ test("themes: the default and everything that names them", () => {
         user: { bible_theme_id: "t1", text_theme_id: "" },
     });
     // A song's theme_id/part_themes are not read since 2026-11-09: no song counts.
-    assert.deepEqual(lines, ["Azul noturno é o tema padrão.", "1 culto, 1 saída e 1 tema padrão de um tipo usam algum deles: voltam ao padrão."]);
+    // The default is among them: nobody "volta ao padrão", there is none left (DEZ-382).
+    const alone = "é o tema padrão: sem ele, as músicas saem no estilo de fábrica até você marcar outro.";
+    assert.deepEqual(lines, [`Azul noturno ${alone}`, "1 culto, 1 saída e 1 tema padrão de um tipo usam algum deles: ficam no estilo de fábrica."]);
+    assert.deepEqual(themeLines(["t1"], { themes, services: [{ theme_id: "t1" }] }), [`Azul noturno ${alone}`, "1 culto usa este tema: fica no estilo de fábrica."]);
+    assert.deepEqual(themeLines(["t2"], { themes: [themes[1]], services: [{ theme_id: "t2" }] }), ["1 culto usa este tema: fica no estilo de fábrica."], "no theme is the default");
+    // Two marked (a sync): the other one is still there.
+    assert.deepEqual(themeLines(["t1"], { themes: [themes[0], { id: "t3", is_default: true }], services: [{ theme_id: "t1" }] }), ["Azul noturno é o tema padrão.", "1 culto usa este tema: volta ao padrão."]);
+    assert.equal(noDefaultLeft(["t1"], themes), true);
+    assert.equal(noDefaultLeft(["t2"], themes), false);
+    assert.equal(noDefaultLeft(["t2"], [themes[1]]), false, "there was none before either");
     assert.deepEqual(themeLines(["t2"], { themes, songs: [{ theme_id: "t2" }] }), []);
     assert.deepEqual(themeLines(["t2"], { themes, services: [{ theme_id: "t2" }, { theme_id: "t2" }] }), ["2 cultos usam este tema: voltam ao padrão."]);
     assert.deepEqual(themeLines(["zz"], { themes }), []);
+});
+
+// Every Excluir… of a theme is deleteSeveral's: the same question, which says
+// it is the default and who uses it (DEZ-382).
+test("no other door deletes a theme", () => {
+    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.(jsx?|mjs)$/.test(e.name) && !/\.test\./.test(e.name) ? [path.join(dir, e.name)] : []));
+    const stray = files(src).filter((p) => /ProjectionTheme\.delete\s*\(/.test(fs.readFileSync(p, "utf8"))).map((p) => path.relative(src, p).split(path.sep).join("/"));
+    assert.deepEqual(stray, [], "delete a theme with deleteSeveral (components/console/bulkActions.js), kind \"theme\"");
 });
 
 test("the question: one asks as a single Excluir always did; several by count; it opens on Cancelar", () => {
@@ -104,6 +148,7 @@ test("Tirar dos fundos for several: one question that says where each origin goe
     assert.deepEqual(factory.warn, ["1 vem com o KERYX e sai da biblioteca de vez: para usar de novo, traga a imagem do computador."]);
     assert.equal(focusesCancel(factory), true, "nothing gives it back: it opens on Cancelar");
     assert.equal(backgroundQuestion({ skipped: [b("Campo")] }), null, "nothing can go further");
+    assert.equal(backgroundQuestion({ delete: [b("Cruz")] }, "1 tema usa este fundo: continua como está.").text, "1 tema usa este fundo: continua como está.");
     const soft = backgroundQuestion({ untrack: [b("Igreja")] });
     assert.equal(soft.title, "Tirar o fundo?", "only a Mídia picture: Tirar");
     assert.deepEqual(soft.warn, []);
@@ -157,11 +202,12 @@ test("several backgrounds out at once: each origin its way, one plan (owner 2026
         { id: "m1", file_url: "http://h/media/own.png" }, { id: "m3", file_url: "http://h/media/twice.png" },
         { id: "m4", file_url: "http://h/media/twice.png" },
     ];
-    assert.deepEqual(prefsAfterDelete(plan.delete, media), ["p-own"], "another copy of twice.png stays a background: its settings stay");
-    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png")], media.slice(0, 2)), ["p-twice"], "the last copy: its settings go too");
-    assert.deepEqual(prefsAfterDelete([], media), [], "a file whose delete failed keeps its look and category");
+    assert.deepEqual(prefsAfterDelete(plan.delete, media).drop, ["p-own"], "another copy of twice.png stays a background: its settings stay");
+    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png")], media.slice(0, 2)).drop, ["p-twice"], "the last copy: its settings go too");
+    assert.deepEqual(prefsAfterDelete([], media), { drop: [], hide: [] }, "a file whose delete failed keeps its look and category");
     const copy = { ...by("http://h/media/twice.png"), mediaId: "m4" };
-    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png"), copy], media), ["p-twice"], "both copies gone: once");
+    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png"), copy], media).drop, ["p-twice"], "both copies gone: once");
+    assert.deepEqual(prefsAfterDelete(plan.delete, media, () => true), { drop: [], hide: ["p-own"] }, "still used by a theme: its look stays, hidden");
 });
 
 test("taking several out says how many really went, and none is not a success (DEZ-444)", () => {
@@ -169,7 +215,7 @@ test("taking several out says how many really went, and none is not a success (D
     assert.equal(takenOutSay(3, 2), "1 item tirado da setlist · 2 não puderam ser tirados.");
     assert.equal(takenOutSay(3, 1), "2 itens tirados da setlist · 1 não pôde ser tirado.");
     assert.equal(takenOutSay(3, 3), "Não foi possível tirar os itens.");
-    const read = (file) => readFileSync(new URL(`../../components/console/${file}`, import.meta.url), "utf8");
+    const read = (file) => fs.readFileSync(new URL(`../../components/console/${file}`, import.meta.url), "utf8");
     for (const file of ["ServicePlanner.jsx", "Rundown.jsx"]) assert.match(read(file), /takenOutSay\(rows\.length, failed\)/, file);
 });
 
@@ -202,6 +248,6 @@ test("Excluir culto: the culto first; refused, its setlist stays whole and nothi
         await deleteCulto(part, "a");
         assert.equal(part.cultos.has("a"), false);
     }
-    const planner = readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
+    const planner = fs.readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
     assert.match(planner, /if \(await run\(deleteCulto\(keryx\.entities, serviceId\), "Culto excluído\."\)\) onDeleted\?\.\(serviceId\);/);
 });

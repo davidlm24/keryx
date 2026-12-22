@@ -10,6 +10,7 @@ import { deleteSeveral } from "./bulkActions";
 import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
+import { materialUrl } from "@/lib/console/materialFile";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, stillTyped, turmaWriter } from "@/lib/console/turmaWrites";
@@ -188,8 +189,8 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // comes back here, and its unsaved guard asks there.
     // One too long to go on air says so here: the console's Prévia, which
     // shows why, is behind this window.
-    const prepare = (m) => { const st = stageFromMaterial(m); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
-    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
+    const prepare = (m) => { const st = stageFromMaterial(m, media); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
+    const send = (m) => { const st = stageFromMaterial(m, media); if (st.missing && !materialUrl(m)) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
     // nothing to guard here, it just leaves. Every other key is the

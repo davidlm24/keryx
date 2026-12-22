@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const { EventEmitter } = require("node:events");
 const { parseScores, pickCuts, cropFilter, cutsArgs, durationOf, mediaFileOf, createVideoCuts } = require("./videoCuts.cjs");
+const { halfCores } = require("./lowPriority.cjs");
 
 // Recorded with the installer's ffmpeg 9.0.2 (vendor/youtube) and cutsArgs'
 // filter on two 30 s lyric videos made with ffmpeg itself: the same six lines
@@ -112,10 +113,16 @@ test("createVideoCuts: a reading runs ffmpeg on the file and gives its cuts", as
         p.stdout.emit("data", Buffer.from(fixture("calm")));
         p.emit("close", 0);
     });
-    const cuts = createVideoCuts({ toolsDir: path.join(dir, "tools"), mediaDir: path.join(dir, "media"), run, log: { warn() {}, error() {} } });
+    const lowered = [];
+    const cuts = createVideoCuts({ toolsDir: path.join(dir, "tools"), mediaDir: path.join(dir, "media"), run, lower: (p) => lowered.push(p.pid), log: { warn() {}, error() {} } });
     assert.deepEqual(cuts.ops.status(), { ffmpeg: true });
     const { id } = cuts.ops.start({ url: "keryx-media://v.mp4" });
     assert.equal(calls[0].args[calls[0].args.indexOf("-i") + 1], path.join(dir, "media", "v.mp4"));
+    // DEZ-207: never at the projector's own priority, nor on every core.
+    assert.deepEqual(lowered, [4242]);
+    const threads = calls[0].args.indexOf("-threads");
+    assert.ok(threads >= 0 && threads < calls[0].args.indexOf("-i"), "the video's decoder");
+    assert.equal(calls[0].args[threads + 1], String(halfCores()));
     await until(() => cuts.ops.poll({ id }).phase !== "reading");
     const got = cuts.ops.poll({ id });
     assert.equal(got.phase, "done");
@@ -145,5 +152,12 @@ test("createVideoCuts: refusals, a failed ffmpeg and Cancelar", async () => {
     assert.deepEqual(killed, [4242], "its ffmpeg is stopped");
     assert.equal(slow.ops.cancel(job).ok, false);
     assert.throws(() => slow.ops.poll({ id: "nope" }), (e) => e.status === 404);
+    // Only ended readings are forgotten: one running keeps its Cancelar and its stop().
+    const first = slow.ops.start({ url: "keryx-media://v.mp4" });
+    for (let i = 0; i < 12; i++) slow.ops.cancel(slow.ops.start({ url: "keryx-media://v.mp4" }));
+    assert.equal(slow.ops.poll(first).phase, "reading");
+    assert.ok(slow.jobs.size <= 9, String(slow.jobs.size));
+    slow.stop();
+    assert.equal(slow.ops.poll(first).phase, "canceled");
     fs.rmSync(dir, { recursive: true, force: true });
 });

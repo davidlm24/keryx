@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needsPoster, needsStillCheck, renewDarkStill, stillKey, posterTime, posterTimes, posterSize, tileUrl, frameBrightness, DARK_FRAME } from "./mediaPoster.js";
+import { readFileSync } from "node:fs";
+import { needsPoster, needsLength, needsStillCheck, renewDarkStill, stillKey, posterTime, posterTimes, posterSize, tileUrl, frameBrightness, DARK_FRAME } from "./mediaPoster.js";
 
 const file = { type: "video", file_url: "http://127.0.0.1:7700/media/v.mp4" };
 
@@ -24,6 +25,21 @@ test("needsPoster: a photo gets a small copy too (owner 2026-10-23); a GIF and a
     assert.equal(needsPoster({ ...photo, type: "gif" }), false);
     assert.equal(needsPoster({ ...photo, file_url: "https://images.unsplash.com/photo-1?w=1920" }), false, "another site's picture: left alone");
     assert.equal(needsPoster({ ...photo, file_url: "keryx-media://foto.jpg" }), false, "not resolved to this computer");
+});
+
+test("needsLength: only an audio on this computer whose length nobody knows is opened for it (DEZ-209)", () => {
+    const audio = { type: "audio", file_url: "http://127.0.0.1:7700/media/a.mp3", duration: 0 };
+    assert.equal(needsLength(audio), true, "just imported");
+    assert.equal(needsLength({ ...audio, duration: undefined }), true);
+    assert.equal(needsLength({ ...audio, duration: 212 }), false);
+    assert.equal(needsLength({ ...audio, missing: true }), false);
+    assert.equal(needsLength({ ...audio, type: "video" }), false, "a video's comes with its still");
+    assert.equal(needsLength({ ...audio, file_url: "keryx-media://a.mp3" }), false);
+    assert.equal(needsLength(null), false);
+    // The Mídia's grid opens an audio by this rule and no other.
+    const page = readFileSync(new URL("../components/console/MediaView.jsx", import.meta.url), "utf8");
+    assert.match(page, /\{needsLength\(m\) && <audio /);
+    assert.equal(page.match(/<audio /g).length, 1);
 });
 
 test("tileUrl: the small copy once it is here, else the file", () => {

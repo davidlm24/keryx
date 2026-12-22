@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { buildOutputsFile, readOutputsFile, prefWrites, cleanAssignment, fileName, FILE_KIND, OUTPUT_KEYS, PREF_PATHS } from "./outputsFile.js";
 
 const themes = [{ id: "t-azul", name: "Culto azul" }, { id: "t-palco", name: "Palco grande" }];
@@ -35,7 +36,7 @@ test("the file carries every output's placement and every page's settings, never
     assert.equal(f.prefs["/VideoProjection"].text_scale, 100); // no row: the defaults
     assert.ok(!("id" in f.prefs["/Projection"]) && !("created_date" in f.prefs["/Projection"]));
     assert.equal(f.displays.length, 2);
-    assert.equal(fileName(Date.UTC(2026, 9, 12)), "keryx-saidas-2026-10-12.json");
+    assert.equal(fileName(new Date(2026, 9, 12).getTime()), "keryx-saidas-2026-10-12.json");
 });
 
 test("read back on the same computer: everything applies, nothing to note", () => {
@@ -190,4 +191,12 @@ test("O que esta tela recebe (Rodada H2): the rule round-trips; an old file migr
     // A rule from a stranger is checked.
     const odd = readOutputsFile(JSON.stringify({ kind: FILE_KIND, version: 1, assignments: {}, prefs: { "/Projection": { content_rule: { kinds: ["lyrics", "ovni"], top: "x", empty: "rosa" } } } }), { themes, displays });
     assert.deepEqual(odd.prefs[0].fields.content_rule, { kinds: ["lyrics"], top: { alert: true, logo: false }, empty: "wall" });
+});
+
+// The page asked `keryx.versions`, which never existed, and every file said "".
+test("the file says which KERYX wrote it (DEZ-427)", () => {
+    const src = new URL("../", import.meta.url);
+    const files = readdirSync(src, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => /\.(js|jsx|mjs)$/.test(f) && !f.includes(".test."));
+    assert.deepEqual(files.filter((f) => /\bkeryx\.versions\b/.test(readFileSync(new URL(f, src), "utf8"))), []);
+    assert.match(readFileSync(new URL("components/console/settings/TelasSection.jsx", src), "utf8"), /buildOutputsFile\(\{[^}]*appVersion: await appVersion\(\)/);
 });

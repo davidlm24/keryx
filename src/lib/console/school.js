@@ -14,6 +14,7 @@
 import { wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
+import { missingSay } from "./sendBlock.js";
 import { applyOp, emptyState, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
 
 export const AGE_GROUPS = [["children", "Crianças"], ["teens", "Adolescentes"], ["youth", "Jovens"], ["adults", "Adultos"], ["seniors", "Melhor idade"]];
@@ -46,13 +47,13 @@ export const blankMaterial = (classRow) => ({ title: "", type: "slides", subject
 // load after the page opens): once only (`seeded`), and only the turma when
 // something was typed first. The list of turmas comes again at every presence,
 // and it used to put a blank material over the work (DEZ-328).
-// -> { draft, orig } (orig: what counts as nothing to save), null = leave it.
-export function seedMaterial({ draft, orig, classes, classId, seeded = false }) {
+// -> { draft, was } (was: what counts as nothing to save), null = leave it.
+export function seedMaterial({ draft, classes, classId, seeded = false }) {
     const k = !seeded && classId && classes.find((x) => x.id === classId);
     if (!k) return null;
     const blank = blankMaterial(k);
     const { class_id, class_name, age_group } = blank;
-    return { draft: JSON.stringify(draft) === orig ? blank : draft.class_id ? draft : { ...draft, class_id, class_name, age_group }, orig: JSON.stringify(blank) };
+    return { draft: draft.class_id ? draft : { ...draft, class_id, class_name, age_group }, was: blank };
 }
 // The turma of a material. One that is gone (deleted here or on another
 // computer) is as if none had been chosen: Todas as turmas, so its lessons
@@ -90,15 +91,16 @@ export function leftOutSay(m) {
     if (!n) return "";
     return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
 }
-// Why Salvar cannot run now ("" = it can): the file still being copied would
-// stay out of the material, and nothing would point at it (DEZ-334); a quiz
-// question whose right option is empty has no answer to light (DEZ-329).
-export function materialSaveBlock(draft, { copying = false } = {}) {
-    if (copying) return "O arquivo ainda está sendo copiado. Espere terminar para salvar.";
+// Why Salvar cannot run ("" = it can): a quiz question whose right option is
+// empty has no answer to light (DEZ-329). A file still being copied is waited
+// for (useFileCopies, DEZ-334).
+export function materialSaveBlock(draft) {
     return trim(draft?.title) ? rightEmptySay(draft) : "Dê um título ao material.";
 }
-// The toast of a save. `stage`: what it became in the Prévia (stageFromMaterial).
+// The toast of a save. `stage`: what it became in the Prévia (stageFromMaterial);
+// one whose file is gone from the disk says so as a send would (missingSay).
 export function savedSay(m, stage) {
+    if (stage.missing && stage.args?.url) return `Material salvo. ${missingSay(stage)}`;
     if (stage.missing) return `Material salvo sem o arquivo: escolha ${m.type === "video" ? "o vídeo" : "a imagem"} antes de projetar.`;
     if (stage.blocked) return `Material salvo. ${stage.blocked}`;
     return `${["Material salvo · está na Prévia", leftOutSay(m)].filter(Boolean).join(" · ")}.`;

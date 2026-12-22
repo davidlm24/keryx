@@ -229,12 +229,13 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
 }
 
 // The next item that can go on air after `currentId`: sections are headers,
-// disabled items are skipped. null after the last.
+// disabled items and the ones whose song or file is gone (`lost`) are skipped.
+// null after the last.
 export function nextPlayable(items, currentId) {
     const list = items || [];
     const i = list.findIndex((x) => x.id === currentId);
     if (i < 0) return null;
-    return list.slice(i + 1).find((x) => !isSection(x) && x.enabled !== false) || null;
+    return list.slice(i + 1).find((x) => !isSection(x) && x.enabled !== false && !x.lost) || null;
 }
 
 // Whether the Setlist may move on now. Locked: nothing new goes on air

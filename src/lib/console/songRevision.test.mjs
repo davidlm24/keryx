@@ -78,6 +78,31 @@ test("a play written between the read and the write is tried once more; anything
     await assert.rejects(saveSongOver({ opened: "", read: async () => null, changes: () => [], write: async () => { throw new Error("disco cheio"); } }), /disco cheio/);
 });
 
+test("a song deleted elsewhere is saved as a new one, or the draft stays (DEZ-442)", async () => {
+    const it = open();
+    const asked = [];
+    it.store.call("Song", "delete", [it.row.id]);
+    const get = async () => it.get();
+    const save = (yes, extra = {}) => saveSongOver({
+        opened: songRevision(it.row), read: get,
+        changes: async (fresh) => [{ entity: "Song", id: fresh ? it.row.id : null, stamp: fresh?.updated_date, patch: songWrite({ ...it.row, lyrics: "Daqui" }, fresh ? it.row.is_favorite : undefined) }],
+        write: async (rows) => it.store.call("Media", "saveTimeline", [rows]),
+        overwrite: () => assert.fail("nothing to write over"),
+        recreate: async () => { asked.push(yes); return yes; },
+        ...extra,
+    });
+    assert.equal(await save(false), null);
+    assert.deepEqual(it.store.call("Song", "list", []), []);
+    const [{ data }] = await save(true);
+    assert.notEqual(data.id, it.row.id);
+    assert.deepEqual([data.title, data.lyrics, data.is_favorite], ["Hino", "Daqui", true]);
+    assert.deepEqual(asked, [false, true]);
+    // A page that cannot make it new only says the store's refusal.
+    await assert.rejects(save(true, { recreate: undefined }), { status: 404 });
+    // `changes` answering no: nothing written.
+    assert.equal(await saveSongOver({ opened: "", read: async () => null, changes: async () => null, write: () => assert.fail("written") }), null);
+});
+
 test("songRevision: the same for two reads and for blanks, another for any content", () => {
     const { row, get } = open();
     assert.notEqual(row.slides, get().slides, "two reads, two objects");

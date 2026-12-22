@@ -2963,6 +2963,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-row .n { flex: none; width: 20px; text-align: right; font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .sync .sync-row .sync-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); color: var(--fg-1); }
 .console .sync .sync-row .sync-txt b { font-weight: 500; color: var(--fg-3); }
+/* The slide's number and lines are the row's button (DEZ-220); it looks as they did. */
+.console .sync .sync-slide { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-2); text-align: left; border-radius: var(--radius-control); }
+.kx.console .sync .sync-row:is(.is-air, .is-prev) > .sync-slide:focus-visible { outline-color: var(--fg-1); }
 .console .sync .sync-time { flex: none; width: 74px; font-variant-numeric: tabular-nums; text-align: right; }
 .console .sync .sync-time.is-bad { box-shadow: inset 0 0 0 1px var(--warn); }
 .console .sync .sync-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; opacity: .35; }
