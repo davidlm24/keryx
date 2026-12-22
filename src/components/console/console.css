@@ -1344,9 +1344,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .kx-row.in-folder { padding-left: calc(var(--space-2) + 20px); }
 /* Only the rows in view are laid out and painted (PERF-001: a church's
    thousand songs); the height is what one off screen is taken to have (two
-   lines), then the one it had. Nothing looks different. */
+   lines), then the one it had. A song with nothing under its title is as
+   tall as its min-height: imported songs have neither key nor length, and at
+   two lines each the scrollbar ran ahead of the hand. Nothing looks different. */
 .console .lib-list > .kx-row { content-visibility: auto; contain-intrinsic-size: auto 40px; }
 .console.is-comfortable .lib-list > .kx-row { contain-intrinsic-size: auto 46px; }
+.console .lib-list > .kx-row.lib-line { contain-intrinsic-size: auto 0px; }
 .console .addmenu { position: relative; flex: none; }
 /* A row holding a control (AddMenu's node) wraps rather than run wide. */
 .console .addmenu-row { flex-wrap: wrap; height: auto; min-height: var(--control-sm); }

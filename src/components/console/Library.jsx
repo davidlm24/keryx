@@ -147,12 +147,13 @@ function FolderHead({ folder, tab, open, onToggle }) {
 // at each render) as it is done, never of the render the row was drawn in.
 const SongRow = React.memo(function SongRow({ s, acts, state, marked, picking, className, playback, duplicate, syncing, showArtist, showKey, showLength, dbl, canEdit, canAdd }) {
     const r = songRow(s, { duplicate, syncing, showArtist, showKey, showLength, tagged: Boolean(state) });
+    const meta = [playbackSummary(s), r.meta].filter(Boolean).join(" · ");
     return (
         <Row
-            className={className}
+            className={`${className} ${meta ? "" : "lib-line"}`}
             title={s.title}
             tip={[r.tip, playbackSummary(s), playback].filter(Boolean).join(" · ")}
-            meta={[playbackSummary(s), r.meta].filter(Boolean).join(" · ")}
+            meta={meta}
             state={`${state} ${marked ? "is-marked" : ""}`}
             lead={picking ? <RowMark /> : null}
             onClick={(e) => acts.current.click(s, e)}
