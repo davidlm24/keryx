@@ -105,7 +105,7 @@ export default function MediaTab({ live, caps, c, setGate, active = true }) {
                     <b>{song.title || "No ar"}</b>
                     <span className="rm-tag is-air">no ar</span>
                 </div>
-                <div className="rm-scroll"><AirSlides live={live} caps={caps} c={c} /></div>
+                <div className="rm-scroll"><AirSlides live={live} caps={caps} c={c} active={active} /></div>
             </div>
         );
     }

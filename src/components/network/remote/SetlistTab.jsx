@@ -4,6 +4,7 @@ import { remoteCall } from "@/lib/console/remoteClient";
 import { moveToIndex } from "@/lib/console/dropOrder";
 import { addToSetlistArgs, allowed, canRun, chipOf, dragShift, dragTarget, emptyList, joinPage, libraryArgs, mediaRow, SEARCH_DEBOUNCE_MS, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
 import { Cmd, SendBar, Sheet, Toggle } from "./parts";
+import { useScrollToAir } from "./useScrollToAir";
 
 // The Setlist (owner's pick "escolher"): a tap picks an item, then the sticky
 // "Enviar ao ar · título" sends it — never a send by a stray tap. Sections
@@ -30,10 +31,7 @@ export default function SetlistTab({ live, state, caps, c, onRefresh, onBible, a
     const picked = rows.find((r) => r.id === pick && !r.section) || null;
     const airId = state?.airItemId || null;
     useEffect(() => { setOrder(null); }, [state?.rev]);
-    useEffect(() => {
-        if (!airId) return;
-        scroller.current?.querySelector(`[data-id="${CSS.escape(airId)}"]`)?.scrollIntoView({ block: "center" });
-    }, [airId]);
+    useScrollToAir(scroller, airId && `[data-id="${CSS.escape(airId)}"]`, airId, active, Boolean(drag || picked));
     // What was picked and then left the Setlist is no longer picked.
     useEffect(() => { if (pick && !rows.some((r) => r.id === pick)) setPick(null); }, [pick, rows]);
 

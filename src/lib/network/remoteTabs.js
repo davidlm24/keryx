@@ -13,3 +13,9 @@ export function nextCommand(state, live) {
     const { next } = setlistStrip(state);
     return { next, action: "sendItem", args: { itemId: next?.id || "" }, off: !next?.ok || live?.session?.itemId === next.id };
 }
+
+// Whether a list goes to the row on air: when its section is opened (hidden,
+// a scroll does nothing: DEZ-070) and when the air moves while it shows, never
+// while a row is dragged or picked. was: the last { active, air }, null at first.
+export const scrollsToAir = (was, { active, air, busy = false }) =>
+    Boolean(active && air && !busy && (!was?.active || was.air !== air));

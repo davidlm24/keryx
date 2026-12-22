@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { airHeader, arrowLabels, canRun, coverOf, nowBarInfo, onAirNow, presentRows, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
 import { Cmd } from "./parts";
 import { FollowCard, SetlistStrip, TimerCard } from "./liveParts";
 import AirSlides from "./AirSlides";
+import { useScrollToAir } from "./useScrollToAir";
 
 // Apresentar (owner 2026-10-28, M3 = A): what is on air, big — every slide
 // of the item as a card with its whole text, one column, the one on air
@@ -18,7 +19,7 @@ import AirSlides from "./AirSlides";
 // Holyrics): with slides on air, the slide on air big on a stage, the next
 // under it, Anterior | Próximo big (the dock's arrows give way, remote.css
 // .is-presenter), "Slides" for every slide as cards, then the Setlist strip.
-export default function PresentTab({ live, state, caps, c, onLibrary }) {
+export default function PresentTab({ live, state, caps, c, onLibrary, active = true }) {
     const [all, setAll] = useState(false);
     const content = live?.content || null;
     const rows = presentRows(content);
@@ -28,9 +29,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
     const [pick, setPick] = useState(null);
     // The card on air stays in view as the slides move (from here, the
     // dock's arrows or the console).
-    useEffect(() => {
-        box.current?.querySelector(".rm-slide.is-air, .rm-item.is-air")?.scrollIntoView({ block: "center" });
-    }, [at, content?.startedAt, state?.airItemId]);
+    useScrollToAir(box, ".rm-slide.is-air, .rm-item.is-air", `${content?.startedAt}:${at}:${state?.airItemId}`, active, Boolean(state?.items?.some((i) => i.id === pick)));
 
     if (!live || !onAirNow(live)) {
         return (
@@ -63,7 +62,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                         {rows.length > 1 && <small>{cur.i + 1}/{rows.length}</small>}
                     </div>
                     {all
-                        ? <AirSlides live={live} caps={caps} c={c} />
+                        ? <AirSlides live={live} caps={caps} c={c} active={active} />
                         : (
                             <>
                                 <div className={`rm-stage ${cover ? "is-covered" : ""}`} aria-live="polite">

@@ -8,6 +8,7 @@ import {
     threadRows,
 } from "@/lib/network/remoteView";
 import { Sheet, TabBar, Toast, useBottomBars } from "./parts";
+import { useScrollToAir } from "./useScrollToAir";
 import { SWAP_TO } from "@/lib/network/remoteView";
 
 // The Equipe (Rodada Q PR4; the owner's mockup, S8 = A): the same /Remote
@@ -90,7 +91,7 @@ export default function EquipeView({ live, state, stale, cmd }) {
                         )}
                     </div>
                     <div className="rm-sect" hidden={shown !== "songs"}><SongsTab onAsk={askSong} /></div>
-                    <div className="rm-sect" hidden={shown !== "setlist"}><TeamSetlist state={state} service={service} onAsk={askSong} /></div>
+                    <div className="rm-sect" hidden={shown !== "setlist"}><TeamSetlist state={state} service={service} onAsk={askSong} active={shown === "setlist"} /></div>
                 </div>
                 <TabBar tabs={tabs} shown={shown} onTab={setTab} label="Seções da equipe" dots={{ chat: unseen }} />
             </div>
@@ -551,15 +552,12 @@ function SongView({ song, back, onBack, onAsk }) {
 
 // ---- Setlist: the order of the culto, to read -------------------------------
 
-function TeamSetlist({ state, service, onAsk }) {
+function TeamSetlist({ state, service, onAsk, active }) {
     const [open, setOpen] = useState(null);
     const rows = teamSetlistRows(state);
     const list = useRef(null);
     const airId = state?.airItemId || null;
-    useEffect(() => {
-        if (!airId || open) return;
-        list.current?.querySelector(`[data-id="${CSS.escape(airId)}"]`)?.scrollIntoView({ block: "center" });
-    }, [airId, open]);
+    useScrollToAir(list, airId && `[data-id="${CSS.escape(airId)}"]`, airId, active && !open);
     if (open) return <SongView song={open} back="Setlist" onBack={() => setOpen(null)} onAsk={onAsk} />;
     if (!state) return <div className="rm-main"><p className="rm-empty">Lendo a setlist…</p></div>;
     if (!rows.length) return <div className="rm-main"><p className="rm-empty">{service ? `${service}: nenhum item na setlist.` : "Nenhum culto escolhido no console."}</p></div>;

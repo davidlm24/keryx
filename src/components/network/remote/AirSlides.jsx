@@ -1,19 +1,18 @@
-import React, { useEffect, useRef } from "react";
+import React, { useRef } from "react";
 import { canRun, coverOf, presentRows } from "@/lib/network/remoteView";
 import { Cmd } from "./parts";
+import { useScrollToAir } from "./useScrollToAir";
 
 // The slides of the item on air as cards, the one on air green and kept in
 // view, the next with the grey ring; a tap goes to that slide (owner
 // 2026-11-08, "mais simples" N7 = A: the Biblioteca shows the song it sent
 // right there, and No ar's Presenter opens them under "Slides").
-export default function AirSlides({ live, caps, c }) {
+export default function AirSlides({ live, caps, c, active = true }) {
     const content = live?.content || null;
     const rows = presentRows(content);
     const box = useRef(null);
     const at = content?.index || 0;
-    useEffect(() => {
-        box.current?.querySelector(".rm-slide.is-air")?.scrollIntoView({ block: "center" });
-    }, [at, content?.startedAt]);
+    useScrollToAir(box, ".rm-slide.is-air", `${content?.startedAt}:${at}`, active);
     if (!rows.length) return null;
     const goto = canRun(caps, "goto");
     const cover = coverOf(live);
