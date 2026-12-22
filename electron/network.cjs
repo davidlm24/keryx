@@ -147,8 +147,13 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         stop: () => { devices.flush(); screens.flush(); lan.stop(); },
         ops: {
             info: async () => info(),
+            // The first time ever, a PIN is made with it (owner 2026-12-22, mark
+            // 35c = A); a church that already chose — on or off, a PIN of its
+            // own or none — keeps what it has.
             setEnabled: async (_event, enabled) => {
-                try { save({ enabled: Boolean(enabled) }); } finally {
+                const was = config();
+                const first = Boolean(enabled) && was.enabled === undefined && was.pin === undefined;
+                try { save({ enabled: Boolean(enabled), ...(first ? { pin: newRemoteCode() } : {}) }); } finally {
                     // What is in force now, the save refused or not (EXT-003).
                     if (!config().enabled) {
                         lan.stop();

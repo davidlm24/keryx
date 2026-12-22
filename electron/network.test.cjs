@@ -20,6 +20,34 @@ test("the PIN is shown only on demand, never in info()", async () => {
     assert.deepEqual(await net({ network: { secret: "s" } }).ops.revealPin(), { pin: "" });
 });
 
+test("Telas na rede turned on for the first time comes with a PIN; who already uses it without one stays without (mark 35c)", async () => {
+    const lan = () => { const l = { on: false, running: () => l.on, port: () => 7701, clients: () => [], start: async () => { l.on = true; return { port: 7701 }; }, stop() { l.on = false; }, dropRemotes() {}, dropScreens() {} }; return l; };
+    const made = net({}, { createServer: lan });
+    const info = await made.ops.setEnabled(null, true);
+    assert.deepEqual([info.running, info.hasPin], [true, true]);
+    const { pin } = await made.ops.revealPin();
+    assert.match(pin, /^\d{6}$/);
+    assert.ok(!JSON.stringify(info).includes(pin));
+    // Off and on again: the same one. Taken out by the church: never made again.
+    await made.ops.setEnabled(null, false);
+    await made.ops.setEnabled(null, true);
+    assert.equal((await made.ops.revealPin()).pin, pin);
+    await made.ops.setPin(null, "");
+    await made.ops.setEnabled(null, false);
+    assert.equal((await made.ops.setEnabled(null, true)).hasPin, false);
+    // In use before this version, on or off now, without a PIN: as it was.
+    for (const enabled of [true, false]) {
+        const old = net({ network: { secret: "s", enabled } }, { createServer: lan });
+        await old.startIfEnabled();
+        assert.equal((await old.ops.setEnabled(null, true)).hasPin, false);
+    }
+    // One typed before the first time stays.
+    const typed = net({}, { createServer: lan });
+    await typed.ops.setPin(null, "4821");
+    await typed.ops.setEnabled(null, true);
+    assert.equal((await typed.ops.revealPin()).pin, "4821");
+});
+
 test("a new PIN asks every screen again; the same one or none leaves them (DEZ-066)", async () => {
     let dropped = 0;
     const lan = { running: () => false, port: () => 0, clients: () => [], stop() {}, dropRemotes() {}, dropScreens: () => { dropped += 1; } };
