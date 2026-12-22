@@ -22,7 +22,7 @@ import { internetLink } from "./console/mediaInfo.js";
 import { filesOfMedia, settledTakes, takesOf } from "./console/mediaTakes.js";
 import { isPlain, listOf, shapeRow } from "./rowShape.js";
 import { cleanSongRow } from "./songImport.js";
-import { codecOfRow, codecProblem, codecWhat, refusalSummary } from "./videoCodec.js";
+import { codecOfRow, codecProblem, codecWhy, refusalSummary } from "./videoCodec.js";
 
 export const PACKAGE_FORMAT = "keryx-pacote";
 export const PACKAGE_VERSION = 1;
@@ -300,10 +300,10 @@ export function openPlan(pkg, here = {}, { mediaBase = "" } = {}) {
         const group = groupOfMedia(m);
         const item = { key: `media:${m.id}`, group, entity: "Media", title: group === "fonts" ? `${familyOf(m)}${m.font?.face ? ` · ${m.font.face}` : ""}` : mediaTitle(m), row: m };
         if (files.length && lost === files.length) Object.assign(item, { status: "bad", reason: pkg.manifest?.left?.[name] === "big" ? "o arquivo não veio no pacote (passou de 1 GB)" : "o arquivo não veio no pacote" });
-        // A video whose row says it may freeze on the screens is refused, as
+        // A video whose row says it may freeze on the screens, or never plays, is refused, as
         // uploadFile refuses it (Rodada O, O11 = B); one that says nothing is
         // read before it is copied (packages.js).
-        else if (codecProblem(codecOfRow(m))) Object.assign(item, { status: "bad", reason: `recusado: ${codecWhat(codecOfRow(m))} pode congelar nas telas. Converta no HandBrake ("Fast 1080p30")` });
+        else if (codecProblem(codecOfRow(m))) Object.assign(item, { status: "bad", reason: `recusado: ${codecWhy(codecOfRow(m))}. Converta no HandBrake ("Fast 1080p30")` });
         else if (group === "fonts") {
             const same = hereMedia.find((h) => isFont(h) && fold(familyOf(h)) === fold(familyOf(m)) && String(h.font?.weight || "400") === String(m.font?.weight || "400") && (h.font?.style || "normal") === (m.font?.style || "normal"));
             Object.assign(item, same ? { status: "repeated", match: same, meta: "esta fonte já está aqui" } : { status: "ok", meta: "" });

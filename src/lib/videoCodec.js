@@ -7,14 +7,36 @@
 // bits 4:2:0, VP9 and AV1; HEVC only where the graphics card decodes it, and
 // H.264 at 10 bits or 4:2:2/4:4:4 never — KERYX refuses those
 // (codecProblem; the owner's O11 = B: refuse, KERYX ships no converter).
+// A Matroska file (WebM, MKV) says its codec in its tracks, and is read the
+// same way. What Chromium never opens — an AVI, a WMV, a DVD's VOB, a ProRes
+// MOV… — is read by its name too, and refused: on air it was a black screen
+// that nobody explained (audit 2026-11-28, FUNC-003).
 // Pure: the bytes come through `read(offset, length)`, so the
 // same walk serves a picked File (fileReader), a file of the media folder
 // over HTTP Range (rangeReader) and the tests' hand-built boxes.
 
-export const VIDEO_CODECS = ["avc1", "hvc1", "hev1", "av01", "vp09", "webm", "other"];
+// What the player plays (HEVC only on some computers), what it never does,
+// by the name the operator reads, and what the reader does not tell:
+// "webm", a Matroska file whose tracks it could not read; "other", a codec
+// it does not name.
+const PLAYS = ["avc1", "hvc1", "hev1", "av01", "vp08", "vp09"];
+const NEVER = {
+    avi: "AVI", wmv: "WMV", mpeg: "MPEG", flv: "FLV",
+    mp4v: "MPEG-4 antigo (DivX, Xvid)", mpeg2: "MPEG-2", h263: "H.263", prores: "ProRes", mjpeg: "Motion JPEG", dv: "DV", dnxhd: "DNxHD",
+};
+export const VIDEO_CODECS = [...PLAYS, ...Object.keys(NEVER), "webm", "other"];
+
+// A file read as a video by its name, when Windows does not say what it is.
+export const VIDEO_NAME = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|asf|mpe?g|vob|(m2?)?ts|flv|3gp)$/i;
 
 // Sample entries of the same codec under another name.
-const ALIAS = { avc3: "avc1", dvh1: "hvc1", dvhe: "hev1" };
+const ALIAS = {
+    avc3: "avc1", dvh1: "hvc1", dvhe: "hev1",
+    s263: "h263", mp2v: "mpeg2", AVdn: "dnxhd", AVdh: "dnxhd",
+    apco: "prores", apcs: "prores", apcn: "prores", apch: "prores", ap4h: "prores", ap4x: "prores",
+    jpeg: "mjpeg", mjpa: "mjpeg", mjpb: "mjpeg",
+    "dvc ": "dv", dvcp: "dv", dvpp: "dv", dv5n: "dv", dv5p: "dv",
+};
 // A box bigger than this is not a moov we read whole (a broken file).
 const MAX_MOOV = 32 * 1024 * 1024;
 const MAX_BOXES = 4096;
@@ -48,33 +70,31 @@ const child = (b, box, type) => box && boxes(b, box.body, box.end).find((x) => x
 // chroma_format_idc of H.264 and HEVC, as the usual names.
 const CHROMA = ["400", "420", "422", "444"];
 
-// What a codec's configuration box says of its samples: { bitDepth, chroma }
-// ("420", "422", "444", "400" for black and white), null where it does not say.
-function sampleFormat(b, codec, entry) {
+// The configuration box of each codec.
+const CONFIG = { avc1: "avcC", hvc1: "hvcC", hev1: "hvcC", av01: "av1C", vp09: "vpcC" };
+// What a codec's configuration (`c`: where the box's body is in `b`, or a
+// Matroska track's CodecPrivate, the same bytes) says of its samples:
+// { bitDepth, chroma } ("420", "422", "444", "400" for black and white),
+// null where it does not say.
+function sampleFormat(b, codec, c) {
     const none = { bitDepth: null, chroma: null };
-    // VisualSampleEntry: 8 header + 78 bytes of fields, then its boxes.
-    const kids = boxes(b, entry.body + 78, entry.end);
-    const box = (type) => kids.find((x) => x.type === type);
     if (codec === "hvc1" || codec === "hev1") {
-        const c = box("hvcC");
         // chromaFormat and bitDepthLumaMinus8: the low bits of bytes 16 and 17.
         return c && c.end - c.body > 17 ? { bitDepth: (b[c.body + 17] & 7) + 8, chroma: CHROMA[b[c.body + 16] & 3] } : none;
     }
     if (codec === "av01") {
-        const c = box("av1C");
         if (!c || c.end - c.body < 3) return none;
         // high_bitdepth, twelve_bit, monochrome, subsampling_x, subsampling_y.
         const f = b[c.body + 2];
         return { bitDepth: f & 0x40 ? (f & 0x20 ? 12 : 10) : 8, chroma: f & 0x10 ? "400" : !(f & 0x08) ? "444" : f & 0x04 ? "420" : "422" };
     }
     if (codec === "vp09") {
-        const c = box("vpcC"); // a full box: 4 bytes of version and flags first
+        // vpcC is a full box: 4 bytes of version and flags first.
         if (!c || c.end - c.body <= 6) return none;
         const sub = (b[c.body + 6] >> 1) & 7;
         return { bitDepth: b[c.body + 6] >> 4, chroma: sub <= 1 ? "420" : sub === 2 ? "422" : "444" };
     }
     if (codec === "avc1") {
-        const c = box("avcC");
         if (!c || c.end - c.body < 7) return none;
         const profile = b[c.body + 1];
         // Baseline, Main, Extended: always 8 bits, 4:2:0. The High profiles
@@ -98,8 +118,11 @@ function sampleFormat(b, codec, entry) {
 
 // The video track's codec in a moov box's bytes (the box, header included,
 // or `moov` saying where its body is): { codec, bitDepth, chroma, width, height } or null.
+// With more than one, the first the player plays, as it does (a track of
+// chapter pictures may come before the video).
 export function codecInMoov(b, moov = null) {
     if (!moov) moov = b.length >= 8 && fourcc(b, 4) === "moov" ? { body: 8, end: b.length } : { body: 0, end: b.length };
+    let first = null;
     for (const trak of boxes(b, moov.body, moov.end).filter((x) => x.type === "trak")) {
         const mdia = child(b, trak, "mdia");
         const hdlr = child(b, mdia, "hdlr");
@@ -113,27 +136,125 @@ export function codecInMoov(b, moov = null) {
         const type = ALIAS[entry.type] || entry.type;
         const codec = VIDEO_CODECS.includes(type) && type !== "webm" ? type : "other";
         const sized = entry.end - entry.body >= 28;
-        return {
+        // VisualSampleEntry: 8 header + 78 bytes of fields, then its boxes.
+        const found = {
             codec,
-            ...(codec === "other" ? { bitDepth: null, chroma: null } : sampleFormat(b, codec, entry)),
+            ...sampleFormat(b, codec, boxes(b, entry.body + 78, entry.end).find((x) => x.type === CONFIG[codec])),
             width: sized ? u16(b, entry.body + 24) : null,
             height: sized ? u16(b, entry.body + 26) : null,
             ...(codec === "other" ? { format: entry.type } : {}),
         };
+        if (PLAYS.includes(codec)) return found;
+        first = first || found;
+    }
+    return first;
+}
+
+// Matroska: elements inside elements, each an id, a size and a body, the
+// first two as long as their first byte says. The ids used here:
+const EBML = 0x1a45dfa3, SEGMENT = 0x18538067, CLUSTER = 0x1f43b675, TRACKS = 0x1654ae6b;
+const TRACK = 0xae, TRACK_TYPE = 0x83, CODEC_ID = 0x86, CODEC_PRIVATE = 0x63a2, VIDEO = 0xe0, WIDTH = 0xb0, HEIGHT = 0xba;
+const MAX_TRACKS = 4 * 1024 * 1024;
+const MKV_CODEC = {
+    "V_MPEG4/ISO/AVC": "avc1", "V_MPEGH/ISO/HEVC": "hvc1", V_VP8: "vp08", V_VP9: "vp09", V_AV1: "av01",
+    "V_MPEG4/ISO/SP": "mp4v", "V_MPEG4/ISO/ASP": "mp4v", "V_MPEG4/ISO/AP": "mp4v", "V_MPEG4/MS/V3": "mp4v",
+    V_MPEG1: "mpeg2", V_MPEG2: "mpeg2", V_PRORES: "prores", V_MJPEG: "mjpeg",
+};
+
+// The element that starts at `at`: { id, body, end } (end null: its size is
+// left open, as a live recording's), or null when nothing there is one.
+function element(b, at) {
+    const idLen = Math.clz32(b[at]) - 23;
+    const from = at + idLen;
+    const sizeLen = Math.clz32(b[from]) - 23;
+    const body = from + sizeLen;
+    if (idLen > 4 || sizeLen > 8 || body > b.length) return null;
+    let id = 0;
+    for (let i = at; i < from; i++) id = id * 256 + b[i];
+    let size = b[from] & (0xff >> sizeLen);
+    let open = size === 0xff >> sizeLen;
+    for (let i = from + 1; i < body; i++) { size = size * 256 + b[i]; open = open && b[i] === 0xff; }
+    return { id, body, end: open ? null : body + size };
+}
+// The elements directly inside bytes[start, end).
+function elements(b, start, end) {
+    const out = [];
+    for (let at = start; at < end && out.length < MAX_BOXES;) {
+        const e = element(b, at);
+        if (!e || e.end === null || e.end > end) break;
+        out.push(e);
+        at = e.end;
+    }
+    return out;
+}
+const number = (b, e) => { let n = 0; for (let i = e ? e.body : 0; e && i < e.end; i++) n = n * 256 + b[i]; return e ? n : null; };
+
+// The video track's codec in the Tracks element's bytes, as codecInMoov.
+function codecInTracks(b, tracks) {
+    let first = null;
+    for (const t of elements(b, tracks.body, Math.min(tracks.end, b.length)).filter((e) => e.id === TRACK)) {
+        const kids = elements(b, t.body, t.end);
+        const kid = (id) => kids.find((e) => e.id === id);
+        const name = kid(CODEC_ID);
+        if (number(b, kid(TRACK_TYPE)) !== 1 || !name) continue;
+        const format = String.fromCharCode(...b.subarray(name.body, Math.min(name.end, name.body + 64))).replace(/\0+$/, "");
+        const codec = MKV_CODEC[format] || "other";
+        const video = kid(VIDEO);
+        const side = (id) => (video ? number(b, elements(b, video.body, video.end).find((e) => e.id === id)) : null);
+        const found = { codec, ...sampleFormat(b, codec, codec === "vp09" ? null : kid(CODEC_PRIVATE)), width: side(WIDTH), height: side(HEIGHT), ...(codec === "other" ? { format } : {}) };
+        if (PLAYS.includes(codec)) return found;
+        first = first || found;
+    }
+    return first;
+}
+
+// A Matroska file: walks the segment by its elements' headers to the tracks,
+// which come before the video itself. -> as codecInTracks, or null.
+async function matroskaCodec(read, first) {
+    const head = element(first, 0);
+    if (!head || head.id !== EBML || head.end === null) return null;
+    const segment = element(await read(head.end, 16), 0);
+    if (!segment || segment.id !== SEGMENT) return null;
+    let at = head.end + segment.body;
+    for (let n = 0; n < MAX_BOXES; n++) {
+        const e = element(await read(at, 16), 0);
+        if (!e || e.end === null || e.id === CLUSTER) return null;
+        if (e.id === TRACKS) return e.end > MAX_TRACKS ? null : codecInTracks(await read(at, e.end), e);
+        at += e.end;
     }
     return null;
 }
 
+// The files the player cannot open, by their first bytes: AVI, WMV (ASF),
+// FLV, MPEG (a .mpg, a DVD's VOB) and a camera's TS (a sync byte every 188
+// bytes, or 192 with a time stamp before each).
+async function containerOf(read, first) {
+    const starts = (...sig) => sig.every((v, i) => first[i] === v);
+    if (fourcc(first, 0) === "RIFF" && fourcc(first, 8) === "AVI ") return "avi";
+    if (starts(0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11)) return "wmv";
+    if (starts(0x46, 0x4c, 0x56, 1)) return "flv";
+    if (starts(0, 0, 1, 0xba) || starts(0, 0, 1, 0xb3)) return "mpeg";
+    for (const [at, step] of [[0, 188], [4, 192]]) {
+        if (first[at] !== 0x47) continue;
+        const b = await read(0, at + step * 2 + 1);
+        if (b[at + step] === 0x47 && b[at + step * 2] === 0x47) return "mpeg";
+    }
+    return null;
+}
+const unread = (codec) => ({ codec, bitDepth: null, chroma: null, width: null, height: null });
+
 // Reads a video's codec through read(offset, length) -> Uint8Array (fewer
 // bytes at the end of the file). Walks the top-level boxes by their headers
 // only — the moov may come after gigabytes of media data — and reads the
-// moov whole. -> { codec, bitDepth, width, height } or null when the file is
-// not an MP4/MOV (or a WebM, said as "webm") or has no video track.
+// moov whole; a Matroska file's elements the same way. -> { codec, bitDepth,
+// chroma, width, height } ("webm": a Matroska file it could not read further;
+// a container the player never opens: only its name), or null when the file
+// is none of these or has no video track.
 export async function readVideoCodec(read, size = Infinity) {
     const first = await read(0, 16);
-    if (first.length >= 4 && first[0] === 0x1a && first[1] === 0x45 && first[2] === 0xdf && first[3] === 0xa3) {
-        return { codec: "webm", bitDepth: null, chroma: null, width: null, height: null };
-    }
+    if (first.length >= 4 && u32(first, 0) === EBML) return (await matroskaCodec(read, first)) || unread("webm");
+    const container = await containerOf(read, first);
+    if (container) return unread(container);
     let at = 0;
     for (let n = 0; n < MAX_BOXES && at < size; n++) {
         const head = n === 0 ? first : await read(at, 16);
@@ -178,10 +299,12 @@ export const rangeReader = (url, fetchImpl = fetch) => async (offset, length) =>
 
 // A video KERYX refuses on import and marks in the lists (Rodada O, O11 = B):
 // HEVC (it may freeze on the screens: only some graphics cards decode it),
-// H.264 above 8 bits, and H.264 whose colour is not 4:2:0. -> "hevc" |
-// "10bit" | "chroma" | null. A file read as something else (VP9, AV1, a
-// WebM, a codec the reader does not name) or not read at all passes.
+// H.264 above 8 bits, and H.264 whose colour is not 4:2:0; and what the
+// player never opens or decodes (NEVER: an AVI, a WMV, ProRes…). -> "hevc" |
+// "10bit" | "chroma" | "never" | null. A file read as something else (VP9,
+// AV1, a WebM, a codec the reader does not name) or not read at all passes.
 export function codecProblem({ codec, bitDepth, chroma } = {}) {
+    if (Object.hasOwn(NEVER, codec ?? "")) return "never";
     if (codec === "hvc1" || codec === "hev1") return "hevc";
     if (codec === "avc1" && Number(bitDepth) > 8) return "10bit";
     if (codec === "avc1" && chroma && chroma !== "420" && chroma !== "400") return "chroma";
@@ -199,11 +322,13 @@ export function codecFields(found) {
 
 const chromaName = (c) => `${c[0]}:${c[1]}:${c[2]}`;
 // Each problem: its short name (the mark, a list of refusals) and what the
-// file is (the sentences).
+// file is (the sentences). `never`: it does not play at all; the others may
+// freeze.
 const PROBLEM = {
     hevc: () => ({ short: "HEVC", what: "HEVC (H.265)" }),
     "10bit": (f) => ({ short: `${f.bitDepth} bits`, what: `H.264 de ${f.bitDepth} bits` }),
     chroma: (f) => ({ short: chromaName(f.chroma), what: `H.264 ${chromaName(f.chroma)}` }),
+    never: (f) => ({ short: NEVER[f.codec].replace(/ \(.*/, ""), what: NEVER[f.codec], never: true }),
 };
 const words = (found) => { const p = codecProblem(found || {}); return p ? PROBLEM[p](found) : null; };
 const HANDBRAKE = "Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".";
@@ -215,17 +340,20 @@ const HANDBRAKE = "Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1
 // one sentence for several refused at once (refusalSummary).
 export function codecMark(found) {
     const w = words(found);
-    return w ? `${w.short} · pode não tocar` : "";
+    return w ? `${w.short} · ${w.never ? "não toca" : "pode não tocar"}` : "";
 }
 export function codecHint(found) {
     const w = words(found);
-    return w ? `Este vídeo está em ${w.what} e pode congelar nas telas. Converta para MP4 H.264 no HandBrake (gratuito), predefinição "Fast 1080p30", e envie de novo.` : "";
+    return w ? `Este vídeo está em ${w.what} e ${w.never ? "o KERYX não toca esse formato" : "pode congelar nas telas"}. Converta para MP4 H.264 no HandBrake (gratuito), predefinição "Fast 1080p30", e envie de novo.` : "";
 }
-// What the file is, for a line that already names it ("HEVC (H.265)"; "" for none).
-export const codecWhat = (found) => words(found)?.what || "";
-export function codecRefusal(name, found) {
+// Why it is refused, inside a sentence that names the file ("" for none).
+export function codecWhy(found) {
     const w = words(found);
-    return w ? `${name} recusado: ${w.what} pode congelar nas telas. ${HANDBRAKE}` : "";
+    return !w ? "" : w.never ? `o KERYX não toca vídeo em ${w.what}` : `${w.what} pode congelar nas telas`;
+}
+export function codecRefusal(name, found) {
+    const why = codecWhy(found);
+    return why ? `${name} recusado: ${why}. ${HANDBRAKE}` : "";
 }
 // [{ name, codec }] -> "" | one file's refusal | "2 vídeos recusados (HEVC, 10 bits): a.mp4, b.mp4. Converta…"
 export function refusalSummary(list = []) {
@@ -236,9 +364,10 @@ export function refusalSummary(list = []) {
 }
 
 // A video row of the library whose codec is not known yet: a file on this
-// computer (not a link, not missing).
+// computer (not a link, not missing). An MKV read before the reader looked
+// inside one said only "webm": it is read again.
 export function needsCodec(row) {
-    if (!row || row.type !== "video" || row.missing || row.video_codec) return false;
-    const url = String(row.file_url || "");
+    const url = String(row?.file_url || "");
+    if (!row || row.type !== "video" || row.missing || (row.video_codec && !(row.video_codec === "webm" && /\.mkv$/i.test(url)))) return false;
     return url.startsWith("http") && !/youtu\.?be/.test(url);
 }
