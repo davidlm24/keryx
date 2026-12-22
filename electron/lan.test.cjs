@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./db/store.cjs");
@@ -32,7 +33,14 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
     const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs });
-    return { lan, store, live, cfg, devices };
+    return { lan, store, live, cfg, devices, media };
+}
+
+// Waits for something to happen, never for a time to pass. -> whether it did.
+async function until(ok, ms = 2000) {
+    const end = Date.now() + ms;
+    while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+    return Boolean(ok());
 }
 
 async function started(config, opts) {
@@ -76,6 +84,29 @@ test("static files: assets yes, nothing outside dist or media", async (t) => {
     const ranged = await fetch(`${f.base}/media/a.png`, { headers: { Range: "bytes=0-9" } });
     assert.equal(ranged.status, 206);
     assert.equal((await ranged.arrayBuffer()).byteLength, 10);
+});
+
+// A phone or a TV that leaves half-way must not keep the file open here, and
+// one device must not hold every file KERYX may open (DEZ-057).
+test("media: an abandoned file closes; one address gets so many at once, never all of them", async (t) => {
+    const f = await started();
+    t.after(() => f.lan.stop());
+    fs.writeFileSync(path.join(f.media, "clip.mp4"), Buffer.alloc(8 * 1024 * 1024, 7));
+    const open = new Set();
+    const real = fs.createReadStream;
+    t.after(() => { fs.createReadStream = real; });
+    fs.createReadStream = (...args) => { const s = real(...args); open.add(s); s.once("close", () => open.delete(s)); return s; };
+    const held = [];
+    const ask = () => new Promise((resolve, reject) => {
+        const req = http.get(`${f.base}/media/clip.mp4`, { agent: false }, (res) => { held.push(req); resolve(res.statusCode); });
+        req.on("error", (err) => (held.includes(req) ? undefined : reject(err)));
+    });
+    for (let i = 0; i < 32; i += 1) assert.equal(await ask(), 200);
+    assert.equal(await ask(), 503, "a browser asks for six at a time");
+    for (const req of held) req.destroy();
+    assert.ok(await until(() => open.size === 0), "every file closed when the device left");
+    assert.equal(await ask(), 200, "and it is served again");
+    for (const req of held) req.destroy();
 });
 
 test("the database is read-only from the network", async (t) => {

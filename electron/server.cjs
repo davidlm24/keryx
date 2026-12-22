@@ -5,6 +5,7 @@
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { pipeline } = require("node:stream");
 
 const MIME = {
     ".html": "text/html; charset=utf-8",
@@ -51,6 +52,26 @@ function within(dir, pathname) {
     return resolved === dir || resolved.startsWith(dir + path.sep) ? resolved : null;
 }
 
+// The file's bytes (`part`: { start, end }) under a status and headers, open
+// first and answered after: a file that will not open (gone since the stat,
+// too many open) is a 404 or a 503, never a promised body that does not come.
+// pipeline closes the file when the page leaves half-way (a seek, a player
+// that unmounts): a bare .pipe left it open, until no media loaded any more.
+function sendBytes(res, status, headers, file, part) {
+    const bytes = fs.createReadStream(file, part);
+    const left = () => bytes.destroy();
+    res.once("close", left);
+    bytes.once("error", (err) => {
+        if (!res.headersSent && !res.destroyed) res.writeHead(err.code === "ENOENT" ? 404 : 503).end();
+    });
+    bytes.once("open", () => {
+        if (res.destroyed) return left();
+        res.off("close", left);
+        res.writeHead(status, headers);
+        pipeline(bytes, res, () => {});
+    });
+}
+
 function sendFile(req, res, file, stat, headers) {
     const type = MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
     const base = { "Content-Type": type, "Accept-Ranges": "bytes", ...headers };
@@ -66,15 +87,15 @@ function sendFile(req, res, file, stat, headers) {
             res.writeHead(416, { "Content-Range": `bytes */${stat.size}` }).end();
             return;
         }
-        res.writeHead(206, { ...base, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
-        if (req.method === "HEAD") res.end();
-        else fs.createReadStream(file, { start, end }).pipe(res);
+        const partial = { ...base, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 };
+        if (req.method === "HEAD") res.writeHead(206, partial).end();
+        else sendBytes(res, 206, partial, file, { start, end });
         return;
     }
 
-    res.writeHead(200, { ...base, "Content-Length": stat.size });
-    if (req.method === "HEAD") res.end();
-    else fs.createReadStream(file).pipe(res);
+    const whole = { ...base, "Content-Length": stat.size };
+    if (req.method === "HEAD") res.writeHead(200, whole).end();
+    else sendBytes(res, 200, whole, file);
 }
 
 function startStaticServer({ root, mediaDir, bundledDir, host, port }) {

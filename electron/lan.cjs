@@ -290,6 +290,9 @@ function writeFrame(client, frame) {
 const COOKIE = "keryx_lan";
 const MAX_BODY = 1024 * 1024;
 const MAX_CLIENTS = 50;
+// Files on their way out to one address at once: a browser asks for six, so
+// this only stops a device that holds thousands of slow downloads open.
+const MAX_FILES = 32;
 const HEARTBEAT_MS = 10000;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 60000;
@@ -421,6 +424,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const media = path.resolve(mediaDir);
     const bundled = bundledDir ? path.resolve(bundledDir) : null;
     const clients = new Set();
+    const sending = new Map(); // ip -> files on their way out
     const attempts = new Map(); // ip -> { count, until }
     const gate = createRemoteGate();
     let server = null;
@@ -689,6 +693,10 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     }
 
     function serveFile(req, res, file, headers) {
+        const ip = req.socket.remoteAddress;
+        if ((sending.get(ip) || 0) >= MAX_FILES) return res.writeHead(503, { "Retry-After": "1" }).end();
+        sending.set(ip, (sending.get(ip) || 0) + 1);
+        res.once("close", () => { const left = sending.get(ip) - 1; if (left) sending.set(ip, left); else sending.delete(ip); });
         fs.stat(file, (err, stat) => {
             if (err || !stat.isFile()) return res.writeHead(404).end();
             return sendFile(req, res, file, stat, headers);
