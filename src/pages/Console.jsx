@@ -133,7 +133,9 @@ import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
-import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
+import { playerLayer, playerLayers, playedOut, clockFollow } from "@/lib/console/player";
+import { playerAct } from "@/lib/console/playerAct";
+import { reportedDuration } from "@/components/console/meterStore";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
@@ -218,7 +220,7 @@ export default function Console() {
     const logoUrl = useChurchLogo();
     const data = useLibrary();
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
-    useMediaEnds(c, data.media);
+    useMediaEnds(c, data);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
@@ -1005,6 +1007,14 @@ export default function Console() {
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
     const heldStepAt = useRef(-Infinity);
+    // A player button from Space, the menu or the palette: what the bar's
+    // does (playerAct.js). Whether there was something to do.
+    const playerDo = useRef(null);
+    playerDo.current = (layer, action) => {
+        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media });
+        if (op) c.callOp(op[0], op[1]).catch(() => {});
+        return Boolean(op);
+    };
     // Keys (src/lib/console/keys.js). A mouse click never leaves focus on a
     // control (see onMouseClick), so after clicking a song Enter sends it, as
     // in Holyrics; a control focused with Tab keeps its own Enter/Space.
@@ -1097,8 +1107,7 @@ export default function Console() {
             else if (action === "help") setOpen("atalhos");
             else if (action === "play") {
                 // Space: the player's Tocar/Pausar, for the layer it shows.
-                const op = playerOp(c.cur, playerLayer(c.cur, playerPick), "toggle");
-                if (op) { e.preventDefault(); c.callOp(op[0], op[1]).catch(() => {}); }
+                if (playerDo.current(playerLayer(c.cur, playerPick), "toggle")) e.preventDefault();
             }
         };
         window.addEventListener("keydown", onKey);
@@ -1595,7 +1604,7 @@ export default function Console() {
         desktop: desktopApp, helpKey: keyHint("help", letters), update: upd.update,
         services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked, training: c.training,
         songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && Boolean(c.cur.content.ref?.songId),
-        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused),
+        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused && !playedOut(c.cur, barLayer)),
         timers: timerChoices(data.timerPresets).map((t) => ({ minutes: t.minutes, label: minutesLabel(t.minutes) })),
         teamUnread, sync: { act: syncAct, running: syncRunning, signing: syncSigning }, gerar,
         act: {
@@ -1622,7 +1631,7 @@ export default function Console() {
             follow: (action) => c.callOp("content.follow", { action }).catch(() => {}),
             media: (intent) => openMedia(intent),
             backgrounds: () => pickFromLibrary({ manage: true, title: "Fundos" }),
-            playerToggle: () => { const op = playerOp(c.cur, barLayer, "toggle"); if (op) c.callOp(op[0], op[1]).catch(() => {}); },
+            playerToggle: () => { playerDo.current(barLayer, "toggle"); },
             notices: () => openNotices(),
             newNotice: () => openNotice("new"),
             // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
@@ -1648,14 +1657,7 @@ export default function Console() {
     // everything the menu bar holds (its model, so nothing is left out) and
     // Configurações' sections. Only built while the palette is open.
     // The player's ±10 s from the keyboard (HEUR-109): the palette's commands.
-    const skipPlayer = (direction) => {
-        const item = barLayer ? c.cur?.[barLayer] : null;
-        if (!item?.playback) return;
-        const pb = item.playback;
-        const pos = pb.paused ? pb.position : pb.position + Math.max(0, Date.now() - pb.at) / 1000;
-        const op = playerOp(c.cur, barLayer, direction, { pos, duration: item.duration });
-        if (op) c.callOp(op[0], op[1]).catch(() => {});
-    };
+    const skipPlayer = (direction) => playerDo.current(barLayer, direction);
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },

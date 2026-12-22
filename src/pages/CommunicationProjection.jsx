@@ -1,5 +1,5 @@
 import React from "react";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import { useNoticeAdvance } from "@/hooks/useNoticeAdvance";
@@ -14,9 +14,8 @@ import OutputScreen from "@/components/screen/OutputScreen";
 export default function CommunicationProjection() {
     const live = useLiveState();
     const communication = live?.communication;
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
     useScreenKeys(live);
     useNoticeAdvance(communication);
-    return <OutputScreen page="/CommunicationProjection" live={live} now={now} logoUrl={logo} audio={false} />;
+    return <OutputScreen page="/CommunicationProjection" live={live} logoUrl={logo} audio={false} />;
 }

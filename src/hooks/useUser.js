@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { keryx } from "@/api/keryxClient";
 import { prefsOf } from "@/lib/prefs/schema";
+import { liveRead } from "@/lib/liveRead";
 import { migrateLocalPrefs, migrateTransition, migrateItemTitle, migrationFrom, needsMigration, PREFS_VERSION } from "@/lib/prefs/migrate";
 
 // The local profile (the one User row: the church, its look, its
@@ -27,10 +28,9 @@ function set(next) {
 function start() {
     if (started) return;
     started = true;
-    keryx.auth.me().then((u) => { if (u) { loaded = true; set({ ...(user || {}), ...u }); } }).catch(() => {});
-    keryx.entities.User.subscribe?.((change) => {
+    liveRead(() => keryx.auth.me(), (u) => { if (u) { loaded = true; set({ ...(user || {}), ...u }); } }, () => keryx.entities.User.subscribe((change) => {
         if (change?.data && change.type !== "delete") set({ ...(user || {}), ...change.data });
-    });
+    }));
 }
 
 const subscribe = (fn) => { start(); listeners.add(fn); return () => listeners.delete(fn); };

@@ -26,7 +26,7 @@ test("a screen with a theme of its own says so, with its scale and margins", () 
     const r = row(explainLook({ page: "/LyricProjection", live: song, pref, rule: ruleOf(pref, "/LyricProjection"), themes }));
     assert.equal(r.Tema, "Culto de domingo · o tema desta tela");
     assert.equal(r.Fundo, "o do tema Culto de domingo");
-    assert.match(r["Tamanho do texto"], /× 125% nesta tela/);
+    assert.equal(r["Tamanho do texto"], "G, do tema · × 125% nesta tela", "a theme with no size of its own is the factory G, never the size on air");
     assert.equal(r.Margens, "5% em cada borda, nesta tela");
     assert.equal(r.Cantos, "retos");
     const round = normalizePref({ screen_path: "/LyricProjection", options: { corner_radius: 8 } });
@@ -39,4 +39,11 @@ test("with nothing on air: the papel de parede when there is one", () => {
     const r = row(explainLook({ page: "/Projection", live: wall, pref, rule: ruleOf(pref, "/Projection"), themes }));
     assert.equal(r.Tema, "nenhum agora: nada com texto no ar");
     assert.equal(r["Sem nada no ar"], "o papel de parede (Configurações › Culto)");
+});
+
+test("a clip alone on the video channel is something on air (DEZ-287)", () => {
+    const pref = normalizePref(null);
+    const clip = applyOp(emptyState(T0), "video.show", { kind: "youtube", url: "https://youtu.be/abcdefghijk", title: "Pedido" }, T0);
+    const r = row(explainLook({ page: "/Projection", live: clip, pref, rule: ruleOf(pref, "/Projection"), themes }));
+    assert.match(r["Sem nada no ar"], /quando nada estiver no ar$/);
 });

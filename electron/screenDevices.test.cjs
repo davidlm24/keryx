@@ -55,6 +55,7 @@ test("a disk that refuses the save never costs a screen its stream; what the ope
     const screens = createScreens({ load: () => ({}), save: refused, pages: PAGES, log: (m) => logs.push(m) });
     assert.doesNotThrow(() => screens.seen(ID));
     assert.doesNotThrow(() => screens.picked(ID, "/StageView"));
+    assert.doesNotThrow(() => screens.share(ID));
     assert.match(logs.join(), /EPERM/);
     assert.doesNotThrow(() => screens.flush());
     assert.throws(() => screens.rename(ID, "TV do palco"), /EPERM/);
@@ -106,4 +107,33 @@ test("normalizeScreens: bad rows, unknown pages and stale screens go; 30 at most
     const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`screen${String(i).padStart(8, "0")}`, { lastSeen: new Date(now - i * 1000).toISOString() }]));
     assert.equal(Object.keys(normalizeScreens(many, pages, now)).length, MAX_SCREENS);
     assert.deepEqual(normalizeScreens(["x"], pages, now), {});
+});
+
+test("an id two windows share: no page is kept for it, the name stays; forgotten two weeks after they were last seen together", () => {
+    const { screens, box, tick } = fixture();
+    screens.rename(ID, "TV do palco");
+    screens.setPage(ID, "/StageView");
+    assert.equal(screens.shared(ID), false);
+    screens.share(ID);
+    assert.equal(screens.shared(ID), true);
+    assert.deepEqual([screens.get(ID).name, screens.get(ID).page], ["TV do palco", ""]);
+    tick(8 * 86400000);
+    screens.seen(ID);
+    assert.equal(screens.shared(ID), true, "the next Sunday");
+    assert.equal(createScreens({ load: () => box.saved, save: () => {}, pages: PAGES, now: () => Date.parse(box.saved[ID].lastSeen) }).shared(ID), true, "kept through a restart");
+    tick(8 * 86400000);
+    assert.equal(screens.shared(ID), false);
+    assert.equal(screens.shared("bad id"), false);
+});
+
+// DEZ-293 with DEZ-320: the clock years behind that morning.
+test("an id found shared before the clock was corrected is still shared after", () => {
+    let t = Date.parse("2021-01-01T00:00:00Z");
+    const box = { saved: {} };
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: PAGES, now: () => t, floor: Date.parse("2026-12-15T00:00:00Z") });
+    screens.setPage(ID, "/StageView");
+    screens.share(ID);
+    assert.equal(screens.shared(ID), true);
+    t = Date.parse("2026-12-20T18:00:00Z");
+    assert.equal(screens.shared(ID), true);
 });

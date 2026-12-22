@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import TabletVideoReceiver from "@/components/projection/TabletVideoReceiver";
 import LiveVideo from "@/components/projection/LiveVideo";
 import OutputScreen from "@/components/screen/OutputScreen";
+import { useOutputPref } from "@/hooks/useOutputPref";
 import { keryx } from "@/api/keryxClient";
 import { isTrainingWindow } from "@/api/trainingWindow";
 import { projection } from "@/lib/projection";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import { useNoticeAdvance } from "@/hooks/useNoticeAdvance";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
@@ -16,8 +17,8 @@ import { leavingAudio } from "@/lib/exitFade";
 // with this output's settings (OutputScreen).
 export default function Projection() {
     const live = useLiveState();
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
+    const prefs = useOutputPref("/Projection");
 
     // A network screen (tablet, TV) fills itself. On the desktop the main
     // process decides: full screen on an external monitor, a window on a
@@ -45,12 +46,11 @@ export default function Projection() {
     // network. Only the browser preview has no engine: its Projeção tab
     // plays the sound, as the projector did before.
     const audio = live?.audio || null;
-    const audioIndex = audio?.playlistIndex ?? 0;
     // A training window ("Simular numa janela") is silent too.
     const playsAudio = keryx.isPreview && !keryx.isNetworkScreen && !isTrainingWindow();
     const audioPlayer = audio && playsAudio ? (
         <div className="hidden" aria-hidden="true">
-            <LiveVideo item={audio} meter="audio" onEnded={() => { (audio.playlist ? projection.advanceAudio(audioIndex) : projection.audioEnded(audio.url)).catch(() => {}); }} />
+            <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
         </div>
     ) : null;
     // One sound at a time (Transições): what a new sound stopped on the audio
@@ -72,8 +72,8 @@ export default function Projection() {
                     <LiveVideo item={e.item} fadeOut={{ at: e.at, until: e.until }} />
                 </div>
             ))}
-            <TabletVideoReceiver muted={!playsAudio} />
-            <OutputScreen page="/Projection" live={live} now={now} logoUrl={logo} audio={playsAudio} />
+            <TabletVideoReceiver page="/Projection" live={live} pref={prefs.pref} muted={!playsAudio} />
+            <OutputScreen page="/Projection" live={live} prefs={prefs} logoUrl={logo} audio={playsAudio} />
         </>
     );
 }

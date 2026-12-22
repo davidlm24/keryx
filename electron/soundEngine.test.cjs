@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { EventEmitter } = require("node:events");
-const { createSoundEngine, ROUTE } = require("./soundEngine.cjs");
+const { createSoundEngine, ROUTE, SILENT_NOTE } = require("./soundEngine.cjs");
 
 // A BrowserWindow that records what it was made with.
 function fakeWindows() {
@@ -26,10 +26,12 @@ const quiet = { warn() {}, error() {} };
 
 function engine(extra = {}) {
     const { Win, made } = fakeWindows();
+    const bell = new Map();
     const timers = [];
     let t = 0;
     const e = createSoundEngine({
         BrowserWindow: Win, url: `http://127.0.0.1:7700${ROUTE}`, webPreferences: { sandbox: true }, log: quiet,
+        onSilent: () => bell.set(SILENT_NOTE.key, SILENT_NOTE), onBack: () => bell.delete(SILENT_NOTE.key),
         now: () => t, schedule: (fn, ms) => { timers.push({ fn, at: t + ms }); return timers.length; }, ...extra,
     });
     // `ms` later: what was scheduled until then has run.
@@ -37,7 +39,7 @@ function engine(extra = {}) {
         t += ms;
         for (const due of timers.filter((x) => x.at <= t)) { timers.splice(timers.indexOf(due), 1); due.fn(); }
     };
-    return { e, made, tick, Win };
+    return { e, made, bell, tick, Win };
 }
 
 test("sound engine: one hidden window, never focusable, no taskbar button, on /Som", () => {
@@ -119,4 +121,75 @@ test("sound engine: stop ends it for good", () => {
     assert.ok(made[0].isDestroyed());
     assert.equal(e.start(), null);
     assert.equal(made.length, 1);
+});
+
+test("sound engine: a page that did not load is made again, within the same limit (DEZ-264)", async () => {
+    const { e, made, Win, bell, tick } = engine({ maxRestarts: 2 });
+    const settle = () => new Promise((r) => setImmediate(r));
+    Win.refuses = Object.assign(new Error("ERR_CONNECTION_REFUSED"), { code: "ERR_CONNECTION_REFUSED" });
+    e.start();
+    await settle();
+    assert.ok(made[0].isDestroyed());
+    Win.refuses = null;
+    tick();
+    await settle();
+    assert.equal(e.window(), made[1]);
+    assert.equal(bell.size, 0);
+    // A load given up for another (the page loading itself again) is no failure.
+    made[1].destroy();
+    Win.refuses = Object.assign(new Error("ERR_ABORTED (-3)"), { code: "ERR_ABORTED" });
+    tick();
+    await settle();
+    assert.equal(e.window(), made[2]);
+});
+
+test("sound engine: the bell says when the sound stopped, and stops saying it (DEZ-264)", () => {
+    const { e, made, bell, tick } = engine({ maxRestarts: 1 });
+    e.start();
+    made[0].destroy(); tick();
+    assert.equal(bell.size, 0, "a restart is no news");
+    made[1].destroy(); tick();
+    assert.match([...bell.values()][0].title, /^O som do KERYX parou$/);
+    // Its page throwing at every try (src/lib/screenGuard.js): the third time.
+    const other = engine();
+    other.e.start();
+    other.e.pageFailed(1);
+    other.e.pageFailed(2);
+    assert.equal(other.bell.size, 0);
+    other.e.pageFailed(3);
+    assert.equal(other.bell.size, 1);
+    other.e.pageFailed(0);
+    assert.equal(other.bell.size, 0, "it plays again");
+    // KERYX opened again: the last run's note goes, once the sound is there.
+    const next = engine();
+    next.bell.set(SILENT_NOTE.key, SILENT_NOTE);
+    next.e.start();
+    next.made[0].webContents.emit("did-finish-load");
+    next.tick(5000);
+    assert.equal(next.bell.size, 0);
+});
+
+test("sound engine: a page that loads and throws every time is not back for having loaded", () => {
+    const { e, made, bell, tick } = engine();
+    e.start();
+    const page = made[0].webContents;
+    // It loads itself again after 1, 2, 4, 8 and then every 10 s, and throws.
+    for (let times = 1; times <= 6; times += 1) {
+        page.emit("did-finish-load");
+        e.pageFailed(times);
+        tick(Math.min(500 * 2 ** times, 10_000));
+        assert.equal(bell.size, times >= 3 ? 1 : 0, `${times}`);
+    }
+    // What threw left the air: drawing for a while, it says so itself.
+    page.emit("did-finish-load");
+    e.pageFailed(0);
+    assert.equal(bell.size, 0);
+    // A window made again starts clean, whatever the one before did.
+    e.pageFailed(3);
+    made[0].destroy();
+    tick();
+    assert.equal(bell.size, 1);
+    made[1].webContents.emit("did-finish-load");
+    tick(5000);
+    assert.equal(bell.size, 0);
 });

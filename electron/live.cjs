@@ -7,6 +7,7 @@
 // with the same content loaded, the screen black; after a crash a few minutes
 // ago (`afterCrash`, electron/runMarker.cjs) the screen as it was.
 
+const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -56,6 +57,13 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         state = rules.emptyState(now());
         fresh = true;
     }
+    // A screen on the network keeps its page through a restart and ignores a
+    // document that is not newer than its own (src/api/liveClient.js). So a
+    // run starts past every rev an earlier one can have sent — the changes a
+    // crash left unsaved and a lost live.json included — and says which run
+    // it is, for a PC whose clock went back. Never saved.
+    state = { ...state, rev: Math.max(state.rev + 1, now()) };
+    const run = randomUUID();
 
     function save() {
         timer = null;
@@ -74,7 +82,7 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         }
     }
 
-    const snapshot = () => ({ ...state, serverNow: now() });
+    const snapshot = () => ({ ...state, run, serverNow: now() });
 
     // The document's size, each part measured once: an op keeps the parts it
     // does not touch by reference.

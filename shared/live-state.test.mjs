@@ -118,6 +118,14 @@ test("video transport: one shared position every screen can compute", () => {
     assert.throws(() => applyOp(emptyState(), "transport", { action: "play", layer: "media" }, T0), (e) => e.status === 409);
 });
 
+test("a clip sent under Tela preta or the Logo takes the cover off, as every show does (DEZ-096)", () => {
+    for (const mode of ["black", "logo"]) {
+        const s = run([["screen.set", { mode }, T0], ["video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ" }, T0 + 1]]);
+        assert.equal(s.screen, "show", mode);
+        assert.ok(s.video);
+    }
+});
+
 test("fullscreen request and shownAt: a new item is told apart from a pause", () => {
     let s = run([["video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ" }, T0]]);
     assert.equal(s.video.shownAt, T0);
@@ -140,6 +148,29 @@ test("playbackPlan: how a video element follows the shared position", () => {
     assert.deepEqual(playbackPlan(el({ currentTime: 120, ended: true }), pb, T0 + 200000), { volume: 0.5 });
     assert.equal(playbackPlan(el({ currentTime: 0 }), pb, T0 + 200000, { loop: true }).seek, 210 % 120, "a loop wraps");
     assert.deepEqual(playbackPlan({ currentTime: 0, paused: true, ended: false, duration: NaN }, pb, T0), { volume: 0.5, seek: 10, play: true }, "unknown duration");
+});
+
+// The same element stays (or comes back from the pool) when the same file is
+// sent again: it waited for the next sync, 2 s of silence (audit DEZ-100).
+test("playbackPlan: a file that ended and starts again plays at once", () => {
+    const over = { currentTime: 180, paused: true, ended: true, duration: 180 };
+    const pb = (position) => ({ paused: false, position, at: T0, volume: 1 });
+    const plan = (position, now = T0) => playbackPlan(over, pb(position), now);
+    assert.deepEqual(plan(0), { volume: 1, seek: 0, play: true }, "sent again, or a list of one");
+    assert.deepEqual(plan(30), { volume: 1, seek: 30, play: true }, "the bar dragged back");
+    // Over is over: past the end, or as near it as the drift left alone.
+    assert.deepEqual(plan(0, T0 + 200_000), { volume: 1 });
+    assert.deepEqual(plan(179), { volume: 1 });
+    assert.equal(playbackPlan(over, { ...pb(30), paused: true }, T0).play, undefined);
+});
+
+// The element is synced every 2 s: a pause that fades longer than that (the Fim
+// of a music list) took it back to the second it was paused at, heard by all.
+test("playbackPlan: a sound fading out plays on, and is taken back only once silent", () => {
+    const pb = { paused: true, position: 200, at: T0, volume: 1, ramp: { at: T0, ms: 8000, from: 1, to: 0 } };
+    const el = (currentTime) => ({ currentTime, paused: false, ended: false, duration: 240 });
+    for (const sec of [2, 4, 6]) assert.deepEqual(playbackPlan(el(200 + sec), pb, T0 + sec * 1000), { volume: 1 - sec / 8 });
+    assert.deepEqual(playbackPlan(el(208), pb, T0 + 8000), { volume: 0, seek: 200, pause: true });
 });
 
 test("playlists advance once even when several outputs report the same end", () => {
@@ -588,6 +619,24 @@ test("the eye (Rodada G4): toAudio carries the fade, carried playback has no ram
     assert.equal(applyOp(s, "media.clear", {}, T0).fade, null);
 });
 
+test("the eye never kills the music playing under a video (DEZ-387)", () => {
+    const list = ["audio.playlist", { items: [MUSIC, { url: "keryx-media://b.mp3" }] }];
+    const video = (volume) => ["media.show", { kind: "video", url: "keryx-media://v.mp4", volume, transition: { mode: "mix" } }];
+    // A muted video has no sound to go on: only its picture leaves.
+    const muted = run([list, video(0)]);
+    const off = applyOp(muted, "media.toAudio", { fade: 300 }, T0 + 5000);
+    assert.equal(off.media, null);
+    assert.equal(off.audio, muted.audio, "the list plays on, where it was");
+    assert.deepEqual([off.fade.ms, off.leaving, off.history[0].layer], [300, [], "media"]);
+    // Both are heard (Tocar junto): the video's sound takes the channel, the
+    // other falls with the picture instead of being cut.
+    const both = applyOp(run([list, video(1)]), "media.toAudio", { fade: 300 }, T0 + 5000);
+    assert.equal(both.audio.url, "keryx-media://v.mp4");
+    assert.deepEqual(both.leaving.map((e) => [e.layer, e.item.url, e.until]), [["audio", MUSIC.url, T0 + 5300]]);
+    // Nothing on the channel: a muted video goes there, so it can come back.
+    assert.equal(applyOp(run([video(0)]), "media.toAudio", {}, T0 + 5000).audio.url, "keryx-media://v.mp4");
+});
+
 test("a video's still (poster) rides with it: shown, in a list, to the audio channel and back", () => {
     const video = { kind: "video", url: "keryx-media://v.mp4", title: "Abertura", poster: "keryx-media://v-poster.jpg" };
     const shown = run([["media.show", video, T0]]);
@@ -600,6 +649,21 @@ test("a video's still (poster) rides with it: shown, in a list, to the audio cha
     assert.equal(applyOp(moved, "audio.toMedia", {}, T0 + 2000).media.poster, "keryx-media://v-poster.jpg");
     assert.equal("poster" in run([["media.show", { kind: "video", url: "v" }, T0]]).media, false, "none, no field");
     assert.throws(() => applyOp(emptyState(T0), "media.show", { ...video, poster: { url: "x" } }, T0), LiveError);
+});
+
+test("a list's next item brings only what is its own: no still, length, name or id of the one before (DEZ-384)", () => {
+    const first = { kind: "video", url: "keryx-media://a.mp4", title: "Abertura", id: "a", duration: 90, poster: "keryx-media://a.jpg" };
+    const bare = { kind: "video", url: "keryx-media://b.mp4" };
+    for (const [op, layer] of [["media.playlist", "media"], ["audio.playlist", "audio"]]) {
+        let s = run([[op, { items: [first, bare] }, T0]]);
+        s = applyOp(s, "transport", { layer, action: "volume", volume: 0.4 }, T0);
+        for (const [by, args] of [[`${layer}.advance`, { fromIndex: 0 }], ["playlist.goTo", { layer, index: 1 }]]) {
+            const next = applyOp(s, by, args, T0 + 5)[layer];
+            assert.deepEqual([next.url, next.id, next.duration, next.poster, next.title], [bare.url, undefined, undefined, undefined, ""], by);
+            assert.deepEqual([next.playlist.length, next.playlistIndex, next.shownAt], [2, 1, T0 + 5]);
+            assert.deepEqual(next.playback, { paused: false, position: 0, at: T0 + 5, volume: 0.4 });
+        }
+    }
 });
 
 test("Tirar o vídeo from a list:the list goes along, only what can be heard, and stops at its end", () => {
@@ -919,6 +983,55 @@ test("the song's end: Fim fades its sound out and marks it ended (2026-11-12)", 
     // While locked too.
     const locked = applyOp(s, "screens.lock", { locked: true }, T0);
     assert.equal(applyOp(locked, "clear", { ended: true, soundFade: 3000 }, T0 + S).content, null);
+});
+
+// The song ends alone (audit DEZ-001): an aviso, a timer or a picture over it,
+// Tela preta and the Logo are the operator's, and the congregation is reading
+// them when the Fim comes.
+test("the song's Fim takes only the song: what covers it, Tela preta and Logo stay (DEZ-001)", () => {
+    const wall = ["background.default", { background: { kind: "color", value: "#112233" } }];
+    const own = ["background.set", { kind: "color", value: "#445566" }];
+    const show = ["content.show", { title: "Canção", slides: [{ text: "um", start: 2 }], ends: { url: "/a.mp3", at: 200, fade: 4 }, follow: { source: "audio", url: "/a.mp3" } }];
+    const song = [wall, own, ["audio.show", { url: "/a.mp3" }], show];
+    const fim = (s) => applyOp(s, "clear", { fade: 300, ended: true, soundFade: 4000 }, T0 + 200 * S);
+    const over = (...ops) => { const s = run([...song, ...ops]); return [s, fim(s)]; };
+    const songGone = (end) => {
+        assert.deepEqual([end.content, end.audio], [null, null], "the song and its sound go");
+        assert.deepEqual([end.leaving[0].layer, end.leaving[0].until - end.leaving[0].at], ["audio", 4000]);
+        assert.equal(end.ended.url, "/a.mp3");
+    };
+    // An aviso: it stays, and the papel de parede waits under it.
+    const [aviso, afterAviso] = over(["communication.show", { item: { type: "text", text: "Culto às 19h" } }]);
+    songGone(afterAviso);
+    assert.equal(afterAviso.communication, aviso.communication);
+    assert.equal(afterAviso.background.value, "#112233");
+    assert.equal(afterAviso.history, aviso.history, "the song went into the history when the aviso covered it");
+    // A timer goes on counting, over the Fundo it was sent with.
+    const [timer, afterTimer] = over(["background.set", { kind: "color", value: "#778899" }], ["tool.show", { mode: "timer", durationMs: 300000 }]);
+    songGone(afterTimer);
+    assert.equal(afterTimer.tool, timer.tool);
+    assert.equal(afterTimer.background.value, "#778899");
+    // A picture, and a clip of its own on the video channel.
+    const [pic, afterPic] = over(["media.show", { kind: "image", url: "/foto.png" }], ["video.show", { kind: "video", url: "/outro.mp4", transition: { mode: "mix" } }]);
+    songGone(afterPic);
+    assert.deepEqual([afterPic.media, afterPic.video], [pic.media, pic.video]);
+    // Tela preta and the Logo hold; the song goes from under them.
+    for (const mode of ["black", "logo"]) {
+        const [, end] = over(["screen.set", { mode }]);
+        songGone(end);
+        assert.equal(end.screen, mode);
+        assert.equal(end.background.value, "#112233");
+        assert.equal(end.history[0].layer, "content");
+    }
+    // The song's own media on the projector goes with it.
+    const [, clip] = over(["media.show", { kind: "video", url: "/a.mp3", transition: { mode: "cut" } }]);
+    assert.deepEqual([clip.media, clip.content, clip.ended.layer], [null, null, "media"]);
+    // A late Fim, with something else in the song's place, ends nothing.
+    const [later] = over(["content.show", { kind: "bible", title: "João 3", slides: [{ text: "16" }] }]);
+    assert.equal(fim(later), later);
+    // Esc is as it was: everything goes.
+    const esc = applyOp(run([...song, ["communication.show", { item: { text: "Aviso" } }], ["screen.set", { mode: "black" }]]), "clear", { fade: 300 }, T0 + S);
+    assert.deepEqual([esc.communication, esc.content, esc.audio, esc.screen], [null, null, null, "show"]);
 });
 
 test("a playback or video: moving the slide seeks the media, the marks never move (2026-11-10)", () => {
@@ -1418,9 +1531,44 @@ test("ended: a medium that played out is marked, a medium taken off is not", () 
     assert.equal(applyOp(played, "audio.ended", { url: MUSIC.url }, T0 + 5), played, "a second report changes nothing");
     assert.equal(applyOp(one, "audio.ended", { url: "keryx-media://other.mp3" }, T0 + 4), one, "another file");
     assert.equal(applyOp(tracks, "audio.ended", { url: MUSIC.url }, T0 + 4), tracks, "a list ends by audio.advance");
+    // Played again (Tocar with a `time`: from there, paused or not): a new end.
+    const replay = applyOp(played, "transport", { layer: "audio", action: "play", time: 2 }, T0 + 9);
+    assert.deepEqual([replay.audio.playback.paused, replay.audio.playback.position, replay.audio.playback.at], [false, 2, T0 + 9]);
+    assert.equal(applyOp(replay, "audio.ended", { url: MUSIC.url }, T0 + 20).ended.at, T0 + 20);
+    const stopped = applyOp(tracks, "audio.advance", { fromIndex: 0 }, T0 + 3);
+    assert.deepEqual(applyOp(stopped, "transport", { layer: "audio", action: "play", time: 0, fade: 200 }, T0 + 9).audio.playback, { paused: false, position: 0, at: T0 + 9, volume: 1, ramp: { at: T0 + 9, ms: 200, from: 0, to: 1 } });
     // It works locked: it puts nothing on air.
     assert.ok(WHILE_LOCKED.has("audio.ended"));
     assert.equal(applyOp(applyOp(one, "screens.lock", { locked: true }, T0), "audio.ended", { url: MUSIC.url }, T0 + 4).ended.layer, "audio");
+});
+
+// Several windows play the same item and each says when it ended: the first
+// report counts, one that arrives after the next item was sent is not its.
+test("ended: a late report, or a second one, never takes the next item off (FUNC-005)", () => {
+    const a = { ...CLIP, id: "a" };
+    const b = { ...CLIP, id: "b", url: "keryx-media://b.mp4" };
+    for (const [show, clear, layer] of [["media.show", "media.clear", "media"], ["video.show", "video.clear", "video"], ["audio.show", "audio.clear", "audio"]]) {
+        const first = run([[show, a, T0]]);
+        const report = { ended: true, shownAt: first[layer].shownAt };
+        assert.equal(applyOp(first, clear, report, T0 + 90)[layer], null, `${clear}: its own end`);
+        const next = applyOp(first, show, b, T0 + 100);
+        assert.equal(applyOp(next, clear, report, T0 + 120), next, `${clear}: the end of the one before`);
+        const again = applyOp(first, show, a, T0 + 100);
+        assert.equal(applyOp(again, clear, report, T0 + 120), again, `${clear}: the same file sent again`);
+        assert.equal(applyOp(next, clear, {}, T0 + 120)[layer], null, `${clear}: Parar names nothing`);
+        // The Fim marks the audio channel before clearing it.
+        if (layer === "audio") assert.equal(applyOp(again, "audio.ended", { url: a.url, shownAt: report.shownAt }, T0 + 120), again);
+    }
+    // A list of one starts again once, however many windows report its end.
+    for (const layer of ["media", "audio"]) {
+        const list = run([[`${layer}.playlist`, { items: [a, b] }, T0]]);
+        const report = { fromIndex: 0, shownAt: T0 };
+        assert.equal(applyOp(list, `${layer}.advance`, report, T0 + 9)[layer].id, "b");
+        const other = applyOp(list, `${layer}.playlist`, { items: [b, a] }, T0 + 5);
+        assert.equal(applyOp(other, `${layer}.advance`, report, T0 + 9), other, "another list went up meanwhile");
+    }
+    const one = applyOp(run([["media.playlist", { items: [a] }, T0]]), "media.advance", { fromIndex: 0, shownAt: T0 }, T0 + 90);
+    assert.equal(applyOp(one, "media.advance", { fromIndex: 0, shownAt: T0 }, T0 + 95), one);
 });
 
 // A YouTube link the player refused (owner 2026-10-27, Y4 = A): the output
@@ -1444,6 +1592,24 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     assert.deepEqual([next.media.id, next.refused.id, next.refused.code], ["b", "y1", 150]);
     // It works locked: it only takes something off.
     assert.equal(applyOp(applyOp(media, "screens.lock", { locked: true }, T0), "media.clear", { refused: 150, url: yt.url }, T0 + 5).refused.id, "y1");
+});
+
+test("refused: a list nothing of which plays leaves the screens instead of going round (DEZ-016)", () => {
+    const yt = (n) => ({ kind: "youtube", url: `https://youtu.be/${String(n).repeat(11)}`, id: `y${n}` });
+    const refuse = (s, now) => applyOp(s, "media.advance", { fromIndex: s.media.playlistIndex, refused: 150, url: s.media.url }, now);
+    const list = (...items) => run([["media.playlist", { items }, T0]]);
+    let s = refuse(list(yt(1), yt(2)), T0 + 1);
+    assert.equal(s.media.id, "y2", "the next one is tried");
+    s = refuse(s, T0 + 2);
+    assert.equal(s.media, null);
+    assert.deepEqual([s.refused.id, s.ended.id, s.history[0].layer], ["y2", "y2", "media"], "said why, and the Setlist automática goes on");
+    // Tocar todos with a single link.
+    assert.equal(refuse(list(yt(1)), T0 + 1).media, null);
+    // One that played in between: the list goes round.
+    s = refuse(list(yt(1), CLIP), T0 + 1);
+    s = applyOp(s, "media.advance", { fromIndex: 1 }, T0 + 2);
+    assert.deepEqual([s.media.id, s.media.refusals], ["y1", undefined]);
+    assert.equal(refuse(s, T0 + 3).media.url, CLIP.url);
 });
 
 test("the Aviso rápido carries the church's look (2026-11-09): valid keys only, never the position", () => {

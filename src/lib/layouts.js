@@ -349,6 +349,11 @@ export const layoutHasTimer = (layout) => (layout?.elements || []).some((e) => e
 // moves; the rest of the console's previews are still frames).
 export const TIME_TYPES = new Set(["clock", "date", "timer", "service_time", "air_for", "song_time"]);
 export const layoutCountsTime = (layout) => (layout?.elements || []).some((e) => TIME_TYPES.has(e.type));
+// Whether a screen's design is drawn again every second (LayoutRenderer): it
+// shows time, a Mensagem ao palco counts, or its progress fills while the
+// lyrics follow a time. What a Projeção element counts, it ticks by itself.
+export const layoutTicks = (layout, live, stage) => layoutCountsTime(layout) || Boolean(stage)
+    || (Boolean(live?.content?.follow) && !live.content.follow.paused && layout.elements.some((e) => e.type === "progress"));
 export const isFactoryId = (id) => typeof id === "string" && id.startsWith("factory:");
 
 // The layout an id names: a factory one, or a row (normalized); null when

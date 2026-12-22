@@ -493,6 +493,19 @@ function createOutputManager({
         return list();
     }
 
+    // An output's page threw while drawing (true) or draws again (false):
+    // src/lib/screenGuard.js. Only a window tracked as an output counts, so a
+    // training window marks nothing. The mark keeps when it began (the alert
+    // would ring at every try), and drawing again never clears a renderer
+    // that died too often.
+    function pageFailed(webContents, on) {
+        for (const [key, win] of windows) {
+            if (win.isDestroyed() || win.webContents !== webContents) continue;
+            if (on && !failures.has(key)) markFailed(key, "render");
+            else if (!on && failures.get(key)?.reason === "render") failures.delete(key);
+        }
+    }
+
     // Identificar telas (one for all, owner 2026-11-09; identifyPlan in
     // outputs.cjs): every monitor its number and the outputs full screen on
     // it, every windowed output "Janela" and its name over its own box.
@@ -573,6 +586,7 @@ function createOutputManager({
         openAtLaunch,
         close,
         markFailed,
+        pageFailed,
         identify,
         // For tests and the smoke run.
         keepsAwake: () => awakeId !== null && (!blocker.isStarted || blocker.isStarted(awakeId)),

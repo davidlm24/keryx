@@ -92,7 +92,7 @@ function NetworkStatus() {
 // The window's (or the tab's) title carries the church: "Igreja X · KERYX"
 // for the console, "Palco · Igreja X" for a screen (on the taskbar, in
 // Alt-Tab and in a tablet's bookmarks).
-const TITLED = new Set(['/Projection', '/LyricProjection', '/StageView', '/VideoProjection', '/CommunicationProjection', '/PastorView', '/StreamView']);
+const TITLED = new Set(Object.keys(OUTPUT_NAMES));
 // A detached page (/Janela) names its own window after the page it shows.
 function WindowTitle() {
   const { pathname } = useLocation();

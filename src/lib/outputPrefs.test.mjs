@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, outputsNotShowing, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
+import { EXTRA_KEYS, FACTORY_LOOK } from "./console/themes.js";
 
 const live = {
     screen: "show",
@@ -42,7 +43,7 @@ test("Mostrar logo off hides the logo layer only on this output", () => {
     assert.equal(live.logo.visible, true);
 });
 
-test("a theme sets its text look and background, leaving keys it does not set", () => {
+test("a theme sets its text look and background", () => {
     const theme = { name: "Noite", font_size: "xlarge", text_color: "#ffcc00", text_effect: "", background_image: "http://127.0.0.1:7700/media/x.webp", background_dim: 0.6 };
     assert.deepEqual(themeLook(theme), { font_size: "xlarge", text_color: "#ffcc00" });
     const s = prefState("/LyricProjection", live, normalizePref({ theme_id: "t1" }), theme);
@@ -51,6 +52,26 @@ test("a theme sets its text look and background, leaving keys it does not set", 
     assert.deepEqual(s.background, { kind: "image", value: theme.background_image, title: "Noite", dim: 0.6 });
     // The theme row not loaded yet: the live look.
     assert.equal(prefState("/LyricProjection", live, normalizePref({ theme_id: "t1" }), null).content.style.font_size, "large");
+});
+
+test("a screen's own theme is its whole look: nothing of the theme on air shows through (DEZ-107)", () => {
+    // The theme on air, stamped at send: every key dressed.
+    const dressed = { font_size: "7", font_family: "serif", text_effect: "neon", text_color: "#aa0000", text_color_2: "#c9a25b", text_opacity: 0.8, text_max_width: 70, line_height: "1.4", text_case: "upper",
+        text_box: "band", text_box_color: "#112233", text_box_opacity: 0.4, text_nudge: 5, text_align: "left", text_position: "bottom", text_margin: 12, font_weight: "bold", font_style: "italic", letter_spacing: 0.1,
+        text_outline_px: 4, text_outline_color: "#00ff00", text_decoration: "underline", text_justify: "justify", transition: "lines", transition_ms: 900 };
+    // What is not a theme's look stays: the item's title and the Bíblia's own choices.
+    const kept = { title: "hide", verse_numbers: "hide", ref_line: "plain", pair: "stack" };
+    const on = { ...live, content: { ...live.content, style: { ...dressed, ...kept } } };
+    const pref = normalizePref({ screen_path: "/LyricProjection", theme_id: "t1" });
+    // A plain theme as the Editor de temas saves it: "" is the factory look.
+    const plain = { name: "Simples", ...Object.fromEntries(Object.keys(dressed).map((k) => [k, ""])), font_size: "4.8", font_family: "sans", text_effect: "shadow", text_color: "#ffffff" };
+    const look = { font_size: "4.8", font_family: "sans", text_effect: "shadow", text_color: "#ffffff" };
+    assert.deepEqual(prefState("/LyricProjection", on, pref, plain).content.style, { ...kept, ...look });
+    assert.deepEqual(prefState("/LyricProjection", on, pref, { ...plain, transition: "slide", transition_ms: 350, text_align: "right" }).content.style, { ...kept, ...look, transition: "slide", transition_ms: 350, text_align: "right" });
+    assert.deepEqual(on.content.style, { ...dressed, ...kept }, "the live state is not touched");
+    // Every key a theme dresses an item with (themes.js) is one an own theme answers for: a new one goes in both.
+    const keys = [...Object.keys(FACTORY_LOOK), ...EXTRA_KEYS];
+    assert.deepEqual(Object.keys(themeLook(Object.fromEntries(keys.map((k) => [k, "x"])))).sort(), keys.sort());
 });
 
 test("the main Projeção has no theme of its own: an old theme_id on its row is never read", () => {

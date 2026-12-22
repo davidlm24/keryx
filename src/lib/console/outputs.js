@@ -69,9 +69,13 @@ export function remember(seen, { outputs = [], clients = null }, now) {
     for (const cl of screenClients(clients)) {
         const id = netId(cl);
         present.add(id);
-        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", missingAt: null, droppedAt: null });
+        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", failedAt: cl.failed ? seen[id]?.failedAt || now : null, missingAt: null, droppedAt: null });
     }
+    // An id that turned out to be two windows' (electron/lan.cjs): its row is
+    // now theirs, by address and page; it did not drop.
+    const shared = new Set(clients.map((cl) => cl.sharedId && NET + cl.sharedId));
     for (const [id, v] of Object.entries(seen)) {
+        if (shared.has(id)) { next = forget(next, id); continue; }
         if (v.kind !== "net" || present.has(id) || v.droppedAt) continue;
         if (v.missingAt == null) put(id, { ...v, missingAt: now });
         else if (now - v.missingAt >= DROP_GRACE_MS) put(id, { ...v, droppedAt: v.missingAt });
@@ -147,6 +151,7 @@ const isTablet = (agent) => /iPad|Tablet|Android(?!.*Mobile)/i.test(agent || "")
 export function rowStatus(row, { locked = false } = {}) {
     if (!row.local) {
         if (row.state === "disconnected") return { switchOn: null, text: `Desconectada às ${hhmm(row.droppedAt)}`, tone: "warn", hint: "A tela volta sozinha quando a rede voltar." };
+        if (row.state === "failed") return { switchOn: null, text: "Falhou", tone: "warn", hint: "A página parou de desenhar; ela tenta de novo sozinha." };
         return { switchOn: null, text: "Conectada", tone: locked ? "rh" : "ok", hint: null };
     }
     if (row.state === "reconnecting") return { switchOn: true, text: "Tela desligada", tone: "warn", hint: "volta sozinha quando ela ligar" };
@@ -229,12 +234,12 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
     }
     for (const v of Object.values(seen)) {
         if (v.kind !== "net") continue;
-        const state = v.droppedAt ? "disconnected" : "connected";
+        const state = v.droppedAt ? "disconnected" : v.failedAt ? "failed" : "connected";
         rows.push({
             id: v.key, local: false, key: v.key, name: v.name, ip: v.ip, screen: v.screen, screenId: v.screenId || null, page: v.page || "",
             kind: isTablet(v.agent) ? "tablet" : "tv",
             role: v.screen === "/VideoProjection" ? "media" : "lyrics", group: groupOf(v.screen),
-            state, problem: state === "disconnected", droppedAt: v.droppedAt,
+            state, problem: state !== "connected", droppedAt: v.droppedAt || v.failedAt || null,
             shows: state === "connected" ? showsOn(v.screen, air) : null,
             meta: `Rede · ${v.ip}`,
         });
@@ -285,7 +290,7 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
             ? row.state === "failed"
                 ? { kind: "failed", row, title: `${row.name} parou de responder`, sub: `Abra de novo para tentar recuperar a saída${others}`, more: problems.length - 1 }
                 : { kind: "closed", row, title: `${row.name} fechada às ${hhmm(row.droppedAt)}`, sub: `Reabrir mostra de novo o que está no ar${others}`, more: problems.length - 1 }
-            : { kind: "disconnected", row, title: `${row.name} desconectada às ${hhmm(row.droppedAt)}`, sub: `Rede · ${row.ip}${others}`, more: problems.length - 1 };
+            : { kind: "disconnected", row, title: row.state === "failed" ? `${row.name} parou de responder` : `${row.name} desconectada às ${hhmm(row.droppedAt)}`, sub: `Rede · ${row.ip}${others}`, more: problems.length - 1 };
     }
 
     return { rows, connected, total, problems: problems.length, status, onAir, banner };

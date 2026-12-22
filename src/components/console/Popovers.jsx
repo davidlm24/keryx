@@ -288,7 +288,7 @@ export function Outputs({ onSimulate, training, open, setOpen, health, locked, o
                             {st.hint && <div className="kx-out-meta">{st.hint}</div>}
                             {/* A screen on the network (owner 2026-11-15, R1 = A): what it
                                 shows, chosen here; it reloads on that page and keeps it. */}
-                            {!r.local && r.screenId && r.state === "connected" && onNetShow && netScreens.length > 0 && (
+                            {!r.local && r.screenId && r.state !== "disconnected" && onNetShow && netScreens.length > 0 && (
                                 <div className="kx-out-ctl">
                                     <NetShow row={r} screens={netScreens} onShow={onNetShow} />
                                 </div>

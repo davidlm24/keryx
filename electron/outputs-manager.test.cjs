@@ -438,6 +438,34 @@ test("a renderer that exhausted recovery is failed until the operator opens a fr
     assert.equal(row(outputs, "/Projection").failure, null);
 });
 
+test("a page that throws marks only its own output, until it draws again (DEZ-263)", (t) => {
+    let now = 1000;
+    t.mock.method(Date, "now", () => now);
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true)] });
+    outputs.open("/Projection");
+    outputs.open("/LyricProjection");
+    const page = (i) => opened[i].win.webContents;
+    outputs.pageFailed(page(0), true);
+    assert.deepEqual(row(outputs, "/Projection").failure, { at: 1000, reason: "render" });
+    assert.equal(row(outputs, "/LyricProjection").failure, null);
+    now = 9000;
+    outputs.pageFailed(page(0), true);
+    assert.equal(row(outputs, "/Projection").failure.at, 1000, "trying again is the same failure: the alert rings once");
+    outputs.pageFailed({}, true); // a training window, or any other page
+    assert.equal(row(outputs, "/LyricProjection").failure, null);
+    outputs.pageFailed(page(0), false);
+    assert.equal(row(outputs, "/Projection").failure, null, "it draws again");
+    // A renderer that died too often is not cleared by a page that draws.
+    outputs.markFailed("/Projection", "crashed");
+    outputs.pageFailed(page(0), false);
+    assert.equal(row(outputs, "/Projection").failure.reason, "crashed");
+    // Reabrir makes a new window; the old one's word is worth nothing any more.
+    const old = page(0);
+    outputs.open("/Projection");
+    outputs.pageFailed(old, true);
+    assert.equal(row(outputs, "/Projection").failure, null);
+});
+
 test("a monitor change elsewhere leaves a full-screen output alone; its own monitor changing moves it (WIN-16)", () => {
     const console1 = display(1, 0, true);
     const projector = display(2, 1920, false);

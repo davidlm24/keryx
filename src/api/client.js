@@ -46,7 +46,6 @@ function unavailableBackend() {
         entities: new Proxy({}, { get: () => anyMethod }),
         auth: anyMethod,
         integrations: { Core: anyMethod },
-        appLogs: { async logUserInApp() {} },
         live: createLiveClient({ get: reply, call: reply, onChange: () => () => {} }),
         pendingMedia: createPendingMedia(null, ""),
     };
@@ -61,7 +60,7 @@ const backend = isDesktop
 
 // pendingMedia: media files the sync between the church's computers has not
 // brought yet (src/lib/pendingMedia.js; read with usePendingMedia()).
-export const { entities, auth, integrations, appLogs, live, pendingMedia } = backend;
+export const { entities, auth, integrations, live, pendingMedia } = backend;
 
 // The link to the KERYX computer, for a screen on the network to show while
 // it (re)connects (src/lib/network/connection.js). Everywhere else there is
@@ -69,5 +68,5 @@ export const { entities, auth, integrations, appLogs, live, pendingMedia } = bac
 const OPEN = Object.freeze({ phase: "open", attempt: 0, everOpen: true });
 export const connection = networkBridge ? networkBridge.connection : { current: () => OPEN, lastEventAt: () => Date.now(), subscribe: () => () => {} };
 
-export const keryx = { entities, auth, integrations, appLogs, live, pendingMedia, connection, isDesktop, isNetworkScreen, isPreview };
+export const keryx = { entities, auth, integrations, live, pendingMedia, connection, isDesktop, isNetworkScreen, isPreview };
 export default keryx;

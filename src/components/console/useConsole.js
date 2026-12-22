@@ -8,6 +8,7 @@ import { undoEndOps } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale } from "@/lib/console/lastOnAir";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
+import { stillOf } from "@/lib/videoFiles";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
@@ -15,8 +16,9 @@ import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
-import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
-import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
+import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed, startArgs } from "@/lib/console/songEnd";
+import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
+import { playedOut } from "@/lib/console/player";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
@@ -215,7 +217,7 @@ export function useLiveOps(live, say, bgPrefs) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText, projPref };
 }
 
 export function useConsole() {
@@ -265,7 +267,7 @@ export function useConsole() {
     }, []);
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo } = useToast();
-    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs);
+    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -440,7 +442,8 @@ export function useConsole() {
         try {
             if (!live?.session) await projection.startSession(ref.serviceId || null);
             if (sound) await callOp("media.toAudio", {});
-            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, ...startArgs(stage.args?.starts, stage.video) });
+            // Its still (Media.thumbnail_url) rides along, for the previews.
+            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(stage.args?.starts, stage.video) });
             // A song's playback: the audio channel, with the player (Rodada
             // D4); a video there when the song plays only its sound.
             if (stage.playback) await callOp("audio.show", { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(stage.args?.starts, stage.playback) });
@@ -460,19 +463,22 @@ export function useConsole() {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
         }
+        const under = underClipSay(op, stage, shown, projPref);
+        if (under) say(under);
         return true;
-    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind]);
+    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, projPref]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
-    // something on air is what the lock refuses.
-    const undoEnd = useCallback(async (before, endedAt) => {
+    // something on air is what the lock refuses. `kept`: what a song's Fim
+    // left on air (undoEndOps).
+    const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            for (const [op, args] of undoEndOps(before, endedAt)) await liveOp(op, args);
+            for (const [op, args] of undoEndOps(before, endedAt, kept)) await liveOp(op, args);
             // A fundo musical never stopped: only what left came back.
-            say(before?.audio && !before.audio.bed ? "Projeção e música de volta." : "Projeção de volta.");
+            say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
         } catch { /* liveOp said why */ }
     }, [locked, liveOp, say]);
 
@@ -488,13 +494,18 @@ export function useConsole() {
         const before = liveRef.current || live;
         let after;
         try { after = await callOp("clear", ended ? endArgs(before) : undefined); } catch (err) { if (by) throw err; return; }
+        // A Fim that arrived late (something else is on air already) ended nothing.
+        if (ended && after?.content) return;
         keepLast(before, after);
-        // A fundo musical plays on through Esc (owner 2026-12-01): the toast says so.
-        const what = before?.audio?.bed ? "projeção encerrada; o fundo musical continua." : before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
+        // A fundo musical plays on through Esc (owner 2026-12-01): the toast
+        // says so, unless it had already played out.
+        const plays = before?.audio?.bed && !playedOut(before, "audio");
+        const what = plays ? "projeção encerrada; o fundo musical continua." : before?.audio && !before.audio.bed ? "projeção encerrada e música parada." : "projeção encerrada.";
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
-        const undo = undoEndOps(before, endedAt).length > 0;
-        if (undo) say(message, { label: "Desfazer", undo: true, air: true, run: () => undoEnd(before, endedAt) });
+        const kept = ended ? after : null;
+        const undo = undoEndOps(before, endedAt, kept).length > 0;
+        if (undo) say(message, { label: "Desfazer", undo: true, air: true, run: () => undoEnd(before, endedAt, kept) });
         else say(message);
         // Whether Desfazer can put it back (the controle remoto says so).
         return undo;
@@ -502,17 +513,19 @@ export function useConsole() {
 
     // The song's Fim (owner 2026-11-12): while its media plays, the console
     // ends it when it CROSSES the mark (seen before it, then at or past it),
-    // once per song sent (content.startedAt) — whether the letra automática
+    // once per song sent and per Fim (endKey) — whether the letra automática
     // runs or not, locked or not (an end works locked). Put back at or past
-    // the Fim (Desfazer of that end, a seek past it), the song plays on.
-    const ends = live?.content?.ends;
-    const endKey = ends ? live.content.startedAt : null;
+    // the Fim (Desfazer of that end, a seek past it), the song plays on. A
+    // page that has just opened (its first live state) also ends one that
+    // crossed it meanwhile (endMissed).
+    const fim = endKey(live);
     const endRef = useRef(end);
     endRef.current = end;
+    const opened = useRef(false);
     useEffect(() => {
-        if (!endKey) return undefined;
+        if (!fim) return undefined;
         let done = false;
-        let armed = false;
+        let armed = !opened.current && endMissed(liveRef.current, keryx.live.now());
         const tick = () => {
             if (done) return;
             const at = keryx.live.now();
@@ -524,7 +537,8 @@ export function useConsole() {
         tick();
         const id = setInterval(tick, 150);
         return () => clearInterval(id);
-    }, [endKey]);
+    }, [fim]);
+    useEffect(() => { if (live) opened.current = true; }, [live]);
 
     // O modo treino (owner 2026-11-30, quadro 1 = C): the whole console works
     // on a copy of the air (keryx.live.train, liveClient.js) that never

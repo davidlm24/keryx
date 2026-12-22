@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
-import { streamCaption, captionSize } from "./streamCaption.js";
+import { streamCaption, captionSize, bandStyles } from "./streamCaption.js";
 
 const T = 1_000_000;
 const show = (args) => applyOp(emptyState(T), "content.show", args, T);
@@ -67,4 +67,23 @@ test("the stream's reference follows the church's choice (ref_line)", () => {
     assert.equal(show(null).ref, "João 3:16 · NVI");
     assert.equal(show("plain").ref, "João 3:16");
     assert.equal(show("none").ref, "");
+});
+
+// DEZ-453: OBS 28 to 30 carry Chromium 103, which has no container units.
+test("the page's band is in the window's units, the preview's in its box's, the same numbers", () => {
+    for (const position of ["bottom", "middle", "top"]) {
+        for (const size of ["auto", "l", "m", "s"]) {
+            const page = JSON.stringify(bandStyles({ size, position, band: "#102030", band_opacity: 0.5 }, "curto", 1.2));
+            const preview = JSON.stringify(bandStyles({ size, position, band: "#102030", band_opacity: 0.5 }, "curto", 1.2, "cq"));
+            assert.doesNotMatch(page, /cq[a-z]/);
+            assert.doesNotMatch(preview, /\dv[wh]/);
+            assert.equal(preview.replaceAll("cq", "v"), page);
+        }
+    }
+    const { band, text, ref } = bandStyles({ size: "auto", position: "bottom", band: "#102030", band_opacity: 0.5 }, "x".repeat(150), 1);
+    assert.equal(band.left, "6vw");
+    assert.equal(band.bottom, "6vh");
+    assert.equal(band.background, "rgba(16, 32, 48, 0.5)");
+    assert.equal(text.fontSize, "calc(2.7vw * 1)", "Automático follows the text's length");
+    assert.equal(ref.fontSize, "calc(1.5vw * 1)");
 });

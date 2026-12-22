@@ -11,8 +11,9 @@ import { fileURLToPath } from "node:url";
 // colour to a protanope), so the gold wash is the lighter one (34 % against
 // green 16 %); this keeps the numbers honest when a token or a percentage
 // changes. The washes are tokens since
-// Rodada DS2 and are read, with the colours they mix, from
-// docs/design-system/tokens.css; the rules that wear them from bundle.css
+// Rodada DS2 and are read, as they ship, from
+// docs/design-system/tokens.css (what they mix is written in tokens.json);
+// the rules that wear them from bundle.css
 // (the slide's component since Rodada DS3), so the test follows what ships.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
@@ -26,15 +27,8 @@ const token = (name) => {
     assert.ok(TOKENS[name], `tokens.css has ${name}`);
     return hex(TOKENS[name]);
 };
-// `color-mix(in srgb, var(--a) N%, var(--b))`: a straight mix of the sRGB values.
-function wash(name) {
-    const m = TOKENS_CSS.match(new RegExp(`${name}:\\s*color-mix\\(in srgb,\\s*var\\((--[\\w-]+)\\)\\s*([\\d.]+)%,\\s*var\\((--[\\w-]+)\\)\\)`));
-    assert.ok(m, `tokens.css defines ${name} as a color-mix`);
-    const [, a, pct, b] = m;
-    const p = Number(pct) / 100;
-    const ca = token(a), cb = token(b);
-    return ca.map((x, i) => x * p + cb[i] * (1 - p));
-}
+const JSON_TOKENS = JSON.parse(read("docs/design-system/tokens.json"));
+const recipe = (name) => [...JSON_TOKENS.color.tokens, ...JSON_TOKENS.shadow.tokens].find((t) => `--${t.name}` === name).value;
 
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = (rgb) => { const [r, g, b] = rgb.map(linear); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -62,8 +56,8 @@ const simulate = (rgb, m) => m.map((row) => row[0] * rgb[0] + row[1] * rgb[1] + 
 // different side by side). The old 24 %/24 % pair was 16.4 for a protanope.
 const CVD_MIN = 20;
 
-const air = wash("--live-bg");
-const prev = wash("--prev-bg");
+const air = token("--live-bg");
+const prev = token("--prev-bg");
 
 test("on air and Prévia differ in lightness, not only in hue", () => {
     const ratio = contrast(air, prev);
@@ -88,9 +82,32 @@ test("the labels and numbers on the washes pass AA", () => {
     assert.match(BUNDLE, /\.is-air > :is\(\.kx-slide-n, \.kx-verse-n\), \.kx \.is-air \.kx-slide-lab \{ color: var\(--fg-2\); \}/);
 });
 
+test("the washes are mixed from their state's colour and the row's ground", () => {
+    assert.equal(recipe("--live-bg"), "color-mix(in srgb, var(--air) 16%, var(--bg-2))");
+    assert.equal(recipe("--prev-bg"), "color-mix(in srgb, var(--prev) 34%, var(--bg-2))");
+});
+
+// DEZ-455: the phone and the screens on the network draw these on browsers
+// with no color-mix (Chrome before 111, Safari before 16.2), where a colour
+// made with it and a var() is no colour at all. What says something there
+// has a plain colour to fall back to, and the glass keeps its solid ground.
+test("what a phone's colours say survives a browser with no color-mix", () => {
+    const plain = (file) => { const m = read(file).match(/@supports not \(color: color-mix\(in srgb, red, blue\)\) \{([\s\S]*?)\n\}/); return m ? m[1] : ""; };
+    const remote = plain("src/components/network/remote.css");
+    for (const sel of [".rm-hold-fill", ".rm-hold.is-end .rm-hold-fill", ".rm-b.rm-act.is-end .rm-hold-fill", ".rm-vrow.is-in", ".rm-stage"]) assert.ok(remote.includes(sel), `${sel} has a plain colour`);
+    assert.ok(plain("src/components/network/net.css").includes(".net-reconnect"));
+    for (const sel of [".kl-el.is-box", ".kl-el.kl-band"]) assert.ok(plain("src/components/screen/layout.css").includes(sel), sel);
+    // The slide on air with no time to count is lit: it is .is-cur too, and this block comes last.
+    assert.match(plain("src/components/screen/layout.css"), /\.kl-seg\.is-cur:not\(\.is-lit\)/);
+    for (const block of [remote, plain("src/components/network/net.css"), plain("src/components/screen/layout.css")]) assert.doesNotMatch(block, /color-mix/);
+    const glass = read("src/components/network/remote.css").split("\n").filter((l) => l.startsWith("@supports (") && l.includes("backdrop-filter"));
+    assert.equal(glass.length, 1);
+    assert.match(glass[0], /and \(color: color-mix\(in srgb, red, blue\)\)/);
+});
+
 test("each state carries a ring of its colour, the next slide a grey one, and no left bar", () => {
-    assert.match(TOKENS_CSS, /--live-ring:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--air\) 75%, transparent\)/);
-    assert.match(TOKENS_CSS, /--prev-ring:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--prev\) 75%, transparent\)/);
+    assert.equal(recipe("--live-ring"), "inset 0 0 0 1px color-mix(in srgb, var(--air) 75%, transparent)");
+    assert.equal(recipe("--prev-ring"), "inset 0 0 0 1px color-mix(in srgb, var(--prev) 75%, transparent)");
     assert.match(TOKENS_CSS, /--next-ring:\s*inset 0 0 0 1px var\(--line-strong\)/);
     assert.match(BUNDLE, /\.kx \.kx-slide\.is-air, \.kx \.kx-verse\.is-air, \.kx \.onair-card\.is-air \{ background: var\(--live-bg\); box-shadow: var\(--live-ring\); \}/);
     assert.match(BUNDLE, /\.kx \.kx-slide\.is-prev, \.kx \.kx-verse\.is-prev, \.kx \.onair-card\.is-prev \{ background: var\(--prev-bg\); box-shadow: var\(--prev-ring\); \}/);

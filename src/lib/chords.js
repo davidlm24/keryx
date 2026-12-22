@@ -184,3 +184,7 @@ export function parseChordLine(line) {
     if (pending !== null || tail || !segs.length) segs.push({ chord: pending, text: tail });
     return segs;
 }
+
+// parseChordLine's segments cut into words, the chord on the first (the
+// screens' ChordedLines). No lookbehind here: Safari before 16.4 has none.
+export const byWords = (segs) => segs.flatMap((g) => (g.text.match(/^\s+|\S+\s*/g) || [""]).map((text, i) => ({ chord: i ? "" : g.chord, text })));

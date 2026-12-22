@@ -274,6 +274,18 @@ test("player: the console's own buttons on the layer playing", async () => {
     assert.equal(quiet.said.length, 0);
 });
 
+test("player: music that played out starts again from the phone too (DEZ-391)", async () => {
+    const d = fakeConsole();
+    const audio = { kind: "audio", id: "m1", url: "u", playback: { paused: false, position: 0, at: 0, volume: 1 }, shownAt: 1 };
+    d.cur = { ...d.cur, audio, ended: { layer: "audio", url: "u", at: 5 } };
+    assert.equal((await run(d, "player", { do: "toggle" })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "transport", { layer: "audio", action: "play", time: 0 }]);
+    // Anterior goes to the file's own Início, as on the console's bar.
+    d.media = [{ id: "m1", type: "audio", file_url: "u", start_at: 7 }];
+    await run(d, "player", { do: "prev" });
+    assert.equal(d.calls.at(-1)[2].time, 7);
+});
+
 test("player swap: the eye — off works locked, bringing the video back does not", async () => {
     const d = lock(playing(fakeConsole()));
     assert.equal((await run(d, "player", { do: "swap" })).ok, true);

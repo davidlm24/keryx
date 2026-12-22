@@ -813,6 +813,13 @@ app.whenReady().then(async () => {
         }
         rendererLog.write(id, url, payload);
     });
+    // A page that threw while drawing (src/lib/screenGuard.js): its output is
+    // "Falhou" until it draws again. Which one is told by the window itself.
+    ipcMain.on("keryx:screen-failed", (event, times) => {
+        if (!isAppUrl(event.senderFrame && event.senderFrame.url) || !Number.isInteger(times)) return;
+        if (soundEngine && soundEngine.window()?.webContents === event.sender) soundEngine.pageFailed(times);
+        else outputs?.pageFailed(event.sender, times > 0);
+    });
 
     // Controle remoto: a phone's command (electron/lan.cjs, checked there
     // against shared/remoteProtocol.json) goes to the console, which runs it

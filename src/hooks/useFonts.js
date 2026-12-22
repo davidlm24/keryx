@@ -23,10 +23,20 @@ export function useFontRows() {
         // arriving every few seconds must not refetch the fonts.
         if (change?.type === "delete" || isFontMedia(change?.data) || !change?.data) client.invalidateQueries({ queryKey: FONTS_KEY });
     }), [client]);
+    // A screen on the network that was off, back (network.js): TanStack hears
+    // "online" only after an "offline", which a dropped stream never says.
+    useEffect(() => {
+        const load = () => client.invalidateQueries({ queryKey: FONTS_KEY });
+        window.addEventListener("online", load);
+        return () => window.removeEventListener("online", load);
+    }, [client]);
     const q = useQuery({
         queryKey: FONTS_KEY,
         queryFn: () => keryx.entities.Media?.filter?.({ category: FONT_CATEGORY }) ?? [],
         staleTime: 60_000,
+        // A TV opened while the computer was busy drew Geist for good; a phone
+        // with only its code is told no (403, lan.cjs) and asks once.
+        retry: (_n, err) => err?.status !== 403,
     });
     return q.data ?? EMPTY;
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { soundPlan } from "../soundPlan.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -41,6 +42,18 @@ test("each command takes off what it says and leaves what it says (the live stat
 test("Tela preta and Logo cover the screens; the item stays on air under them", () => {
     assert.equal(applyOp(full(), "screen.set", { mode: "black" }, T0 + 100).screen, "black");
     assert.equal(applyOp(full(), "screen.set", { mode: "logo" }, T0 + 100).screen, "logo");
+});
+
+test("\"o som continua por baixo\": what the sound engine plays is the same under both", () => {
+    const on = run([
+        ["media.show", { kind: "video", url: "keryx-media://m.mp4" }],
+        ["video.show", { kind: "video", url: "keryx-media://v.mp4" }],
+        ["audio.show", { url: "keryx-media://a.mp3" }],
+    ]);
+    for (const id of ["black", "logo"]) {
+        const plan = soundPlan(applyOp(on, AIR_ACTIONS[id].op, AIR_ACTIONS[id].args, T0 + 100), T0 + 100);
+        for (const k of ["media", "video", "audio"]) assert.equal(plan[k]?.url, on[k].url, `${id}: ${k}`);
+    }
 });
 
 test("Encerrar leaves a Fundo on the screens and a fundo musical playing; the cover goes", () => {

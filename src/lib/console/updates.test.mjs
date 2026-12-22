@@ -9,6 +9,11 @@ test("on air: anything seen or heard; a paused song or an empty screen is not", 
     assert.equal(onAir({ communication: { id: "a" } }), true);
     assert.equal(onAir({ audio: { playback: { paused: false } } }), true);
     assert.equal(onAir({ audio: { playback: { paused: true } } }), false);
+    // Music that played out stays on its channel and nobody hears it (DEZ-391).
+    const audio = { url: "a.mp3", playback: { paused: false, at: 10 } };
+    assert.equal(onAir({ audio, ended: { layer: "audio", url: "a.mp3", at: 90 } }), false);
+    assert.equal(onAir({ audio, ended: { layer: "audio", url: "a.mp3", at: 9 } }), true, "played again since");
+    assert.equal(onAir({ audio, ended: { layer: "media", url: "a.mp3", at: 90 } }), true);
 });
 
 test("the popup opens by itself only with auto on, right after launch, once", () => {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isChordToken, isChordLine, hasInlineChords, stripLine, stripChords, transposeChord, transposeInline, transposeLine, transposeChords, chordLinesToInline, parseChordLine, keyChords } from "./chords.js";
+import { isChordToken, isChordLine, hasInlineChords, stripLine, stripChords, transposeChord, transposeInline, transposeLine, transposeChords, chordLinesToInline, parseChordLine, keyChords, byWords } from "./chords.js";
 
 test("chord tokens: real chords in, markers and words out", () => {
     for (const ok of ["G", "Am", "Am7", "A7", "G/B", "D/F#", "C#m", "Bb", "F#m7", "C7(9)", "Am7(b5)", "Gsus4", "Dsus", "Dadd9", "E7M", "Cº", "C°", "Em"]) {
@@ -69,4 +69,13 @@ test("notes: // marks a musicians' note, alone or after the line; :// is a link"
     assert.equal(stripChords("// suave\n[G]Tua presença // 2x\n[Refrão]"), "Tua presença\n[Refrão]");
     assert.equal(notesOnly("// suave\n[G]Tua [D]presença // 2x\n[G] [D]"), "// suave\nTua presença // 2x");
     assert.equal(dropNotes("// suave\n[G]Tua presença // 2x"), "[G]Tua presença");
+});
+
+// DEZ-452: it split with a lookbehind, which Safari has only since 16.4: the
+// Palco went black on an older iPad with a song with chords on air.
+test("a line's segments cut into words, the chord on the first, every space kept", () => {
+    assert.deepEqual(byWords(parseChordLine("[G]Deus é [D]fiel")), [{ chord: "G", text: "Deus " }, { chord: "", text: "é " }, { chord: "D", text: "fiel" }]);
+    assert.deepEqual(byWords([{ chord: "C", text: "" }]), [{ chord: "C", text: "" }], "a chord with nothing under it");
+    assert.deepEqual(byWords([{ chord: "", text: "  Santo\t Santo " }]), [{ chord: "", text: "  " }, { chord: "", text: "Santo\t " }, { chord: "", text: "Santo " }]);
+    assert.deepEqual(byWords([{ chord: "Am", text: "   " }]), [{ chord: "Am", text: "   " }]);
 });
