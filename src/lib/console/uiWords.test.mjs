@@ -144,4 +144,9 @@ test("whose a setting is reads the same in the search and in the sync's scope (U
     const local = /LOCAL_USER_FIELDS[\s\S]*?console_density/.test(read("electron/db/syncScope.cjs"));
     assert.equal(local, true, "each computer has its own density");
     assert.match(/e\("console", "Densidade", "([^"]+)"/.exec(at)[1], /deste computador/);
+    // The Bíblia's version too (mark 26 = B): the search, the sync page and its own list.
+    assert.match(read("electron/db/syncScope.cjs"), /LOCAL_USER_FIELDS[\s\S]*?"bible_version",\s*"bible_version_2",/);
+    assert.match(/e\("biblia", "Bíblias instaladas", "([^"]+)"/.exec(at)[1], /a versão em uso na Bíblia deste computador/);
+    assert.match(read("src/lib/console/syncView.js"), /GOOGLE_STAYS = "Ficam aqui: [^"]*a versão em uso/);
+    assert.match(read("src/components/console/settings/BibliasSection.jsx"), /A versão em uso é só deste computador/);
 });
