@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem } from "./plannerAdd.js";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow } from "./plannerAdd.js";
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -95,4 +95,15 @@ test("two adds at once take turns, and one that failed does not hold the next", 
     const bad = turns(() => { throw new Error("sem resposta"); });
     await Promise.all([add({ id: "x" }), assert.rejects(bad), add({ id: "y", order: 9 })]);
     assert.deepEqual(await list.read(), [{ id: "a", order: 0 }, { id: "x", order: 1, enabled: true }, { id: "y", order: 2, enabled: true }]);
+});
+
+test("the Timer form reads what the quick field reads, and a number alone as minutes (DEZ-163)", () => {
+    const form = (text) => timerSeconds(text, { bare: true });
+    assert.deepEqual(["10", "10 min", "5:30", "2,5", "2.5", "1", "180", "2,5 min", "0:30"].map(form), [600, 600, 330, 150, 150, 60, 10800, 150, 30]);
+    assert.deepEqual(["abc", "0", "", "-5", "181", "5:75", "1:00:00"].map(form), [0, 0, 0, 0, 0, 0, 0], "not one: the form stays open");
+    assert.equal(timerSeconds("10"), 0, "in the quick field a number searches the songs");
+    assert.equal(quickAddKind("10", songs).kind, "search");
+    for (const text of ["10 min", "5:30", "2,5 min"]) assert.equal(quickAddKind(text, songs).seconds, form(text), text);
+    assert.deepEqual(timerRow(600), { type: "TIMER", title: "Timer 10 min", duration: 600 });
+    assert.deepEqual(timerRow(330), { type: "TIMER", title: "Timer 5:30", duration: 330 });
 });

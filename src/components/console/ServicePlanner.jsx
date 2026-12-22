@@ -43,7 +43,7 @@ import { useServices } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
-import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem } from "@/lib/console/plannerAdd";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow } from "@/lib/console/plannerAdd";
 import { shownField, leaveField, settleField, settleFields, serviceForm } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
@@ -532,7 +532,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) }, "", [k.song.title, k.song.artist].filter(Boolean).join(" · "));
         // Not found, or no internet: the reference comes back to be tried again.
         if (k.kind === "bible") return addBible(k.reference).then((ok) => { if (!ok) setQuickAdd((now) => now || k.reference); });
-        if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
+        if (k.kind === "timer") return add(timerRow(k.seconds));
         if (k.kind === "youtube") {
             if (onOpenYoutube) return onOpenYoutube(k.url, serviceId);
             c.say("Use Mídia › Link do YouTube… para trazer este vídeo.");
@@ -556,7 +556,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (adding === "BIBLE") return busy === "bible" ? null : addBible(t);
         if (adding === "TEXT" && t) return addTyped({ type: "TEXT", title: t, notes: t, duration: 60 });
         if (adding === "SECTION" && t) return addTyped({ type: "SECTION", title: t, duration: 0 });
-        if (adding === "TIMER") { const m = Math.max(1, Number(t) || 5); return addTyped({ type: "TIMER", title: `Timer ${m} min`, duration: m * 60 }); }
+        if (adding === "TIMER") {
+            const seconds = timerSeconds(t || "5", { bare: true });
+            if (seconds) return addTyped(timerRow(seconds));
+            c.say("Use minutos ou m:ss, como 10 ou 5:30, até 3 horas.");
+        }
         return null;
     };
 

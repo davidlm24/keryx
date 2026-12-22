@@ -1,6 +1,7 @@
 import { referenceFrom } from "./quickRef.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { searchText } from "../searchText.js";
+import { formatDuration } from "../songImport.js";
 
 // Planejar o culto's quick add and where a new item lands (owner 2026-11-30,
 // the audit's cards "adicionar rápido" and "depois do selecionado" = Trazer).
@@ -46,8 +47,22 @@ export function exactFirst(songs, query) {
     return same.length ? [...same, ...songs.filter((s) => !same.includes(s))] : songs;
 }
 
-const MINUTES = /^(\d{1,3})\s*(?:m|min|mins|minuto|minutos)$/i;
+const MINUTES = /^(\d{1,3}(?:[.,]\d+)?)\s*(?:m|min|mins|minuto|minutos)$/i;
+const NUMBER = /^(\d{1,3}(?:[.,]\d+)?)$/;
 const CLOCK = /^(\d{1,2}):([0-5]\d)$/;
+// A timer's length as it is written, "10 min" or "5:30", up to three hours ->
+// seconds, 0 = not one. `bare`: a number alone is minutes too, "10" or "2,5"
+// (the Timer form; in the quick field it searches the songs). The form read
+// "10 min" as 5 minutes, without a word (audit DEZ-163).
+export function timerSeconds(value, { bare = false } = {}) {
+    const text = String(value ?? "").trim();
+    const minutes = MINUTES.exec(text) || (bare ? NUMBER.exec(text) : null);
+    const clock = CLOCK.exec(text);
+    const seconds = minutes ? Math.round(Number(minutes[1].replace(",", ".")) * 60) : clock ? Number(clock[1]) * 60 + Number(clock[2]) : 0;
+    return seconds <= 3 * 60 * 60 ? seconds : 0;
+}
+// The setlist's row for it.
+export const timerRow = (seconds) => ({ type: "TIMER", title: `Timer ${seconds % 60 ? formatDuration(seconds) : `${seconds / 60} min`}`, duration: seconds });
 
 // What the one field means. A song's own title wins over everything that
 // could read otherwise ("Salmo 91" the song is a song, not the psalm) — two
@@ -67,9 +82,7 @@ export function quickAddKind(value, songs = []) {
     const same = titled(songs, text);
     if (same.length) return same.length > 1 ? { kind: "search", query: text } : { kind: "song", song: same[0] };
     if (referenceFrom(text)) return { kind: "bible", reference: text };
-    const minutes = MINUTES.exec(text);
-    const clock = CLOCK.exec(text);
-    const seconds = minutes ? Number(minutes[1]) * 60 : clock ? Number(clock[1]) * 60 + Number(clock[2]) : 0;
-    if (seconds > 0 && seconds <= 3 * 60 * 60) return { kind: "timer", seconds };
+    const seconds = timerSeconds(text);
+    if (seconds) return { kind: "timer", seconds };
     return { kind: "search", query: text };
 }
