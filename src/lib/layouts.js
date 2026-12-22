@@ -24,7 +24,7 @@ export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool
 // screens' designs knew only three until the Rodada C (fase d2).
 export const FONTS = [["sans", "Sem serifa"], ["serif", "Serifa"], ["georgia", "Georgia"], ["times", "Times"], ["arial", "Arial"], ["verdana", "Verdana"], ["mono", "Monoespaçada"], ["cursive", "Cursiva"]];
 export const ALIGNS = [["left", "Esq."], ["center", "Centro"], ["right", "Dir."]];
-export const VALIGNS = [["top", "Topo"], ["middle", "Meio"], ["bottom", "Base"]];
+export const VALIGNS = [["top", "Alto"], ["middle", "Meio"], ["bottom", "Baixo"]];
 // What a Próximo slide element shows: the text and a PDF's page, or one of them.
 export const NEXT_SHOWS = [["both", "Texto e página"], ["text", "Só texto"], ["page", "Só página"]];
 // How a picture fills its box (owner 2026-12-16, E6 = A): whole, or covering it.

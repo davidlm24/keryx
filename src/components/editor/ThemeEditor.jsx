@@ -507,7 +507,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                                     (the spec always carried it; no UI until
                                     Rodada C, fase d). */}
                                 <span className="k">Posição do fundo</span>
-                                <Seg small label="Posição do fundo" value={bg.position || "center"} options={[["top", "Topo"], ["center", "Centro"], ["bottom", "Base"]]} onChange={(v) => setBg({ position: v === "center" ? undefined : v })} />
+                                <Seg small label="Posição do fundo" value={bg.position || "center"} options={[["top", "Alto"], ["center", "Meio"], ["bottom", "Baixo"]]} onChange={(v) => setBg({ position: v === "center" ? undefined : v })} />
                             </>}
                             {bg && bg.kind !== "color" && <>
                                 <span className="k">Escurecer</span>

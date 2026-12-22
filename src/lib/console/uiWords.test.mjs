@@ -96,3 +96,24 @@ test("pt-BR, never pt-PT (DEZ-239)", () => {
         [/\bcronómetro\b/i, "cronômetro"],
     ]), []);
 });
+
+// Up and down are Alto, Meio, Baixo everywhere; each control keeps the values
+// it stores ("middle", "center" or "").
+test("one word per place, size and effect (DEZ-240)", () => {
+    assert.deepEqual(said([
+        [/"Topo"/, "Alto"],
+        [/"bottom", "Base"/, "Baixo"],
+        [/\["(?:center|middle|)", "Centro"\], \["bottom"/, "Meio"],
+        [/"XG"/, "SIZE_PRESETS (textSize.js): GGG"],
+        [/\["outline", "Contorno"\]/, "Vazado: Contorno is the line around the letters"],
+    ]), []);
+});
+
+// "painéis" is the console's arrangement, "layout" the screens' (Editor de telas).
+test("no English word but Autoplay, no layout for the console's panels (DEZ-243)", () => {
+    assert.deepEqual(said([
+        [/\blooks?\b(?= ao lado| pronto)/, "fundo"],
+        [/(Layout padrão|salvar o layout)/, "painéis"],
+        [/Logo do console/, "Logo no canto"],
+    ]), []);
+});

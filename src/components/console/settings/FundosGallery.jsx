@@ -99,7 +99,7 @@ export function FundoDetail({ b, save, sample = true, categories = [], onCategor
                 <Seg small value={b.pref?.fit || "cover"} options={[["cover", "Cobrir"], ["contain", "Conter"]]} onChange={(v) => keep({ fit: v === "cover" ? "" : v })} />
             </FormRow>
             <FormRow k="Posição">
-                <Seg small value={b.pref?.position || "center"} options={[["top", "Alto"], ["center", "Centro"], ["bottom", "Baixo"]]} onChange={(v) => keep({ position: v === "center" ? "" : v })} />
+                <Seg small value={b.pref?.position || "center"} options={[["top", "Alto"], ["center", "Meio"], ["bottom", "Baixo"]]} onChange={(v) => keep({ position: v === "center" ? "" : v })} />
             </FormRow>
             {!b.hidden && <FormRow k="Ordem">
                 <Seg small value={b.favorite ? "fav" : "shown"} options={[["fav", "Favorito · primeiro"], ["shown", "Normal"]]}

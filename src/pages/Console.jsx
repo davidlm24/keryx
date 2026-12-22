@@ -544,7 +544,7 @@ export default function Console() {
         if (next.density !== prefs.console_density) patch.console_density = next.density;
         const hidden = hiddenList(next.hidden);
         if (hidden.join() !== hiddenList(hiddenMap(prefs.console_hidden_modules)).join()) patch.console_hidden_modules = hidden;
-        if (Object.keys(patch).length) updateUser(patch).catch(() => say("Não foi possível salvar o layout."));
+        if (Object.keys(patch).length) updateUser(patch).catch(() => say("Não foi possível salvar os painéis."));
     }, [profile, prefs.console_density, prefs.console_hidden_modules, say]);
     // Everything back to the console's own (the density too; every module on
     // screen), but the named arrangements stay and the church's old hidden
@@ -565,7 +565,7 @@ export default function Console() {
         group: layout.libGroup, open: layout.libFoldersOpen, categories: prefs.media_categories, onGroup: setLibGroup,
         onOpen: (tab, key, on) => setLayout({ ...layout, libFoldersOpen: { ...layout.libFoldersOpen, [tab]: { ...layout.libFoldersOpen?.[tab], [key]: on } } }),
     };
-    const restoreLayout = () => { setLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }); c.say("Layout padrão restaurado."); };
+    const restoreLayout = () => { setLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }); c.say("Painéis restaurados."); };
     // The trimmable tab rows (panelTabs.js): what each shows, the (+) list.
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => setLayout({ ...layout, tabs: { ...tabLists, [row]: list } });
