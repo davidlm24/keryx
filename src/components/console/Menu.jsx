@@ -266,7 +266,7 @@ export function MenuButton({ title, items, label, trigger, popClass = "", flip =
     useFocusReturn(open);
     // The letters too (C, L, a reference in the Bíblia), and Enter after a
     // click on a heading: nothing under an open menu takes them (DEZ-399).
-    useOpenLayer(open, () => setOpen(false));
+    useOpenLayer(pop, open, () => setOpen(false));
     // The pop hangs from the button's right edge (`flip` false: from its
     // left edge, the Bíblia's lists), turns to the other edge where the
     // window ends, opens above when there is no room below, and never

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tabTarget, tabbables, firstControl, returnTarget, isTextField, dialogStart } from "./focusTrap.js";
+import { tabTarget, tabbables, firstControl, returnTarget, isTextField, dialogStart, onScreen } from "./focusTrap.js";
 
 // Stand-in elements: what focusTrap reads (closest, getAttribute, disabled,
 // isConnected, tagName).
@@ -8,6 +8,15 @@ const el = (name, { hidden = false, disabled = false, tabindex = null, text = fa
     name, disabled, tagName: tag, isConnected: connected,
     getAttribute: (a) => (a === "tabindex" ? tabindex : null),
     closest: (sel) => (sel.includes("[hidden]") ? (hidden ? {} : null) : sel.includes("textarea") ? (text ? {} : null) : null),
+});
+
+test("on screen: drawn, still in the page and in nothing inert", () => {
+    const box = (more = {}) => ({ isConnected: true, getClientRects: () => [{}], closest: () => null, ...more });
+    assert.equal(onScreen(box()), true);
+    assert.equal(onScreen(box({ getClientRects: () => [] })), false, "a hidden tab");
+    assert.equal(onScreen(box({ closest: () => ({}) })), false, "a panel folded away, or behind THE window");
+    assert.equal(onScreen(box({ isConnected: false })), false);
+    assert.equal(onScreen(null), false);
 });
 
 test("Tab wraps inside the dialog and brings a stray focus back in", () => {

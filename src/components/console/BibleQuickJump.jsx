@@ -19,7 +19,7 @@ export default function BibleQuickJump({ initial, onPick, onCancel }) {
     const input = useRef(null);
     const r = useMemo(() => readQuickRef(text), [text]);
     useEffect(() => { input.current?.focus(); }, []);
-    useOpenLayer(true, onCancel);
+    useOpenLayer(input, true, onCancel);
     useEffect(() => { setActive(0); }, [r.query]);
 
     const complete = (name) => {

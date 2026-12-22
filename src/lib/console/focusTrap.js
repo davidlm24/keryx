@@ -16,6 +16,10 @@ const usable = (el) => !el.disabled
     && !el.closest?.("[hidden], [inert]")
     && el.getAttribute?.("aria-hidden") !== "true";
 
+// In a hidden tab, in a covered page, in a panel folded away or behind THE
+// window (inert): not there for the keys.
+export const onScreen = (el) => Boolean(el?.isConnected && el.getClientRects().length && !el.closest("[inert]"));
+
 // The elements of `root` Tab walks, in document order.
 export function tabbables(root) {
     if (!root?.querySelectorAll) return [];

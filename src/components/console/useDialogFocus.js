@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { tabbables, tabTarget, returnTarget, firstControl, dialogStart, isTextField, TABBABLE } from "@/lib/console/focusTrap";
+import { tabbables, tabTarget, returnTarget, firstControl, dialogStart, isTextField, onScreen, TABBABLE } from "@/lib/console/focusTrap";
 import { openLayers } from "@/lib/console/layerStore";
 
 // The keyboard focus of THE window and the console's dialogs (design audit
@@ -41,12 +41,13 @@ function onTab(e) {
     if (to) { e.preventDefault(); to.focus(); }
 }
 
-// A layer over the console while `active` (layerStore.js). onEsc: what Esc
-// does with it when the focus is not inside it.
-export function useOpenLayer(active = true, onEsc = null) {
+// A layer over the console while `active` and `ref`, its element, is on
+// screen (layerStore.js). onEsc: what Esc does with it when the focus is not
+// inside it.
+export function useOpenLayer(ref, active = true, onEsc = null) {
     const esc = useRef(onEsc);
     esc.current = onEsc;
-    useEffect(() => (active ? openLayers.open(esc.current ? () => esc.current?.() : null) : undefined), [active]);
+    useEffect(() => (active ? openLayers.open(esc.current ? () => esc.current?.() : null, () => onScreen(ref.current)) : undefined), [active]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ref: the dialog's element; active: whether it is open now. The dialog
@@ -56,7 +57,7 @@ export function useOpenLayer(active = true, onEsc = null) {
 // for a dialog the host does not hold itself. frame: THE window, which has
 // a layer of its own in keys.js.
 export function useDialogFocus(ref, active = true, { onEsc = null, frame = false } = {}) {
-    useOpenLayer(active && !frame, onEsc);
+    useOpenLayer(ref, active && !frame, onEsc);
     useEffect(() => {
         if (!active) return undefined;
         const before = focusedElement();

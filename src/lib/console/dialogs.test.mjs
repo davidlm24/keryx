@@ -41,8 +41,8 @@ test("a dialog is modal and traps the focus, or is a popover by name", () => {
 // Esc after a click on its text acted on what is under it (DEZ-399).
 test("the small menus and the quick jump are layers over the console", () => {
     const src = (name) => files.find((f) => f.name === name).src;
-    assert.ok(src("Menu.jsx").includes("useOpenLayer(open, () => setOpen(false))"));
-    assert.ok(src("BibleQuickJump.jsx").includes("useOpenLayer(true, onCancel)"));
+    assert.ok(src("Menu.jsx").includes("useOpenLayer(pop, open, () => setOpen(false))"));
+    assert.ok(src("BibleQuickJump.jsx").includes("useOpenLayer(input, true, onCancel)"));
 });
 
 test("a .dialog box says it is one", () => {

@@ -8,22 +8,26 @@
 
 export function createLayerStore() {
     const open = [];
+    const shown = () => open.filter((entry) => entry.on());
     return {
         // close: what Esc does with it (a dialog that is busy does nothing
-        // there); without one Esc only never goes past it. -> its release.
-        open(close = null) {
-            const entry = { close };
+        // there); without one Esc only never goes past it. on: whether it is
+        // on screen — Editar este slide… stays mounted in the No ar strip when
+        // Tela preta folds the strip away, and what nobody sees must not hold
+        // the keys. -> its release.
+        open(close = null, on = () => true) {
+            const entry = { close, on };
             open.push(entry);
             return () => {
                 const i = open.indexOf(entry);
                 if (i >= 0) open.splice(i, 1);
             };
         },
-        any: () => open.length > 0,
+        any: () => shown().length > 0,
         // Esc: the one on top closes. -> true if it has a way to (false:
         // the host decides, but nothing under it may take the key).
         closeTop() {
-            const top = open[open.length - 1];
+            const top = shown().pop();
             if (typeof top?.close !== "function") return false;
             try { top.close(); } catch { /* the dialog is gone */ }
             return true;

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY_SELECTION, clickSelection, stepSelection, leadIndex, selectAll, pruneSelection } from "@/lib/console/multiSelect";
 import { selections } from "@/lib/console/selectionStore";
-
-// In a hidden tab, in a covered page or behind THE window (inert): not there.
-const onScreen = (el) => Boolean(el?.isConnected && el.getClientRects().length && !el.closest("[inert]"));
+import { onScreen } from "@/lib/console/focusTrap";
 
 // One list's or gallery's selection (src/lib/console/multiSelect.js, owner
 // 2026-10-21): Ctrl/Shift + click, the arrows, Ctrl+A, Delete, and the

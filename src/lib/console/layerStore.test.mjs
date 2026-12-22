@@ -34,6 +34,24 @@ test("a dialog with no way to close is still a layer: Esc never reaches the one 
     assert.deepEqual(closed, []);
 });
 
+// Editar este slide… open in the No ar strip, then Tela preta (from the phone,
+// or B): the strip folds away with the box in it, and →, Enter and C stayed
+// dead with nothing on screen to say why.
+test("one whose panel left the screen holds no key, and is back when the panel is", () => {
+    const s = createLayerStore();
+    const closed = [];
+    let seen = true;
+    s.open(() => closed.push("box"), () => seen);
+    assert.equal(s.any(), true);
+    seen = false;
+    assert.equal(s.any(), false);
+    assert.equal(s.closeTop(), false);
+    s.open(() => closed.push("other"));
+    seen = true;
+    assert.equal(s.closeTop(), true);
+    assert.deepEqual(closed, ["other"], "still under the one opened later");
+});
+
 test("nothing open: nothing to close", () => {
     assert.equal(createLayerStore().closeTop(), false);
 });
