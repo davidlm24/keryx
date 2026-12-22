@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useUser } from "@/hooks/useUser";
 import { defaultLogoUrl } from "@/lib/backgrounds";
+import { watchLogo } from "@/lib/logoFile";
 
 // The church logo for idle and "logo" screens: the profile's, else the one
 // shipped with the app — also when the profile's file is gone (it drew an
@@ -12,6 +13,6 @@ export function useChurchLogo() {
     let url = user?.logo_url;
     // No profile read yet, nor cached: the copy older versions kept.
     if (!user) try { url = localStorage.getItem("idleLogoUrl"); } catch { /* the shipped one */ }
-    useEffect(() => { if (url) Object.assign(new Image(), { onerror: () => setGone(url), src: url }); }, [url]);
+    useEffect(() => (url ? watchLogo(url, setGone) : undefined), [url]);
     return (url !== gone && url) || defaultLogoUrl();
 }
