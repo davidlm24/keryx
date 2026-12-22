@@ -33,7 +33,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite }) {
             const row = await onWrite(target ? { ...fields, gerar_event: target } : fields);
             setText("");
             if (target) {
-                pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`))
+                pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`), c.say)
                     .then((queued) => (queued || !row?.id ? null : keryx.entities.ServiceMessage.update(row.id, { gerar_status: REFUSED }))).catch(() => {});
             }
         } catch (err) { c.say(err?.message || "Não foi possível enviar."); } finally { setBusy(false); }

@@ -74,10 +74,13 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         const c = settings.get(KEY, null);
         return c && typeof c === "object" ? c : {};
     };
-    const write = (patch) => {
+    // `by`: "keep" (never throws) for what the program writes by itself — the
+    // session renewed, the last touch, precisa de você —, "set" for what the
+    // operator asked, who hears that the disk refused it (EXT-002).
+    const write = (patch, by = "keep") => {
         const next = { ...read(), ...patch };
         for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
-        settings.set(KEY, Object.keys(next).length ? next : null);
+        settings[by](KEY, Object.keys(next).length ? next : null);
     };
 
     // A session with no computer (left behind by an answer that came after
@@ -336,22 +339,32 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
                 another();
                 access = { token: b.access_token, until: tokenExpiry(b.access_token) || now() + skew + 3600 * 1000 };
                 const at = new Date(now()).toISOString();
-                const old = read();
-                settings.set(KEY, {
+                const refresh = protect.seal(b.refresh_token);
+                const session = (old = read()) => ({
                     // A new code keeps what waits to go back (gerarOutbox.cjs),
                     // where the chat was read up to (what was said meanwhile
                     // still comes) and the files on their way (gerarFiles.cjs).
                     ...Object.fromEntries(KEEP.filter((k) => old.device && old[k] !== undefined).map((k) => [k, old[k]])),
                     device: { id: String(b.device_id), name: String(b.device_name || "") },
-                    refresh: protect.seal(b.refresh_token),
+                    refresh,
                     receive: true, // D5 = A: on when connecting
                     linkedAt: at,
                     lastSeen: at,
                 });
+                // The code is spent: refused by the disk, the session is in
+                // memory and this computer is connected all the same; the
+                // operator hears the error after it. Settings read only now
+                // (settings.cjs) do not have it: written over what they hold.
+                let refused = null;
+                try { settings.set(KEY, session()); } catch (err) {
+                    refused = err;
+                    if (read().refresh !== refresh) settings.keep(KEY, session());
+                }
                 tries = 0;
                 if (dismiss) dismiss(BELL);
                 setState("on");
                 schedule(TOUCH_MS);
+                if (refused) throw refused;
                 return status();
             }
             restoreAfterFailedLink();
@@ -365,15 +378,20 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             try { leaving(); } catch (err) { log(`[gerar] saindo: ${err.message}`); }
             stopTimer();
             another();
-            settings.set(KEY, null);
-            if (dismiss) dismiss(BELL);
-            setState("off");
+            // Off here even when the disk refuses it: the error comes after.
+            // Settings read only inside this save (settings.cjs) still have it.
+            try { settings.set(KEY, null); } finally {
+                if (read().device) restoreAfterFailedLink();
+                else {
+                    if (dismiss) dismiss(BELL);
+                    setState("off");
+                }
+            }
             return status();
         },
         setReceive({ on } = {}) {
             if (!read().device) throw fail("Conecte este computador ao GERAR primeiro.", 409);
-            write({ receive: Boolean(on) });
-            told();
+            try { write({ receive: Boolean(on) }, "set"); } finally { told(); }
             return status();
         },
         // Buscar agora (and the network back): one touch now, whatever the backoff.

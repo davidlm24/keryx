@@ -38,6 +38,10 @@ export function replyBack(row, target, clientMessageId) {
     return { type: "chat", eventId: String(target.id), clientMessageId: String(clientMessageId), text: String(row.text).trim().slice(0, 280), rowId: String(row.id) };
 }
 
+// What the queue answered (gerarOutbox.cjs add) that the operator must know:
+// the disk refused to keep the answer, so it goes only while KERYX is open.
+export const pushWords = (out) => (out?.unsaved ? "Não foi possível guardar neste computador a resposta para o GERAR. Deixe o KERYX aberto até ela ir." : "");
+
 // A reply the GERAR did not take, or that could not wait for it: what its row
 // keeps in gerar_status (electron/gerarOutbox.cjs writes the same word).
 export const REFUSED = "refused";

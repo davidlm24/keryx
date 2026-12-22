@@ -1,7 +1,7 @@
 // node --test src/lib/console/gerarBack.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { statusBack, removeBack, replyTarget, replyBack, replyLine, REMOVED_NOTE, REFUSED } from "./gerarBack.js";
+import { statusBack, removeBack, replyTarget, replyBack, replyLine, pushWords, REMOVED_NOTE, REFUSED } from "./gerarBack.js";
 
 const ped = { id: "row-1", kind: "pedido", source: "gerar", external_id: "req-1", gerar_status: "in_review" };
 
@@ -54,4 +54,9 @@ test("a computer with no GERAR connected never promises to send the reply there"
     assert.equal(replyTarget(rows, { state: "off", device: null }), null);
     assert.equal(replyTarget(rows, { state: "offline", device: { id: "d" } }).id, "ev-a", "no internet now: it waits in the queue");
     assert.equal(replyTarget(rows, { state: "needs", device: { id: "d" } }).id, "ev-a", "waiting for a new code: too");
+});
+
+test("an answer the disk refused to keep: the operator hears to leave KERYX open; one kept, or not queued, says nothing here (EXT-002)", () => {
+    assert.match(pushWords({ queued: true, unsaved: true }), /Deixe o KERYX aberto/);
+    for (const out of [{ queued: true }, { queued: false }, null, undefined]) assert.equal(pushWords(out), "");
 });
