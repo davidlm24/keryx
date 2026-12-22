@@ -205,6 +205,19 @@ test("a restore is confirmed only after the operator's answer; cancelled, nothin
     no.store.close();
 });
 
+test("one import or restore at a time: another window's yes never takes in what this one staged", async () => {
+    const rig = restoreRig({ answer: 1 });
+    const { file } = rig.system.backupNow("manual");
+    const name = path.basename(file);
+    const first = rig.system.ops.restoreBackup(null, { name });
+    await assert.rejects(rig.system.ops.restoreBackup(null, { name }), /Já há uma importação ou restauração em andamento\./);
+    await assert.rejects(rig.system.ops.importAll(null), /em andamento/);
+    assert.deepEqual(await first, { cancelled: true });
+    assert.equal(rig.prompts.length, 1);
+    assert.deepEqual(await rig.system.ops.restoreBackup(null, { name }), { cancelled: true }, "free again after the answer");
+    rig.store.close();
+});
+
 test("on a computer that syncs, the choice rides with the swap, not in the settings", async () => {
     const rig = restoreRig({ answer: 1, extra: { syncInfo: () => ({ store: "drive", paired: true, engine: { computers: [{ pc: "a" }] } }) } });
     const { file } = rig.system.backupNow("manual");

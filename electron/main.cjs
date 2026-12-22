@@ -1053,7 +1053,9 @@ app.whenReady().then(async () => {
     // older version's answer, whose swap is not known to have happened.
     const afterImport = settings.get("syncAfterImport", null);
     if (afterImport) {
-        settings.set("syncAfterImport", null);
+        try {
+            settings.set("syncAfterImport", null);
+        } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* a full disk never keeps KERYX from opening */ }
         if (afterImport.swapped) sync.afterImport(afterImport.mode);
     }
     // The windows hear which media files rows name that have not come down

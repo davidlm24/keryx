@@ -151,6 +151,20 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         return { restarting: true };
     }
 
+    // One at a time: the console and a detached Configurações share the
+    // staging folder, and the yes to one must never take in what the other
+    // put there.
+    let preparing = false;
+    async function alone(job) {
+        if (preparing) throw new Error("Já há uma importação ou restauração em andamento.");
+        preparing = true;
+        try {
+            return await job();
+        } finally {
+            preparing = false;
+        }
+    }
+
     // The chosen folder when it is usable (a USB stick may be unplugged), else
     // the default one, so a backup is never silently skipped.
     function backupDir() {
@@ -668,10 +682,10 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             openBackupDir: async () => { await shell.openPath(backupDir().dir); return null; },
             openDataDir: async () => { await shell.openPath(dataDir); return null; },
             exportAll: async (event) => exportAll(event),
-            importAll: async (event) => importAll(event),
+            importAll: async (event) => alone(() => importAll(event)),
             backupList: async () => backupList(),
-            restoreBackup: async (event, { name }) => restoreBackup(event, name),
-            chooseRestoreBackupFile: async (event) => chooseRestoreBackupFile(event),
+            restoreBackup: async (event, { name }) => alone(() => restoreBackup(event, name)),
+            chooseRestoreBackupFile: async (event) => alone(() => chooseRestoreBackupFile(event)),
             diagnostics: async (event) => diagnostics(event),
             report: async (_event, args) => report(args),
             reportMail: async (_event, args) => reportMail(args),
