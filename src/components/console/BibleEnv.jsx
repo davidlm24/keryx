@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Panel, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
+import { Panel, PanelGuard, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
 import { OT_COUNT, BOOK_SIZES, booksFit, booksHeight, numGrid, numSize, pagesOf, pageOf, pageCells, STEP_SIZE } from "@/lib/console/bibleFit";
 import DockView from "./Dock";
 import { bibleVersionsHome } from "@/lib/console/dock";
@@ -880,7 +880,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     {/* No header (owner 2026-10-16): the screen sits on top, and
                         its pill is the Programa's with icons only — the state's
                         dot and the screen actions (they left the top bar, Rodada E1). */}
-                    <div className={`kx-mon ${c.locked ? "is-rh" : airIdle ? "" : "is-air"}`}><div className="kx-mon-screen"><ScreenRenderer state={c.cur} logoUrl={logoUrl} preview />
+                    <div className={`kx-mon ${c.locked ? "is-rh" : airIdle ? "" : "is-air"}`}><div className="kx-mon-screen"><PanelGuard name="o No ar da Bíblia" resetOn={[c.cur]}><ScreenRenderer state={c.cur} logoUrl={logoUrl} preview /></PanelGuard>
                         <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions bible c={c} onEnd={onEnd} /></div>
                     </div></div>
                 </div>
@@ -923,7 +923,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
 
     return dockProps ? (
         <>
-            <DockView {...dockProps} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
+            <DockView {...dockProps} resetOn={[...(dockProps.resetOn || []), book, chapter, verses, sel]} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
             {/* Instalar uma edição própria… from the (+): the dialog of Configurações › Bíblia e músicas. */}
             <OwnBibleDialog open={ownOpen} taken={editions.map((v) => v.id)} bible={bibleBridge.current} say={c.say}
                 onInstalled={forgetInstalledVersions} onClose={() => setOwnOpen(false)} />

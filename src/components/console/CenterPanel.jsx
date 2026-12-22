@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Monitor, Panel } from "./kx";
+import { Monitor, Panel, PanelGuard } from "./kx";
 import PlayerBar from "./PlayerBar";
 import MultiView from "./MultiView";
 import { previewDoc } from "@/lib/console/previewDoc";
@@ -288,7 +288,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
     return (
         <Panel bare className={`prev-panel ${className}`}>
             <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={drawn ? null : railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
-                {drawn && <LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed />}
+                {drawn && <PanelGuard name="a Prévia" resetOn={[drawn, layout]}><LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed /></PanelGuard>}
                 {prevCap}
                 {dropOn && <div className="kx-drop-hint"><span>{dropOn > 1 ? "Só o primeiro vai para a prévia" : "Solte para preparar"}</span></div>}
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}

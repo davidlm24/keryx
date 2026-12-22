@@ -16,6 +16,7 @@ import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
 import { movedUnder } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
+import { HAND, noteOpened, noteStayed, STAYS_MS } from "@/lib/console/errorExit";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { awakeLook } from "@/lib/console/awake";
 import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
@@ -47,13 +48,12 @@ import { noPlaybackSay } from "@/lib/console/songStage";
 // goes through callOp.
 // The theme in use, on this computer (localStorage, like the arrangement).
 export const THEME_IN_USE_KEY = "keryx.themeInUse";
-// The Prévia's stage, for a reload of this window (useConsole).
-const PREV_KEY = "keryx.console.prev";
+// The Prévia's stage, for a reload of this window (useConsole; both keys are errorExit.js's).
+const [PREV_KEY, LAST_KEY] = HAND;
 const readPrev = () => { try { const s = JSON.parse(sessionStorage.getItem(PREV_KEY) || "null"); return s && typeof s === "object" ? s : null; } catch { return null; } };
 const writePrev = (stage, key = PREV_KEY) => { try { if (stage) sessionStorage.setItem(key, JSON.stringify(stage)); else sessionStorage.removeItem(key); } catch { /* not remembered */ } };
 // The item the Slides column keeps after Esc (src/lib/console/lastOnAir.js),
-// kept for a reload like the Prévia.
-const LAST_KEY = "keryx.console.last";
+// kept for a reload like the Prévia (LAST_KEY).
 const readLast = () => { try { const s = JSON.parse(sessionStorage.getItem(LAST_KEY) || "null"); return s && typeof s === "object" && Array.isArray(s.slides) ? s : null; } catch { return null; } };
 // The modo treino's mark (training.js settingsMark), there while it is on: a
 // page that opens again with it lost a training (DEZ-358).
@@ -233,8 +233,10 @@ export function useConsole() {
     // monitors' ScreenRenderer); a one-off read is keryx.live.now().
     const live = useLiveState();
     // The Prévia survives the console's reload after a crash (sessionStorage
-    // lives as long as this window: a reopened KERYX starts empty).
-    const [prev, setPrevState] = useState(readPrev);
+    // lives as long as this window: a reopened KERYX starts empty), but not
+    // two falls in a row soon after opening (errorExit.js).
+    const [prev, setPrevState] = useState(() => { noteOpened(); return readPrev(); });
+    useEffect(() => { const t = setTimeout(noteStayed, STAYS_MS); return () => clearTimeout(t); }, []);
     useEffect(() => { writePrev(prev); }, [prev]);
     // The item a "slide no ar" took the Prévia from (audit 2026-11-26,
     // UX-002): jumping to the chorus of the song on air (a click or double

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Icon, { iconSvg } from "./Icon";
-import { Split, onTabsKey, DockEditCtx } from "./kx";
+import { Split, Panel, PanelGuard, onTabsKey, DockEditCtx } from "./kx";
 import { MODULES, moveModules, hideModule, setActive, resizeChild, defaultSize, canTray, isPinned, rebaseDock, snapPct, dockMotion, easesBetween, PANEL_HEAD, dockLocked, resizeExact, evenExact, pathKey } from "@/lib/console/dock";
 import { frontOf } from "@/lib/console/panelFront";
 import { canDetach } from "@/lib/console/detach";
@@ -344,7 +344,8 @@ export function DockPresetsBar({ preset, changed, onSave, onSaveAs, onDelete, pr
 // kept by the host when it asks which panels are on screen (panelFront.js).
 // `dockOpts`: the window the default is built for (dock.js fromArrangement),
 // what a splitter's "restaura" goes back to; the Bíblia's needs none.
-export default function DockView({ frame, dock, dockOpts, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null }) {
+// `resetOn`: what the modules draw; a change of it draws again one that failed.
+export default function DockView({ frame, dock, dockOpts, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null, resetOn }) {
     // The tab in front of a group made of a split that does not fit (it is
     // not in the dock: a bigger screen splits it again).
     const [ownShown, setOwnShown] = useState({});
@@ -434,7 +435,8 @@ export default function DockView({ frame, dock, dockOpts, onDock, render, editin
                 {head}
                 {/* Always a provider, so entering the edit never remounts the panel. */}
                 <DockEditCtx.Provider value={editing ? editOf(active, tabs) : null}>
-                    {render(active, fold)}
+                    {/* A module that fails keeps its place and its name; the others go on (PanelGuard). */}
+                    <PanelGuard key={active} name={`o painel ${nameOf(active)}`} resetOn={resetOn} frame={(body) => <Panel title={nameOf(active)} fold={fold}>{body}</Panel>}>{render(active, fold)}</PanelGuard>
                 </DockEditCtx.Provider>
             </div>
         );

@@ -13,6 +13,8 @@ import SettingsView from "./settings/SettingsView";
 import ThemeEditor from "@/components/editor/ThemeEditor";
 import ScreenEditor from "@/components/editor/ScreenEditor";
 import PanelPage from "./PanelPage";
+import { Panel, PanelGuard, WinBar } from "./kx";
+import { pageTitle } from "@/lib/console/nav";
 import { keryx } from "@/api/keryxClient";
 import { noticeItem } from "@/lib/console/setlist";
 import { itemDuration } from "@/lib/console/serviceDefaults";
@@ -88,7 +90,22 @@ async function addMediaTo(row, serviceId, h) {
 //                          Configurações opens in the console
 // The console runs those through its own Prévia, sendStage and log; a
 // detached window sends them to the console (src/lib/janelaRelay.js).
-export function winPage(entry, { active, escRef, onClose }, h) {
+// A page that fails keeps its bar (Voltar, the ×) and says so in its place
+// (PanelGuard); with its unsaved guard gone, Esc and the × just leave — a
+// dock panel's Esc still never closes its window.
+export function winPage(entry, ctl, h) {
+    const title = pageTitle(entry);
+    const { escRef, onClose } = ctl;
+    const onFail = () => { if (escRef) escRef.current = entry.page === "panel" ? (mode) => { if (mode !== "esc") onClose(true); } : null; };
+    return (
+        <PanelGuard name={`a página ${title}`} resetOn={[h.c.live, h.data.songs, h.data.media, h.data.themes, entry.props]} onFail={onFail}
+            frame={(body) => <><WinBar title={title} /><div className="win-body"><Panel noHead className="win-fail">{body}</Panel></div></>}>
+            {pageOf(entry, ctl, h)}
+        </PanelGuard>
+    );
+}
+
+function pageOf(entry, { active, escRef, onClose }, h) {
     const { c, data } = h;
     const p = entry.props || {};
     switch (entry.page) {
