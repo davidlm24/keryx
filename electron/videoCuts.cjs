@@ -132,7 +132,8 @@ function createVideoCuts({ toolsDir, mediaDir, log = console, run = spawn, kill 
     const hasFfmpeg = () => { try { return fs.existsSync(ffmpegPath()); } catch { return false; } };
     const view = (j) => ({ id: j.id, phase: j.phase, pct: j.pct, cuts: j.phase === "done" ? j.cuts : [], error: j.error || "" });
     const fail = (j, message) => { if (j.phase !== "reading") return; j.phase = "failed"; j.error = message; j.proc = null; };
-    const prune = () => { while (jobs.size > KEEP_JOBS) jobs.delete(jobs.keys().next().value); };
+    // Never one still reading: its ffmpeg would run on with nothing to stop it.
+    const prune = () => { for (const [id, j] of jobs) { if (jobs.size <= KEEP_JOBS) return; if (j.phase !== "reading") jobs.delete(id); } };
 
     function start({ url, crop = null, duration = null } = {}) {
         if (!hasFfmpeg()) throw Object.assign(new Error("Este KERYX não trouxe o ffmpeg: os cortes do vídeo não podem ser lidos aqui."), { status: 503 });

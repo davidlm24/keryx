@@ -7,10 +7,12 @@
 //   1. A hidden, offscreen 1920×1080 window loads /Render?job=<id>
 //      (src/pages/RenderPage.jsx): it asks for the document ("doc"), draws
 //      the background alone and then each slide as a still, and after each
-//      one asks main to keep that frame ("frame", capturePage → a PNG in a
-//      temp folder); "drawn" when the last is kept.
+//      one asks main to keep that frame ("frame", capturePage → a BMP in a
+//      temp folder: its pixels as they are, for compressing one took the
+//      process that carries the live changes, once a slide, DEZ-208);
+//      "drawn" when the last is kept.
 //   2. ffmpeg (the one the installer ships for Baixar para a Mídia,
-//      resources/youtube) joins the PNGs, each from its mark to the next
+//      resources/youtube) joins those pictures, each from its mark to the next
 //      one's (segments), with a crossfade of `fade` seconds or a cut
 //      (ffmpegArgs), and the playback's sound, into H.264 + AAC, 1080p30,
 //      under a temporary name beside the path the save dialog gave: only a
@@ -26,6 +28,7 @@ const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 const { retrying } = require("./retry.cjs");
+const { diskIsFull } = require("./db/dbErrors.cjs");
 const { lowPriority, halfCores } = require("./lowPriority.cjs");
 
 const FFMPEG = "ffmpeg.exe";
@@ -35,6 +38,7 @@ const WORK = "keryx-video-";
 // The half video's path, kept in the temp folder: after a crash it is found
 // by it (leftovers.cjs).
 const HALF_NOTE = "half.txt";
+const KEEP_JOBS = 8; // the ended ones still listed
 const HALF = /\.partial\.[^.\\/]+$/;
 // ffmpeg's files are still held for a moment after it is killed.
 const BUSY_WAITS = [50, 150, 300];
@@ -95,10 +99,27 @@ function trimmed(starts, total, end, from) {
 // The sound comes in over this much after the Início (songEnd.js START_FADE_MS).
 const START_FADE = 0.15;
 
-// ffmpeg's arguments: one looped PNG input per segment, cut (concat) or
+// A capture's pixels (BGRA, from the top) -> the header that makes them a BMP,
+// or null when they are not that size (the PNG then).
+function bmpHeader({ width, height }, bytes) {
+    if (!(width > 0) || !(height > 0) || bytes !== width * height * 4) return null;
+    const h = Buffer.alloc(54);
+    h.write("BM", 0, "latin1");
+    h.writeUInt32LE(54 + bytes, 2);
+    h.writeUInt32LE(54, 10);
+    h.writeUInt32LE(40, 14);
+    h.writeInt32LE(width, 18);
+    h.writeInt32LE(-height, 22); // negative: the first row is the top one
+    h.writeUInt16LE(1, 26);
+    h.writeUInt16LE(32, 28);
+    h.writeUInt32LE(bytes, 34);
+    return h;
+}
+
+// ffmpeg's arguments: one looped picture per segment, cut (concat) or
 // crossfaded (xfade), the sound from the playback (a video's sound stream
 // too; none = a silent video), H.264 yuv420p + AAC, `total` seconds, the
-// progress on stdout. `frameFile(frame)` -> the PNG of "bg" or a slide.
+// progress on stdout. `frameFile(frame)` -> the picture of "bg" or a slide.
 // `end` ({ at, fade } seconds, the song's Fim, owner 2026-11-12): from
 // `at` the picture fades to black and the sound out, over `fade`.
 // `from` (the song's Início, s in the file): the sound starts there, coming
@@ -165,7 +186,13 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
     const ffmpegPath = () => path.join(toolsDir, FFMPEG);
     const hasFfmpeg = () => { try { return fs.existsSync(ffmpegPath()); } catch { return false; } };
     const view = (j) => ({ id: j.id, title: j.title, phase: j.phase, pct: j.pct, error: j.error || "", out: j.out, beside: Boolean(j.beside) });
-    const tell = (j, patch) => { Object.assign(j, patch); emit(view(j)); };
+    const running = (j) => j.phase === "frames" || j.phase === "encode";
+    const tell = (j, patch) => {
+        Object.assign(j, patch);
+        if (!running(j)) j.doc = null;
+        emit(view(j));
+    };
+    const prune = () => { for (const [id, j] of jobs) { if (jobs.size <= KEEP_JOBS) return; if (!running(j)) jobs.delete(id); } };
 
     function cleanup(j) {
         if (j.win && !j.win.isDestroyed()) j.win.destroy();
@@ -223,8 +250,9 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         const dir = fs.mkdtempSync(path.join(tmpRoot, WORK));
         const endAt = end && Number(end.at) > 0 && Number(end.at) < len ? { at: Number(end.at), fade: Math.max(0, Math.min(10, Number(end.fade) || 0)) } : null;
         const startAt = Number(from) > 0 && Number(from) < len ? Number(from) : 0;
-        const j = { id, title: title || "Música", doc, total: len, fade: Number(fade) || 0, end: endAt, from: startAt, audio, out: save.filePath, dir, phase: "frames", pct: 0, frames: new Set(), win: null, proc: null, half: null };
+        const j = { id, title: title || "Música", doc, total: len, fade: Number(fade) || 0, end: endAt, from: startAt, audio, out: save.filePath, dir, phase: "frames", pct: 0, frames: new Map(), win: null, proc: null, half: null };
         jobs.set(id, j);
+        prune();
         tell(j, {});
         const win = new BrowserWindow({
             show: false, width: 1920, height: 1080, useContentSize: true, frame: false, skipTaskbar: true, focusable: false,
@@ -242,9 +270,8 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         const cut = trimmed((j.doc.content.slides || []).map((s) => s.start), j.total, j.end, j.from);
         const segs = segments(cut.starts, cut.total);
         if (!segs.length) return fail(j, "Nada a gravar: confira as marcas.");
-        const frameFile = (frame) => path.join(j.dir, frame === "bg" ? "bg.png" : `slide-${frame}.png`);
-        const missing = segs.find((s) => !fs.existsSync(frameFile(s.frame)));
-        if (missing) return fail(j, "Um slide não foi desenhado.");
+        const frameFile = (frame) => j.frames.get(String(frame));
+        if (segs.some((s) => !frameFile(s.frame))) return fail(j, "Um slide não foi desenhado.");
         j.half = halfOf(j.out, j.id);
         try { fs.writeFileSync(path.join(j.dir, HALF_NOTE), j.half); } catch { /* only a crash needs it */ }
         const args = ffmpegArgs({ segs, fade: j.fade, frameFile, audio: j.audio, out: j.half, total: cut.total, end: cut.end, from: j.from, threads: halfCores() });
@@ -283,7 +310,7 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         // From the hidden page: the document to draw.
         doc: ({ id }) => {
             const j = jobs.get(id);
-            if (!j) throw Object.assign(new Error("Trabalho não encontrado."), { status: 404 });
+            if (!j?.doc) throw Object.assign(new Error("Trabalho não encontrado."), { status: 404 });
             return { doc: j.doc, count: (j.doc.content?.slides || []).length };
         },
         cancel: ({ id }) => {
@@ -299,8 +326,18 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
         const j = jobs.get(id);
         if (!j || j.phase !== "frames" || !j.win || event.sender !== j.win.webContents) return { ok: false };
         const image = await event.sender.capturePage();
-        fs.writeFileSync(path.join(j.dir, frame === "bg" ? "bg.png" : `slide-${Number(frame)}.png`), image.toPNG());
-        j.frames.add(String(frame));
+        const pixels = image.toBitmap();
+        const header = bmpHeader(image.getSize(), pixels.length);
+        const file = path.join(j.dir, `${frame === "bg" ? "bg" : `slide-${Number(frame)}`}.${header ? "bmp" : "png"}`);
+        // Cancelar may take the folder before or while this is written.
+        try {
+            if (j.phase === "frames") await fs.promises.writeFile(file, header ? [header, pixels] : image.toPNG());
+        } catch (err) {
+            if (diskIsFull(err)) fail(j, "Falta espaço no disco deste computador para desenhar os slides. Libere espaço e tente de novo.");
+            else if (j.phase === "frames") throw err;
+        }
+        if (j.phase !== "frames") { cleanup(j); return { ok: false }; }
+        j.frames.set(String(frame), file);
         const count = (j.doc.content?.slides || []).length + 1;
         tell(j, { pct: Math.round((j.frames.size / count) * 100) });
         return { ok: true };
@@ -316,7 +353,7 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
 
     // KERYX is closing: what is being made goes.
     function stop() {
-        for (const j of jobs.values()) if (j.phase === "frames" || j.phase === "encode") abandon(j);
+        for (const j of jobs.values()) if (running(j)) abandon(j);
     }
 
     return { ops, start, frame, drawn, stop, hasFfmpeg, jobs };

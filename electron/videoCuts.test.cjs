@@ -152,5 +152,12 @@ test("createVideoCuts: refusals, a failed ffmpeg and Cancelar", async () => {
     assert.deepEqual(killed, [4242], "its ffmpeg is stopped");
     assert.equal(slow.ops.cancel(job).ok, false);
     assert.throws(() => slow.ops.poll({ id: "nope" }), (e) => e.status === 404);
+    // Only ended readings are forgotten: one running keeps its Cancelar and its stop().
+    const first = slow.ops.start({ url: "keryx-media://v.mp4" });
+    for (let i = 0; i < 12; i++) slow.ops.cancel(slow.ops.start({ url: "keryx-media://v.mp4" }));
+    assert.equal(slow.ops.poll(first).phase, "reading");
+    assert.ok(slow.jobs.size <= 9, String(slow.jobs.size));
+    slow.stop();
+    assert.equal(slow.ops.poll(first).phase, "canceled");
     fs.rmSync(dir, { recursive: true, force: true });
 });

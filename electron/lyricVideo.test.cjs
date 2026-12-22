@@ -94,9 +94,17 @@ test("the song's Início: the video leaves out the part before it (2026-11-28)",
     assert.ok(!ffmpegArgs({ segs: segments([1], 10), fade: 0, frameFile: (f) => `F/${f}.png`, audio: "A/p.mp3", out: "O/z.mp4", total: 10 }).includes("-ss"));
 });
 
+// What capturePage gives: 2 × 1 pixels, BGRA. Compressing it to a PNG on the
+// main process is what held the live changes back (DEZ-208).
+const shot = (over = {}) => ({
+    getSize: () => ({ width: 2, height: 1 }),
+    toBitmap: () => Buffer.from([1, 2, 3, 255, 4, 5, 6, 255]),
+    toPNG: () => assert.fail("a PNG compressed on the main process"),
+    ...over,
+});
 // The exporter over a temp folder, a window that draws nothing and an ffmpeg
 // that only starts.
-function rig({ held = [] } = {}) {
+function rig({ held = [], image = shot() } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lyricvideo-test-"));
     const toolsDir = path.join(root, "tools");
     const tmpRoot = path.join(root, "tmp");
@@ -108,7 +116,7 @@ function rig({ held = [] } = {}) {
     class Win {
         constructor() {
             this.gone = false;
-            this.webContents = Object.assign(new EventEmitter(), { capturePage: async () => ({ toPNG: () => Buffer.from("png") }) });
+            this.webContents = Object.assign(new EventEmitter(), { capturePage: async () => image });
             wins.push(this);
         }
         loadURL() { return Promise.resolve(); }
@@ -220,6 +228,62 @@ test("the encode runs one priority down, on half the cores", async () => {
     const half = String(halfCores());
     assert.equal(args[args.indexOf("-c:v") + 2], "-threads");
     assert.deepEqual([args[args.indexOf("-threads") + 1], args[args.indexOf("-filter_complex_threads") + 1]], [half, half]);
+    r.video.stop();
+});
+
+// DEZ-208.
+test("a slide is kept as it was drawn, uncompressed, off the main thread", async () => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    const event = { sender: r.wins[0].webContents };
+    assert.deepEqual(await r.video.frame(event, { id, frame: "bg" }), { ok: true });
+    const dir = path.join(r.tmpRoot, r.works()[0]);
+    const bmp = fs.readFileSync(path.join(dir, "bg.bmp"));
+    assert.equal(bmp.toString("latin1", 0, 2), "BM");
+    assert.deepEqual([bmp.length, bmp.readUInt32LE(2), bmp.readUInt32LE(10)], [62, 62, 54]);
+    assert.deepEqual([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28)], [2, -1, 32], "2 wide, 1 high from the top, 32 bits");
+    assert.deepEqual([...bmp.subarray(54)], [1, 2, 3, 255, 4, 5, 6, 255]);
+    r.video.stop();
+    // Pixels that are not the size it says (another scale): the PNG, never a broken picture.
+    const odd = rig({ image: shot({ getSize: () => ({ width: 1, height: 1 }), toPNG: () => Buffer.from("png") }) });
+    await odd.encoding();
+    assert.ok(odd.procs[0].args.some((a) => a.endsWith("slide-0.png")));
+    odd.video.stop();
+});
+
+test("the disk full while the slides are drawn: it says so, at once", async (t) => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    t.mock.method(fs.promises, "writeFile", async () => { throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); });
+    assert.deepEqual(await r.video.frame({ sender: r.wins[0].webContents }, { id, frame: "bg" }), { ok: false });
+    assert.equal(r.told.at(-1).phase, "failed");
+    assert.match(r.told.at(-1).error, /Falta espaço no disco/);
+    assert.deepEqual(r.works(), []);
+});
+
+test("Cancelar while a slide is being kept: nothing of it comes back", async () => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    const keeping = r.video.frame({ sender: r.wins[0].webContents }, { id, frame: "bg" });
+    await Promise.resolve();
+    r.video.ops.cancel({ id });
+    assert.deepEqual(await keeping, { ok: false });
+    assert.deepEqual(r.works(), []);
+    assert.equal(r.told.at(-1).phase, "canceled");
+});
+
+test("only the last exports are remembered, never their slides; one being made always is", async () => {
+    const r = rig();
+    const { id: open } = await r.video.start(r.song);
+    for (let i = 0; i < 12; i++) {
+        const { id } = await r.video.start(r.song);
+        r.video.ops.cancel({ id });
+        assert.equal(r.video.jobs.get(id).doc, null);
+    }
+    assert.ok(r.video.jobs.size <= 9, String(r.video.jobs.size));
+    assert.equal(r.video.jobs.get(open).phase, "frames");
+    assert.ok(r.video.ops.doc({ id: open }).doc);
+    assert.throws(() => r.video.ops.doc({ id: [...r.video.jobs.keys()].at(-1) }), (e) => e.status === 404);
     r.video.stop();
 });
 
