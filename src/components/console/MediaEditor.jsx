@@ -257,6 +257,8 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         restoreInfo: setInfo,
         title: song ? "Sincronizar" : editorTitle(row),
         song,
+        // Linked here to this file, its marks are still of the one it had.
+        marksOf: song && !files.includes(song.audio_url) ? song.audio_url || "" : "",
         chooseMedia: Boolean(song),
         onPickFile: (next) => {
             if (Object.keys(infoPatch(row, info)).length || removed.size || Object.keys(cutPatch(row, pageNow())).length) {

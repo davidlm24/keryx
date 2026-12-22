@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, firstOwner, usedOwner, marksBefore, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
 import { spliceMarks } from "./lyricSync.js";
 
 const media = [
@@ -98,6 +98,49 @@ test("swapEntry: Ctrl+Z past a swap still knows whose marks they are (DEZ-121)",
     const aligned = alignedFrom({ starts: [15, 40, 60], low: [], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] });
     const waiting = swapEntry({ ...entry, starts: [15, 40, 60], aligned }, { from: A, to: B });
     assert.deepEqual([waiting.starts, waiting.aligned], [[10, 30, 50], null]);
+    // The Início and the Fim are the new file's: the old one's are not put on it.
+    const cut = { start: 2, end: 180, endFade: 3 };
+    assert.deepEqual((({ start, end, endFade }) => ({ start, end, endFade }))(swapEntry(entry, { from: A, to: B, cut })), cut);
+    // LRCLIB marks still to be placed are of no file, in an entry too.
+    assert.equal(swapEntry({ ...entry, sug: { from: "x", missing: [] } }, { from: A, to: B }).owner.url, B);
+});
+
+test("usedOwner: \"Usar mesmo assim\" on marks left unmoved keeps them of the file they came from (DEZ-121)", () => {
+    // A to B, the wrong playback: held, in A's times. Used as they are, then
+    // the right one, C: still offered from A, never from B.
+    const b = swapMarks({ ...pageA, from: A, to: B });
+    const res = (more) => alignedFrom({ starts: b.starts, low: [true, true, true], match: false, ...more }, { from: "cantada", url: A, door: "swap", before: b.starts });
+    const owner = usedOwner(res({ held: true }), { owner: b.owner, media: B, starts: b.starts });
+    assert.equal(swapMarks({ owner, starts: b.starts, from: B, to: C }).offer, A);
+    // The page's own marks tried against a recording they were not made on
+    // ("De outra gravação…"): not moved, so not that one's either.
+    const other = alignedFrom({ starts: [10, 30, 50], low: [], match: false, held: true }, { from: "errado", url: C, door: "other", before: [10, 30, 50] });
+    assert.deepEqual(usedOwner(other, { owner: pageA.owner, media: A, starts: [10, 30, 50] }), pageA.owner);
+    // LRCLIB's, brought in and not moved, are that recording's; one set by
+    // hand on B is not, and with only that one left they are B's.
+    const brought = touchAligned(alignedFrom({ starts: [9, 29, 49], low: [], match: false, held: true }, { from: "certo", url: C, door: "other", before: [10, 30, 50] }), [1]);
+    const mixed = usedOwner(brought, { owner: b.owner, media: B, starts: [9, 33, 49] });
+    assert.equal(marksOwner(mixed, { media: B, starts: [9, 33, 49] }), C);
+    assert.equal(marksOwner(mixed, { media: B, starts: [12, 33, 52] }), B);
+    // Moved to B, matching or not, or made from B's cuts: B's.
+    for (const aligned of [res({ held: false }), res({ match: true }), { door: "cuts", dashed: [0, 1, 2], low: [], match: true, before: [] }]) {
+        assert.deepEqual(usedOwner(aligned, { owner: b.owner, media: B, starts: b.starts }), { url: B, kept: [] });
+    }
+});
+
+test("firstOwner: a song linked to this file brings the marks of the one it had (DEZ-121)", () => {
+    const owner = firstOwner({ media: B, was: A, starts: [10, 30, 50] });
+    assert.equal(marksOwner(owner, { media: B, starts: [10, 30, 50] }), A);
+    assert.equal(swapMarks({ owner, starts: [10, 30, 50], from: B, to: A }).offer, "", "they are right there");
+    assert.equal(marksOwner(owner, { media: B, starts: [11, 31, 51] }), B, "all made here");
+    for (const was of ["", undefined, B]) assert.deepEqual(firstOwner({ media: B, was, starts: [10] }), { url: B, kept: [] });
+});
+
+test("marksBefore: Desfazer never goes back to the dashed marks of another result", () => {
+    // Held against one recording, tried against a second one without using it.
+    const first = alignedFrom({ starts: [15, 40, 60], low: [], match: false, held: false }, { from: "errado", url: C, door: "other", before: [10, 30, 50] });
+    assert.deepEqual(marksBefore([15, 40, 60], first), [10, 30, 50]);
+    assert.deepEqual(marksBefore([10, 30, 50], null), [10, 30, 50]);
 });
 
 test("marksOwner: marks all made anew on a file are that file's (DEZ-121)", () => {
@@ -189,11 +232,17 @@ test("alignBand: the band's words", () => {
 
 test("alignLine: files that do not match say whether the marks moved (DEZ-123)", () => {
     const bad = { ...res, match: false };
-    const held = alignLine(alignedFrom({ ...bad, held: true }, { from: "x", door: "swap", before: [] }));
+    const held = alignLine(alignedFrom({ ...bad, held: true }, { from: "x", door: "swap", before: bad.starts }));
     const moved = alignLine(alignedFrom({ ...bad, held: false }, { from: "x", door: "swap", before: [] }));
     assert.equal(held, "Laranja: as duas gravações não batem, as marcas ficaram onde estavam. Confira cada uma.");
     assert.doesNotMatch(moved, /ficaram onde estavam/);
     assert.match(moved, /foram levadas ao trecho que mais se parece.*Desfazer volta às de antes/);
+    // LRCLIB's, held: they took the place of the page's, in the other times.
+    const brought = alignLine(alignedFrom({ ...bad, held: true }, { from: "x", door: "other", before: [1, 2, 3, 4] }));
+    assert.doesNotMatch(brought, /ficaram onde estavam/);
+    assert.match(brought, /nos tempos da outra gravação.*Desfazer volta às de antes/);
+    // A second result over one still waiting: `before` is older than what the page had.
+    assert.equal(alignLine(alignedFrom({ ...bad, held: true }, { from: "x", door: "other", before: [1, 2, 3, 4], now: bad.starts })), held);
     const good = alignedFrom(res, { from: "ao vivo", door: "swap", before: [] });
     assert.equal(alignLine(good), "Tracejadas: as marcas de “ao vivo” já levadas a este arquivo. Laranja: confira.");
     assert.equal(alignLine({ ...good, door: "cuts", low: [] }), "Tracejadas: as marcas dos cortes do vídeo.");

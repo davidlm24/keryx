@@ -3,10 +3,10 @@
 // dialog decide, pure. The harmony itself is audioAlign.js (in a worker);
 // the page is SyncView.jsx, the dialog AlignDialog.jsx.
 // `aligned` is the result while it waits on the page, dashed as the LRCLIB
-// marks are: { from, door: "swap" | "other" | "cuts", dashed: [line], low: [line],
-// match, held, before } — `dashed` the marks not used yet (a mark the operator
-// touches leaves it, and orange with it), `low` the ones to check
-// ("confira"), `before` the marks there were (Desfazer).
+// marks are: { from, url, door: "swap" | "other" | "cuts", dashed: [line],
+// low: [line], match, held, stayed, before } — `dashed` the marks not used yet
+// (a mark the operator touches leaves it, and orange with it), `low` the ones
+// to check ("confira"), `before` the marks there were (Desfazer).
 import { mediaIcon, mmss } from "./libraryRows.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 
@@ -78,6 +78,21 @@ export function marksOwner(owner, { media, starts }) {
     return here.length && !here.some((v) => kept.has(v)) ? media : owner.url;
 }
 
+// Whose the marks are when the page opens: the file on it, unless the song
+// linked has another recording of its own (`was`): they were made there.
+export const firstOwner = ({ media, was = "", starts }) => (was && was !== media ? { url: was, kept: starts.slice() } : { url: media, kept: [] });
+
+// Whose they are after "Usar as marcas": this file's; but a pair that does
+// not match moved none (`held`): the page's own (`stayed`) are still whose
+// they were, the ones brought in are the other recording's.
+export function usedOwner(aligned, { owner, media, starts }) {
+    if (!aligned?.held) return { url: media, kept: [] };
+    return aligned.stayed ? owner : { url: aligned.url, kept: starts.filter((_, i) => aligned.dashed.includes(i)) };
+}
+
+// The marks Desfazer goes back to: never the ones of a result still waiting.
+export const marksBefore = (starts, aligned) => (aligned ? aligned.before : starts);
+
 // Another file comes in ("" = the media goes): the marks that stay, whose
 // they are, and the file to offer the adjustment from ("" = none).
 // `placing`: LRCLIB marks still to be placed on the file (`sug`), which are
@@ -85,7 +100,7 @@ export function marksOwner(owner, { media, starts }) {
 // that goes, so it goes too: the marks before it come back.
 // -> { starts, aligned: null, owner, offer }
 export function swapMarks({ owner, starts, aligned = null, from, to, placing = false }) {
-    const back = aligned ? aligned.before : starts;
+    const back = marksBefore(starts, aligned);
     if (placing) return { starts: back, aligned: null, owner: { url: to, kept: [] }, offer: "" };
     const url = marksOwner(owner, { media: from, starts: back });
     const offer = back.some(isMark) && url !== to && hearable(url) && hearable(to) ? url : "";
@@ -93,10 +108,12 @@ export function swapMarks({ owner, starts, aligned = null, from, to, placing = f
 }
 
 // One of the page's undo entries, across the same swap: Ctrl+Z puts its marks
-// on the new file, and they are still whose they were.
-export function swapEntry(entry, { from, to }) {
-    const { starts, aligned, owner } = swapMarks({ ...entry, from, to });
-    return { ...entry, starts, aligned, owner };
+// on the new file, and they are still whose they were. `cut`: the new
+// file's { start, end, endFade }; the one of the file that went is not put
+// (and then saved) on it.
+export function swapEntry(entry, { from, to, cut = null }) {
+    const { starts, aligned, owner } = swapMarks({ ...entry, from, to, placing: Boolean(entry.sug) });
+    return { ...entry, starts, aligned, owner, ...cut };
 }
 
 // The marks that differ between two lists (indexes).
@@ -134,12 +151,13 @@ export function shiftAligned(aligned, at, by = 1) {
     return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move), before: aligned.before ? [...aligned.before.slice(0, at), ...Array(by).fill(null), ...aligned.before.slice(at)] : aligned.before };
 }
 
-// The result of audioAlign's mapMarks as it waits on the page. When the
-// two files do not match (C1 = A) every mark is orange.
-export function alignedFrom(res, { from, door, before }) {
+// The result of audioAlign's mapMarks as it waits on the page (`url`: the
+// recording the marks came from; `stayed`: they are the ones the page had,
+// `now`). When the two files do not match (C1 = A) every mark is orange.
+export function alignedFrom(res, { from, url = "", door, before, now = before }) {
     const dashed = (res.starts || []).flatMap((v, i) => (isMark(v) ? [i] : []));
     const low = res.match ? dashed.filter((i) => res.low[i]) : dashed.slice();
-    return { from, door, dashed, low, match: Boolean(res.match), held: Boolean(res.held), before: (before || []).slice() };
+    return { from, url, door, dashed, low, match: Boolean(res.match), held: Boolean(res.held), stayed: !changedMarks(res.starts, now).length, before: (before || []).slice() };
 }
 
 // Why the page cannot save yet ("" when it can): the marks brought in are
@@ -187,12 +205,14 @@ export function alignBand(aligned, { play = "" } = {}) {
 // The line under the timeline while a result waits: what the dashed and the
 // orange marks are. Two files that do not match either left the marks where
 // they were (`held`) or carried them to what they do share (DEZ-123: it said
-// they had stayed when they had moved).
+// they had stayed when they had moved). Marks brought in with the recording
+// (LRCLIB's) and held are in its times, not where the page's were.
 export function alignLine(aligned) {
     if (!aligned) return "";
     const check = aligned.low.length ? " Laranja: confira." : "";
     if (aligned.door === "cuts") return `Tracejadas: as marcas dos cortes do vídeo.${check}`;
     if (aligned.match) return `Tracejadas: as marcas de ${q(aligned.from)} já levadas a este arquivo.${check}`;
+    if (aligned.held && !aligned.stayed) return "Laranja: as duas gravações não batem; as marcas trazidas estão nos tempos da outra gravação. Confira cada uma, ou Desfazer volta às de antes.";
     return aligned.held ? "Laranja: as duas gravações não batem, as marcas ficaram onde estavam. Confira cada uma."
         : "Laranja: as duas gravações não batem; as marcas foram levadas ao trecho que mais se parece. Confira cada uma, ou Desfazer volta às de antes.";
 }

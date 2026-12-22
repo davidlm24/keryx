@@ -26,7 +26,7 @@ import { syncKey, stepRow } from "@/lib/console/syncKeys";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
-import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
+import { hearable, fileName, changedMarks, firstOwner, usedOwner, marksBefore, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -167,8 +167,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const [alignDlg, setAlignDlg] = useState(false);
     const alignJob = useRef(null);
     // The file the marks belong to, which a swap offers to carry them from
-    // (marksOwner, swapMarks): the one the page opened with at first.
-    const [owner, setOwner] = useState(() => ({ url: mediaIn || "", kept: [] }));
+    // (marksOwner, swapMarks): at first the one the page opened with, or the
+    // song's own when it was linked here to another (host.marksOf).
+    const [ownerAtOpen] = useState(() => firstOwner({ media: mediaIn || "", was: host?.marksOf, starts: initialMarks.current }));
+    const [owner, setOwner] = useState(ownerAtOpen);
     const marksAreHere = () => setOwner({ url: media, kept: [] });
     const mediaRef = useRef(null);
     const video = isVideoUrl(media);
@@ -233,7 +235,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setLineRows(d.lineRows);
         setGroupRows(d.groupRows);
         setStarts(d.starts);
-        setOwner(d.owner || { url: mediaIn || "", kept: d.starts });
+        setOwner(d.owner || { url: ownerAtOpen.url, kept: d.starts });
         if (d.info) host.restoreInfo?.(d.info);
     }, { hold: Boolean(sug || aligned) });
     if (host?.peek) host.peek.current = () => ({ start, end, endFade, dirty, marksDirty, clearDraft: recovery.clear });
@@ -327,7 +329,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
 
     // Every change of the marks can be undone (Backspace, Desfazer). Any
     // change ends the dashed marks (they are ordinary now) and the tap's note.
-    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned, owner, ...more }]);
+    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned, sug, owner, ...more }]);
     // A mark touched while the adjustment runs cancels it, and says why; the
     // offer goes too ("A faixa fica até você ajustar … ou mexer numa marca").
     const marksTouched = (why = "Ajuste cancelado: você mexeu numa marca. As marcas ficaram como você deixou.") => {
@@ -401,6 +403,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (entry.lineRows !== undefined && entry.lineRows !== lineRows) { setLineRows(entry.lineRows); setGroupRows(entry.groupRows); setPicked(new Set()); }
         if (entry.inserted !== undefined) setDurations((d) => (d ? d.filter((_, i) => i !== entry.inserted) : d));
         if (entry.aligned !== undefined) setAligned(entry.aligned);
+        setSug(entry.sug || null); // dashed again, or not: as those marks were
         if (entry.owner) setOwner(entry.owner);
         setUndo((u) => u.slice(0, -1));
         // The gold back on the slide whose mark changed (its first line).
@@ -486,7 +489,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // and with it the adjustment going and the result waiting, which were for
     // it (swapMarks: the marks before it come back), and so does "Todos os
     // slides marcados", said of that file. -> what swapMarks says
-    const leaveFile = (to) => {
+    const leaveFile = (to, cut = null) => {
         alignJob.current?.cancel();
         alignJob.current = null;
         setAlign(null);
@@ -494,9 +497,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setStarts(kept.starts);
         setAligned(null);
         setOwner(kept.owner);
-        setUndo((u) => u.map((entry) => swapEntry(entry, { from: media, to })));
+        setUndo((u) => u.map((entry) => swapEntry(entry, { from: media, to, cut })));
         setFinished(false);
         setEndRec(false);
+        setCropping(null);
         pause();
         setPlaying(false);
         setMediaDur(null);
@@ -509,14 +513,14 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setPicking(false);
         if (!row?.file_url || row.file_url === media) return;
         if (host?.onPickFile?.(row) === false) return;
-        const kept = leaveFile(row.file_url);
-        const cut = cutFor(row, host?.song);
+        const own = cutFor(row, host?.song);
+        const cut = { start: own.start, end: own.end, endFade: own.endFade ?? 3 };
+        const kept = leaveFile(row.file_url, cut);
         setStart(cut.start);
         setEnd(cut.end);
-        setEndFade(cut.endFade ?? 3);
+        setEndFade(cut.endFade);
         setMedia(row.file_url);
         setCutsOffer(false);
-        setCropping(null);
         // A1 = B: the marks were made against another file; when both can
         // be heard, the toast and the gold band offer to carry them over.
         if (kept.offer) {
@@ -553,7 +557,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (!sameRun(run, { starts, lineRows, media })) { setAlign(null); say?.(MARKS_CHANGED); return; }
         snapshot();
         setStarts(res.starts);
-        setAligned(alignedFrom(res, { from: ref.name, door, before: starts }));
+        setAligned(alignedFrom(res, { from: ref.name, url: ref.url, door, before: marksBefore(starts, aligned), now: starts }));
         setAlign(null);
         setSug(null); setDone(null); setFinished(false); setRec(null);
     };
@@ -568,7 +572,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setAlign((a) => (a?.door === "swap" ? { phase: "offer", ref: a.ref } : null));
     };
     // Usar as marcas: every one ordinary; Desfazer: the marks before it.
-    const useAligned = () => { setAligned(null); marksAreHere(); };
+    const useAligned = () => { setAligned(null); setOwner(usedOwner(aligned, { owner, media, starts })); };
     const undoAligned = () => { if (!aligned) return; marksTouched(MARKS_CHANGED); snapshot(); setStarts(aligned.before); setAligned(null); if (aligned.door === "cuts") setCutsOffer(true); };
     const checkNext = () => {
         const next = nextToCheck(starts, aligned, t);
@@ -615,7 +619,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         plan.values.forEach((v, k) => { next[at(k)] = v; });
         snapshot();
         setStarts(next);
-        setAligned({ from: "os cortes do vídeo", door: "cuts", dashed: plan.values.map((_, k) => at(k)), low: plan.values.flatMap((_, k) => (plan.low[k] ? [at(k)] : [])), match: true, before: starts.slice() });
+        setAligned({ from: "os cortes do vídeo", door: "cuts", dashed: plan.values.map((_, k) => at(k)), low: plan.values.flatMap((_, k) => (plan.low[k] ? [at(k)] : [])), match: true, before: marksBefore(starts, aligned).slice() });
         setAlign(null);
         setSug(null);
         setDone(null);
