@@ -47,7 +47,8 @@ export default function useOutputRules(c) {
         }
         // What it took off the air now, else what it shows now: the
         // shortcut's name, or the kinds added when the list is its own.
-        const dropped = ruleDrops(before, after, live.current);
+        // (The church's screens take the rule even in the modo treino: main's air.)
+        const dropped = ruleDrops(before, after, keryx.live.real() || live.current);
         const added = after.kinds.filter((k) => !before.kinds.includes(k)).map((k) => ruleKind(k).label);
         const label = ruleLabel(after);
         const text = dropped.length ? `${name} deixou de mostrar ${listWords(dropped)}.`

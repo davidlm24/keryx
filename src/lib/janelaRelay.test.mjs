@@ -132,3 +132,10 @@ test("Simular numa janela: the training window's messages", () => {
     assert.equal(checkMessage({ type: "simulation.op", op: "content.next" }, "janela"), null);
     assert.equal(checkMessage({ type: "simulation.op", op: "bad op!", args: {} }, "janela"), null);
 });
+
+test("the console says when it trains, so a detached window stops changing the church's screens (DEZ-171)", () => {
+    assert.deepEqual(checkMessage({ type: "console.training", on: true }, "console"), { type: "console.training", on: true });
+    assert.ok(checkMessage({ type: "console.training", on: false }, "console"), "leaving, or a console that opened again");
+    assert.equal(checkMessage({ type: "console.training" }, "console"), null, "on or off");
+    assert.equal(checkMessage({ type: "console.training", on: false }, "janela"), null, "only the console trains");
+});

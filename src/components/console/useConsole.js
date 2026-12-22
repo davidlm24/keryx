@@ -18,10 +18,11 @@ import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
+import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
-import { useUser, usePrefs } from "@/hooks/useUser";
+import { useUser, usePrefs, getPrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
@@ -50,6 +51,10 @@ const writePrev = (stage, key = PREV_KEY) => { try { if (stage) sessionStorage.s
 // kept for a reload like the Prévia.
 const LAST_KEY = "keryx.console.last";
 const readLast = () => { try { const s = JSON.parse(sessionStorage.getItem(LAST_KEY) || "null"); return s && typeof s === "object" && Array.isArray(s.slides) ? s : null; } catch { return null; } };
+// The modo treino's mark (training.js settingsMark), there while it is on: a
+// page that opens again with it lost a training (DEZ-358).
+const TRAINING_KEY = "keryx.console.training";
+const readTraining = () => { try { return sessionStorage.getItem(TRAINING_KEY); } catch { return null; } };
 // The checks before a send (src/lib/console/sendBlock.js, pure).
 export { LOCKED_SAY };
 
@@ -345,6 +350,8 @@ export function useConsole() {
     // and never past Camadas' padlock.
     const liveRef = useRef(live);
     liveRef.current = live;
+    // O modo treino (startTraining, below).
+    const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
     // Letra automática (owner 2026-10-15, Rodada D4): while the song on air
     // follows its video, its playback or the live clock, the console moves
     // the slide when the source passes a mark (content.goTo auto: the
@@ -370,12 +377,13 @@ export function useConsole() {
         const id = setInterval(tick, 150);
         return () => clearInterval(id);
     }, [following, follow]);
-    const seenPrefs = useRef(null);
+    const seenPrefs = useRef({});
     useEffect(() => {
-        const prev = seenPrefs.current;
-        seenPrefs.current = bgPrefs;
-        if (prev === null) return;
-        const cur = liveRef.current;
+        // Changed while training: the church's Fundo takes it on leaving (DEZ-011).
+        const { was: prev, given } = givenTo(seenPrefs.current, bgPrefs, training);
+        seenPrefs.current = given;
+        if (!prev || prev === bgPrefs) return;
+        const cur = keryx.live.current() || liveRef.current;
         const bg = cur?.background;
         if (!bg || (bg.kind !== "image" && bg.kind !== "video") || layerLocked(cur, "background")) return;
         const look = backgroundLook(bgPrefs, bg.value);
@@ -391,7 +399,7 @@ export function useConsole() {
             if (v === null) delete next[k]; else next[k] = v;
         }
         if (changed) keryx.live.call("background.set", next).catch(() => {});
-    }, [bgPrefs]);
+    }, [bgPrefs, training]);
 
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
@@ -576,10 +584,17 @@ export function useConsole() {
     // reaches the screens or the phones; leaving drops it. Only in this
     // window, only in memory: a reload ends it too. Desfazer of what was on
     // the other side never crosses over.
-    const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
+    // A training this page lost by opening again (Console.jsx asks; no key
+    // sends until answered), and the church's settings as it found them
+    // (owedSettings).
+    const [lostTraining, setLostTraining] = useState(() => trainingAfterReload({ flag: readTraining(), training }));
+    const trainingFrom = useRef(lostTraining?.from || null);
     const startTraining = useCallback(() => {
         if (!keryx.live.train?.(withBatch(applyOp))) { say("O treino começa quando o console terminar de abrir."); return false; }
         forgetAirUndo();
+        trainingFrom.current ||= settingsMark(getPrefs());
+        writePrev(trainingFrom.current, TRAINING_KEY);
+        setLostTraining(null);
         setTraining(true);
         say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
         return true;
@@ -589,7 +604,11 @@ export function useConsole() {
         forgetAirUndo();
         setTraining(false);
         say("Treino encerrado: nada dele ficou nas telas.");
-    }, [say, forgetAirUndo]);
+        for (const [op, args] of owedSettings(trainingFrom.current, getPrefs())) liveOp(op, args).catch(() => {});
+        trainingFrom.current = null;
+        writePrev(null, TRAINING_KEY);
+        setLostTraining(null);
+    }, [say, forgetAirUndo, liveOp]);
 
     // Travar telas / Destravar (Saídas, the banner).
     const setLocked = useCallback((on) => {
@@ -598,5 +617,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

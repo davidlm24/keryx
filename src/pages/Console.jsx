@@ -26,6 +26,7 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow } from "@/lib/console/defaultFundo";
+import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -33,6 +34,7 @@ import { chooseDestination } from "@/lib/console/placement";
 import { useConsole } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
+import { useRealAir } from "@/components/console/useRealAir";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
@@ -215,12 +217,14 @@ export default function Console() {
     useEffect(() => { if (heardAir.current !== airSaid) { heardAir.current = airSaid; announce(airSaid); } }, [airSaid, announce]);
     const heardLock = useRef(c.locked);
     useEffect(() => { if (heardLock.current !== c.locked) { heardLock.current = c.locked; announce(c.locked ? "Telas travadas" : "Telas destravadas"); } }, [c.locked, announce]);
-    // A generated background following the sound: the console feeds the level.
-    useAudioFeed(c.live);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
-    useMediaEnds(c, data.media);
+    // The church's own air: c.live outside the modo treino; in it main's
+    // document, which goes on moving meanwhile (useRealAir, DEZ-010).
+    const realAir = useRealAir(c, useMediaEnds(c, data.media));
+    // A generated background following the sound: the console feeds the level.
+    useAudioFeed(c.live, realAir);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
@@ -625,17 +629,33 @@ export default function Console() {
     const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
-    const padraoSent = useRef(undefined);
+    const padraoGiven = useRef({});
     const liveReady = Boolean(c.live);
     // One found gone while something was on air, or the telas travadas, goes as soon as it can.
     const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
     useEffect(() => {
-        if (!liveReady || (padraoSent.current === padraoKey && !fundoIsGone)) return;
-        padraoSent.current = padraoKey;
+        if (!liveReady) return;
+        // In the modo treino it goes to the practice; leaving, one chosen
+        // meanwhile goes to the church's screens too (DEZ-011).
+        const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
+        padraoGiven.current = given;
+        if (was === padraoKey && !fundoIsGone) return;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
-        const now = fundoOpNow(c.live, fundoPadrao, cultoFiles.gone);
+        const now = fundoOpNow(keryx.live.current() || c.live, fundoPadrao, cultoFiles.gone);
         if (now) c.liveOp(...now).catch(() => {});
-    }, [liveReady, padraoKey, fundoIsGone]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    // This page opened again in the middle of a training (a crash, a reload):
+    // the air is the church's again, the practised item still in the Prévia.
+    // It asks as soon as the air is read, and no key sends before the answer
+    // (onKey below); leaving the training empties the Prévia (DEZ-358).
+    useEffect(() => {
+        if (!liveReady || !c.lostTraining) return;
+        askConfirm(LOST_TRAINING).then((leave) => {
+            if (!leave && c.startTraining()) return;
+            c.stopTraining();
+            c.setPrev(null);
+        });
+    }, [liveReady, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -826,12 +846,13 @@ export default function Console() {
     useEffect(() => { if (!projectorDown) { setTries(1); return undefined; } const id = setInterval(() => setTries((t) => t + 1), 5000); return () => clearInterval(id); }, [projectorDown]);
     // Output health (src/lib/console/outputs.js): the status in the top bar,
     // the rows of Saídas, "em N telas" beside the Programa and the banner.
-    const airWords = captionOf(c.cur, "No ar").replace(/^No ar · /, "");
+    // Of the church's screens, never the practice's (DEZ-300).
+    const airWords = captionOf(realAir, "No ar").replace(/^No ar · /, "");
     // What each output receives, changed from here (Saídas, the Multiview,
     // the Prévia's fix; owner 2026-10-27), and the outputs whose rule leaves
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
-    const leaving = useMemo(() => outputsLeavingAir(c.cur, outputRules.rows), [c.cur, outputRules.rows]);
+    const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
     const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving }), [outputs, monitors, seen, c.locked, airWords, tries, leaving]);
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
@@ -1075,6 +1096,9 @@ export default function Console() {
     useEffect(() => {
         const onKey = (e) => {
             if (e.target.closest?.("dialog[open]")) return;
+            // A training lost to a reload: only its question answers (Esc here,
+            // Enter and Tab its own buttons), Tela preta and Logo included.
+            if (c.lostTraining && !(e.key === "Escape" && confirmReq)) return;
             const isOpen = openRef.current;
             // Never over a menu, a question or a dialog: the letter belongs to it.
             const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
@@ -1789,6 +1813,8 @@ export default function Console() {
     // sendStage (the history, the log) and songSaved; read through a ref,
     // the latest state. They hear what the Prévia holds now.
     const relayRun = (m) => {
+        // A training lost to a reload: its question first (onKey does the same).
+        if (relayHeld(m.type, c.lostTraining)) return;
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
@@ -1812,7 +1838,7 @@ export default function Console() {
             // What a training window itself changes (its screen keys, a video's
             // end, an aviso's advance): the practice copy only, never main's.
             case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
-            case "console.hello": tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
+            case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
@@ -1833,6 +1859,11 @@ export default function Console() {
     // A Prévia the list cannot carry (a theme's example) reads as empty there.
     const tellPrev = (stage) => { if (!relaySend("console", "console.prev", { stage: stage || null })) relaySend("console", "console.prev", { stage: null }); };
     useEffect(() => { tellPrev(c.prev); }, [c.prev]);
+    // O modo treino (DEZ-171): the detached windows, which show the real air,
+    // stop changing it; said when this page opens too, so a reload lets go
+    // (once its question about the lost training is answered).
+    const tellTraining = () => { relaySend("console", "console.training", { on: c.training || Boolean(c.lostTraining) }); };
+    useEffect(() => { tellTraining(); }, [c.training, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     // The Autoplay's countdown, to a Setlist in a window of its own; the item
     // Esc took off, to a Slides there; the modules placed, to Camadas and
     // the Slides there (the themes, the No ar · Prévia tabs).
@@ -1992,7 +2023,7 @@ export default function Console() {
             <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
-            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
+            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} training={c.training} call={upd.call} />
             <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />

@@ -140,10 +140,12 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (selections.clearTop()) return;
             // The church's choice for Esc (User.esc_key): only "end" ends from here.
             if (getPrefs().esc_key !== "end") return;
+            // The console in training would end its practice, not this air.
+            if (c.held) { say(c.held); return; }
             toConsole("air.end");
         };
         return () => { escRef.current = null; };
-    }, [escRef, leave, lyrics, menu, toConsole]);
+    }, [escRef, leave, lyrics, menu, toConsole, c.held, say]);
 
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => patch({ tabs: { ...tabLists, [row]: list } });

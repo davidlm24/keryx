@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
+import { dropsCountdown } from "@/lib/console/training";
 import { reportedDuration } from "./meterStore";
 import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
@@ -32,6 +33,18 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         setPending(null);
         latest.current.c.say(AUTOPLAY_SAY.cancel, null, { replace: true });
     }, []);
+
+    // O modo treino began or ended: a wait is of the air it began on.
+    const training = Boolean(c.training);
+    const trained = useRef(training);
+    useEffect(() => {
+        const was = trained.current;
+        trained.current = training;
+        if (!dropsCountdown(latest.current.pending, was, training)) return;
+        const { said } = latest.current.pending;
+        setPending(null);
+        if (said) latest.current.c.unsay?.(said);
+    }, [training]);
 
     // Sends an item as the console's own send, without taking the Prévia.
     const go = useCallback(async (item) => {

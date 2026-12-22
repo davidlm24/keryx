@@ -1,6 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useContext, useMemo } from "react";
 import Icon from "./Icon";
-import { Seg } from "./kx";
+import { Seg, TrainingContext } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import { prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, leftOutNow } from "@/lib/outputPrefs";
@@ -66,12 +66,13 @@ export default function MultiView({ live, now: givenNow, logoUrl, tiles, rows = 
     const looks = useRailViews();
     const church = useChurch();
     const moving = motionTile(tiles);
+    const training = useContext(TrainingContext);
     return (
         <div className={`kx-mon prog mx ${state ? `is-${state}` : ""} ${className}`} {...dropProps}>
             <div className={`kx-mon-screen mx-grid is-n${tiles.length}`} role="group" aria-label="Multiview: as saídas com o que está no ar">
                 {tiles.map((page, i) => (
                     <Tile key={page} page={page} index={i} live={live} now={now} logoUrl={logoUrl} items={items} motion={!still && i === moving}
-                        look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} status={tileStatus(page, rows)} onPick={onPick} onRule={onRule} church={church} />
+                        look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} status={tileStatus(page, rows, training)} onPick={onPick} onRule={onRule} church={church} />
                 ))}
                 {/* Quantas telas (P4 = A): inside the screen, its top-right corner
                     (a tile's "Não recebe" warning is top-left), shown while the

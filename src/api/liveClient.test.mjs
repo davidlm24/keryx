@@ -103,3 +103,55 @@ test("train: ops run on this window's copy; main and the real document stay as t
     await client.call("clear");
     assert.equal(calls, 1, "out of training the ops go to main again");
 });
+
+// One "main": the document and its rules, with every client on the same bus.
+async function mainBridge() {
+    const { applyOp, emptyState } = await import("../../shared/live-state.mjs");
+    let state = { ...emptyState(0), rev: 1 };
+    const listeners = new Set();
+    const bridge = {
+        get: async () => ({ data: state }),
+        call: async (op, args) => {
+            try { state = applyOp(state, op, args, Date.now()); } catch (err) { return { error: { message: err.message, status: err.status || 400 } }; }
+            for (const l of listeners) l(state);
+            return { data: state };
+        },
+        onChange: (l) => { listeners.add(l); },
+    };
+    return { applyOp, bridge, state: () => state };
+}
+
+test("hold: a held window (a detached one, the console in training) never reaches main, and works again once released (DEZ-171)", async () => {
+    const main = await mainBridge();
+    const console_ = createLiveClient(main.bridge);
+    const janela = createLiveClient(main.bridge);
+    await Promise.all([console_.load(), janela.load()]);
+    await console_.call("content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "Um" }, { text: "Dois" }] });
+    console_.train(main.applyOp);
+    janela.hold("O console está em modo treino");
+    await assert.rejects(janela.call("content.next"), (err) => err.status === 409 && err.message === "O console está em modo treino");
+    await assert.rejects(janela.call("screen.set", { mode: "black" }), (err) => err.status === 409);
+    assert.equal(main.state().content.index, 0, "the church's slide stays");
+    assert.equal(main.state().screen, "show");
+    assert.equal(janela.current().content.title, "Hino", "it still shows the real air");
+    janela.hold(null);
+    await janela.call("content.next");
+    assert.equal(main.state().content.index, 1);
+});
+
+test("callReal: in training an op goes to main and leaves the practice copy alone (DEZ-010)", async () => {
+    const main = await mainBridge();
+    const client = createLiveClient(main.bridge);
+    await client.load();
+    await client.call("content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "Um" }, { text: "Dois" }] });
+    client.train(main.applyOp);
+    const seen = [];
+    client.subscribe((d) => seen.push(d));
+    const after = await client.callReal("content.goTo", { index: 1, auto: true });
+    assert.equal(after.content.index, 1, "it answers with the real document");
+    assert.equal(main.state().content.index, 1);
+    assert.equal(client.real().content.index, 1);
+    assert.equal(client.current().content.index, 0, "the practice stays where it was");
+    assert.equal(seen.length, 0, "nothing to draw");
+    await assert.rejects(client.callReal("nope"), (err) => err.status === 400);
+});
