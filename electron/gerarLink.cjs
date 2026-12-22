@@ -204,8 +204,11 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
 
     // A valid access token, renewing it from the sealed refresh token (one at
     // a time: the GERAR rotates the refresh token, two at once would spend it).
+    // `until` is the GERAR's time, so it is read by the GERAR's clock: a PC
+    // that runs slow sent an expired token, and a file's download has no
+    // second try as `rest` does.
     async function token() {
-        if (access && access.until - EARLY_MS > now()) return access.token;
+        if (access && access.until - EARLY_MS > now() + skew) return access.token;
         if (refreshing) return refreshing;
         const mine = gen;
         const run = (async () => {
@@ -227,7 +230,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             if (mine !== gen) throw stale();
             if (res.status === 200 && res.body && res.body.access_token && res.body.refresh_token) {
                 write({ refresh: protect.seal(res.body.refresh_token) });
-                const until = tokenExpiry(res.body.access_token) || now() + (Number(res.body.expires_in) || 3600) * 1000;
+                const until = tokenExpiry(res.body.access_token) || now() + skew + (Number(res.body.expires_in) || 3600) * 1000;
                 access = { token: res.body.access_token, until };
                 return access.token;
             }
@@ -330,7 +333,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             const b = res.body || {};
             if (res.status === 200 && b.ok && b.refresh_token && b.access_token && b.device_id) {
                 another();
-                access = { token: b.access_token, until: tokenExpiry(b.access_token) || now() + 3600 * 1000 };
+                access = { token: b.access_token, until: tokenExpiry(b.access_token) || now() + skew + 3600 * 1000 };
                 const at = new Date(now()).toISOString();
                 const old = read();
                 settings.set(KEY, {

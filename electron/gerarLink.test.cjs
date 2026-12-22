@@ -451,3 +451,17 @@ test("Buscar agora asks for the pedidos and the chat too, once the GERAR answere
     assert.equal((await t.link.ops.check()).state, "offline");
     assert.equal(asked, 1, "unreachable: nothing to ask");
 });
+
+test("a PC with the clock slow never uses a token the GERAR already ended (a download has no second try)", async () => {
+    const start = 1_700_000_000_000;
+    const t = make({
+        link: [{ ...LINKED(start / 1000 + 180 + 3600), date: () => new Date(t.clock() + 180_000).toUTCString() }],
+        refresh: [{ status: 200, date: () => new Date(t.clock() + 180_000).toUTCString(), body: { access_token: jwt(2e9), refresh_token: "r2" } }],
+    });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.tick(50 * 60_000);
+    assert.equal(await t.link.token(), jwt(start / 1000 + 180 + 3600), "ten minutes left there: still good");
+    t.tick(10 * 60_000 + 30_000); // ended there 30 s ago; by this PC's own clock it has 2 min 30 s more
+    assert.equal(await t.link.token(), jwt(2e9));
+    assert.deepEqual(t.g.calls.map((c) => c.kind), ["link", "refresh"]);
+});
