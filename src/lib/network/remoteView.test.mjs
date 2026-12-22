@@ -542,6 +542,9 @@ test("N7: the passage on air controls itself from the Bíblia; the arrows name i
     const parts = bibleOnAir(cut, { book: "Mateus", chapter: 5 });
     assert.deepEqual([16, 17, 18].map(parts.slideOf), [0, 1, 3]);
     assert.deepEqual([16, 17, 18].map(parts.stateOf), [null, "air", "next"]);
+    // 17 starts on the last of three pieces: until then 16 alone is on air.
+    const late = (index) => bibleOnAir({ ...content, index, slides: [{ text: "16 Porque Deus", label: "v. 16–17 (1/3)" }, { text: "o mundo de tal maneira", label: "v. 16–17 (2/3)" }, { text: "que deu 17 Porque Deus", label: "v. 16–17 (3/3)" }, { text: "18 Quem crê", label: "v. 18" }] }, { book: "Mateus", chapter: 5 });
+    assert.deepEqual([0, 1, 2, 3].map((i) => [16, 17, 18].map(late(i).stateOf)), [["air", null, null], ["air", "next", null], [null, "air", "next"], [null, null, "air"]]);
     assert.equal(bibleOnAir(content, { book: "Mateus", chapter: 6 }), null, "another chapter");
     assert.equal(bibleOnAir({ ...content, kind: "song" }, { book: "Mateus", chapter: 5 }), null);
     assert.equal(bibleOnAir(content, null), null);

@@ -168,19 +168,20 @@ export function bibleOnAir(content, ref) {
     const slides = content.slides || [];
     const at = content.index || 0;
     const of = new Map();
-    let on = null; // the last verse begun by the slide on air: a later piece goes on with it
     const has = (i, n) => new RegExp(`(^|\\s)${n}\\s`).test(slides[i].text);
     slides.forEach((sl, i) => {
         const m = VERSE_LABEL.exec(String(sl?.label || ""));
         if (!m) return;
         const from = Number(m[1]);
         const to = Number(m[2] || m[1]);
-        for (let n = from; n <= to; n += 1) {
-            if (!of.has(n) || (has(i, n) && !has(of.get(n), n))) of.set(n, i);
-            if (i === at && of.get(n) <= at) on = n;
-        }
+        for (let n = from; n <= to; n += 1) if (!of.has(n) || (has(i, n) && !has(of.get(n), n))) of.set(n, i);
     });
     if (!of.size) return null;
+    // The last verse of the slide on air begun by then: a later piece goes on
+    // with it, and one that starts only further on is not on air yet.
+    let on = null;
+    const [, a, b = a] = VERSE_LABEL.exec(String(slides[at]?.label || "")) || [];
+    of.forEach((i, n) => { if (n >= a && n <= b && i <= at && has(i, n)) on = n; });
     const slideOf = (n) => (of.has(n) ? of.get(n) : null);
     return { at, slideOf, stateOf: (n) => (slideOf(n) === at || n === on ? "air" : slideOf(n) === at + 1 ? "next" : null) };
 }

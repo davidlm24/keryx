@@ -18,7 +18,7 @@ export function verseSegments(text, label) {
     for (let n = first; n <= (from ? to || from : 999); n++) {
         const m = found.find((x) => Number(x[2]) === n && (n > first ? x.index >= at : !x.index));
         if (m) {
-            out.at(-1).text = s.slice(at, m.index);
+            out[out.length - 1].text = s.slice(at, m.index); // (never .at(): a TV's old browser has none)
             at = m.index + m[0].length + m[3].length;
             out.push({ n, text: s.slice(at) });
         } else if (!from) break;

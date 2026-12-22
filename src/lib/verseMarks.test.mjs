@@ -38,3 +38,14 @@ test("a later piece of a cut slide marks the verse that starts inside it", () =>
     assert.deepEqual(verseNumbers("e ficaram ali 16 homens", "v. 16 (2/2)"), [], "the verse it goes on from is no mark");
     assert.deepEqual(verseNumbers("Sem número aqui", "v. 16 (2/2)"), []);
 });
+
+// The outputs' pages open on TVs whose browser may be from before 2021: no
+// Array.prototype.at there, and a throw here is a screen with no verse at all.
+test("runs on a browser without Array.prototype.at", () => {
+    const at = Object.getOwnPropertyDescriptor(Array.prototype, "at");
+    delete Array.prototype.at;
+    let nums, plain;
+    try { nums = verseNumbers("16 Porque 17 Deus", "v. 16–17"); plain = withoutVerseMarks("16 Porque 17 Deus"); } finally { Object.defineProperty(Array.prototype, "at", at); }
+    assert.deepEqual(nums, [16, 17]);
+    assert.equal(plain, "Porque Deus");
+});
