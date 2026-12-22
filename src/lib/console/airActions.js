@@ -8,6 +8,7 @@
 // Pure. Console only (never on the outputs' path).
 
 import { slidesUnder } from "../../../shared/live-state.mjs";
+import { prefState } from "../outputPrefs.js";
 
 export const AIR_ACTIONS = {
     black: {
@@ -58,12 +59,22 @@ export const airDoes = (id) => { const d = AIR_ACTIONS[id]?.does || ""; return d
 // owner 2026-12-22, mark 32 = A): what the console and the phone say then,
 // "" when the arrows walk. The live state refuses the step itself (walkable,
 // shared/live-state.mjs); a click on a slide still changes it underneath.
+// `projPref`: the Projeção's settings. What it does not receive (a clip only
+// for the Vídeo screens) covers nothing the church reads there, and the arrows
+// walk; stepArgs then tells the live state so.
 const COVERS = { clock: "o relógio", stopwatch: "o cronômetro", timer: "o timer", freetext: "o texto", image: "a imagem", gif: "a imagem", video: "o vídeo", youtube: "o vídeo" };
-export function coveredStep(live) {
+export function coveredStep(live, projPref) {
     if (!slidesUnder(live)) return "";
+    const seen = prefState("/Projection", live, projPref);
+    if (seen.content) {
+        if (!slidesUnder(seen)) return "";
+        live = seen;
+    }
     const over = live.tool ? COVERS[live.tool.mode] || "a ferramenta" : live.communication ? "o aviso" : live.media ? COVERS[live.media.kind] || "a mídia" : COVERS.video;
     return `${over[0].toUpperCase()}${over.slice(1)} está por cima. Tire ${over} para passar os slides.`;
 }
+// The step's args once coveredStep let it go (`of`: the item it is of).
+export const stepArgs = (live, of) => (slidesUnder(live) ? { ...(of ? { of } : {}), seen: true } : of ? { of } : undefined);
 
 // Tela preta and the Logo cover an Aviso rápido too, and sending one takes
 // neither off (DEZ-390): whoever sent it hears that it waits, and what to

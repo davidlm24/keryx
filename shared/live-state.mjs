@@ -570,9 +570,10 @@ const need = (layer, label) => {
 export const slidesUnder = (s) => Boolean(s?.content && (s.tool || s.communication || s.media || (s.video && s.video.shownAt !== s.content.startedAt)));
 // So the arrows do not walk them (UX-012, owner 2026-12-22: a song came back
 // slides ahead, a question with its answer given unseen, DEZ-331); a click on
-// a slide and the letra automática still go there (content.goTo).
-const walkable = (s) => {
-    if (slidesUnder(s) || (s.video && activitySteps(currentSlide(s.content)))) throw new LiveError("Outro item está por cima dos slides.", 409);
+// a slide and the letra automática still go there (content.goTo). `seen`: the
+// console says the Projeção does not receive what is over them (coveredStep).
+const walkable = (s, seen) => {
+    if ((!seen && slidesUnder(s)) || (s.video && activitySteps(currentSlide(s.content)))) throw new LiveError("Outro item está por cima dos slides.", 409);
 };
 
 // The volume a new item starts at: 1, or the sender's (`muted`: 0).
@@ -928,12 +929,12 @@ const OPS = {
     // by default) one step on (`by` 1, the default), back (-1) or to `step`;
     // the slide stays. Like moving the slide, refused while locked — and with
     // a video, a timer or an aviso over it (`walkable`).
-    "content.reveal": (s, { index, step, by }, now) => {
+    "content.reveal": (s, { index, step, by, seen }, now) => {
         const current = need(s.content, "projetado");
         const i = index === undefined || index === null ? current.index : clampIndex(index, current.slides.length);
         const max = activitySteps(current.slides[i]);
         if (!max) throw new LiveError("Este slide não tem nada para revelar.", 409);
-        walkable(s);
+        walkable(s, seen);
         const at = revealStep(current, i);
         const to = step !== undefined && step !== null ? Math.trunc(count(step, "Passo")) : at + Math.trunc(Number(by ?? 1) || 0);
         const next = Math.max(0, Math.min(max, to));
@@ -942,21 +943,21 @@ const OPS = {
     // → and ← (keys, the outputs, the controle remoto): a slide with an
     // activity is walked a step at a time before moving on (→ reveals the
     // answer, then goes to the next question; ← hides it again first).
-    "content.next": (s, { of }, now) => {
+    "content.next": (s, { of, seen }, now) => {
         const current = need(s.content, "projetado");
         if (late(current, of)) return null;
-        walkable(s);
+        walkable(s, seen);
         // In the introduction: the first slide comes in (its mark, for a media).
         if (current.intro) return OPS["content.goTo"](s, { index: current.index }, now);
-        if (revealStep(current) < activitySteps(currentSlide(current))) return OPS["content.reveal"](s, { by: 1 }, now);
+        if (revealStep(current) < activitySteps(currentSlide(current))) return OPS["content.reveal"](s, { by: 1, seen }, now);
         return OPS["content.goTo"](s, { index: current.index + 1 }, now);
     },
-    "content.prev": (s, { of }, now) => {
+    "content.prev": (s, { of, seen }, now) => {
         const current = need(s.content, "projetado");
         if (late(current, of)) return null;
-        walkable(s);
+        walkable(s, seen);
         if (current.intro) return null;
-        if (revealStep(current) > 0) return OPS["content.reveal"](s, { by: -1 }, now);
+        if (revealStep(current) > 0) return OPS["content.reveal"](s, { by: -1, seen }, now);
         return OPS["content.goTo"](s, { index: current.index - 1 }, now);
     },
     // The text's hidden flag goes with the text (nothing left to hide).

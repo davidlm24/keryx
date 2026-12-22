@@ -5,6 +5,7 @@ import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
 import { createAsks } from "./sendChain.js";
 import { rememberPlace, withPlace } from "./setlistPlace.js";
+import { normalizePref } from "../outputPrefs.js";
 
 const M = PROTOCOL.messages;
 
@@ -129,6 +130,10 @@ test("next/prev under an aviso are refused with what is over the slides; a slide
     assert.equal(d.calls.length, 0);
     assert.equal((await run(d, "goto", { index: 1, of: 900 })).ok, true);
     assert.deepEqual(d.calls, [["callOp", "content.goTo", { index: 1, of: 900 }]]);
+    // The Projeção does not receive avisos: the church reads the slides there, and they walk.
+    d.projPref = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["lyrics"], top: {}, empty: "wall" } });
+    assert.equal((await run(d, "next", { of: 900 })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "content.next", { of: 900, seen: true }]);
 });
 
 test("goto: a slide that exists, quietly", async () => {

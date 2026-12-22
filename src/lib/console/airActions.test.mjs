@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, coveredStep, alertCovered } from "./airActions.js";
+import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, coveredStep, stepArgs, alertCovered } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { soundPlan } from "../soundPlan.js";
+import { normalizePref } from "../outputPrefs.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -122,4 +123,29 @@ test("the arrows under something: what is over the slides, and what to take off"
     for (const mode of ["black", "logo"]) assert.equal(over("screen.set", { mode }), "");
     assert.equal(coveredStep(null), "");
     assert.equal(coveredStep(run([["tool.show", { mode: "clock" }]])), "", "no slides under it");
+});
+
+// The premise of the refusal is that nobody sees the slides: with the Projeção
+// set to leave the videos to the Vídeo screens, the church reads the song there
+// while a clip plays, and the arrows are the band's.
+test("what the Projeção does not receive covers no slide there: the arrows walk", () => {
+    const pref = (kinds) => normalizePref({ screen_path: "/Projection", content_rule: { kinds, top: { alert: true, logo: true }, empty: "wall" } });
+    const song = ["content.show", { kind: "lyrics", slides: [{ text: "um" }, { text: "dois" }, { text: "três" }] }];
+    const clip = run([song, ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5]]);
+    const letters = pref(["lyrics", "bible", "text"]);
+    assert.equal(coveredStep(clip, letters), "");
+    assert.equal(coveredStep(clip, pref(["lyrics", "youtube"])), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    assert.equal(coveredStep(clip, normalizePref(null)), "O vídeo está por cima. Tire o vídeo para passar os slides.", "no settings: it receives all");
+    // The step goes with what tells the live state so, there and back.
+    const args = stepArgs(clip, clip.content.startedAt);
+    const two = applyOp(clip, "content.next", args, T0 + 20);
+    assert.equal(two.content.index, 1);
+    assert.equal(applyOp(two, "content.prev", args, T0 + 21).content.index, 0);
+    // An aviso the Projeção does receive, over a clip it does not: the aviso is said.
+    const both = applyOp(clip, "communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }, T0 + 9);
+    assert.equal(coveredStep(both, pref(["lyrics", "notice"])), "O aviso está por cima. Tire o aviso para passar os slides.");
+    // No lyrics on the Projeção (they are on another screen): what is over them there.
+    assert.equal(coveredStep(clip, pref(["youtube"])), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    // Nothing over it: the args are what they always were.
+    assert.deepEqual([stepArgs(run([song]), T0), stepArgs(run([song]))], [{ of: T0 }, undefined]);
 });

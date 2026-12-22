@@ -14,7 +14,7 @@ import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeF
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
-import { coveredStep } from "@/lib/console/airActions";
+import { coveredStep, stepArgs } from "@/lib/console/airActions";
 import { slideJump } from "@/lib/console/slideJump";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
@@ -205,11 +205,11 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
         // Under an aviso, a timer or a video nobody would see it move.
-        const covered = coveredStep(live);
+        const covered = coveredStep(live, projPref);
         if (covered) { say(covered); return; }
         // `of`: this item, never one that went on air meanwhile (DEZ-412).
-        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt }).catch(() => {});
-    }, [live, locked, callOp, say]);
+        callOp(d > 0 ? "content.next" : "content.prev", stepArgs(live, live.content.startedAt)).catch(() => {});
+    }, [live, locked, callOp, say, projPref]);
 
     const goTo = useCallback((index) => {
         if (locked) { say(LOCKED_SAY); return Promise.resolve(); }
@@ -220,9 +220,9 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const jumpTo = useCallback((to) => {
         const at = slideJump(live?.content, to);
         if (!at) return;
-        const no = locked ? LOCKED_SAY : coveredStep(live) || at.say;
+        const no = locked ? LOCKED_SAY : coveredStep(live, projPref) || at.say;
         if (no) say(no); else goTo(at.index);
-    }, [live, locked, goTo, say]);
+    }, [live, locked, goTo, say, projPref]);
 
     // Tela preta / Mostrar logo: emergency actions, they work locked too.
     const toggleScreen = useCallback((which) => {
