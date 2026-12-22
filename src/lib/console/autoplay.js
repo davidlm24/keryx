@@ -79,7 +79,24 @@ const songUrl = (live, song) => song?.audio_url || live?.content?.follow?.url ||
 // How close to the end counts as the end (a report can come a frame late).
 export const END_SLACK = 0.25;
 
-// Whether the item of this Setlist on air (live.session) has ended:
+// When the item last went on air (the live clock, ms): sent from the Setlist
+// (session.itemAt), or shown again from the Biblioteca or the search, which
+// writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
+// it is not a send. 0 = not known (restoreState).
+function sentAt(live, item, song) {
+    const top = !itemOnAir(live, [item]) ? null : TYPE(item) === "AUDIO" ? live.audio : live.tool || live.communication || live.media || live.content;
+    const starts = [top, itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? Number(l.startedAt ?? l.shownAt) || 0 : 0));
+    return Math.max(Number(live.session.itemAt) || 0, ...starts);
+}
+// When something playing passed `length` seconds (the live clock, ms), or
+// null; `slack` seconds early counts, as now.
+function passedAt(playback, length, now, slack = 0) {
+    const over = length > 0 ? livePosition(playback, now) - length : -Infinity;
+    return over >= -slack ? (playback.paused ? Number(playback.at) || 0 : now) - Math.max(0, over) * 1000 : null;
+}
+
+// When the item of this Setlist on air (live.session) ended, on the live
+// clock (ms), or null while it has not:
 //  - a video or audio file: its output said so (live.ended, a single video
 //    cleared at its end, a list past its last item, a file played out), or
 //    it played to its length (the item's, else what the output reported);
@@ -89,36 +106,68 @@ export const END_SLACK = 0.25;
 //    `duration` seconds after it went on air, while it is still on air; no
 //    duration, never.
 // reported(layer, url) → seconds an output measured, or null.
-export function itemEnded({ live, item, now, reported = null, song = null }) {
+export function endedAt({ live, item, now, reported = null, song = null }) {
     const s = live?.session;
-    if (!s || !item || s.itemId !== item.id) return false;
-    const since = Number(s.itemAt) || 0;
+    if (!s || !item || s.itemId !== item.id) return null;
+    const since = sentAt(live, item, song);
     const t = TYPE(item);
     const url = t === "SONG" ? songUrl(live, song) : null;
     const e = live.ended;
     if (e && e.at >= since) {
-        if ((t === "VIDEO" || t === "AUDIO" || t === "IMAGE") && item.contentId && e.id === item.contentId) return true;
-        if (url && e.url === url) return true;
+        if ((t === "VIDEO" || t === "AUDIO" || t === "IMAGE") && item.contentId && e.id === item.contentId) return e.at;
+        if (url && e.url === url) return e.at;
     }
     const m = itemMedia(live, item, song);
     if (m && m[1].playback && m[1].kind !== "image" && m[1].kind !== "gif") {
         const [layer, l] = m;
-        if (l.playlist && l.playlistIndex < l.playlist.length - 1) return false;
+        if (l.playlist && l.playlistIndex < l.playlist.length - 1) return null;
         const length = l.duration || reported?.(layer, l.url) || (t === "SONG" ? live.content?.follow?.length : null) || null;
-        return length > 0 && livePosition(l.playback, now) >= length - END_SLACK;
+        return passedAt(l.playback, length, now, END_SLACK);
     }
     // Its file is what ends it: still loading, or taken off (no `ended`).
-    if (t === "VIDEO" || t === "AUDIO" || url) return false;
+    if (t === "VIDEO" || t === "AUDIO" || url) return null;
     const f = live.content?.follow;
     if (t === "SONG" && clockFollow(f)) {
-        if (!f.clock || !itemOnAir(live, [item])) return false;
-        const length = clockLength(live.content.slides, f);
-        return length > 0 && livePosition(f.clock, now) >= length;
+        if (!f.clock || !itemOnAir(live, [item])) return null;
+        return passedAt(f.clock, clockLength(live.content.slides, f), now);
     }
     const d = Number(item.duration) || 0;
-    // `since` 0: found on air when KERYX opened (restoreState), it waits for the operator.
-    if (d <= 0 || !since || !itemOnAir(live, [item])) return false;
-    return now >= since + d * 1000;
+    // No itemAt: found on air when KERYX opened (restoreState), it waits for
+    // the operator. A list over it ("Tocar todos") has an end of its own.
+    if (d <= 0 || !s.itemAt || !itemOnAir(live, [item]) || live.media?.playlist || live.communication?.playlist) return null;
+    const end = since + d * 1000;
+    return now >= end ? end : null;
+}
+export const itemEnded = (o) => endedAt(o) !== null;
+
+// The console's watcher (useSetlistAutoplay.js), a step at a time: an end
+// counts only when it happens while the console watches (DEZ-270, DEZ-354).
+// Autoplay turned on, or a length shortened, over an item already past its
+// time, and an old end found by a page that has just reloaded move nothing.
+//   watch: what the last step returned (null: the watch begins);
+//   fresh: this page has just opened: an end of the last FRESH_MS, while it
+//          was away, still counts, unless something newer is on air.
+// -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
+export const FRESH_MS = 10_000;
+export function watchStep(watch, { live, item, now, reported = null, song = null, fresh = false }) {
+    const itemAt = live.session.itemAt || null;
+    const same = watch?.id === item.id && watch.itemAt === itemAt;
+    // Covered by something else, what was sent is not sent again when it is back.
+    const sent = Math.max(sentAt(live, item, song), same ? watch.sent : 0);
+    const duration = Number(item.duration) || 0;
+    const w = { id: item.id, itemAt, sent, duration, seen: now, from: watch?.from, done: Boolean(watch?.done) };
+    let armed = true;
+    if (!watch) w.from = fresh ? now - FRESH_MS : now;
+    // Sent (again), or another live state: the training left. Never back past what was seen.
+    else if (!same || sent > watch.sent) w.from = Math.max(sent, watch.seen);
+    else if (watch.duration !== duration) w.from = now;
+    else armed = false;
+    if (armed) w.done = false;
+    const end = w.done ? null : endedAt({ live, item, now, reported, song });
+    if (end === null) return { watch: w, act: false, late: false };
+    if (end < w.from) return { watch: w, act: false, late: armed && itemOnAir(live, [item]) };
+    w.done = true;
+    return { watch: w, act: !newOnAir(live, end), late: false };
 }
 
 // The next item that can go on air after `currentId`: sections are headers,
@@ -156,6 +205,7 @@ export const AUTOPLAY_SAY = {
     cancel: "Cancelado: o próximo não entra sozinho.",
     on: "Avançar sozinho ligado: quando o item no ar terminar, o próximo vai ao ar.",
     off: "Avançar sozinho desligado: a Setlist espera você.",
+    late: "O item no ar já passou do tempo: envie o próximo e a Setlist segue sozinha dali.",
 };
 export const countdownSay = (title, seconds) => `Próximo em ${seconds} s: ${title}`;
 export const NO_DURATION = "Sem duração: não avança sozinho";

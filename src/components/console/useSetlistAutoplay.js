@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { reportedDuration } from "./meterStore";
-import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
-// Setlist is on air, the console checks every 250 ms whether it ended
-// (itemEnded) and does what the item says (end_action): "next" counts the
+// Setlist is on air, the console checks every 250 ms whether it ended just
+// now (watchStep) and does what the item says (end_action): "next" counts the
 // pause down on the next row and in a toast with Cancelar, then sends it as
 // the console's own send (the operator's Prévia stays); "loop" sends the
 // same item again; "stop" waits. Only the console runs it (never /Janela),
@@ -67,28 +67,33 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
         d.c.say(said, { label: "Cancelar", run: () => cancel() }, { ms: gap * 1000 });
     }, [go, cancel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // The watcher: one check per item sent (session.itemAt), so a refusal
-    // is said once and a loop starts a new watch.
+    // The watcher (watchStep, autoplay.js): only an end that happens while it
+    // looks moves the Setlist, once per item sent, so a refusal is said once
+    // and a loop starts a new watch. It begins again when the switch goes on
+    // or the list comes back; a countdown only rests it.
     const airItemId = c.cur?.session?.itemId || null;
-    const watching = on && Boolean(airItemId) && items.some((x) => x.id === airItemId) && !pending;
-    const handled = useRef(null);
+    const watching = on && Boolean(airItemId) && items.some((x) => x.id === airItemId);
+    const resting = Boolean(pending);
+    const watch = useRef(null);
+    const opened = useRef(Date.now());
     useEffect(() => {
-        if (!watching) return undefined;
+        if (!watching) { watch.current = null; return undefined; }
+        if (resting) return undefined;
         const tick = () => {
-            const live = keryx.live.current() || latest.current.c.cur;
-            const s = live?.session;
-            const item = s ? latest.current.items.find((x) => x.id === s.itemId) : null;
+            const d = latest.current;
+            const live = keryx.live.current() || d.c.cur;
+            const item = live?.session ? d.items.find((x) => x.id === live.session.itemId) : null;
             if (!item) return;
-            const key = `${item.id}@${s.itemAt}`;
-            if (handled.current === key) return;
-            if (!itemEnded({ live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item) })) return;
-            handled.current = key;
-            ended(item);
+            const step = watchStep(watch.current, { live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item), fresh: Date.now() - opened.current < 2 * FRESH_MS });
+            watch.current = step.watch;
+            if (step.act) ended(item);
+            // Past its end before the watch began: it waits, and says so (after the switch's own toast).
+            else if (step.late && endActionOf(item, d.service) !== "stop") setTimeout(() => latest.current.c.say(AUTOPLAY_SAY.late), 300);
         };
         tick();
         const id = setInterval(tick, 250);
         return () => clearInterval(id);
-    }, [watching, ended]);
+    }, [watching, resting, ended]);
 
     // The countdown: at its end, checked again (locked meanwhile, the
     // projector closed), then the next one goes.

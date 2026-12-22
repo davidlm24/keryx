@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
+    watchStep, FRESH_MS,
 } from "./autoplay.js";
 
 const T0 = 1_000_000;
@@ -171,4 +172,120 @@ test("after a normal start the item found on air waits for the operator (DEZ-002
     assert.equal(itemEnded({ live: sung, item, song, now: T0 + DAY + 500_000 }), false, "paused");
     sung = applyOp(sung, "transport", { layer: "audio", action: "play" }, T0 + DAY);
     assert.equal(itemEnded({ live: sung, item, song, now: T0 + DAY + 201_000 }), true);
+});
+
+// The console's watcher over a stretch of time: a step every 250 ms from
+// `from` to `to`. `at(now)` gives { live, item } then; what it did, in order.
+const TICK = 250;
+function watched(at, from, to, { watch = null, fresh = false, song = null, reported = null } = {}) {
+    const did = [];
+    for (let now = from; now <= to; now += TICK) {
+        const r = watchStep(watch, { ...at(now), now, song, reported, fresh: fresh && now - from < FRESH_MS });
+        watch = r.watch;
+        if (r.act) did.push(["act", now - T0]);
+        if (r.late) did.push(["late", now - T0]);
+    }
+    return { did, watch };
+}
+const MIN = 60_000;
+const bible = { id: "i1", type: "BIBLE", contentId: "p1", duration: 60 };
+const passageOn = (at = T0, itemId = "i1") => run([["content.show", { kind: "bible", title: "João 3", slides: [{ text: "v. 16" }], ref: { passageId: "p1", ...(itemId ? { serviceItemId: itemId } : {}) } }, at], ...(itemId ? [onAir(itemId, at)] : [])]);
+const verse = (at) => ["content.show", { kind: "bible", title: "Salmos 23", slides: [{ text: "v. 1" }], ref: { book: 19 } }, at];
+const clip = { id: "v1", type: "VIDEO", contentId: "m1" };
+const clipOn = run([["media.show", { kind: "video", url: "keryx-media://a.mp4", id: "m1" }, T0], onAir("v1")]);
+
+test("an end counts only when it happens while the console watches (DEZ-270)", () => {
+    const live = passageOn();
+    const steady = (item) => () => ({ live, item });
+    assert.deepEqual(watched(steady(bible), T0, T0 + 3 * MIN).did, [["act", MIN]], "crossed while watching: once");
+    // Autoplay turned on 20 minutes into a passage of 60 s: it says so, once, and waits.
+    assert.deepEqual(watched(steady(bible), T0 + 20 * MIN, T0 + 22 * MIN).did, [["late", 20 * MIN]]);
+    // On in time, it goes on as always.
+    assert.deepEqual(watched(steady(bible), T0 + 30_000, T0 + 2 * MIN).did, [["act", MIN]]);
+    // The length shortened under what has already gone by (a planner on another computer)…
+    const long = { ...bible, duration: 1800 };
+    const at = (now) => ({ live, item: now < T0 + 20 * MIN ? long : now < T0 + 21 * MIN ? { ...bible, duration: 600 } : { ...bible, duration: 1320 } });
+    assert.deepEqual(watched(at, T0, T0 + 24 * MIN).did, [["late", 20 * MIN], ["act", 22 * MIN]], "… and lengthened again: it ends there");
+    // No duration, then one typed: the same.
+    assert.deepEqual(watched((now) => ({ live, item: { ...bible, duration: now < T0 + 5 * MIN ? 0 : 60 } }), T0, T0 + 6 * MIN).did, [["late", 5 * MIN]]);
+});
+
+test("an old end is never new again: the console reloaded, Autoplay turned on later (DEZ-354)", () => {
+    const ended = applyOp(clipOn, "media.clear", { ended: true }, T0 + MIN);
+    const over = applyOp(ended, ...verse(T0 + MIN + 2000));
+    const still = (live, item = clip) => () => ({ live, item });
+    // The page reloaded 20 minutes later, a verse on air; and after an Esc, nothing.
+    for (const live of [over, applyOp(over, "clear", {}, T0 + 2 * MIN)]) {
+        assert.deepEqual(watched(still(live), T0 + 21 * MIN, T0 + 22 * MIN, { fresh: true }).did, []);
+        assert.deepEqual(watched(still(live), T0 + 21 * MIN, T0 + 22 * MIN).did, []);
+    }
+    // An audio played out, still in its layer.
+    const song = { id: "a1", type: "AUDIO", contentId: "m2" };
+    const audio = run([["audio.show", { url: "keryx-media://b.mp3", id: "m2", duration: 30 }, T0], onAir("a1")]);
+    assert.deepEqual(watched(still(audio, song), T0, T0 + MIN).did, [["act", 30_000 - TICK]]);
+    assert.deepEqual(watched(still(audio, song), T0 + 20 * MIN, T0 + 21 * MIN).did, [["late", 20 * MIN]]);
+    const out = applyOp(audio, "audio.ended", { url: "keryx-media://b.mp3" }, T0 + 30_000);
+    assert.deepEqual(watched(still(out, song), T0 + 20 * MIN, T0 + 21 * MIN).did, [["late", 20 * MIN]]);
+    // An end of a moment ago, while the page was reloading, still moves on…
+    assert.deepEqual(watched(still(ended), T0 + MIN + 2000, T0 + 2 * MIN, { fresh: true }).did, [["act", MIN + 2000]]);
+    // … not with something newer on air, nor when the switch is what was turned on.
+    assert.deepEqual(watched(still(over), T0 + MIN + 3000, T0 + 2 * MIN, { fresh: true }).did, []);
+    assert.deepEqual(watched(still(ended), T0 + MIN + 2000, T0 + 2 * MIN).did, []);
+    // Sent right over the end, before the console looked: it stays, also once it leaves the screens.
+    const put = applyOp(ended, ...verse(T0 + MIN + 50));
+    const gone = applyOp(put, "clear", {}, T0 + 2 * MIN);
+    assert.deepEqual(watched((now) => ({ live: now <= T0 + MIN ? clipOn : now < T0 + 2 * MIN ? put : gone, item: clip }), T0, T0 + 3 * MIN).did, []);
+});
+
+test("what is sent while watching is watched from there: a new item, the same one again, the training left", () => {
+    const text = { id: "t1", type: "TEXT", duration: 90 };
+    const first = passageOn();
+    const second = run([["content.show", { kind: "text", title: "Oração", slides: [{ text: "Oremos" }], ref: { serviceItemId: "t1" } }, T0 + 30_100], onAir("t1", T0 + 30_100)], first);
+    assert.deepEqual(watched((now) => (now < T0 + 30_100 ? { live: first, item: bible } : { live: second, item: text }), T0, T0 + 4 * MIN).did, [["act", 120_250]]);
+    // A loop: the item sent again at its end is a new watch.
+    const again = passageOn(T0 + MIN);
+    assert.deepEqual(watched((now) => ({ live: now <= T0 + MIN ? first : again, item: bible }), T0, T0 + 3 * MIN).did, [["act", MIN], ["act", 2 * MIN]]);
+    // The training sent another item; back on the real air, the passage's end went by meanwhile.
+    assert.deepEqual(watched((now) => (now > T0 + 30_000 && now < T0 + 90_000 ? { live: second, item: { ...text, duration: 600 } } : { live: first, item: bible }), T0, T0 + 3 * MIN).did, [["late", 90_000]]);
+});
+
+test("sent again from the Biblioteca or the search, a song counts from there (DEZ-012)", () => {
+    const item = { id: "i1", type: "SONG", contentId: "s1", duration: 300 };
+    const lyrics = (at, ref) => ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", ...ref } }, at];
+    const sent = run([lyrics(T0, { serviceItemId: "i1" }), onAir("i1")]);
+    const read = applyOp(sent, ...verse(T0 + 2 * MIN));
+    const back = applyOp(read, ...lyrics(T0 + 10 * MIN));
+    assert.equal(itemEnded({ live: back, item, song: {}, now: T0 + 10 * MIN + 300 }), false);
+    assert.equal(itemEnded({ live: back, item, song: {}, now: T0 + 15 * MIN - 1 }), false);
+    assert.equal(itemEnded({ live: back, item, song: {}, now: T0 + 15 * MIN }), true);
+    const at = (now) => ({ live: now < T0 + 2 * MIN ? sent : now < T0 + 10 * MIN ? read : back, item });
+    assert.deepEqual(watched(at, T0, T0 + 16 * MIN, { song: {} }).did, [["act", 15 * MIN]]);
+    // Its end already answered (Cancelar), then sent again: it is watched again.
+    const later = applyOp(sent, ...lyrics(T0 + 10 * MIN));
+    assert.deepEqual(watched((now) => ({ live: now < T0 + 10 * MIN ? sent : later, item }), T0, T0 + 16 * MIN, { song: {} }).did, [["act", 5 * MIN], ["act", 15 * MIN]]);
+    // Covered a moment by a picture, it is not a new send when it is back.
+    const covered = applyOp(back, "media.show", { kind: "image", url: "keryx-media://f.jpg", id: "m9" }, T0 + 11 * MIN);
+    const bare = applyOp(covered, "media.clear", {}, T0 + 12 * MIN);
+    assert.deepEqual(watched((now) => ({ live: now < T0 + 11 * MIN ? back : now < T0 + 12 * MIN ? covered : bare, item }), T0 + 10 * MIN, T0 + 20 * MIN, { song: {} }).did, [["act", 15 * MIN]]);
+    // Moving the slides or saving the song on air does not start it over.
+    const moved = applyOp(sent, "content.update", { slides: [{ text: "um" }, { text: "dois" }], index: 1 }, T0 + 4 * MIN);
+    assert.equal(itemEnded({ live: moved, item, song: {}, now: T0 + 5 * MIN }), true);
+    // A picture, an aviso and a timer the same way.
+    const pic = { id: "p1", type: "IMAGE", contentId: "m9", duration: 60 };
+    const shown = run([["media.show", { kind: "image", url: "keryx-media://f.jpg", id: "m9" }, T0], onAir("p1"), ["media.show", { kind: "image", url: "keryx-media://f.jpg", id: "m9" }, T0 + 5 * MIN]]);
+    assert.equal(itemEnded({ live: shown, item: pic, now: T0 + 5 * MIN + 300 }), false);
+    assert.equal(itemEnded({ live: shown, item: pic, now: T0 + 6 * MIN }), true);
+    const aviso = { id: "n1", type: "ANNOUNCEMENT", contentId: "c1", duration: 60 };
+    const told = run([["communication.show", { item: { id: "c1", title: "Retiro" } }, T0], onAir("n1"), ["communication.show", { item: { id: "c1", title: "Retiro" } }, T0 + 5 * MIN]]);
+    assert.equal(itemEnded({ live: told, item: aviso, now: T0 + 5 * MIN + 300 }), false);
+    const timer = { id: "k1", type: "TIMER", duration: 60 };
+    const counting = run([["tool.show", { mode: "timer", durationMs: 60_000 }, T0], onAir("k1"), ["tool.show", { mode: "timer", durationMs: 60_000 }, T0 + 5 * MIN]]);
+    assert.equal(itemEnded({ live: counting, item: timer, now: T0 + 5 * MIN + 300 }), false);
+    // The same video shown again: the end of the first time is not the second's.
+    const twice = applyOp(applyOp(clipOn, "media.clear", { ended: true }, T0 + MIN), "media.show", { kind: "video", url: "keryx-media://a.mp4", id: "m1" }, T0 + 5 * MIN);
+    assert.equal(itemEnded({ live: twice, item: clip, now: T0 + 5 * MIN + 300 }), false);
+    // "Tocar todos" showing the same aviso in its turn is not the Setlist's item.
+    const loop = run([["communication.show", { item: { id: "c1", title: "Retiro" } }, T0], onAir("n1"), ["communication.show", { playlist: [{ id: "c1", title: "Retiro" }, { id: "c2", title: "Culto" }] }, T0 + 5 * MIN]]);
+    assert.equal(itemEnded({ live: loop, item: aviso, now: T0 + 5 * MIN + 300 }), false);
+    assert.equal(itemEnded({ live: loop, item: aviso, now: T0 + 7 * MIN }), false);
 });
