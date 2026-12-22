@@ -52,8 +52,9 @@ import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
-import { liveAction, escapeTarget, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, focusKind, escapeTarget, overConsole, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
 import { openLayers } from "@/lib/console/layerStore";
+import { selections } from "@/lib/console/selectionStore";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
@@ -62,7 +63,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette…).
-const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu, .sedit";
+const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu, .sedit, .lib-dialog";
 
 // The theme in use, as the console keeps it on this computer (localStorage):
 // what a song or a material in this window is dressed with in its previews.
@@ -269,16 +270,18 @@ function DetachedPage() {
     const leftFieldAt = useRef(null);
     keysRef.current = (e) => {
         const action = liveAction(e, letters);
-        if (!action) return;
         // The native version question keeps its keys; only the emergency ones pass (DEZ-404).
         const asking = document.querySelector("dialog[open]");
         if (asking && !liveKeyPasses(action, { dialog: asking })) return;
+        // What is open over the page: one list for Esc and the live keys, as in the console (DEZ-399).
+        const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, dialog: openLayers.any() };
+        // Rows marked and the focus nowhere: Delete and Ctrl+A are that list's (UX-017).
+        if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
+        if (!action) return;
         const keyAt = performance.now();
         if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
         if (action === "next" || action === "prev") heldStepAt.current = keyAt;
         if (action === "blur") { if (e.key === "Escape") leftFieldAt.current = performance.now(); e.target.blur?.(); return; }
-        // What is open over the page: one list for Esc and the live keys, as in the console (DEZ-399).
-        const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, dialog: openLayers.any() };
         if (action === "end") {
             const top = escapeTarget({ ...over, window: stack.length > 0 });
             e.preventDefault();

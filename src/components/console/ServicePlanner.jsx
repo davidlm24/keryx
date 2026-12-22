@@ -648,7 +648,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                             </div>
                         </div>
                     )}
-                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
+                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={ms.keysFor(sort.listProps.ref, (e) => ms.keyDown(e, { onDelete: takeOutPicked }))}>
                         {!items.length && <Empty icon="list" title="Setlist vazia">Escreva no campo acima ou use Adicionar; ou comece de um modelo ou do culto anterior.</Empty>}
                         {p.rows.map(({ item: it, at }, i) => {
                             // The rows around make room for a lit slot (useSortable,

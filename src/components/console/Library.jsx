@@ -251,7 +251,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         }
         single(e);
     };
-    const listKeys = (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) });
+    const listBox = useRef(null);
+    const listKeys = ms.keysFor(listBox, (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) }));
     const exportRows = (rows) => exportItems(tab === "letras" ? "songs" : "media", rows);
     const openItem = menuItem("abrirPacote", { onClick: () => openPackage() });
     // Dragging a marked row with others marked takes them all (Rodada O2).
@@ -306,7 +307,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
             {tab === "letras" && (() => {
                 const songs = songsShown;
                 return (
-                    <div className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                    <div ref={listBox} className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                         {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${q}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
                             <span className="lib-empty-actions">
                                 {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
@@ -409,7 +410,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         {audios.length > 1 && (
                             <div className="listhead"><span className="kx-section">Áudios <span className="kx-count">· {audios.length}</span></span><span style={{ flex: 1 }} /><Btn small onClick={() => onPrepare(stageFromAudioList(audios))} title="Preparar uma sequência no canal de áudio, sem as letras">Só áudio · todos</Btn></div>
                         )}
-                        <div className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                        <div ref={listBox} className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
                             {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${q}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
                                 {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}

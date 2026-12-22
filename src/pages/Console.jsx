@@ -154,7 +154,7 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 // their own keys (a question, the palette, the quick jump…).
 // The header (+)'s "Nas letras" options → their layout keys (Rodada G1).
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
-const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit";
+const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit, .lib-dialog";
 
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
@@ -1031,6 +1031,9 @@ export default function Console() {
             // Pronto para o culto, opened by itself, is only beside: Esc closes
             // it, the other keys go on as if it were not there (DEZ-212).
             const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !readyByItself, dialog: openLayers.any() || asking };
+            // Rows marked and the focus nowhere (a click never leaves it on
+            // one): Delete and Ctrl+A are that list's (selectionStore.js).
+            if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
             // Never over a menu, a question or a dialog: the letter belongs to it.
             if (env === "biblia" && quick === null && !winOpen && !overConsole(over)) {
                 const ch = quickJumpKey(e, letters);

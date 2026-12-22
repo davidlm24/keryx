@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overIndex, isNoop, shiftFor, placeIndex, moveTo, moveToIndex, slotForIndex, measureRows, roomFor, slotAt, slotTop, stepSlot, stepKey, moveManyTo, isGroupNoop, groupRoom, groupIdxs } from "./dropOrder.js";
+import { overIndex, isNoop, shiftFor, placeIndex, moveTo, moveToIndex, slotForIndex, measureRows, roomFor, slotAt, slotTop, stepSlot, stepKey, stepHint, moveManyTo, isGroupNoop, groupRoom, groupIdxs } from "./dropOrder.js";
 
 test("overIndex: the slot is how many row middles are above the pointer", () => {
     const mids = [16, 48, 80];
@@ -174,4 +174,10 @@ test("moveToIndex: the row ends at the index asked, clamped to the list", () => 
     assert.deepEqual(moveToIndex(l, 1, 3), ["a", "c", "d", "b"]);
     assert.deepEqual(moveToIndex(l, 1, 99), ["a", "c", "d", "b"], "past the end: the last place");
     assert.equal(moveToIndex(l, 2, 2), l, "the same place: the same list");
+});
+
+test("Subir / Descer name their key only in a menu opened from the keyboard, where it works (UX-017)", () => {
+    assert.equal(stepHint(-1, true), "Alt+↑");
+    assert.equal(stepHint(1, true), "Alt+↓");
+    assert.equal(stepHint(-1, false), undefined, "after a right click no row has the focus");
 });
