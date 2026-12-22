@@ -300,6 +300,34 @@ test("what the operator reads counts in Portuguese, never 'arquivo(s)' (DEZ-245)
     rig.store.close();
 });
 
+test("Fazer backup agora copies the database off the main thread, and as before when it cannot (PERF-007)", async () => {
+    const { system, store, dataDir } = sys();
+    store.call("Song", "create", [{ title: "Hino" }]);
+    const real = store.backupTo;
+    let onMain = 0;
+    store.backupTo = (file) => { onMain += 1; real(file); };
+    await system.ops.backupNow(); // the button
+    assert.equal(onMain, 0, "main goes on serving the outputs");
+    const [a, b] = await Promise.all([system.backupSoon("manual"), system.backupSoon("manual")]);
+    assert.equal(onMain, 0);
+    assert.equal(a.file, b.file, "asked twice: one copy");
+    const copy = new (require("node:sqlite").DatabaseSync)(a.file, { readOnly: true });
+    assert.equal(copy.prepare("SELECT title FROM song").get().title, "Hino");
+    copy.close();
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, "backups")), [path.basename(a.file)]);
+    // No thread (or no database to open there): the copy is made as it was.
+    fs.rmSync(a.file);
+    const other = sys({}, { store: { pcId: store.pcId, backupTo: store.backupTo } });
+    const { file } = await other.system.backupSoon("manual");
+    assert.equal(onMain, 1);
+    assert.ok(fs.existsSync(file));
+    // Off: the opening one does not run.
+    const off = sys({ backup: { enabled: false } });
+    assert.equal(await off.system.backupSoon("ao abrir"), null);
+    off.store.close();
+    store.close();
+});
+
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
     const bodies = [];
     const failing = (message) => {

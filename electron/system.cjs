@@ -206,7 +206,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // Automatic backups (opening and closing the KERYX) can be turned off;
     // the manual one and a new folder's first always run.
     const AUTOMATIC = ["ao abrir", "ao fechar"];
-    function backupNow(reason) {
+    function backupNow(reason, prepared = null) {
         if (AUTOMATIC.includes(reason) && !prefs().enabled) {
             logger.info(`[keryx-backup] ${reason}: backup automático desligado`);
             return null;
@@ -220,7 +220,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         };
         if (fallback) fellBack("não estava disponível", "Conecte o pen drive");
         try {
-            const run = () => backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId, need: databaseSize() });
+            const run = () => backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId, need: databaseSize(), prepared: prepared && path.dirname(prepared) === path.join(dir, ".") ? prepared : null });
             let result;
             try {
                 result = run();
@@ -246,6 +246,19 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.\s]+$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
             throw err;
         }
+    }
+
+    // The same with the copy made off the main thread (backup.prepareBackup),
+    // so the outputs go on being served: the opening one and the button.
+    // Closing cannot wait: it uses backupNow. Asked twice, one copy.
+    let soon = null;
+    function backupSoon(reason) {
+        if (AUTOMATIC.includes(reason) && !prefs().enabled) return Promise.resolve(backupNow(reason));
+        soon ||= (async () => {
+            const prepared = await backup.prepareBackup({ from: path.join(dataDir, "keryx.db"), dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
+            return backupNow(reason, prepared);
+        })().finally(() => { soon = null; });
+        return soon;
     }
 
     // A backup of this computer from a day still to come: its date is wrong
@@ -616,6 +629,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 
     return {
         backupNow,
+        backupSoon,
         reports,
         backupMedia,
         notifications,
@@ -623,7 +637,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         performance,
         ops: {
             info: async () => info(),
-            backupNow: async () => { backupNow("manual"); return info(); },
+            backupNow: async () => { await backupSoon("manual"); return info(); },
             // Configurações › Console: this computer's choices.
             machineGet: async () => machineInfo(),
             machineSet: async (_event, { confirmClose, zoom } = {}) => {

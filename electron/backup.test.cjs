@@ -7,7 +7,7 @@ const yazl = require("yazl");
 const { DatabaseSync } = require("node:sqlite");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { runBackup, listBackups, newestFirst, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
+const { runBackup, prepareBackup, listBackups, newestFirst, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
 const { exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport, hasPendingImport, discardPendingImport, importWords } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-bk-"));
@@ -716,5 +716,26 @@ test("a media file that stops being readable half-way is left out too", async ()
     }
     assert.equal((await stageImport({ zipFile, dataDir: tmp() })).media, 1);
     assert.deepEqual(fs.readdirSync(source).filter((n) => n.includes("partial")), []);
+    store.close();
+});
+
+test("a copy prepared off the main thread takes the day's place; a leftover of one is cleaned (PERF-007)", async () => {
+    const data = tmp();
+    const store = openAt(data);
+    store.call("Song", "create", [{ title: "Hino" }]);
+    const dir = path.join(data, "backups");
+    const now = new Date(2026, 10, 2);
+    const prepared = await prepareBackup({ from: path.join(data, "keryx.db"), dir, owner: "pc1", now });
+    assert.equal(listBackups(dir).length, 0, "not a backup until it is whole and in place");
+    fs.writeFileSync(path.join(dir, "keryx-2026-11-01-pc1.db.bg.partial"), "a luz caiu");
+    const { file } = runBackup({ store: { backupTo: () => assert.fail("already copied") }, dir, owner: "pc1", now, prepared });
+    assert.deepEqual(fs.readdirSync(dir), [path.basename(file)]);
+    const copy = new DatabaseSync(file, { readOnly: true });
+    assert.equal(copy.prepare("SELECT title FROM song").get().title, "Hino");
+    copy.close();
+    const logged = [];
+    assert.equal(await prepareBackup({ from: path.join(data, "nada.db"), dir, owner: "pc1", now, log: (m) => logged.push(m) }), null);
+    assert.equal(logged.length, 1);
+    assert.deepEqual(fs.readdirSync(dir), [path.basename(file)]);
     store.close();
 });

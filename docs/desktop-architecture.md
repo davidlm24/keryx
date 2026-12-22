@@ -761,13 +761,24 @@ Original plan, for reference:
   (`keryx-YYYY-MM-DD.db`), the newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
-  than skipping. **Media** (2026-10-09): in a folder the church chose (not the
+  than skipping. **Which copies go and where** (2026-12-22): this computer's
+  last copy made comes first, one dated after today last (`newestFirst`: a
+  wrong clock never costs the copy just made; the bell asks for the date).
+  With the disk full, this computer's oldest copies give their place one at a
+  time, never the newest and only if they make the room; if the chosen folder
+  still has none, the day's copy goes to the default one and the bell says so.
+  The opening copy and "Fazer backup agora" are written by a worker thread on
+  a connection of its own (`prepareBackup`, `system.backupSoon`), so main goes
+  on serving the outputs; closing, and a thread that fails, copy on main as
+  before. The backup is still the whole database in one file, installed
+  Bibles included. **Media** (2026-10-09): in a folder the church chose (not the
   default one, which is on the same disk) the media folder is mirrored into
   `<folder>/media` (`mirrorMedia`): in the background on launch, with
   "Fazer backup agora" and when the folder changes, never on close (it cannot
   wait). Only new or changed files are copied (size and mtime; copies keep the
   source's times), each under a temporary name first; files deleted in KERYX
-  stay in the mirror. Settings shows the files, size and last copy.
+  stay in the mirror; a file that would leave less than three copies of the
+  database free (512 MB at least) stays out, and the bell says how many. Settings shows the files, size and last copy.
 - **Restaurar um backup** (2026-10-09, `archive.stageRestore`): Settings
   lists the folder's daily backups; one is staged like an import (copied to
   `pending-import/`, `quick_check`ed), with a media folder made of today's
@@ -783,9 +794,13 @@ Original plan, for reference:
   database is checked once more and swapped, a file another program holds
   tried again for about 3 seconds. A swap that fails puts the old data back
   **and ends there**: the staging goes too, and the box says to do it again.
-  After one that worked the bell says where the old data is.
+  After one that worked the bell says where the old data is. A `-wal` beside
+  the file restored comes along and is folded in, as is the live one before
+  it is set aside; a read-only mark on the backup is taken off its copy.
 - **Exportar tudo / Importar** (`electron/archive.cjs`): a zip with a
-  manifest, the database and `media/`. Import validates the zip (only
+  manifest, the database and `media/` (`zipWrite.cjs`, one writer for the
+  three zips: a media file that cannot be read stays out, named in the
+  manifest's `left` and in the toast). Import validates the zip (only
   expected names, so a path-traversal entry is refused; the database must pass
   `quick_check` and have KERYX tables), unpacks to `pending-import/`, and the
   next launch swaps it in *before* the database opens (Windows cannot replace

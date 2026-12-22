@@ -1040,7 +1040,7 @@ app.whenReady().then(async () => {
     // before anything of this session changes the data.
     if (splash) await splash.step("backup");
     try {
-        system.backupNow("ao abrir");
+        await system.backupSoon("ao abrir"); // off the main thread: the outputs' pages load meanwhile
     } catch { /* logged; the app still opens */ }
     if (!SMOKE) {
         bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));

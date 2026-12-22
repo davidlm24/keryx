@@ -4,6 +4,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { Worker } = require("node:worker_threads");
 
 const KEEP = 14;
 // How many daily backups the church keeps (Configurações › Backup): 3 to 90.
@@ -65,7 +66,8 @@ function ownerPart(owner) {
 // With the disk full, this computer's oldest copies give their place, one at a
 // time and never the newest, as long as they can make the room (`need`: what
 // the copy takes, else the size of the last one; DEZ-441).
-function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf }) {
+// `prepared`: the copy already made by prepareBackup, which only takes its place.
+function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null }) {
     fs.mkdirSync(dir, { recursive: true });
     const mine = ownerPart(owner);
     const final = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db`);
@@ -78,11 +80,20 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
     };
     // Its own copies cut short on another day (a crash, the power gone).
     for (const name of fs.readdirSync(dir)) {
-        if (name.endsWith(".db.partial") && NAME.exec(name.slice(0, -".partial".length))?.[2] === (mine || undefined)) fs.rmSync(path.join(dir, name), { force: true });
+        const whole = name.replace(/(\.bg)?\.partial$/, "");
+        if (whole === name || !NAME.test(whole) || (NAME.exec(whole)[2] || "") !== mine || path.join(dir, name) === prepared) continue;
+        try {
+            fs.rmSync(path.join(dir, name), { force: true });
+        } catch { /* still being written, off the main thread */ }
     }
+    let ready = prepared;
     for (;;) {
         try {
-            store.backupTo(temp);
+            if (ready) {
+                const from = ready;
+                ready = null;
+                try { fs.renameSync(from, temp); } catch { store.backupTo(temp); } // held a moment: copied here
+            } else store.backupTo(temp);
             fs.renameSync(temp, final);
             break;
         } catch (err) {
@@ -95,6 +106,42 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need
     }
     own().slice(keep).forEach(remove);
     return { file: final, removed };
+}
+
+// The copy written by a thread of its own, on a connection of its own (the
+// same VACUUM INTO, a consistent copy while the database is in use): half a
+// second for the 4 usual Bíblias on an SSD, several on a slow pen drive, and
+// the main process also serves the outputs' pages and the live state
+// (PERF-007). -> the file for runBackup, or null (logged): what fails here is
+// done again there, on the main thread, which knows about a full disk.
+const COPY = `const { workerData } = require("node:worker_threads");
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync(workerData.from, { readOnly: true });
+db.prepare("VACUUM INTO ?").run(workerData.to);
+db.close();`;
+async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout = 60000, log = () => {} }) {
+    const mine = ownerPart(owner);
+    const to = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db.bg.partial`);
+    let worker = null;
+    let timer = null;
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.rmSync(to, { force: true });
+        await new Promise((resolve, reject) => {
+            worker = new Worker(COPY, { eval: true, workerData: { from, to } });
+            worker.on("error", reject);
+            worker.on("exit", (code) => (code ? reject(new Error(`a cópia parou (${code})`)) : resolve()));
+            timer = setTimeout(() => reject(new Error("a cópia não respondeu")), timeout);
+        });
+        return to;
+    } catch (err) {
+        log(`[keryx-backup] cópia em segundo plano não feita: ${err.message}`);
+        await worker?.terminate().catch(() => {});
+        try { fs.rmSync(to, { force: true }); } catch { /* runBackup cleans it another day */ }
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // A full disk, as Windows says it and as SQLite does (VACUUM INTO).
@@ -168,4 +215,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, isFull, dayOf, dayStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, prepareBackup, isFull, dayOf, dayStamp, mirrorMedia, mirrorStats };
