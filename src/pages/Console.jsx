@@ -24,6 +24,7 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { givenTo } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -607,15 +608,19 @@ export default function Console() {
     // used to bring it back at the renderer's 45 % fallback).
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
     const padraoKey = JSON.stringify(fundoPadrao);
-    const padraoSent = useRef(undefined);
+    const padraoGiven = useRef({});
     const liveReady = Boolean(c.live);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
-        padraoSent.current = padraoKey;
+        if (!liveReady) return;
+        // In the modo treino it goes to the practice; leaving, one chosen
+        // meanwhile goes to the church's screens too (DEZ-011).
+        const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
+        padraoGiven.current = given;
+        if (was === padraoKey) return;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
-        const live = c.live;
+        const live = keryx.live.current() || c.live;
         if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");

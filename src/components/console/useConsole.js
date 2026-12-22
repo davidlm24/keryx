@@ -18,6 +18,7 @@ import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
+import { givenTo } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
@@ -323,6 +324,8 @@ export function useConsole() {
     // and never past Camadas' padlock.
     const liveRef = useRef(live);
     liveRef.current = live;
+    // O modo treino (startTraining, below).
+    const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
     // Letra automática (owner 2026-10-15, Rodada D4): while the song on air
     // follows its video, its playback or the live clock, the console moves
     // the slide when the source passes a mark (content.goTo auto: the
@@ -347,12 +350,13 @@ export function useConsole() {
         const id = setInterval(tick, 150);
         return () => clearInterval(id);
     }, [following, follow]);
-    const seenPrefs = useRef(null);
+    const seenPrefs = useRef({});
     useEffect(() => {
-        const prev = seenPrefs.current;
-        seenPrefs.current = bgPrefs;
-        if (prev === null) return;
-        const cur = liveRef.current;
+        // Changed while training: the church's Fundo takes it on leaving (DEZ-011).
+        const { was: prev, given } = givenTo(seenPrefs.current, bgPrefs, training);
+        seenPrefs.current = given;
+        if (!prev || prev === bgPrefs) return;
+        const cur = keryx.live.current() || liveRef.current;
         const bg = cur?.background;
         if (!bg || (bg.kind !== "image" && bg.kind !== "video") || layerLocked(cur, "background")) return;
         const look = backgroundLook(bgPrefs, bg.value);
@@ -368,7 +372,7 @@ export function useConsole() {
             if (v === null) delete next[k]; else next[k] = v;
         }
         if (changed) keryx.live.call("background.set", next).catch(() => {});
-    }, [bgPrefs]);
+    }, [bgPrefs, training]);
 
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
@@ -528,7 +532,6 @@ export function useConsole() {
     // reaches the screens or the phones; leaving drops it. Only in this
     // window, only in memory: a reload ends it too. Desfazer of what was on
     // the other side never crosses over.
-    const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
     const startTraining = useCallback(() => {
         if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return false; }
         forgetAirUndo();
