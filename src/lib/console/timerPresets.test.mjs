@@ -1,11 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { stageFromTool } from "./stage.js";
 import { BUILTIN_MINUTES, cleanMinutes, timerChoices, canKeepTimer, minutesLabel, ADJUST_STEPS } from "./timerPresets.js";
 
 test("the five that always come, in order", () => {
     assert.deepEqual(BUILTIN_MINUTES, [5, 10, 15, 30, 60]);
     assert.deepEqual(timerChoices([]).map((c) => c.minutes), [5, 10, 15, 30, 60]);
     assert.ok(timerChoices([]).every((c) => c.id === null));
+});
+
+test("a Setlist timer with seconds counts what its row says (DEZ-432)", () => {
+    const of = (duration) => { const s = stageFromTool("timer", { seconds: duration }); return [s.args.durationMs, s.title, s.id]; };
+    assert.deepEqual(of(30), [30000, "Timer 0:30", "tool:timer::0.5"]);
+    assert.deepEqual(of(90), [90000, "Timer 1:30", "tool:timer::1.5"]);
+    assert.equal(of(320)[0], 320000);
+    assert.equal(of(320)[1], "Timer 5:20");
+    assert.deepEqual(of(300), [300000, "Timer 5 min", "tool:timer::5"]);
+    // Asked in minutes, as the ready timers, the Escola and the phone do.
+    assert.equal(stageFromTool("timer", { minutes: 10 }).args.durationMs, 600000);
+    assert.equal(stageFromTool("timer").title, "Timer 5 min");
+    assert.equal(stageFromTool("clock").args.durationMs, undefined);
+    // The item's own seconds go to it (the hook is not mounted here).
+    const hook = readFileSync(new URL("../../components/console/useBuildStage.js", import.meta.url), "utf8");
+    assert.match(hook, /stageFromTool\("timer", \{ seconds: item\.duration \|\| 300 \}\)/);
 });
 
 test("minutes must be a whole number from 1 to 180", () => {
