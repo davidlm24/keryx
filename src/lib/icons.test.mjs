@@ -92,3 +92,14 @@ test("the markup for the drag ghost", () => {
     assert.match(svg, /<rect [^>]*\/><path d="M7 11V7a5 5 0 0 1 9.9-1"\/><\/svg>$/);
     assert.equal(iconMarkup("nope"), "");
 });
+
+// DEZ-449: a phone or a TV with no Object.hasOwn (Safari before 15.4, Chrome
+// before 93) opened /Remote and the outputs to a black page.
+test("icons are found without Object.hasOwn, and an unknown name draws nothing", () => {
+    const own = Object.hasOwn;
+    delete Object.hasOwn;
+    try {
+        for (const name of ICON_NAMES) assert.ok(Array.isArray(iconNode(name)), name);
+        for (const name of ["constructor", "toString", "__proto__", "nada", undefined]) assert.equal(iconNode(name), null, String(name));
+    } finally { Object.hasOwn = own; }
+});

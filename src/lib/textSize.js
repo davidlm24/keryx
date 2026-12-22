@@ -24,7 +24,7 @@ const toNumber = (v) => {
 // "4,8"), a preset's key ("large"); anything else (empty, unknown) is the
 // fallback. Clamped to SIZE_RANGE, rounded to 0.1.
 export function sizeCqw(v, fallback = DEFAULT_SIZE) {
-    if (typeof v === "string" && Object.hasOwn(SIZE_CQW, v)) return SIZE_CQW[v];
+    if (SIZE_CQW[v] > 0) return SIZE_CQW[v];
     const n = toNumber(v);
     return Number.isFinite(n) ? round1(clamp(n, SIZE_RANGE)) : fallback;
 }
@@ -50,7 +50,7 @@ export const sameSize = (a, b) => sizeCqw(a) === sizeCqw(b);
 export const LINE_HEIGHTS = { tight: 1.08, normal: 1.22, loose: 1.45 };
 export const LINE_HEIGHT_RANGE = [0.9, 2];
 export function lineHeightOf(v) {
-    if (typeof v === "string" && Object.hasOwn(LINE_HEIGHTS, v)) return LINE_HEIGHTS[v];
+    if (LINE_HEIGHTS[v] > 0) return LINE_HEIGHTS[v];
     const n = toNumber(v);
     return Number.isFinite(n) ? Math.round(clamp(n, LINE_HEIGHT_RANGE) * 100) / 100 : LINE_HEIGHTS.normal;
 }

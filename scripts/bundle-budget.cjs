@@ -29,6 +29,21 @@ const OUTPUT_PAGES = {
 // 0.3 kB; the same PR took ~10 kB off every output that draws backgrounds
 // (the shaders load on demand). Slimming /Remote is the real fix, still owed.
 const OUTPUT_BUDGET = 405_000;
+// Some of those pages open on a TV, a tablet or a phone of a few years ago.
+// Vite writes the syntax they know and adds nothing they lack: one call the
+// browser does not have and the page is black. So these are refused in what
+// the network's pages load, first or later (LATER); a lookbehind counts as
+// Vite writes it too, new RegExp("(?<=…)").
+const TOO_NEW = [
+    ["Object.hasOwn", /\bObject\.hasOwn\b/],
+    ["a lookbehind", /\(\?<[=!]/],
+    ["structuredClone", /\bstructuredClone\b/],
+    [".at()", /\.at\(/],
+    [".findLast()", /\.findLast(Index)?\(/],
+    [".toSorted() and the like", /\.to(Sorted|Reversed|Spliced)\(/],
+    [".groupBy()", /\b(Object|Map)\.groupBy\b/],
+];
+const LATER = /\/src\/(components\/(network|screen|projection)\/|lib\/generator(Shaders|Canvas)\.)/;
 // Only reported, never refused: what the console loads.
 const CONSOLE_PAGE = "src/pages/Console.jsx";
 
@@ -59,10 +74,11 @@ function pageLoad(chunks, module) {
 // (src/App.jsx lists them in the order the single bundle had, so the
 // console's ties with Tailwind's utilities resolve as before; a stylesheet a
 // lazy chunk brought would load after Tailwind). `chunks` also carry `css`,
-// the stylesheets Vite emitted for them.
+// the stylesheets Vite emitted for them, and `code` (TOO_NEW).
 function checkBundle(chunks, { pages = OUTPUT_PAGES, budget = OUTPUT_BUDGET } = {}) {
     const loads = {};
     const errors = [];
+    const onScreens = new Set(chunks.filter((c) => c.moduleIds.some((id) => LATER.test(posix(id)))).map((c) => c.fileName));
     for (const [path, module] of Object.entries(pages)) {
         const load = pageLoad(chunks, module);
         if (!load) {
@@ -70,10 +86,15 @@ function checkBundle(chunks, { pages = OUTPUT_PAGES, budget = OUTPUT_BUDGET } = 
             continue;
         }
         loads[path] = load.bytes;
+        load.files.forEach((f) => onScreens.add(f));
         if (load.bytes > budget) errors.push(`${path} loads ${kB(load.bytes)} of JS, over the outputs' budget of ${kB(budget)}: keep the console's code out of the output path (a lazy import), see scripts/bundle-budget.cjs.`);
     }
     for (const c of chunks) {
         if (!c.isEntry && c.css && c.css.length) errors.push(`${c.css.join(", ")} loads with ${c.fileName}, after Tailwind: import the stylesheet in src/App.jsx's list.`);
+    }
+    for (const c of chunks) {
+        if (!onScreens.has(c.fileName)) continue;
+        for (const [name, re] of TOO_NEW) if (re.test(c.code || "")) errors.push(`${c.fileName} uses ${name}, which an older TV, tablet or phone on the network does not have (${c.moduleIds.map(posix).filter((id) => id.includes("/src/")).slice(0, 4).map((id) => id.split("/src/")[1]).join(", ")}…): write it another way.`);
     }
     return { loads, errors };
 }
@@ -100,6 +121,7 @@ function bundleBudget() {
                 imports: c.imports,
                 moduleIds: c.moduleIds,
                 bytes: Buffer.byteLength(c.code),
+                code: c.code,
                 css: [...(c.viteMetadata?.importedCss || [])],
             }));
             const { loads, errors } = checkBundle(chunks);
