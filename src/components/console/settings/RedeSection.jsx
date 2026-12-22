@@ -88,7 +88,7 @@ export default function RedeSection({ c, askText = null }) {
     const turn = async (on) => {
         const now = await run("setEnabled", on);
         if (!now?.hasPin || info.hasPin) return;
-        c.say("Telas na rede ligadas com um PIN. Cada aparelho pede uma vez.");
+        if (now.running) c.say("Telas na rede ligadas com um PIN. Cada aparelho pede uma vez.");
         revealPin();
     };
     const copy = (url) => {
