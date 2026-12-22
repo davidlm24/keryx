@@ -1465,7 +1465,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     - **An older KERYX over a newer database** (the old installer run again, a
       newer computer's backup): a column it does not know is never sent, and a
       remote change updates only the columns it knows, so the newer ones stay
-      whole. Versions up to 0.2.38 do send them, a JSON column as text: it is
+      whole, at the version they had: what changed in them meanwhile is parked
+      and filled in by the next update. Versions up to 0.2.38 do send them, a JSON column as text: it is
       read as what it holds (`healed`). **Accepted limit:** the empty value such
       a version sends after a remote change cannot be told from a clearing.
     - **An older receiver (up to 0.2.38)** ignores `versions` and takes a line
