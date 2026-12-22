@@ -16,7 +16,8 @@ import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
 import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
-import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
+import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
+import { chordLinesToInline, keyChords } from "@/lib/cifra";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
@@ -333,9 +334,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
     const importCifraInline = async () => {
-        const raw = cifraText.trim();
-        if (!raw) return;
-        const inline = chordLinesToInline(raw);
+        // Never trimmed first: the spaces before the first chord are its column.
+        if (!cifraText.trim()) return;
+        const inline = chordLinesToInline(cifraText);
         if (!hasInlineChords(inline)) { c.say("Nenhum acorde sobre a letra encontrado; use Só a letra."); return; }
         if (!(await confirmCifraReplace())) return;
         set({ lyrics: inline, chords: "" });
@@ -347,8 +348,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // The legacy chords block merged into the lyrics as inline chords; the
     // block empties and goes, so the chords live in one place (C-19).
     const chordsToInline = () => {
-        const raw = (song.chords || "").trim();
-        if (!raw) return;
+        const raw = song.chords || "";
+        if (!raw.trim()) return;
         if (hasInlineChords(song.lyrics || "")) { c.say("A letra já tem acordes ([G]) · apague a cifra separada se ela sobrou."); return; }
         const hasLyricLines = raw.split("\n").some((l) => l.trim() && !isChordLine(l));
         if (!hasLyricLines) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
