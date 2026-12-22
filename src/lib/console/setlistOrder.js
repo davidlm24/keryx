@@ -17,17 +17,5 @@ export function placesOf(list, at = (list || []).length, room = 0) {
 // item taken out on another computer left a hole.
 export const endPlace = (items) => (items || []).reduce((n, it) => Math.max(n, (it.order ?? -1) + 1), 0);
 
-// store: keryx.entities.ServiceItem. An item another computer took out in
-// that moment would refuse them all: the ones still there go, once more.
-export async function savePlaces(store, places) {
-    if (!places.length) return;
-    try {
-        await store.bulkUpdate(places);
-    } catch (err) {
-        if (err?.status !== 404) throw err;
-        const here = new Set((await store.filter({ id: places.map((p) => p.id) })).map((r) => r.id));
-        const left = places.filter((p) => here.has(p.id));
-        if (left.length === places.length) throw err;
-        if (left.length) await store.bulkUpdate(left);
-    }
-}
+// store: keryx.entities.ServiceItem; places: placesOf's.
+export { saveTogether as savePlaces } from "./saveTogether.js";

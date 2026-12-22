@@ -6,7 +6,7 @@
 // DEZ-055). No list of cultos shows it (cultosOf), and the oldest always
 // wins. Pure but for the store it is given: tested in joinSetlists.test.mjs.
 import { CONSOLE_KIND, mergePlan, mergedOrders } from "./consoleSetlist.js";
-import { savePlaces } from "./setlistOrder.js";
+import { saveTogether } from "./saveTogether.js";
 
 async function joinOnce(store) {
     const rows = await store.Service.filter({ service_type: CONSOLE_KIND });
@@ -16,10 +16,10 @@ async function joinOnce(store) {
         const items = await store.ServiceItem.filter({ serviceId: id }, "order");
         if (items.length) {
             const have = await store.ServiceItem.filter({ serviceId: plan.keep });
-            await savePlaces(store.ServiceItem, mergedOrders(have, items).map((it) => ({ ...it, serviceId: plan.keep })));
+            await saveTogether(store.ServiceItem, mergedOrders(have, items).map((it) => ({ ...it, serviceId: plan.keep })));
         }
         const messages = await store.ServiceMessage.filter({ serviceId: id });
-        await savePlaces(store.ServiceMessage, messages.map((m) => ({ id: m.id, serviceId: plan.keep })));
+        await saveTogether(store.ServiceMessage, messages.map((m) => ({ id: m.id, serviceId: plan.keep })));
         // Its notes after the kept row's, its papel de parede and theme where
         // that one has none; then off it, so what is taken off the kept row
         // later does not come back. Autoplay stays the kept row's: a list

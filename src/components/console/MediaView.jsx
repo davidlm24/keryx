@@ -32,6 +32,7 @@ import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
 import { usePrefs } from "@/hooks/useUser";
 import { mediaCategoryOf, managedMediaCategories, mediaCategoriesInUse, FALLBACK_CATEGORY } from "@/lib/console/mediaCategories";
+import { moveMedia } from "@/lib/console/categoryMoves";
 import FilterChips from "./library/FilterChips";
 import { MediaCategories } from "./library/FundoCategories";
 import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouTubeJobs";
@@ -258,7 +259,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             .then(() => c.say("Desvinculado do YouTube.", { label: "Desfazer", run: () => keryx.entities.Media.update(m.id, { source_url: was }).catch(fail) }))
             .catch(fail);
     };
-    const recategorise = (value, rows = picked) => Promise.all(rows.map((m) => keryx.entities.Media.update(m.id, { category: value }))).then(() => c.say(`Categoria: ${value}.`)).catch(fail);
+    const recategorise = (value, rows = picked) => moveMedia(keryx.entities.Media, rows, value).then(() => c.say(`Categoria: ${value}.`)).catch(fail);
     // Excluir asks first (useConfirm, as every Excluir does); the files stay
     // in the media folder.
     // One question for one file or many (bulkActions.js, M5 = A): it names
