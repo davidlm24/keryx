@@ -28,6 +28,21 @@ export function netName(client) {
     if (client.screenId) return client.name || `Tela na rede · ${ip}`;
     return client.label || "Tela na rede";
 }
+// The oldest browser a network screen may have (owner 2026-12-22, mark 12):
+// the documents name it too. One below it says so on its stream (`old`,
+// electron/oldBrowser.cjs): 1 = it draws, with a few tints plain; 2 = the
+// notice covers it.
+export const BROWSER_MIN = "Chrome 111 ou Safari 16.4";
+const OLD_WORDS = "Conectada · navegador antigo";
+// Telas na rede's row of a connected screen: its state (with its page, unless
+// that is the row's own title) and the rest of the line.
+export function netState(client) {
+    return {
+        old: Boolean(client.old),
+        text: client.old ? OLD_WORDS : client.screenId ? `Conectada · ${client.label || "Página inicial"}` : "Conectada",
+        rest: `${client.ip}${client.screenId && !client.name ? " · ainda sem nome" : ""} · desde ${hhmm(client.since)}`,
+    };
+}
 export const localId = (key) => `${LOCAL}${key}`;
 
 // A phone on /Remote (the Controle or the Equipe) is a companion, never a
@@ -69,7 +84,7 @@ export function remember(seen, { outputs = [], clients = null }, now) {
     for (const cl of screenClients(clients)) {
         const id = netId(cl);
         present.add(id);
-        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", failedAt: cl.failed ? seen[id]?.failedAt || now : null, missingAt: null, droppedAt: null });
+        put(id, { kind: "net", key: id, name: netName(cl), ip: String(cl.ip || "").replace(/^::ffff:/, ""), screen: cl.screen || "", page: cl.label || "", screenId: cl.screenId || null, agent: cl.agent || "", old: cl.old || 0, failedAt: cl.failed ? seen[id]?.failedAt || now : null, missingAt: null, droppedAt: null });
     }
     // An id that turned out to be two windows' (electron/lan.cjs): its row is
     // now theirs, by address and page; it did not drop.
@@ -158,6 +173,7 @@ export function rowStatus(row, { locked = false } = {}) {
     if (!row.local) {
         if (row.state === "disconnected") return { switchOn: null, text: `Desconectada às ${hhmm(row.droppedAt)}`, tone: "warn", hint: "A tela volta sozinha quando a rede voltar." };
         if (row.state === "failed") return { switchOn: null, text: "Falhou", tone: "warn", hint: "A página parou de desenhar; ela tenta de novo sozinha." };
+        if (row.old) return { switchOn: null, text: OLD_WORDS, tone: "warn", hint: `${row.old === 2 ? "Não mostra a projeção. " : ""}O mínimo é ${BROWSER_MIN}.` };
         return { switchOn: null, text: "Conectada", tone: locked ? "rh" : "ok", hint: null };
     }
     if (row.state === "reconnecting") return { switchOn: true, text: "Tela desligada", tone: "warn", hint: "volta sozinha quando ela ligar" };
@@ -249,8 +265,8 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
             id: v.key, local: false, key: v.key, name: v.name, ip: v.ip, screen: v.screen, screenId: v.screenId || null, page: v.page || "",
             kind: isTablet(v.agent) ? "tablet" : "tv",
             role: v.screen === "/VideoProjection" ? "media" : "lyrics", group: groupOf(v.screen),
-            state, problem: state !== "connected", droppedAt: v.droppedAt || v.failedAt || null,
-            shows: state === "connected" ? showsNow(v.screen) : null,
+            state, problem: state !== "connected", droppedAt: v.droppedAt || v.failedAt || null, old: v.old || 0,
+            shows: state === "connected" && v.old !== 2 ? showsNow(v.screen) : null,
             meta: `Rede · ${v.ip}`,
         });
     }
@@ -273,10 +289,11 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
     // A connected screen whose rule leaves the item out does not count as
     // showing it; `why` says which and what it receives. One that is not for
     // that kind of item counts nowhere: not in the sum, and no warning — but
-    // no screen left showing it is "nenhuma tela", amber (DEZ-292).
+    // no screen left showing it is "nenhuma tela", amber (DEZ-292). Nor does
+    // one behind the notice of a browser too old, whatever its page.
     const left = new Map(leaving.map((l) => [l.page, l]));
-    const leftRows = rows.filter((r) => r.state === "connected" && left.has(r.local ? r.key : r.screen));
-    const apart = rows.filter((r) => { const page = r.local ? r.key : r.screen; return r.state === "connected" && screens[page]?.shows === false && !left.has(page); }).length;
+    const leftRows = rows.filter((r) => r.state === "connected" && r.old !== 2 && left.has(r.local ? r.key : r.screen));
+    const apart = rows.filter((r) => { const page = r.local ? r.key : r.screen; return r.state === "connected" && (r.old === 2 || (screens[page]?.shows === false && !left.has(page))); }).length;
     const showing = connected - leftRows.length - apart;
     const why = [...new Set(leftRows.map((r) => r.local ? r.key : r.screen))].map((page) => {
         const l = left.get(page);

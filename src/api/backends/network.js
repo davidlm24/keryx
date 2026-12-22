@@ -143,10 +143,11 @@ export function createNetworkBridge() {
         // Which page this screen shows, for the console's list of screens,
         // and this screen's own id (the console names it and sends it to a
         // page). &failed=1: its page throws while drawing (screenGuard.js).
+        // keryxOld ("&old=1"): a browser below the minimum (electron/oldBrowser.cjs).
         const id = ownId("localStorage");
         const win = ownId("sessionStorage");
         const picked = pickedHere();
-        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}&win=${win}` : ""}${picked ? "&picked=1" : ""}${failedTimes() ? "&failed=1" : ""}`);
+        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}&win=${win}` : ""}${picked ? "&picked=1" : ""}${failedTimes() ? "&failed=1" : ""}${window.keryxOld || ""}`);
         source.onmessage = (event) => {
             heard();
             let change;

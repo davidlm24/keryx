@@ -69,8 +69,13 @@ Mac/Linux builds (the layout allows them, the work doesn't include them).
 └──────────────────────────────────────────────────────────────────────┘
           │ Wi-Fi, same bundle, screen routes only, optional PIN
           ▼
-   tablets / smart TVs / stage monitor PC  (any browser)
+   tablets / smart TVs / stage monitor PC  (a browser of 2023 on)
 ```
+
+The oldest browser of a network screen is Chrome 111 or Safari 16.4 (container
+units, `color-mix`): the page served checks it before the app loads
+(`electron/oldBrowser.cjs`), and one below it says so on the device and in the
+console.
 
 One React bundle runs in three places: the operator window, the output
 windows, and browsers on the local network. What differs is the transport
@@ -733,7 +738,8 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   permission the first time). It is a separate server from the loopback one.
 - It serves `index.html` only for `/` and the network screens
   (`NETWORK_SCREENS`: Projeção, Letras, Palco, Vídeo, Avisos, Pastor,
-  Transmissão), injecting `window.keryxLan = true`. Operator pages get a 404.
+  Transmissão), injecting `window.keryxLan = true` and the check of the browser
+  (`oldBrowser.cjs`). Operator pages get a 404.
   Assets and media are served; nothing outside `dist/` and `media/`.
 - `/api/db` is read-only and answers only the rows the screens' pages draw
   from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,

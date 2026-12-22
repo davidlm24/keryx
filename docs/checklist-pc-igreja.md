@@ -14,7 +14,7 @@ Use o **KERYX instalado**, não o modo de desenvolvimento: alguns itens só exis
 ## 2. Telas na rede e Transmissão no OBS
 
 1. Em Configurações › Telas na rede, ligue as telas na rede e confira o endereço que aparece.
-2. Num tablet ou celular do mesmo Wi-Fi, abra o endereço. Deve aparecer a página inicial com o nome da igreja.
+2. Num tablet ou celular do mesmo Wi-Fi, abra o endereço. Deve aparecer a página inicial com o nome da igreja. O navegador precisa ser de 2023 para cá (Chrome 111 ou Safari 16.4). Faça o mesmo **na TV do palco de verdade**, abrindo o Palco: a letra deve sair grande; uma TV antiga demais diz "Este navegador é antigo demais", e em Saídas ela aparece como "Conectada · navegador antigo".
 3. Em Telas na rede › Transmissão › **Ajustes**, mude a cor da faixa para algo bem visível (por exemplo, vermelho) e a posição para **Em cima**. A prévia deve mudar na hora.
 4. No OBS, adicione uma **Fonte de navegador** com o endereço de Transmissão, 1920 × 1080. Escreva algo num slide do console (uma letra, por exemplo).
 5. **Transparência:** a legenda deve aparecer sobre a imagem da câmera, com o fundo ao redor transparente. Se o fundo aparecer preto ou branco, anote: é o item "OBS transparency (#51)" ainda por confirmar.

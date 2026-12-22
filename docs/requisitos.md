@@ -17,6 +17,7 @@
 | Disco | SSD, 2 GB livres + as mídias da igreja | SSD, 20 GB livres ou mais |
 | Telas | Console em 1366 × 768 + 1 saída (HDMI) | Console em 1920 × 1080 + 2 saídas |
 | Rede | Opcional (instalar Bíblias, atualizações, sincronização) | Wi-Fi ou cabo, para telas na rede e o celular |
+| TVs, tablets e celulares na rede | Navegador de 2023 para cá: Chrome 111 ou Safari 16.4 | O navegador atualizado, ou um computador ligado na TV |
 
 ## De onde vêm esses números
 
@@ -39,6 +40,11 @@
   Bíblias (ou lê-las online), atualizar o KERYX e sincronizar os computadores
   pela conta Google da igreja. As telas na rede e o controle remoto usam a
   rede local (porta 7701).
+- **TVs e tablets na rede:** as telas usam tamanhos e cores que os navegadores
+  só têm desde 2023. Uma TV mais antiga mostra "Este navegador é antigo
+  demais" no lugar da tela (ou, se só faltarem alguns tons, desenha), e o
+  console diz "Conectada · navegador antigo". A Transmissão no OBS funciona do
+  OBS 28 em diante.
 
 ## Como medir (o teste de 3 horas)
 

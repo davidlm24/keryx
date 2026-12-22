@@ -200,7 +200,9 @@ once whether KERYX may use the network: allow it on private networks. An
 optional PIN keeps other devices on the Wi-Fi out. Screens can only view: the
 console is never served to the network, and screens cannot write. Available:
 Projeção, Letras, Palco, Vídeo, Avisos, Pastor, Transmissão. The console
-lists the screens connected right now in the Saídas popover.
+lists the screens connected right now in the Saídas popover. The browser has to
+be of 2023 or newer (Chrome 111 or Safari 16.4): an older one says so on its own
+screen, and the console marks it "navegador antigo".
 
 ### Bible text
 
