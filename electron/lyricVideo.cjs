@@ -336,7 +336,8 @@ function createLyricVideo({ BrowserWindow, dialog, url, webPreferences, toolsDir
             if (diskIsFull(err)) fail(j, "Falta espaço no disco deste computador para desenhar os slides. Libere espaço e tente de novo.");
             else if (j.phase === "frames") throw err;
         }
-        if (j.phase !== "frames") { cleanup(j); return { ok: false }; }
+        if (!running(j)) cleanup(j);
+        if (j.phase !== "frames") return { ok: false };
         j.frames.set(String(frame), file);
         const count = (j.doc.content?.slides || []).length + 1;
         tell(j, { pct: Math.round((j.frames.size / count) * 100) });
