@@ -106,7 +106,9 @@ function startStaticServer({ root, mediaDir, bundledDir, host, port }) {
 
         let pathname;
         try {
-            pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+            // Joined, not resolved: "//x/media/a.html" is a path here, never
+            // "/media/a.html" of a host called x (isAppPage reads the same).
+            pathname = decodeURIComponent(new URL(`http://localhost${req.url}`).pathname);
         } catch {
             res.writeHead(400).end();
             return;

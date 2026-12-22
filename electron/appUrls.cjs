@@ -7,11 +7,14 @@
 
 const { MEDIA_PREFIX } = require("./server.cjs");
 
-// The path as the server reads it (decoded), so "/%6dedia/" is no way around.
+// The path as the server reads it (decoded), so "/%6dedia/" is no way around;
+// nor is a doubled slash, which can be read as the name of another computer
+// ("//x/media/a.html" is "/media/a.html" of x). No page of ours has one.
 function isAppPage(url, appOrigin) {
     try {
         const u = new URL(url);
-        return u.origin === appOrigin && !decodeURIComponent(u.pathname).startsWith(MEDIA_PREFIX);
+        const pathname = decodeURIComponent(u.pathname);
+        return u.origin === appOrigin && !pathname.startsWith("//") && !pathname.startsWith(MEDIA_PREFIX);
     } catch {
         return false;
     }

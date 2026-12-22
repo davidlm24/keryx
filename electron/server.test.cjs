@@ -52,3 +52,15 @@ test("pictures, videos, sounds, fonts and PDFs keep their type and their ranges"
     assert.equal((await get("/Console")).h("content-type"), "text/html; charset=utf-8");
     assert.equal((await get("/app.js")).h("content-security-policy"), null);
 });
+
+// The library answered at "//anything/media/…", an address the page guard
+// (appUrls.cjs) read as one of the app's own pages.
+test("a doubled slash is no other door to the media library (DEZ-074)", async (t) => {
+    const get = await started(t);
+    for (const p of ["//media/media/pagina.html", "//x/media/pagina.html", "//x/media/a.png"]) {
+        const r = await get(p);
+        assert.equal(r.status, 404, p);
+        assert.notEqual(r.body, "0123456789", p);
+    }
+    assert.equal((await get("/media/a.png?v=2")).status, 200, "an address with a query is still the file");
+});
