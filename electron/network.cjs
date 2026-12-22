@@ -3,6 +3,7 @@
 // Wi-Fi is a choice, and Windows asks for firewall permission the first time.
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
 const { createLanServer, lanAddresses, NETWORK_SCREENS } = require("./lan.cjs");
 const { createFirewall } = require("./firewall.cjs");
 const { createDevices } = require("./phoneDevices.cjs");
@@ -15,6 +16,11 @@ const PIN = /^\d{4,8}$/;
 // The controle remoto's code: six digits from the system's random source.
 const newRemoteCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 const newRemoteSecret = () => crypto.randomBytes(32).toString("hex");
+
+// When this KERYX was built: a clock before it is wrong (seenClock.cjs).
+function builtAt() {
+    try { return fs.statSync(process.execPath).mtimeMs; } catch { return 0; }
+}
 
 function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null }) {
     if (port === undefined || Number.isNaN(port)) port = DEFAULT_PORT;
@@ -30,8 +36,10 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
     };
     const save = (patch) => settings.set(SETTINGS_KEY, { ...config(), ...patch });
 
+    const floor = builtAt();
     // The phones paired by QR ("network".devices, this computer's alone).
     const devices = createDevices({
+        floor,
         load: () => config().devices || [], save: (rows) => save({ devices: rows }),
         // Invite links (N9): only their hash, kept so a link outlives a restart.
         loadInvites: () => config().invites || [], saveInvites: (rows) => save({ invites: rows }),
@@ -39,6 +47,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
     // The screens on the network by their own id ("network".screens, this
     // computer's alone): their names and the page chosen for each (R1–R3).
     const screens = createScreens({
+        floor,
         load: () => config().screens || {}, save: (map) => save({ screens: map }),
         pages: NETWORK_SCREENS.map((s) => s.path),
     });

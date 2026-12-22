@@ -49,6 +49,42 @@ test("seen: a new screen is saved at once, then at most every 10 minutes; flush 
     assert.equal(box.writes, writes + 2, "past 10 minutes: saved");
 });
 
+// DEZ-320, as the phones': a start with the clock years behind.
+test("a clock in the past never makes a screen look forgotten", () => {
+    const OTHER = "b1b2c3d4e5f6a7b8";
+    const NEW = "c1b2c3d4e5f6a7b8";
+    let t = Date.parse("2026-12-18T19:00:00Z");
+    const box = { saved: {} };
+    const open = (floor = 0) => createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: PAGES, now: () => t, floor });
+    const friday = open();
+    friday.setPage(ID, "/StageView");
+    friday.rename(ID, "TV do palco");
+    friday.rename(OTHER, "TV do hall");
+    t = Date.parse("2021-01-01T00:00:00Z");
+    const sunday = open(Date.parse("2026-12-01T00:00:00Z"));
+    sunday.seen(ID);
+    sunday.seen(NEW);
+    sunday.seen(ID);
+    sunday.flush();
+    assert.equal(box.saved[ID].lastSeen, "2026-12-18T19:00:00.000Z", "never backwards");
+    t = Date.parse("2026-12-20T18:00:00Z");
+    for (const run of [sunday, open()]) {
+        assert.equal(run.get(ID).name, "TV do palco");
+        assert.equal(run.get(ID).page, "/StageView");
+        assert.equal(run.get(OTHER).name, "TV do hall");
+        assert.ok(run.get(NEW), "first seen that morning");
+    }
+    // Nothing known to compare with: seen in this run, it stays.
+    box.saved = {};
+    t = Date.parse("2021-01-01T00:00:00Z");
+    const alone = open();
+    alone.rename(ID, "TV do palco");
+    t = Date.parse("2026-12-20T18:00:00Z");
+    alone.seen(OTHER);
+    assert.equal(alone.get(ID).name, "TV do palco");
+    assert.ok(box.saved[ID], "and is kept when the list is written");
+});
+
 test("normalizeScreens: bad rows, unknown pages and stale screens go; 30 at most", () => {
     const now = Date.parse("2026-11-15T19:00:00Z");
     const pages = new Set(PAGES);

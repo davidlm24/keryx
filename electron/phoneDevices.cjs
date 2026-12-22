@@ -16,7 +16,8 @@
 //     10 minutes per device (and on stop): a phone polling every few seconds
 //     never rewrites settings.json.
 //   - a device not seen for 180 days leaves by itself (M2 = A); 30 at most per
-//     computer (the oldest seen goes first).
+//     computer (the oldest seen goes first). A clock that starts in the past
+//     never makes one look forgotten (seenClock.cjs).
 //   - an invite (owner 2026-11-08, "mais simples" N9 = A): the same ticket
 //     sent as a link (WhatsApp, Copiar link) so nobody walks to the sound
 //     booth — 24 hours, one phone. Unlike the QR it outlives a restart (the
@@ -27,6 +28,7 @@
 // Pure Node, unit tested (phoneDevices.test.cjs).
 
 const crypto = require("node:crypto");
+const { createSeenClock } = require("./seenClock.cjs");
 
 // The Púlpito (owner 2026-11-30, quadro 4 = C) is a paired phone only: no
 // code of its own, under the Controle's door (lan.cjs roleOn).
@@ -63,21 +65,23 @@ function cleanName(value) {
     return [...one].slice(0, NAME_MAX).join("").trim();
 }
 
-// A saved list, checked: rows with every field, at most MAX_DEVICES, none stale.
-function normalizeDevices(list, now = Date.now()) {
+// A saved list, checked: rows with every field, at most MAX_DEVICES, none
+// stale (alive: the ids seen in this run, which never are).
+function normalizeDevices(list, now = Date.now(), alive = new Set()) {
     const rows = (Array.isArray(list) ? list : []).filter((d) => d && typeof d.id === "string" && /^[a-f0-9]{16}$/.test(d.id)
         && ROLES.has(d.role) && typeof d.hash === "string" && /^[a-f0-9]{64}$/.test(d.hash));
     const seen = (d) => Date.parse(d.lastSeen || d.createdAt || "") || 0;
-    return rows.filter((d) => now - seen(d) < STALE_MS)
+    return rows.filter((d) => alive.has(d.id) || now - seen(d) < STALE_MS)
         .sort((a, b) => seen(b) - seen(a))
         .slice(0, MAX_DEVICES)
         .map((d) => ({ id: d.id, role: d.role, name: cleanName(d.name) || deviceName(d.agent), hash: d.hash, createdAt: d.createdAt || "", lastSeen: d.lastSeen || d.createdAt || "", agent: String(d.agent || "").slice(0, 120) }));
 }
 
 // load() -> the saved array; save(array) writes it; loadInvites/saveInvites
-// the same for the invites (none given: invites live in memory). now() for
-// the tests.
-function createDevices({ load, save, loadInvites = null, saveInvites = null, now = () => Date.now() } = {}) {
+// the same for the invites (none given: invites live in memory). floor: the
+// clock is wrong before it (seenClock.cjs). now() for the tests.
+function createDevices({ load, save, loadInvites = null, saveInvites = null, now = () => Date.now(), floor = 0 } = {}) {
+    const clock = createSeenClock({ now, floor });
     const memInvites = { rows: [] };
     const invites = () => (loadInvites ? loadInvites() : memInvites.rows)
         .filter((v) => v && typeof v.hash === "string" && ROLES.has(v.role) && Number(v.expires) > now());
@@ -87,9 +91,8 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
     const tickets = new Map(); // ticket -> { role, expires, deviceId }
     const pending = new Map(); // id -> lastSeen not saved yet
     const savedAt = new Map(); // id -> when its lastSeen was saved
-    const iso = () => new Date(now()).toISOString();
 
-    const read = () => normalizeDevices(load(), now()).map((d) => (pending.has(d.id) ? { ...d, lastSeen: pending.get(d.id) } : d));
+    const read = () => normalizeDevices(load(), now(), clock.alive).map((d) => (pending.has(d.id) ? { ...d, lastSeen: pending.get(d.id) } : d));
     const write = (rows) => { save(rows); for (const d of rows) { pending.delete(d.id); savedAt.set(d.id, now()); } };
     const dropOld = () => { for (const [t, v] of tickets) if (v.expires <= now() && !v.deviceId) tickets.delete(t); };
 
@@ -147,9 +150,10 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             if (t.deviceId || t.expires <= now()) return null;
             const id = crypto.randomBytes(8).toString("hex");
             const secret = crypto.randomBytes(32).toString("base64url");
-            const at = iso();
+            const known = read();
+            const at = clock.seen(id, "", known.map((d) => d.lastSeen));
             const device = { id, role: t.role, name: cleanName(name) || deviceName(agent), hash: hashOf(secret), createdAt: at, lastSeen: at, agent: String(agent).slice(0, 120) };
-            const rows = [device, ...read()].slice(0, MAX_DEVICES);
+            const rows = [device, ...known].slice(0, MAX_DEVICES);
             write(rows);
             t.deviceId = id;
             // A spent ticket is kept until it would have expired, for the
@@ -163,7 +167,7 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             if (!m) return null;
             const d = read().find((x) => x.id === m[1]);
             if (!d || !sameHex(hashOf(m[2]), d.hash)) return null;
-            const at = iso();
+            const at = clock.seen(d.id, d.lastSeen);
             pending.set(d.id, at);
             if (now() - (savedAt.get(d.id) || 0) >= SAVE_EVERY_MS) write(read());
             return { ...d, lastSeen: at };
