@@ -1121,8 +1121,15 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      the main process can ring the bell): the same title and lyrics once
      case, accents, punctuation, chords and spacing are set aside. The
      section lists them; **Juntar em uma** keeps the newest copy, points
-     every setlist item, template item and history row at it and deletes
-     the others (`mergePlan`, after `useConfirm`); **Manter as duas**
+     every setlist item, template item, history row and pedido at it and
+     deletes the others (`mergePlan`, after `useConfirm`). The copy that
+     stays takes first what only the others had (`patch`, 2026-12-22,
+     DEZ-039): the lyrics with their chords, slides and marks as one block,
+     the playback with its Início, Fim and modes as another — both from the
+     same copy when it has marks, which belong to its file and its lines —,
+     the empty single fields, the plays added up; what two copies have
+     differently and only one keeps (`lost`) is said in the question
+     (`mergeText`). **Manter as duas**
      keeps them on every computer (`User.song_duplicates_kept`, a church
      field of pairs "a|b"). On a computer that syncs the Biblioteca says
      "parece repetida" in the row, and its menu has "Ver as repetidas…".
