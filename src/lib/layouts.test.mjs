@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
-    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
+    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
 import { upgradeDesign, DESIGN_V } from "./layouts.js";
 
@@ -170,6 +170,15 @@ test("elementItems", () => {
     const ctx = layoutContext({ live: null, now: T0, upcoming: [1, 2, 3, 4] });
     assert.deepEqual(elementItems(normalizeElement({ type: "next_items", props: { count: 2 } }), ctx), [1, 2]);
     assert.deepEqual(elementItems(normalizeElement({ type: "next_items", props: { count: 0 } }), ctx), [1]);
+});
+
+test("nothing to list: the end of the Setlist, an empty one, or one not known yet (DEZ-235)", () => {
+    const says = (hasService) => noItemsText(layoutContext({ live: null, now: T0, hasService }));
+    assert.equal(says(true), "Fim da setlist.");
+    assert.equal(says(false), "A Setlist está vazia.");
+    // No culto active and nothing sent: the console's shared Setlist, not known here.
+    assert.equal(says(null), "A lista aparece quando o primeiro item for ao ar.");
+    assert.equal(noItemsText(layoutContext({ live: null, now: T0 })), says(null));
 });
 
 test("snapRect: edges, centre and other elements", () => {

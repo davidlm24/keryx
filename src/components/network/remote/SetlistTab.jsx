@@ -108,7 +108,7 @@ export default function SetlistTab({ live, state, caps, c, onRefresh, onBible, a
                 </div>
                 <Toggle title="Avançar sozinho" sub="Quando o item no ar termina, o próximo vai ao ar." on={Boolean(state.autoplay)} busy={c.busy.has("autoplay")}
                     onChange={() => c.run("autoplay", "setlist.autoplay", { on: !state.autoplay }).then((r) => { if (r?.ok) onRefresh?.(); })} />
-                {!rows.length && <p className="rm-empty">{service ? `${service}: nenhum item na setlist.` : "Nenhum culto escolhido no console."}</p>}
+                {!rows.length && <p className="rm-empty">A Setlist está vazia.</p>}
                 <ul className="rm-list" role="list" ref={list}>
                     {rows.map((r, i) => (r.section
                         ? (

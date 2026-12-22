@@ -400,13 +400,14 @@ export function videoOnAir(live) {
 }
 
 // Everything the elements read, computed once per frame from the live state
-// (and what the page adds: the Setlist's next items, the church). Pure.
+// (and what the page adds: the Setlist's next items, whether it has any —
+// `hasService`, for noItemsText —, the church). Pure.
 // `elements`: the drawing's — with a "Com vídeo no ar" element in it (not
 // hidden) and a video on air, the video takes the lyrics' place (owner
 // 2026-11-15, V2 = A): what is on air reads as the video (its title, how
 // far it played, the Setlist's next item as the Próximo), so the lyrics,
 // chords and parts leave and the strip and the bar stay.
-export function layoutContext({ live, now, upcoming = [], hasService = false, church = null, elements = null } = {}) {
+export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null } = {}) {
     const base = baseContext({ live, now, upcoming, hasService, church });
     const video = videoOnAir(live);
     const videoTakes = Boolean(video) && (elements || []).some((e) => e.when === "video" && !e.hidden);
@@ -445,7 +446,7 @@ function baseContext({ live, now, upcoming, hasService, church }) {
         caption: captionParts(live),
         airFor: airFor(live, now),
         upcoming: Array.isArray(upcoming) ? upcoming : [],
-        hasService: Boolean(hasService),
+        hasService,
         church,
     };
 }
@@ -538,6 +539,10 @@ export function fillLook(el) {
 
 // The next Setlist items an element lists.
 export const elementItems = (el, ctx) => ctx.upcoming.slice(0, Math.max(1, el.props.count || 1));
+// What the list says with none: the end of it, an empty one, or one this
+// screen does not know yet (no culto active and nothing sent: useUpcoming).
+export const noItemsText = ({ hasService }) => (hasService ? "Fim da setlist."
+    : hasService === false ? "A Setlist está vazia." : "A lista aparece quando o primeiro item for ao ar.");
 
 // Whether an element has anything to draw now: a text element with a
 // string, a chords block with chords, dots with more than one slide, a logo
