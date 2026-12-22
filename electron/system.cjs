@@ -166,6 +166,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         return { dir: defaultBackupDir, fallback: false };
     }
 
+    const databaseSize = () => { try { return fs.statSync(path.join(dataDir, "keryx.db")).size; } catch { return 0; } };
+
     // The media folder is mirrored only into a folder the church chose (a USB
     // stick, another disk, a Google Drive folder): a copy on the same disk as
     // the data would double the space and protect nothing. It runs in the
@@ -179,7 +181,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         if (!configuredDir() || fallback) return null;
         if (mediaJob) return mediaJob;
         media = { ...media, running: true, error: "" };
-        mediaJob = backup.mirrorMedia({ mediaDir, dir }).then((r) => {
+        // Room kept for the database: three more copies, 512 MB at least.
+        const reserve = Math.max(512 * 1024 ** 2, 3 * databaseSize());
+        mediaJob = backup.mirrorMedia({ mediaDir, dir, reserve }).then((r) => {
             media = { running: false, last: { at: new Date().toISOString(), copied: r.copied, bytes: r.bytes }, error: r.failed.length ? `${r.failed.length} arquivo(s) não copiado(s)` : "" };
             logger.info(`[keryx-backup] mídia (${reason}): ${r.copied} de ${r.files} copiados, ${r.bytes} bytes, em ${dir}`);
             for (const fail of r.failed.slice(0, 5)) logger.warn(`[keryx-backup] mídia: ${fail.name}: ${fail.error}`);
@@ -205,15 +209,28 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             logger.info(`[keryx-backup] ${reason}: backup automático desligado`);
             return null;
         }
-        const { dir, fallback } = backupDir();
+        let { dir, fallback } = backupDir();
         // The fallback note comes back unread on every backup that falls back
         // (a pen drive forgotten for weeks), and goes once the folder is back.
-        if (fallback) {
+        const fellBack = (why, fix) => {
             notifications?.remove?.((n) => n.key === "backup-fallback");
-            notify({ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${configuredDir()}) não estava disponível, então o backup foi para ${dir}. Conecte o pen drive ou escolha outra pasta.`, action: "settings:backup" });
-        }
+            notify({ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${configuredDir()}) ${why}, então o backup foi para ${dir}. ${fix} ou escolha outra pasta.`, action: "settings:backup" });
+        };
+        if (fallback) fellBack("não estava disponível", "Conecte o pen drive");
         try {
-            const result = backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId });
+            const run = () => backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId, need: databaseSize() });
+            let result;
+            try {
+                result = run();
+            } catch (err) {
+                // The chosen folder is full even without its old copies: the
+                // day still gets its copy, in the default one (DEZ-441).
+                if (!backup.isFull(err) || !configuredDir() || fallback) throw err;
+                logger.warn(`[keryx-backup] ${reason}: ${dir} sem espaço (${err.message}); usando a pasta padrão`);
+                ({ dir, fallback } = { dir: defaultBackupDir, fallback: true });
+                result = run();
+                fellBack("está sem espaço", "Libere espaço nela");
+            }
             logger.info(`[keryx-backup] ${reason}: ${result.file}${result.removed.length ? ` (removidos ${result.removed.length} antigos)` : ""}`);
             // A later successful backup resolves the persistent warning from
             // an unplugged drive, full disk, or another transient failure.
@@ -221,8 +238,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             checkDate(dir);
             if (reason !== "ao fechar") backupMedia(reason);
             return result;
-        } catch (err) {
-            logger.error(`[keryx-backup] ${reason} falhou: ${err.stack || err.message}`);
+        } catch (error) {
+            logger.error(`[keryx-backup] ${reason} falhou: ${error.stack || error.message}`);
+            const err = backup.isFull(error) ? new Error("Não há espaço no disco") : error;
             notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.\s]+$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
             throw err;
         }

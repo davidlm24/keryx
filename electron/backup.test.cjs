@@ -403,6 +403,65 @@ test("a wrong date on the computer never costs the copy just made (DEZ-319)", ()
     assert.deepEqual(newestFirst(listBackups(ahead), day(2026, 12, 22)).slice(0, 3).map((b) => b.day), ["2026-12-22", "2026-12-21", "2027-11-14"], "what a restore list shows first");
 });
 
+// DEZ-441: a disk where only `fits` copies of 100 bytes have room; Windows says
+// ENOSPC, and VACUUM INTO says it as SQLite does (errcode 13).
+const FULL = {
+    windows: () => Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }),
+    sqlite: () => Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }),
+};
+function fullDisk(dir, fits, error) {
+    const used = () => listBackups(dir).length;
+    return {
+        store: { backupTo: (file) => { fs.writeFileSync(file, Buffer.alloc(used() < fits ? 100 : 40)); if (used() >= fits) throw error(); } },
+        freeSpace: () => Math.max(0, fits - used()) * 100,
+    };
+}
+const seedDays = (dir, days) => {
+    for (let d = 1; d <= days; d += 1) runBackup({ store: { backupTo: (file) => fs.writeFileSync(file, Buffer.alloc(100)) }, dir, now: new Date(2026, 10, d), owner: "pc1" });
+};
+
+test("a full backup disk: this computer's oldest copies give their place, one at a time (DEZ-441)", () => {
+    for (const error of Object.values(FULL)) {
+        const dir = tmp();
+        seedDays(dir, 6);
+        fs.writeFileSync(path.join(dir, "keryx-2026-01-01-outro.db"), "de outro computador");
+        fs.writeFileSync(path.join(dir, "keryx-2026-01-01.db"), "sem dono");
+        fs.writeFileSync(path.join(dir, "keryx-2026-11-03-pc1.db.partial"), "a luz caiu");
+        fs.writeFileSync(path.join(dir, "keryx-2026-11-03-outro.db.partial"), "o outro está copiando");
+        const { file, removed } = runBackup({ ...fullDisk(dir, 7, error), dir, now: new Date(2026, 10, 20), owner: "pc1" });
+        assert.ok(fs.existsSync(file));
+        assert.deepEqual(removed, ["keryx-2026-11-01-pc1.db", "keryx-2026-11-02-pc1.db"], "only what it took");
+        assert.ok(fs.existsSync(path.join(dir, "keryx-2026-01-01-outro.db")) && fs.existsSync(path.join(dir, "keryx-2026-01-01.db")));
+        assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith(".partial")), ["keryx-2026-11-03-outro.db.partial"], "only its own leftovers");
+    }
+});
+
+test("a full disk never costs the newest copy, nor old ones that would not make the room (DEZ-441)", () => {
+    const dir = tmp();
+    seedDays(dir, 4);
+    assert.throws(() => runBackup({ ...fullDisk(dir, 1, FULL.sqlite), dir, now: new Date(2026, 10, 20), owner: "pc1" }), /disk is full/);
+    assert.deepEqual(listBackups(dir).map((b) => b.day), ["2026-11-04"], "the last good copy stays");
+
+    const other = tmp();
+    seedDays(other, 4);
+    assert.throws(() => runBackup({ ...fullDisk(other, 0, FULL.windows), need: 5000, dir: other, now: new Date(2026, 10, 20), owner: "pc1" }), /ENOSPC/);
+    assert.equal(listBackups(other).length, 4, "nothing deleted for a copy that would not fit anyway");
+    assert.throws(() => runBackup({ store: { backupTo: () => { throw new Error("EIO"); } }, dir: other, now: new Date(2026, 10, 20), owner: "pc1" }), /EIO/);
+    assert.equal(listBackups(other).length, 4, "another error deletes nothing");
+});
+
+test("the media mirror leaves room for the database's next copies (DEZ-441)", async () => {
+    const mediaDir = path.join(tmp(), "media");
+    fs.mkdirSync(mediaDir);
+    for (const [n, size] of [["a.mp4", 300], ["b.mp4", 500], ["c.jpg", 100]]) fs.writeFileSync(path.join(mediaDir, n), Buffer.alloc(size));
+    const dir = tmp();
+    const used = () => (fs.existsSync(path.join(dir, "media")) ? fs.readdirSync(path.join(dir, "media")).reduce((n, f) => n + fs.statSync(path.join(dir, "media", f)).size, 0) : 0);
+    const out = await mirrorMedia({ mediaDir, dir, reserve: 250, freeSpace: () => 1000 - used() });
+    assert.equal(out.copied, 2);
+    assert.deepEqual(out.failed.map((f) => f.name), ["b.mp4"]);
+    assert.ok(1000 - used() >= 250);
+});
+
 test("fewer kept: the oldest go at the next backup", () => {
     const data = tmp();
     const store = openAt(data);

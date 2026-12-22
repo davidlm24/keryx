@@ -62,26 +62,52 @@ function ownerPart(owner) {
 // owner is deliberately treated as another computer's file.
 // The copy lands under a temporary name first, so a crash or a full disk
 // never leaves a half-written file where a good backup used to be.
-function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "" }) {
+// With the disk full, this computer's oldest copies give their place, one at a
+// time and never the newest, as long as they can make the room (`need`: what
+// the copy takes, else the size of the last one; DEZ-441).
+function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf }) {
     fs.mkdirSync(dir, { recursive: true });
     const mine = ownerPart(owner);
     const final = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db`);
     const temp = `${final}.partial`;
-    fs.rmSync(temp, { force: true });
-    try {
-        store.backupTo(temp);
-        fs.renameSync(temp, final);
-    } catch (err) {
-        fs.rmSync(temp, { force: true });
-        throw err;
-    }
+    const own = () => newestFirst(mine ? listBackups(dir).filter((b) => b.owner === mine) : listBackups(dir), now);
     const removed = [];
-    const candidates = mine ? listBackups(dir).filter((b) => b.owner === mine) : listBackups(dir);
-    for (const old of newestFirst(candidates, now).slice(keep)) {
+    const remove = (old) => {
         fs.rmSync(old.file, { force: true });
         removed.push(old.name);
+    };
+    // Its own copies cut short on another day (a crash, the power gone).
+    for (const name of fs.readdirSync(dir)) {
+        if (name.endsWith(".db.partial") && NAME.exec(name.slice(0, -".partial".length))?.[2] === (mine || undefined)) fs.rmSync(path.join(dir, name), { force: true });
     }
+    for (;;) {
+        try {
+            store.backupTo(temp);
+            fs.renameSync(temp, final);
+            break;
+        } catch (err) {
+            fs.rmSync(temp, { force: true });
+            const [last, ...older] = isFull(err) ? own() : [];
+            const room = older.reduce((n, b) => n + b.size, freeSpace(dir));
+            if (!older.length || room < (need || last.size)) throw err;
+            remove(older.at(-1));
+        }
+    }
+    own().slice(keep).forEach(remove);
     return { file: final, removed };
+}
+
+// A full disk, as Windows says it and as SQLite does (VACUUM INTO).
+const isFull = (err) => err?.code === "ENOSPC" || err?.errcode === 13;
+
+// Unknown (a share that does not say) reads as room enough.
+function freeSpaceOf(dir) {
+    try {
+        const st = fs.statfsSync(dir);
+        return Number(st.bavail) * Number(st.bsize);
+    } catch {
+        return Infinity;
+    }
 }
 
 // The media folder mirrored into <dir>/media: only files that are new or
@@ -89,9 +115,12 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "" }) {
 // backup costs only what was added since. A file deleted from KERYX stays in
 // the mirror: a backup never throws away what a church may want back. Each
 // copy lands under a temporary name first and keeps the source's times.
+// The database comes first: a file that would leave less than `reserve` bytes
+// free stays out (and is said so), so the mirror never takes the room of the
+// next days' copies.
 const MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-async function mirrorMedia({ mediaDir, dir }) {
+async function mirrorMedia({ mediaDir, dir, reserve = 0, freeSpace = freeSpaceOf }) {
     const target = path.join(dir, "media");
     await fs.promises.mkdir(target, { recursive: true });
     let entries = [];
@@ -108,6 +137,7 @@ async function mirrorMedia({ mediaDir, dir }) {
             const src = await fs.promises.stat(from);
             const dst = await fs.promises.stat(to).catch(() => null);
             if (dst && dst.size === src.size && Math.abs(dst.mtimeMs - src.mtimeMs) < 2000) continue;
+            if (reserve && freeSpace(target) - src.size < reserve) throw new Error("sem espaço: ficaria menos do que a reserva dos backups");
             const temp = `${to}.partial`;
             await fs.promises.copyFile(from, temp);
             await fs.promises.utimes(temp, src.atime, src.mtime);
@@ -138,4 +168,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, dayOf, dayStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, isFull, dayOf, dayStamp, mirrorMedia, mirrorStats };

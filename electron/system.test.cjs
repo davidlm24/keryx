@@ -258,6 +258,24 @@ test("a backup dated after today: the panel shows today's, the bell asks for the
     store.close();
 });
 
+test("a chosen folder with no room at all: today's copy goes to the default one, and the bell says why (DEZ-441)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const notes = [];
+    const full = Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+    let everywhere = false;
+    const store = { pcId: "pc1", backupTo: (file) => { if (everywhere || file.startsWith(dir)) throw full; fs.writeFileSync(file, "db"); } };
+    const { system, dataDir } = sys({ backup: { dir } }, { store, notifications: { add: (n) => notes.push(n), remove() {} } });
+    const { file } = system.backupNow("ao fechar");
+    assert.equal(path.dirname(file), path.join(dataDir, "backups"));
+    assert.ok(fs.existsSync(file));
+    assert.deepEqual(notes, [{ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${dir}) está sem espaço, então o backup foi para ${path.join(dataDir, "backups")}. Libere espaço nela ou escolha outra pasta.`, action: "settings:backup" }]);
+    // No room anywhere: said in Portuguese, not as SQLite says it.
+    notes.length = 0;
+    everywhere = true;
+    assert.throws(() => system.backupNow("ao fechar"), /Não há espaço no disco/);
+    assert.deepEqual(notes.map((n) => [n.key, n.body]), [["backup-failed", "Não há espaço no disco. Confira a pasta de backup e o espaço disponível."]]);
+});
+
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
     const bodies = [];
     const failing = (message) => {
