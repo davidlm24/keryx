@@ -298,6 +298,9 @@ test("an output is drawn again every second only while something on it counts (P
     assert.equal(layoutTicks(dots, song({ source: "video" }), null), true);
     assert.equal(layoutTicks(dots, song({ source: "video", paused: true }), null), false);
     assert.equal(layoutTicks(plain, song({ source: "video" }), null), false);
+    const renderer = readFileSync(new URL("../components/screen/LayoutRenderer.jsx", import.meta.url), "utf8");
+    assert.match(renderer, /useLiveNow\(1000, givenNow === undefined && layoutTicks\(layout, live, stage\)\)/);
+    assert.doesNotMatch(renderer, /<ScreenRenderer [^>]*now=\{ctx\.now\}/, "a clock that stands still would hold the screen's own timers");
     // The public pages keep no clock of their own: what counts on them ticks by itself (ScreenRenderer, LayoutRenderer).
     for (const page of ["Projection", "LyricProjection", "VideoProjection", "CommunicationProjection"]) {
         assert.doesNotMatch(readFileSync(new URL(`../pages/${page}.jsx`, import.meta.url), "utf8"), /useLiveNow|now=\{/, page);
