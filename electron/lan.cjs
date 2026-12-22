@@ -458,15 +458,20 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const phonesOn = () => remoteOn() || teamOn();
     // The Púlpito has no door of its own: it lives under the Controle's.
     const roleOn = (role) => (role === "team" ? teamOn() : role === "control" || role === "pulpit" ? remoteOn() : false);
+    // The phone paired by QR this request comes from, its door open, or null.
+    const pairedOf = (req) => {
+        const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
+        const device = value ? devices.check(value) : null;
+        return device && roleOn(device.role) ? device : null;
+    };
     // The phone's role: the Controle's code wins (signing in with one code
     // clears the other's cookie), else the Equipe's, else the phone paired
     // by QR (its door open), else none. device: the paired phone, if that.
     const whoOf = (req) => {
         if (isRemote(req)) return { role: "control", device: null };
         if (isTeam(req)) return { role: "team", device: null };
-        const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
-        const device = value ? devices.check(value) : null;
-        return device && roleOn(device.role) ? { role: device.role, device } : { role: null, device: null };
+        const device = pairedOf(req);
+        return { role: device ? device.role : null, device };
     };
     const roleOf = (req) => whoOf(req).role;
     // Signed in only as a phone (no PIN cookie while the screens have a
@@ -490,7 +495,18 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         // The side to start on: ?role= (a link that switches), else the one
         // this phone entered by last (a preference, never a permission).
         const cookies = parseCookies(req.headers.cookie);
-        if (req.method === "GET") return html(res, 200, codePage({ on, role: side(new URL(req.url, "http://x").searchParams.get("role")) || side(cookies[SIDE_COOKIE]) }));
+        // Signing in with one code clears the other's cookie. Lax, as the
+        // screens' keryx_lan: a link opened from WhatsApp or a QR reader is a
+        // cross-site navigation, and Strict arrived signed out (31/10). Lax
+        // never sends it on a cross-site POST, and every command is a POST.
+        const cookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
+        if (req.method === "GET") {
+            const asked = side(new URL(req.url, "http://x").searchParams.get("role"));
+            // "Controle…" on a phone paired as the Controle (a QR never gave it
+            // a code): the pairing underneath answers again, nothing to type.
+            if (asked && pairedOf(req)?.role === asked) return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(REMOTE_COOKIE, ""), cookie(TEAM_COOKIE, ""), cookie(SIDE_COOKIE, asked)] }).end();
+            return html(res, 200, codePage({ on, role: asked || side(cookies[SIDE_COOKIE]) }));
+        }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `remote:${req.socket.remoteAddress}`;
         const form = new URLSearchParams(await readBody(req, 2048));
@@ -501,11 +517,6 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (tooMany(key)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde um minuto." }));
         const { remote, team } = getConfig();
         const given = form.get("code") || "";
-        // Signing in with one code clears the other's cookie. Lax, as the
-        // screens' keryx_lan: a link opened from WhatsApp or a QR reader is a
-        // cross-site navigation, and Strict arrived signed out (31/10). Lax
-        // never sends it on a cross-site POST, and every command is a POST.
-        const cookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
         const enter = (role, name, token, other) => {
             attempts.delete(key);
             return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(name, token), cookie(other, ""), cookie(SIDE_COOKIE, role)] }).end();

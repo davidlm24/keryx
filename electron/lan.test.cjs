@@ -903,6 +903,39 @@ test("parear: a code typed later wins over the pairing, which stays underneath",
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
 });
 
+// DEZ-063: a phone paired by QR never had a code, so the way back from the
+// other side must not ask for one.
+test("parear: \"Controle…\" brings a paired phone back from the Equipe with no code; the plain page still asks", async (t) => {
+    const f = await started(TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
+    t.after(() => f.lan.stop());
+    const { cookie } = await paired(f, "control");
+    const both = `${cookie}; ${await teamSignedIn(f)}`;
+    const back = await page(f.base, "/lan/remote-code?role=control", { cookie: both });
+    assert.equal(back.status, 303);
+    assert.equal(back.headers.get("location"), "/Remote");
+    const set = back.headers.get("set-cookie");
+    assert.match(set, /keryx_remote=; Path=\/; Max-Age=0/);
+    assert.match(set, /keryx_team=; Path=\/; Max-Age=0/);
+    assert.match(set, /keryx_side=control/);
+    assert.doesNotMatch(set, /keryx_dev/, "its pairing is kept");
+    assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie })).json()).data.result.role, "control");
+    // Any other door asks for its code, and so does the page with no side.
+    const form = async (path, c) => { const res = await page(f.base, path, c ? { cookie: c } : {}); assert.equal(res.status, 200, path); assert.match(await res.text(), /name="code"/, path); };
+    await form("/lan/remote-code?role=team", both);
+    await form("/lan/remote-code", both);
+    await form("/lan/remote-code?role=control");
+    await form("/lan/remote-code?role=control", `keryx_dev=${"a".repeat(16)}.${"A".repeat(43)}`);
+    // The other way round too: paired as the Equipe, in as the Controle.
+    const team = await paired(f, "team", "Tablet");
+    assert.equal((await page(f.base, "/lan/remote-code?role=team", { cookie: `${team.cookie}; ${await remoteSignedIn(f)}` })).status, 303);
+    // Its door closed, or the phone disconnected: the code, as anyone.
+    f.cfg.remote = { ...f.cfg.remote, enabled: false };
+    await form("/lan/remote-code?role=control", both);
+    f.cfg.remote = { ...f.cfg.remote, enabled: true };
+    f.devices.removeRole("control");
+    await form("/lan/remote-code?role=control", both);
+});
+
 test("screens by their own id: the console sends one to a page, and it goes back there when it connects again (2026-11-15)", async (t) => {
     const { createScreens } = require("./screenDevices.cjs");
     const f = await fixture();
