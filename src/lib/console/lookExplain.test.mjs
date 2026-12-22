@@ -40,3 +40,10 @@ test("with nothing on air: the papel de parede when there is one", () => {
     assert.equal(r.Tema, "nenhum agora: nada com texto no ar");
     assert.equal(r["Sem nada no ar"], "o papel de parede (Configurações › Culto)");
 });
+
+test("a clip alone on the video channel is something on air (DEZ-287)", () => {
+    const pref = normalizePref(null);
+    const clip = applyOp(emptyState(T0), "video.show", { kind: "youtube", url: "https://youtu.be/abcdefghijk", title: "Pedido" }, T0);
+    const r = row(explainLook({ page: "/Projection", live: clip, pref, rule: ruleOf(pref, "/Projection"), themes }));
+    assert.match(r["Sem nada no ar"], /quando nada estiver no ar$/);
+});
