@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyOp, emptyState, followIndex, followPosition, layerHidden, restoreState, toolTime } from "../../../shared/live-state.mjs";
+import { airedAt, applyOp, emptyState, followIndex, followPosition, layerHidden, restoreState, toolTime } from "../../../shared/live-state.mjs";
 import { applyBatch, withBatch } from "../../../shared/live-batch.mjs";
 import { historyStage, restoreArgs, undoEndOps, undoneSay } from "./restore.js";
 import { withTransitions } from "./transitions.js";
@@ -15,6 +15,7 @@ import { movedUnder } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
 import { videoOnAir } from "../layouts.js";
+import { shift } from "../../../electron/liveClock.cjs";
 
 const T = 1_000_000;
 const run = (state, ops, at = T + 10) => ops.reduce((s, [op, args]) => applyOp(s, op, args, at), state);
@@ -261,6 +262,22 @@ test("Desfazer keeps which layer went up first: a clip sent apart still covers t
     }
 });
 
+test("Desfazer keeps it too with the computer's clock put back in between (DEZ-316)", () => {
+    const H = 3_600_000;
+    const verse = (s, at) => applyOp(s, "content.show", { kind: "bible", title: "João 3", slides: ["um"], ends: { url: "keryx-media://p.mp3", at: 60, fade: 3 } }, at);
+    const clip = (s, at) => applyOp(s, "video.show", { kind: "youtube", url: "https://youtu.be/x" }, at);
+    for (const [first, last, palco] of [[verse, clip, "https://youtu.be/x"], [clip, verse, null]]) {
+        const before = last(shift(first(emptyState(T), T), -H), T - H + 5000);
+        const at = T - H + 60_000;
+        assert.equal(videoOnAir(before)?.url || null, palco);
+        for (const [end, args] of [["Esc", {}], ["the song's Fim", { ended: true, startedAt: before.content.startedAt }]]) {
+            const ended = applyOp(before, "clear", args, at);
+            const ops = undoEndOps(before, at, args.ended ? ended : null).map(([op, a, more]) => ({ op, args: a, ...more }));
+            assert.equal(videoOnAir(applyBatch(applyOp, ended, ops, at + 2000))?.url || null, palco, `${end}, ${palco}`);
+        }
+    }
+});
+
 // The other end that has a Desfazer: a song's Fim takes only the song, and the
 // clip sent over it ("Tocar junto") stays with the time it had.
 test("Desfazer of a song's Fim: under the clip that stayed on air, the song came first again", () => {
@@ -352,6 +369,22 @@ test("Desfazer: the letra automática comes back as it was, paused or with its c
         assert.equal(followIndex(back, T + 45_000), 1);
         const held = applyOp(on, "content.follow", { action: "pause" }, T + 35_000);
         assert.deepEqual(undone(held, { esc: T + 40_000 }).content.follow, held.content.follow);
+    }
+});
+
+// DEZ-008 with DEZ-316: what counts was on air when the computer's clock was put
+// right (liveClock.cjs), and comes back with the time it had, not the jump's.
+test("Desfazer after the clock was put right: an aviso, a timer and the band's clock go on where they were", () => {
+    for (const jump of [600_000, -600_000]) {
+        const put = (op, args, then = []) => shift(then.reduce((s, [o, a]) => applyOp(s, o, a, T), applyOp(emptyState(T), op, args, T)), jump);
+        const again = (before) => undone(before, { esc: T + jump + 120_000 });
+        const now = T + jump + 125_000;
+        const aviso = again(put("communication.show", { item: { type: "countdown", text: "O culto começa em", duration: 600 } })).communication;
+        assert.equal(noticeTime(aviso.item, now - airedAt(aviso)), 475_000, `the aviso, ${jump}`);
+        assert.equal(toolTime(again(put("tool.show", { mode: "timer", durationMs: 600_000 })).tool, now), 475_000, `the timer, ${jump}`);
+        const slides = [{ text: "um", start: 0 }, { text: "dois", start: 100 }];
+        const song = again(put("content.show", { title: "Canto", slides, follow: { source: "clock" } }, [["content.follow", { action: "start" }]]));
+        assert.equal(followPosition(song, now), 125, `the letra automática, ${jump}`);
     }
 });
 

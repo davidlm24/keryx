@@ -6,9 +6,10 @@ import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent,
+    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver,
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
+import { shift } from "../../../electron/liveClock.cjs";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -555,4 +556,49 @@ test("anything sent by hand takes the place of the countdown, whatever its layer
         assert.equal(newOnAir(live, since), true, layer);
         assert.equal(newOnAir(live, later), false, `${layer}: already there`);
     }
+});
+
+test("the computer's clock put right: an item still lasts what it lasts (DEZ-317)", () => {
+    for (const jump of [10 * MIN, 45_000, -10 * MIN, -10_000]) {
+        // A passage of 60 s; the clock jumps 30 s in, and the live state's times go with it (liveClock.cjs).
+        const before = passageOn();
+        const after = shift(before, jump);
+        assert.equal(after.content.startedAt, before.content.startedAt, "the same item on the screens");
+        const first = watched(() => ({ live: before, item: bible }), T0, T0 + 30_000);
+        const rest = watched(() => ({ live: after, item: bible }), T0 + jump + 30_000 + TICK, T0 + jump + 2 * MIN, { watch: first.watch });
+        assert.deepEqual([...first.did, ...rest.did], [["act", jump + MIN]], `${jump} ms`);
+        // Its time was up and answered (Cancelar): it is not asked again.
+        const over = watched(() => ({ live: before, item: bible }), T0, T0 + MIN);
+        assert.deepEqual(watched(() => ({ live: after, item: bible }), T0 + jump + MIN + TICK, T0 + jump + 3 * MIN, { watch: over.watch }).did, []);
+        // An item on air for a while already.
+        assert.equal(itemEnded({ live: after, item: { ...bible, duration: 16 * 60 }, now: T0 + jump + 16 * MIN - 1000 }), false);
+        assert.equal(itemEnded({ live: after, item: { ...bible, duration: 16 * 60 }, now: T0 + jump + 16 * MIN }), true);
+    }
+});
+
+test("the computer's clock put right during the pause: the wait goes on, and a new send still ends it (DEZ-317)", () => {
+    const items = [bible, clip];
+    const lists = {};
+    for (const jump of [10 * MIN, -10 * MIN]) {
+        const live = passageOn();
+        const pending = { kind: "count", nextId: "v1", fromId: "i1", since: T0 + MIN, until: T0 + MIN + 5000, lists, clockMoved: live.clockMoved || 0 };
+        const after = shift(live, jump);
+        assert.deepEqual(waitStep(pending, { live: after, on: true, items }), { keep: true, from: null });
+        const moved = onClock(pending, after);
+        assert.deepEqual([moved.since, moved.until, moved.clockMoved], [pending.since + jump, pending.until + jump, jump], "the row counts the same seconds");
+        assert.equal(onClock(moved, after), moved, "only once");
+        const sent = applyOp(after, ...verse(T0 + jump + MIN + 2000));
+        assert.equal(waitStep(pending, { live: sent, on: true, items }).keep, false);
+    }
+    assert.equal(onClock(null, passageOn()), null);
+});
+
+test("the pause ran out while the PC slept: nothing goes on air by itself (DEZ-316)", () => {
+    const live = passageOn();
+    const pending = { kind: "count", nextId: "v1", fromId: "i1", since: T0 + MIN, until: T0 + MIN + 5000, clockMoved: 0 };
+    assert.equal(waitOver(pending, live, T0 + MIN + 5020), false, "a timer a little late");
+    assert.equal(waitOver(pending, live, T0 + 3 * 60 * MIN), true, "the lid opened on Sunday");
+    assert.equal(waitOver(pending, shift(live, 10 * MIN), T0 + 11 * MIN + 5020), false, "a clock put right is not a sleep");
+    const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
+    assert.match(hook, /waitOver\(pending, keryx\.live\.current\(\)/);
 });

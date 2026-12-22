@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
+import { shift } from "../../../electron/liveClock.cjs";
 import { nextItems } from "../network/views.js";
 import { sessionFor, sessionStale, SESSION_IDLE_MS } from "./liveSession.js";
 
@@ -59,6 +60,27 @@ test("past midnight is the same service; hours with nothing sent are not (the sh
     const verses = sent(before, {}, T0 + 4 * HOUR);
     assert.equal(sessionStale(verses, T0 + 6 * HOUR), false);
     assert.equal(sessionStale(applyOp(verses, "clear", {}, T0 + 5 * HOUR), T0 + 6 * HOUR), false, "after Esc too");
+});
+
+// DEZ-316: the live state's times go with the clock (electron/liveClock.cjs);
+// when an item went up, and when the last one left, stay as they were written.
+test("the computer's clock put right: the service goes on, and next week's still starts its own", () => {
+    for (const ms of [24 * HOUR, -24 * HOUR, -52 * WEEK]) {
+        const live = [3, 6].reduce((s, h) => sent(s, {}, T0 + h * HOUR), sent(emptyState(T0), { culto: "A", item: "a1" }, T0));
+        assert.equal(live.session.startedAt, T0);
+        const at = T0 + 6 * HOUR + 60_000 + ms;
+        const moved = shift(live, ms);
+        assert.equal(sessionStale(moved, at), false, `${ms}: a verse a minute ago`);
+        assert.equal(sessionStale(moved, at + SESSION_IDLE_MS), true, `${ms}: hours with nothing sent`);
+        assert.equal(sessionStale(applyOp(moved, "clear", {}, at), at + SESSION_IDLE_MS), true, `${ms}: after Esc`);
+        assert.equal(sessionStale(shift(applyOp(live, "clear", {}, at - ms), ms), at + WEEK), true, `${ms}: ended before the clock moved`);
+    }
+});
+
+test("KERYX opened with the computer's clock years behind: last week's session is over", () => {
+    const saved = JSON.parse(JSON.stringify(sent(emptyState(T0), { culto: "A", item: "a1" }, T0)));
+    const at = Date.UTC(2015, 0, 1);
+    assert.equal(sessionStale(restoreState(saved, at), at), true);
 });
 
 test("a restart in the middle of the service keeps it (after a crash, or not)", () => {

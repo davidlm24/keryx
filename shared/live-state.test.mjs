@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     applyOp, emptyState, restoreState, mainLayer, livePosition, currentSlide, nextSlide, toolTime, playbackPlan, playbackGain, LiveError, OP_NAMES, WHILE_LOCKED, layerLocked, followPosition, followIndex, slideAtTime, slideProgress, FOLLOW_SOURCES,
-    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf, stageCue,
+    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf, stageCue, isOnAir, airedAt,
 } from "./live-state.mjs";
 
 test("stage.set / stage.clear: the Mensagem ao palco, with the screens locked too", () => {
@@ -497,6 +497,16 @@ test("after a crash the screens come back as the audience saw them, sound still 
     // A normal close keeps today's rule.
     assert.equal(restoreState(saved, T0).screen, "black");
     assert.equal(restoreState(saved, T0, { afterCrash: false }).locked, false);
+});
+
+// DEZ-389: last Sunday's car came back over this Sunday's first song.
+test("the Aviso rápido is of its moment: a normal start drops it, a crash keeps it", () => {
+    const s = run([["content.show", song], ["alert.show", { message: "Carro ABC-1234 com o farol aceso", type: "message" }], ["clear"]]);
+    assert.ok(s.alert, "Esc leaves it on: it has its own ×");
+    const saved = JSON.parse(JSON.stringify(s));
+    const sunday = applyOp(restoreState(saved, T0 + 7 * 86_400_000), "content.show", song, T0 + 7 * 86_400_000);
+    assert.deepEqual([mainLayer(sunday), sunday.alert], ["content", null]);
+    assert.equal(restoreState(saved, T0 + 60_000, { afterCrash: true }).alert.message, "Carro ABC-1234 com o farol aceso", "as the audience saw it");
 });
 
 test("idle screen: logo or black, part of the document", () => {
@@ -1837,4 +1847,141 @@ test("bed: a fundo musical plays on through Esc; Parar or a new sound stops it",
     let list = applyOp(emptyState(1), "audio.playlist", { items: [{ kind: "audio", url: "http://m/1.mp3", bed: true }, { kind: "audio", url: "http://m/2.mp3", bed: true }], index: 0 }, 1000);
     list = applyOp(list, "audio.advance", { fromIndex: 0 }, 2000);
     assert.equal(list.audio.bed, true);
+});
+
+// -- What the congregation sees, as tables (DEZ-253) --------------------------
+
+const FILM = { kind: "video", url: "keryx-media://culto.mp4", title: "Culto", id: "m1" };
+const NOTICE = { id: "n1", type: "announcement", text: "Bem-vindos", duration: 20 };
+// How each main layer goes up, as the console sends it.
+const SHOWS = {
+    "content.show": ["content", song],
+    "media.show": ["media", FILM],
+    "media.playlist": ["media", { items: [FILM, { kind: "image", url: "keryx-media://foto.jpg" }], index: 1 }],
+    "tool.show": ["tool", { mode: "timer", durationMs: 300_000 }],
+    "communication.show": ["communication", { item: NOTICE }],
+    "audio.toMedia": ["media", {}],
+};
+
+test("what is sent is what the screens show, whatever was over it", () => {
+    const filmAsSound = ["audio.show", { ...FILM, url: "keryx-media://outro.mp4" }];
+    for (const [op, [layer, args]] of Object.entries(SHOWS)) {
+        for (const before of ["content.show", "media.show", "tool.show", "communication.show"]) {
+            const on = run([filmAsSound, [before, SHOWS[before][1]]]);
+            for (const screen of ["show", "black", "logo"]) {
+                const next = applyOp(applyOp(on, "screen.set", { mode: screen }, T0 + 1), op, args, T0 + 2);
+                assert.equal(mainLayer(next), layer, `${op} over ${before}, screen ${screen}`);
+            }
+        }
+        // All of them at once: it still comes out on top.
+        const pile = { ...run([filmAsSound, ["content.show", song]]), media: run([["media.show", FILM]]).media, tool: run([["tool.show", { mode: "clock" }]]).tool, communication: run([["communication.show", { item: NOTICE }]]).communication };
+        assert.equal(mainLayer(applyOp(pile, op, args, T0 + 2)), layer, `${op} over everything`);
+    }
+    // Over an aviso the timer takes it down: it would be back with the timer's end.
+    assert.equal(run([["communication.show", { item: NOTICE }], ["tool.show", { mode: "clock" }]]).communication, null);
+    // The video channel has its own place (over the main layer): it only uncovers the screens.
+    assert.equal(applyOp(run([["screen.set", { mode: "black" }]]), "video.show", FILM, T0).screen, "show");
+});
+
+// The names are typed here on purpose: letting one more op through the lock
+// is a decision, made in this list too.
+const THROUGH_THE_LOCK = [
+    "screens.lock", "screen.set", "idle.set", "idle.look", "session.end", "layers.hide", "layers.lock", "background.default",
+    "clear", "content.clear", "media.clear", "video.clear", "audio.clear", "tool.clear", "communication.clear", "text.clear", "alert.clear", "background.clear",
+    "stage.set", "stage.clear",
+    "media.advance", "audio.advance", "communication.advance", "media.toAudio", "audio.ended",
+];
+test("Travar telas: every other operation is refused, with 423, before anything else is looked at", () => {
+    const locked = run([["content.show", song], ["audio.show", FILM], ["overlays.set", { overlays: [{ id: "o1", content: "Oi" }] }], ["screens.lock", { locked: true }]]);
+    assert.deepEqual([...WHILE_LOCKED].sort(), [...THROUGH_THE_LOCK].sort());
+    for (const op of OP_NAMES) {
+        const status = (() => { try { applyOp(locked, op, {}, T0 + 1); return 200; } catch (err) { return err.status; } })();
+        if (THROUGH_THE_LOCK.includes(op)) assert.notEqual(status, 423, op);
+        else assert.equal(status, 423, op);
+    }
+    // Real ones, as the console sends them.
+    for (const [op, args] of [["overlays.set", { overlays: [] }], ["content.update", { title: "Outro" }], ...Object.entries(SHOWS).map(([k, [, a]]) => [k, a])]) {
+        assert.throws(() => applyOp(locked, op, args, T0 + 1), (e) => e.status === 423, op);
+    }
+});
+
+test("two outputs report the same end: the sequence moves once", () => {
+    const three = [NOTICE, { ...NOTICE, id: "n2" }, { ...NOTICE, id: "n3" }];
+    const first = applyOp(run([["communication.show", { playlist: three, index: 0 }]]), "communication.advance", { fromIndex: 0 }, T0 + 20_000);
+    assert.deepEqual([first.communication.item.id, first.communication.playlistIndex, first.communication.startedAt], ["n2", 1, T0 + 20_000]);
+    assert.equal(first.communication.playlist.length, 3);
+    assert.equal(applyOp(first, "communication.advance", { fromIndex: 0 }, T0 + 20_010), first, "the Projeção said it, then the Avisos");
+    const films = applyOp(run([["media.playlist", { items: [FILM, { ...FILM, id: "m2", url: "keryx-media://b.mp4" }], index: 0 }], ["transport", { layer: "media", action: "volume", volume: 0.3 }]]), "media.advance", { fromIndex: 0 }, T0 + 9000);
+    assert.deepEqual([films.media.id, films.media.playback.volume], ["m2", 0.3], "the operator's volume stays");
+    assert.equal(applyOp(films, "media.advance", { fromIndex: 0 }, T0 + 9010), films);
+});
+
+test("a late report about another file takes nothing off", () => {
+    for (const [layer, show] of [["media", "media.show"], ["video", "video.show"], ["audio", "audio.show"]]) {
+        const on = run([[show, FILM]]);
+        assert.equal(applyOp(on, `${layer}.clear`, { refused: 150, url: "keryx-media://antes.mp4" }, T0 + 5), on, layer);
+        assert.equal(applyOp(on, `${layer}.clear`, { ended: true, shownAt: T0 - 1 }, T0 + 5), on, layer);
+        const gone = applyOp(on, `${layer}.clear`, { refused: 150, url: FILM.url }, T0 + 5);
+        assert.deepEqual([gone[layer], gone.refused.code], [null, 150], layer);
+    }
+});
+
+// Every layer filled, saved, read back. A new field of the document is
+// decided here: kept, or gone with the restart.
+test("a restart field by field: what comes back, what waits and what goes", () => {
+    const full = run([
+        ["session.start", { serviceId: "c1" }],
+        ["background.default", { background: { kind: "color", value: "#101010" } }],
+        ["background.set", { kind: "image", value: "keryx-media://fundo.webp", dim: 0.2 }],
+        ["idle.set", { mode: "background", url: "keryx-media://ociosa.webp", dim: 0.4, blur: 3 }],
+        ["idle.look", { look: { color: "#112233" } }],
+        ["overlays.set", { overlays: [{ id: "o1", content: "Bem-vindos", enabled: true }] }],
+        ["logo.set", { visible: true, corner: "top-left" }],
+        ["alert.show", { message: "Carro", type: "message" }],
+        ["stage.set", { text: "Repete", minutes: 2 }],
+        ["session.item", { itemId: "i1", index: 3 }],
+        ["content.show", song],
+        ["communication.show", { item: NOTICE }],
+        ["layers.hide", { layer: "background" }],
+        ["layers.lock", { layer: "background", locked: true }],
+    ]);
+    // Under the aviso, as a "Voltar" or an older item can leave them; all playing.
+    const more = run([["audio.show", { kind: "audio", url: "keryx-media://m.mp3", bed: true }], ["video.show", FILM], ["content.show", { ...song, index: 1 }]]);
+    const state = { ...full, media: run([["media.show", FILM]]).media, video: more.video, audio: run([["audio.show", { kind: "audio", url: "keryx-media://m.mp3" }]]).audio, content: more.content, tool: run([["tool.show", { mode: "stopwatch" }]]).tool, locked: true, ended: { layer: "media", url: "x", at: T0 }, refused: { layer: "video", url: "y", at: T0 }, leaving: [{ layer: "audio", item: { url: "z" }, at: T0, until: T0 + 9 }], fade: { ms: 300, at: T0 }, clockMoved: 9 };
+    assert.ok(["media", "video", "audio"].every((k) => state[k].playback.paused === false), "playing when it closed");
+    assert.equal(state.history.length, 1);
+    const saved = JSON.parse(JSON.stringify(state));
+    const at = T0 + 60_000;
+    const waits = (l) => ({ ...l, playback: { ...l.playback, paused: true, at } });
+    const same = ["version", "rev", "background", "content", "tool", "communication", "overlays", "logo", "idle", "idleUrl", "idleDim", "idleBlur", "idleLook", "hiddenLayers", "lockedLayers", "defaultBackground", "history"];
+    const expected = (crash) => ({
+        ...Object.fromEntries(same.map((k) => [k, saved[k]])),
+        media: waits(saved.media), video: waits(saved.video), audio: waits(saved.audio),
+        updatedAt: at,
+        screen: crash ? "show" : "black", locked: crash, alert: crash ? saved.alert : null,
+        session: crash ? saved.session : { ...saved.session, itemAt: null, itemIndex: null },
+        stage: null, leaving: [], fade: null, ended: null, refused: null,
+    });
+    for (const crash of [false, true]) {
+        const back = restoreState(saved, at, { afterCrash: crash });
+        assert.equal(back.clockMoved, undefined, "how far the clock moved is of one run");
+        for (const k of new Set([...Object.keys(back), ...Object.keys(emptyState(at))])) assert.deepEqual(back[k], expected(crash)[k], `${k}${crash ? " after a crash" : ""}`);
+    }
+});
+
+test("something is on air with any one layer alone: no update restarts KERYX over it", () => {
+    const alone = { content: ["content.show", song], media: ["media.show", FILM], video: ["video.show", FILM], tool: ["tool.show", { mode: "clock" }], communication: ["communication.show", { item: NOTICE }], audio: ["audio.show", { kind: "audio", url: "keryx-media://m.mp3" }] };
+    for (const [layer, op] of Object.entries(alone)) assert.equal(isOnAir(run([op])), true, layer);
+    // The papel de parede, the logo and what is painted over it are the empty screen's.
+    assert.equal(isOnAir(run([["background.set", { kind: "color", value: "#000000" }], ["logo.set", { visible: true }], ["overlays.set", { overlays: [{ id: "o1" }] }], ["alert.show", { message: "Oi" }]])), false);
+    const music = run([alone.audio]);
+    assert.equal(isOnAir(applyOp(music, "transport", { layer: "audio", action: "pause" }, T0 + 5)), false, "music paused");
+    assert.equal(isOnAir(applyOp(music, "audio.ended", {}, T0 + 5)), false, "music that played out");
+    assert.equal(isOnAir(null), false);
+});
+
+test("when a layer went up, on the clock as it is now", () => {
+    assert.equal(airedAt({ startedAt: 5 }), 5);
+    assert.equal(airedAt({ shownAt: 5, moved: -3 }), 2, "the computer's clock was put right since (electron/liveClock.cjs)");
+    assert.equal(airedAt(null), 0);
 });

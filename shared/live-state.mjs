@@ -106,7 +106,7 @@ export function isOnAir(live) {
 // The music has played out: only the audio channel keeps its item after the
 // end (a single file on a clock that runs on, a list paused at its last), so
 // only there does live.ended say it. Played again, its playback is newer.
-const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
+export const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
 
 // verse_numbers and ref_line: how a Bible passage shows its verse numbers
 // and its reference (Configurações › Bíblia e músicas, src/lib/bibleDisplay.js).
@@ -1166,7 +1166,7 @@ const OPS = {
         const c = need(s.communication, "em exibição");
         if (!c.playlist || Number(fromIndex) !== c.playlistIndex) return null;
         const i = (c.playlistIndex + 1) % c.playlist.length;
-        return { communication: { ...c, item: c.playlist[i], playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
+        return { communication: { item: c.playlist[i], playlist: c.playlist, playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
     },
     "communication.clear": (s, a, now) => (s.communication ? { ...remember(s, now, "communication"), communication: null, fade: exitFade(a.fade, now) } : null),
     // Limpar texto (C): the timer, the aviso and the text go in ONE change, so
@@ -1308,10 +1308,11 @@ export function applyOp(state, op, args = {}, now = Date.now()) {
 // A document read back from disk after a restart: same content, screen
 // black (nothing reappears on the projector by itself), playback paused
 // where the last command left it (how far it played after that is unknown),
-// and the screens unlocked (a lock is for the session it was set in).
+// the screens unlocked (a lock is for the session it was set in) and the
+// Aviso rápido gone (it came back over the next service's first song).
 // `afterCrash` (owner 2026-10-20: KERYX died minutes ago, mid-service; main
 // decides it, electron/runMarker.cjs): the screen stays as the audience saw
-// it and the lock holds; playback is still paused.
+// it, the lock holds and the Aviso rápido is still on; playback is still paused.
 export function restoreState(saved, now = Date.now(), { afterCrash = false } = {}) {
     const base = emptyState(now);
     if (!isPlainObject(saved) || saved.version !== LIVE_VERSION || !Number.isInteger(saved.rev)) return base;
@@ -1333,7 +1334,7 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         tool: layer(saved.tool),
         communication: layer(saved.communication),
         overlays: Array.isArray(saved.overlays) ? saved.overlays.filter(isPlainObject) : [],
-        alert: layer(saved.alert),
+        alert: afterCrash ? layer(saved.alert) : null,
         logo: { ...base.logo, ...(layer(saved.logo) || {}) },
         ...restoreIdle(saved),
         hiddenLayers: hiddenOf(saved.hiddenLayers),
@@ -1379,6 +1380,10 @@ export function mainLayer(state) {
     for (const key of ["tool", "communication", "media", "content"]) if (state[key]) return key;
     return "none";
 }
+
+// When a layer went on air, on the clock as it is now: the computer's may have
+// been put right since (`moved`, electron/liveClock.cjs).
+export const airedAt = (l) => (l?.startedAt ?? l?.shownAt ?? l?.since ?? 0) + (l?.moved || 0);
 
 // Seconds into the media at time `now`.
 export function livePosition(playback, now) {

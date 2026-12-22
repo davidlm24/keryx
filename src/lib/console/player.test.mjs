@@ -14,6 +14,7 @@ test("which layers the player can control", () => {
     assert.equal(playerLayer(doc), "audio", "the one that started last");
     assert.equal(playerLayer(doc, "video"), "video", "the operator's pick while it plays");
     assert.equal(playerLayer({ ...doc, video: null }, "video"), "audio", "a pick that stopped falls back");
+    assert.equal(playerLayer({ ...doc, video: { ...doc.video, shownAt: 5 }, audio: { ...doc.audio, moved: -20 } }), "video", "sent after the computer's clock went back (liveClock.cjs)");
     assert.equal(playerLayer(null), null);
     assert.equal(playerLayer({ media: { kind: "video", playback: pb(), shownAt: 1 } }), "media");
 });

@@ -3,7 +3,7 @@
 // screens showed, and the player's music, straight back). Pure (only the
 // live state's own helpers, by a relative path), so node --test can check it
 // (restore.test.mjs).
-import { livePosition } from "../../../shared/live-state.mjs";
+import { airedAt, livePosition } from "../../../shared/live-state.mjs";
 import { UP_AT } from "../../../shared/live-batch.mjs";
 import { startArgs, startFrom } from "./songEnd.js";
 import { startLookup } from "./mediaEnd.js";
@@ -76,11 +76,11 @@ function musicBack(a, endedAt) {
     return asItWas(op, a);
 }
 function inOrder(ops, before, kept) {
-    const upAt = ([op]) => { const layer = op.split(".")[0]; return before[layer]?.[UP_AT[layer]]; };
+    const upAt = ([op]) => { const layer = op.split(".")[0]; return UP_AT[layer] && airedAt(before[layer]); };
     const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
     return ops.map((it) => {
         const [op, args, more] = it;
-        if (op === "content.show" && kept?.video?.shownAt > upAt(it)) return [op, args, { ...more, ago: 1, than: "video" }];
+        if (op === "content.show" && airedAt(kept?.video) > upAt(it)) return [op, args, { ...more, ago: 1, than: "video" }];
         const ago = times.indexOf(upAt(it));
         return ago > 0 ? [op, args, { ...more, ago }] : it;
     });
@@ -101,7 +101,7 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
         if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
         if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
         const beside = layer === "content" && before.content.follow ? { follow: before.content.follow }
-            : layer === "communication" && noticeTime(before.communication.item, 0) !== null ? { since: before.communication.startedAt } : null;
+            : layer === "communication" && noticeTime(before.communication.item, 0) !== null ? { since: airedAt(before.communication) } : null;
         ops.push(layer === "media" ? asItWas(op, before.media) : beside ? [...op, beside] : op);
         if (layer === "content") ops.push(...hidden("content"));
     }

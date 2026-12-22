@@ -3,6 +3,7 @@
 // from the page's view of the live state (prefState), so a clip obeys what
 // the screen receives, the Tela preta and the Logo as anything else on air.
 // Pure (tested).
+import { airedAt } from "../../shared/live-state.mjs";
 
 // Under the Tela preta or the Logo of this screen.
 export const covered = (state) => state?.screen === "black" || state?.screen === "logo";
@@ -31,5 +32,5 @@ export const clipLeaving = (state, live, ghost) => (covered(state) && covered(li
 export function clipAlert(state, clip) {
     const alert = state?.alert;
     if (!alert || !clip || covered(state)) return null;
-    return alert.since > clip.shownAt ? alert : { ...alert, look: { ...alert.look, entrance: "none" } };
+    return airedAt(alert) > airedAt(clip) ? alert : { ...alert, look: { ...alert.look, entrance: "none" } };
 }

@@ -18,6 +18,23 @@ export function fileRefusedWords(refused, { missing = false, found = null, live 
         : `${out} ele não abriu. Pode estar com defeito ou num formato que o KERYX não toca.`;
 }
 
+// Which refusal the console still has to say, by itself and never by the
+// clock: put back by minutes (DEZ-316), it made every new one old news for as
+// long. The one already there when the console opened (a reload) is old.
+// -> news(live): true once for each new one.
+export function refusalNews() {
+    let last;
+    return (live) => {
+        if (!live) return false;
+        const at = live.refused?.at || 0;
+        const fresh = last !== undefined && at !== 0 && at !== last;
+        if (at || last === undefined) last = at;
+        return fresh;
+    };
+}
+// When the hooks look: the document arrived, or another refusal.
+export const refusalKey = (live) => (live ? live.refused?.at || 0 : null);
+
 // "Tocar todos" goes round on the screens (a list of audios does not): a file
 // of it that does not play is skipped at every turn, but said only once in a
 // while. `saidAt`: when this file was last said (undefined: never). Sent by

@@ -1,4 +1,4 @@
-import { mainLayer } from "../../../shared/live-state.mjs";
+import { airedAt, mainLayer } from "../../../shared/live-state.mjs";
 import { playerLayers } from "./player.js";
 
 // What a screen shows, as a title and its position ("2/6" or ""): the parts
@@ -54,14 +54,8 @@ export function airInPlayer(doc) {
 // no item to count: Tela preta, Logo, nothing, or a tool (a clock or timer
 // already shows its own time). The video channel covers the rest.
 export const airSince = (doc) => {
-    if (!doc) return null;
-    const layer = mainLayer(doc);
-    if (layer === "black" || layer === "logo" || layer === "none" || layer === "tool") return doc.video ? doc.video.shownAt ?? null : null;
-    if (doc.video) return doc.video.shownAt ?? null;
-    if (layer === "content") return doc.content.startedAt ?? null;
-    if (layer === "media") return doc.media.shownAt ?? null;
-    if (layer === "communication") return doc.communication.startedAt ?? null;
-    return null;
+    const layer = doc && mainLayer(doc);
+    return airedAt(doc?.video || (["content", "media", "communication"].includes(layer) && doc[layer])) || null;
 };
 
 // "No ar há 3:42" (h:mm:ss from an hour on): how long the item has been on

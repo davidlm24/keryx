@@ -8,6 +8,7 @@ import { normalizePref, prefState } from "./outputPrefs.js";
 import { TEXT_KINDS } from "./contentKinds.js";
 import { pageExitMs, screenExitMs, videoExitMs } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
+import { shift } from "../../electron/liveClock.cjs";
 
 const T0 = 1_000_000;
 const run = (...ops) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), emptyState(T0));
@@ -141,6 +142,8 @@ test("an Aviso rápido already up when the clip comes in does not enter again", 
     const s = prefState("/Projection", live, null);
     assert.equal(clipAlert(s, s.video).look.entrance, "none");
     assert.equal(clipAlert(s, s.video).look.style, "pill", "the look stays");
+    const back = applyOp(shift(run(["alert.show", { message: "Oi" }]), -600_000), CLIP[0], CLIP[1], T0 - 500_000);
+    assert.equal(clipAlert(back, back.video).look.entrance, "none", "nor with the computer's clock put back in between");
 });
 
 test("the clip rides in each page's view, so the Multiview and the cards draw it (DEZ-287)", () => {
