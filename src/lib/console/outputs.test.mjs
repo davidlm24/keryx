@@ -171,6 +171,41 @@ test("the projector on the wrong monitor wins the banner", () => {
     assert.equal(h.problems, 2);
 });
 
+// DEZ-282: Letras waiting for a TV that is off held the only banner, so the
+// Projeção failing over it changed no word in the top bar.
+const letras = (missing) => ({ key: "/LyricProjection", label: "Letras", open: true, placement: { mode: "fullscreen", displayId: 3, missing } });
+test("the banner is the Projeção's before any other output's, whatever its problem and whichever came last", () => {
+    const waiting = letras(true);
+    const failed = { ...proj(true), failure: { at: at(19, 30), reason: "crashed" } };
+    let h = outputHealth({ outputs: [waiting, failed], seen: remember({}, { outputs: [failed, waiting] }, at(19, 0)) });
+    assert.deepEqual([h.banner.row.key, h.banner.kind, h.banner.more], ["/Projection", "failed", 1]);
+    // Closed outside the console.
+    let seen = remember({}, { outputs: [proj(true), waiting] }, at(19, 0));
+    seen = remember(seen, { outputs: [proj(false), waiting] }, at(19, 20));
+    h = outputHealth({ outputs: [proj(false), waiting], seen });
+    assert.deepEqual([h.banner.row.key, h.banner.kind, h.banner.more], ["/Projection", "closed", 1]);
+    // A TV of the hall that drops after it does not take its place.
+    seen = remember({}, { outputs: [failed], clients: [tv] }, at(19, 0));
+    seen = remember(seen, { outputs: [failed], clients: [] }, at(19, 42));
+    seen = remember(seen, { outputs: [failed], clients: [] }, at(19, 42) + DROP_GRACE_MS);
+    h = outputHealth({ outputs: [failed], seen });
+    assert.deepEqual([h.banner.row.key, h.banner.kind, h.banner.more], ["/Projection", "failed", 1]);
+});
+
+test("after the Projeção: what failed or closed here, then what waits for its monitor, then the network's", () => {
+    const video = (open) => ({ key: "/VideoProjection", label: "Vídeo", open, placement: { mode: "window", displayId: null, missing: false } });
+    let seen = remember({}, { outputs: [letras(true), video(true)], clients: [{ ...tv, screen: "/Projection", label: "Projeção" }] }, at(19, 0));
+    seen = remember(seen, { outputs: [letras(true), video(false)], clients: [] }, at(19, 10));
+    seen = remember(seen, { outputs: [letras(true), video(false)], clients: [] }, at(19, 10) + DROP_GRACE_MS);
+    let h = outputHealth({ outputs: [letras(true), video(false)], seen });
+    assert.deepEqual([h.banner.row.key, h.banner.kind, h.banner.more], ["/VideoProjection", "closed", 2]);
+    seen = forget(seen, localId("/VideoProjection"));
+    h = outputHealth({ outputs: [letras(true), video(false)], seen, tries: 4 });
+    assert.deepEqual([h.banner.row.key, h.banner.kind, h.banner.more], ["/LyricProjection", "reconnecting", 1], "a TV on the network showing the Projeção is no projector of this computer");
+    h = outputHealth({ outputs: [letras(false), video(false)], seen });
+    assert.equal(h.banner.kind, "disconnected");
+});
+
 test("Telas travadas: blue status unless something is wrong; the Programa still says where it is", () => {
     const seen = remember({}, { outputs: [proj(true)] }, at(19, 0));
     let h = outputHealth({ outputs: [proj(true)], seen, locked: true });

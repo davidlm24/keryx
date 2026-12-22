@@ -20,6 +20,7 @@ function fakeDriveServer({ page = 2 } = {}) {
         cutUpload: null, // bytes of the next session PUT before the connection drops
         cutDownload: null, // bytes of the next media GET before it drops
         slowUpload: 0, // ms each resumable chunk takes to be answered (a slow line)
+        heldUpload: null, // a promise: no resumable chunk is answered before it settles
         // The next `times` requests matching get this answer instead.
         fault(match, status, { headers = {}, body = { error: { code: status } }, times = 1 } = {}) { faults.push({ match, status, headers, body, times }); },
     };
@@ -180,7 +181,7 @@ function fakeDriveServer({ page = 2 } = {}) {
                 got += d.length;
                 if (cut != null && got >= cut) req.socket.destroy();
             });
-            req.on("end", () => setTimeout(answer, srv.slowUpload || 0));
+            req.on("end", async () => { await srv.heldUpload; setTimeout(answer, srv.slowUpload || 0); });
             return undefined;
         }
         await readBody(req);

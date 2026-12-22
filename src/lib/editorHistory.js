@@ -33,6 +33,10 @@ export function redo(h, current) {
     return { history: { past: [...h.past, current], future: h.future.slice(0, -1), group: null, at: 0 }, value };
 }
 
+// A change that is no step of the drawing (a switch of the screen's Ajustes):
+// every draft of the stack takes it, so an undo never brings the old one back.
+export const amend = (h, fn) => ({ ...h, past: h.past.map(fn), future: h.future.map(fn) });
+
 // A step taken by hand ends the group (a field left, a drag released).
 export const breakGroup = (h) => (h.group == null ? h : { ...h, group: null });
 

@@ -137,6 +137,19 @@ test("the update's countdown asks nothing: with a page unsaved anywhere, a detac
     assert.equal(clean.isDestroyed(), true);
 });
 
+// DEZ-403: the console's popup sees only its own window.
+test("the update's countdown waits for a detached page the operator is using; a click does not", async () => {
+    const page = (win) => Object.assign(fakeWindow(closes), { webContents: { executeJavaScript: async (code) => new Function("window", `return ${code}`)(win) } });
+    const consoleWin = page({ keryxUnsaved: () => false });
+    const run = (others, quiet) => letGo({ dialog: { showMessageBoxSync: () => 0 }, win: consoleWin, others: () => others, quiet });
+    const midia = page({ keryxUnsaved: () => false, keryxBusy: () => true });
+    assert.equal(await run([midia], true), false, "files being copied there");
+    assert.equal(midia.isDestroyed(), false);
+    assert.equal(await run([page({ keryxUnsaved: () => true, keryxBusy: () => false })], true), false);
+    assert.equal(await run([page({ keryxUnsaved: () => false, keryxBusy: () => false }), page({})], true), true);
+    assert.equal(await run([midia], false), true, "Instalar e reiniciar, clicked");
+});
+
 test("a console that does not answer whether it has changes never holds the way out", async () => {
     const win = { isDestroyed: () => false, webContents: { executeJavaScript: () => new Promise(() => {}) } };
     assert.equal(await letGo({ dialog: null, win, others: () => [], wait: 10 }), true);

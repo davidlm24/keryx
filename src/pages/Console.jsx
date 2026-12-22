@@ -14,7 +14,7 @@ import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from 
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
 import { camadasAddItems } from "@/components/console/camadasMenu";
-import { canDetach, isDetached, detachedList, detachModule, attachModule, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
+import { canDetach, isDetached, detachedList, detachModule, attachModule, trayed, panelTitle, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
 import "@ds/tokens.css";
 import "@ds/components/bundle.css";
 import "@/components/console/console.css";
@@ -26,8 +26,8 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { useAirHold } from "@/hooks/useAirHold";
 import { usePagesBackfill, useWantedPages, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
-import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits } from "@/lib/console/defaultFundo";
+import { useUser, userRead, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits, padraoAtOpen } from "@/lib/console/defaultFundo";
 import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
@@ -68,7 +68,7 @@ import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
 import { itemEndsAlone, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
-import { useExportVideo } from "@/components/console/ExportVideoDialog";
+import { useExportVideo, useExportWatch } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
 import ReportDialog, { ReportContext, DIAGNOSTIC_SAVED } from "@/components/console/ReportDialog";
 import BibleSetupDialog from "@/components/console/BibleSetupDialog";
@@ -86,11 +86,14 @@ import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { airDoes } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
+import { airedAt } from "@shared/live-state.mjs";
 import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, detachSaved, staysPut, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
+import { frontModules, reachable, revealPanel } from "@/lib/console/panelFront";
+import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -117,15 +120,18 @@ import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
 import { useFileRefused } from "@/components/console/useFileRefused";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab, showTab } from "@/lib/console/panelTabs";
 import { useUpdates } from "@/components/console/useUpdates";
-import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
+import { shouldOpenOnLaunch, launchMemory, screensUsed, hasUpdate } from "@/lib/console/updates";
+import { copyingNow } from "@/lib/mediaImport";
 import { onPopoverDismiss } from "@/lib/console/whatsNew";
 import { layersSummary } from "@/lib/console/layersSummary";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
-import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
+import { ruleWithKind } from "@/lib/outputPrefs";
+import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
+import { useLayoutRows } from "@/hooks/useLayout";
 import { EditBanner } from "@/components/console/Arrange";
 import DockView, { useDockDrag, DockTray, DockPresetsBar, ZONE_LABEL } from "@/components/console/Dock";
 import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presetsFor, nameProblem } from "@/lib/console/dockPresets";
@@ -169,6 +175,8 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
 const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit, .lib-dialog";
 
+// This window's page has put the papel de parede on the screens (padraoAtOpen).
+const FUNDO_KEY = "keryx.console.fundo";
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
 
@@ -334,11 +342,14 @@ export default function Console() {
         const keys = new Set(win.map((e) => e.key));
         for (const k of [...winRefs.current.keys()]) if (!keys.has(k)) winRefs.current.delete(k);
     }, [win]);
-    // ⧉ Destacar em janela (Rodada F5, owner 2026-10-16: every page): a
-    // detach under way — the levels still to leave (top last) and where they
-    // go (nav.js detachSpec). Each level leaves through its own guard
-    // (winCloser below); a "Continuar" anywhere drops it.
-    const detaching = useRef(null);
+    // Levels leaving through their own guards (nav.js createLeaving), top
+    // first: ⧉ Destacar em janela (Rodada F5, owner 2026-10-16: every page),
+    // the (x) over several pages, what a toast or a detached window asks for
+    // while a page is open. A "Continuar" anywhere drops it.
+    const askLevel = useRef(null);
+    // The page on top as its Salvar last retitled it: { key, props } (replaceTop).
+    const retitled = useRef(null);
+    const [winLeaving] = useState(() => createLeaving((key) => askLevel.current?.(key)));
     // What a page's guard calls once leaving is allowed: pop (or close, at
     // the first level); all = the (x), the whole stack.
     const leaveTop = useCallback((all = false) => setWin((s) => (all || s.length <= 1 ? [] : winPop(s))), []);
@@ -347,10 +358,16 @@ export default function Console() {
     const winEsc = useCallback((mode = "esc") => {
         const t = winTopOf(winStateRef.current);
         if (!t) return;
-        if (mode !== "detach") detaching.current = null;
+        // The pages under the top one may hold changes too: each is asked.
+        if (mode === "all" && winStateRef.current.length > 1) { winLeaving.start(winStateRef.current.map((e) => e.key)); return; }
+        winLeaving.drop();
         const fn = winRefs.current.get(t.key)?.current;
         if (fn) fn(mode); else leaveTop(mode === "all");
-    }, [leaveTop]);
+    }, [leaveTop, winLeaving]);
+    // Something that needs the console, or another page in the window's
+    // place, asked while pages are open: they leave first, then `run` —
+    // never setWin over a draft (DEZ-174).
+    const leaveWin = useCallback((run) => winLeaving.start(winStateRef.current.map((e) => e.key), { run }), [winLeaving]);
     const setEnv = useCallback((v) => { setWin([]); setEnvState(typeof v === "function" ? v(env) : v); }, [env]);
     // Configurações: a window over whatever is on screen (the console or a
     // view), with its section (and Aparência's tab); ?config=<section> opens
@@ -409,10 +426,10 @@ export default function Console() {
     const openReport = useCallback((mail) => setReporting(mail?.subject ? mail : true), []);
     const askConfirm = useCallback((opts) => new Promise((resolve) => setConfirmReq((prev) => { prev?.resolve(false); return { ...opts, resolve }; })), []);
     const answerConfirm = useCallback((yes) => {
-        // "Continuar" to an unsaved guard: a detach under way stays here.
-        if (!yes) detaching.current = null;
+        // "Continuar" to an unsaved guard: what was leaving stays here.
+        if (!yes) winLeaving.drop();
         setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; });
-    }, []);
+    }, [winLeaving]);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
     // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
@@ -458,9 +475,10 @@ export default function Console() {
         const spec = theme ? { page: "theme", props: { id: theme } } : { page: "screen", props: { path: screen || "/Projection" } };
         setOpen(null);
         closeLibrary(null);
-        setWin((s) => (from && s.length ? winPush(s, spec, from) : openStack(spec)));
+        if (from) setWin((s) => (s.length ? winPush(s, spec, from) : openStack(spec)));
+        else leaveWin(() => setWin(openStack(spec)));
         return true;
-    }), [closeLibrary]);
+    }), [closeLibrary, leaveWin]);
     // The Escola bíblica sends through the KERYX environment's Prévia.
     const openSchool = useCallback(() => { setOpen(null); setEnvState("culto"); setWin(openStack({ page: "school" })); }, []);
     const openReports = useCallback(() => { setOpen(null); setWin(openStack({ page: "reports" })); }, []);
@@ -570,7 +588,14 @@ export default function Console() {
         group: layout.libGroup, open: layout.libFoldersOpen, categories: prefs.media_categories, onGroup: setLibGroup,
         onOpen: (tab, key, on) => setLayout({ ...layout, libFoldersOpen: { ...layout.libFoldersOpen, [tab]: { ...layout.libFoldersOpen?.[tab], [key]: on } } }),
     };
-    const restoreLayout = () => { setLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }); c.say("Layout padrão restaurado."); };
+    // One click that replaces panels arranged by hand has Desfazer in its
+    // toast (layoutUndo.js, DEZ-367) — never Ctrl+Z's `undo`, which is the air's.
+    const replaceLayout = (next, words, undoable = true) => {
+        const back = undoable ? layoutUndo(layout, next) : null;
+        setLayout(next);
+        c.say(words, back ? { label: "Desfazer", run: () => { const now = dockNow.current; now.setLayout(back(now.layout)); } } : null);
+    };
+    const restoreLayout = () => replaceLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }, "Layout padrão restaurado.");
     // The trimmable tab rows (panelTabs.js): what each shows, the (+) list.
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => setLayout({ ...layout, tabs: { ...tabLists, [row]: list } });
@@ -644,15 +669,24 @@ export default function Console() {
     const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
-    const padraoGiven = useRef({});
+    const padraoGiven = useRef(null);
     // One the sync is still bringing: the one before stays meanwhile, when
     // there is one the screens can draw (fundoWaits).
     const padraoWaits = fundoWaits(c.live, { service, user: churchRow, ...cultoFiles });
     const liveReady = Boolean(c.live);
     // One found gone while something was on air, or the telas travadas, goes as soon as it can.
     const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
+    // The first one waits for the culto, the profile and the settings to be
+    // read, or the church's went up before the culto's (DEZ-357).
+    const padraoRead = rundownLoaded && userRead() && c.bgPrefsAsked;
     useEffect(() => {
-        if (!liveReady || padraoWaits) return;
+        if (!liveReady || padraoWaits || (!padraoGiven.current && !padraoRead)) return;
+        if (!padraoGiven.current) {
+            // This window's page already ran: it opened again, not KERYX.
+            let again = false;
+            try { again = sessionStorage.getItem(FUNDO_KEY) === "1"; sessionStorage.setItem(FUNDO_KEY, "1"); } catch { /* as when KERYX opens */ }
+            padraoGiven.current = padraoAtOpen(keryx.live.current() || c.live, fundoPadrao, again);
+        }
         // In the modo treino it goes to the practice; leaving, one chosen
         // meanwhile goes to the church's screens too (DEZ-011).
         const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
@@ -661,7 +695,7 @@ export default function Console() {
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const now = fundoOpNow(keryx.live.current() || c.live, fundoPadrao, cultoFiles.gone);
         if (now) c.liveOp(...now).catch(() => {});
-    }, [liveReady, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoRead, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
     // This page opened again in the middle of a training (a crash, a reload):
     // the air is the church's again, the practised item still in the Prévia.
     // It asks as soon as the air is read, and no key sends before the answer
@@ -859,6 +893,7 @@ export default function Console() {
     // Setlist, Painel or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
+    const exporting = useExportWatch(c.say);
     const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, insertRow, saidAdded, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary, afterId: prevItemId });
 
     // A library row dropped on the Prévia prepares it, on the Programa sends
@@ -882,7 +917,26 @@ export default function Console() {
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
     const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
-    const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving }), [outputs, monitors, seen, c.locked, airWords, tries, leaving]);
+    const layoutRows = useLayoutRows();
+    const screens = useMemo(() => pagesOfAir(realAir, outputRules.rows, layoutRows), [realAir, outputRules.rows, layoutRows]);
+    const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving, screens }), [outputs, monitors, seen, c.locked, airWords, tries, leaving, screens]);
+    // The open screens whose rule leaves the Aviso rápido out (DEZ-298): said
+    // when one goes on air, from wherever it was sent (once: alertTeller), and
+    // on its chip.
+    const alertLeft = useMemo(() => alertLeftWords(outputsLeavingAlert(realAir, outputRules.rows, health.rows)), [realAir, outputRules.rows, health.rows]);
+    const [tellAlert] = useState(alertTeller);
+    const alertAt = realAir?.alert?.since || 0;
+    useEffect(() => {
+        const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - airedAt(realAir.alert)) : "";
+        if (text) c.say(text);
+    }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    // For a line that names them itself (a phone's; the box's under Tela preta
+    // or the Logo): the console's own toast goes, already said or not yet.
+    const alertLeftInLine = () => {
+        if (c.training) return "";
+        if (alertLeft) c.unsay(`${alertLeft}.`);
+        return tellAlert.inLine(alertLeft);
+    };
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
         const r = e.currentTarget.getBoundingClientRect();
@@ -892,18 +946,28 @@ export default function Console() {
     // Updates (electron/updater.cjs): with Atualizar automaticamente a version
     // found right after opening shows its popup by itself, once; later it only
     // rings the bell. "Atualizar agora" (menu, bell) opens it any time.
+    // What it remembers outlives a reload of the page (launchMemory, DEZ-355);
+    // the screens are the church's, whatever is being practised (realAir).
     const upd = useUpdates();
-    const mountedAt = useRef(Date.now());
-    const [updDismissed, setUpdDismissed] = useState(false);
+    const launch = useRef(null);
+    if (!launch.current) { let store = null; try { store = window.sessionStorage; } catch { /* this page only */ } launch.current = launchMemory(store); }
+    const screensOpen = outputs.some((o) => o.open) || network.some((n) => n.online);
+    useEffect(() => { if (screensUsed(realAir, screensOpen)) launch.current.use(); }, [realAir, screensOpen]);
     const lastOpen = useRef(open);
     useEffect(() => {
-        if (lastOpen.current === "update" && open !== "update") setUpdDismissed(true);
+        if (lastOpen.current === "update" && open !== "update") launch.current.dismiss(upd.update?.version);
         lastOpen.current = open;
-    }, [open]);
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
-        if (open || winOpen) return;
-        if (shouldOpenOnLaunch({ update: upd.update, sinceMountMs: Date.now() - mountedAt.current, dismissed: updDismissed })) setOpen("update");
-    }, [upd.update, open, winOpen, updDismissed]);
+        const opens = (busy) => shouldOpenOnLaunch({ update: upd.update, dismissed: launch.current.dismissed(), used: launch.current.used(), busy });
+        if (open || winOpen || !opens(false)) return undefined;
+        // Not while the operator types or has something going: it looks again,
+        // until the first minutes are over.
+        const look = () => { if (opens(busyNow.current() || copyingNow().length > 0 || exporting())) setOpen("update"); else if (!opens(false)) clearInterval(id); };
+        const id = setInterval(look, 2000);
+        look();
+        return () => clearInterval(id);
+    }, [upd.update, open, winOpen, exporting]);
     const updateNow = useCallback(() => {
         const u = upd.update;
         if (!hasUpdate(u)) return;
@@ -1070,7 +1134,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: alertLeftInLine });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1111,6 +1175,10 @@ export default function Console() {
     const busyNow = useRef(null);
     busyNow.current = () => Boolean(openRef.current || winOpen || ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || editing || quick !== null || c.lostTraining)
         || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
+    // The same with the update's popup on screen, which is a popover and a
+    // layer of its own: its countdown waits for what is over it (DEZ-403).
+    const updBusy = () => Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || copyingNow().length || exporting())
+        || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
@@ -1293,14 +1361,20 @@ export default function Console() {
     // The player idle is a 28 px strip (G3 = A): the Programa's column gives
     // the other 36 px of its slot to the band under it (fitDock's playerIdle).
     const playerIdle = playerLayers(c.cur).length === 0 && !clockFollow(c.cur?.content?.follow);
-    const dockFrame = useMemo(() => fitDock(dock, mainSize.w, mainSize.h, {
+    const fitFolded = (shut) => fitDock(dock, mainSize.w, mainSize.h, {
         playerIdle,
         gone: gone ? gone.split(",") : [],
         locked: { onair: onAirH, ...(camadasFitH ? { camadas: PANEL_HEAD + camadasFitH } : {}), ...(temasFitH ? { temas: PANEL_HEAD + temasFitH } : {}) },
-        folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
+        folded: shut ? shut.split(",") : [], head: PANEL_HEAD,
         away: away ? away.split(",") : [],
-    }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]);
+    });
+    const dockFrame = useMemo(() => fitFolded(folded), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]); // eslint-disable-line react-hooks/exhaustive-deps
     const idleSlot = idlePlayerIn(dockFrame);
+    // The tab in front of a group the window's size joined (DockView), and
+    // the layout, dock and frame as they are when a late answer comes.
+    const [dockShown, setDockShown] = useState({});
+    const dockNow = useRef(null);
+    dockNow.current = { layout, setLayout, dock, frame: dockFrame, fit: (l) => fitFolded(editing ? "" : foldedList(l.folded).join()) };
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1309,13 +1383,23 @@ export default function Console() {
         const next = ids.reduce((list, id) => showTab("panel", list, id), tabLists.panel);
         if (next.length !== tabLists.panel.length) setTabList("panel", next);
     };
-    const panelVisible = env === "culto" && onScreen("abas") && !layout.folded?.abas && !isDetached(layout, "abas");
-    const pedidosReachable = onScreen("abas");
+    // On screen for the operator: not folded, nor behind another tab, nor
+    // under THE window — a pedido there is not read and has its toast (DEZ-364).
+    const panelVisible = env === "culto" && !winOpen && !isDetached(layout, "abas") && frontModules(dockFrame, dockShown).includes("abas");
+    const pedidosReachable = reachable(layout, dock, "abas");
     const focusTeamTab = (id) => {
-        setOpen(null); showPanelTabs([id]); setPanelTab(id);
+        setOpen(null); setPanelTab(id);
         // The Painel in a window of its own: that window, on the tab.
-        if (isDetached(layout, "abas")) { openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
-        setEnvState("culto");
+        if (isDetached(layout, "abas")) { showPanelTabs([id]); openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
+        // Whatever hides it: THE window's pages leave (each may ask), then
+        // the fold, the tab, the group's tab in one layout (DEZ-365).
+        leaveWin(() => {
+            setEnvState("culto");
+            const now = dockNow.current;
+            const to = revealPanel(now.layout, { dock: now.dock, frame: now.frame, fit: now.fit, id: "abas", row: "panel", tab: id });
+            if (to.layout !== now.layout) now.setLayout(to.layout);
+            if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
+        });
     };
     const { unread: teamUnread } = usePedidos({ c, messages, open: { pedidos: panelVisible && panelTabNow === "pedidos", chat: panelVisible && panelTabNow === "chat" },
         reachable: pedidosReachable, show: showPanelTabs, focus: focusTeamTab,
@@ -1325,23 +1409,24 @@ export default function Console() {
     // again if it was unchecked; with the Painel in the tray the toast says
     // where (S9 = B: the dock never moves by itself).
     const openNotices = () => {
-        setWin([]); focusTeamTab("avisos");
+        focusTeamTab("avisos");
         if (!pedidosReachable) c.say("Avisos: veja em Ver › Painel.");
     };
     // A YouTube link the player refused on air (live.refused): say why, offer the download.
     useYouTubeRefused({ c, media: data.media, askText });
     // A file that would not play on air: say why, open the Mídia on it.
-    useFileRefused({ c, media: data.media, openMedia });
+    // Its toast shows over THE window too: a page open there leaves first.
+    useFileRefused({ c, media: data.media, openMedia: (intent) => leaveWin(() => openMedia(intent)) });
     const playerDocked = !onScreen("player");
-    const setDock = (next) => setLayout({ ...layout, dock: next });
+    // Every change of the culto's dock: what goes to the tray closes its window.
+    const setDock = (next) => setLayout({ ...trayed(layout, dock, next), dock: next });
     // Ver's and Configurações' module switches: the culto's tray on this
     // computer. They see the layout with the tray as `hidden`; a switch
     // moves the module out (to the tray) or back (to its default place).
     const uiLayout = { ...layout, hidden: trayFlags(dock, VER_MODULES) };
     const setUiLayout = (given) => {
-        const next = detachedList(given).reduce((l, id) => (given.hidden?.[id] ? attachModule(l, id) : l), given);
-        const d = applyTrayFlags(dock, next.hidden, VER_MODULES, dockOpts);
-        setLayout({ ...next, hidden: layout.hidden, dock: d === dock ? next.dock : d });
+        const d = applyTrayFlags(dock, given.hidden, VER_MODULES, dockOpts);
+        setLayout({ ...trayed(given, dock, d), hidden: layout.hidden, dock: d === dock ? given.dock : d });
     };
     // The Bíblia's own dock (BibleEnv.jsx draws its modules), the same way.
     const bibleDock = useMemo(() => (layout.bibleDock ? normalizeDock({ ...layout.bibleDock, env: "biblia" }) : fromBibleArrangement(layout)),
@@ -1414,7 +1499,7 @@ export default function Console() {
     const presets = presetsFor(allPresets, env);
     const preset = presetOf(presets, layout[presetKey]);
     // Changed: from its preset, or (Padrão) from the environment's own.
-    const padraoDock = useMemo(() => defaultDock(dockOpts), [mainSize.w, mainSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
+    const padraoDock = useMemo(() => defaultDock(dockOpts), [mainSize.w, mainSize.h, tier, layout.onairSpan]); // eslint-disable-line react-hooks/exhaustive-deps
     const biblePadrao = useMemo(() => defaultDock({ env: "biblia" }), []);
     const presetDirty = presetChanged(preset || { dock: env === "biblia" ? biblePadrao : padraoDock }, envDock);
     // The environment on screen back to its own (Padrão, Restaurar posições):
@@ -1426,9 +1511,8 @@ export default function Console() {
     };
     const pickPreset = (id) => {
         const p = presetOf(presets, id);
-        if (!p) { setLayout(restoreHere()); c.say("Painéis no padrão."); return; }
-        setLayout({ ...layout, [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id });
-        c.say(`Painéis “${p.name}”.`);
+        if (!p) { replaceLayout(restoreHere(), "Painéis no padrão."); return; }
+        replaceLayout({ ...trayed(layout, envDock, p.dock), [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id }, `Painéis “${p.name}”.`, presetDirty);
     };
     const savePresetAs = (name) => {
         const id = globalThis.crypto?.randomUUID?.() || `d${Date.now()}`;
@@ -1457,7 +1541,7 @@ export default function Console() {
         if (isPinned(id)) {
             openMenu(e, { title: `${name} · fica sempre embaixo`, items: [pathOf(d.tree, id)
                 ? { label: "Tirar para a bandeja", icon: "x", onSelect: () => setEnvDock(hideModule(d, id)) }
-                : { label: "Voltar para a faixa embaixo", icon: "undo", onSelect: () => setEnvDock(returnModule(d, id)) }] });
+                : { label: "Voltar para a faixa embaixo", icon: "undo", onSelect: () => setEnvDock(returnModule(d, id, dockOpts)) }] });
             return;
         }
         const others = leaves(d.tree).filter((m) => m !== id && !isPinned(m));
@@ -1552,7 +1636,7 @@ export default function Console() {
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
             items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
-            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
+            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} />
     );
     const libraryPanel = (
         // Its row on air takes the covered look too (no tag: the header is full).
@@ -1620,7 +1704,7 @@ export default function Console() {
     // Camadas' Fundo pencil (Rodada B 2026-10-14); with Camadas in the tray
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
-        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir}
+        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
     );
     const livePanel = (
@@ -1634,11 +1718,11 @@ export default function Console() {
     // The Prévia: its screen, then the teacher notes (unless the Notas tab
     // is on screen). Enter, a double click or its menu send it.
     const previaPanel = (
-        <PreviaPanel c={c} logoUrl={logoUrl} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
+        <PreviaPanel c={c} logoUrl={logoUrl} items={kept} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
             onSend={() => sendStage()} onDropStage={dropStage}
             onShowKind={(page, kind) => outputRules.setRule(page, (r) => ruleWithKind(r, kind))}
             onPrevMenu={(e) => openMenu(e, { title: "Prévia", items: [
-                { label: "Limpar a prévia", icon: "x", disabled: !c.prev, onSelect: () => c.setPrev(null) },
+                { label: "Limpar a prévia", icon: "x", disabled: !c.prev, onSelect: () => c.setPrev(null, { back: true }) },
                 menuItem("enviarAoAr", { air: true, disabled: !c.prev || c.locked, onSelect: () => sendStage() }, letters),
             ] })} />
     );
@@ -1814,66 +1898,70 @@ export default function Console() {
     const winHost = {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
-        replaceTop: (props, opts) => {
-            const d = detaching.current;
-            if (d) d.spec = detachSaved(d.spec, props?.id);
-            setWin((s) => winReplaceTop(s, props, opts));
-        },
+        replaceTop: (props, opts) => { retitled.current = { key: winTopOf(winStateRef.current)?.key, props }; setWin((s) => winReplaceTop(s, props, opts)); },
         sendNow: goStage,
         sendStage: goStage,
         songSaved, materialSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
-        cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
+        cfg, setCfg, uiLayout, openPanels: () => leaveWin(() => setOpen("ver")), openScreen, openWhatsNew,
         plannerFocus,
     };
-    // A page's guard calls this once leaving is allowed. While a detach is
-    // under way, the level leaves (pop) and the next one asks; after the
-    // last, the page opens in its own window (/Janela) — only after every
-    // guard said yes, so "Descartar as mudanças?" comes first (it used to
-    // detach the editors without asking).
-    const winCloser = (entry) => (all = false) => {
-        const d = detaching.current;
-        if (d && d.keys[d.keys.length - 1] === entry.key) {
-            d.keys.pop();
-            leaveTop(false);
-            if (d.keys.length) { leaveVia(d.keys[d.keys.length - 1]); return; }
-            detaching.current = null;
-            const w = window.open(`${window.location.origin}/Janela?${d.spec.query}`, janelaName(d.spec.page), "width=1280,height=820");
+    // A page's guard calls this once leaving is allowed: a step of what was
+    // leaving (the level goes and the next one is asked), else the page itself.
+    const winCloser = (entry) => (all = false) => { if (!winLeaving.left(entry.key, () => leaveTop(false))) leaveTop(Boolean(all)); };
+    // One level asked to leave (mode "detach": the page's guard asks, then
+    // calls its onClose, winCloser above).
+    askLevel.current = (key) => {
+        const fn = winRefs.current.get(key)?.current;
+        if (fn) return fn("detach");
+        const e = win.find((x) => x.key === key);
+        if (e) winCloser(e)(false);
+        return undefined;
+    };
+    // After the last level, the page opens in its own window (/Janela) — only
+    // after every guard said yes, so "Descartar as mudanças?" comes first (it
+    // used to detach the editors without asking).
+    const detachTop = () => {
+        const pop = detachSpec(win, { section: cfg })?.pop;
+        if (!pop) return;
+        winLeaving.start(win.slice(-pop).map((e) => e.key), { run: () => {
+            // After its guard: Salvar made a new page a row (retitled, DEZ-180).
+            const spec = detachSpec(win, { section: cfg, saved: retitled.current });
+            const w = window.open(`${window.location.origin}/Janela?${spec.query}`, janelaName(spec.page), "width=1280,height=820");
             if (!w) { c.say("O navegador bloqueou a janela: permita pop-ups para destacar a página."); return; }
             try { w.focus(); } catch { /* another window may refuse focus */ }
-            return;
-        }
-        detaching.current = null;
-        leaveTop(Boolean(all));
+        } });
     };
-    // One level leaves through its own request (mode "detach": the page's
-    // guard asks, then calls its onClose, winCloser above).
-    const leaveVia = (key) => {
-        const fn = winRefs.current.get(key)?.current;
-        // A page that answers and stays ends the request (nav.js staysPut).
-        const d = detaching.current;
-        if (fn) staysPut(d, key, fn("detach")).then((stays) => { if (stays && detaching.current === d) detaching.current = null; }).catch(() => {});
-        else { const e = win.find((x) => x.key === key); if (e) winCloser(e)(false); }
-    };
-    const detachTop = () => {
-        const spec = detachSpec(win, { section: cfg });
-        if (!spec) return;
-        detaching.current = { spec, keys: win.slice(-spec.pop).map((e) => e.key) };
-        leaveVia(detaching.current.keys[detaching.current.keys.length - 1]);
+    // Configurações asked from a detached window (console.open).
+    const settingsFromOutside = (section) => {
+        const { leave, stack } = configFromOutside(winStateRef.current);
+        winLeaving.start(leave, { run: () => { setOpen(null); setCfg(section); if (!leave.length) setWin(stack); } });
     };
 
     // The detached pages (Rodada F5, src/lib/janelaRelay.js): what they put
     // in the Prévia or on air runs here, through the console's own Prévia,
     // sendStage (the history, the log) and songSaved; read through a ref,
     // the latest state. They hear what the Prévia holds now.
+    // What a detached window sends: refused, the reason is said here and in
+    // that window, where the hand is (console.refused, DEZ-182).
+    const refuseTo = (by, message) => { if (by) relaySend("console", "console.refused", { to: by, message }); };
+    const sendFor = async (by, stage, opts) => {
+        let why = null;
+        if (!stage) why = { message: "Nada na prévia." };
+        else if (await sendStage(stage, { ...opts, why: (b) => { why = b; } })) return;
+        if (!why?.message) return;
+        c.say(why.message);
+        refuseTo(by, why.message);
+    };
     const relayRun = (m) => {
         // A training lost to a reload: its question first (onKey does the same).
+        if (relayHeld(m.type, c.lostTraining)) refuseTo(m.by, "O console pergunta se volta ao treino: responda lá primeiro.");
         if (relayHeld(m.type, c.lostTraining)) return;
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
-            case "stage.send": sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
-            case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
+            case "stage.send": sendFor(m.by, m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
+            case "prev.send": sendFor(m.by, c.prev); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
             case "material.saved": materialSaved(m.material, m.restyled); break;
@@ -1887,7 +1975,7 @@ export default function Console() {
             }
             case "setlist.material": addMaterial(m.material); break;
             case "setlist.notice": addRowToSetlist(noticeItem(m.notice)); break;
-            case "console.open": if (m.what === "novidades") openWhatsNew(); else openSettings(m.section || "console"); break;
+            case "console.open": if (m.what === "novidades") openWhatsNew(); else settingsFromOutside(m.section || "console"); break;
             case "simulation.open": openSimulation(m.path); break;
             case "simulation.ready": publishSimulation(); break;
             // What a training window itself changes (its screen keys, a video's
@@ -1896,6 +1984,14 @@ export default function Console() {
             case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
+            // A page there has changes not saved: its window comes forward to
+            // ask, and the panel stays in it when the answer is Continuar.
+            case "panel.keep":
+                if (m.asking) { if (window.keryxDesktop?.janela) openPanelWindow(m.module); break; }
+                openedPanels.current.add(m.module);
+                if (!isDetached(layout, m.module)) setLayout(detachModule(layout, m.module));
+                c.say(`${panelTitle(m.module)} continua na janela: a página aberta lá tem mudanças não salvas.`);
+                break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
             case "autoplay.cancel": autoplay.cancel(); break;
             // Esc in a panel's window with nothing open there (D4 = A): this
@@ -1974,6 +2070,7 @@ export default function Console() {
                     else if (act === "outs") setOpen("outs");
                     else if (act === "reopen" && health.banner) openOutput(health.banner.row.key);
                     else if (act === "forget" && health.banner) forgetOutput(health.banner.row.id);
+                    else if (act === "close" && health.banner) closeOutput(health.banner.row.key);
                     else if (act === "unlock") c.setLocked(false);
                 }} />
             {/* O modo treino (quadro 1 = C): a mode, in the flow like Editar painéis. */}
@@ -1988,7 +2085,7 @@ export default function Console() {
                 </div>
             )}
             {editing && (
-                <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
+                <EditBanner onRestore={() => replaceLayout(restoreHere(), env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas.")} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}
                     {!winOpen && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title="Tamanhos, a faixa No ar e Travar fora da edição"
@@ -2021,8 +2118,8 @@ export default function Console() {
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
-                {env === "culto" && <DockView frame={dockFrame} dock={dock} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
-                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} />}
+                {env === "culto" && <DockView frame={dockFrame} dock={dock} dockOpts={dockOpts} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
+                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} />}
             </main>
 
             {/* THE window (Rodada C): one dialog, its pages stacked by
@@ -2053,7 +2150,7 @@ export default function Console() {
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
                     <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
-                    <QuickAlert c={c} data={data} autoFocus />
+                    <QuickAlert c={c} data={data} alertLeft={alertLeftInLine} autoFocus />
                 </div>
             )}
             {open === "stagecue" && (
@@ -2078,7 +2175,7 @@ export default function Console() {
             <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
-            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} training={c.training} call={upd.call} />
+            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} screens={screensOpen} training={c.training} isBusy={updBusy} announce={announce} call={upd.call} />
             <ReadyPop open={open} ready={ready} byItself={readyByItself} onClose={() => setOpen(null)} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />

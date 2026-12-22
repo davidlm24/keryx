@@ -35,6 +35,8 @@ function start() {
 
 const subscribe = (fn) => { start(); listeners.add(fn); return () => listeners.delete(fn); };
 const getSnapshot = () => user;
+// Whether the row is the database's, not the copy (a useUser of the caller tells it).
+export const userRead = () => loaded;
 
 // The User row (null before the first read), or a part of it:
 // useUser((u) => u?.logo_url).

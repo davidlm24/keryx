@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exportBlock, videoLength, jobLine, savedSay } from "./lyricVideo.js";
+import { exportBlock, videoLength, jobLine, jobRuns, jobToResume, jobNews, savedSay } from "./lyricVideo.js";
 
 const song = { title: "Hino", audio_url: "http://127.0.0.1:7700/media/p.mp3", duration: 210, slides: [{ text: "a", start: 10 }] };
 
@@ -26,6 +26,29 @@ test("videoLength and jobLine", () => {
     assert.equal(jobLine({ phase: "encode", pct: 62 }), "Juntando as imagens e o som · 62 %");
     assert.equal(jobLine({ phase: "done", out: "C:/v.mp4" }), "Pronto: C:/v.mp4");
     assert.equal(jobLine({ phase: "failed", error: "x" }), "x");
+});
+
+// DEZ-362: main keeps every job for as long as KERYX runs.
+test("a console that loaded again finds the export still being made, never a finished one", () => {
+    const jobs = [
+        { id: "a", title: "Hino", phase: "done", out: "C:/a.mp4" },
+        { id: "b", title: "Canto", phase: "encode", pct: 40 },
+        { id: "c", title: "Louvor", phase: "failed", error: "x" },
+        { id: "d", title: "Oferta", phase: "canceled" },
+    ];
+    assert.equal(jobToResume(jobs).id, "b");
+    assert.equal(jobToResume([...jobs, { id: "e", phase: "frames" }]).id, "e", "the last one asked for");
+    assert.equal(jobToResume(jobs.filter((j) => j.id !== "b")), null);
+    assert.equal(jobToResume(undefined), null);
+    assert.deepEqual(jobs.map(jobRuns), [false, true, false, false]);
+    assert.equal(jobRuns(null), false);
+});
+
+test("jobNews: what the console says of an export no dialog shows", () => {
+    assert.equal(jobNews({ phase: "encode", title: "Canto", pct: 40 }), "O vídeo com a letra de “Canto” continua sendo feito.");
+    assert.equal(jobNews({ phase: "done", title: "Canto", out: "C:/v.mp4" }), "Vídeo com a letra salvo: C:/v.mp4");
+    assert.equal(jobNews({ phase: "canceled", title: "Canto" }), "Vídeo com a letra cancelado.");
+    assert.equal(jobNews({ phase: "failed", title: "Canto", error: "O ffmpeg não conseguiu fazer o vídeo." }), "Vídeo com a letra de “Canto”: O ffmpeg não conseguiu fazer o vídeo.");
 });
 
 test("the video lasts up to the song's Fim and fade (2026-11-12)", async () => {
@@ -62,4 +85,7 @@ test("frameState: the slides drop the intro flag the reducer stamped; bg follows
 test("savedSay: where the video is, and why it is not under the name chosen (DEZ-090)", () => {
     assert.equal(savedSay({ out: "C:\\V\\Canto.mp4", beside: false }), "Vídeo com a letra salvo: C:\\V\\Canto.mp4");
     assert.match(savedSay({ out: "C:\\V\\Canto (2).mp4", beside: true }), /aberto em outro programa.*Canto \(2\)\.mp4$/);
+    // The console says the same of one whose page is gone (DEZ-362).
+    const beside = { phase: "done", title: "Canto", out: "C:\\V\\Canto (2).mp4", beside: true };
+    assert.equal(jobNews(beside), savedSay(beside));
 });

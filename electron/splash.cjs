@@ -10,7 +10,7 @@
 // The page is electron/splash.html: its own CSS and the Geist file the app
 // ships, no React and no network, so it opens at once. The step line reaches
 // it through executeJavaScript (no preload, no IPC). Main's long steps run
-// synchronously (the backup), so step() waits for the page to paint the line
+// synchronously (opening the data), so step() waits for the page to paint the line
 // before it returns: the operator reads what KERYX is busy with.
 
 const fs = require("node:fs");
@@ -72,7 +72,11 @@ function fontFile(appPath, fsApi = fs) {
     return null;
 }
 
-function createSplash({ BrowserWindow, box, version, appPath, log = () => {} }) {
+// took: told once, as it goes, how long each step was (the day's log): a slow
+// opening on a church's PC says there where the time went.
+function createSplash({ BrowserWindow, box, version, appPath, log = () => {}, took = () => {}, now = Date.now }) {
+    const opened = now();
+    const steps = []; // { id, at }
     const font = fontFile(appPath);
     const win = new BrowserWindow({
         ...splashBounds(box),
@@ -110,6 +114,7 @@ function createSplash({ BrowserWindow, box, version, appPath, log = () => {} }) 
             timer = setTimeout(() => close(), GIVE_UP_MS);
             if (timer.unref) timer.unref();
         }
+        steps.push({ id, at: now() });
         const js = `window.keryxSplash && window.keryxSplash(${JSON.stringify(s.text)}, ${s.at})`;
         await Promise.race([
             win.webContents.executeJavaScript(js, true).catch(() => {}),
@@ -122,6 +127,8 @@ function createSplash({ BrowserWindow, box, version, appPath, log = () => {} }) 
         gone = true;
         clearTimeout(timer);
         if (!win.isDestroyed()) win.destroy();
+        const end = now();
+        took(`[keryx-abertura] ${end - opened} ms: ${steps.map((s, i) => `${s.id} ${(steps[i + 1]?.at ?? end) - s.at}`).join(", ")}`);
     }
 
     return { ready, step, close, window: win };

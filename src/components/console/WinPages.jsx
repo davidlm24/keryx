@@ -126,6 +126,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
             return <SchoolView c={c} logoUrl={h.logoUrl} media={data.materialMedia} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
                 onEditMaterial={(id, kid) => h.push({ page: "material", props: { id: id || null, classId: kid || "" } }, "Escola bíblica")} />;
         case "material":
+            // A new one saved on its way to a window of its own is a row by then (nav.js detachSpec, DEZ-180).
             return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.materialMedia} onClose={onClose} onSaved={(row, restyled) => { h.materialSaved(row, restyled); if (row?.id && row.id !== p.id) h.replaceTop({ ...p, id: row.id }, { keep: true }); }} escRef={escRef} active={active} />;
         case "reports":
             return <ReportsView c={c} onClose={onClose} escRef={escRef} />;

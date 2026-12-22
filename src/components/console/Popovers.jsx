@@ -17,7 +17,7 @@ import { stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { readQuickRef, referenceFrom } from "@/lib/console/quickRef";
-import { hasUpdate, canInstallNow, askInstall, onAir, phaseOf } from "@/lib/console/updates";
+import { hasUpdate, canInstallNow, screensInUse, nextCount, COUNT_FROM, askInstall, onAir, phaseOf } from "@/lib/console/updates";
 import { unsaved } from "@/lib/console/unsaved";
 import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
 import { useConfirm } from "./ConfirmDialog";
@@ -90,12 +90,12 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
 // (src/lib/console/firstSteps.js), each with the button that opens what it
 // names (`onGo(id)`). Its keys follow the church's Teclas de uma letra.
 export function FirstSteps({ open, setOpen, onGo }) {
-    const letters = usePrefs().letter_keys;
+    const { letter_keys: letters, double_click: dbl } = usePrefs();
     const box = useRef(null);
     useDialogFocus(box, open === "passos");
     useDialogStart(box, open === "passos");
     if (open !== "passos") return null;
-    const steps = firstSteps((action) => keyHint(action, letters));
+    const steps = firstSteps((action) => keyHint(action, letters), dbl);
     return (
         <div ref={box} className="dialog fs" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Primeiros passos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Primeiros passos</div>
@@ -681,9 +681,10 @@ function Marked({ text, q }) {
 
 // The update popup: the download's progress, live (the main process pushes
 // it), then a restart to install. With nothing on air it restarts by itself
-// after a short countdown the operator can cancel; with something on air it
-// only installs on an explicit click. "Agora não" closes it and the download
-// goes on in the background (the bell and the menu say when it is ready).
+// after a short countdown the operator can cancel; with something on the
+// screens, then or since it opened, it only installs on an explicit click.
+// "Agora não" closes it and the download goes on in the background (the bell
+// and the menu say when it is ready).
 // Novidades: after an update, every version's notes since the one this
 // computer had (or, from the menu, every version up to this one), newest
 // first. Closing it says it was seen (no popup at the next launch).
@@ -720,20 +721,32 @@ export function WhatsNew({ open, setOpen, range, onSeen }) {
     );
 }
 
-// `live`: the church's screens (useRealAir), whatever the console practises.
-export function UpdateDialog({ open, setOpen, update, live, training = false, call, onDismiss }) {
+// `live`: the church's screens (useRealAir), whatever the console practises;
+// `screens`: whether any is open. isBusy(): the operator is typing, or has a
+// question, an import or a copy going: the countdown waits (DEZ-403).
+export function UpdateDialog({ open, setOpen, update, live, screens = true, training = false, isBusy, announce, call, onDismiss }) {
     const [count, setCount] = useState(null);
     const [stopped, setStopped] = useState(false);
     const [installing, setInstalling] = useState(false);
-    const ready = canInstallNow({ update, live, training, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
+    // Something was on the screens since it opened (DEZ-323).
+    const [saw, setSaw] = useState(false);
+    const inUse = screensInUse(live, screens);
+    const ready = canInstallNow({ update, live, open: screens, saw, training, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
     const visible = open === "update" && Boolean(update);
-    useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); } }, [visible]);
+    useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); setSaw(false); } }, [visible]);
+    useEffect(() => { if (visible && inUse) setSaw(true); }, [visible, inUse]);
+    const busyNow = useRef(null);
+    busyNow.current = isBusy;
     useEffect(() => {
         if (!visible || !ready || stopped || installing) { setCount(null); return undefined; }
-        setCount(5);
-        const id = setInterval(() => setCount((n) => (n === null ? null : n - 1)), 1000);
+        const tick = () => { const busy = Boolean(busyNow.current?.()); setCount((n) => nextCount(n, busy)); };
+        tick();
+        const id = setInterval(tick, 1000);
         return () => clearInterval(id);
     }, [visible, ready, stopped, installing]);
+    // Said once, as it starts (DEZ-218).
+    const counting = count !== null;
+    useEffect(() => { if (counting) announce?.(`O KERYX reinicia em ${COUNT_FROM} segundos. Esc cancela.`); }, [counting]); // eslint-disable-line react-hooks/exhaustive-deps
     // If KERYX is still here after a while, the restart did not happen: say so.
     const install = (auto) => {
         setInstalling(true);
@@ -745,6 +758,8 @@ export function UpdateDialog({ open, setOpen, update, live, training = false, ca
     const box = useRef(null);
     useDialogFocus(box, visible);
     useDialogStart(box, visible);
+    // The countdown brings the focus in when a field had kept it out.
+    useDialogStart(box, visible && counting);
     if (!visible) return null;
     const { title, line } = phaseOf(update);
     const pct = update.status === "downloaded" ? 100 : update.status === "downloading" ? update.percent || 0 : 0;
@@ -756,7 +771,7 @@ export function UpdateDialog({ open, setOpen, update, live, training = false, ca
             <div className={`upd-bar ${busy ? "is-busy" : ""} ${update.status === "error" ? "is-error" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <b style={busy ? undefined : { transform: `scaleX(${pct / 100})` }} />
             </div>
-            <div className="upd-line"><span>{installing ? "As telas voltam sozinhas quando ele abrir." : line}</span>{update.status === "downloading" && <span className="kx-meta">{pct}%</span>}</div>
+            <div className="upd-line"><span>{installing ? "As saídas com Abrir ao iniciar voltam sozinhas, em tela preta." : line}</span>{update.status === "downloading" && <span className="kx-meta">{pct}%</span>}</div>
             {update.notes && !installing && (
                 <div className="upd-notes">
                     <div className="kx-section">Novidades</div>
@@ -766,7 +781,7 @@ export function UpdateDialog({ open, setOpen, update, live, training = false, ca
             {update.status === "downloaded" && !installing && onAir(live) && (
                 <div className="kx-warn">Há algo no ar. Instalar agora apaga as telas por uns 30 segundos: prefira depois do culto.</div>
             )}
-            {count !== null && !installing && <div style={{ color: "var(--fg-2)" }}>Reiniciando em {count} s…</div>}
+            {count !== null && !installing && <div role="timer" style={{ color: "var(--fg-2)" }}>Reiniciando em {count} s…</div>}
             <div className="acts">
                 {!installing && <Btn onClick={close}>{update.status === "downloaded" ? "Depois" : "Agora não"}</Btn>}
                 {count !== null && !installing && <Btn onClick={() => setStopped(true)}>Cancelar</Btn>}

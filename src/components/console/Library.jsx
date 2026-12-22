@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import { createPortal } from "react-dom";
 import { tileUrl } from "@/lib/mediaPoster";
@@ -20,7 +20,7 @@ import { songRow, mmss, mediaIcon, copyingRows } from "@/lib/console/libraryRows
 import CodecMark from "@/components/console/CodecMark";
 import { isYouTubeRow, jobMeta, jobFraction } from "@/lib/youtubeLinks";
 import { downloadToMedia, useYouTubeJobs } from "@/hooks/useYouTubeJobs";
-import { stripChords } from "@/lib/chords";
+import { findSongs, findMedia, findCopies } from "@/lib/console/rowSearch";
 import { importMediaFiles, importSummary, pickRepeats } from "@/lib/mediaImport";
 import { useExportVideo } from "./ExportVideoDialog";
 import { editsInWindow } from "@/lib/console/mediaEdit";
@@ -106,7 +106,6 @@ function MediaPeek({ peek }) {
 }
 
 const MEDIA_LABEL = { video: "Vídeo", image: "Imagem", gif: "GIF", pdf: "Apresentação", powerpoint: "Apresentação", audio: "Áudio" };
-const match = (q, ...fields) => !q || fields.some((f) => String(f || "").toLowerCase().includes(q));
 
 // The library: Letras, Imagens, Vídeos and Avisos — the tabs the operator
 // keeps (the (+) in the Biblioteca's header, Console.jsx and panelTabs.js;
@@ -211,7 +210,9 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const [favOnly, setFavOnly] = useState(false);
     const { peek, rowProps } = usePeek();
     const acts = useRef(null); // what the rows do (SongRow, MediaRow)
-    const ql = q.trim().toLowerCase();
+    // The list follows a moment behind the field: typing never waits for it.
+    const late = useDeferredValue(q);
+    const ql = late.trim();
     const airId = liveStageId(c.cur);
     const prevId = c.prev?.id;
     const state = (id) => (id === airId ? "is-air" : id === prevId ? "is-prev" : "");
@@ -251,9 +252,9 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const mediaKinds = libMediaKinds(tab, shownIds);
 
     // What the tab on screen lists, after its search (and ☆), in order.
-    const songsShown = useMemo(() => (tab === "letras" ? data.songs.filter((s) => (!favOnly || s.is_favorite) && match(ql, s.title, s.artist, stripChords(s.lyrics || ""))) : NONE), [tab, data.songs, favOnly, ql]);
+    const songsShown = useMemo(() => (tab === "letras" ? findSongs(favOnly ? data.songs.filter((s) => s.is_favorite) : data.songs, ql) : NONE), [tab, data.songs, favOnly, ql]);
     const mediaKindsKey = (mediaKinds || []).join();
-    const mediaShown = useMemo(() => (mediaKinds ? data.media.filter((m) => mediaKinds.includes(m.type) && match(ql, m.title, m.description)) : NONE), [mediaKindsKey, data.media, ql]); // eslint-disable-line react-hooks/exhaustive-deps
+    const mediaShown = useMemo(() => (mediaKinds ? findMedia(data.media.filter((m) => mediaKinds.includes(m.type)), ql) : NONE), [mediaKindsKey, data.media, ql]); // eslint-disable-line react-hooks/exhaustive-deps
     const listRows = tab === "letras" ? songsShown : mediaKinds ? mediaShown : NONE;
     const allRows = tab === "letras" ? data.songs : mediaKinds ? data.media : NONE;
 
@@ -411,7 +412,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 const songs = songsShown;
                 return (
                     <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
-                        {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${q}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
+                        {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${late}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
                             <span className="lib-empty-actions">
                                 {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
                                 {onLyricsWeb && <Btn small onClick={() => onLyricsWeb()}>Buscar na internet</Btn>}
@@ -430,7 +431,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 const media = mediaShown;
                 // A file being copied is a row "Copiando o arquivo…" until its
                 // Media row arrives and takes its place.
-                const copies = copyingRows(copying, data.media, { kinds: mediaKinds, q: ql });
+                const copies = copyingRows(findCopies(copying, ql), data.media, { kinds: mediaKinds });
                 const audios = media.filter((m) => m.type === "audio" && !m.missing);
                 const mediaRow = (m) => {
                     const linked = syncedSongsForMedia(m, data.songs);
@@ -450,7 +451,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         )}
                         <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
-                            {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${q}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
+                            {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${late}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
                                 {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}
                             {listOf(media, mediaRow)}
                         </div>

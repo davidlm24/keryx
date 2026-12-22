@@ -8,7 +8,8 @@ function scrollerOf(el) {
         const st = getComputedStyle(n);
         const y = /(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 1;
         const x = /(auto|scroll)/.test(st.overflowX) && n.scrollWidth > n.clientWidth + 1;
-        if (y || x) return { box: n, horizontal: x && !y };
+        // A row of cards that also scrolls down (the No ar strip, capped) still follows across.
+        if (y || x) return { box: n, horizontal: x && (!y || (st.display === "flex" && st.flexDirection === "row")) };
     }
     return null;
 }

@@ -74,3 +74,18 @@ export function jobLine(job) {
 export const savedSay = (job) => (job.beside
     ? `O arquivo escolhido está aberto em outro programa. O vídeo novo foi salvo como ${job.out}`
     : `Vídeo com a letra salvo: ${job.out}`);
+
+// Being made now (main keeps the finished ones in its list too).
+export const jobRuns = (job) => job?.phase === "frames" || job?.phase === "encode";
+
+// Of main's list, the one still being made: the export goes on when the
+// console's page loads again, or the window that asked for it closes. null.
+export const jobToResume = (list) => listOf(list).filter(jobRuns).at(-1) || null;
+
+// What the console says of an export (its dialog too when it ends, DEZ-362).
+export function jobNews(job) {
+    if (jobRuns(job)) return `O vídeo com a letra de “${job.title}” continua sendo feito.`;
+    if (job?.phase === "done") return savedSay(job);
+    if (job?.phase === "canceled") return "Vídeo com a letra cancelado.";
+    return `Vídeo com a letra de “${job?.title}”: ${jobLine(job)}`;
+}

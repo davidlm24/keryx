@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
 const { BOOK_NAMES, installFromSource, installFromJson, installedVersions, createOwnInstaller, ownEditions, verseId } = require("./bible.cjs");
-const { recoverInstalls, SLICE, DROP_SLICE } = require("./bibleWrite.cjs");
+const { recoverInstalls, installedSiglas, SLICE, DROP_SLICE } = require("./bibleWrite.cjs");
 
 const fresh = () => createStore({ file: ":memory:", schema, log: () => {} });
 // 66 books × 4 chapters × 30 verses; `books`: only those (1–66).
@@ -140,4 +140,38 @@ test("two installs of one edition at once take turns", async () => {
     await Promise.all([installFromJson(s, "NVI", whole("um")), installFromJson(s, "NVI", whole("dois")), installFromJson(s, "ACF", whole("tres"))]);
     assert.deepEqual(installedVersions(s), { NVI: WHOLE, ACF: WHOLE });
     assert.equal(first(s, "NVI"), "dois 1 1:1");
+});
+
+// PERF-015: a sync pass asks which editions are here, for the other computers;
+// the 31k rows of each were counted again every minute of the service.
+test("which editions are installed is counted again only when one came or went", async () => {
+    const s = fresh();
+    let counts = 0;
+    const seen = { ...s, countBy: (entity, field, where) => { if (field === "version") counts += 1; return s.countBy(entity, field, where); } };
+    const siglas = () => { const was = counts; const list = installedSiglas(seen); return { list, asked: counts - was }; };
+    assert.deepEqual(siglas(), { list: [], asked: 1 });
+    assert.deepEqual(siglas(), { list: [], asked: 0 });
+    await installFromSource(seen, "NVI", answer(whole("um")));
+    assert.deepEqual(siglas(), { list: ["NVI"], asked: 1 });
+    const own = createOwnInstaller(seen);
+    const { token } = await own.read(Buffer.from(whole("bkj")), "bkj.json");
+    await own.install({ token, sigla: "BKJ", name: "Fiel", rights: true });
+    assert.deepEqual(siglas().list.sort(), ["BKJ", "NVI"]);
+    assert.deepEqual(siglas().asked, 0);
+    await own.remove("BKJ");
+    assert.deepEqual(siglas(), { list: ["NVI"], asked: 1 });
+    // One install that fails half-way does not become an edition, nor hides one.
+    await assert.rejects(installFromSource({ ...seen, importRows: () => { throw new Error("database or disk is full"); } }, "ACF", answer(whole("dois"))));
+    assert.deepEqual(siglas().list, ["NVI"]);
+});
+
+// Asked while the books of an edition are still taking their place: what was
+// true then never stays as the answer.
+test("the list asked in the middle of an install is asked again at its end", async () => {
+    const s = fresh();
+    const during = new Set();
+    const spy = { ...s, swapRows: (...args) => { during.add(installedSiglas(spy).join()); return s.swapRows(...args); } };
+    await installFromSource(spy, "NVI", answer(whole("um")));
+    assert.deepEqual([...during], [""], "not whole yet");
+    assert.deepEqual(installedSiglas(spy), ["NVI"]);
 });

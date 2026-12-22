@@ -1,7 +1,7 @@
 import React from "react";
 import Icon from "../../Icon";
 import { Btn, Seg } from "../../kx";
-import { CfgDisc, CfgGroup, FormRow, Switch } from "../parts";
+import { CfgDisc, CfgGroup, ColorField, FormRow, Switch } from "../parts";
 import { ownsTheme, streamOptions, alertOptions, showsAlert, churchAlertLook, ALERT_DEFAULTS, cornerOf } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
 import { useOutputPref } from "@/hooks/useOutputPref";
@@ -66,7 +66,7 @@ export default function AparenciaBlock({ ctx }) {
                 </CfgDisc>}
                 {isStream && <>
                     <FormRow k="Faixa">
-                        <input type="color" className="ed-color" value={stream.band} onChange={(e) => saveOpt("band", e.target.value)} aria-label="Cor da faixa" title="Cor da faixa" />
+                        <ColorField value={stream.band} onChange={(v) => saveOpt("band", v)} aria-label="Cor da faixa" title="Cor da faixa" />
                         <Seg small label="Opacidade da faixa" value={String(stream.band_opacity)} options={[["0", "Sem faixa"], ["0.5", "50%"], ["0.78", "78%"], ["1", "100%"]]} onChange={(v) => saveOpt("band_opacity", Number(v))} />
                     </FormRow>
                     <FormRow k="Tamanho do texto">

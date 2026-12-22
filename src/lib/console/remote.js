@@ -8,7 +8,7 @@ import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" }
 import { captionParts } from "./caption.js";
 import { noticeLabel } from "./notice.js";
 import { fold } from "../bibleSearch.js";
-import { stripChords } from "../chords.js";
+import { findSongs } from "./rowSearch.js";
 import { presentationBlock, pagesLabel } from "../presentation.js";
 import { findBook } from "../bibleBooks.js";
 import { referenceFrom } from "./quickRef.js";
@@ -235,7 +235,7 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
     let ready = true;
     if (tab === "songs") {
         ready = loaded.songs !== false;
-        all = songs.filter((s) => (!fav || s.is_favorite) && has(s.title, s.artist, stripChords(String(s.lyrics || ""))))
+        all = findSongs(fav ? songs.filter((s) => s.is_favorite) : songs, q)
             .map((s) => ({ id: s.id, title: s.title || "", sub: s.artist || "", dur: s.duration || null, fav: Boolean(s.is_favorite), st: "ok", thumb: null }));
     } else if (tab === "media") {
         ready = loaded.media !== false && loaded.songs !== false;

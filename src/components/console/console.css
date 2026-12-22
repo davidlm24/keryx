@@ -607,6 +607,9 @@ html[data-keying] .console .kx-slide:hover:not(.is-prev, .is-air, .is-next, .is-
 .console .onair-list { flex: 1; min-height: 0; overflow: auto; }
 @container (max-height: 360px) {
     .console .onair-list { flex-direction: row; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2); overflow: auto hidden; }
+    /* Its slides taller than the room the strip may take (dock.js `capped`, DEZ-363): it scrolls down too. */
+    .console .dock-capped .onair-list { overflow-y: auto; }
+    .console .dock-capped .onair-card { min-height: max-content; }
     /* The editor's lines, whole, at the Slides column's size: the strip is
        as tall as the slide with the most lines (dock.js onAirHeight). */
     .console .onair-card { width: 260px; overflow: hidden; font-size: var(--fs-content); line-height: 18px; padding: 6px 10px; border-radius: var(--radius-control); background: var(--bg-2); box-shadow: none; }

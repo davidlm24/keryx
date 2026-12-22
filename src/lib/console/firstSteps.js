@@ -9,7 +9,7 @@
 
 export const FIRST_STEP_GOALS = ["outs", "planner", "search", "verify"];
 
-export function firstSteps(hint = () => null) {
+export function firstSteps(hint = () => null, dbl = "send") {
     const key = (action, fallback) => {
         const k = hint(action);
         return k ? `${fallback} (${k})` : fallback;
@@ -31,7 +31,7 @@ export function firstSteps(hint = () => null) {
         },
         {
             title: "Envie ao ar",
-            text: "Enter ou um duplo clique envia o que está na Prévia. ← e → passam os slides no ar; ↑ e ↓ escolhem o próximo, em dourado (verde é o que está no ar).",
+            text: `Enter${dbl === "prepare" ? "" : " ou um duplo clique"} envia o que está na Prévia. ← e → passam os slides no ar; ↑ e ↓ escolhem o próximo, em dourado (verde é o que está no ar).`,
         },
         {
             title: "Busque qualquer coisa",

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import SimulateMenu from "../SimulateMenu";
 import Icon from "../Icon";
 import { Btn, Empty, Seg } from "../kx";
-import { Switch, desktopOnly, CfgKey, Reading, FormRow, CfgGroup } from "./parts";
+import { Switch, ColorField, desktopOnly, CfgKey, Reading, FormRow, CfgGroup } from "./parts";
 import { useDisplays } from "./useDisplays";
 import { useLibrary } from "../useConsoleData";
 import { appVersion } from "../packages";
@@ -46,8 +46,11 @@ function AvisosBlock({ c }) {
     const look = churchAlertLook(prefs.alert_look, projPref?.options);
     const save = (patch, message) => updateUser(patch).then(() => message && c.say(message)).catch(() => c.say("Não foi possível salvar."));
     const [tick, setTick] = useState(1);
+    // A colour still being picked: the sample alone follows it.
+    const [trying, setTrying] = useState(null);
     const saveLook = (patch) => {
         const next = { ...look, ...patch };
+        setTrying(null);
         setTick((t) => t + 1);
         save({ alert_look: next }).then(() => {
             // The aviso on air takes it now (the same text, again).
@@ -56,7 +59,8 @@ function AvisosBlock({ c }) {
         });
     };
     const amber = look.bg === ALERT_DEFAULTS.bg && look.fg === ALERT_DEFAULTS.fg;
-    const sample = { ...emptyState(0), alert: { message: SAMPLE_TEXT, type: "message", since: tick, ...(sentAlertLook(look) ? { look: sentAlertLook(look) } : {}) } };
+    const sampleLook = sentAlertLook({ ...look, ...trying });
+    const sample = { ...emptyState(0), alert: { message: SAMPLE_TEXT, type: "message", since: tick, ...(sampleLook ? { look: sampleLook } : {}) } };
     const vol = String(prefs.chime_volume);
     return (
         <CfgGroup id="telas.avisos" k="Avisos" defaultOpen={false} summary={avisosSummary(look, prefs)}>
@@ -69,8 +73,8 @@ function AvisosBlock({ c }) {
                     <Seg small label="Estilo do Aviso rápido" value={look.style} options={ALERT_STYLES} onChange={(v) => saveLook({ style: v })} />
                 </FormRow>
                 <FormRow k="Cores">
-                    <input type="color" className="ed-color" value={look.bg} onChange={(e) => saveLook({ bg: e.target.value })} aria-label="Cor do fundo do Aviso rápido" title="Fundo" />
-                    <input type="color" className="ed-color" value={look.fg} onChange={(e) => saveLook({ fg: e.target.value })} aria-label="Cor do texto do Aviso rápido" title="Texto" />
+                    <ColorField value={look.bg} onPick={(bg) => setTrying({ bg })} onChange={(bg) => saveLook({ bg })} aria-label="Cor do fundo do Aviso rápido" title="Fundo" />
+                    <ColorField value={look.fg} onPick={(fg) => setTrying({ fg })} onChange={(fg) => saveLook({ fg })} aria-label="Cor do texto do Aviso rápido" title="Texto" />
                     <span className="kx-meta">fundo e texto</span>
                     {!amber && <Btn small onClick={() => saveLook({ bg: ALERT_DEFAULTS.bg, fg: ALERT_DEFAULTS.fg })} title="Volta ao âmbar de sempre">Cores padrão</Btn>}
                 </FormRow>

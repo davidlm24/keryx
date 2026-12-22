@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
-import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { applyOp, emptyState, layerHidden } from "../../../shared/live-state.mjs";
+import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeTakesBack, themeUndoOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { songContent, passageContent } from "./content.js";
+import { sizeCqw } from "../textSize.js";
 
 test("themeStyle: classics defaulted, extras empty unless saved", () => {
     const t = { font_family: "serif", text_box: "band", transition: "slide", transition_ms: 300 };
@@ -298,6 +300,10 @@ test("the Editor de temas' group summaries are one pt-BR line each", async () =>
     assert.equal(m.placeSummary({ overflow: "split" }), "Meio · 100 % · divide", "Quando não cabe › Dividir");
     assert.equal(m.placeSummary({ text_box: "band", text_max_width: 60 }), "Meio · 100 %");
     assert.equal(m.fundoSummary({}), "Falta escolher");
+    // 0 % is a choice, not "nothing chosen" (DEZ-117).
+    assert.equal(m.boxSummary({ text_box: "block", text_box_opacity: 0 }), "Bloco · 0 %");
+    assert.equal(m.boxSummary({ text_box: "band", text_box_opacity: "" }), "Faixa · 55 %");
+    assert.deepEqual([0, "", null, undefined, "0.3"].map((v) => m.boxOpacity({ text_box_opacity: v })), [0, 0.55, 0.55, 0.55, 0.3]);
     assert.equal(m.transitionSummary({}), "Padrão · Esmaecer 400 ms");
     assert.equal(m.transitionSummary({ transition: "slide", transition_ms: 500 }), "Deslizar · 500 ms");
     assert.equal(m.transitionSummary({ transition: "cut" }), "Corte");
@@ -361,4 +367,103 @@ test("a theme from a newer KERYX dresses a song whatever its new values are (DEZ
         const { style } = applyOp(emptyState(1), "content.show", args, 1).content;
         assert.equal(style.text_color, "#ffeecc", key);
     }
+});
+
+// An item sent as useStamp sends it, on air.
+const sent = (args, themes, ids = {}, inUse = null, live = emptyState(1)) => {
+    const { fundo, ...content } = withThemeDefaults("content.show", args, themeForKind(themes, args.kind, ids, inUse));
+    return applyOp(fundo ? applyOp(live, "background.set", fundo, 1) : live, "content.show", content, 1);
+};
+const after = (live, ops) => ops.reduce((s, [op, args]) => applyOp(s, op, args, 2), live);
+const NAVY = { id: "navy", font_family: "serif", font_size: "large", background: { kind: "color", value: "#001122" } };
+const BIG = { id: "big", font_family: "mono", font_size: "5.8", text_box: "band", background: { kind: "color", value: "#330000" } };
+
+test("a theme put on the air keeps the song's own size step, and the stepped song is not 'different' (DEZ-109)", () => {
+    for (const [font_size, step] of [["small", -2], ["", 0], ["xxlarge", 2]]) {
+        const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo", font_size }) };
+        const live = sent(song, [NAVY, BIG], {}, "navy");
+        const on = live.content;
+        assert.ok(sameLook(on.style, themeOver(NAVY, on)), `step ${step}: as its theme leaves it`);
+        const now = after(live, themeAirOps(live, BIG)).content;
+        const again = sent(song, [NAVY, BIG], {}, "big").content;
+        assert.equal(now.style.font_size, again.style.font_size, `step ${step}: the size the song goes out with over the new theme`);
+        assert.ok(sameLook(now.style, themeOver(BIG, now)));
+        // Salvar como novo: the theme gets the size before the step, or the song would take it twice.
+        assert.equal(sizeCqw(themeFromAir(BIG, now).font_size), 5.8);
+        assert.equal(themeFromAir(BIG, now).font_family, "mono");
+    }
+    assert.equal(themeOver(null, { stage: { size_step: 2 } }), null);
+});
+
+test("the theme on air is the one its kind goes out with: an untouched item is never 'different' (DEZ-110)", () => {
+    const themes = [NAVY, BIG];
+    const ids = { bible: "big", text: "" };
+    const passage = { kind: "bible", ...passageContent({ reference: "João 3:16", text: "Porque Deus" }) };
+    const text = { kind: "text", title: "Aviso", slides: [{ text: "Oi" }], inherit: { look: true, background: true } };
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo" }) };
+    for (const [args, id, own] of [[passage, "big", true], [text, "navy", false], [song, "navy", false]]) {
+        const { content } = sent(args, themes, ids, "navy");
+        const on = themeOnAir(themes, content, ids, "navy");
+        assert.deepEqual([on.theme.id, on.own], [id, own], args.kind);
+        assert.ok(sameLook(content.style, themeOver(on.theme, content)), args.kind);
+    }
+    assert.deepEqual(themeOnAir(themes, { kind: "bible" }, { bible: "none" }, "navy"), { theme: null, own: false }, "the factory look: nothing to go back to");
+    assert.deepEqual(themeOnAir(themes, { kind: "bible" }, { bible: "gone" }, "navy"), { theme: NAVY, own: false }, "a deleted one falls back to the songs'");
+    assert.deepEqual(themeOnAir(themes, { kind: "presentation", style: {} }, ids, "big"), { theme: null, own: false }, "a PDF wears no theme");
+    assert.equal(themeOnAir(themes, null, ids, "navy").theme.id, "navy", "nothing on air: the theme in use");
+});
+
+test("a theme dresses what is on air by now, never with the item before's choices (DEZ-405)", () => {
+    const style = { ...themeStyle(NAVY), ref_line: "none", pair: "stack" };
+    const live = applyOp(emptyState(1), "content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], style }, 1);
+    const [[op, args], fundo] = themeAirOps(live, BIG);
+    assert.equal(op, "content.update");
+    assert.deepEqual([args.style.ref_line, args.style.pair, args.style.font_family], ["none", "stack", "mono"]);
+    assert.deepEqual(fundo, ["background.set", themeBackgroundArgs(BIG)]);
+    const held = applyOp(live, "layers.lock", { layer: "background", locked: true }, 1);
+    assert.deepEqual(themeAirOps(held, BIG).map(([o]) => o), ["content.update"], "the Fundo's padlock holds");
+    assert.deepEqual(themeAirOps(emptyState(1), BIG).map(([o]) => o), ["background.set"], "nothing on air: the Fundo alone");
+});
+
+test("Desfazer of a theme clicked: the look and the Fundo that were there, never over another item (UX-009)", () => {
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo", font_size: "small" }) };
+    const before = sent(song, [NAVY, BIG], {}, "navy");
+    const now = after(before, themeAirOps(before, BIG));
+    assert.notDeepEqual([now.content.style, now.background], [before.content.style, before.background]);
+    const undone = after(now, themeUndoOps(before, now, now));
+    assert.deepEqual(undone.content.style, before.content.style);
+    assert.deepEqual(undone.background, before.background);
+
+    const bare = { ...before, background: null };
+    assert.equal(after(now, themeUndoOps(bare, now, now)).background, null, "no Fundo before: none again");
+    const held = applyOp(now, "layers.lock", { layer: "background", locked: true }, 3);
+    assert.deepEqual(themeUndoOps(before, now, held).map(([o]) => o), ["content.update"], "the padlock holds the Fundo");
+    const papel = applyOp(now, "background.set", { kind: "color", value: "#ffffff" }, 3);
+    assert.deepEqual(themeUndoOps(before, now, papel).map(([o]) => o), ["content.update"], "a Fundo chosen since stays");
+    const next = applyOp(now, "content.show", { kind: "lyrics", title: "Outra", slides: [{ text: "a" }] }, 9);
+    assert.deepEqual(themeUndoOps(before, now, next), [], "another item on air");
+    assert.deepEqual(themeUndoOps(before, null, before), [], "refused: nothing to undo");
+});
+
+test("Desfazer of a theme hides again the Fundo the eye had hidden; it is not offered with the telas travadas (UX-009)", () => {
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo" }) };
+    const before = applyOp(sent(song, [NAVY, BIG], {}, "navy"), "layers.hide", { layer: "background" }, 2);
+    const now = after(before, themeAirOps(before, BIG));
+    assert.equal(layerHidden(now, "background"), false, "a new Fundo shows");
+    const undone = after(now, themeUndoOps(before, now, now));
+    assert.deepEqual([undone.background, layerHidden(undone, "background")], [before.background, true]);
+    // The same background in both themes: only the eye had changed.
+    const twin = { ...BIG, background: NAVY.background };
+    const same = after(before, themeAirOps(before, twin));
+    assert.equal(layerHidden(after(same, themeUndoOps(before, same, same)), "background"), true);
+    // Shown before: shown after.
+    const shown = applyOp(before, "layers.show", { layer: "background" }, 2);
+    const put = after(shown, themeAirOps(shown, BIG));
+    assert.equal(layerHidden(after(put, themeUndoOps(shown, put, put)), "background"), false);
+
+    assert.equal(themeTakesBack(before), true);
+    assert.equal(themeTakesBack({ ...before, locked: true }), false);
+    assert.equal(themeTakesBack(before, "Treino"), false, "a detached window while the console trains");
+    assert.equal(themeTakesBack(emptyState(0)), false);
+    assert.equal(themeTakesBack(null), false);
 });

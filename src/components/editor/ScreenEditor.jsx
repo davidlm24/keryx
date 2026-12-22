@@ -6,7 +6,7 @@ import { useDraftQuestion } from "../console/useDraftRecovery";
 import { songRevision } from "@/lib/console/songRevision";
 import { movedQuestion } from "@/lib/console/rowSave";
 import Icon from "../console/Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved } from "../console/kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved, NumInput } from "../console/kx";
 import { MenuButton } from "../console/Menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextBar from "./TextBar";
@@ -22,7 +22,7 @@ import {
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
-    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason,
+    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE,
     OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, whenLabel, ghostReason,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
@@ -61,6 +61,8 @@ const readGrid = () => { try { return cleanGrid(JSON.parse(localStorage.getItem(
 // seen where it appears. "No ar" is the real live state (else the example).
 // "PDF" (owner 2026-12-16, E2 = A): the Palco's Próxima página shows only with one on air.
 const SOURCES = [["sample", "Exemplo (letra)"], ["idle", "Sem nada no ar"], ["tool", "Timer"], ["video", "Vídeo"], ["pdf", "PDF"], ["auto", "No ar"]];
+// Cancelar on both tabs: the settings of Ajustes were saved as they changed (UX-102).
+const CANCEL_TIP = "Descarta só o desenho; os ajustes já valem";
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // The screens the Editor edits (every page with settings; Transmissão has
 // no canvas, only its settings). Each starts from its page's ready design
@@ -182,6 +184,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const loaded = useRef(false);
     // The design as the row had it: another window's is not replaced unasked.
     const stored = useRef(null);
+    const pageRef = useRef(null); // the page's own drawing the switches gave last
     useEffect(() => () => { if (dragFrame.current) cancelAnimationFrame(dragFrame.current); }, []);
 
     // The screen's design (its own, or the old layout_id's — designOf),
@@ -197,6 +200,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             const p = normalizePref(r);
             const { layout: base, own: mine } = screenDesign(path, p, legacy);
             loaded.current = true;
+            pageRef.current = pageDesign(path, p);
             const start = base && mine ? normalizeLayout({ ...base, factory: false }) : seedFor(path, p);
             setDraft(start);
             setSaved(start);
@@ -208,13 +212,17 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
 
     const dirty = useMemo(() => !sameJson(designFields(draft), designFields(saved)), [draft, saved]);
     // The Palco's and the Pastor's default drawing follows its switches
-    // (Ajustes › Conteúdo) while it is not its own and nothing was changed here.
+    // (Ajustes › Conteúdo) while it is not its own, whatever was changed here
+    // (DEZ-111: skipped, Salvar brought back the part turned off).
     const switches = path === "/StageView" ? JSON.stringify(stageOptions(pref)) : path === "/PastorView" ? JSON.stringify(pastorOptions(pref)) : "";
     useEffect(() => {
-        if (!loaded.current || own || dirty || !switches) return;
-        const seed = seedFor(path, pref);
-        if (sameJson(designFields(seed), designFields(saved))) return;
-        setDraft(seed); setSaved(seed); resetHistory(seed);
+        const was = pageRef.current;
+        const now = pageDesign(path, pref);
+        pageRef.current = now;
+        if (!loaded.current || own || !switches || !was) return;
+        const follow = (d) => followSwitches(d, was, now);
+        history.amend(follow);
+        setSaved(follow);
     }, [switches]); // eslint-disable-line react-hooks/exhaustive-deps
     // Kept on this computer while it is being drawn (DEZ-361). The page's own
     // drawing is made again at each opening: one stamp for it.
@@ -301,7 +309,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             say(`${name} voltou à página padrão.`);
         } catch (err) { say(err?.message || "Não foi possível."); }
     };
-    const leaving = () => (copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas.`);
+    const leaving = () => (copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas. Os ajustes já valem.`);
     // The guard is the one question (Rodada C), in the console's window and
     // in a detached /Janela; with no provider, the two-step toast.
     const askDiscard = async () => {
@@ -425,7 +433,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [spaceOn, setSpaceOn] = useState(false);
     const overStage = useRef(false);
     const pan = useRef(null);
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); };
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") return leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
@@ -593,7 +601,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const nameOf = (url) => media.find((m) => m.file_url === url)?.title || decodeURIComponent(String(url).split("/").pop() || "imagem");
 
     const type = selected ? typeOf(selected.type) : null;
-    const num = (el, k, v, lo, hi) => { const n = Number(v); if (Number.isFinite(n)) setEl(el.id, { [k]: Math.min(hi, Math.max(lo, n)) }); };
     const cLike = { say, live: liveState };
     // The element the text bar shows: the one the form edits, else the first marked that draws text.
     const barEl = lookEls.find((e) => e.id === sel) || lookEls[0] || null;
@@ -843,14 +850,14 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <Switch on={Boolean(selected.locked)} onChange={(on) => setEl(selected.id, { locked: on })} label="Bloquear posição e tamanho" />
                                         <span className="k">Posição</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>X<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.x} onChange={(e) => num(selected, "x", e.target.value, 0, 100 - selected.w)} /></label>
-                                            <label>Y<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.y} onChange={(e) => num(selected, "y", e.target.value, 0, 100 - selected.h)} /></label>
+                                            <label>X<NumInput className="pl-input le-num" min={0} max={100 - selected.w} step={NUDGE.step} value={selected.x} onChange={(n) => setEl(selected.id, { x: n })} /></label>
+                                            <label>Y<NumInput className="pl-input le-num" min={0} max={100 - selected.h} step={NUDGE.step} value={selected.y} onChange={(n) => setEl(selected.id, { y: n })} /></label>
                                             <span className="kx-meta">% da tela</span>
                                         </span>
                                         <span className="k">Tamanho</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>L<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.w} onChange={(e) => num(selected, "w", e.target.value, 2, 100 - selected.x)} /></label>
-                                            <label>A<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.h} onChange={(e) => num(selected, "h", e.target.value, 2, 100 - selected.y)} /></label>
+                                            <label>L<NumInput className="pl-input le-num" min={2} max={100 - selected.x} step={NUDGE.step} value={selected.w} onChange={(n) => setEl(selected.id, { w: n })} /></label>
+                                            <label>A<NumInput className="pl-input le-num" min={2} max={100 - selected.y} step={NUDGE.step} value={selected.h} onChange={(n) => setEl(selected.id, { h: n })} /></label>
                                         </span>
                                         <span className="kx-section le-prop-heading">Visibilidade</span>
                                         <span className="k">Aparece</span>
@@ -912,7 +919,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
                                         <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
                                     </>}
-                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={0} max={10} step={1} value={selected.props.count} onChange={(e) => setProp(selected.id, "count", Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
+                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><NumInput key={selected.id} className="pl-input le-num" min={COUNT_RANGE[0]} max={COUNT_RANGE[1]} step={1} value={selected.props.count || COUNT_RANGE[0]} onChange={(n) => setProp(selected.id, "count", Math.round(n))} aria-label="Quantos itens" /><span className="kx-meta">{COUNT_RANGE[0]} a {COUNT_RANGE[1]} itens</span></span></>}
                                         {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
                                         {selected.type === "image" && <>
                                             <span className="k">Imagem</span>
@@ -936,7 +943,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     </>}
                     {draft && !isStream && !hosted && (
                         <div className="nv-foot">
-                            <Btn onClick={() => leave()}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
+                            <Btn onClick={() => leave()} title={CANCEL_TIP}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
                             <Btn kind="brand" disabled={busy || !dirty} onClick={save} title={dirty ? "Ctrl+S" : "Nada mudou"}>Salvar a tela</Btn>
                         </div>
                     )}
@@ -1057,7 +1064,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             <WinBar title="Editor da tela" sub={`${name}${dirty ? " · não salvo" : ""}`}
                 actions={!isStream && <>
                     <UndoRedo history={history} />
-                    <Btn small onClick={() => leave()}>Cancelar</Btn>
+                    <Btn small onClick={() => leave()} title={CANCEL_TIP}>Cancelar</Btn>
                     <Btn small kind="brand" disabled={busy || !draft || !dirty} onClick={save} title={dirty ? "Ctrl+S" : "Nada mudou"}>Salvar a tela</Btn>
                 </>}
                 detach={onDetach} />

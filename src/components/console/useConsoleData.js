@@ -189,6 +189,12 @@ export function useShowForecast() {
 export function useBackgroundPrefs() {
     return useList("BackgroundPref", []).data;
 }
+// The same, and whether it was read: before that the empty list is no change
+// of anyone's settings. `asked`: read, or it failed.
+export function useBackgroundSettings() {
+    const q = useList("BackgroundPref", []);
+    return { prefs: q.data, read: q.isSuccess, asked: answered(q) };
+}
 export function useBackgrounds() {
     const lib = useLibrary();
     const prefs = useBackgroundPrefs();
