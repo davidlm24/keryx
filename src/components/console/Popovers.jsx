@@ -122,7 +122,7 @@ export function Shortcuts({ open, setOpen }) {
     useDialogStart(box, open === "atalhos");
     if (open !== "atalhos") return null;
     return (
-        <div ref={box} className="dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atalhos">
+        <div ref={box} className="dialog keys-dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atalhos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Atalhos</div>
             <ShortcutList />
             <div className="acts"><Btn onClick={() => setOpen(null)}>Fechar</Btn></div>

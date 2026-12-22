@@ -393,3 +393,15 @@ test("the shortcut list follows the church's Esc and double click choices", () =
     for (const [k] of ESC_KEYS) assert.ok(ESC_KEYS_HINT[k]);
     for (const [k] of DOUBLE_CLICK) assert.ok(DOUBLE_CLICK_HINT[k]);
 });
+
+// The keys of the lists, the pages and the search are not liveAction's, but
+// the menus name them: the ? list says them too (UX-108).
+test("the list has every key a menu names and the lists' own", () => {
+    for (const [letters] of LETTER_KEYS) {
+        const rows = shortcutsFor(letters);
+        const keys = rows.map((s) => s.keys);
+        for (const action of ["send", "end", "undo", "delete", "rename"]) assert.ok(keys.includes(keyHint(action, letters)), `${letters}: ${action}`);
+        for (const k of ["Ctrl+S", "Ctrl+A", "Alt+↑  Alt+↓", "Alt+letra", "Shift+Enter"]) assert.ok(keys.includes(k), `${letters}: ${k}`);
+        assert.equal(new Set(keys).size, keys.length, "one row per key (React's key)");
+    }
+});

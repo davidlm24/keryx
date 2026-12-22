@@ -2292,6 +2292,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The shortcut list (? and Configurações › Console): key, what it does. */
 .console .shortcuts { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; align-items: baseline; }
 .console .shortcuts .kx-kbd { color: var(--fg-1); }
+/* The ? dialog scrolls where the window is shorter than the list. */
+.console .dialog.keys-dialog { top: 50%; max-height: calc(100% - 48px); overflow: auto; }
 .console .shortcuts .shortcuts-d { color: var(--fg-2); }
 .console .cfg .cfg-shortcuts { padding: var(--space-2) var(--space-3) var(--space-3); }
 /* Transmissão's preview: the band over a stand-in camera. */

@@ -92,6 +92,7 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }
             : { keys: "Ctrl+F", label: "Buscar em tudo", action: "search", probe: { key: "f", ctrlKey: true } },
+        ...SHORTCUTS_LISTS,
         ...(mode === "off" ? [] : [{ keys: "?", label: "Esta lista", action: "help", probe: { key: "?", shiftKey: true } }]),
         { keys: "Ctrl+=  Ctrl+−", label: "Zoom do console: aumentar / diminuir, também Ctrl+roda do mouse (Ctrl+0 volta a 100 %; as saídas não mudam)", action: null, probe: null },
         // Pressed in the output's own window (electron/outputs-manager.cjs), not in the console.
@@ -113,6 +114,17 @@ const SHORTCUTS_MID = [
     { keys: "Esc", label: "Tirar tudo do ar na hora, música incluída (o aviso traz Desfazer) ou fechar o que está aberto", action: "end", probe: { key: "Escape" } },
     { keys: "Ctrl+Z", label: "Desfazer o Esc ou o Encerrar (enquanto o aviso mostra Desfazer)", action: "undo", probe: { key: "z", ctrlKey: true } },
     { keys: "Letra", label: "Na Bíblia: digitar a referência (ex.: jo 3 16)", action: null, probe: null },
+];
+// Not liveAction's: the lists' (gridNav.js, multiSelect.js, dropOrder.js),
+// the pages' own, the menu bar's (menuNav.js) and the search's.
+const SHORTCUTS_LISTS = [
+    { keys: FIXED_HINTS.rename, label: "Renomear a linha em foco, ou editar o slide", action: null, probe: null },
+    { keys: FIXED_HINTS.delete, label: "Excluir ou tirar o que está marcado (pergunta)", action: null, probe: null },
+    { keys: "Ctrl+A", label: "Marcar a lista toda (Ctrl ou Shift + clique: vários)", action: null, probe: null },
+    { keys: "Alt+↑  Alt+↓", label: "Mover a linha em foco na setlist", action: null, probe: null },
+    { keys: "Ctrl+S", label: "Salvar a página aberta", action: null, probe: null },
+    { keys: "Alt+letra", label: "Abrir um menu da barra (a letra sublinhada)", action: null, probe: null },
+    { keys: "Shift+Enter", label: "Na busca: adicionar à setlist (Ctrl+Enter envia)", action: null, probe: null },
 ];
 export const SHORTCUTS = shortcutsFor("on");
 
