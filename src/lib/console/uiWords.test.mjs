@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildMenus } from "./menuBar.js";
 import { PANEL_TABS } from "./panelTabs.js";
+import { TEAM_TABS } from "../network/remoteView.js";
 
 // The words on screen, read from the sources (audit 2026-12-21: names of
 // buttons that moved, pt-PT forms, English words). Comments do not count; a
@@ -66,5 +67,32 @@ test("a message that names a menu or a tab names one that is there (DEZ-237)", (
         [/ou Cancele/, "ou cancele"],
         [/…\.["`]/, "one ellipsis ends it"],
         [/Abrir Apresentar/, "Abrir No ar (the phone's tab)"],
+    ]), []);
+});
+
+test("what the console promises about the phones is what they have (DEZ-238)", () => {
+    const team = /team: \{[\s\S]*?what: "([^"]+)"/.exec(read("src/components/console/settings/PhonesBlock.jsx"))[1].toLowerCase();
+    const index = /"Equipe", "([^"]+)"/.exec(read("src/lib/console/settingsSearch.js"))[1].toLowerCase();
+    for (const [, label] of TEAM_TABS) {
+        assert.ok(team.includes(label.toLowerCase()), `the card: ${label}`);
+        assert.ok(index.includes(label.toLowerCase()), `the search: ${label}`);
+    }
+    if (!TEAM_TABS.some(([, label]) => label === "Bíblia")) assert.doesNotMatch(`${team} ${index}`, /bíblia/);
+    assert.deepEqual(said([[/Cada comando aparece aqui/, "only what goes on air says so (the others are quiet, remoteRunner.js)"]]), []);
+});
+
+// "Guardar no culto…" is the owner's label (Setlist compartilhada, U3).
+test("pt-BR, never pt-PT (DEZ-239)", () => {
+    assert.deepEqual(said([
+        [/correu mal/i, "deu errado"],
+        [/(?:a|sem) ligação/i, "conexão"],
+        [/\bcontrolo\b/i, "controle"],
+        [/\becrãs?\b/i, "tela"],
+        [/\bficheiros?\b/i, "arquivo"],
+        [/\btelemóve(?:l|is)\b/i, "celular"],
+        [/\beliminar\b/i, "excluir"],
+        [/\butilizador/i, "usuário"],
+        [/\bdefinições\b/i, "configurações"],
+        [/\bcronómetro\b/i, "cronômetro"],
     ]), []);
 });

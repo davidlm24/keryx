@@ -55,7 +55,7 @@ export const SETTINGS_INDEX = [
     e("conexoes", "KERYX no celular", "um endereço para os celulares: o Controle e a Equipe, cada um com o seu código", ["celular", "celulares", "Celulares", "telefone", "QR", "Código", "Conectados", "desconectar", "Trocar o código"]),
     e("conexoes", "Controle", "o controle remoto: um celular conduz o culto (slides, Tela preta, setlist, Bíblia)", ["controle remoto", "remoto", "celular", "telefone", "palco", "pregador", "Código", "Conectados", "desconectar", "Trocar o código"]),
     e("conexoes", "Conectar um aparelho", "parear um celular por QR: ele fica conectado, sem digitar o código, e sai sozinho pelo Desconectar", ["QR", "parear", "pareamento", "aparelho", "aparelhos", "celular", "salvar o celular", "Desconectar", "Renomear"]),
-    e("conexoes", "Equipe", "a equipe de louvor no celular: pedidos, chat, letras, Bíblia e setlist; nunca mexe no ar", ["equipe", "louvor", "músicos", "banda", "pedido", "pedidos", "chat", "mensagem", "mensagens", "letra", "celular", "Código", "Trocar o código", "Conectados", "desconectar"]),
+    e("conexoes", "Equipe", "a equipe de louvor no celular: chat com os pedidos, biblioteca e setlist; nunca mexe no ar", ["equipe", "louvor", "músicos", "banda", "pedido", "pedidos", "chat", "mensagem", "mensagens", "letra", "celular", "Código", "Trocar o código", "Conectados", "desconectar"]),
     e("rede", "PIN", "o código que os aparelhos pedem para entrar; Mostrar PIN", ["senha", "código", "proteger", "mostrar pin", "esqueci"]),
     e("rede", "Telas conectadas pela rede", "os aparelhos conectados agora", ["aparelhos", "conectados"]),
 

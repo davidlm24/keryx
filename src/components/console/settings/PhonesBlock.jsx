@@ -29,18 +29,18 @@ const DOORS = {
         switchLabel: "Ligar o Controle",
         on: "Controle ligado: no celular, escolha Controle e digite o código.", off: "Controle desligado.",
         none: "Desligado · nenhum celular pode mexer nas telas",
-        what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. Cada comando aparece aqui no console.",
+        what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. O que o celular põe no ar aparece aqui no console.",
     },
-    // The Equipe: the worship team's phones — song requests, messages to the
-    // operator, the lyrics, the Bíblia and the Setlist to read. Never the
-    // air nor the setlist (lan.cjs refuses it, not only the phone).
+    // The Equipe: the worship team's phones (TEAM_TABS): the chat with the
+    // song requests, the library and the Setlist to read. Never the air nor
+    // the setlist (lan.cjs refuses it, not only the phone).
     team: {
         key: "team", k: "Equipe", icon: "user",
         ops: { set: "setTeam", reveal: "revealTeamCode", code: "newTeamCode", drop: "disconnectTeam" },
         switchLabel: "Ligar a Equipe",
         on: "Equipe ligada: no celular, escolha Equipe e digite o código da equipe.", off: "Equipe desligada.",
         none: "Desligada · nenhum celular da equipe entra",
-        what: "Para a equipe de louvor: pedidos, chat, letras, Bíblia e a setlist. Só lê: nunca mexe no ar.",
+        what: "Para a equipe de louvor: o chat com os pedidos, a biblioteca (letras, vídeos e áudios) e a setlist. Só lê: nunca mexe no ar.",
     },
 };
 

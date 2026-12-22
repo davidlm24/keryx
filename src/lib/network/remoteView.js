@@ -514,7 +514,7 @@ export const roleOf = (state) => (!state ? null : state.role === "team" || state
 //        arrows, covered, banner }
 export function pulpitView(live, { stale = false, unknown = false } = {}) {
     const locked = Boolean(live?.locked);
-    const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a ligação voltar." }
+    const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a conexão voltar." }
         : unknown ? { tone: "amber", text: messages.unknownOutcome }
         : locked ? { tone: "amber", text: "Telas travadas: os slides não mudam agora." } : null;
     const cover = coverOf(live);
