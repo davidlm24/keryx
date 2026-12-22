@@ -1,5 +1,5 @@
 // Fundos gerados: the size of a moving canvas and when its GPU is too slow
-// for it. Loaded with the shaders (GeneratorBackground imports both on
+// for it. Loaded with the WebGL (GeneratorBackground imports both on
 // demand, and draws nothing before they arrive), so an output's first load
 // carries none of it (scripts/bundle-budget.cjs).
 

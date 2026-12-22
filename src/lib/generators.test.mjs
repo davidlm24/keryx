@@ -78,14 +78,14 @@ test("the worship loops: the owner's first colours, a ramp and degradês each", 
 });
 
 test("the shaders stay out of the outputs' first load", () => {
-    // Only GeneratorBackground loads them, and only through import().
+    // Only GeneratorBackground loads them, with the WebGL that draws them, and only through import().
     const screen = path.join(here, "../components/screen");
     for (const name of fs.readdirSync(screen).filter((f) => /\.jsx?$/.test(f))) {
         const src = fs.readFileSync(path.join(screen, name), "utf8");
-        assert.doesNotMatch(src, /from\s+["']@\/lib\/(generators|generatorShaders)["']/, `${name} imports the generators statically`);
+        assert.doesNotMatch(src, /from\s+["']@\/lib\/(generators|generatorShaders|generatorRenderer)["']/, `${name} imports the generators statically`);
     }
     const bg = fs.readFileSync(path.join(screen, "GeneratorBackground.jsx"), "utf8");
-    assert.match(bg, /import\(["']@\/lib\/generatorShaders["']\)/);
+    assert.match(bg, /import\(["']@\/lib\/generatorRenderer["']\)/);
     assert.match(bg, /import\(["']@\/lib\/generatorCanvas["']\)/);
     assert.doesNotMatch(bg, /from\s+["']@\/lib\/generatorCanvas["']/);
 });
