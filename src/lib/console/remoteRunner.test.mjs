@@ -787,6 +787,33 @@ test("the Equipe's messages wait in a line of their own: the slides go on at onc
     assert.equal((await next).ok, true);
 });
 
+test("setlist.add: the passage goes into the Setlist as it is once the chapter came, not as it was at the tap", async (t) => {
+    const d = slowConsole(t);
+    // The console draws again while the chapter loads: another item came in, or another culto was chosen.
+    let page = d;
+    const added = createRemoteRunner(() => page).answer({ action: "setlist.add", args: JOHN, v: 2 });
+    await d.wait(500);
+    const into = [];
+    page = { ...d, addPassage: async ({ ref }) => { into.push(ref.book); return { title: "João 3:16" }; } };
+    await d.wait(4000);
+    assert.equal((await added).ok, true);
+    assert.deepEqual(into, ["João"]);
+    assert.equal(d.did("addPassage"), false, "never the list of 4 s ago");
+});
+
+test("a pedido that waited behind slow links still goes in: the Equipe's page has no word for one lost", async (t) => {
+    const d = slowConsole(t, { service: { id: "svc" } });
+    const made = [];
+    d.now = () => Date.now();
+    d.youtubeTitle = () => new Promise(() => {});
+    d.createMessage = async (row) => { made.push(row.link); return { id: `m${made.length}`, ...row }; };
+    const runner = createRemoteRunner(d);
+    const all = ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"].map((id) => runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" }));
+    for (let i = 0; i < 3; i++) await d.wait(2000);
+    assert.equal(made.length, 3, "the third waited 4 s, its phone 3");
+    assert.deepEqual((await Promise.all(all)).map((r) => r.ok), [true, true, true]);
+});
+
 test("a tap that waited past what its phone waits for is dropped, never run later", async (t) => {
     const d = slowConsole(t);
     const runner = createRemoteRunner(d);

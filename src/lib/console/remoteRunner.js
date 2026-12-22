@@ -354,7 +354,7 @@ export const REMOTE_HANDLERS = {
     // Biblioteca's drop; a passage only with its verses, as the palette's
     // Adicionar (a BiblePassage, never the whole chapter).
     "setlist.add": {
-        run: async ({ d, args, until }) => {
+        run: async ({ d, args, until, latest }) => {
             if (args.kind !== undefined) {
                 const list = { song: d.songs, media: d.media, material: d.materials }[args.kind] || [];
                 const row = list.find((r) => r.id === args.id);
@@ -373,7 +373,8 @@ export const REMOTE_HANDLERS = {
             const r = await reference(d, args, until);
             if (r.error) return r.error;
             if (!r.nums.length) return refuse(M.noVerses, 400);
-            const added = await d.addPassage(r);
+            // Into the Setlist as it is by now: the chapter may have taken seconds.
+            const added = await latest().addPassage(r);
             if (!added?.title) return notInBible(r.ref, r.version);
             return ok(remoteSay("setlist.add", `adicionou ${added.title} à setlist`), { title: added.title });
         },
@@ -526,10 +527,11 @@ export function createRemoteRunner(deps) {
         if (d.training?.() && remoteKind(action, args || {}) !== "R") return fail("blocked", M.training);
         const live = d.live();
         const locked = d.locked ?? Boolean(live?.locked);
-        const ctx = { d, live, args: args || {}, v, action, role, recent, until, cutsAt };
+        const ctx = { d, live, args: args || {}, v, action, role, recent, until, cutsAt, latest: current };
         if (locked && (remoteKind(action, ctx.args) === "S" || handler.locks?.(ctx))) return refuse(d.lockedSay || M.locked, 423, "locked");
-        // It waited in line past what its phone waits for.
-        if (Date.now() >= until && remoteKind(action, ctx.args) !== "R" && !EMERGENCY.has(action)) return fail("busy", M.busy);
+        // It waited in line past what its phone waits for. A message still goes
+        // in: late does no harm there, and the Equipe's page has no word for one lost.
+        if (Date.now() >= until && remoteKind(action, ctx.args) !== "R" && !EMERGENCY.has(action) && LINE_OF[action] !== "messages") return fail("busy", M.busy);
         return handler.run({ ...ctx, send: sender(ctx) });
     };
 
