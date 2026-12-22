@@ -13,6 +13,29 @@ export function insertionIndex(items, anchorId) {
     return at < 0 ? list.length : at + 1;
 }
 
+// The page's adds, one after another, each handed the setlist as the store
+// has it when its turn comes (`read`): a passage still being fetched came back
+// to the list of when it was asked, and two items took the same place
+// (audit DEZ-161). -> turns(work) -> what work(list) answers
+export function inTurn(read) {
+    let last = Promise.resolve();
+    return (work) => {
+        const turn = last.then(async () => work((await read()) || []));
+        last = turn.catch(() => {});
+        return turn;
+    };
+}
+
+// One row at `at` of that list; the rows whose order it changes follow.
+export async function insertItem(store, list, row, at) {
+    const created = await store.create({ enabled: true, ...row, order: at });
+    for (const [i, it] of list.entries()) {
+        const order = i < at ? i : i + 1;
+        if (it.order !== order) await store.update(it.id, { order });
+    }
+    return created;
+}
+
 // The songs whose title is exactly what was typed (no case, no accents).
 const folded = (text) => searchText(text).trim().replace(/\s+/g, " ");
 const titled = (songs, title) => { const t = folded(title); return t ? (songs || []).filter((s) => folded(s.title) === t) : []; };

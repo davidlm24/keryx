@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertionIndex, quickAddKind, exactFirst } from "./plannerAdd.js";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem } from "./plannerAdd.js";
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -59,4 +59,40 @@ test("the songs whose title is what was typed come first: the list is cut at 30 
     assert.deepEqual(list.slice(0, 3).map((s) => s.id), ["a", "b", "c0"]);
     assert.equal(list.length, found.length);
     assert.equal(exactFirst(found, ""), found, "nothing typed: the list as it is");
+});
+
+// A setlist in the store: as ServiceItem.filter({ serviceId }, "order") reads it.
+function fakeSetlist(ids) {
+    const rows = ids.map((id, order) => ({ id, order }));
+    return {
+        read: async () => rows.map((r) => ({ ...r })).sort((a, b) => a.order - b.order),
+        create: async (row) => { rows.push(row); return row; },
+        update: async (id, patch) => Object.assign(rows.find((r) => r.id === id), patch),
+    };
+}
+
+test("a passage still being fetched enters the setlist as it is by then: no two items share a place (DEZ-161)", async () => {
+    for (const [anchor, expected] of [[null, "a b song passage"], ["a", "a passage song b"]]) {
+        const list = fakeSetlist(["a", "b"]);
+        const turns = inTurn(list.read);
+        const add = (id, after) => turns((now) => insertItem(list, now, { id }, insertionIndex(now, after)));
+        let arrive;
+        const chapter = new Promise((ok) => { arrive = ok; });
+        const passage = chapter.then(() => add("passage", anchor)); // asked first, with the anchor of then
+        await add("song", anchor);
+        arrive();
+        await passage;
+        const rows = await list.read();
+        assert.deepEqual(rows.map((r) => r.order), [0, 1, 2, 3], "one order each");
+        assert.equal(rows.map((r) => r.id).join(" "), expected);
+    }
+});
+
+test("two adds at once take turns, and one that failed does not hold the next", async () => {
+    const list = fakeSetlist(["a"]);
+    const turns = inTurn(list.read);
+    const add = (row) => turns((now) => insertItem(list, now, row, insertionIndex(now, null)));
+    const bad = turns(() => { throw new Error("sem resposta"); });
+    await Promise.all([add({ id: "x" }), assert.rejects(bad), add({ id: "y", order: 9 })]);
+    assert.deepEqual(await list.read(), [{ id: "a", order: 0 }, { id: "x", order: 1, enabled: true }, { id: "y", order: 2, enabled: true }]);
 });

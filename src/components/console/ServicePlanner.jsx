@@ -43,7 +43,7 @@ import { useServices } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
-import { insertionIndex, quickAddKind, exactFirst } from "@/lib/console/plannerAdd";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem } from "@/lib/console/plannerAdd";
 import { shownField, leaveField, settleField, settleFields, serviceForm } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
@@ -295,29 +295,27 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items), [svc, form?.startTime, items]);
 
     // -- Items ------------------------------------------------------------------
+    // The page's adds take turns, each into the setlist as the store has it by
+    // then (plannerAdd.js inTurn). `slot`: its place in that list.
+    const turns = useRef(null);
+    turns.current ||= inTurn(() => keryx.entities.ServiceItem.filter({ serviceId }, "order"));
+    const insert = (row, slot, said) => run(turns.current((list) => insertItem(keryx.entities.ServiceItem, list, { ...row, serviceId }, slot(list))), said);
+    const addedWords = (name, note) => [`${name} na setlist.`, note].filter(Boolean).join(" ");
     // note: what else its toast has to say (the edition that came instead).
     // name: how the toast calls it, when the title alone does not say which.
     const add = async (row, note = "", name = row.title) => {
-        closeAdder();
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
-        const over = insertionIndex(items, anchor);
-        const created = over < items.length
-            ? await addAt(row, over, note, name)
-            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(name, note));
-        if (anchor && created?.id) setAnchor(created.id);
+        const after = anchor;
+        const created = await insert(row, (list) => insertionIndex(list, after), addedWords(name, note));
+        if (after && created?.id) setAnchor((now) => (now === after ? created.id : now));
         return created;
     };
     // A row of the Adicionar list dropped at a slot of the setlist (owner
     // 2026-11-17): it goes there, closed; the list stays open for the next.
-    const addedWords = (name, note) => [`${name} na setlist.`, note].filter(Boolean).join(" ");
-    const addAt = async (row, over, note = "", name = row.title) => {
-        const list = items.slice();
-        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), addedWords(name, note));
-        if (!created?.id) return null;
-        list.splice(over, 0, created);
-        await run(renumber(list));
-        return created;
+    const addAt = (row, over) => {
+        const before = items[over]?.id;
+        return insert(row, (list) => { const at = list.findIndex((it) => it.id === before); return at < 0 ? list.length : at; }, addedWords(row.title));
     };
     // What a row of the Adicionar list carries while it is dragged (never a
     // stage: the console's Prévia and Programa must not take it).
@@ -327,13 +325,9 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     };
     const menu = useContextMenu();
     const updateItem = (id, patch) => run(keryx.entities.ServiceItem.update(id, patch));
-    const duplicate = async (it) => {
-        const at = items.findIndex((x) => x.id === it.id) + 1;
-        const list = items.slice();
+    const duplicate = (it) => {
         const { id: _id, created_date: _c, updated_date: _u, created_by_id: _b, ...rest } = it;
-        const copy = await keryx.entities.ServiceItem.create({ ...rest, title: `${it.title} (cópia)`, order: at });
-        list.splice(at, 0, copy);
-        await run(renumber(list), "Item duplicado.");
+        return insert({ ...rest, title: `${it.title} (cópia)` }, (list) => insertionIndex(list, it.id), "Item duplicado.");
     };
     // Tirar da setlist: the same question and action as the console's
     // Setlist (setlistActions.js, 0.2.18).
@@ -380,19 +374,24 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // A pick from the adder: added at the end, or, after Trocar música…, it
     // takes the place of that song (its singer, notes and Ao terminar stay).
     const chooseAddRow = (row) => {
-        if (!replacingId) return add(row);
         const id = replacingId;
         closeAdder();
+        if (!id) return add(row);
         return run(keryx.entities.ServiceItem.update(id, songReplacement(row)), `${row.title} substituída no mesmo lugar.`);
     };
     const replaceSong = (it) => { setAdding("SONG"); setReplacingId(it.id); setPick(""); };
 
     // The Bible button: a reference ("Jo 3:16-21", "jo 3 16") becomes a
     // passage item, built as the Bíblia's own (biblePassage.js).
+    // It may take a while: the adder it was asked from closes only if it still
+    // holds that reference. -> whether it went in
+    const bibleTyped = useRef("");
+    bibleTyped.current = adding === "BIBLE" ? pick.trim() : "";
     const addBible = async (text) => {
         const r = referenceFrom(text);
-        if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return; }
+        if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; }
         setBusy("bible");
+        let created = null;
         try {
             // The edition chosen in the Bíblia (online when not installed, an
             // installed one when that fails; the toast says so).
@@ -401,9 +400,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             const passage = referencePassage({ ref: r, ...got, prefs, fitFor: c.fitFor });
             if (!passage) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const row = await keryx.entities.BiblePassage.create(passage);
-            await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
+            if (bibleTyped.current === text) closeAdder();
+            created = await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar a passagem."); }
         setBusy("");
+        return Boolean(created);
     };
 
     // -- The whole service --------------------------------------------------------
@@ -424,7 +425,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, list.length))), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -440,7 +441,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, list.length))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
     // back to its own choice).
@@ -527,8 +528,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const k = quickAddKind(quickAdd, data.songs);
         if (k.kind === "empty") return;
         setQuickAdd("");
+        if (["song", "bible", "timer"].includes(k.kind)) closeAdder();
         if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) }, "", [k.song.title, k.song.artist].filter(Boolean).join(" · "));
-        if (k.kind === "bible") return addBible(k.reference);
+        // Not found, or no internet: the reference comes back to be tried again.
+        if (k.kind === "bible") return addBible(k.reference).then((ok) => { if (!ok) setQuickAdd((now) => now || k.reference); });
         if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
         if (k.kind === "youtube") {
             if (onOpenYoutube) return onOpenYoutube(k.url, serviceId);
@@ -546,12 +549,14 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         setPick(k.query);
         return null;
     };
+    const addTyped = (row) => { closeAdder(); return add(row); };
     const submitFree = () => {
         const t = pick.trim();
-        if (adding === "BIBLE") return addBible(t);
-        if (adding === "TEXT" && t) return add({ type: "TEXT", title: t, notes: t, duration: 60 });
-        if (adding === "SECTION" && t) return add({ type: "SECTION", title: t, duration: 0 });
-        if (adding === "TIMER") { const m = Math.max(1, Number(t) || 5); return add({ type: "TIMER", title: `Timer ${m} min`, duration: m * 60 }); }
+        // One Enter a passage: the form stays open while it is fetched.
+        if (adding === "BIBLE") return busy === "bible" ? null : addBible(t);
+        if (adding === "TEXT" && t) return addTyped({ type: "TEXT", title: t, notes: t, duration: 60 });
+        if (adding === "SECTION" && t) return addTyped({ type: "SECTION", title: t, duration: 0 });
+        if (adding === "TIMER") { const m = Math.max(1, Number(t) || 5); return addTyped({ type: "TIMER", title: `Timer ${m} min`, duration: m * 60 }); }
         return null;
     };
 
