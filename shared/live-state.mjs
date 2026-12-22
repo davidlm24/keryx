@@ -934,14 +934,17 @@ const OPS = {
     // Reported by the output when an item ends. Several outputs may report
     // the same end: only the first one (fromIndex still current) advances.
     // A YouTube link the player refused (`refused`: its code, with `url`)
-    // is skipped the same way, and marked.
+    // is skipped the same way, and marked; once every item was refused in a
+    // row the list leaves, as one that ended (audit DEZ-016).
     "media.advance": (s, a, now) => {
         const { fromIndex, fade } = a;
         const media = need(s.media, "em reprodução");
         if (!media.playlist || Number(fromIndex) !== media.playlistIndex || !isAbout(media, a)) return null;
         const i = (media.playlistIndex + 1) % media.playlist.length;
-        // Back to the first: the list went past its last item (ended).
         const next = listItem(media, i, now);
+        if (a.refused !== undefined) next.refusals = (media.refusals || 0) + 1;
+        if (next.refusals >= media.playlist.length) return OPS["media.clear"](s, { ...a, ended: true }, now);
+        // Back to the first: the list went past its last item (ended).
         return { ...leaveTrack(s, "media", next, soundMs(a), now), media: next, fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
     },
     // Parar in the player: `fade` as Esc's (Ao tirar do ar, Rodada G3); a

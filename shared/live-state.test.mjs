@@ -1533,6 +1533,24 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     assert.equal(applyOp(applyOp(media, "screens.lock", { locked: true }, T0), "media.clear", { refused: 150, url: yt.url }, T0 + 5).refused.id, "y1");
 });
 
+test("refused: a list nothing of which plays leaves the screens instead of going round (DEZ-016)", () => {
+    const yt = (n) => ({ kind: "youtube", url: `https://youtu.be/${String(n).repeat(11)}`, id: `y${n}` });
+    const refuse = (s, now) => applyOp(s, "media.advance", { fromIndex: s.media.playlistIndex, refused: 150, url: s.media.url }, now);
+    const list = (...items) => run([["media.playlist", { items }, T0]]);
+    let s = refuse(list(yt(1), yt(2)), T0 + 1);
+    assert.equal(s.media.id, "y2", "the next one is tried");
+    s = refuse(s, T0 + 2);
+    assert.equal(s.media, null);
+    assert.deepEqual([s.refused.id, s.ended.id, s.history[0].layer], ["y2", "y2", "media"], "said why, and the Setlist automática goes on");
+    // Tocar todos with a single link.
+    assert.equal(refuse(list(yt(1)), T0 + 1).media, null);
+    // One that played in between: the list goes round.
+    s = refuse(list(yt(1), CLIP), T0 + 1);
+    s = applyOp(s, "media.advance", { fromIndex: 1 }, T0 + 2);
+    assert.deepEqual([s.media.id, s.media.refusals], ["y1", undefined]);
+    assert.equal(refuse(s, T0 + 3).media.url, CLIP.url);
+});
+
 test("the Aviso rápido carries the church's look (2026-11-09): valid keys only, never the position", () => {
     const T = 1000;
     let s = applyOp(emptyState(T), "alert.show", { message: "Carro", type: "message", look: { style: "pill", bg: "#1E40AF", fg: "nope", size: "l", entrance: "zoom", position: "bottom" } }, T);
