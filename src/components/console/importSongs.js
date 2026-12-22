@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { keryx } from "@/api/keryxClient";
-import { readSongFile, importPlan } from "@/lib/songImport";
+import { readSongFile, importPlan, playbackName, playbackHere } from "@/lib/songImport";
 import { getPrefs } from "@/hooks/useUser";
 
 // Song files from the computer (cifra, ChordPro, texto, JSON exportado,
@@ -21,6 +21,17 @@ export const useImportSongs = () => useContext(ImportSongsContext) || nobody;
 // The folder a "Uma pasta inteira…" pick came from ("" for loose files).
 export const pickedFolder = (files) => String(files[0]?.webkitRelativePath || "").split("/").slice(0, -1)[0] || "";
 
+// A JSON of songs may name the playbacks of the computer that wrote it: only
+// the ones this one has come in. An answer that failed takes nothing off.
+async function settlePlaybacks(read) {
+    const base = window.keryxDesktop?.mediaBaseUrl;
+    const names = [...new Set(read.flatMap((f) => f.rows || []).map((r) => playbackName(r.audio_url)).filter(Boolean))];
+    if (!base || !names.length) return;
+    const info = await keryx.integrations.Core.FileInfo({ urls: names.map((n) => base + n) }).catch(() => null);
+    if (!info) return;
+    for (const f of read) if (f.rows) f.rows = f.rows.map((r) => playbackHere(r, (n) => info[base + n]?.exists !== false));
+}
+
 // Every file read, against the library as it is now. -> { files, plan }
 export async function readImport(files) {
     const lines = getPrefs().import_lines;
@@ -29,6 +40,7 @@ export async function readImport(files) {
         try { read.push({ name: file.name, ...readSongFile(file.name, new Uint8Array(await file.arrayBuffer()), { lines }) }); }
         catch (err) { read.push({ name: file.name, error: err?.message || "falhou" }); }
     }
+    await settlePlaybacks(read);
     const existing = read.some((f) => f.rows?.length) ? await keryx.entities.Song.list() : [];
     return { files: read, plan: importPlan(read, existing) };
 }

@@ -35,4 +35,6 @@ test("background files on a loop, the same on every screen", () => {
     assert.equal(fileAt(files, 16_000).file.url, "c.jpg", "audio files are not part of the picture loop");
     assert.equal(fileAt(files, 18_000).file.url, "a.jpg", "18 s = one full loop");
     assert.equal(fileAt([], 1000), null);
+    // An aviso of a package or saved on air by an older KERYX: no list, no file (DEZ-261).
+    for (const bad of [{}, "texto", 5, true, [null, {}], null]) assert.equal(fileAt(bad, 1000), null, JSON.stringify(bad));
 });

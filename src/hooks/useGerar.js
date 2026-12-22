@@ -31,10 +31,12 @@ export function useGerar() {
 }
 
 // Something for the GERAR's way back (src/lib/console/gerarBack.js makes the
-// entry; electron/gerarOutbox.cjs keeps and sends it). Quiet: a computer not
-// connected to the GERAR keeps nothing, and the console never waits.
-export function pushToGerar(entry) {
+// entry; electron/gerarOutbox.cjs keeps and sends it). Quiet, and the console
+// never waits for it. -> whether it is in the queue (false: a computer not
+// connected to the GERAR keeps nothing).
+export async function pushToGerar(entry) {
     const g = typeof window !== "undefined" ? window.keryxDesktop?.gerar : null;
-    if (!entry || !g) return;
-    g.call("push", entry).catch(() => {});
+    if (!entry || !g) return false;
+    const res = await g.call("push", entry).catch(() => null);
+    return Boolean(res?.data?.queued);
 }

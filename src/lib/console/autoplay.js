@@ -8,6 +8,7 @@
 import { livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
+import { listOf } from "../rowShape.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -35,7 +36,7 @@ export const gapOf = (service, prefs) => {
 
 const TYPE = (item) => String(item?.type || "").toUpperCase();
 const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT"]);
-const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
+const hasMarks = (song) => listOf(song?.slides).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
 // playback or clip. On the desktop the sound engine plays it, always

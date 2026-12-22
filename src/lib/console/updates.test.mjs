@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { onAir, hasUpdate, shouldOpenOnLaunch, canInstallNow, progressText, phaseOf, LAUNCH_WINDOW_MS } from "./updates.js";
+import { onAir, hasUpdate, shouldOpenOnLaunch, canInstallNow, askInstall, progressText, phaseOf, LAUNCH_WINDOW_MS } from "./updates.js";
 
 test("on air: anything seen or heard; a paused song or an empty screen is not", () => {
     assert.equal(onAir(null), false);
@@ -25,6 +25,32 @@ test("install at once only when downloaded and nothing is on air", () => {
     assert.equal(canInstallNow({ update, live: { screen: "logo" } }), true);
     assert.equal(canInstallNow({ update, live: { content: { title: "Canto" } } }), false);
     assert.equal(canInstallNow({ update: { ...update, status: "downloading" }, live: null }), false);
+    // DEZ-024: the 5 s countdown restarted KERYX over an open editor.
+    assert.equal(canInstallNow({ update, live: { screen: "logo" }, unsaved: true }), false, "a page with unsaved changes");
+});
+
+test("the popup waits for the answer, however long the question stays up, and only then counts the 20 s of a restart that did not happen", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const asked = [];
+    let answer;
+    const call = (op, args) => { asked.push([op, args]); return new Promise((resolve) => { answer = resolve; }); };
+    let end = null;
+    const flow = askInstall(call, { auto: true }).then((e) => { end = e; });
+    const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+    assert.deepEqual(asked, [["updateInstall", { auto: true }]]);
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.equal(end, null, "the question is still on screen: no second one behind it");
+    answer({ status: "downloaded" });
+    await settle();
+    t.mock.timers.tick(19_999);
+    await settle();
+    assert.equal(end, null);
+    t.mock.timers.tick(1);
+    await flow;
+    assert.equal(end, "here");
+    assert.equal(await askInstall(async () => ({ kept: true })), "kept", "at once, with no wait");
+    await assert.rejects(askInstall(async () => { throw new Error("x"); }));
 });
 
 test("an update to act on, and what the popup says", () => {

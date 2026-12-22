@@ -3,6 +3,7 @@ import Icon from "./Icon";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { tabStep, tabStop } from "@/lib/console/tablist";
 import { SELECT_MANY, selectionCount } from "@/lib/console/multiSelect";
+import { unsaved } from "@/lib/console/unsaved";
 export { tabStop } from "@/lib/console/tablist";
 
 // The kx- components of docs/design-system/components/bundle.css as React
@@ -198,12 +199,19 @@ export function WinNav({ label, head, className = "", children }) {
     );
 }
 
+// A page with unsaved changes says so to the whole window (unsaved.js), for
+// what would close or restart KERYX under it.
+export function useUnsaved(dirty) {
+    useEffect(() => (dirty ? unsaved.hold() : undefined), [dirty]);
+}
+
 // A detached page (/Janela, Rodada F5) with unsaved changes holds its
 // window: closing it asks first (beforeunload; on the desktop the main
 // process asks, electron/closeGuard.cjs askLeave). In the console's window
 // the page's own guard asks, so this does nothing there.
 export function useUnloadGuard(dirty) {
     const w = useContext(WinCtx);
+    useUnsaved(dirty);
     const on = Boolean(dirty && w?.detached);
     useEffect(() => {
         if (!on) return undefined;

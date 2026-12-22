@@ -4,11 +4,12 @@ import { Btn } from "../kx";
 import { useLibrary } from "../useConsoleData";
 import { FormRow, CfgGroup, formatWhen } from "./parts";
 import { usePrefs, updateUser } from "@/hooks/useUser";
-import { duplicateSongs, keepPairs, mergePlan } from "@shared/syncDuplicates.mjs";
+import { duplicateSongs, keepPairs, mergePlan, mergeText } from "@shared/syncDuplicates.mjs";
 
 // Músicas repetidas (shared/syncDuplicates.mjs): the same title and lyrics in
 // different songs, each computer having had its own. Juntar em uma keeps
-// the newest and points the setlists at it; Manter as duas keeps them, on
+// the newest, with what only the others had (mergePlan's patch), and points
+// the setlists at it; Manter as duas keeps them, on
 // every computer (User.song_duplicates_kept, a church field).
 export default function SyncDuplicates({ c, confirm }) {
     const { songs } = useLibrary();
@@ -33,25 +34,30 @@ export default function SyncDuplicates({ c, confirm }) {
     }, [open, n]);
 
     const merge = async (g) => {
-        const [keep, ...rest] = g.songs;
-        const others = rest.length;
-        if (!(await confirm({
-            title: `Juntar "${g.title}" em uma?`,
-            text: `Fica a editada por último (${formatWhen(keep.updated_date)}). As setlists e os modelos de culto passam a usar ela, e ${others === 1 ? "a outra cópia é excluída" : `as outras ${others} cópias são excluídas`}.`,
-            ok: "Juntar",
-            danger: true,
-        }))) return;
         setBusy(g.key);
         try {
-            const [serviceItems, templates, history] = await Promise.all([
+            // As they are now: the question says what each copy has.
+            const songsNow = await Promise.all(g.songs.map((s) => keryx.entities.Song.get(s.id)));
+            const asked = mergePlan({ ...g, songs: songsNow });
+            if (!(await confirm({
+                title: `Juntar "${g.title}" em uma?`,
+                text: mergeText(asked, formatWhen(asked.keep.updated_date)),
+                ok: "Juntar",
+                danger: true,
+            }))) return;
+            const [serviceItems, templates, history, messages] = await Promise.all([
                 keryx.entities.ServiceItem.filter({ type: "SONG" }),
                 keryx.entities.ServiceTemplate.list(),
                 keryx.entities.SongHistory.list(),
+                keryx.entities.ServiceMessage.filter({ songId: g.songs.map((s) => s.id) }),
             ]);
-            const plan = mergePlan(g, { serviceItems, templates, history });
+            const plan = mergePlan({ ...g, songs: songsNow }, { serviceItems, templates, history, messages });
+            // What only the others had first: nothing is deleted if it fails.
+            if (plan.patch) await keryx.entities.Song.update(plan.keep.id, plan.patch);
             for (const u of plan.items) await keryx.entities.ServiceItem.update(u.id, u.patch);
             for (const u of plan.templates) await keryx.entities.ServiceTemplate.update(u.id, u.patch);
             for (const u of plan.history) await keryx.entities.SongHistory.update(u.id, u.patch);
+            for (const u of plan.messages) await keryx.entities.ServiceMessage.update(u.id, u.patch);
             for (const id of plan.remove) await keryx.entities.Song.delete(id);
             c.say(`"${g.title}": ficou uma.`);
         } catch (err) {

@@ -1,5 +1,5 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
-import { filesOfMedia, takesOf } from "@/lib/console/mediaTakes";
+import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -13,6 +13,7 @@ import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { useFontRows } from "@/hooks/useFonts";
 import { isFontMedia, fontFamilies } from "@/lib/fonts";
 import { visibleService } from "@/lib/console/consoleSetlist";
+import { followList } from "@/lib/console/listCache";
 
 // What the console reads: the library (songs, media, communication pieces),
 // the services and the chosen service's items, the themes. Each list follows
@@ -21,21 +22,12 @@ import { visibleService } from "@/lib/console/consoleSetlist";
 // No initialData: with a staleTime, an empty initial list would count as
 // fresh data and never be fetched.
 const EMPTY = [];
-// A burst of changes (an import of 2,000 songs writes 100 per batch, a sync
-// applies many rows) refetches the list once, not once per row: each
-// invalidation started a fetch of the whole table.
-const COALESCE_MS = 100;
-const useList = (name, args, key = name) => {
+// The changes go into the list as they come (listCache.js): it is read whole
+// again only for a burst (an import, a sync's first pass).
+const useList = (name, [sort] = []) => {
     const client = useQueryClient();
-    useEffect(() => {
-        let timer = null;
-        const off = keryx.entities[name].subscribe(() => {
-            if (timer) return;
-            timer = setTimeout(() => { timer = null; client.invalidateQueries({ queryKey: ["console", key] }); }, COALESCE_MS);
-        });
-        return () => { clearTimeout(timer); off(); };
-    }, [name, key, client]);
-    const q = useQuery({ queryKey: ["console", key], queryFn: () => keryx.entities[name].list(...args), staleTime: 60_000 });
+    useEffect(() => followList(client, name, (cb) => keryx.entities[name].subscribe(cb), sort), [name, sort, client]);
+    const q = useQuery({ queryKey: ["console", name], queryFn: () => keryx.entities[name].list(sort), staleTime: 60_000 });
     return { ...q, data: q.data ?? EMPTY };
 };
 
@@ -69,19 +61,14 @@ function useMediaFiles(rows) {
         const i = info?.[m.file_url];
         const syncing = pending.has(m.file_url);
         const posterSyncing = Boolean(m.thumbnail_url) && pending.has(m.thumbnail_url);
-        const takes = takesOf(m).length ? m.takes.map((t) => {
-            const ti = info?.[t.file_url];
-            const tSync = pending.has(t.file_url);
-            return !ti && !tSync ? t : { ...t, ...(ti ? { missing: !ti.exists, size: ti.size } : {}), ...(tSync ? { missing: true, syncing: true } : {}) };
-        }) : null;
-        const changed = takes && takes.some((t, k) => t !== m.takes[k]);
-        if (!i && !syncing && !posterSyncing && !changed) return m;
+        const takes = takesHere(m, info, pending);
+        if (!i && !syncing && !posterSyncing && !takes) return m;
         return {
             ...m,
             ...(i ? { missing: !i.exists, size: i.size } : {}),
             ...(syncing ? { missing: true, syncing: true } : {}),
             ...(posterSyncing ? { posterSyncing: true } : {}),
-            ...(changed ? { takes } : {}),
+            ...(takes ? { takes } : {}),
         };
     }), [rows, info, pending]);
 }

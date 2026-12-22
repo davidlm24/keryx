@@ -10,17 +10,40 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const OUTPUT_NAMES = require("../shared/outputNames.json");
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const SAVE_DELAY_MS = 300;
+// A save the disk refused (Windows holding the file, no space) tries again.
+const RETRY_MS = [1000, 5000, 30000];
 
 // ESM from CommonJS: loaded once at startup, before the first window opens.
 const loadLiveRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "live-state.mjs")).href);
 
-function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, afterCrash = false }) {
+// What the screens get: the document without what was on air before (Voltar
+// ao anterior), which only the console and its pages read — eight passages
+// make it nine times the size, on every change (PERF-004).
+const DRAWS_ONLY = new Set([...Object.keys(OUTPUT_NAMES), "/Som", "/Render"]);
+function airOnly(snapshot) {
+    const air = { ...snapshot };
+    delete air.history;
+    return air;
+}
+// The snapshot for the app window at this address: a page not known to only
+// draw gets it whole.
+function snapshotFor(url, snapshot) {
+    try {
+        return DRAWS_ONLY.has(new URL(url).pathname.replace(/\/+$/, "")) ? airOnly(snapshot) : snapshot;
+    } catch {
+        return snapshot;
+    }
+}
+
+function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, retryMs = RETRY_MS, afterCrash = false }) {
     const listeners = new Set();
     let timer = null;
     let dirty = false;
+    let failures = 0;
 
     let state;
     // fresh: nothing usable was saved (a new install, a lost file); main
@@ -37,27 +60,42 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
     function save() {
         timer = null;
         if (!dirty) return;
-        dirty = false;
         try {
             const tmp = `${file}.tmp`;
             fs.writeFileSync(tmp, JSON.stringify(state));
             fs.renameSync(tmp, file);
+            dirty = false;
+            failures = 0;
         } catch (err) {
-            log(`[keryx-live] não foi possível salvar ${file}: ${err.message}`);
+            if (!failures) log(`[keryx-live] não foi possível salvar ${file}, a tentar de novo: ${err.message}`);
+            timer = setTimeout(save, retryMs[Math.min(failures, retryMs.length - 1)]);
+            timer.unref?.();
+            failures += 1;
         }
     }
 
     const snapshot = () => ({ ...state, serverNow: now() });
 
+    // The document's size, each part measured once: an op keeps the parts it
+    // does not touch by reference.
+    const sizes = new WeakMap();
+    const sizeOf = (part) => {
+        if (part === null || typeof part !== "object") return String(part).length;
+        if (!sizes.has(part)) sizes.set(part, JSON.stringify(part).length);
+        return sizes.get(part);
+    };
+
     function call(op, args) {
         const next = rules.applyOp(state, op, args, now());
         if (next === state) return snapshot();
-        if (JSON.stringify(next).length > MAX_BYTES) {
+        if (Object.values(next).reduce((sum, part) => sum + sizeOf(part), 0) > MAX_BYTES) {
             throw new rules.LiveError("Conteúdo grande demais para projetar.", 413);
         }
         state = next;
         dirty = true;
-        if (!timer) timer = setTimeout(save, saveDelayMs);
+        // After a refused save, a change does not wait for its turn.
+        if (failures) clearTimeout(timer);
+        if (!timer || failures) timer = setTimeout(save, saveDelayMs);
         const snap = snapshot();
         for (const listener of listeners) {
             try {
@@ -81,8 +119,10 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         flush() {
             if (timer) clearTimeout(timer);
             save();
+            clearTimeout(timer);
+            timer = null;
         },
     };
 }
 
-module.exports = { createLive, loadLiveRules };
+module.exports = { createLive, loadLiveRules, airOnly, snapshotFor };

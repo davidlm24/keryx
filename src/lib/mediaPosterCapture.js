@@ -106,12 +106,12 @@ export function capturePicture(url) {
 // Takes a Media row's still (a video) or small copy (a picture) and saves it
 // as a media file of its own (UploadFile: the adapter stores it as
 // keryx-media://, never the http form), filling a video's duration too when
-// the row has none. -> the updated row
-export async function savePoster(row, { again = false } = {}) {
-    // again: a video that has a still but a black one (stillIsDark): make it anew.
-    if (again ? !(row?.type === "video" && String(row.file_url || "").startsWith("http")) : !needsPoster(row)) return row;
+// the row has none. `shot`: one taken already, over the still it has
+// (renewDarkStill). -> the updated row
+export async function savePoster(row, shot = null) {
+    if (!shot && !needsPoster(row)) return row;
     const picture = row.type === "image";
-    const { blob, duration } = picture ? await capturePicture(row.file_url) : await capturePoster(row.file_url);
+    const { blob, duration } = shot || (picture ? await capturePicture(row.file_url) : await capturePoster(row.file_url));
     const file = picture
         ? new File([blob], `${row.id || "imagem"}-miniatura.webp`, { type: "image/webp" })
         : new File([blob], `${row.id || "video"}-miniatura.jpg`, { type: "image/jpeg" });
@@ -122,7 +122,7 @@ export async function savePoster(row, { again = false } = {}) {
 }
 
 // Whether a video's saved still is a black tile (made before the capture looked
-// past a fade). A file this computer cannot read counts as fine.
+// past a fade); null when this computer could not read it.
 export function stillIsDark(url) {
     return new Promise((resolve) => {
         const img = new Image();
@@ -135,9 +135,9 @@ export function stillIsDark(url) {
                 const ctx = c.getContext("2d");
                 ctx.drawImage(img, 0, 0, 32, 18);
                 resolve(frameBrightness(ctx.getImageData(0, 0, 32, 18).data) < DARK_FRAME);
-            } catch { resolve(false); }
+            } catch { resolve(null); }
         };
-        img.onerror = () => resolve(false);
+        img.onerror = () => resolve(null);
         img.src = url;
     });
 }

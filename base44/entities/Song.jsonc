@@ -227,12 +227,12 @@
     "last_played_at": {
       "type": "string",
       "format": "date-time",
-      "description": "Data e hora da \u00faltima vez que foi tocada"
+      "description": "Legado: nada grava nem l\u00ea (cada vez no ar \u00e9 uma linha de SongHistory)"
     },
     "play_count": {
       "type": "number",
       "default": 0,
-      "description": "N\u00famero de vezes que foi tocada"
+      "description": "Legado: nada grava nem l\u00ea (cada vez no ar \u00e9 uma linha de SongHistory)"
     }
   },
   "required": [

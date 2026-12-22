@@ -9,13 +9,25 @@
 // (its url is no output's, outputKeyForUrl). Made once the console is up and
 // made again if its page dies or the window goes (a crash, the smoke closing
 // every window), at most `maxRestarts` times in `windowMs`, so a page that
-// cannot load never loops; stop() ends it for good (the app quitting).
+// cannot load never loops: past that the bell says the sound stopped
+// (onSilent) and it tries again after `windowMs`, until it loads and stays up
+// (onBack). stop() ends it for good (the app quitting).
 const ROUTE = "/Som";
+// Loaded and alive this long: the sound is back.
+const STEADY_MS = 5000;
 
-function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, maxRestarts = 5, windowMs = 60_000, retryMs = 1000, now = Date.now, schedule = setTimeout }) {
+// The bell's note while the sound is off.
+const SILENT_NOTE = {
+    kind: "warn", key: "sound-engine",
+    title: "O som do KERYX parou",
+    body: "O KERYX tenta de novo a cada minuto. Se o som não voltar, feche e abra o KERYX.",
+};
+
+function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, maxRestarts = 5, windowMs = 60_000, retryMs = 1000, now = Date.now, schedule = setTimeout, onSilent = () => {}, onBack = () => {} }) {
     let win = null;
     let stopped = false;
     let timer = null;
+    let silent = false;
     const restarts = [];
 
     function open() {
@@ -41,7 +53,17 @@ function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, 
             if (win === w) win = null;
             again();
         });
-        w.loadURL(url).catch((err) => log.error(`[keryx-som] não foi possível abrir ${url}: ${err.message}`));
+        w.webContents.on("did-finish-load", () => schedule(() => {
+            if (stopped || win !== w || w.isDestroyed()) return;
+            silent = false;
+            onBack();
+        }, STEADY_MS));
+        w.loadURL(url).catch((err) => {
+            // Replaced by another load of the same page (a reload): not a failure.
+            if (err.code === "ERR_ABORTED" || w.isDestroyed()) return;
+            log.error(`[keryx-som] não foi possível abrir ${url}: ${err.message}`);
+            w.destroy();
+        });
         return w;
     }
 
@@ -50,7 +72,12 @@ function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, 
         const t = now();
         while (restarts.length && t - restarts[0] > windowMs) restarts.shift();
         if (restarts.length >= maxRestarts) {
-            log.error(`[keryx-som] o som parou ${restarts.length} vezes em ${Math.round(windowMs / 1000)} s; não abre de novo até reiniciar o KERYX.`);
+            if (!silent) {
+                silent = true;
+                log.error(`[keryx-som] o som parou ${restarts.length} vezes em ${Math.round(windowMs / 1000)} s; tentando de novo a cada ${Math.round(windowMs / 1000)} s.`);
+                onSilent();
+            }
+            timer = schedule(open, windowMs);
             return;
         }
         restarts.push(t);
@@ -69,4 +96,4 @@ function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, 
     return { start: open, stop, window: () => (win && !win.isDestroyed() ? win : null), isEngine: (w) => Boolean(w) && w === win };
 }
 
-module.exports = { createSoundEngine, ROUTE };
+module.exports = { createSoundEngine, ROUTE, SILENT_NOTE };

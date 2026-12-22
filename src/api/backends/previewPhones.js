@@ -1,4 +1,4 @@
-// Configurações › Telas na rede › KERYX no celular in the browser preview
+// Configurações › Conexões › KERYX no celular in the browser preview
 // (dev only): there is no network server here, so with
 // localStorage `keryx.preview.phones` = "1" the section answers from a
 // made-up church — the doors open, two phones paired to each, one typed the

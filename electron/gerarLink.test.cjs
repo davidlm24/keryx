@@ -5,6 +5,10 @@
 // reaches the real GERAR.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createSettings } = require("./settings.cjs");
 const { createGerarLink, normalizeCode, tokenExpiry, refusedRefresh, TOUCH_MS, RETRY_MS } = require("./gerarLink.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { sealWith } = require("./syncControl.cjs");
@@ -13,7 +17,8 @@ const CONFIG = { configured: true, url: "https://gerar.example", anonKey: "anon-
 
 function memorySettings() {
     const data = {};
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { if (v === null) delete data[k]; else data[k] = v; } };
+    const set = (k, v) => { if (v === null) delete data[k]; else data[k] = v; };
+    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set, keep: set };
 }
 const protection = (available = true) => sealWith({
     isEncryptionAvailable: () => available,
@@ -54,7 +59,8 @@ function fakeGerar(answers) {
         const a = list.length > 1 ? list.shift() : list[0];
         if (!a) throw new Error(`unexpected ${kind}`);
         if (a === "network") throw new TypeError("fetch failed");
-        return { status: a.status, json: async () => a.body };
+        if (a.wait) await a.wait;
+        return { status: a.status, json: async () => a.body, ...(a.date ? { headers: new Headers({ date: a.date() }) } : {}) };
     };
     return { calls, fetchImpl };
 }
@@ -74,7 +80,7 @@ function make(answers, opts = {}) {
         notify: (n) => bell.push(n), dismiss: (k) => gone.push(k), log: () => {},
         now: () => clock,
     });
-    return { link, settings, protect, g, timers, bell, gone, tick: (ms) => { clock += ms; } };
+    return { link, settings, protect, g, timers, bell, gone, tick: (ms) => { clock += ms; }, clock: () => clock };
 }
 
 test("the code is the GERAR's: 6 of its letters and digits, the dash optional", () => {
@@ -277,4 +283,203 @@ test("a listener that answers each status by asking for another never loops (the
     link.ops.setReceive({ on: false });
     for (let i = 0; i < 50; i += 1) await Promise.resolve();
     assert.ok(told <= 4, "a real change is told once");
+});
+
+test("this PC's clock is measured against the GERAR's (the Date of its answers): only a real difference counts (DEZ-324)", async () => {
+    let off = 180_000;
+    const t = make({
+        link: [{ ...LINKED(), date: () => new Date(t.clock() + off).toUTCString() }],
+        touch_keryx_device: [{ status: 200, body: "x", date: () => new Date(t.clock() + off).toUTCString() }],
+    });
+    assert.equal(t.link.skew(), 0);
+    await t.link.ops.link({ code: "K7M-4QX" });
+    assert.ok(Math.abs(t.link.skew() - 180_000) <= 1000, `${t.link.skew()}: this PC is 3 min slow`);
+    const first = t.link.skew();
+    off += 3000;
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), first, "a few seconds are the network's, never a new measure");
+    off = -240_000;
+    await t.link.ops.check();
+    assert.ok(Math.abs(t.link.skew() + 240_000) <= 1000);
+    off = 1000;
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), 0, "somebody set the clock right");
+});
+
+test("an answer without a Date, or one that took long, changes nothing", async () => {
+    const t = make({ link: [LINKED()], touch_keryx_device: [{ status: 200, body: "x", date: () => { const d = new Date(t.clock() + 2000).toUTCString(); t.tick(18_000); return d; } }] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    assert.equal(t.link.skew(), 0);
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), 0, "a slow answer says little about the clock");
+});
+
+test("Desconectar tells the queue while the session is still there; a listener that fails holds nothing", async () => {
+    const t = make({ link: [LINKED()] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    let had = null;
+    t.link.setLeaving(() => { had = t.settings.data.gerar.device.id; throw new Error("store fechado"); });
+    assert.equal(t.link.ops.forget().state, "off");
+    assert.equal(had, "dev-1");
+    assert.equal(t.settings.data.gerar, undefined);
+});
+
+// An answer that comes when `open()` is called.
+const gate = () => { let open; const wait = new Promise((r) => { open = r; }); return { wait, open }; };
+const turn = () => new Promise((r) => setTimeout(r, 5));
+
+test("Desconectar while a renewal is on its way: the old session never comes back (DEZ-079)", async () => {
+    const g = gate();
+    const t = make({
+        link: [LINKED(1_700_000_010)],
+        refresh: [{ status: 200, wait: g.wait, body: { access_token: jwt(2e9), refresh_token: "r2" } }],
+        touch_keryx_device: [{ status: 200, body: "2026-11-18T19:00:00Z" }],
+    });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.tick(60_000);
+    const beat = t.timers.fire();
+    await turn();
+    t.link.ops.forget();
+    g.open();
+    await beat;
+    assert.equal(t.settings.data.gerar, undefined);
+    assert.equal(t.link.status().state, "off");
+    assert.equal(t.timers.next(), undefined, "no heartbeat left");
+    assert.deepEqual(t.g.calls.map((c) => c.kind), ["link", "refresh"], "nothing more is asked");
+});
+
+test("Desconectar while the touch is on its way: whatever it answers changes nothing", async () => {
+    for (const answer of [{ status: 200, body: "2026-11-18T19:00:00Z" }, { status: 403, body: { code: "42501" } }, { status: 500, body: null }]) {
+        const g = gate();
+        const t = make({ link: [LINKED()], touch_keryx_device: [{ ...answer, wait: g.wait }] });
+        await t.link.ops.link({ code: "K7M-4QX" });
+        const beat = t.timers.fire();
+        await turn();
+        t.link.ops.forget();
+        g.open();
+        await beat;
+        assert.equal(t.settings.data.gerar, undefined, `${answer.status}`);
+        assert.equal(t.link.status().state, "off");
+        assert.equal(t.timers.next(), undefined);
+        assert.equal(t.bell.length, 0);
+    }
+});
+
+test("a search still running after Desconectar asks for a token: refused quietly, never precisa de você", async () => {
+    const t = make({ link: [LINKED()] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.link.ops.forget();
+    await assert.rejects(t.link.rest("GET", "event_live_requests?select=*"), (err) => err.code === "needs");
+    assert.equal(t.link.status().state, "off");
+    assert.equal(t.settings.data.gerar, undefined);
+    assert.equal(t.bell.length, 0);
+    assert.equal(t.g.calls.length, 1);
+});
+
+test("a new code while the old session renews: the new one is kept, and the old refusal is not its own", async () => {
+    for (const answer of [{ status: 200, body: { access_token: jwt(2e9), refresh_token: "r-old" } }, { status: 400, body: { error: "invalid_grant" } }]) {
+        const g = gate();
+        const t = make({
+            link: [LINKED(1_700_000_010), { status: 200, body: { ok: true, device_id: "dev-2", device_name: "PC do som", access_token: jwt(2e9), refresh_token: "r-new" } }],
+            refresh: [{ ...answer, wait: g.wait }],
+            touch_keryx_device: [{ status: 200, body: "2026-11-18T19:00:00Z" }],
+        });
+        await t.link.ops.link({ code: "K7M-4QX" });
+        t.tick(60_000);
+        const beat = t.timers.fire();
+        await turn();
+        await t.link.ops.link({ code: "ABC-DEF" });
+        g.open();
+        await beat;
+        const s = t.link.status();
+        assert.equal(s.state, "on");
+        assert.equal(s.device.id, "dev-2");
+        assert.equal(t.protect.open(t.settings.data.gerar.refresh), "r-new");
+        assert.equal(await t.link.token(), jwt(2e9));
+        assert.equal(t.bell.length, 0);
+        assert.equal([...t.timers.pending.values()].filter((p) => p.ms !== 20000).length, 1, "one heartbeat");
+    }
+});
+
+test("a code asked and Desconectar before its answer: nothing connects behind the operator's back", async () => {
+    const g = gate();
+    const t = make({ link: [{ ...LINKED(), wait: g.wait }] });
+    const linking = t.link.ops.link({ code: "K7M-4QX" });
+    await turn();
+    t.link.ops.forget();
+    g.open();
+    await assert.rejects(linking);
+    assert.equal(t.settings.data.gerar, undefined);
+    assert.equal(t.link.status().state, "off");
+});
+
+test("a session left without its computer by an older version is cleaned at the start", async () => {
+    const settings = memorySettings();
+    settings.data.gerar = { refresh: protection().seal("r1"), lastSeen: "2026-11-18T19:00:00Z" };
+    const t = make({}, { settings });
+    assert.equal(t.link.status().state, "off");
+    assert.equal(settings.data.gerar, undefined);
+    await t.link.start();
+    assert.equal(t.g.calls.length, 0);
+});
+
+test("that cleaning, with a disk that refuses settings.json, never stops KERYX from opening", (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-gerar-link-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "settings.json");
+    fs.writeFileSync(file, JSON.stringify({ gerar: { refresh: protection().seal("r1") } }));
+    fs.mkdirSync(`${file}.tmp`); // every write fails
+    const settings = createSettings(file, () => {}, { waits: [], readWaits: [], retryMs: [60_000] });
+    assert.throws(() => settings.set("other", 1), "the disk does refuse");
+    const made = make({}, { settings });
+    settings.flush();
+    assert.equal(made.link.status().state, "off");
+});
+
+test("a new code keeps where the chat was and the files still to come (DEZ-080); after Desconectar nothing is kept", async () => {
+    const answers = () => [LINKED(), { status: 200, body: { ok: true, device_id: "dev-2", device_name: "PC do som", access_token: jwt(2e9), refresh_token: "r9" } }];
+    const extra = { msgCursor: "2026-11-23T19:03:00Z", files: [{ requestId: "r1", done: [] }], filesAgain: true, library: { sig: "x", count: 3 }, needs: { reason: "revoked" }, noticed: true };
+    const t = make({ link: answers() });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    Object.assign(t.settings.data.gerar, extra);
+    await t.link.ops.link({ code: "ABC-DEF" });
+    const c = t.settings.data.gerar;
+    assert.equal(c.msgCursor, extra.msgCursor);
+    assert.deepEqual(c.files, extra.files);
+    assert.equal(c.filesAgain, true);
+    assert.equal(c.library, undefined, "the library is published again");
+    assert.equal(c.needs, undefined);
+    assert.equal(c.noticed, undefined);
+    const u = make({ link: answers() });
+    await u.link.ops.link({ code: "K7M-4QX" });
+    Object.assign(u.settings.data.gerar, extra);
+    u.link.ops.forget();
+    await u.link.ops.link({ code: "ABC-DEF" });
+    assert.equal(u.settings.data.gerar.msgCursor, undefined);
+    assert.equal(u.settings.data.gerar.files, undefined);
+});
+
+test("Buscar agora asks for the pedidos and the chat too, once the GERAR answered (DEZ-083)", async () => {
+    const t = make({ link: [LINKED()], touch_keryx_device: [{ status: 200, body: "x" }, "network"] });
+    let asked = 0;
+    t.link.setCatchUp(async () => { asked += 1; throw new Error("busca"); });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    assert.equal((await t.link.ops.check()).state, "on");
+    assert.equal(asked, 1);
+    assert.equal((await t.link.ops.check()).state, "offline");
+    assert.equal(asked, 1, "unreachable: nothing to ask");
+});
+
+test("a PC with the clock slow never uses a token the GERAR already ended (a download has no second try)", async () => {
+    const start = 1_700_000_000_000;
+    const t = make({
+        link: [{ ...LINKED(start / 1000 + 180 + 3600), date: () => new Date(t.clock() + 180_000).toUTCString() }],
+        refresh: [{ status: 200, date: () => new Date(t.clock() + 180_000).toUTCString(), body: { access_token: jwt(2e9), refresh_token: "r2" } }],
+    });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.tick(50 * 60_000);
+    assert.equal(await t.link.token(), jwt(start / 1000 + 180 + 3600), "ten minutes left there: still good");
+    t.tick(10 * 60_000 + 30_000); // ended there 30 s ago; by this PC's own clock it has 2 min 30 s more
+    assert.equal(await t.link.token(), jwt(2e9));
+    assert.deepEqual(t.g.calls.map((c) => c.kind), ["link", "refresh"]);
 });

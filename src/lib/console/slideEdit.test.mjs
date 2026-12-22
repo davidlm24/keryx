@@ -43,6 +43,7 @@ test("2 linhas: one chunk of a stanza is one slide", () => {
 
 test("the marks of the other slides stay on their lines", () => {
     const s = song({ line_starts: [1, 2, 10, 11, 20, 21, 30, 31] });
+    s.slides = s.slides.map((x, i) => ({ ...x, start: [1, 10, 20, 30][i] })); // as a save writes it
     // A line added to the chorus (slide 1): the verse after it keeps 20 and 21.
     const { patch } = editSlide(s, 1, "Este é o refrão\nCantado por todos\nOutra vez");
     assert.deepEqual(patch.line_starts, [1, 2, 10, 11, null, 20, 21, 30, 31]);

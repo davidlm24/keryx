@@ -18,6 +18,17 @@ export function cleanSourceUrl(value) {
     } catch { return null; }
 }
 
+// What "Abrir no YouTube" opens: the link a file came from, else the row's own
+// when it is one — a link of the internet, never an address of this computer
+// (a row of a .keryx package named a page the package itself brought:
+// DEZ-074). "" = nothing to open.
+const HERE = /^(localhost|127\.[\d.]+|0\.0\.0\.0|\[::1?\])$|\.localhost$/;
+export const internetLink = (value) => {
+    const link = typeof value === "string" ? cleanSourceUrl(value) : "";
+    return link && !HERE.test(new URL(link).hostname) ? link : "";
+};
+export const sourceLink = (m) => internetLink(m?.source_url) || internetLink(m?.file_url);
+
 // What changed between the row and the draft -> the fields to save, or null
 // when nothing did (or what changed is not valid: an empty name, a link
 // that is not one). The name keeps the row's when left empty.

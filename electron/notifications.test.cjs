@@ -17,6 +17,22 @@ function memorySettings(initial = {}) {
     return { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; }, store };
 }
 
+// DEZ-040: the crash note is added in the middle of the start; a disk that
+// refused settings.json then left KERYX running with no window.
+test("a note whose settings cannot be written is on the bell all the same, and costs the caller nothing", () => {
+    const logs = [];
+    const pushed = [];
+    const settings = { get: (_k, d) => d, set: () => { throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); } };
+    const n = createNotifications({ settings, onChange: (l) => pushed.push(l.length), log: (m) => logs.push(m) });
+    const note = n.add({ key: "keryx-crashed", kind: "warn", title: "O KERYX fechou sozinho e abriu de novo" });
+    assert.equal(note.key, "keryx-crashed");
+    assert.equal(n.unread(), 1);
+    n.markAllRead();
+    n.dismiss(note.id);
+    assert.deepEqual(pushed, [1, 1, 0]);
+    assert.match(logs[0], /EPERM/);
+});
+
 test("added notifications are unread, newest first, kept in settings, and pushed", () => {
     const settings = memorySettings();
     const pushed = [];
@@ -63,4 +79,20 @@ test("read, dismiss, remove, clear, and the list is capped", () => {
 test("a broken settings value is ignored", () => {
     assert.deepEqual(createNotifications({ settings: memorySettings({ notifications: "x" }) }).list(), []);
     assert.deepEqual(createNotifications({ settings: memorySettings({ notifications: [null, { id: "1" }] }) }).list(), []);
+});
+
+test("with the data disk full the windows still hear, and nobody who asked breaks (DEZ-439)", () => {
+    const pushed = [];
+    const logged = [];
+    const settings = { get: (_k, d) => d, set: () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); } };
+    const n = createNotifications({ settings, onChange: (l) => pushed.push(l.map((x) => x.title)), log: (m) => logged.push(m) });
+    const note = n.add({ key: "backup-failed", kind: "warn", title: "O backup não foi feito" });
+    assert.equal(note.title, "O backup não foi feito");
+    assert.deepEqual(pushed, [["O backup não foi feito"]]);
+    assert.equal(n.markAllRead().length, 1);
+    n.remove((x) => x.key === "backup-failed");
+    n.dismiss("nada");
+    n.clear();
+    assert.deepEqual(pushed.at(-1), []);
+    assert.match(logged[0], /ENOSPC/);
 });

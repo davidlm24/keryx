@@ -13,7 +13,12 @@
 //     offline makes available() false and every call throw;
 //   - transfers resume: an upload or download cut with cutNext(op, bytes)
 //     goes on from where it stopped the next time (stats counts the bytes
-//     that really moved).
+//     that really moved);
+//   - a transfer may take long: hold(op) keeps the next one waiting until the
+//     function it answers is called;
+//   - what arrives may be damaged with nobody saying so: shortNext(bytes) ends
+//     the next download early without an error, alterNext(match) keeps the next
+//     object written under such a name with other bytes.
 //
 // One fake is one church's Drive, shared by every test computer.
 
@@ -31,7 +36,10 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
     let clock = Date.now();
     const tick = () => (clock = Math.max(clock + 1, Date.now()));
     const hidden = [];
-    const failing = []; // { op, left, match }
+    const failing = []; // { op, left, match, code, message }
+    const held = new Map(); // "upload" | "download" -> the promise it waits for
+    let short = null; // bytes the next download stops at, saying nothing
+    let alter = null; // match(name): the next object written under it is damaged
     const cuts = new Map(); // "upload" | "download" -> bytes before the cut
     const sessions = new Map(); // "<name>\0<file>" -> bytes already up
     const stats = { uploaded: 0, downloaded: 0, puts: 0 };
@@ -43,7 +51,7 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
         const f = failing.find((x) => x.left > 0 && (x.op === op || x.op === "*") && (!x.match || x.match(name)));
         if (f) {
             f.left -= 1;
-            throw Object.assign(new Error(`falha simulada em ${op}`), { code: "simulated" });
+            throw Object.assign(new Error(f.message || `falha simulada em ${op}`), { code: f.code });
         }
     }
     const nameOf = (id) => objects.get(id)?.name || "";
@@ -91,7 +99,9 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
 
     async function putNew(name, bytes, props) {
         check("putNew", name);
-        return meta(make(name, bytes, props));
+        const damaged = alter && alter(String(name));
+        if (damaged) alter = null;
+        return meta(make(name, damaged ? Buffer.from(bytes).fill(0x20, 0, 10) : bytes, props));
     }
 
     // As a Drive adapter does it: look the name up (the listing may not show
@@ -117,8 +127,16 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
         if (live(o)) o.goneAt = listCalls + fake.lag;
     }
 
+    // A transfer the test holds: it goes on when the test lets it.
+    async function wait(op) {
+        const until = held.get(op);
+        held.delete(op);
+        await until;
+    }
+
     async function upload(name, fromFile) {
         check("upload", name);
+        await wait("upload");
         const bytes = await fsp.readFile(fromFile);
         const session = `${name}\u0000${fromFile}`;
         const from = sessions.get(session) || 0;
@@ -135,7 +153,7 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
         return meta(make(name, bytes));
     }
 
-    async function download(id, toFile) {
+    async function download(id, toFile, { room = null } = {}) {
         check("download", nameOf(id));
         const o = objects.get(id);
         if (!live(o)) throw Object.assign(new Error("o arquivo não está mais no Drive"), { code: "gone" });
@@ -145,6 +163,18 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
             have = st.size <= o.bytes.length ? st.size : 0;
         } catch { /* nothing yet */ }
         if (have === 0) await fsp.writeFile(toFile, Buffer.alloc(0));
+        await wait("download");
+        if (short != null) {
+            const upTo = Math.min(o.bytes.length, short);
+            short = null;
+            await fsp.writeFile(toFile, o.bytes.subarray(0, upTo));
+            stats.downloaded += upTo;
+            return;
+        }
+        if (room && !(await room())) {
+            await fsp.appendFile(toFile, o.bytes.subarray(have, Math.ceil(o.bytes.length / 2)));
+            throw Object.assign(new Error("o disco deste computador está cheio"), { code: "ENOSPC" });
+        }
         const cut = cuts.get("download");
         const upTo = cut != null ? Math.min(o.bytes.length, have + cut) : o.bytes.length;
         if (cut != null) cuts.delete("download");
@@ -162,8 +192,13 @@ function createFakeDrive({ lag = 0, key = "drive:fake" } = {}) {
     // For the tests: what is there, by name, whatever the listing says.
     Object.assign(fake, api, {
         stats,
-        failNext(op, n = 1, match = null) { failing.push({ op, left: n, match }); },
+        // code, message: what Drive says of it ("quota": the account is full).
+        failNext(op, n = 1, match = null, code = "simulated", message = null) { failing.push({ op, left: n, match, code, message }); },
+        works() { failing.length = 0; },
         cutNext(op, bytes) { cuts.set(op, bytes); },
+        hold(op) { let go; held.set(op, new Promise((r) => { go = r; })); return go; },
+        shortNext(bytes) { short = bytes; },
+        alterNext(match) { alter = match; },
         hide(match) { hidden.push(match); },
         reveal() { hidden.length = 0; },
         // Every object that is there now (never lagging), oldest first.

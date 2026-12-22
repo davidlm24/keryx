@@ -14,7 +14,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
-import { Panel, Btn, Seg, Empty, WinBar } from "../console/kx";
+import { Panel, Btn, Seg, Empty, WinBar, useUnsaved } from "../console/kx";
 import { Switch, CfgGroup } from "../console/settings/parts";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import BgChip from "../console/library/BgChip";
@@ -193,6 +193,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (askCtx && !(await askDiscard())) return;
         onSwitch?.(id);
     };
+    useUnsaved(dirty);
     useEffect(() => {
         if (!dirty) return undefined;
         const guard = (e) => { e.preventDefault(); e.returnValue = ""; };
