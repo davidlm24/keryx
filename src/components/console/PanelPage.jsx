@@ -143,7 +143,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     // Esc: a menu or the lyrics search, then a selection; never the window.
     useEffect(() => {
         if (!escRef) return undefined;
-        escRef.current = (mode) => {
+        const mine = (mode) => {
             if (mode !== "esc") { leave(); return; }
             if (lyrics) { setLyrics(null); return; }
             if (menu) { setMenu(null); return; }
@@ -154,7 +154,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (c.held) { say(c.held); return; }
             toConsole("air.end");
         };
-        return () => { escRef.current = null; };
+        escRef.current = mine;
+        // One that failed left its own there (WinPages.jsx onFail).
+        return () => { if (escRef.current === mine) escRef.current = null; };
     }, [escRef, leave, lyrics, menu, toConsole, c.held, say]);
 
     const tabLists = layout.tabs || DEFAULT_TABS;

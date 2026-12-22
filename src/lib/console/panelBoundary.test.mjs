@@ -90,6 +90,29 @@ test("Tentar de novo draws it again; a thrown null counts too", (t) => {
     assert.equal(s.text(), "painel");
 });
 
+// A page's own close request (escRef) goes in an effect's cleanup, which React
+// runs after onFail: the cleanup must leave what onFail put there.
+test("what onFail leaves for Esc outlives the page that failed", (t) => {
+    const escRef = { current: null };
+    const Page = ({ bad }) => {
+        React.useEffect(() => {
+            const mine = () => "page";
+            escRef.current = mine;
+            return () => { if (escRef.current === mine) escRef.current = null; };
+        }, []);
+        if (bad) throw new Error("painel");
+        return "painel";
+    };
+    const s = screen(t, (bad) => h(PanelBoundary, { name: "a janela", resetOn: [], onFail: () => { escRef.current = () => "failed"; }, fallback: () => "falhou" }, h(Page, { bad })));
+    s.show(false);
+    assert.equal(escRef.current(), "page");
+    s.show(true);
+    assert.equal(s.text(), "falhou");
+    assert.equal(escRef.current?.(), "failed");
+    // The dock panel in a window (PanelPage.jsx), whose Esc never closes it.
+    assert.match(src("components/console/PanelPage.jsx"), /return \(\) => \{ if \(escRef\.current === mine\) escRef\.current = null; \};/);
+});
+
 // Where the boundaries are. The hooks that hold the keys, the phones and the
 // Autoplay stay in Console.jsx, above every one of them.
 const src = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
