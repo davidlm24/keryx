@@ -237,6 +237,28 @@ test("detachSpec: a level pushed from another leaves alone; Sincronizar takes it
     assert.equal(janelaName("song"), "keryx-janela-song");
 });
 
+test("detached, a new page still knows the culto it was opened for (DEZ-180)", () => {
+    const back = (spec) => top(stackFromParams(new URLSearchParams(spec.query)));
+    const from = (spec) => push(openStack({ page: "planner", props: { serviceId: "s9" } }), spec, "Planejar o culto");
+    const culto = { serviceId: "s9" };
+    for (const page of ["notice", "song"]) assert.deepEqual(back(detachSpec(from({ page, props: { id: "new", addTo: culto } }))).props, { id: "new", addTo: culto }, page);
+    assert.deepEqual(back(detachSpec(from({ page: "media", props: { addTo: culto } }))).props, { addTo: culto });
+    // The Setlist's (+) › Aviso: the Setlist on screen.
+    assert.deepEqual(back(detachSpec(openStack({ page: "notice", props: { id: "new", addTo: "setlist" } }))).props, { id: "new", addTo: "setlist" });
+    // A lyric pasted in the planner lives in the page only: no ⧉ until it is saved.
+    assert.equal(detachSpec(from({ page: "song", props: { id: "new", addTo: culto, draft: { lyrics: "Linha um" } } })), null);
+});
+
+test("detached with Salvar on the way: the window opens the row just saved, not a blank page (DEZ-180)", () => {
+    const stack = push(openStack({ page: "planner" }), { page: "notice", props: { id: "new", addTo: { serviceId: "s9" } } }, "Planejar o culto");
+    const saved = { key: top(stack).key, props: { id: "a1" } };
+    const spec = detachSpec(stack, { saved });
+    assert.equal(spec.pop, 1);
+    assert.deepEqual(top(stackFromParams(new URLSearchParams(spec.query))).props, { id: "a1" }, "and it does not enter the culto twice");
+    // What another page saved says nothing of this one.
+    assert.equal(new URLSearchParams(detachSpec(stack, { saved: { key: "w0", props: { id: "zz" } } }).query).get("notice"), "new");
+});
+
 test("a dock panel's window (Painéis em janela): its params, its title, F5 keeps it", () => {
     const s = stackFromParams(new URLSearchParams("page=panel&module=setlist"));
     assert.deepEqual([top(s).page, top(s).props, top(s).back], ["panel", { module: "setlist" }, null]);

@@ -85,6 +85,11 @@ export const replaceTop = (stack, props, { keep = false } = {}) => {
 // window opens with (/Janela, detachSpec below); null when none asks for a
 // window. "1" (and a planner's "new") means "no row in particular".
 const some = (v) => (v && v !== "1" ? v : null);
+// addTo: where a new song, aviso or file goes once saved — "setlist" or
+// { serviceId }, the culto it was opened from (WinPages addNoticeTo) —, in a
+// URL as one word (DEZ-180).
+const addToQuery = (p) => (p.addTo === "setlist" ? { addTo: "setlist" } : p.addTo?.serviceId ? { addTo: p.addTo.serviceId } : {});
+const addToProps = (v) => (v ? { addTo: v === "setlist" ? v : { serviceId: v } } : {});
 export const stackFromParams = (params) => {
     const get = (k) => params.get(k);
     // A dock panel's window (Painéis em janela): ?page=panel&module=<id>.
@@ -94,10 +99,10 @@ export const stackFromParams = (params) => {
     // ?song=, which alone is the Editor de música).
     if (get("mediaedit")) return openStack({ page: "mediaedit", props: { id: get("mediaedit"), ...(some(get("song")) ? { song: get("song") } : {}) } });
     // ?song=<id>&sync=1: the Editor de música, Sincronizar opening on top.
-    if (get("song")) return openStack({ page: "song", props: { id: get("song"), ...(get("sync") ? { sync: true } : {}) } });
+    if (get("song")) return openStack({ page: "song", props: { id: get("song"), ...(get("sync") ? { sync: true } : {}), ...addToProps(get("addTo")) } });
     if (get("planner")) { const id = some(get("planner")); return openStack({ page: "planner", props: id && id !== "new" ? { serviceId: id } : {} }); }
-    if (get("media")) return openStack({ page: "media" });
-    if (get("notice")) return openStack({ page: "notice", props: { id: get("notice") } });
+    if (get("media")) return openStack({ page: "media", props: addToProps(get("addTo")) });
+    if (get("notice")) return openStack({ page: "notice", props: { id: get("notice"), ...addToProps(get("addTo")) } });
     if (get("material")) return openStack({ page: "material", props: { id: get("material") === "new" ? null : get("material"), classId: get("class") || "" } });
     if (get("school")) return openStack({ page: "school" });
     if (get("reports")) return openStack({ page: "reports" });
@@ -118,18 +123,21 @@ export const stackFromParams = (params) => {
 // together: ?song=<id>&sync=1. What the console keeps outside the stack
 // comes in `at`: the Configurações section. Planejar o culto keeps the culto
 // of its tab in front in its props (Rodada O, O9: its tabs are its own, not
-// the console's culto), so the detached window opens on that tab.
+// the console's culto), so the detached window opens on that tab. And the
+// page's own Salvar, when its guard asked on the way out: `saved` { key,
+// props } is that page as it was retitled (a new aviso: now a row).
 export const detachSpec = (stack, at = {}) => {
     const t = top(stack);
     if (!t) return null;
-    const p = t.props || {};
+    const p = (at.saved?.key === t.key ? at.saved.props : t.props) || {};
     const one = (page, query) => ({ pop: 1, page, query: new URLSearchParams({ page, ...query }).toString() });
     switch (t.page) {
         case "config": return one("config", { config: at.section || "1" });
         case "planner": return one("planner", { planner: p.serviceId || "1" });
-        case "media": return one("media", { media: "1" });
-        case "notice": return one("notice", { notice: p.id || "new" });
-        case "song": return one("song", { song: p.id || "new", ...(p.sync ? { sync: "1" } : {}) });
+        case "media": return one("media", { media: "1", ...addToQuery(p) });
+        case "notice": return one("notice", { notice: p.id || "new", ...addToQuery(p) });
+        // A pasted lyric (draft) lives in the page alone until it is saved.
+        case "song": return p.draft ? null : one("song", { song: p.id || "new", ...(p.sync ? { sync: "1" } : {}), ...addToQuery(p) });
         case "school": return one("school", { school: "1" });
         case "material": return one("material", { material: p.id || "new", ...(p.classId ? { class: p.classId } : {}) });
         case "reports": return one("reports", { reports: "1" });

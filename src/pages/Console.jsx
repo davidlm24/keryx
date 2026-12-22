@@ -336,6 +336,8 @@ export default function Console() {
     // the (x) over several pages, what a toast or a detached window asks for
     // while a page is open. A "Continuar" anywhere drops it.
     const askLevel = useRef(null);
+    // The page on top as its Salvar last retitled it: { key, props } (replaceTop).
+    const retitled = useRef(null);
     const [winLeaving] = useState(() => createLeaving((key) => askLevel.current?.(key)));
     // What a page's guard calls once leaving is allowed: pop (or close, at
     // the first level); all = the (x), the whole stack.
@@ -1833,7 +1835,7 @@ export default function Console() {
     const winHost = {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
-        replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
+        replaceTop: (props, opts) => { retitled.current = { key: winTopOf(winStateRef.current)?.key, props }; setWin((s) => winReplaceTop(s, props, opts)); },
         sendNow: goStage,
         sendStage: goStage,
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
@@ -1857,9 +1859,11 @@ export default function Console() {
     // after every guard said yes, so "Descartar as mudanças?" comes first (it
     // used to detach the editors without asking).
     const detachTop = () => {
-        const spec = detachSpec(win, { section: cfg });
-        if (!spec) return;
-        winLeaving.start(win.slice(-spec.pop).map((e) => e.key), { run: () => {
+        const pop = detachSpec(win, { section: cfg })?.pop;
+        if (!pop) return;
+        winLeaving.start(win.slice(-pop).map((e) => e.key), { run: () => {
+            // After its guard: Salvar made a new page a row (retitled, DEZ-180).
+            const spec = detachSpec(win, { section: cfg, saved: retitled.current });
             const w = window.open(`${window.location.origin}/Janela?${spec.query}`, janelaName(spec.page), "width=1280,height=820");
             if (!w) { c.say("O navegador bloqueou a janela: permita pop-ups para destacar a página."); return; }
             try { w.focus(); } catch { /* another window may refuse focus */ }
