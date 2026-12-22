@@ -1292,6 +1292,79 @@ test("a file still to go up is given up on when no row names it any more", async
     a.close();
 });
 
+test("a file given up on is owed again when another computer's later change still names it: nobody else has it", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    const cut = () => drive.failNext("upload", 1, null, "cut", "a internet caiu no meio do envio");
+    cut();
+    const row = video(a, "v1.mp4", 5000);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    assert.deepEqual(b.engine.missing(), ["v1.mp4"], "the row went ahead of its file");
+
+    // Localizar… here, and a later edit of the same row there, made before
+    // this one arrived: the last edit wins, with the file it still names.
+    await tick();
+    fs.writeFileSync(path.join(a.mediaDir, "v2.mp4"), crypto.randomBytes(100));
+    a.store.call("Media", "update", [row.id, { file_url: "keryx-media://v2.mp4" }]);
+    await tick();
+    b.store.call("Media", "update", [row.id, { title: "Playback do hino" }]);
+    await rounds([a], 1);
+    assert.deepEqual(meta(a).uploads, [], "no row here names the first file any more");
+    await rounds([b, a], 1);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    for (const pc of [a, b]) assert.equal(pc.store.call("Media", "get", [row.id]).file_url, "keryx-media://v1.mp4");
+    assert.equal(inDrive(drive, "v1.mp4").length, 1);
+    assert.equal(fs.statSync(path.join(b.mediaDir, "v1.mp4")).size, 5000);
+    assert.deepEqual(b.engine.missing(), []);
+
+    // The same through a row deleted here and copied there; one nobody
+    // names after all is let go again.
+    cut();
+    const gone = video(a, "v3.mp4", 5000);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    await tick();
+    a.store.call("Media", "delete", [gone.id]);
+    const copy = b.store.call("Media", "create", [{ title: "Cópia", type: "video", file_url: "keryx-media://v3.mp4" }]);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    assert.equal(b.store.call("Media", "get", [copy.id]).title, "Cópia");
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "v3.mp4")));
+    assert.deepEqual(meta(a).uploads, []);
+    a.close();
+    b.close();
+});
+
+test("a file only a newer KERYX's change names is still owed by the older one that has it", async () => {
+    const drive = createFakeDrive();
+    const older = structuredClone(schema);
+    delete older.entities.Media.columns.takes;
+    const a = computer(drive, { schema: older });
+    const b = computer(drive);
+    drive.failNext("upload", 1, null, "cut", "a internet caiu no meio do envio");
+    const row = video(a, "sem-back.mp4", 5000);
+    await rounds([a], 1);
+    await rounds([b], 1);
+    // Juntar como versões… there: its file is now a version of another row.
+    await tick();
+    const main = b.store.call("Media", "create", [{ title: "Playback", type: "video", takes: [{ id: "x", vocal: "noback", file_url: "keryx-media://sem-back.mp4" }] }]);
+    b.store.call("Media", "delete", [row.id]);
+    drive.failNext("upload", 1, null, "cut", "de novo");
+    await rounds([b], 1);
+    await rounds([a], 2);
+    await rounds([b], 1);
+    assert.equal(b.store.call("Media", "get", [main.id]).takes.length, 1);
+    assert.ok(fs.existsSync(path.join(b.mediaDir, "sem-back.mp4")));
+    assert.deepEqual(b.engine.missing(), []);
+    a.close();
+    b.close();
+});
+
 test("while a video goes up, what is made meanwhile goes and comes", async () => {
     const drive = createFakeDrive();
     const a = computer(drive);
