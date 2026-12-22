@@ -15,7 +15,7 @@
 // service and its template took its place; User.weekday_backgrounds is no
 // longer read.) Pure: tested in defaultFundo.test.mjs.
 import { cleanSpec, bgArgs, sameBg } from "./backgroundSpec.js";
-import { layerLocked } from "../../../shared/live-state.mjs";
+import { applyOp, layerLocked } from "../../../shared/live-state.mjs";
 
 const picture = (url) => (typeof url === "string" && url.trim() ? { kind: "image", value: url.trim() } : null);
 
@@ -103,4 +103,16 @@ export function fundoOpNow(live, args, gone = () => false) {
     if (!fundoGoesOnNow(live)) return null;
     if (args) return ["background.set", args];
     return fundoGone(live, gone) ? ["background.clear", {}] : null;
+}
+
+// What of the papel de parede (`args`) a console page that opens has given the
+// screens already (givenTo's `given`, training.js). KERYX opening: nothing,
+// so it goes on the Fundo. The page alone opening again (`again`: a reload, a
+// crash of the page) with the same one in the live state: that one, so the
+// Fundo the operator left, or hid, stays as it is (DEZ-357).
+export function padraoAtOpen(live, args, again) {
+    try {
+        const same = again && live && applyOp(live, "background.default", { background: args }) === live;
+        return same ? { real: JSON.stringify(args) } : {};
+    } catch { return {}; }
 }

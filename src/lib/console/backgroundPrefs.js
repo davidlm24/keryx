@@ -268,3 +268,20 @@ export function withBackgroundDefaults(op, args, prefs) {
     }
     return args;
 }
+
+// The Fundo on air after its picture's settings changed in the library (`was`,
+// `now`: backgroundLook before and after), or null when nothing on it moves.
+// Only the settings that changed: what a theme brought of the others stays
+// (DEZ-281); one back to "padrão" (null) leaves the picture without it, so the
+// screens use their own default again.
+export function followLook(bg, was, now) {
+    if (!bg || (bg.kind !== "image" && bg.kind !== "video")) return null;
+    const next = { ...bg };
+    let changed = false;
+    for (const [k, v] of Object.entries(now)) {
+        if (v === was[k] || v === (bg[k] ?? null)) continue;
+        changed = true;
+        if (v === null) delete next[k]; else next[k] = v;
+    }
+    return changed ? next : null;
+}

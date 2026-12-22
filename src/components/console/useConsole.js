@@ -8,8 +8,8 @@ import { lastFromEnd, lastStays, airKey, airSlideStale, standsIn, behindPrev, pr
 import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
-import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
-import { useBackgroundPrefs, useThemes } from "./useConsoleData";
+import { withBackgroundDefaults, backgroundDefaults, backgroundLook, followLook } from "@/lib/console/backgroundPrefs";
+import { useBackgroundSettings, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -72,7 +72,7 @@ export function useStamp(themeId) {
     // Each background's dim and blur (Aparência › Fundos), a starting point
     // for the items that use it. stamp() gives an op the church's defaults;
     // the Prévia renders through it too, so it shows what will go out.
-    const bgPrefs = useBackgroundPrefs();
+    const { prefs: bgPrefs, read: bgPrefsRead, asked: bgPrefsAsked } = useBackgroundSettings();
     // The default theme (Configurações › Temas e fundos) dresses a song
     // or a passage that has no look of its own, at send time: what is on
     // air never changes by itself (themes.js, withThemeDefaults).
@@ -95,7 +95,7 @@ export function useStamp(themeId) {
         const theme = themeForKind(themes, kind, kindIds, themeId);
         return themeFit(theme, { kind, pair, metrics: styleMetrics(themeStyle(theme)) });
     }, [themes, kindIds, themeId]);
-    return { stamp, bgPrefs, fitFor };
+    return { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor };
 }
 
 // A toast: one line, 3 s (6 s for a long one, such as how to send a
@@ -290,7 +290,7 @@ export function useConsole() {
         window.addEventListener("storage", on);
         return () => window.removeEventListener("storage", on);
     }, []);
-    const { stamp, bgPrefs, fitFor } = useStamp(themeId);
+    const { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
     // What the last Encerrar can put back (the phone and a panel in its own
     // window ask for it by undoAir; the toast's Desfazer is the same).
@@ -330,13 +330,13 @@ export function useConsole() {
 
     // The idle wallpaper follows its settings: editing its dim or blur in
     // Fundos (or the settings loading after it was applied) updates the
-    // screens that show it.
+    // screens that show it. Never by a list not read yet.
     useEffect(() => {
-        if (live?.idle !== "background" || !live.idleUrl) return;
+        if (!bgPrefsRead || live?.idle !== "background" || !live.idleUrl) return;
         const { dim, blur } = backgroundDefaults(bgPrefs, live.idleUrl);
         if (dim === (live.idleDim ?? null) && blur === (live.idleBlur ?? null)) return;
         keryx.live.call("idle.set", { mode: "background", url: live.idleUrl, dim, blur }).catch(() => {});
-    }, [live?.idle, live?.idleUrl, live?.idleDim, live?.idleBlur, bgPrefs]);
+    }, [live?.idle, live?.idleUrl, live?.idleDim, live?.idleBlur, bgPrefs, bgPrefsRead]);
 
     // The Tela ociosa's look follows the church's (Editor de telas › Tela
     // ociosa saves User.idle_look, which also syncs between computers): this
@@ -357,8 +357,8 @@ export function useConsole() {
     // The Fundo on air follows its picture's settings (the library is the one
     // place to set dim, blur, fit and position, 2026-10-13): when they change,
     // the Fundo showing that picture takes them at once. Only on a change of
-    // the settings — a theme that brought its own dim keeps it until then —
-    // and never past Camadas' padlock.
+    // the settings — a theme that brought its own dim keeps it until then
+    // (followLook: that one alone) — and never past Camadas' padlock.
     const liveRef = useRef(live);
     liveRef.current = live;
     // O modo treino (startTraining, below).
@@ -390,27 +390,18 @@ export function useConsole() {
     }, [following, follow]);
     const seenPrefs = useRef({});
     useEffect(() => {
+        // The first list read is not a change (DEZ-281).
+        if (!bgPrefsRead) return;
         // Changed while training: the church's Fundo takes it on leaving (DEZ-011).
         const { was: prev, given } = givenTo(seenPrefs.current, bgPrefs, training);
         seenPrefs.current = given;
         if (!prev || prev === bgPrefs) return;
         const cur = keryx.live.current() || liveRef.current;
         const bg = cur?.background;
-        if (!bg || (bg.kind !== "image" && bg.kind !== "video") || layerLocked(cur, "background")) return;
-        const look = backgroundLook(bgPrefs, bg.value);
-        // This picture's own settings, not another picture's row (a favourite, a hidden one).
-        if (JSON.stringify(look) === JSON.stringify(backgroundLook(prev, bg.value))) return;
-        // A setting back to "padrão" (null) leaves the picture without it, so
-        // the screens use their own default again.
-        const next = { ...bg };
-        let changed = false;
-        for (const [k, v] of Object.entries(look)) {
-            if (v === (bg[k] ?? null)) continue;
-            changed = true;
-            if (v === null) delete next[k]; else next[k] = v;
-        }
-        if (changed) keryx.live.call("background.set", next).catch(() => {});
-    }, [bgPrefs, training]);
+        if (!bg || layerLocked(cur, "background")) return;
+        const next = followLook(bg, backgroundLook(prev, bg.value), backgroundLook(bgPrefs, bg.value));
+        if (next) keryx.live.call("background.set", next).catch(() => {});
+    }, [bgPrefs, bgPrefsRead, training]);
 
     // back: clearing a stand-in (null) gives back the item behind it.
     const setPrev = useCallback(async (stage, { back = false } = {}) => {
@@ -648,5 +639,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

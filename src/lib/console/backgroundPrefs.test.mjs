@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref,
+    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook,
     CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
 } from "./backgroundPrefs.js";
 import { bundledBackgrounds, bundledBackgroundId } from "../backgrounds.js";
@@ -248,4 +248,20 @@ test("two saves racing make one row; a failed create is tried again", async () =
     store.create = create;
     await savePref(store, creating, other, { dim: 0.3 });
     assert.equal(store.rows.size, 2);
+});
+
+test("a change of a picture's settings touches only that setting on the Fundo (DEZ-281)", () => {
+    const url = "keryx-media://monte.jpg";
+    const prefs = (row) => backgroundLook(row ? [{ source: sourceOf(url), ...row }] : [], url);
+    // A theme that shows it whole, blurred and lighter than the picture's own.
+    const onAir = { kind: "image", value: url, dim: 0.2, blur: 6, fit: "contain" };
+    assert.deepEqual(followLook(onAir, prefs({ dim_pct: 30 }), prefs({ dim_pct: 40 })), { ...onAir, dim: 0.4 }, "only the Escurecer changed");
+    assert.equal(followLook(onAir, prefs({ dim_pct: 30, favorite: false }), prefs({ dim_pct: 30, favorite: true })), null, "a favourite is no look");
+    // Back to padrão, the screens use their own default again: only for it.
+    assert.deepEqual(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 40 }), prefs({ dim_pct: null })), { kind: "image", value: url, blur: 6, fit: "contain" });
+    // Its row gone from the library: only what the row said goes.
+    assert.deepEqual(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 40 }), prefs(null)), { kind: "image", value: url, blur: 6, fit: "contain" });
+    assert.equal(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 30 }), prefs({ dim_pct: 40 })), null, "already so");
+    assert.equal(followLook({ kind: "color", value: "#000000" }, prefs(null), prefs({ dim_pct: 40 })), null, "a colour has no settings");
+    assert.equal(followLook(null, prefs(null), prefs({ dim_pct: 40 })), null);
 });
