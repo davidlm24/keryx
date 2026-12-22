@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
@@ -283,6 +284,24 @@ test("a design counts time only with a clock, the date, a timer or a span", asyn
     assert.equal(layoutCountsTime({ elements: [{ type: "lyrics" }, { type: "title" }] }), false);
     for (const type of ["clock", "date", "timer", "service_time", "air_for", "song_time"]) assert.equal(layoutCountsTime({ elements: [{ type: "lyrics" }, { type }] }), true, type);
     assert.equal(layoutCountsTime(null), false);
+});
+
+test("an output is drawn again every second only while something on it counts (PERF-009)", async () => {
+    const { layoutTicks } = await import("./layouts.js");
+    const song = (follow) => ({ content: { kind: "lyrics", slides: [], follow } });
+    const plain = { elements: [{ type: "screen" }, { type: "title" }] }, dots = { elements: [{ type: "current" }, { type: "progress" }] };
+    assert.equal(layoutTicks(plain, song(null), null), false, "a song on a design with no time in it");
+    assert.equal(layoutTicks({ elements: [{ type: "clock" }] }, null, null), true);
+    assert.equal(layoutTicks(plain, song(null), { text: "Termine", at: 1 }), true, "a Mensagem ao palco counts down");
+    // The dots fill only while the lyrics follow a time.
+    assert.equal(layoutTicks(dots, song(null), null), false);
+    assert.equal(layoutTicks(dots, song({ source: "video" }), null), true);
+    assert.equal(layoutTicks(dots, song({ source: "video", paused: true }), null), false);
+    assert.equal(layoutTicks(plain, song({ source: "video" }), null), false);
+    // The public pages keep no clock of their own: what counts on them ticks by itself (ScreenRenderer, LayoutRenderer).
+    for (const page of ["Projection", "LyricProjection", "VideoProjection", "CommunicationProjection"]) {
+        assert.doesNotMatch(readFileSync(new URL(`../pages/${page}.jsx`, import.meta.url), "utf8"), /useLiveNow|now=\{/, page);
+    }
 });
 
 // ---- One drawing per screen: the Palco's factory design (owner 2026-11-12) ----

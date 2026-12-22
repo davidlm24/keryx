@@ -1,7 +1,7 @@
 import React from "react";
 import { keryx } from "@/api/keryxClient";
 import { projection } from "@/lib/projection";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import OutputScreen from "@/components/screen/OutputScreen";
@@ -25,7 +25,6 @@ import "@/components/network/net.css";
 // new sound stopped, or that Esc took off, fades out (Transições, exitFade.js).
 export default function VideoProjection() {
     const live = useLiveState();
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
     useScreenKeys(live);
     const video = live?.video || null;
@@ -52,7 +51,7 @@ export default function VideoProjection() {
         </div>
     );
 
-    if (other) return <><OutputScreen page="/VideoProjection" live={live} prefs={prefs} now={now} logoUrl={logo} audio={false} />{fading}</>;
+    if (other) return <><OutputScreen page="/VideoProjection" live={live} prefs={prefs} logoUrl={logo} audio={false} />{fading}</>;
 
     return (
         <>

@@ -5,7 +5,7 @@ import OutputScreen from "@/components/screen/OutputScreen";
 import { keryx } from "@/api/keryxClient";
 import { isTrainingWindow } from "@/api/trainingWindow";
 import { projection } from "@/lib/projection";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import { useNoticeAdvance } from "@/hooks/useNoticeAdvance";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
@@ -16,7 +16,6 @@ import { leavingAudio } from "@/lib/exitFade";
 // with this output's settings (OutputScreen).
 export default function Projection() {
     const live = useLiveState();
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
 
     // A network screen (tablet, TV) fills itself. On the desktop the main
@@ -73,7 +72,7 @@ export default function Projection() {
                 </div>
             ))}
             <TabletVideoReceiver muted={!playsAudio} />
-            <OutputScreen page="/Projection" live={live} now={now} logoUrl={logo} audio={playsAudio} />
+            <OutputScreen page="/Projection" live={live} logoUrl={logo} audio={playsAudio} />
         </>
     );
 }
