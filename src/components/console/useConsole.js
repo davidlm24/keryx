@@ -23,7 +23,7 @@ import { withTransitions } from "@/lib/console/transitions";
 import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
-import { pagesProgressOf } from "@/hooks/usePagesBackfill";
+import { pagesProgressOf, wantPages } from "@/hooks/usePagesBackfill";
 import { useUser, usePrefs, getPrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
@@ -469,6 +469,7 @@ export function useConsole() {
         const live = keryx.live.current() || liveRef.current;
         const locked = Boolean(live?.locked);
         const block = sendBlock(stage, { locked, pending, progress: pagesProgressOf(stage?.args?.id) });
+        if (block?.code === "blocked") wantPages("send", [stage.args?.id]);
         if (block) return refused(block);
         // A slide of an item no longer on air (it goes from the Prévia by itself).
         if (stage.airSlide && stage.airAt && stage.airAt !== live?.content?.startedAt) return refused({ status: 409, message: "O item no ar mudou." });
