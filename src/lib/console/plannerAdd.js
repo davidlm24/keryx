@@ -3,6 +3,7 @@ import { videoLink } from "../youtubeLinks.js";
 import { searchText } from "../searchText.js";
 import { timerTitle } from "./stage.js";
 import { isPowerPoint, presentationMeta, PPTX_HINT } from "../presentation.js";
+import { placesOf, savePlaces } from "./setlistOrder.js";
 
 // Planejar o culto's quick add and where a new item lands (owner 2026-11-30,
 // the audit's cards "adicionar rápido" and "depois do selecionado" = Trazer).
@@ -28,14 +29,12 @@ export function inTurn(read) {
     };
 }
 
-// One row at `at` of that list; the rows whose order it changes follow.
+// One row at `at` of that list: its slot opens first, all or nothing
+// (setlistOrder.js), so one refused leaves the setlist as it was and never two
+// items on one place.
 export async function insertItem(store, list, row, at) {
-    const created = await store.create({ enabled: true, ...row, order: at });
-    for (const [i, it] of list.entries()) {
-        const order = i < at ? i : i + 1;
-        if (it.order !== order) await store.update(it.id, { order });
-    }
-    return created;
+    await savePlaces(store, placesOf(list, at, 1));
+    return store.create({ enabled: true, ...row, order: at });
 }
 
 // A file of the Mídia in the Adicionar list: { note, blocked } — what its line

@@ -1,6 +1,7 @@
 import { keryx } from "@/api/keryxClient";
 import { isSection, typeLabel } from "@/lib/console/setlist";
 import { renumberPlan } from "@/lib/console/bulkDelete";
+import { savePlaces } from "@/lib/console/setlistOrder";
 
 // Taking an item out of the Setlist (owner 2026-10-16, 0.2.18), shared by the
 // console's Setlist (right click) and Planejar o culto. "Tirar", never
@@ -15,12 +16,21 @@ export function takeOutQuestion(item) {
         : { title: "Tirar da setlist?", text: `"${name}" sai da setlist deste culto e continua no KERYX.`, ok: "Tirar" };
 }
 
-// Out of the setlist, and the rest numbered again from what the store holds
-// (never the list on screen, which may lag), so no two items share a place.
+// The rest of each culto numbered again from what the store holds (never the
+// list on screen, which may lag). The items are out already: one that fails
+// only leaves a hole, which still sorts and closes at the next change.
+async function closeHoles(serviceIds) {
+    try {
+        const rest = [];
+        for (const serviceId of serviceIds) rest.push(...((await keryx.entities.ServiceItem.filter({ serviceId }, "order")) || []));
+        await savePlaces(keryx.entities.ServiceItem, renumberPlan(rest));
+    } catch { /* a hole stays */ }
+}
+
+// Out of the setlist, and the rest numbered again.
 export async function takeOut(item) {
     await keryx.entities.ServiceItem.delete(item.id);
-    const rest = (await keryx.entities.ServiceItem.filter({ serviceId: item.serviceId }, "order")) || [];
-    for (const [i, it] of rest.entries()) if (it.order !== i) await keryx.entities.ServiceItem.update(it.id, { order: i });
+    await closeHoles([item.serviceId]);
 }
 
 // Several at once (a selection, or the items of rows being deleted): every
@@ -32,9 +42,6 @@ export async function takeOutMany(items) {
     for (const it of items) {
         try { await keryx.entities.ServiceItem.delete(it.id); } catch { failed++; }
     }
-    const touched = [...new Set(items.map((it) => it.serviceId).filter(Boolean))];
-    const rest = [];
-    for (const serviceId of touched) rest.push(...((await keryx.entities.ServiceItem.filter({ serviceId }, "order")) || []));
-    for (const { id, order } of renumberPlan(rest)) await keryx.entities.ServiceItem.update(id, { order });
+    await closeHoles([...new Set(items.map((it) => it.serviceId).filter(Boolean))]);
     return failed;
 }

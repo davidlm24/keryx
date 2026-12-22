@@ -40,7 +40,8 @@ import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
-import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
+import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSetlist";
+import { createSetlistJoiner } from "@/lib/console/joinSetlists";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
 import TopBar from "@/components/console/TopBar";
@@ -586,23 +587,19 @@ export default function Console() {
     const service = view.service;
     const serviceId = service?.id || null;
     useActiveServiceNews(active.activeId, services, c.say);
-    // Two computers that made the shared Setlist before they synced: every
-    // console keeps the oldest and moves the other's items and messages in
-    // (mergePlan: the same choice everywhere, so they converge).
-    const merging = useRef(false);
+    // Two computers that made the shared Setlist before they synced: what the
+    // newer rows hold goes into the oldest (joinSetlists.js), and so does
+    // what another computer still adds to them until it hears of it.
+    const joinSetlists = useRef(null);
+    joinSetlists.current ||= createSetlistJoiner(keryx.entities);
     useEffect(() => {
         const plan = mergePlan(services);
-        if (!plan || merging.current) return;
-        merging.current = true;
-        (async () => {
-            for (const id of plan.drop) {
-                const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
-                for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
-                for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
-                await keryx.entities.Service.delete(id);
-            }
-        })().catch(() => {}).finally(() => { merging.current = false; });
+        if (!plan) return undefined;
+        const join = () => { joinSetlists.current().catch(() => {}); };
+        const late = (change) => { if (plan.drop.includes(change?.data?.serviceId)) join(); };
+        join();
+        const offs = [keryx.entities.ServiceItem.subscribe(late), keryx.entities.ServiceMessage.subscribe(late)];
+        return () => offs.forEach((off) => off());
     }, [services]);
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
     // KERYX opens, or the culto changes, hours after the last thing sent: the

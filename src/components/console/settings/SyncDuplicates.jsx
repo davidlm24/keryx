@@ -71,6 +71,8 @@ export default function SyncDuplicates({ c, confirm }) {
         try {
             await updateUser({ song_duplicates_kept: [...new Set([...(prefs.song_duplicates_kept || []), ...keepPairs(g.songs)])] });
             c.say(g.songs.length === 2 ? "As duas ficam." : "Todas ficam.");
+        } catch (err) {
+            c.say(err?.message || "Não foi possível salvar.");
         } finally {
             setBusy("");
         }

@@ -3,6 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useConfirm } from "./ConfirmDialog";
 import { isConsoleSetlist, clearsActive } from "@/lib/console/consoleSetlist";
+import { activateCulto, cultoName as named } from "@/lib/console/activateCulto";
 
 // The church's active culto (owner 2026-10-29, U1/U4 = A;
 // src/lib/console/consoleSetlist.js): User.active_service_id, synced, so
@@ -15,8 +16,6 @@ import { isConsoleSetlist, clearsActive } from "@/lib/console/consoleSetlist";
 // moved it while it stood on screen (DEZ-402).
 export const activeNow = () => getPrefs().active_service_id || "";
 
-const named = (s) => `“${s?.title || "Culto sem nome"}”`;
-
 // The changes this window made (its own toast said them already), so the
 // console does not repeat them as news from elsewhere.
 const mine = new Set();
@@ -28,21 +27,18 @@ export function useActiveService(say, ask = null) {
     const fromContext = useConfirm();
     const confirm = ask || fromContext;
 
-    // service: a culto, or null for the shared Setlist.
-    const activate = useCallback(async (service) => {
-        const id = service && !isConsoleSetlist(service) ? service.id : "";
-        if (id === activeNow()) return true;
-        mine.add(id);
-        try {
-            await updateUser({ active_service_id: id });
-        } catch (err) {
-            mine.delete(id);
-            say?.(err?.message || "Não foi possível trocar o culto.");
-            return false;
-        }
-        say?.(id ? `${named(service)} ativado em todos os computadores.` : "De volta à Setlist em todos os computadores.");
-        return true;
-    }, [say]);
+    // service: a culto, or null for the shared Setlist. Its toast has
+    // Desfazer (activateCulto.js); undo false: the culto was deleted.
+    const activate = useCallback((service, { undo = true } = {}) => activateCulto(service, {
+        undo,
+        now: activeNow,
+        write: async (id) => {
+            mine.add(id);
+            try { await updateUser({ active_service_id: id }); } catch (err) { mine.delete(id); throw err; }
+        },
+        read: (id) => keryx.entities.Service.get(id),
+        say: (text, action) => say?.(text, action),
+    }), [say]);
 
     // "Encerrar o culto…" (U4 = A): marked Feito, every console back to the
     // shared Setlist. Asks first; nothing on air changes.

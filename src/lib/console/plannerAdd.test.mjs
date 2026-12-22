@@ -71,7 +71,7 @@ function fakeSetlist(ids) {
     return {
         read: async () => rows.map((r) => ({ ...r })).sort((a, b) => a.order - b.order),
         create: async (row) => { rows.push(row); return row; },
-        update: async (id, patch) => Object.assign(rows.find((r) => r.id === id), patch),
+        bulkUpdate: async (changes) => changes.map(({ id, ...patch }) => Object.assign(rows.find((r) => r.id === id), patch)),
     };
 }
 
@@ -99,6 +99,15 @@ test("two adds at once take turns, and one that failed does not hold the next", 
     const bad = turns(() => { throw new Error("sem resposta"); });
     await Promise.all([add({ id: "x" }), assert.rejects(bad), add({ id: "y", order: 9 })]);
     assert.deepEqual(await list.read(), [{ id: "a", order: 0 }, { id: "x", order: 1, enabled: true }, { id: "y", order: 2, enabled: true }]);
+});
+
+test("the slot opens in one save, before the item goes in: refused, the setlist stays as it was (DEZ-443)", async () => {
+    const list = fakeSetlist(["a", "b", "c"]);
+    const full = { ...list, bulkUpdate: async () => { throw new Error("O disco está cheio."); } };
+    await assert.rejects(insertItem(full, await list.read(), { id: "x" }, 1), /disco/);
+    assert.deepEqual(await list.read(), [{ id: "a", order: 0 }, { id: "b", order: 1 }, { id: "c", order: 2 }]);
+    await insertItem(list, await list.read(), { id: "x" }, 1);
+    assert.deepEqual((await list.read()).map((r) => `${r.order} ${r.id}`), ["0 a", "1 x", "2 b", "3 c"]);
 });
 
 test("the Timer form reads what the quick field reads, and a number alone as minutes (DEZ-163)", () => {

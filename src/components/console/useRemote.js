@@ -9,6 +9,7 @@ import { getPrefs } from "@/hooks/useUser";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { moveToIndex } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 
 const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPiece, material: stageFromMaterial, verses: stageFromVerses, tool: stageFromTool };
 
@@ -56,7 +57,7 @@ export function useRemote({ c, data, service, items, kept, rows, prefs, playerPi
             if (from < 0) return;
             const next = moveToIndex(items, from, to);
             if (next === items) return;
-            await Promise.all(next.map((x, i) => (x.order !== i ? keryx.entities.ServiceItem.update(x.id, { order: i }) : null)));
+            await savePlaces(keryx.entities.ServiceItem, placesOf(next));
         },
         createMessage: (fields) => keryx.entities.ServiceMessage.create(fields),
         // A link-only pedido is named by YouTube's oEmbed (electron/youtube.cjs check).

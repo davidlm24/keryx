@@ -3,23 +3,24 @@ import { Btn, IconBtn } from "../kx";
 import InlineField from "../InlineField";
 import Icon from "../Icon";
 import { keryx } from "@/api/keryxClient";
-import { useSaveBackgroundPref } from "../settings/FundosGallery";
 import { useConfirm, deleteQuestion } from "../ConfirmDialog";
 import { usePrefs, updateUser } from "@/hooks/useUser";
 import { useGerar } from "@/hooks/useGerar";
 import { gerarCategoryNote } from "@/lib/console/gerarView";
 import { FALLBACK_CATEGORY, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory } from "@/lib/console/backgroundPrefs";
+import { moveFundos, moveMedia } from "@/lib/console/categoryMoves";
 import { managedMediaCategories, addMediaCategory, renameMediaCategory, removeMediaCategory, mediaInCategory } from "@/lib/console/mediaCategories";
 
 // A library's categories, the church's (the backgrounds' since 2026-10-16,
 // the Mídia's since 2026-10-22, "Bibliotecas" B4): it creates, renames,
 // orders and deletes them, even while empty. `names`: the list shown;
 // `rows(name)`: what is in one; `keep(list)` saves the list (a User field);
-// `moveAll(from, to)` rewrites what was in one; `ops`: the rules (add,
-// rename, remove, move; each answers { list, name } or { error }); `noun`:
-// [one, many]; `aside(from, to)`: what else happens to the files that change
-// category ("" = nothing). "Outros" receives what was in a deleted category
-// and is never renamed or deleted.
+// `moveAll(from, to)` rewrites what was in one, all or nothing, before the
+// list changes (categoryMoves.js); `ops`: the rules (add, rename, remove,
+// move; each answers { list, name } or { error }); `noun`: [one, many];
+// `aside(from, to)`: what else happens to the files that change category
+// ("" = nothing). "Outros" receives what was in a deleted category and is
+// never renamed or deleted.
 export function CategoriesEditor({ c, names, rows, keep, moveAll, ops, noun, icon, aside = null, onDone }) {
     const confirm = useConfirm();
     const [draft, setDraft] = useState("");
@@ -28,8 +29,9 @@ export function CategoriesEditor({ c, names, rows, keep, moveAll, ops, noun, ico
 
     const run = async (work, message) => {
         setBusy(true);
-        try { await work(); if (message) c.say(message); } catch (err) { c.say(err?.message || "Não foi possível salvar as categorias."); }
-        setBusy(false);
+        try { await work(); if (message) c.say(message); return true; }
+        catch (err) { c.say(err?.message || "Não foi possível salvar as categorias."); return false; }
+        finally { setBusy(false); }
     };
     const add = () => {
         const r = ops.add(names, draft);
@@ -41,8 +43,7 @@ export function CategoriesEditor({ c, names, rows, keep, moveAll, ops, noun, ico
         const r = ops.rename(names, from, to);
         if (r.error) { c.say(r.error); return false; }
         const also = (rows(from).length && aside?.(from, r.name)) || "";
-        run(async () => { await keep(r.list); await moveAll(from, r.name); }, `"${from}" agora é "${r.name}".${also ? ` ${also}` : ""}`);
-        return true;
+        return run(async () => { await moveAll(from, r.name); await keep(r.list); }, `"${from}" agora é "${r.name}".${also ? ` ${also}` : ""}`);
     };
     const remove = async (name) => {
         const r = ops.remove(names, name);
@@ -99,9 +100,7 @@ const MEDIA_OPS = { add: addMediaCategory, rename: renameMediaCategory, remove: 
 // so nothing moves on its own.
 export default function FundoCategories({ c, entries, onDone }) {
     const stored = usePrefs().background_categories;
-    const save = useSaveBackgroundPref(c.say);
-    // One by one: each may create its BackgroundPref (useSaveBackgroundPref).
-    const moveAll = async (from, to) => { for (const b of inCategory(entries, from)) await save(b, { category: to }); };
+    const moveAll = (from, to) => moveFundos(keryx.entities.BackgroundPref, inCategory(entries, from), to);
     return <CategoriesEditor c={c} names={managedCategories(stored, entries)} rows={(n) => inCategory(entries, n)} keep={(list) => updateUser({ background_categories: list })}
         moveAll={moveAll} ops={FUNDO_OPS} noun={["fundo", "fundos"]} icon="image" onDone={onDone} />;
 }
@@ -113,7 +112,7 @@ export default function FundoCategories({ c, entries, onDone }) {
 export function MediaCategories({ c, media, onDone }) {
     const stored = usePrefs().media_categories;
     const gerar = useGerar().status;
-    const moveAll = async (from, to) => { for (const m of mediaInCategory(media, from)) await keryx.entities.Media.update(m.id, { category: to }); };
+    const moveAll = (from, to) => moveMedia(keryx.entities.Media, mediaInCategory(media, from), to);
     return <CategoriesEditor c={c} names={managedMediaCategories(stored, media)} rows={(n) => mediaInCategory(media, n)} keep={(list) => updateUser({ media_categories: list })}
         moveAll={moveAll} ops={MEDIA_OPS} noun={["arquivo", "arquivos"]} icon="media" aside={(from, to) => gerarCategoryNote(from, to, gerar)} onDone={onDone} />;
 }

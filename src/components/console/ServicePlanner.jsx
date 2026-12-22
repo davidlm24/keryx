@@ -21,6 +21,7 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import useSortable from "./useSortable";
 import { setDragGhost } from "./dragGhost";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces, endPlace } from "@/lib/console/setlistOrder";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { readReference, referencePassage } from "@/lib/console/biblePassage";
@@ -204,7 +205,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onRefused={() => { refusedAt.current = performance.now(); }} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onRefused={() => { refusedAt.current = performance.now(); }} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null, { undo: false }); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -328,9 +329,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // What a row of the Adicionar list carries while it is dragged (never a
     // stage: the console's Prévia and Programa must not take it).
     const pickDrag = useRef(null);
-    const renumber = async (list) => {
-        for (const [i, it] of list.entries()) if (it.order !== i) await keryx.entities.ServiceItem.update(it.id, { order: i });
-    };
+    const renumber = (list) => savePlaces(keryx.entities.ServiceItem, placesOf(list));
     const menu = useContextMenu();
     const updateItem = (id, patch) => run(keryx.entities.ServiceItem.update(id, patch));
     const duplicate = (it) => {
@@ -441,7 +440,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, list.length))), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, endPlace(list)))), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -457,7 +456,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, list.length))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, endPlace(list)))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
     // back to its own choice), only once it really went.

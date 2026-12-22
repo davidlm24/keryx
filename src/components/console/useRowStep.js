@@ -6,8 +6,8 @@ import { lastInputWasKeyboard } from "./useDialogFocus";
 // the planner's rows move one place from their menu or with Alt+↑ / Alt+↓
 // on a focused row, as Camadas' do. `onMove(from, over)` is the list's own
 // drop (useSortable's slots, dropOrder.js). A row moved from the keyboard
-// keeps the focus while the list takes its new order (the store writes one
-// row at a time, and React moves the row's node, which drops the focus).
+// keeps the focus while the list takes its new order (React moves the row's
+// node, which drops the focus).
 // Rows carry `data-item-id` (rowAttrs) for that.
 const HOLD_MS = 1500;
 

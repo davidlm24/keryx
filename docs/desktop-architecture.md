@@ -1544,6 +1544,12 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          the engine then owes or waits for that still's file (`noteBrought`).
          A swap made here says these columns of the new file. A deleted row
          keeps its own there too, until its tombstone is pruned.
+         A Setlist item's `order` has its own date too, with no file behind it
+         (DEZ-052): a song added or dragged above numbers every row below it
+         again, which brought back an item taken out elsewhere and undid who
+         sings it.
+         So is the list it is in (`serviceId`, a message's too): only the join
+         of two shared Setlists writes it to a row that exists.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

@@ -20,6 +20,7 @@ import { AUTOPLAY_SAY, gapLabel } from "@/lib/console/autoplay";
 import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { stageItem } from "@/lib/console/setlist";
 import { addSlot, addedAt } from "@/lib/console/setlistAdd";
+import { placesOf, savePlaces, endPlace } from "@/lib/console/setlistOrder";
 
 export function useSetlistWrites({ say, serviceId, service, items, pickFromLibrary, afterId = null }) {
     // Where a new item enters (Fase B, owner's pick A; setlist.js addSlot):
@@ -122,8 +123,7 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
         const added = [];
         try {
             const sid = await ensureService();
-            // Renumber from the end first, so two rows never share an order.
-            for (let i = items.length - 1; i >= at; i--) await keryx.entities.ServiceItem.update(items[i].id, { order: i + rows.length });
+            await savePlaces(keryx.entities.ServiceItem, placesOf(items, at, rows.length));
             for (const { stage, item } of rows) {
                 let { type, contentId } = item;
                 if (type === "YT") {
@@ -142,7 +142,7 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
             // how many went in.
             const gap = rows.length - added.length;
             if (added.length && gap) {
-                try { for (let i = at; i < items.length; i++) await keryx.entities.ServiceItem.update(items[i].id, { order: i + added.length }); } catch { /* the order keeps a gap; it still sorts */ }
+                try { await savePlaces(keryx.entities.ServiceItem, placesOf(items.map(({ id }) => ({ id })), at, added.length)); } catch { /* the order keeps a gap; it still sorts */ }
             }
             const why = err?.message || "Não foi possível adicionar.";
             tell(added.length ? `${addedAt(added, left + gap)} ${why}` : why);
@@ -157,7 +157,7 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
     const insertRow = useCallback(async (row, { after = afterId, end = false, silent = false } = {}) => {
         const sid = await ensureService();
         const at = addSlot(items, { afterId: end ? null : after });
-        for (let i = items.length - 1; i >= at; i--) await keryx.entities.ServiceItem.update(items[i].id, { order: i + 1 });
+        await savePlaces(keryx.entities.ServiceItem, placesOf(items, at, 1));
         await keryx.entities.ServiceItem.create({ serviceId: sid, order: at, enabled: true, ...row });
         if (!silent) say(addedAt([row.title], 0, whereAt(at)));
         return { at };
@@ -194,7 +194,7 @@ export function useSetlistWrites({ say, serviceId, service, items, pickFromLibra
         try {
             const culto = target || await keryx.entities.Service.create({ ...newServiceDefaults(getPrefs()), status: "DRAFT", service_type: "culto" });
             const have = await keryx.entities.ServiceItem.filter({ serviceId: culto.id });
-            await keryx.entities.ServiceItem.bulkCreate(copyItems(items, culto.id, have.length));
+            await keryx.entities.ServiceItem.bulkCreate(copyItems(items, culto.id, endPlace(have)));
             say(`${items.length} ${items.length === 1 ? "item guardado" : "itens guardados"} em “${culto.title || "Culto sem nome"}”.`);
         } catch (err) { say(err?.message || "Não foi possível guardar no culto."); }
     }, [items, say]);
