@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankMaterial, seedMaterial, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -72,6 +72,20 @@ test("a new material takes the turma it came from once, and never over what was 
     assert.notEqual(JSON.stringify(early.draft), early.orig);
     const chosen = { ...blank, title: "Quiz", class_id: "t2" };
     assert.equal(seedMaterial({ draft: chosen, orig, classes: [jovens], classId: "t1" }).draft, chosen, "the turma chosen meanwhile stays");
+});
+
+test("a material of a turma that was deleted is every turma's again (DEZ-345)", () => {
+    const classes = [{ id: "t2", name: "Adolescentes", age_group: "teens" }, { id: "t3", name: "Jovens" }];
+    const orphan = { id: "a", class_id: "t1", class_name: "Turma 1", age_group: "adults" };
+    const materials = [orphan, { id: "b", class_id: "t2" }, { id: "c", class_id: "t3" }, { id: "d", class_id: "" }];
+    assert.deepEqual(materialsOf(materials, classes, "t2").map((m) => m.id), ["a", "b", "d"]);
+    assert.deepEqual(materialsOf(materials, classes, "t3").map((m) => m.id), ["a", "c", "d"]);
+    assert.equal(turmaOf(orphan, classes), null, "no name of it beside the material either");
+    assert.equal(turmaOf(materials[1], classes).name, "Adolescentes");
+    // Saved: Todas as turmas, as the editor shows it.
+    assert.deepEqual(turmaFields(orphan, classes), { class_id: "", class_name: "", age_group: "all" });
+    assert.deepEqual(turmaFields(materials[1], classes), { class_id: "t2", class_name: "Adolescentes", age_group: "teens" });
+    assert.deepEqual(turmaFields(orphan, undefined), {}, "the turmas not read yet: what it has stays");
 });
 
 test("a material or a class out of shape shows what it can and never breaks a list (DEZ-265)", () => {

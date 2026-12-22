@@ -54,6 +54,17 @@ export function seedMaterial({ draft, orig, classes, classId, seeded = false }) 
     const { class_id, class_name, age_group } = blank;
     return { draft: JSON.stringify(draft) === orig ? blank : draft.class_id ? draft : { ...draft, class_id, class_name, age_group }, orig: JSON.stringify(blank) };
 }
+// The turma of a material. One that is gone (deleted here or on another
+// computer) is as if none had been chosen: Todas as turmas, so its lessons
+// never vanish from every list (DEZ-345).
+export const turmaOf = (m, classes) => classes.find((k) => k.id === m?.class_id) || null;
+export const materialsOf = (materials, classes, classId) => materials.filter((m) => { const k = turmaOf(m, classes); return !k || k.id === classId; });
+// What a material is saved with of its turma ({}: the turmas were not read yet).
+export function turmaFields(m, classes) {
+    if (!classes) return {};
+    const k = turmaOf(m, classes);
+    return { class_id: k?.id || "", class_name: k?.name || "", age_group: k?.age_group || "all" };
+}
 // A new item of each list the editor builds.
 export const blankQuestion = (type) => (type === "truefalse" ? { question: "", correct: 0, explain: "", notes: "" } : { question: "", options: ["", ""], correct: 0, explain: "", notes: "" });
 export const blankVerse = (type) => ({ text: "", ref: "", notes: "", ...(type === "blanks" ? { blanks: [] } : type === "memorize" ? { rounds: 4 } : type === "discussion" ? { minutes: 5 } : {}) });

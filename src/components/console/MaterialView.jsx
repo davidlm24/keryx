@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, seedMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -38,7 +38,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
     const fileRef = useRef(null);
-    const classes = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data ?? EMPTY;
+    const turmas = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data;
+    const classes = turmas ?? EMPTY;
     const materials = useQuery({ queryKey: MATERIALS, queryFn: () => keryx.entities.BibleMaterial.list("-created_date") }).data ?? EMPTY;
     const ask = useConfirm();
     const isNew = !materialId;
@@ -79,8 +80,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         saving.current = true;
         setBusy(true);
         const { id, created_date: _c, updated_date: _u, created_by_id: _b, ...row } = draft;
-        const klass = classes.find((k) => k.id === row.class_id);
-        const data = { ...row, title: row.title.trim(), class_name: klass?.name || "", age_group: klass?.age_group || "all" };
+        const data = { ...row, title: row.title.trim(), ...turmaFields(row, turmas) };
         try {
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });

@@ -11,7 +11,7 @@ import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { AGE_GROUPS, ageLabel, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -55,7 +55,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
 
     const cls = classes.find((k) => k.id === classId) || classes[0] || null;
     useEffect(() => { if (cls) try { localStorage.setItem("keryx.school.class", cls.id); } catch { /* not remembered */ } }, [cls?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    const shown = useMemo(() => (onlyClass && cls ? materials.filter((m) => !m.class_id || m.class_id === cls.id) : materials), [materials, onlyClass, cls]);
+    const shown = useMemo(() => (onlyClass && cls ? materialsOf(materials, classes, cls.id) : materials), [materials, classes, onlyClass, cls]);
     const lessons = useMemo(() => {
         const by = new Map();
         for (const m of shown) { const k = String(m.subject || "").trim() || "Sem lição"; if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
@@ -264,7 +264,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 <React.Fragment key={lesson}>
                                     <div className="listhead"><span className="kx-section">{lesson}</span><span className="kx-count">&nbsp;· {list.length}</span></div>
                                     {list.map((m) => (
-                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && m.class_name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
+                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && turmaOf(m, classes)?.name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
                                             lead={ms.picking ? <RowMark /> : null}
                                             onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>
