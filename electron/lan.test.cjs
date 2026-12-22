@@ -43,6 +43,16 @@ async function until(ok, ms = 2000) {
     return Boolean(ok());
 }
 
+// An event stream, kept until its test ends: a Response nobody holds is
+// garbage collected, its body cancelled, and the server loses that client.
+const held = new Set();
+async function listen(t, url, init) {
+    const res = await fetch(url, init);
+    held.add(res);
+    t.after(() => held.delete(res));
+    return res;
+}
+
 async function started(config, opts) {
     const f = await fixture(config, opts);
     const { port } = await f.lan.start({ port: 0, host: "127.0.0.1" });
@@ -155,7 +165,7 @@ test("a screen reads only what the screens' pages use, and hears of nothing else
         assert.equal(res.status, 403, entity);
         assert.match((await res.json()).error.message, /não lê isso/);
     }
-    const events = await fetch(`${f.base}/api/events?screen=%2FPastorView`);
+    const events = await listen(t, `${f.base}/api/events?screen=%2FPastorView`);
     f.store.call("WorshipTeam", "create", [{ name: "Segredo da equipe" }]);
     f.store.call("ServiceMessage", "create", [{ serviceId: "s1", kind: "chat", sender: "Ana", text: "Segredo do chat", sentAt: "2026-12-20T22:00:00.000Z" }]);
     f.store.call("Service", "create", [{ title: "Culto", operator_notes: "Segredo da mesa" }]);
@@ -206,24 +216,22 @@ test("a screen says which page it shows; unknown pages are not recorded", async 
     t.after(() => f.lan.stop());
     const a = new AbortController();
     const b = new AbortController();
-    await fetch(`${f.base}/api/events?screen=%2FStageView`, { signal: a.signal });
-    await fetch(`${f.base}/api/events?screen=%2FConsole`, { signal: b.signal });
-    await new Promise((r) => setTimeout(r, 100));
+    await listen(t, `${f.base}/api/events?screen=%2FStageView`, { signal: a.signal });
+    await listen(t, `${f.base}/api/events?screen=%2FConsole`, { signal: b.signal });
     const seen = f.lan.clients().map((c) => [c.screen, c.label]).sort();
     assert.deepEqual(seen, [["", ""], ["/StageView", "Palco"]]);
     a.abort();
     b.abort();
-    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(await until(() => f.lan.clients().length === 0), "a screen that leaves leaves the list");
 });
 
 test("store changes reach /api/events", async (t) => {
     const f = await started();
     t.after(() => f.lan.stop());
     const controller = new AbortController();
-    const res = await fetch(`${f.base}/api/events`, { signal: controller.signal });
+    const res = await listen(t, `${f.base}/api/events`, { signal: controller.signal });
     assert.equal(res.headers.get("content-type"), "text/event-stream");
     const reader = res.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     assert.equal(f.lan.clients().length, 1);
     f.store.call("ServiceItem", "create", [{ title: "Grande", serviceId: "s1", order: 2 }]);
     let text = "";
@@ -234,8 +242,7 @@ test("store changes reach /api/events", async (t) => {
     assert.equal(change.type, "create");
     assert.equal(change.data.order, 2);
     controller.abort();
-    await new Promise((r) => setTimeout(r, 100));
-    assert.equal(f.lan.clients().length, 0);
+    assert.ok(await until(() => f.lan.clients().length === 0));
 });
 
 test("the live state: readable at /api/live, streamed as 'live' events, never writable", async (t) => {
@@ -258,9 +265,8 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     }
 
     const controller = new AbortController();
-    const events = await fetch(`${f.base}/api/events`, { signal: controller.signal });
+    const events = await listen(t, `${f.base}/api/events`, { signal: controller.signal });
     const reader = events.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     f.live.call("content.show", { title: "Outro", slides: ["Aleluia"] });
     let text = "";
     while (!text.includes("Aleluia")) text += new TextDecoder().decode((await reader.read()).value);
@@ -281,7 +287,7 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     assert.equal(redirect.status, 303);
     assert.equal(redirect.headers.get("location"), "/lan/pin?next=%2FLyricProjection%3Fch%3D1");
     assert.equal((await f.db({ entity: "Media", op: "list", args: [] })).status, 401);
-    assert.equal((await fetch(`${f.base}/api/events`)).status, 401);
+    assert.equal((await listen(t, `${f.base}/api/events`)).status, 401);
     assert.equal((await fetch(`${f.base}/api/live`)).status, 401);
     assert.equal((await fetch(`${f.base}/media/a.png`)).status, 401);
 
@@ -323,11 +329,10 @@ test("five wrong PINs lock that address out for a while", async (t) => {
     assert.equal((await post("1234")).status, 429, "even the right PIN waits out the lockout");
 });
 
-test("stop closes the event streams and frees the port", async () => {
+test("stop closes the event streams and frees the port", async (t) => {
     const f = await started();
-    const res = await fetch(`${f.base}/api/events`);
+    const res = await listen(t, `${f.base}/api/events`);
     const reader = res.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     f.lan.stop();
     let done = false;
     while (!done) ({ done } = await reader.read().catch(() => ({ done: true })));
@@ -617,8 +622,7 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     // Its event stream: the live state, the heartbeat and the profile only.
     const controller = new AbortController();
     t.after(() => controller.abort());
-    const events = await fetch(`${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
-    await new Promise((r) => setTimeout(r, 50));
+    const events = await listen(t, `${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
     f.store.call("Song", "create", [{ title: "Segredo", lyrics: "x" }]);
     f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
     f.live.call("screen.set", { mode: "black" });
@@ -658,7 +662,7 @@ test("event streams: a client that stopped reading is dropped, not one with much
 test("event streams: hundreds of rows at once reach every screen, none is dropped", async (t) => {
     const f = await started();
     t.after(() => f.lan.stop());
-    const streams = [await fetch(`${f.base}/api/events?screen=%2FPastorView`), await fetch(`${f.base}/api/events?screen=%2FStageView`)];
+    const streams = [await listen(t, `${f.base}/api/events?screen=%2FPastorView`), await listen(t, `${f.base}/api/events?screen=%2FStageView`)];
     f.store.call("ServiceItem", "bulkCreate", [Array.from({ length: 500 }, (_, i) => ({ title: `Item ${i}`, serviceId: "s1", notes: "x".repeat(3000) }))]);
     for (const res of streams) {
         const text = await framesUntil(res, (x) => x.includes('"Item 499"'));
@@ -860,8 +864,7 @@ test("equipe: with the screens' PIN it reads only its page's data, and hears its
     assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200);
     const controller = new AbortController();
     t.after(() => controller.abort());
-    const events = await fetch(`${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
-    await new Promise((r) => setTimeout(r, 50));
+    const events = await listen(t, `${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
     assert.deepEqual(f.lan.clients().map((c) => [c.screen, c.role, c.label]), [["/Remote", "team", "Equipe"]]);
     f.store.call("Song", "create", [{ title: "Segredo", lyrics: "x" }]);
     f.store.call("ServiceMessage", "create", [{ serviceId: "svc", kind: "chat", sender: "Ana", text: "Chegando", sentAt: "2026-10-23T22:00:00.000Z" }]);
@@ -984,7 +987,7 @@ test("parear: a new code keeps the paired phones (M1 = A); Desconectar ends that
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie: coded })).status, 401);
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
     // Its stream is listed with its device, then dropped alone.
-    const events = await fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
+    const events = await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
     const reader = events.body.getReader();
     await reader.read();
     const id = f.devices.list()[0].id;
@@ -1071,7 +1074,7 @@ test("a new PIN: the screens watching are asked for it; a phone comes back heari
     const f = await started({ ...REMOTE }, { onRemote: async () => ({ ok: true }), heartbeatMs: 50, pairing: true });
     t.after(() => f.lan.stop());
     const phone = await remoteSignedIn(f);
-    const watch = (screen, cookie) => fetch(`${f.base}/api/events?screen=${encodeURIComponent(screen)}`, cookie ? { headers: { cookie } } : {});
+    const watch = (screen, cookie) => listen(t, `${f.base}/api/events?screen=${encodeURIComponent(screen)}`, cookie ? { headers: { cookie } } : {});
     const tv = await watch("/StageView");
     const early = await watch("/Remote", phone);
     f.cfg.pin = "4321";
@@ -1186,8 +1189,7 @@ test("screens by their own id: the console sends one to a page, and it goes back
     t.after(() => { lan.stop(); f.lan.stop(); });
     const ID = "tvdopalco0001";
     const a = new AbortController();
-    const res = await fetch(`${base}/api/events?screen=%2FLyricProjection&id=${ID}`, { signal: a.signal });
-    await new Promise((r) => setTimeout(r, 100));
+    const res = await listen(t, `${base}/api/events?screen=%2FLyricProjection&id=${ID}`, { signal: a.signal });
     const row = lan.clients().find((c) => c.screenId === ID);
     assert.equal(row.screen, "/LyricProjection");
     assert.equal(row.name, "");
@@ -1199,22 +1201,22 @@ test("screens by their own id: the console sends one to a page, and it goes back
     a.abort();
     // Connecting again on another page (a TV turned on again): sent back.
     const b = new AbortController();
-    const again = await fetch(`${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
+    const again = await listen(t, `${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
     assert.match(await framesUntil(again, (s) => s.includes("event: nav")), /"path":"\/StageView"/);
     b.abort();
     // A page picked on the device itself becomes the one kept; no nav.
     const c = new AbortController();
-    const picked = await fetch(`${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
+    const picked = await listen(t, `${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
     assert.doesNotMatch(await framesUntil(picked, (s) => s.includes("event: nav"), 300), /event: nav/);
     assert.equal(screens.get(ID).page, "/Projection");
     c.abort();
     // A phone never takes an id.
     const d = new AbortController();
-    await fetch(`${base}/api/events?screen=%2FRemote&id=${ID}`, { signal: d.signal });
+    await listen(t, `${base}/api/events?screen=%2FRemote&id=${ID}`, { signal: d.signal });
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(!lan.clients().some((cl) => cl.screen === "/Remote" && cl.screenId));
     d.abort();
-    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(await until(() => lan.clients().length === 0));
 });
 
 // O Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired from the
@@ -1249,8 +1251,7 @@ test("púlpito: only the slides of the item on air, under the Controle's door", 
     // Listed as Púlpito.
     const events = new AbortController();
     t.after(() => events.abort());
-    fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 100));
+    await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal });
     assert.ok(f.lan.clients().some((cl) => cl.role === "pulpit" && cl.label === "Púlpito"));
     // The Controle's door off: the Púlpito is out too, and its QR; the Equipe's door does not hold it.
     f.cfg.remote = { ...f.cfg.remote, enabled: false };
