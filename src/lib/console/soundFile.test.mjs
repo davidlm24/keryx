@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readSound } from "./soundFile.js";
 
 // A media server with one file: what was asked of it.
-function rig({ length = 240, size = 40e6, status = 200, head = 200 } = {}) {
+function rig({ length = 240, size = 40e6, status = 200, head = 200, decode = async (buf, rate) => ({ bytes: buf.byteLength, rate }) } = {}) {
     const asked = [];
     const answer = (code, bytes) => ({ ok: code < 400, status: code, headers: new Map([["content-length", String(bytes)]]), arrayBuffer: async () => { asked.push("body"); return new ArrayBuffer(8); } });
     const deps = {
         fetch: async (_url, { method = "GET", signal } = {}) => { signal?.throwIfAborted(); asked.push(method); return method === "HEAD" ? answer(head, size) : answer(status, size); },
         length: async () => length,
-        decode: async (buf, rate) => ({ bytes: buf.byteLength, rate }),
+        decode,
     };
     return { asked, read: (opts = {}) => readSound("http://127.0.0.1:7700/media/v.mp4", 44100, { deps, ...opts }) };
 }
@@ -40,4 +40,10 @@ test("the page closed: the read stops", async () => {
     const r = rig();
     await assert.rejects(r.read({ signal: ctrl.signal }), { name: "AbortError" });
     assert.deepEqual(r.asked, []);
+});
+
+test("the page closed while the browser decodes: its samples are let go, not kept for a page that is gone", async () => {
+    const ctrl = new AbortController();
+    const r = rig({ decode: async () => { ctrl.abort(); return { bytes: 8 }; } });
+    await assert.rejects(r.read({ signal: ctrl.signal }), { name: "AbortError" });
 });

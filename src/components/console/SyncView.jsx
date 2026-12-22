@@ -347,7 +347,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // file (waveform.js leadSilence), or why it cannot.
     const waveRead = useWaveform(live ? "" : media);
     const lead = waveRead.state === "ready" ? leadStart(waveRead.wave.lead) : null;
-    const findWhy = live ? "Sem vídeo ou playback" : waveRead.state === "reading" ? "Lendo o som do arquivo…" : waveRead.state === "failed" ? "Não deu para ler o som deste arquivo" : waveRead.state === "long" ? "Arquivo longo demais para o KERYX procurar o som" : lead?.why || "";
+    const findWhy = live ? "Sem vídeo ou playback" : waveRead.state === "reading" ? "Lendo o som do arquivo…" : waveRead.state === "failed" ? "Não deu para ler o som deste arquivo" : waveRead.state === "long" ? "Arquivo longo ou pesado demais para o KERYX procurar o som" : lead?.why || "";
     const findSound = () => {
         if (!lead || !isMark(lead.at)) return;
         const at = clampStart(starts, lead.at, end, duration);
@@ -511,7 +511,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             if (alignJob.current !== job) return;
             alignJob.current = null;
             setAlign(door === "swap" ? { phase: "offer", ref } : null);
-            say?.(err?.long ? `“${fileName(err.unreadable, libMedia)}” é longo demais para comparar. As marcas ficaram como estavam.` : err?.unreadable ? `Não deu para ler “${fileName(err.unreadable, libMedia)}”. As marcas ficaram como estavam.` : "Não deu para ajustar as marcas. Elas ficaram como estavam.");
+            say?.(err?.long ? `“${fileName(err.unreadable, libMedia)}” é longo ou pesado demais para comparar. As marcas ficaram como estavam.` : err?.unreadable ? `Não deu para ler “${fileName(err.unreadable, libMedia)}”. As marcas ficaram como estavam.` : "Não deu para ajustar as marcas. Elas ficaram como estavam.");
         });
     };
     // The result arrives: the marks dashed in place, undoable as one step.
