@@ -13,6 +13,8 @@ import { MenuList, useFocusFirst, usePlaced } from "./Menu";
 import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
 import { PANEL_TABS, TABS_MENU_TITLE, tabsMenu } from "@/lib/console/panelTabs";
 import { historyStage } from "@/lib/console/restore";
+import { airBack } from "@/lib/console/airBack";
+import { backLabel } from "@/lib/console/bibleBack";
 import { stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
@@ -401,21 +403,25 @@ export function TabsMenu({ open, list, onToggle, onRestore, onClose, songLine = 
     );
 }
 
-// "Esteve no ar": the live state's history, back through the Prévia.
-// Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
+// "Esteve no ar": the live state's history. Its first row goes back on air
+// at once (airBack.js; UX-008, owner 2026-12-22, mark 17 = A), the others
+// through the Prévia. Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
 // anchor's and never past the window; under the top bar without one.
-export function History({ open, setOpen, history, media, onPick, anchor = null }) {
+export function History({ open, setOpen, live, media, onPick, onBack, anchor = null }) {
     if (open !== "hist") return null;
+    const back = airBack(live);
+    const history = back ? back.rest : live?.history || [];
     const style = anchor
-        ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 300 }
-        : { left: 6, top: "var(--pop-top)", width: 300 };
+        ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 340 }
+        : { left: 6, top: "var(--pop-top)", width: 340 };
     return (
         <MenuList className="pop kx-pop hist-pop" style={style} label="Voltar ao anterior" closeOnPick={false} onClose={() => setOpen(null)} items={[
-            { node: <div key="h" className="kx-menu-h"><span className="kx-section">Voltar ao anterior</span><span style={{ flex: 1 }} /><span className="kx-meta">escolha para pôr na prévia</span></div> },
-            ...(!history.length ? [{ node: <div key="none" className="kx-menu-h"><span className="kx-meta">Nada ainda.</span></div> }] : []),
+            { head: "Voltar ao anterior" },
+            ...(back ? [{ label: `Voltar a ${back.label}`, meta: back.where, kbd: <span className="kx-btn kx-btn-brand hist-go" aria-hidden="true">Voltar</span>, onSelect: () => { onBack(back); setOpen(null); } }] : []),
+            ...(!back && !history.length ? [{ node: <div key="none" className="kx-menu-h"><span className="kx-meta">Nada ainda.</span></div> }] : []),
             ...history.map((h) => ({
-                label: `${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`,
-                kbd: new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+                label: backLabel(h),
+                meta: `${new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · põe na prévia`,
                 onSelect: () => { onPick(historyStage(h, media)); setOpen(null); },
             })),
         ]} />

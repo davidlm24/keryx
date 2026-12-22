@@ -33,7 +33,7 @@ import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
 import { chooseDestination } from "@/lib/console/placement";
-import { useConsole } from "@/components/console/useConsole";
+import { useConsole, LOCKED_SAY } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
 import { useRealAir } from "@/components/console/useRealAir";
@@ -138,6 +138,7 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
+import { historyStage } from "@/lib/console/restore";
 import { liveAction, bibleKey, slideKey, envKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
@@ -870,6 +871,13 @@ export default function Console() {
         const asked = c.ask();
         try { await sendStage(await buildStage(item, index), { asked }); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, c, sendStage]);
+
+    // Voltar ao anterior's first row: back on air at once (airBack.js).
+    const goBack = async ({ entry, ops }) => {
+        if (!ops) { sendStage(historyStage(entry, data.media)); return; }
+        if (c.locked) { c.say(LOCKED_SAY); return; }
+        try { await c.liveOps(ops); } catch { /* liveOps said why */ }
+    };
 
     // The Setlist's footer (Rodada Q, Q1): Item anterior / Próximo item send
     // as the autoplay does, the operator's Prévia untouched.
@@ -2189,7 +2197,7 @@ export default function Console() {
             <TabsMenu open={open} list={tabLists[open?.slice(5)]} onToggle={toggleTabIn} onRestore={(row) => setTabList(row, DEFAULT_TABS[row])} onClose={() => setOpen(null)}
                 songLine={songLine} onSongLine={(k, v) => setLayout({ ...layout, [SONG_LINE_KEYS[k]]: v })}
                 group={canGroup(libTabNow) ? layout.libGroup?.[libTabNow] === true : null} onGroup={(on) => setLibGroup(libTabNow, on)} />
-            <History open={open} setOpen={setOpen} history={c.live?.history || []} media={data.media} onPick={(s) => c.setPrev(s)} anchor={histAnchor} />
+            <History open={open} setOpen={setOpen} live={c.live} media={data.media} onPick={(s) => c.setPrev(s)} onBack={goBack} anchor={histAnchor} />
             <EndDialog open={open} setOpen={setOpen} onEnd={c.end} />
             <PromptDialog ask={ask} onAnswer={answerAsk} />
             {exportVideo.dialog}

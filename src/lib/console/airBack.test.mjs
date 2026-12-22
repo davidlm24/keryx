@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { airBack } from "./airBack.js";
+import { historyStage } from "./restore.js";
+import { stageOp } from "./stage.js";
+import { applyOp, emptyState, mainLayer } from "../../../shared/live-state.mjs";
+
+const T0 = 1_000_000;
+const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
+const slides = [{ text: "um" }, { text: "dois" }, { text: "três" }];
+const song = { kind: "lyrics", title: "Hino de exemplo", slides };
+const passage = (title) => ({ kind: "bible", title, slides: [{ text: "Porque Deus amou o mundo" }] });
+const VIDEO = { kind: "video", url: "keryx-media://clipe.mp4", title: "Testemunho" };
+// Pressed: its own ops, or the entry sent as the console's send does.
+const press = (s, at = T0 + 99_000) => {
+    const { entry, ops } = airBack(s);
+    return (ops || [stageOp(historyStage(entry, []))]).reduce((acc, [op, args]) => applyOp(acc, op, args, at), s);
+};
+
+test("the wrong item sent over the song: back to the song, at the slide it stopped on (UX-008)", () => {
+    for (const wrong of [["content.show", { ...song, title: "Outra música" }, T0 + 20], ["content.show", passage("João 3:16"), T0 + 20]]) {
+        const s = run([["content.show", song], ["content.goTo", { index: 1 }, T0 + 10], wrong]);
+        const back = airBack(s);
+        assert.equal(back.label, "Hino de exemplo · 2/3");
+        assert.equal(back.where, "Vai direto ao ar, no slide em que estava");
+        assert.equal(back.ops, null, "it goes on air as any send");
+        assert.deepEqual(back.rest, [], "it leaves the list under it");
+        const now = press(s);
+        assert.deepEqual([now.content.title, now.content.index], ["Hino de exemplo", 1]);
+        // Pressed again it goes the other way.
+        assert.equal(airBack(now).label, wrong[1].title === "João 3:16" ? "João 3:16" : "Outra música · 1/3");
+    }
+});
+
+test("an item with no slides says no slide; the rest of the list stays in its order", () => {
+    const s = run([["content.show", song], ["media.show", { kind: "image", url: "https://x/a.jpg", title: "Foto do retiro" }, T0 + 10], ["content.show", passage("João 3:16"), T0 + 20]]);
+    const back = airBack(s);
+    assert.deepEqual([back.label, back.where], ["Foto do retiro", "Vai direto ao ar"]);
+    assert.deepEqual(back.rest.map((h) => h.title), ["Hino de exemplo"]);
+});
+
+test("something still on air under what came over it is not sent again: what covers it leaves", () => {
+    const over = {
+        "communication.clear": ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }, T0 + 20],
+        "tool.clear": ["tool.show", { mode: "clock" }, T0 + 20],
+        "media.clear": ["media.show", VIDEO, T0 + 20],
+        // The video channel, where a YouTube link always goes: the history never had the song.
+        "video.clear": ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 20],
+    };
+    for (const [clear, show] of Object.entries(over)) {
+        // The letra automática walked it meanwhile: it is where the song is now.
+        const s = run([["content.show", song], show, ["content.goTo", { index: 2, auto: true }, T0 + 30]]);
+        const back = airBack(s);
+        assert.deepEqual(back.ops, [[clear, {}]], clear);
+        assert.equal(back.label, "Hino de exemplo · 3/3");
+        const now = press(s);
+        assert.equal(mainLayer(now), "content");
+        assert.equal(now.video, null);
+        assert.equal(now.content, s.content, "the song never left: its clock and its marks go on");
+    }
+    // A video under an aviso plays on: never from the start again.
+    const s = run([["media.show", VIDEO], ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }, T0 + 20]]);
+    assert.deepEqual([airBack(s).label, airBack(s).ops], ["Testemunho", [["communication.clear", {}]]]);
+    // Two things over it: what the last one covered, and only the last one leaves.
+    const two = run([["content.show", song], ["media.show", VIDEO, T0 + 10], ["tool.show", { mode: "clock" }, T0 + 20]]);
+    assert.deepEqual([airBack(two).label, airBack(two).ops], ["Testemunho", [["tool.clear", {}]]]);
+    // Tela preta over all of it: on air means seen, as any send.
+    const black = applyOp(two, "screen.set", { mode: "black" }, T0 + 30);
+    assert.deepEqual([mainLayer(press(black)), press(black).screen], ["media", "show"]);
+});
+
+test("a clip that came with its song covers nothing of it", () => {
+    const s = run([["content.show", { ...song, title: "Antes" }], ["video.show", VIDEO, T0 + 20], ["content.show", song, T0 + 20]]);
+    assert.equal(airBack(s).label, "Antes · 1/3");
+    assert.equal(airBack(s).ops, null);
+});
+
+test("a text sent over a video that plays on as sound: the picture again, at the second it is", () => {
+    const s = run([["content.show", song], ["media.show", VIDEO, T0 + 100], ["media.toAudio", {}, T0 + 9000], ["content.show", { ...song, title: "Outra música" }, T0 + 9004]]);
+    assert.equal(airBack(s).label, "Testemunho");
+    const now = press(s, T0 + 20_100);
+    assert.equal(now.media.url, VIDEO.url);
+    assert.equal(now.media.playback.position, 20);
+    // It is on the screens now: the list's first is never the item on air.
+    assert.equal(airBack(now).label === "Testemunho", false);
+});
+
+test("after Esc the first is what it took off; a tool has its name; nothing yet, nothing", () => {
+    const s = run([["content.show", song], ["clear", {}, T0 + 10]]);
+    assert.equal(airBack(s).label, "Hino de exemplo · 1/3");
+    assert.equal(press(s).content.title, "Hino de exemplo");
+    assert.equal(airBack(run([["tool.show", { mode: "clock" }], ["tool.clear", {}, T0 + 10]])).label, "Relógio", "never the live state's own word");
+    assert.equal(airBack(run([["content.show", song]])), null);
+    assert.equal(airBack(null), null);
+});

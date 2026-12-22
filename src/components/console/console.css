@@ -210,6 +210,8 @@
 .console .kx-menu-item.has-meta { height: auto; min-height: var(--row); padding-top: 4px; padding-bottom: 4px; }
 .console .kx-menu-l2 { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .console .kx-menu-l2 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Voltar ao anterior: the row that goes back on air wears its button. */
+.console .hist-go { height: var(--control-sm); }
 .console .scrim { position: absolute; inset: 0; z-index: var(--z-scrim); }
 .console .scrim.is-dim { background: var(--scrim-dim); }
 /* Every floating dialog (Configurações, the background library, the internet
