@@ -1209,7 +1209,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The session's last item once nothing of it is on air (C-08): a quiet bar and
    "último" in its meta, never the red of the air; the Prévia's green wins. */
 .console .rund .kx-row.is-last:not(.is-prev, .is-air) { box-shadow: var(--next-ring); }
-.console .rund .kx-row.is-last .kx-row-meta { color: var(--fg-2); }
+.console .rund .kx-row.is-last .kx-row-meta:not(.kx-warn) { color: var(--fg-2); }
 /* Setlist automática (owner 2026-10-20, Rodada N2): "Avançar sozinho" in the
    header (24 px, like every header control; the word goes first when the
    header is narrow, the switch stays), the mark of what the item on air does
