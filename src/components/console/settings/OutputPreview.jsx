@@ -2,7 +2,8 @@ import React, { useMemo, useRef } from "react";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import StreamBand from "@/components/network/StreamBand";
-import { mainLayer } from "@shared/live-state.mjs";
+import { onAirDoc } from "@/lib/console/caption";
+import { clipOver } from "@/lib/clipOver";
 import { PREF_OUTPUTS, prefState, prefVars, prefClass, streamOptions, ruleOf, noticeOnly, pageDesign } from "@/lib/outputPrefs";
 import { sampleLive, sampleNotice, SAMPLE_ITEMS } from "./sample";
 import { useLiveNow } from "@/hooks/useLiveState";
@@ -21,7 +22,7 @@ export default function OutputPreview({ path, pref, design: own, themes = [], li
     const isStream = path === "/StreamView";
     const isStage = path === "/StageView";
     const isPastor = path === "/PastorView";
-    const liveOn = live && mainLayer(live) !== "none" ? live : null;
+    const liveOn = onAirDoc(live);
     // The Palco, the Pastor and a design count on this preview's own clock
     // (their clocks, the sample service's 42 min); a renderer view on the
     // renderer's, which ticks only while it shows a timer or an aviso.
@@ -37,6 +38,7 @@ export default function OutputPreview({ path, pref, design: own, themes = [], li
     const streamSample = { key: "x", text: "Grande é o Senhor\ne mui digno de louvor", ref: "Salmos 48:1 · NVI" };
     const rendererState = renderer ? prefState(path, prevLive, pref, themes.find((t) => t.id === pref.themeId) || null) : null;
     if (isStream) return <div className="cfg-prev cfg-prev-stream"><div className="cfg-prev-fill" style={{ containerType: "size" }}><StreamBand caption={streamSample} opts={streamOptions(pref)} scale={pref.scale} /></div></div>;
-    if (design) return <div className="cfg-prev"><div className={`${prefClass(pref)} cfg-prev-fill`} style={prefVars(pref) || undefined}><LayoutRenderer layout={design} live={{ ...prevLive, session: prevLive.session || { startedAt: now - 42 * 60000 } }} screenState={renderer ? rendererState : undefined} nowMs={now} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} embed /></div></div>;
+    // A clip covers the screen's own drawing whole, as its page does (TabletVideoReceiver).
+    if (design && !(renderer && clipOver(rendererState).box)) return <div className="cfg-prev"><div className={`${prefClass(pref)} cfg-prev-fill`} style={prefVars(pref) || undefined}><LayoutRenderer layout={design} live={{ ...prevLive, session: prevLive.session || { startedAt: now - 42 * 60000 } }} screenState={renderer ? rendererState : undefined} nowMs={now} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} embed /></div></div>;
     return <div className="cfg-prev"><div className={`${prefClass(pref)} cfg-prev-fill`} style={prefVars(pref) || undefined}><ScreenRenderer fill state={rendererState} preview audio={false} /></div></div>;
 }

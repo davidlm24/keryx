@@ -15,7 +15,7 @@ export function explainLook({ page, live, pref, rule, themes = [], themeInUse = 
     const state = prefState(page, live, pref, own);
     const content = state?.content || null;
     const inUse = themeInUse ? (themes || []).find((t) => t.id === themeInUse) || null : null;
-    const onAir = Boolean(content || state?.media || state?.communication || state?.tool);
+    const onAir = Boolean(content || state?.media || state?.communication || state?.tool || state?.video);
     const scale = Math.round((pref?.scale || 1) * 100);
 
     const tema = own

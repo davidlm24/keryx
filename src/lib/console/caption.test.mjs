@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState } from "./caption.js";
+import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState, onAirDoc } from "./caption.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 const song = { content: { title: "Hino", slides: [{ text: "a" }], index: 0, startedAt: 10_000 } };
@@ -10,6 +10,15 @@ test("how long the item has been on air", () => {
     assert.equal(airFor(song, 10_000), "0:00");
     assert.equal(airFor(song, 10_000 + 3_725_000), "1:02:05", "past the hour: h:mm:ss");
     assert.equal(airFor(song, 5_000), "0:00", "never negative");
+});
+
+test("a clip alone on the video channel is something on air (DEZ-287: the cards drew the sample song)", () => {
+    const clip = applyOp(emptyState(1), "video.show", { kind: "youtube", url: "https://youtu.be/abcdefghijk", title: "Pedido" }, 1);
+    assert.equal(onAirDoc(clip), clip);
+    assert.equal(onAirDoc(emptyState(1)), null);
+    assert.equal(onAirDoc(null), null);
+    const text = applyOp(emptyState(1), "content.show", { title: "Hino", slides: ["um"] }, 1);
+    assert.equal(onAirDoc(text), text);
 });
 
 test("a new item restarts the count; moving slides does not", () => {

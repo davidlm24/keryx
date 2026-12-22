@@ -16,6 +16,7 @@ const row = (page, rule) => normalizePref({ screen_path: page, ...rule });
 const over = (page, live, pref = null) => clipOver(prefState(page, live, pref));
 const SEEN = { box: 1, clip: 1 };
 const GONE = { box: 0, clip: 0 };
+const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("the clip covers Projeção, Letras and Vídeo while nothing covers it", () => {
     const live = run(["content.show", { title: "Hino", slides: ["um"] }], CLIP);
@@ -83,8 +84,19 @@ test("an Aviso rápido already up when the clip comes in does not enter again", 
     assert.equal(clipAlert(s, s.video).look.style, "pill", "the look stays");
 });
 
+test("the clip rides in each page's view, so the Multiview and the cards draw it (DEZ-287)", () => {
+    const live = run(["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    assert.equal(prefState("/Projection", live, null).video.title, "Clipe");
+    assert.equal(prefState("/LyricProjection", live, null).video.title, "Clipe", "Letras too: the page is covered by it");
+    assert.equal(prefState("/CommunicationProjection", live, null).video, null);
+    // A still preview draws its poster over what is under it; the Programa and the moving tile play it.
+    const renderer = src("components/screen/ScreenRenderer.jsx");
+    assert.match(renderer, /\{preview && state\.video && /);
+    // The clip covers a drawing of the screen's own whole, as on the page.
+    for (const file of ["components/console/MultiView.jsx", "components/console/settings/OutputPreview.jsx"]) assert.match(src(file), /clipOver\(/, file);
+});
+
 // The pages: one component draws the clip, with the Aviso rápido over it.
-const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 test("every page draws the clip with TabletVideoReceiver, from its own view and settings", () => {
     const receiver = src("components/projection/TabletVideoReceiver.jsx");
     assert.match(receiver, /<AlertLayer alert=/);
