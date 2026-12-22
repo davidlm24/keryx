@@ -82,13 +82,14 @@ function TopAlert({ card, onAct, onOuts, openMenu }) {
 // screens' alert — Travadas, an output failing — the alerts in its place), the sync's
 // cloud (always, G5 = A: its dot green em dia, amber esperando or sem
 // internet, red precisa de você, grey without an account; a click drops its
-// summary), Ver (the panels glyph) and the bell. The screen actions (Tela preta, Logo, Limpar,
+// summary), Editar painéis, Ver and the bell. The screen actions (Tela preta, Logo, Limpar,
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu, notice = null }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
+    const verTitle = `Ver · painéis e densidade${verDot ? " · pedidos novos no Painel" : ""}`;
     const envTab = (value, label, title) => (
         <button type="button" role="tab" aria-selected={env === value} tabIndex={env === value ? 0 : -1} className={`kx-t ${env === value ? "is-on" : ""}`} title={title} onClick={() => setEnv(value)}>{label}</button>
     );
@@ -112,10 +113,14 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                     {envTab("culto", "Console", "Console: músicas, mídia, setlist")}
                     {envTab("biblia", "Bíblia", "Bíblia · digite a referência")}
                 </div>
-                {/* A real button (C-27): Enter and Space open the search; it only looks like a field. */}
-                <button type="button" className="kx-field kx-t tb-search" onClick={() => setOpen("palette")} title={`Buscar ou comandar · ${searchKey}`} aria-label="Buscar em tudo" aria-keyshortcuts={searchKey === "/" ? "/ Control+F" : "Control+F"} aria-haspopup="dialog">
-                    <Icon name="search" /><span className="tb-search-ph" aria-hidden="true">Buscar em tudo</span><kbd aria-hidden="true">{searchKey}</kbd>
-                </button>
+                {/* A real button (C-27): Enter and Space open the search; it only looks like a field.
+                    `notice`: a new pedido or chat message, over it while it lasts (Toast.jsx, mark 37 = A). */}
+                <span className="tb-find">
+                    <button type="button" className="kx-field kx-t tb-search" onClick={() => setOpen("palette")} title={`Buscar ou comandar · ${searchKey}`} aria-label="Buscar em tudo" aria-keyshortcuts={searchKey === "/" ? "/ Control+F" : "Control+F"} aria-haspopup="dialog">
+                        <Icon name="search" /><span className="tb-search-ph" aria-hidden="true">Buscar em tudo</span><kbd aria-hidden="true">{searchKey}</kbd>
+                    </button>
+                    {notice}
+                </span>
             </div>
             <div className="tb-r">
                 <Clocks svcAt={svcAt} onPlanner={onPlanner} readyProblems={readyProblems} />
@@ -125,13 +130,16 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                     </button>
                 )}
                 <SyncCloud open={open === "sync"} onToggle={() => toggle("sync")} />
-                {/* Ver: the modules, the density and the arrangements; beside the bell.
+                {/* Ver: the modules, the density and the arrangements; beside the bell. It says its
+                    name, for the toasts send people to it ("veja em Ver › Painel"; mark 9 = A, 2026-12-22).
                     Its gold dot: pedidos not seen while the Painel is in the tray (Rodada Q, S9 = B). */}
                 <span className="tb-bell tb-panels">
                     <button type="button" className="kx-btn kx-t tb-edit-panels" aria-pressed={editing} onClick={onEditLayout}>
                         <Icon name="panels" />Editar painéis
                     </button>
-                    <IconBtn name="chevron-down" className="tb-ver" title={verDot ? "Opções dos painéis · pedidos novos no Painel" : "Opções dos painéis"} on={open === "ver"} onClick={() => toggle("ver")} aria-haspopup="menu" aria-expanded={open === "ver"} />
+                    <button type="button" className={`kx-btn kx-t tb-ver ${open === "ver" ? "is-on" : ""}`} title={verTitle} aria-label={verTitle} onClick={() => toggle("ver")} aria-haspopup="menu" aria-expanded={open === "ver"}>
+                        Ver<Icon name="chevron-down" size={14} />
+                    </button>
                     {verDot && open !== "ver" && <i className="tb-bell-dot tb-new-dot" aria-hidden="true" />}
                 </span>
                 {/* tb-notifs: the bell's own name, the Notificações popover's

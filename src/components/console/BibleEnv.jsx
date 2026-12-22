@@ -35,7 +35,7 @@ import { themeForKind, themeName } from "@/lib/console/themes";
 import { chooseBibleTheme } from "./themeActions";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import { ScreenActions } from "./CenterPanel";
-import { captionParts, airInPlayer } from "@/lib/console/caption";
+import { captionParts, airInPlayer, textHidden, TEXT_HIDDEN } from "@/lib/console/caption";
 import { menuItem } from "@/lib/console/menuLabels";
 
 // Book groups, by position in the canon, for the colour bar of each book.
@@ -605,7 +605,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const airCap = captionParts(c.cur).title;
     const airIdle = airCap === "nada" && !airInPlayer(c.cur);
     const airTone = c.locked ? "rh" : airIdle ? "idle" : "air";
-    const airSaid = `${airIdle ? "Nada no ar" : `No ar: ${airCap}`}${c.locked ? " · travado" : ""}`;
+    const airSaid = `${airIdle ? "Nada no ar" : `${textHidden(c.cur) ? TEXT_HIDDEN : "No ar"}: ${airCap}`}${c.locked ? " · travado" : ""}`;
     const searchSel = sel.length === 1 ? { book, chapter, verse: sel[0] } : null;
 
     // The version, the 2ª versão and where it goes (Rodada R, owner
