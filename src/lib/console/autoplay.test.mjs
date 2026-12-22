@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
 } from "./autoplay.js";
@@ -141,4 +141,34 @@ test("a song's Fim is an end: the Autoplay goes on (2026-11-12)", () => {
     assert.equal(itemEnded({ live: ended, item, song, now: T0 + 181_000 }), true);
     // Esc at the same moment is not.
     assert.equal(itemEnded({ live: applyOp(live, "clear", { fade: 300 }, T0 + 180_000), item, song, now: T0 + 181_000 }), false);
+});
+
+test("after a normal start the item found on air waits for the operator (DEZ-002)", () => {
+    const DAY = 86_400_000;
+    const bible = { id: "i1", type: "BIBLE", contentId: "p1", duration: 60 };
+    const passage = run([["content.show", { kind: "bible", title: "João 3", slides: [{ text: "v. 16" }], ref: { passageId: "p1", serviceItemId: "i1" } }, T0], onAir("i1")]);
+    const saved = (live, at, o) => restoreState(JSON.parse(JSON.stringify(live)), at, o);
+    const back = saved(passage, T0 + DAY);
+    assert.equal(back.screen, "black");
+    assert.equal(back.session.itemId, "i1", "the place in the Setlist is kept");
+    assert.equal(itemEnded({ live: back, item: bible, now: T0 + DAY }), false, "a day later");
+    const soon = saved(passage, T0 + 30_000);
+    assert.equal(itemEnded({ live: soon, item: bible, now: T0 + 61_000 }), false, "nor when its minute runs out after opening");
+    // A timer and a song with no media end by their duration too.
+    const timer = saved(run([["tool.show", { mode: "timer", durationMs: 60_000 }, T0], onAir("k1")]), T0 + DAY);
+    assert.equal(itemEnded({ live: timer, item: { id: "k1", type: "TIMER", duration: 60 }, now: T0 + DAY }), false);
+    const plain = saved(run([["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i2" } }, T0], onAir("i2")]), T0 + DAY);
+    assert.equal(itemEnded({ live: plain, item: { id: "i2", type: "SONG", contentId: "s1", duration: 240 }, song: {}, now: T0 + DAY }), false);
+    // Sent again by the operator, it counts again.
+    const again = applyOp(back, "session.item", { itemId: "i1", index: 0 }, T0 + DAY + 1000);
+    assert.equal(itemEnded({ live: again, item: bible, now: T0 + DAY + 61_000 }), true);
+    // After a crash the screens come back lit and the Setlist goes on.
+    assert.equal(itemEnded({ live: saved(passage, T0 + 40_000, { afterCrash: true }), item: bible, now: T0 + 60_000 }), true);
+    // A playback put to play again by the operator still ends by itself.
+    const song = { id: "s1", audio_url: "keryx-media://pb.mp3" };
+    const item = { id: "i3", type: "SONG", contentId: "s1", duration: 240 };
+    let sung = saved(run([["audio.show", { url: song.audio_url, duration: 200 }, T0], ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i3" } }, T0], onAir("i3")]), T0 + DAY);
+    assert.equal(itemEnded({ live: sung, item, song, now: T0 + DAY + 500_000 }), false, "paused");
+    sung = applyOp(sung, "transport", { layer: "audio", action: "play" }, T0 + DAY);
+    assert.equal(itemEnded({ live: sung, item, song, now: T0 + DAY + 201_000 }), true);
 });

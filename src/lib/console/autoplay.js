@@ -116,7 +116,8 @@ export function itemEnded({ live, item, now, reported = null, song = null }) {
         return length > 0 && livePosition(f.clock, now) >= length;
     }
     const d = Number(item.duration) || 0;
-    if (d <= 0 || !itemOnAir(live, [item])) return false;
+    // `since` 0: found on air when KERYX opened (restoreState), it waits for the operator.
+    if (d <= 0 || !since || !itemOnAir(live, [item])) return false;
     return now >= since + d * 1000;
 }
 

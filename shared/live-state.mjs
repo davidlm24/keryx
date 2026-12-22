@@ -1255,7 +1255,9 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         rev: saved.rev,
         screen: afterCrash && SCREEN_MODES.includes(saved.screen) ? saved.screen : "black",
         locked: afterCrash && saved.locked === true,
-        session: layer(saved.session),
+        // The place in the Setlist is kept; since when, only after a crash (the
+        // Setlist automática counts durations from it: DEZ-002).
+        session: isPlainObject(saved.session) ? { ...saved.session, ...(afterCrash ? {} : { itemAt: null }) } : null,
         background: layer(saved.background),
         content: restoredContent(layer(saved.content), now),
         media: paused(layer(saved.media)),

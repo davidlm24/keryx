@@ -414,6 +414,15 @@ test("Travar telas is for the session: a restart comes back unlocked", () => {
     assert.equal(restoreState(JSON.parse(JSON.stringify(s)), T0 + 9).locked, false);
 });
 
+test("a normal start keeps the place in the Setlist, not since when (DEZ-002); a crash keeps both", () => {
+    const s = JSON.parse(JSON.stringify(run([["session.start", { serviceId: "svc1" }, T0], ["session.item", { itemId: "it3", index: 2 }, T0 + 1]])));
+    const back = restoreState(s, T0 + 9).session;
+    assert.deepEqual([back.serviceId, back.itemId, back.itemIndex, back.itemAt], ["svc1", "it3", 2, null]);
+    assert.equal(restoreState(s, T0 + 9, { afterCrash: true }).session.itemAt, T0 + 1);
+    assert.equal(restoreState({ ...s, session: null }, T0 + 9).session, null);
+    assert.equal(restoreState({ ...s, session: "x" }, T0 + 9).session, null);
+});
+
 test("after a crash the screens come back as the audience saw them, sound still paused", () => {
     const s = run([
         ["content.show", { ...song, index: 2 }],
