@@ -69,14 +69,14 @@ test("a file that cannot be opened is an answer, never a request that hangs", as
     const real = fs.createReadStream;
     // Gone between the stat and the open.
     fs.createReadStream = (file, ...rest) => { fs.rmSync(file, { force: true }); return real(file, ...rest); };
-        const gone = await fetch(`${url}/media/a.png`, { signal: AbortSignal.timeout(3000) });
+    const gone = await fetch(`${url}/media/a.png`, { signal: AbortSignal.timeout(3000) });
     assert.equal(gone.status, 404);
     assert.equal(gone.headers.get("cache-control"), null, "an error is never kept for a year");
     // The table of open files full.
     fs.writeFileSync(path.join(mediaDir, "b.png"), Buffer.alloc(10));
     const open = (...args) => args.at(-1)(Object.assign(new Error("too many open files"), { code: "EMFILE" }));
     fs.createReadStream = (file, part) => real(file, { ...part, fs: { ...fs, open } });
-        const full = await fetch(`${url}/media/b.png`, { signal: AbortSignal.timeout(3000) });
+    const full = await fetch(`${url}/media/b.png`, { signal: AbortSignal.timeout(3000) });
     assert.equal(full.status, 503);
     fs.createReadStream = real;
     assert.equal((await fetch(`${url}/media/b.png`)).status, 200, "and it serves again when there is room");
