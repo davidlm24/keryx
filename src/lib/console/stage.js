@@ -6,7 +6,7 @@ import { passageContent } from "./content.js";
 import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
-import { materialStage, materialMeta } from "./school.js";
+import { materialStage, materialMeta, materialProblem } from "./school.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
 import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "../presentation.js";
 import { chunkText } from "./textBudget.js";
@@ -186,7 +186,9 @@ export function stageFromMaterial(m) {
     // The Texto theme fills what the material leaves at the factory look.
     const ownBg = Boolean(m.background_image || m.background_color);
     const args = { kind: "text", ref: { materialId: m.id }, title: m.title || "", slides: slides.length ? slides : [{ text: m.title || "" }], style, stage: notes || slideNotes.length ? { notes, musician_notes: notes, material: m.title || "", ...(slideNotes.length ? { slide_notes: slideNotes } : {}) } : {}, inherit: { look: !m.text_color || m.text_color.toLowerCase() === "#ffffff", background: !ownBg } };
-    return { kind: "text", lesson: true, id: `material:${m.id}`, title: m.title || "", meta, slides: args.slides, index: 0, op: "content.show", args, notes, slideNotes };
+    // Too long for the live state: refused before the Fundo goes out, the Prévia says why.
+    const blocked = materialProblem(m, args);
+    return { kind: "text", lesson: true, id: `material:${m.id}`, title: m.title || "", meta, slides: args.slides, index: 0, op: "content.show", args, notes, slideNotes, ...(blocked ? { blocked } : {}) };
 }
 
 // A history entry (live.history[i]) back as a stage, for "Voltar ao anterior"

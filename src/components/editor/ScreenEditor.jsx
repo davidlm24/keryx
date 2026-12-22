@@ -911,7 +911,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     </>}
                     {draft && !isStream && !hosted && (
                         <div className="nv-foot">
-                            <Btn onClick={leave}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
+                            <Btn onClick={() => leave()}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
                             <Btn kind="brand" disabled={busy || !dirty} onClick={save} title={dirty ? "Ctrl+S" : "Nada mudou"}>Salvar a tela</Btn>
                         </div>
                     )}

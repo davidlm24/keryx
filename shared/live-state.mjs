@@ -85,6 +85,7 @@ export const SOUND_FADE_MS = [100, 5000];
 // theme's transition.
 export const EXIT_FADE_MS = [50, 3000];
 export const MAX_OPTIONS = 8;
+export const MAX_ACTIVITY_TEXT = 500;
 export const MEMORIZE_ROUNDS = [1, 12];
 export const DISCUSSION_MINUTES = [0.5, 60];
 // The text's look. The first ten are free text (as saved in songs and themes);
@@ -340,10 +341,10 @@ function activityOf(value) {
     if (!isPlainObject(value)) throw new LiveError("Atividade inválida.");
     const kind = oneOf(value.kind, ACTIVITY_KINDS, "Atividade");
     const out = { kind };
-    const explain = text(value.explain, "Explicação", { max: 500 });
+    const explain = text(value.explain, "Explicação", { max: MAX_ACTIVITY_TEXT });
     if (explain) out.explain = explain;
     if (kind === "choice") {
-        out.options = list(value.options ?? [], "Opções", MAX_OPTIONS).map((o) => text(o, "Opção", { max: 500 }));
+        out.options = list(value.options ?? [], "Opções", MAX_OPTIONS).map((o) => text(o, "Opção", { max: MAX_ACTIVITY_TEXT }));
         if (out.options.length < 2) throw new LiveError("O quiz precisa de pelo menos duas opções.");
         out.correct = clampIndex(value.correct, out.options.length);
     } else if (kind === "truefalse") {

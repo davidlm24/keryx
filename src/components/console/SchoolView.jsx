@@ -11,7 +11,8 @@ import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { AGE_GROUPS, ageLabel, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, stillTyped, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -24,6 +25,18 @@ import { menuItem } from "@/lib/console/menuLabels";
 const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
 const MATERIALS = ["console", "bibleMaterials"];
+const writeTurma = turmaWriter({ get: (id) => keryx.entities.BibleSchoolClass.get(id), update: (id, patch) => keryx.entities.BibleSchoolClass.update(id, patch) });
+
+// A field of Dados da turma: it shows the turma as it is now (renamed in the
+// list, changed on another computer) until someone types in it, and leaving
+// it saves what was typed (fieldPatch).
+function TurmaField({ cls, field, label, onSave }) {
+    const [typed, setTyped] = useState(null);
+    const ref = useRef(null);
+    const saved = cls[field] || "";
+    useEffect(() => { const focused = document.activeElement === ref.current; setTyped((t) => stillTyped(t, saved, focused)); }, [saved]);
+    return <input ref={ref} className="pl-input" value={typed ?? saved} aria-label={label} onChange={(e) => setTyped(e.target.value)} onBlur={() => { const patch = fieldPatch(cls, field, typed); if (patch) onSave(patch); else setTyped(null); }} />;
+}
 
 // Escola bíblica (canvas artboard "Escola bíblica"), a view inside the
 // console: turmas and their students (attendance for today), the lesson
@@ -49,13 +62,16 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const ask = useConfirm();
     const menu = useContextMenu();
     const [minutes, setMinutes] = useState(5);
-    const today = dayOf();
+    // The marks turn over by themselves at midnight: looked at once a minute,
+    // drawn again only when the day is another.
+    const [today, setToday] = useState(() => dayOf());
+    useEffect(() => { const id = setInterval(() => setToday(dayOf()), 60_000); return () => clearInterval(id); }, []);
     const refresh = () => { client.invalidateQueries({ queryKey: CLASSES }); client.invalidateQueries({ queryKey: MATERIALS }); };
     const fail = (err) => c.say(err?.message || "Não foi possível.");
 
     const cls = classes.find((k) => k.id === classId) || classes[0] || null;
     useEffect(() => { if (cls) try { localStorage.setItem("keryx.school.class", cls.id); } catch { /* not remembered */ } }, [cls?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    const shown = useMemo(() => (onlyClass && cls ? materials.filter((m) => !m.class_id || m.class_id === cls.id) : materials), [materials, onlyClass, cls]);
+    const shown = useMemo(() => (onlyClass && cls ? materialsOf(materials, classes, cls.id) : materials), [materials, classes, onlyClass, cls]);
     const lessons = useMemo(() => {
         const by = new Map();
         for (const m of shown) { const k = String(m.subject || "").trim() || "Sem lição"; if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
@@ -91,14 +107,19 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         const name = student.trim();
         if (!name || !cls) return;
         setStudent("");
-        saveClass({ students: [...(cls.students || []), { name, age: 0, parent_phone: "", attendance: [] }] });
+        writeTurma(cls.id, withNewStudent(newStudent(name))).then(refresh).catch(fail);
     };
-    const togglePresence = (i) => saveClass({ students: cls.students.map((s, k) => (k === i ? toggleAttendance(s, today) : s)) });
+    // One student, on the turma as it is now (turmaWrites.js).
+    const changeStudent = (i, change) => {
+        const who = cls.students[i];
+        return writeTurma(cls.id, withStudent(who, i, change)).then((row) => { if (!row) c.say(`"${who.name}" não está mais na turma ${cls.name}.`); refresh(); }).catch(fail);
+    };
+    const togglePresence = (i) => changeStudent(i, toggleToday(cls.students[i]));
     // "Tirar", never "Excluir" (copy rules): the student leaves this class.
     const removeStudent = async (i) => {
-        const name = cls.students[i].name;
+        const { name } = cls.students[i];
         if (!(await ask({ title: "Tirar da turma?", text: `"${name}" sai da turma ${cls.name}, com as presenças registradas.`, ok: "Tirar", danger: true }))) return;
-        saveClass({ students: cls.students.filter((_, k) => k !== i) });
+        changeStudent(i, () => null);
     };
 
     // Renomear (F2 or the row's menu): one question (PromptDialog).
@@ -107,7 +128,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         if (name && name !== current) save(name);
     };
     const renameClass = (k) => renameRow("Renomear a turma", k.name, (name) => keryx.entities.BibleSchoolClass.update(k.id, { name }).then(refresh).catch(fail));
-    const renameStudent = (i) => renameRow("Renomear o aluno", cls.students[i].name, (name) => saveClass({ students: cls.students.map((s, k) => (k === i ? { ...s, name } : s)) }));
+    const renameStudent = (i) => renameRow("Renomear o aluno", cls.students[i].name, (name) => changeStudent(i, (s) => ({ ...s, name })));
     const renameMaterial = (m) => renameRow("Renomear o material", m.title, (title) => keryx.entities.BibleMaterial.update(m.id, { title }).then(refresh).catch(fail));
     // One question for one material or many (bulkActions.js, M5 = A): it
     // names them, warns about the setlists that use them, and their Setlist
@@ -165,7 +186,9 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // Editing is the Material page of THE window (MaterialView.jsx, Rodada
     // C fase c): "Novo material" and Editar push it, "← Escola bíblica"
     // comes back here, and its unsaved guard asks there.
-    const prepare = (m) => c.setPrev(stageFromMaterial(m));
+    // One too long to go on air says so here: the console's Prévia, which
+    // shows why, is behind this window.
+    const prepare = (m) => { const st = stageFromMaterial(m); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
     const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
@@ -221,14 +244,14 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                             <>
                                 <CfgGroup id="school.turma" title="Dados da turma" summary={[cls.teacher_name, cls.room].filter(Boolean).join(" · ")} defaultOpen={false}>
                                     <div className="frm sv-frm" key={cls.id}>
-                                        <span className="k">Nome</span><input className="pl-input" defaultValue={cls.name} aria-label="Nome da turma" onBlur={(e) => e.target.value.trim() && e.target.value !== cls.name && saveClass({ name: e.target.value.trim() })} />
+                                        <span className="k">Nome</span><TurmaField cls={cls} field="name" label="Nome da turma" onSave={saveClass} />
                                         <span className="k">Faixa</span>
                                         <select className="pl-input" value={cls.age_group || "adults"} onChange={(e) => saveClass({ age_group: e.target.value })} aria-label="Faixa etária">{AGE_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
                                         {[["teacher_name", "Professor"], ["assistant_name", "Auxiliar"], ["room", "Sala"], ["meeting_time", "Horário"], ["curriculum", "Currículo"]].map(([key, label]) => (
-                                            <React.Fragment key={key}><span className="k">{label}</span><input className="pl-input" defaultValue={cls[key] || ""} aria-label={label} onBlur={(e) => e.target.value !== (cls[key] || "") && saveClass({ [key]: e.target.value })} /></React.Fragment>
+                                            <React.Fragment key={key}><span className="k">{label}</span><TurmaField cls={cls} field={key} label={label} onSave={saveClass} /></React.Fragment>
                                         ))}
                                         <span />
-                                        <span><Btn small onClick={removeClass}>Excluir turma…</Btn></span>
+                                        <span><Btn small onClick={() => removeClass()}>Excluir turma…</Btn></span>
                                     </div>
                                 </CfgGroup>
                                 <div className="listhead"><span className="kx-section">Alunos <span className="kx-count">· {(cls.students || []).length} · {presentCount(cls, today)} presentes hoje</span></span></div>
@@ -264,7 +287,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 <React.Fragment key={lesson}>
                                     <div className="listhead"><span className="kx-section">{lesson}</span><span className="kx-count">&nbsp;· {list.length}</span></div>
                                     {list.map((m) => (
-                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && m.class_name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
+                                        <Row key={m.id} icon={materialIcon(m.type)} title={m.title} meta={[materialMeta(m), !onlyClass && turmaOf(m, classes)?.name, m.description ? "tem notas" : ""].filter(Boolean).join(" · ")} state={`${stateOf(m)} ${ms.has(m.id) ? "is-marked" : ""}`}
                                             lead={ms.picking ? <RowMark /> : null}
                                             onClick={(e) => { if (!ms.click(m.id, e)) prepare(m); }} onDoubleClick={!dblSends() ? undefined : () => { if (!ms.picking) send(m); }} onContextMenu={(e) => materialMenu(e, m)} dragProps={{ "data-row": `material:${m.id}` }}
                                             actions={<>

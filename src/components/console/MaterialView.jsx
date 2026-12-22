@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -33,25 +33,28 @@ const MATERIALS = ["console", "bibleMaterials"];
 // question with its own explanation (on screen) and note (the teacher's),
 // reordered with ↑ ↓ — the teacher's notes and the colours; saving puts it
 // in the Prévia and goes back.
-export default function MaterialView({ c, materialId = null, classId = "", media, onClose, escRef, active = true }) {
+export default function MaterialView({ c, materialId = null, classId = "", media, onClose, onSaved = null, escRef, active = true }) {
     const client = useQueryClient();
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
     const fileRef = useRef(null);
-    const classes = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data ?? EMPTY;
+    const typing = useRef(null);
+    const seen = useRef([]);
+    const turmas = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data;
+    const classes = turmas ?? EMPTY;
     const materials = useQuery({ queryKey: MATERIALS, queryFn: () => keryx.entities.BibleMaterial.list("-created_date") }).data ?? EMPTY;
     const ask = useConfirm();
     const isNew = !materialId;
     const [draft, setDraft] = useState(() => (isNew ? blankMaterial(null) : null));
     const orig = useRef(isNew ? JSON.stringify(blankMaterial(null)) : null);
     // A new material seeded with the class it came from, once the classes load.
+    const seeded = useRef(false);
     useEffect(() => {
-        if (!isNew || !classId || draft?.class_id) return;
-        const k = classes.find((x) => x.id === classId);
-        if (!k) return;
-        const d = blankMaterial(k);
-        setDraft(d);
-        orig.current = JSON.stringify(d);
+        const seed = isNew && seedMaterial({ draft, orig: orig.current, classes, classId, seeded: seeded.current });
+        if (!seed) return;
+        seeded.current = true;
+        orig.current = seed.orig;
+        setDraft(seed.draft);
     }, [classes, classId, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
     // An existing one: the row as the list has it (realtime keeps it fresh).
     useEffect(() => {
@@ -62,7 +65,15 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         setDraft(d);
         orig.current = JSON.stringify(d);
     }, [materials, materialId, isNew, draft]);
-    const dirty = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
+    // "Do computador…" while the file is copied: it counts as unsaved, and
+    // Salvar waits for it (materialSaveBlock).
+    const [copying, setCopying] = useState(false);
+    const [reading, setReading] = useState([]);
+    const edited = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
+    const dirty = Boolean(edited || copying);
+    // What a save reads: the question of leaving may wait while the copy ends.
+    const latest = useRef(null);
+    latest.current = { draft, copying };
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
     const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -73,25 +84,32 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     // material twice before the page closed.
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
+    // Answers whether it saved; leaving is the caller's (saveAndClose, leave).
     const save = async () => {
-        if (!draft.title.trim()) { c.say("Dê um título ao material."); return; }
-        if (saving.current) return;
+        const { draft, copying } = latest.current;
+        const no = materialSaveBlock(draft, { copying });
+        if (no) { c.say(no); return false; }
+        if (saving.current) return false;
         saving.current = true;
         setBusy(true);
         const { id, created_date: _c, updated_date: _u, created_by_id: _b, ...row } = draft;
-        const klass = classes.find((k) => k.id === row.class_id);
-        const data = { ...row, title: row.title.trim(), class_name: klass?.name || "", age_group: klass?.age_group || "all" };
+        const data = { ...row, title: row.title.trim(), ...turmaFields(row, turmas) };
+        let ok = false;
         try {
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });
-            c.setPrev(stageFromMaterial(saved));
-            c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
+            const stage = stageFromMaterial(saved);
+            c.setPrev(stage);
+            c.say(savedSay(data, stage));
             orig.current = JSON.stringify(draft);
-            onClose();
+            onSaved?.(saved);
+            ok = true;
         } catch (err) { c.say(err?.message || "Não foi possível."); }
         saving.current = false;
         setBusy(false);
+        return ok;
     };
+    const saveAndClose = async () => { if (await save()) onClose(); };
     const remove = async () => {
         const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "BibleMaterial", kind: "material", rows: [{ ...draft, id: draft.id || materialId }] });
         if (gone.length) {
@@ -102,9 +120,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const leave = async (all = false) => {
         if (dirty) {
             const a = await ask(unsavedQuestion(`O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`));
-            if (!a) return;
-            // Salvar closes the page once it saved (and puts it in the Prévia).
-            if (a === "save") { await save(); return; }
+            // Salvar saves, then goes on where it was going: back, the (x), its own window.
+            if (!a || (a === "save" && !(await save()))) return;
         }
         onClose(all);
     };
@@ -120,7 +137,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
         e.preventDefault(); e.stopPropagation();
         if (e.repeat || busy) return;
-        save();
+        saveAndClose();
     };
     useEffect(() => {
         const onKey = (e) => keysRef.current(e);
@@ -128,12 +145,14 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         return () => window.removeEventListener("keydown", onKey, true);
     }, []);
 
+    // Too long to go on air: said here too, the console's Prévia is behind.
+    const toPrev = () => { const st = stageFromMaterial({ ...draft, id: draft.id || "rascunho" }); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
     const bar = (title) => (
         <WinBar title="Material" sub={title} actions={draft ? <>
             {draft.id && <Btn small onClick={remove}>Excluir…</Btn>}
-            <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
+            <Btn small onClick={toPrev} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
             <Btn small onClick={() => leave()}>Cancelar</Btn>
-            <Btn small kind="brand" disabled={busy} onClick={save} title="Ctrl+S">{busy ? "Salvando…" : "Salvar material"}</Btn>
+            <Btn small kind="brand" disabled={busy || copying} onClick={saveAndClose} title={copying ? materialSaveBlock(draft, { copying }) : "Ctrl+S"}>{busy ? "Salvando…" : "Salvar material"}</Btn>
         </> : null} />
     );
     if (!draft) return <>{bar("Abrindo…")}<div className="win-body" /></>;
@@ -142,10 +161,18 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const setQ = (i, patch) => set({ quiz_questions: qs.map((q, k) => (k === i ? { ...q, ...patch } : q)) });
     const vs = draft.slides || [];
     const setV = (i, patch) => set({ slides: vs.map((v, k) => (k === i ? { ...v, ...patch } : v)) });
+    // Typing in a verse of Complete a frase: its blanks stay on their words.
+    const typeVerse = (i, text) => {
+        if (draft.type !== "blanks") { setV(i, { text }); return; }
+        typing.current = typedBlanks(typing.current, vs[i], text);
+        setV(i, { text, blanks: typing.current.out });
+    };
     const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
     const upload = async (file) => {
         if (!file) return;
+        setCopying(true);
         try { const { file_url } = await uploadFile(file); set(draft.type === "video" ? { video_url: file_url } : { image_url: file_url }); } catch (err) { c.say(err?.message || "Não foi possível copiar o arquivo."); }
+        setCopying(false);
     };
     // Switching to Slides or Texto shows the slides as they are now.
     const setType = (type) => {
@@ -153,24 +180,37 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (type === "slides" || type === "text") setSlidesText(textFromSlides(draft.slides));
     };
     // The text from the slides' blocks: each picture stays with its slide
-    // (slidesFromEdit matches the text, not the position).
-    const editSlides = (text) => { setSlidesText(text); set({ slides: slidesFromEdit(draft.slides, text) }); };
+    // (slidesFromEdit matches the text, not the position), and one that left
+    // with its text comes back with it (picturesBack) until × takes it out.
+    const editSlides = (text) => {
+        seen.current = picturesSeen(seen.current, draft.slides);
+        setSlidesText(text);
+        set({ slides: picturesBack(slidesFromEdit(draft.slides, text), seen.current) });
+    };
     const pictures = vs.filter((s) => s && (String(s.text || "").trim() || s.image_url)).map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.image_url);
-    const dropPicture = (s) => set({ slides: String(s.text || "").trim() ? vs.map((x) => (x === s ? { ...x, image_url: "" } : x)) : vs.filter((x) => x !== s) });
-    // A verse's text from the Bíblia (the edition chosen there), by its reference.
+    const dropPicture = (s) => {
+        seen.current = seen.current.filter((p) => p.image !== s.image_url);
+        set({ slides: String(s.text || "").trim() ? vs.map((x) => (x === s ? { ...x, image_url: "" } : x)) : vs.filter((x) => x !== s) });
+    };
+    // A verse's text from the Bíblia (the edition chosen there), by its
+    // reference; read on the internet it takes a second or two, and by then
+    // the list may be another (patchVerse).
     const fromBible = async (i) => {
-        const r = referenceFrom(vs[i]?.ref);
+        const was = vs[i];
+        const r = referenceFrom(was?.ref);
         if (!r) { c.say("Escreva a referência primeiro, como João 3:16."); return; }
+        setReading((refs) => [...refs, was.ref]);
         try {
             const got = await readChapter(bibleVersionWanted(), r.book, r.chapter);
             const nums = referenceNums(r);
             const verses = nums.length ? got.verses.filter((v) => nums.includes(v.number)) : got.verses;
             if (!verses.length) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const text = verses.map((v) => v.text).join(" ");
-            setV(i, { text, ref: formatReference(r), ...(draft.type === "blanks" ? { blanks: remapBlanks(vs[i].text, text, vs[i].blanks) } : {}) });
+            setDraft((d) => ({ ...d, slides: patchVerse(d.slides, was, (v) => ({ text, ref: formatReference(r), ...(d.type === "blanks" ? { blanks: remapBlanks(v.text, text, v.blanks) } : {}) })) }));
             const note = editionNote({ wanted: bibleVersionWanted(), ...got });
             if (note) c.say(note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar o versículo."); }
+        setReading((refs) => refs.filter((ref) => ref !== was.ref));
     };
     // Moving, taking out: the same small tools on every list.
     const tools = (listKey, list, i, what) => (
@@ -294,7 +334,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                                     <div className="sv-q-head"><b className="kx-meta">{i + 1}.</b><span style={{ flex: 1 }} />{tools("slides", vs, i, verseNames[draft.type][0])}</div>
                                                     <div className="sv-tf">
                                                         <textarea className="ed-text" rows={draft.type === "discussion" ? 2 : 3} value={v.text || ""} placeholder={verseNames[draft.type][2]} aria-label={verseNames[draft.type][2]}
-                                                            onChange={(e) => setV(i, { text: e.target.value, ...(draft.type === "blanks" ? { blanks: remapBlanks(v.text, e.target.value, blanks) } : {}) })} />
+                                                            onChange={(e) => typeVerse(i, e.target.value)} />
                                                     </div>
                                                     {draft.type === "blanks" && (
                                                         <>
@@ -312,7 +352,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                                     <div className="sv-q-sub">
                                                         <span className="nv-inline" style={{ flexWrap: "nowrap" }}>
                                                             <Field icon={null} value={v.ref || ""} onChange={(x) => setV(i, { ref: x })} placeholder={draft.type === "discussion" ? "Texto base (opcional) · ex.: Efésios 2:8" : "Referência · ex.: João 3:16"} style={{ flex: 1 }} />
-                                                            {draft.type !== "discussion" && <IconBtn name="book" small title="Trazer o texto da Bíblia, pela referência" onClick={() => fromBible(i)} />}
+                                                            {draft.type !== "discussion" && <IconBtn name="book" small title="Trazer o texto da Bíblia, pela referência" disabled={reading.includes(v.ref)} onClick={() => fromBible(i)} />}
                                                         </span>
                                                         <Field icon={null} value={v.notes || ""} onChange={(x) => setV(i, { notes: x })} placeholder="Nota do professor · só no console e no palco" inputProps={{ spellCheck: true }} />
                                                     </div>
@@ -328,12 +368,12 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                 <>
                                     <span className="k">{draft.type === "video" ? "Vídeo" : "Imagem"}</span>
                                     <div className="sv-file">
-                                        <select className="pl-input" value={(draft.type === "video" ? draft.video_url : draft.image_url) || ""} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
-                                            <option value="">Escolha da Mídia…</option>
+                                        <select className="pl-input" disabled={copying} value={copying ? "" : (draft.type === "video" ? draft.video_url : draft.image_url) || ""} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
+                                            <option value="">{copying ? "Copiando o arquivo…" : "Escolha da Mídia…"}</option>
                                             {files.map((m) => <option key={m.id} value={m.file_url}>{m.title}</option>)}
                                             {(draft.type === "video" ? draft.video_url : draft.image_url) && !files.some((m) => m.file_url === (draft.type === "video" ? draft.video_url : draft.image_url)) && <option value={draft.type === "video" ? draft.video_url : draft.image_url}>Arquivo atual</option>}
                                         </select>
-                                        <Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn>
+                                        <Btn small disabled={copying} onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn>
                                         <input ref={fileRef} type="file" hidden accept={draft.type === "video" ? "video/*" : "image/*"} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
                                     </div>
                                 </>
