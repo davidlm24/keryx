@@ -519,7 +519,8 @@
    one on the Palco in a neutral strip (it is not a warning). */
 .console .qt-row > .qt-cue-min { flex: none; width: auto; }
 .console .kx-alert.is-stage { margin: 0 var(--space-2) var(--space-1); background: var(--bg-3); color: var(--fg-1); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.console .kx-alert.is-stage .kx-btn { color: var(--fg-1); }
+.console .kx-alert.is-stage .kx-btn { background: var(--bg-4); color: var(--fg-1); }
+.console .kx-alert.is-stage .kx-btn:hover { background: var(--line-strong); }
 .console .qt-min { width: 52px; }
 .console .lines-pick { display: inline-flex; align-items: center; gap: 4px; }
 .console .lines-pick .qt-min { width: 46px; }

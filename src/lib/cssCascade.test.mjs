@@ -193,3 +193,20 @@ test("one class never lays out two things: no selector gets two displays in cons
     }
     assert.deepEqual(twice, []);
 });
+
+// DEZ-397: the Mensagem ao palco's strip is neutral, its button wore the
+// Aviso rápido's orange under light text.
+test("the Mensagem ao palco's Tirar is neutral and readable, at rest and under the pointer", () => {
+    const TOKENS = Object.fromEntries([...read("docs/design-system/tokens.css").matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map(([, k, v]) => [k, v]));
+    const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const strip = jsx("AvisosTab").match(/className="(kx-alert is-stage)"/)?.[1];
+    assert.ok(strip, "AvisosTab.jsx draws the strip");
+    for (const state of ["", ":hover"]) {
+        const btn = inside(...CONSOLE, `div.${strip.replace(" ", ".")}`, `button.kx-btn${state}`);
+        const [fg, bg] = [won(btn, "color"), won(btn, "background")].map((v) => TOKENS[v.match(/^var\((--[\w-]+)\)$/)?.[1]]);
+        assert.ok(fg && bg, `${state || "rest"}: plain tokens (${won(btn, "color")} on ${won(btn, "background")})`);
+        assert.notEqual(bg, TOKENS["--warn"], `${state || "rest"}: not a warning`);
+        const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+        assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${state || "rest"}: ${((hi + 0.05) / (lo + 0.05)).toFixed(2)}:1`);
+    }
+});
