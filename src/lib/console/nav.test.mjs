@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PAGE_TITLES, pageTitle, isEditorPage, winSize, openStack, push, pop, top, backLabel, replaceTop, stackFromParams, detachSpec, staysPut, janelaName, createLeaving, configFromOutside, panelClosing } from "./nav.js";
 
 test("openStack: one level, no Voltar", () => {
@@ -257,6 +258,16 @@ test("detached with Salvar on the way: the window opens the row just saved, not 
     assert.deepEqual(top(stackFromParams(new URLSearchParams(spec.query))).props, { id: "a1" }, "and it does not enter the culto twice");
     // What another page saved says nothing of this one.
     assert.equal(new URLSearchParams(detachSpec(stack, { saved: { key: "w0", props: { id: "zz" } } }).query).get("notice"), "new");
+});
+
+test("a new material saved by the question on ⧉ opens as the row it became (DEZ-180)", () => {
+    const stack = push(openStack({ page: "school" }), { page: "material", props: { id: null, classId: "k1" } }, "Escola bíblica");
+    const saved = { key: top(stack).key, props: { id: "m1", classId: "k1" } };
+    assert.deepEqual(top(stackFromParams(new URLSearchParams(detachSpec(stack, { saved }).query))).props, { id: "m1", classId: "k1" });
+    // Every page that may be new says what it became (WinPages.jsx).
+    const pages = readFileSync(new URL("../../components/console/WinPages.jsx", import.meta.url), "utf8");
+    for (const page of ["notice", "song", "material", "theme"]) assert.match(pages.split(`case "${page}":`)[1].split("case \"")[0], /onSaved=\{.*h\.replaceTop\(/, page);
+    assert.match(readFileSync(new URL("../../components/console/MaterialView.jsx", import.meta.url), "utf8"), /onSaved\?\.\(saved\);\s*onClose\(\);/);
 });
 
 test("a dock panel's window (Painéis em janela): its params, its title, F5 keeps it", () => {

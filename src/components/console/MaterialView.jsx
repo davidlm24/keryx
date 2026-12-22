@@ -33,7 +33,7 @@ const MATERIALS = ["console", "bibleMaterials"];
 // question with its own explanation (on screen) and note (the teacher's),
 // reordered with ↑ ↓ — the teacher's notes and the colours; saving puts it
 // in the Prévia and goes back.
-export default function MaterialView({ c, materialId = null, classId = "", media, onClose, escRef, active = true }) {
+export default function MaterialView({ c, materialId = null, classId = "", media, onClose, onSaved, escRef, active = true }) {
     const client = useQueryClient();
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
@@ -87,6 +87,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             c.setPrev(stageFromMaterial(saved));
             c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
             orig.current = JSON.stringify(draft);
+            onSaved?.(saved);
             onClose();
         } catch (err) { c.say(err?.message || "Não foi possível."); }
         saving.current = false;
