@@ -446,12 +446,13 @@ the times; the top bar's service clock stays.)
   desktop `/Analytics` and `/SongHistoryPage` redirect to
   `/Console?reports=1`.
 - **Planejador de culto** is a view inside the console
-  (`ServicePlanner.jsx`, canvas artboard 17): the culto and its team on the
+  (`ServicePlanner.jsx`, canvas artboard 17): the culto and its Escala on the
   left, the Setlist on the right with sections (ServiceItem type `SECTION`),
-  planned times, total and end (`plan()` in `src/lib/console/setlist.js`,
-  tested), templates that keep `contentId`, duplicating the previous culto
-  and the PDF. It writes only the database; nothing there touches the
-  screens. Sections never reach `buildStage`, the Próximo line, the
+  the total and, only with the church's Previsão do culto on and a start time
+  in the culto, the planned times and the end (`plan()` in
+  `src/lib/console/setlist.js`, tested), templates that keep `contentId`,
+  duplicating the previous culto and the PDF. It writes only the database;
+  nothing there touches the screens. Sections never reach `buildStage`, the Próximo line, the
   timeline or the palette (`playableItems`). ANNOUNCEMENT items play as
   `communication.show`. On the desktop `/Services` and `/Services/:id`
   redirect to `/Console?planner=…`.

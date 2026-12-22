@@ -38,4 +38,5 @@ test("every page that shows the plan's hours gives it the church's switch", () =
         assert.equal(used.length, calls, path);
     }
     assert.match(read("utils/servicePdfExport.js"), /plan\(service, items, forecast\)/);
+    assert.match(read("components/console/settings/CultoSection.jsx"), /label="Mostrar a previsão: a hora de cada item, o fim do culto e o atraso"/, "the switch says all it brings back to a screen reader too");
 });
