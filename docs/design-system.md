@@ -135,8 +135,8 @@ compositions), it is given.
   knob, for a panel header (the Setlist's *Autoplay*, Rodada O3) — its button
   keeps the 24 px hit area.
 - **States.** Off: a `bg-3` track, `fg-2` knob. **On: an `fg-1` track with a
-  `bg-0` knob** — never the Prévia's green, so *ligado* never reads as
-  *preparado*. Hover lights the knob; on, the track dims to `fg-2`. Disabled
+  `bg-0` knob** — never a state's colour, so *ligado* never reads as
+  *preparado* nor as *no ar*. Hover lights the knob; on, the track dims to `fg-2`. Disabled
   `dim`. Contrast theme: `ButtonText` track and knob, `Highlight` when on.
 - **Tokens.** `bg-3`, `fg-1`, `fg-2`, `bg-0`, `radius-round`, `duration-fast`,
   `dim`.
@@ -237,8 +237,8 @@ compositions), it is given.
 - **Class.** `kx-pill` (old name `.prog-pill`): a monitor's caption and
   controls inside its screen, bottom-right, over the frame and the labels.
   The Programa, the Prévia (*Enviar ao ar*) and the Bíblia's No ar wear it.
-- **Anatomy.** `kx-pill-dot` (the state: grey idle, `is-air` red with a
-  halo, `is-prev` green, `is-rh` blue, `is-warn` amber) · the caption
+- **Anatomy.** `kx-pill-dot` (the state: grey idle, `is-air` green with a
+  halo, `is-prev` gold, `is-rh` blue, `is-warn` amber) · the caption
   (`kx-prog-cap`: `kx-pill-title`, fg-1 600 ending in "…"; the position and
   "2 telas" in `kx-meta`) · `kx-pill-sep` · `kx-pill-btns` (round 24 px
   glyph buttons, `chrome-hover` / `chrome-pressed`) · `kx-pill-end`
@@ -270,7 +270,8 @@ compositions), it is given.
   (`kx-banner-main`: Concluir, Destravar, Reabrir or Ver saídas), the others
   ringed in it with `fg-1` text; a Seg or a switch inside sits in a darker
   well (`bg-0`), its options `fg-1`, its labels `fg-2`.
-  Output banners never stack: one, "e mais N".
+  The outputs' alerts and Telas travadas are pills in the top bar now
+  (`.tb-alert`), not banners.
 
 ### Popover, menu, tooltip
 
@@ -296,7 +297,10 @@ compositions), it is given.
   new pedido or chat message: `say(…, { important: true })`) shows 6 s at
   least, is never swallowed by a plain one and sends two gold rings off its
   border three times, then keeps one thin gold ring (forced colours and
-  reduced motion: only the fixed ring). Said by the one polite
+  reduced motion: only the fixed ring). A ring is an outline that moves up to
+  6 px out, the same on every side, never a scale: scaled, it grew by the
+  alert's width, thickened, ran over its neighbours and was cut by the top
+  bar, whose alerts (`tb-alert`) use the same ring. Said by the one polite
   live region, never by a `role="status"` that mounts with its text.
 
 ### Window
@@ -452,7 +456,7 @@ there (`src/lib/forcedColors.test.mjs`).
 ### Prepare, then send
 
 The console is one screen, always live: no steps and no sandbox. **A click
-prepares** a song, slide, verse, aviso or Setlist row in the Prévia (green).
+prepares** a song, slide, verse, aviso or Setlist row in the Prévia (gold).
 It reaches the screens by one of:
 
 | Act | Where |
@@ -476,8 +480,8 @@ Cronômetro, Timer, Texto livre) is prepared in the Prévia like any item.
 popover and enforced in the main process (`applyOp`), so outputs, network
 screens and the controle remoto obey it too: *nothing new goes onto the
 screens; anything can come off*. While locked the Programa's pill and frame
-are blue (`rh`, "Travado"), a send gives one toast, and the blue banner says
-`TELAS TRAVADAS` with *Destravar*. A restart comes back unlocked. Rehearsing
+are blue (`rh`, "Travado"), a send gives one toast, and a blue pill in the
+top bar says *Travadas*, with *Destravar*. A restart comes back unlocked. Rehearsing
 is locking: there is no Ensaio.
 
 ### Keys
@@ -488,8 +492,8 @@ a presentation (a clicker); Space plays or pauses; **B** Tela preta, **L**
 Mostrar logo, **C** Limpar texto, **/** searches, **?** lists the keys (as the
 church's *Teclas de uma letra* say). **Esc** closes the topmost thing open,
 one per press (`escapeTarget`: a right-click menu, the background library, a
-popover, one level of THE window, the Camadas drawer) and with nothing open
-ends at once, fading out as Transições says, the music included; its toast
+popover, a dialog a panel drew, one level of THE window, the Camadas drawer)
+and with nothing open ends at once, fading out as Transições says, the music included; its toast
 offers **Desfazer** (also Ctrl+Z), which puts back what was on air and the
 music at the second it stopped. *Encerrar* asks first. In the Bíblia a letter
 or digit opens the quick jump. A splitter or the seek bar focused with Tab
@@ -522,7 +526,7 @@ tipo de conteúdo* folded under it: the kinds of `src/lib/contentKinds.js`),
   others open on the action; *Encerrar* keeps its action focused (it has
   Desfazer). Esc answers no first.
 - **The command palette** (`/`): Enter prepares, Shift+Enter adds to the
-  Setlist, never sends. A reference ("Jo 3:16", "jo 3 16") goes to the Prévia
+  Setlist, Ctrl+Enter sends. A reference ("Jo 3:16", "jo 3 16") goes to the Prévia
   as its whole chapter.
 
 ### Focus, cursor, screen readers
@@ -628,8 +632,8 @@ cards while low or a list in a column, and exists only while lyrics are on
 air; otherwise it folds away. With No ar off screen the Slides column has two
 tabs, No ar · Prévia.
 
-**Multiview** splits the Programa's 16:9 into four outputs, 2 px `line`
-between them, each labelled bottom-left like a broadcast multiviewer.
+**Multiview** splits the Programa's 16:9 into 1, 2, 4 or 6 outputs, 2 px
+`line` between them, each labelled bottom-left like a broadcast multiviewer.
 
 **Camadas** edits no look: the layers first (eye, padlock, pencil), the
 settings folded until a pencil opens them; its + has two items (Sobreposição
@@ -667,7 +671,7 @@ amber chip over the last image while it reconnects.
 
 **The Aviso rápido** is one bar on every screen, in each screen's look
 (`AlertBar`): an amber band across the top by default (the Palco's at the
-bottom); each output picks its position, style, colours, size and entrance.
+bottom); its look is one for the church, each output picks only its position.
 
 ## What the canvas does not cover
 
