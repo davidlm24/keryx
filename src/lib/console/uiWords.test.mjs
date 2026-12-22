@@ -127,6 +127,8 @@ test("Salvar, Tirar and Adicionar, each for its own thing (UX-110)", () => {
         [/"Remover|>Remover|PIN removido/, "Tirar", { only: ["src/components/console/settings/RedeSection.jsx"] }],
     ]), []);
     assert.doesNotMatch(read("src/components/editor/ThemeEditor.jsx"), /themeTitle = [^;]*Tema sem nome/, "never a caption: only menus, tooltips and a select");
+    // A theme not saved yet is already the select's "Novo tema": never two of them.
+    assert.equal(read("src/components/editor/ThemeEditor.jsx").match(/savedId\.current \? <option value="new">Novo tema<\/option> : <option value="">/g)?.length, 1);
 });
 
 // Procurar is the lyrics on the internet (LyricsSearch), another action.

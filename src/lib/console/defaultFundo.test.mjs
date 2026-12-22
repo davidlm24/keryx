@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, fundoWaits, FUNDO_TITLES } from "./defaultFundo.js";
+import { wallpaperWords } from "./consoleSetlist.js";
 import { applyOp, emptyState, restoreState, LIVE_VERSION } from "../../../shared/live-state.mjs";
 
 const T = new Date(2026, 9, 11, 19, 0).getTime();
@@ -107,6 +108,12 @@ test("fundoNow names whose background the Fundo holds (culto, igreja, the item's
     const antigo = applyOp(empty, "background.set", { kind: "color", value: "#405060", title: "Fundo do culto" }, T);
     assert.deepEqual(fundoNow(antigo), { from: "culto", title: "Papel de parede do culto" });
     assert.equal(fundoNow(applyOp(empty, "background.set", { kind: "color", value: "#101010", title: "Fundo padrão" }, T)).from, "igreja");
+    // With no culto active it is the shared Setlist's, as the library's title says (EXT-007).
+    const own = defaultFundo({ service: { service_type: "console", background: { kind: "color", value: "#405060" } } });
+    const setlist = applyOp(applyOp(empty, "background.default", { background: defaultFundoArgs(own) }, T), "background.set", defaultFundoArgs(own), T);
+    assert.deepEqual([own.from, fundoNow(setlist), defaultFundoFrom(setlist)], ["setlist", { from: "setlist", title: "Papel de parede da Setlist" }, "setlist"]);
+    assert.equal(FUNDO_TITLES.setlist, wallpaperWords(null).title);
+    assert.equal(FUNDO_TITLES.culto, wallpaperWords({ service_type: "culto" }).title);
     // An untitled Fundo that matches the Fundo padrão is still named by it.
     const untitled = applyOp(culto, "background.set", { kind: "color", value: "#405060" }, T);
     assert.equal(fundoNow(untitled).from, "culto");

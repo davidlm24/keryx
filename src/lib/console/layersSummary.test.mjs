@@ -10,6 +10,7 @@ test("layersSummary: the Fundo first, then only what is on", () => {
     assert.equal(layersSummary({}), "sem fundo");
     assert.equal(layersSummary({ background: { ...bg, title: FUNDO_TITLES.culto } }), "Fundo do culto");
     assert.equal(layersSummary({ background: { ...bg, title: FUNDO_TITLES.igreja } }), "Fundo da igreja");
+    assert.equal(layersSummary({ background: { ...bg, title: FUNDO_TITLES.setlist } }), "Fundo da Setlist");
     assert.equal(layersSummary({ background: { ...bg, title: "Hino de exemplo" } }), "Fundo do item");
     // The logo and the overlays only while on air; an overlay with no text never counts.
     const live = { background: { ...bg, title: FUNDO_TITLES.culto }, logo: { visible: true }, overlays: [{ content: "Bem-vindos" }, { content: "Oferta", enabled: false }, { content: "  " }] };

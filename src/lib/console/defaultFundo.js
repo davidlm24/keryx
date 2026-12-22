@@ -15,6 +15,7 @@
 // service and its template took its place; User.weekday_backgrounds is no
 // longer read.) Pure: tested in defaultFundo.test.mjs.
 import { cleanSpec, bgArgs, sameBg } from "./backgroundSpec.js";
+import { isConsoleSetlist } from "./consoleSetlist.js";
 import { layerLocked } from "../../../shared/live-state.mjs";
 
 const picture = (url) => (typeof url === "string" && url.trim() ? { kind: "image", value: url.trim() } : null);
@@ -25,20 +26,22 @@ export const churchFundo = (user) => cleanSpec(user?.default_background) || pict
 // The titles this module stamps on what it sends (background.default and,
 // from there, the Fundo layer), so fundoNow can say whose wallpaper is on
 // screen. Live states from before the rename carry the old pair.
-export const FUNDO_TITLES = { culto: "Papel de parede do culto", igreja: "Papel de parede da igreja" };
+// With no culto active the list on screen is the shared Setlist (EXT-007).
+export const FUNDO_TITLES = { culto: "Papel de parede do culto", setlist: "Papel de parede da Setlist", igreja: "Papel de parede da igreja" };
 const TITLE_FROM = {
-    [FUNDO_TITLES.culto]: "culto", [FUNDO_TITLES.igreja]: "igreja",
+    [FUNDO_TITLES.culto]: "culto", [FUNDO_TITLES.setlist]: "setlist", [FUNDO_TITLES.igreja]: "igreja",
     "Fundo do culto": "culto", "Fundo padrão": "igreja",
 };
 
-// -> { spec, from: "culto" | "igreja", title } or null. `gone(url)`: a file
+// -> { spec, from: "culto" | "setlist" | "igreja", title } or null. `gone(url)`: a file
 // known not to be on this computer (cultoLooks.js notHere: one still coming
 // too, until it is here): its papel de parede is passed over — the church's instead of the
 // culto's, then none, so the Tela ociosa shows and not a black screen.
 export function defaultFundo({ service = null, user = null, gone = () => false } = {}) {
     const here = (spec) => (spec && (spec.kind === "image" || spec.kind === "video") && gone(spec.value) ? null : spec);
     const own = here(serviceFundo(service));
-    if (own) return { spec: own, from: "culto", title: FUNDO_TITLES.culto };
+    const from = isConsoleSetlist(service) ? "setlist" : "culto";
+    if (own) return { spec: own, from, title: FUNDO_TITLES[from] };
     const church = here(churchFundo(user));
     if (church) return { spec: church, from: "igreja", title: FUNDO_TITLES.igreja };
     return null;
@@ -48,15 +51,15 @@ export function defaultFundo({ service = null, user = null, gone = () => false }
 export const defaultFundoArgs = (d) => (d ? bgArgs(d.spec, d.title) : null);
 
 // Whose wallpaper the live state's background.default is ("culto" |
-// "igreja"), or null with none: Configurações › Culto warns on the
-// "Qualquer outro culto" row while the culto on screen has its own.
+// "setlist" | "igreja"), or null with none: Configurações › Culto warns on the
+// "Qualquer outro culto" row while the list on screen has its own.
 export const defaultFundoFrom = (live) => TITLE_FROM[live?.defaultBackground?.title] || null;
 
 // Whose background the Fundo layer holds right now, for the UI that names it
 // (Camadas' pencil menu): by the title this module stamps on what it sends,
 // else by matching the papel de parede in the live state
 // (background.default); anything else is the item's own.
-// -> { from: "culto" | "igreja" | "item", title } or null (nothing on the Fundo).
+// -> { from: "culto" | "setlist" | "igreja" | "item", title } or null (nothing on the Fundo).
 export function fundoNow(live) {
     const bg = cleanSpec(live?.background);
     if (!bg) return null;

@@ -398,8 +398,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const caption = [themeTitle, dirty && "não salvo"].filter(Boolean).join(" · ");
     const pickTheme = (
         <select className="pl-input le-use" value={savedId.current || ""} onChange={(e) => switchTo(e.target.value || "new")} aria-label="Trocar de tema" title="Editar outro tema">
-            {!savedId.current && <option value="">{themeTitle}</option>}
-            <option value="new">Novo tema</option>
+            {savedId.current ? <option value="new">Novo tema</option> : <option value="">{themeTitle}</option>}
             {others.map((t) => <option key={t.id} value={t.id}>{themeName(t)}</option>)}
         </select>
     );

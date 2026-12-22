@@ -42,7 +42,8 @@ export default function ReportsView({ c, onClose, escRef }) {
     const historyRead = useQuery({ queryKey: ["console", "reports", "history"], queryFn: () => keryx.entities.SongHistory.list("-played_at", 5000) });
     const songs = songsRead.data ?? EMPTY;
     const history = historyRead.data ?? EMPTY;
-    const services = useQuery({ queryKey: ["console", "reports", "services"], queryFn: () => keryx.entities.Service.list("-date", 500) }).data ?? EMPTY;
+    const servicesRead = useQuery({ queryKey: ["console", "reports", "services"], queryFn: () => keryx.entities.Service.list("-date", 500) });
+    const services = servicesRead.data ?? EMPTY;
     const since = useMemo(() => periodStart(period), [period]);
     const top = useMemo(() => topSongs(history, since), [history, since]);
     const cats = useMemo(() => playsByCategory(history, songs, since), [history, songs, since]);
@@ -98,8 +99,9 @@ export default function ReportsView({ c, onClose, escRef }) {
                     </section>
                     <section className="rp-card">
                         <div className="listhead"><span className="kx-section">Cultos por mês <span className="kx-count">· {periodLabel}</span></span></div>
+                        {!servicesRead.data && <div className="rp-empty kx-meta">{emptySay([servicesRead], "")}</div>}
                         <div className="rp-cols">
-                            {months.map((m) => (
+                            {servicesRead.data && months.map((m) => (
                                 <div key={m.key} className="rp-col" title={`${m.label}: ${m.count}`}><span className="rp-col-n">{m.count}</span><span className="rp-col-t"><i style={{ height: `${(m.count / maxServices) * 100}%` }} /></span><span className="rp-col-l">{m.label}</span></div>
                             ))}
                         </div>

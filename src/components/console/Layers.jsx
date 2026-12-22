@@ -218,8 +218,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
     const fundoTitle = () => {
         const now = fundoNow(cur);
         if (!now) return "Nada no Fundo";
-        if (now.from === "culto") return `No Fundo: o papel de parede do culto · ${bgLabel(cur.background, GEN_NAMES)}`;
-        if (now.from === "igreja") return `No Fundo: o papel de parede da igreja · ${bgLabel(cur.background, GEN_NAMES)}`;
+        if (now.from !== "item") return `No Fundo: o ${now.title[0].toLowerCase()}${now.title.slice(1)} · ${bgLabel(cur.background, GEN_NAMES)}`;
         return now.title ? `No Fundo: fundo de “${now.title}”` : "No Fundo: o fundo do item no ar";
     };
     const fundoItems = [
