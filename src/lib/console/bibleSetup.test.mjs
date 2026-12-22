@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup } from "./bibleSetup.js";
+import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup, installedChanged } from "./bibleSetup.js";
 import { BIBLE_VERSIONS } from "../bibleBooks.js";
 import { editionList } from "../bibleEditions.js";
 
@@ -76,4 +76,15 @@ test("the version in use after the answer", () => {
     assert.equal(defaultAfterSetup("NVI", ["ARA"], { NVI: 31000 }), null);
     assert.equal(defaultAfterSetup("NVI", []), null);
     assert.equal(defaultAfterSetup("", ["ARA"]), "ARA");
+});
+
+test("installedChanged: each edition that arrives counts, not only the end of the downloads", () => {
+    const wanted = { ...none, asked: "2026-12-20T12:00:00Z", wanted: ["NVI", "ARA"], pending: ["NVI", "ARA"] };
+    const partial = { ...wanted, pending: ["ARA"], done: ["NVI"], installed: { NVI: 31105 }, finished: false };
+    assert.equal(installedChanged(wanted, partial), true, "the NVI came, the ARA still waits");
+    assert.equal(installedChanged(partial, { ...partial, installing: "ARA" }), false, "only the progress moved");
+    assert.equal(installedChanged(partial, { ...partial, installed: { ARA: 31104, NVI: 31105 } }), true);
+    assert.equal(installedChanged({ ...none, installed: { ARA: 1, NVI: 2 } }, { ...none, installed: { NVI: 2, ARA: 1 } }), false, "the order does not matter");
+    assert.equal(installedChanged(partial, { ...partial, installed: {} }), true, "one that left");
+    assert.equal(installedChanged(null, partial), false, "the first answer is not a change");
 });

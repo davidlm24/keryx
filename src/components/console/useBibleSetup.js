@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetInstalledVersions } from "@/lib/bibleText";
-import { finishedWords } from "@/lib/console/bibleSetup";
+import { finishedWords, installedChanged } from "@/lib/console/bibleSetup";
 
 // Bíblias neste computador (owner 2026-10-27): the state of the first
 // opening's question and of the downloads it started, pushed by the main
@@ -13,15 +13,18 @@ export function useBibleSetup({ say = null } = {}) {
     const bridge = useRef(typeof window !== "undefined" ? window.keryxDesktop?.bible || null : null);
     const [state, setState] = useState(null);
     const sawRef = useRef(false);
+    const lastRef = useRef(null);
     const sayRef = useRef(say);
     sayRef.current = say;
 
     const take = useCallback((s) => {
         if (!s || typeof s !== "object") return;
+        // Each edition that comes, not only the last (DEZ-195).
+        if (installedChanged(lastRef.current, s)) forgetInstalledVersions();
+        lastRef.current = s;
         if (s.installing || s.pending?.length) sawRef.current = true;
         else if (s.finished && sawRef.current) {
             sawRef.current = false;
-            forgetInstalledVersions();
             const words = finishedWords(s);
             if (words) sayRef.current?.(words);
         }

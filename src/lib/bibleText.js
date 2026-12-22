@@ -45,9 +45,17 @@ export async function readChapter(wanted, book, chapter) {
     return readByPlan(plan, (edition) => getChapter(edition, book, chapter));
 }
 
+// What is installed here changed (a download that ended, Configurações, an
+// own file, another window): read it again, and whoever shows a chapter too.
+const installWatchers = new Set();
+export function onInstalledChange(fn) {
+    installWatchers.add(fn);
+    return () => { installWatchers.delete(fn); };
+}
 export function forgetInstalledVersions() {
     installedCache = null;
     ownCache = null;
+    for (const fn of installWatchers) fn();
 }
 
 // The editions the church installed from its own files (BibleEdition rows,

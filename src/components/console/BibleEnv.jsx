@@ -18,7 +18,7 @@ import { editionCredit, editionOption, versionGroups, installableEditions } from
 import OwnBibleDialog from "./settings/OwnBibleDialog";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
-import { useBibleEditions } from "./useBibleEditions";
+import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
 import { restoreArgs } from "@/lib/console/restore";
@@ -184,8 +184,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const pickTheme = useLibraryPicker();
     // The same chooser as Música › Bíblia › Tema da Bíblia… (themeActions.js).
     const chooseTheme = () => chooseBibleTheme({ getC: () => live.current.c, pick: pickTheme, themes, touchAir: () => canTouchAir() });
-    // Bumped after an install, so the installed list and the version are read again.
-    const [installRev, setInstallRev] = useState(0);
+    // After an install, wherever it was made, the installed list, the version
+    // and the chapter are read again (DEZ-195).
+    const installRev = useInstalledRev();
     const [installed, setInstalled] = useState([]);
     useEffect(() => {
         let alive = true;
@@ -220,15 +221,25 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setAnchor(nums[0] ?? null);
     }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // The chapter being read, and whether its text came: read again only
+    // because an edition was installed, it stays on screen meanwhile.
+    const reading = useRef({ key: "", came: false });
     useEffect(() => {
         if (!version) return undefined;
         let alive = true;
-        setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
+        const key = `${version}|${book}|${chapter}`;
+        const again = reading.current.key === key;
+        if (!again) {
+            reading.current = { key, came: false };
+            setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
+        }
         readChapter(version, book, chapter).then((r) => {
             if (!alive) return;
-            setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
-            if (r.fellBack) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
-        }).catch((err) => { if (alive) setError(err?.message || "Não foi possível carregar o capítulo."); });
+            setError(""); setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
+            if (r.fellBack && !reading.current.came) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
+            reading.current.came = true;
+        }).catch((err) => { if (alive && !reading.current.came) setError(err?.message || "Não foi possível carregar o capítulo."); });
+        if (again) return () => { alive = false; };
         // Walking search results does not fill "Recentes".
         const recent = modeRef.current === "buscar" ? (mem.recent || []) : [[book, chapter], ...(mem.recent || []).filter(([b, ch]) => !(b === book && ch === chapter))].slice(0, 6);
         const { version: _v, bookNames: _n, ...kept } = mem;
@@ -249,15 +260,16 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const [pairRead, setPairRead] = useState(null); // { key, version, verses } | { key, failed }
     // Since when this chapter's is asked for, and its answer on the way: a
     // send does not wait for it (needsPair below), + Setlist does.
-    const pairAsked = useRef({ key: "", at: 0, answer: null });
+    const pairAsked = useRef({ key: "", at: 0, answer: null, came: true });
     useEffect(() => {
         if (!second || !ver) return undefined;
         let alive = true;
         const answer = readChapter(second, book, chapter)
             .then((r) => (r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true }))
             .catch(() => ({ key: pairKey, failed: true }));
-        pairAsked.current = { key: pairKey, at: pairAsked.current.key === pairKey ? pairAsked.current.at : keryx.live.now(), answer };
-        answer.then((r) => { if (alive) setPairRead(r); });
+        const last = pairAsked.current;
+        pairAsked.current = { key: pairKey, at: last.key === pairKey && !last.came ? last.at : keryx.live.now(), answer, came: false };
+        answer.then((r) => { if (alive) { pairAsked.current.came = true; setPairRead(r); } });
         return () => { alive = false; };
     }, [second, book, chapter, ver, installRev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pair = second && pairRead?.key === pairKey && !pairRead.failed ? pairRead : null;
@@ -394,7 +406,6 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             // showing the old fallback), and the chapter with it.
             forgetInstalledVersions();
             setWanted(v);
-            setInstallRev((n) => n + 1);
         } catch (err) { c.say(err?.message || `Não foi possível instalar a ${v}.`); }
     };
     const toggleFav = async () => {
@@ -891,7 +902,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             <DockView {...dockProps} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
             {/* Instalar uma edição própria… from the (+): the dialog of Configurações › Bíblia e músicas. */}
             <OwnBibleDialog open={ownOpen} taken={editions.map((v) => v.id)} bible={bibleBridge.current} say={c.say}
-                onInstalled={() => { forgetInstalledVersions(); setInstallRev((n) => n + 1); }} onClose={() => setOwnOpen(false)} />
+                onInstalled={forgetInstalledVersions} onClose={() => setOwnOpen(false)} />
         </>
     ) : null;
 

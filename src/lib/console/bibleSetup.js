@@ -89,3 +89,9 @@ export function defaultAfterSetup(current, chosen, installed = {}) {
     if (current && (list.includes(current) || installed?.[current] > 0)) return null;
     return list[0] || null;
 }
+
+// Whether what is installed here changed between two states of the setup
+// (partial results too: one edition came, the others still wait), so what
+// reads the Bíblia looks again. The first state of a window changes nothing.
+const installedKey = (s) => Object.entries(s?.installed || {}).filter(([, n]) => n > 0).map(([v, n]) => `${v}:${n}`).sort().join(",");
+export const installedChanged = (before, after) => Boolean(before && after) && installedKey(before) !== installedKey(after);
