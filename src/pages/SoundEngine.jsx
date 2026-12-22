@@ -7,7 +7,7 @@ import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { usePrefs } from "@/hooks/useUser";
 import { leavingAudio, screenExitMs, videoExitMs } from "@/lib/exitFade";
-import { soundPlan, mediaSoundOf, heard } from "@/lib/soundPlan";
+import { soundPlan, mediaSoundOf, heard, heardSince } from "@/lib/soundPlan";
 import { ringBell } from "@/lib/bell";
 import { applySink, setSoundSink } from "@/lib/soundSink";
 
@@ -26,8 +26,9 @@ import { applySink, setSoundSink } from "@/lib/soundSink";
 export default function SoundEngine() {
     const live = useLiveState();
     useSoundOut();
-    const [since] = useState(() => keryx.live.now());
-    const plan = soundPlan(live, keryx.live.now(), since);
+    const since = useRef(null);
+    since.current = heardSince(since.current ?? keryx.live.now(), live);
+    const plan = soundPlan(live, keryx.live.now(), since.current);
     const [, setTick] = useState(0);
 
     // The media layer and the video channel, and what they leave fading out

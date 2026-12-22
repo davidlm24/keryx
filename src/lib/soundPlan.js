@@ -30,6 +30,9 @@ export const heard = (live) => (live && live.screen !== "show" ? { ...live, scre
 // `since`: when the engine opened. An aviso or a track on air from before it
 // (KERYX opens again on the Tela preta) starts no sound under the cover; the
 // channels and the media come back paused by themselves (restoreState).
+// Seen uncovered once, all of it has started: a cover later stops none of it,
+// nor does the chime ring again when it comes off (`since` 0, heardSince).
+export const heardSince = (since, live) => (live?.screen === "show" ? 0 : since);
 export function soundPlan(live, now = 0, since = 0) {
     const layer = mainLayer(heard(live));
     const starts = (at) => at >= since || mainLayer(live) === layer;

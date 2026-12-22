@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { soundPlan, mediaSoundOf, heard, BELL_MS } from "./soundPlan.js";
+import { soundPlan, mediaSoundOf, heard, heardSince, BELL_MS } from "./soundPlan.js";
 import { screenExitMs, videoExitMs } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
 
@@ -49,6 +49,21 @@ test("KERYX opens on Tela preta: an aviso left on air from before does not sound
     assert.equal(quiet.notice, null);
     assert.equal(quiet.chime, null);
     assert.ok(soundPlan(applyOp(back, "screen.set", { mode: "show" }, T0 + 61_000), T0 + 61_000, T0 + 60_000).notice, "it does once the screens show it");
+});
+
+test("an aviso the engine found on air uncovered sounds on under a cover, and its chime rings once", () => {
+    // The engine opened (or was made again) after it went up.
+    const on = run([["communication.show", { item: { type: "announcement", text: "Oi", background_audio: "/media/x.mp3", sound_alert: true } }]]);
+    let since = T0 + 60_000;
+    const plan = (st) => { since = heardSince(since, st); return soundPlan(st, T0 + 61_000, since); };
+    const first = plan(on);
+    assert.ok(first.notice);
+    const black = applyOp(on, "screen.set", { mode: "black" }, T0 + 61_000);
+    assert.deepEqual(plan(black), first, "nothing stops");
+    assert.deepEqual(plan(applyOp(black, "screen.set", { mode: "show" }, T0 + 62_000)), first);
+    // The live state not read yet, or covered since it opened: still waiting.
+    assert.equal(heardSince(5, null), 5);
+    assert.equal(heardSince(5, black), 5);
 });
 
 test("the video and audio channels always sound, under Tela preta too", () => {
