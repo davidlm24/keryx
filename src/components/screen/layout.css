@@ -24,6 +24,10 @@
 .kl-el.is-inline.kl-al-center { justify-content: center; } .kl-el.is-inline.kl-al-right { justify-content: flex-end; }
 .kl-el.is-inline .kl-lab { width: auto; }
 .kl-el.is-inline .kl-v { flex: 0 1 auto; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+/* A short value is read whole and its label gives way: on a tablet of 768 px
+   the time in the song read "9:…" beside the whole of its label. */
+.kl-el.is-inline:is(.kl-song_time, .kl-song_key, .kl-bpm, .kl-clock, .kl-timer, .kl-service_time, .kl-air_for) > .kl-lab { flex-shrink: 1; min-width: 0; }
+.kl-el.is-inline:is(.kl-song_time, .kl-song_key, .kl-bpm, .kl-clock, .kl-timer, .kl-service_time, .kl-air_for) > .kl-v { flex-shrink: 0; max-width: 100%; }
 /* A small screen (Telas e saídas' cards, the Multiview, a narrow tablet:
    owner 2026-11-12, M = A): the chips keep only their values. */
 @container (max-width: 520px) { .kl-el.is-inline .kl-lab { display: none; } }
@@ -70,6 +74,8 @@
 /* The Projeção element: the output's own renderer filling the element. */
 .kl-screen { display: block; }
 .kl-screen > .ks.ks-fill { position: absolute; }
+/* Tela preta or the Logo over a public screen's whole drawing (coversDrawing). */
+.kl-cover { position: absolute; inset: 0; z-index: 1; /* after the elements: above them */ }
 .kl-monitor { container-type: size; }
 .kl-mon { position: relative; width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; margin: auto; border-radius: 1.4cqmin; overflow: hidden; background: var(--screen-bg, #000); box-shadow: 0 0 0 1px var(--line); container-type: inline-size; isolation: isolate; }
 .kl-al-left .kl-mon { margin-left: 0; } .kl-al-right .kl-mon { margin-right: 0; }

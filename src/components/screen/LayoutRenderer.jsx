@@ -12,7 +12,7 @@ import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, noItemsText, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, noItemsText, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, coversDrawing, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -85,6 +85,7 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
     const cue = stage === undefined ? null : stageCue(stage, nowMs);
     const cueDock = cue ? alertDock(layout.elements, "top", isShown) : null;
     const cueCut = new Set(cueDock?.cut || []);
+    const covered = coversDrawing(screen, { teacher, ghost });
     return (
         <div className={`kl ${embed ? "kl-box" : "kl-fill"}`} style={style}>
             {image && <div className="kl-bg" style={{ backgroundImage: `url(${image})`, "--kl-dim": bg.dim }} />}
@@ -98,7 +99,7 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
                 const byCue = cueCut.has(el.id);
                 return <Element key={el.id} el={el} rect={rect} cut={byCue ? "top" : cut.has(el.id) ? cutSide : ""} kaH={byCue ? STAGE_H : kaH} ctx={ctx} state={state} logoUrl={logoUrl} embed={embed} motion={motion} transpose={transpose} setTranspose={setTranspose} screen={screen} audio={audio} />;
             })}
-            {alert && (dock && (dock.top || dock.bottom)
+            {alert && !covered && (dock && (dock.top || dock.bottom)
                 ? <div className="kl-alert" style={{ top: `${dock.top}%`, bottom: `${dock.bottom}%` }}><AlertBar alert={alert} /></div>
                 : <AlertBar alert={alert} />)}
             {cue && (
@@ -108,6 +109,7 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
                     </div>
                 </div>
             )}
+            {covered && <div className="kl-screen kl-cover"><ScreenRenderer fill state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} /></div>}
             {children}
         </div>
     );

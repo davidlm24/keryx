@@ -10,7 +10,8 @@ import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
     findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
-import { upgradeDesign, DESIGN_V } from "./layouts.js";
+import { upgradeDesign, DESIGN_V, coversDrawing } from "./layouts.js";
+import { prefState } from "./outputPrefs.js";
 import { shift } from "../../electron/liveClock.cjs";
 import { whenLabel, ghostReason } from "./layoutEditor.js";
 
@@ -68,6 +69,27 @@ test("a public screen's own drawing shows an activity as the class sees it; the 
     // A song is the same everywhere, its notes included.
     assert.deepEqual(at(song()), { ...at(song(), true), step: 0 });
 });
+test("Tela preta and the Logo cover a public screen's whole drawing, and the eye takes its text; the Palco keeps both", () => {
+    for (const screen of ["black", "logo"]) {
+        const live = applyOp(song(), "screen.set", { mode: screen }, T0);
+        assert.equal(coversDrawing(live), true, screen);
+        assert.equal(coversDrawing(live, { teacher: true }), false, "the musicians go on reading");
+        assert.equal(coversDrawing(live, { ghost: true }), false, "the editor's canvas stays in sight");
+    }
+    assert.equal(coversDrawing(song()), false);
+    assert.equal(coversDrawing(null), false);
+    // A screen that only receives avisos is never covered (prefState).
+    const covered = applyOp(song(), "screen.set", { mode: "black" }, T0);
+    assert.equal(coversDrawing(prefState("/CommunicationProjection", covered, null)), false);
+    assert.equal(coversDrawing(prefState("/LyricProjection", covered, null)), true);
+    // Camadas' eye on Texto principal.
+    const eye = applyOp(song(), "layers.hide", { layer: "content" }, T0);
+    const says = (type, opts) => elementText(normalizeElement({ type }), layoutContext({ live: eye, now: T0, ...opts }));
+    assert.equal(says("title"), "", "the church sees no text");
+    assert.equal(says("title", { teacher: true }).split("\n")[0], song().content.title);
+    assert.equal(layoutContext({ live: eye, now: T0 }).current, null);
+});
+
 test("a picture material's notes reach the Palco's Notas, and no public drawing (DEZ-340)", () => {
     const stage = stageFromMaterial({ id: "m1", type: "image", title: "Viagens de Paulo", image_url: "keryx-media://mapa.jpg", description: " Mostrar Antioquia " });
     assert.equal(stage.notes, "Mostrar Antioquia");
