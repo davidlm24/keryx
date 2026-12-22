@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cssFallback } from "@/lib/generatorLook";
 import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 
@@ -202,8 +202,9 @@ export default function GeneratorBackground({ gen, animate = true }) {
         return () => ro?.disconnect();
     }, [gen, animate, ready]);
 
-    // Moving: its own renderer and frame loop.
-    useEffect(() => {
+    // Moving: its own renderer and frame loop. Before the paint, so the copy
+    // fading out never shows an empty canvas first.
+    useLayoutEffect(() => {
         if (!animate || !ready) return undefined;
         const canvas = ref.current;
         if (!canvas) return undefined;
@@ -223,7 +224,9 @@ export default function GeneratorBackground({ gen, animate = true }) {
             shownLevel = g.audio ? follow(shownLevel, getLevel()) : 0;
             if (!r.draw(g, t, shownLevel) && !r.lost()) setNoGl(true);
         };
-        const t0 = performance.now();
+        // One clock per window: the copy fading out goes on from this moment (DEZ-205).
+        const { clock } = shaders;
+        clock.take(performance.now());
         let raf = 0, last = 0;
         const frame = (ts) => {
             raf = requestAnimationFrame(frame);
@@ -232,9 +235,9 @@ export default function GeneratorBackground({ gen, animate = true }) {
             if (ts - last < 1000 / FPS - 4) return;
             if (last) pace.add(ts - last);
             last = ts;
-            draw((ts - t0) / 1000);
+            draw(clock.at(ts));
         };
-        const start = () => { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
+        const start = () => { if (!raf && !document.hidden) { last = 0; pace.reset(); raf = requestAnimationFrame(frame); } };
         const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
         const onVisible = () => (document.hidden ? stop() : start());
         const onLost = (e) => { e.preventDefault(); stop(); };
@@ -245,14 +248,15 @@ export default function GeneratorBackground({ gen, animate = true }) {
         if (gen.audio) listenSystemLevel();
         const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
             resize();
-            draw((performance.now() - t0) / 1000);
+            draw(clock.at(performance.now()));
         }) : null;
         if (canvas.parentElement) observer?.observe(canvas.parentElement);
         resize();
-        draw(0);
+        draw(clock.at(performance.now()));
         start();
         return () => {
             stop();
+            clock.release(performance.now());
             observer?.disconnect();
             canvas.removeEventListener("webglcontextlost", onLost);
             canvas.removeEventListener("webglcontextrestored", onRestored);
