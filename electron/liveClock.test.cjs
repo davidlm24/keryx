@@ -110,6 +110,35 @@ test("the time a tool, an aviso and the palco's message have left stays the same
     near((doc.serverNow - rules.airedAt(doc.communication)) / 1000, 60, "its count goes on");
 });
 
+// The PC with a dead battery: it starts years behind, KERYX opens with it and
+// the Wi-Fi puts the clock right a minute later.
+test("KERYX opened with the clock behind: what the last service left keeps its time", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    live.call("tool.show", { mode: "timer", durationMs: 5 * MIN });
+    const saved = live.get();
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-clock-")), "live.json");
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const right = pc.wall + 7 * 24 * 60 * MIN;
+    pc.wall = Date.UTC(2015, 0, 1);
+    const next = createLive({ file, rules, now: () => pc.wall, steady: () => pc.steady, log: () => {} });
+    const opened = next.get();
+    next.call("audio.show", { kind: "audio", url: FILE, title: "Prelúdio" });
+    pc.pass(MIN);
+    pc.wall = right;
+    next.settle();
+    const doc = next.get();
+    assert.deepEqual([doc.session, doc.tool], [opened.session, opened.tool], "last week's service and its timer are last week's");
+    assert.equal(rules.airedAt(doc.content), saved.content.startedAt);
+    near((doc.serverNow - rules.airedAt(doc.audio)) / 1000, 60, "what this run put on air counts on");
+    near(rules.livePosition(doc.audio.playback, doc.serverNow), 60, "and plays on");
+    next.call("session.end");
+    next.call("tool.show", { mode: "timer", durationMs: 5 * MIN });
+    pc.wall -= MIN;
+    next.settle();
+    near(rules.toolTime(next.get().tool, next.get().serverNow) / 1000, 300, "a new timer goes with the clock");
+});
+
 test("the two clocks a little apart, or read far apart, move nothing", async () => {
     const pc = computer();
     const { live } = await onAir(pc);

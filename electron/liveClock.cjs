@@ -34,21 +34,23 @@ const plus = (o, ms, ...keys) => {
     return out;
 };
 const playbackPlus = (p, ms) => (p ? { ...plus(p, ms, "at"), ...(p.ramp ? { ramp: plus(p.ramp, ms, "at") } : {}) } : p);
-const movedBy = (l, ms) => ({ ...l, moved: (l.moved || 0) + ms });
 
-// The state after the clock moved `ms` (back: negative).
-function shift(state, ms) {
+// The state after the clock moved `ms` (back: negative). `was`: what it said
+// just before. A time later than that is of a run before, written with the
+// clock right (a PC that started years behind): it is right as it is.
+function shift(state, ms, was = Infinity) {
     const next = { clockMoved: (state.clockMoved || 0) + ms };
-    for (const k of ["media", "video", "audio"]) if (state[k]) next[k] = { ...movedBy(state[k], ms), playback: playbackPlus(state[k].playback, ms) };
+    const movedBy = (l) => ({ ...l, ...((l.startedAt ?? l.shownAt ?? 0) + (l.moved || 0) > was ? {} : { moved: (l.moved || 0) + ms }) });
+    for (const k of ["media", "video", "audio"]) if (state[k]) next[k] = { ...movedBy(state[k]), playback: playbackPlus(state[k].playback, ms) };
     const c = state.content;
     if (c) {
-        next.content = movedBy(c, ms);
+        next.content = movedBy(c);
         if (c.follow?.clock) next.content.follow = { ...c.follow, clock: plus(c.follow.clock, ms, "at") };
         if (c.revealed) next.content.revealed = Object.fromEntries(Object.entries(c.revealed).map(([i, r]) => [i, plus(r, ms, "at")]));
     }
-    if (state.communication) next.communication = movedBy(state.communication, ms);
-    if (state.tool) next.tool = plus(state.tool, ms, "startedAt", "endsAt");
-    if (state.session) next.session = plus(state.session, ms, "startedAt", "itemAt");
+    if (state.communication) next.communication = movedBy(state.communication);
+    if (state.tool && !(state.tool.startedAt > was)) next.tool = plus(state.tool, ms, "startedAt", "endsAt");
+    if (state.session && !(state.session.startedAt > was)) next.session = plus(state.session, ms, "startedAt", "itemAt");
     if (state.ended) next.ended = plus(state.ended, ms, "at");
     if (state.stage) next.stage = plus(state.stage, ms, "at", "until", "flashUntil");
     if (state.leaving?.length) next.leaving = state.leaving.map((e) => ({ ...plus(e, ms, "at", "until"), item: { ...e.item, playback: playbackPlus(e.item?.playback, ms) } }));

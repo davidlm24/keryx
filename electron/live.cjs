@@ -107,7 +107,7 @@ function createLive({ file, rules, log = console.warn, now = Date.now, steady = 
     // just woke, so they hear the time again even with nothing changed.
     function settle({ slept = false } = {}) {
         const ms = clock?.jump();
-        if (ms) commit({ ...shift(state, ms), rev: state.rev + 1, updatedAt: now() });
+        if (ms) commit({ ...shift(state, ms, now() - ms), rev: state.rev + 1, updatedAt: now() });
         else if (slept) tell(snapshot());
     }
 
