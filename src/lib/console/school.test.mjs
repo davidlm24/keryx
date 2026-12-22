@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -146,4 +146,14 @@ test("attendance by day", () => {
     assert.equal(presentCount({ students: [s, { name: "Bia" }] }, day), 1);
     assert.equal(attendanceNote({ name: "Bia" }, day), "sem presença");
     assert.deepEqual(toggleAttendance(s, day).attendance, ["2026-10-04"]);
+});
+
+// DEZ-331 and EXT-004: under anything, the question is not what the class sees.
+test("the question on air is the class's only while nothing covers it, a clip of the video channel included", () => {
+    const quiz = applyOp(emptyState(0), "content.show", { kind: "text", ref: { materialId: "m" }, slides: [{ text: "Quem?", activity: { kind: "choice", options: ["a", "b"], correct: 1 } }] }, 0);
+    assert.equal(seenContent(quiz), quiz.content);
+    assert.equal(seenContent(applyOp(quiz, "screen.set", { mode: "black" }, 1)), quiz.content, "Tela preta is the operator's own cover");
+    for (const [op, args] of [["video.show", { kind: "youtube", url: "https://youtu.be/x" }], ["media.show", { kind: "video", url: "keryx-media://v.mp4" }], ["tool.show", { mode: "timer", durationMs: 60000 }], ["communication.show", { item: { text: "Oi" } }]]) assert.equal(seenContent(applyOp(quiz, op, args, 1)), null, op);
+    assert.equal(seenContent(null), null);
+    assert.equal(seenContent(emptyState(0)), null);
 });
