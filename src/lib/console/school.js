@@ -11,7 +11,7 @@
 // → on air) walks the activity without changing slide. The teacher's notes
 // (the material's description, and each question's own) stay in the
 // console and on the stage screen, never on the projector.
-import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
+import { wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
 
@@ -88,6 +88,21 @@ export function rightEmptySay(m) {
 
 const trim = (v) => String(v ?? "").trim();
 const counted = (list, i, name) => `${name}${list.length > 1 ? ` ${i + 1}` : ""}`;
+
+// A fixed shuffle of a verse's words, the order they go away in: the same
+// verse always goes the same way (a small generator seeded by the text).
+export function memorizeOrder(text) {
+    const n = wordCount(text);
+    let seed = 7;
+    for (const ch of String(text || "")) seed = (Math.imul(seed, 31) + ch.codePointAt(0)) >>> 0;
+    const order = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+}
 
 // -> the slides a material shows ([{ text, label, image_url?, activity?,
 // notes? }]); [] for video and image. `notes` is the teacher's note of that

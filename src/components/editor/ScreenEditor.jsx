@@ -15,12 +15,12 @@ import { onAirDoc } from "@/lib/console/caption";
 import {
     ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, WHEN, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
     normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, snapRect, resizeRect, moveRect, FACTORY_LAYOUTS, seedLayoutId,
-    layoutContext, elementState, designRow, whenLabel, ghostReason, NEXT_SHOWS, IMAGE_FITS, CORNERS, FILL_CLEAR,
+    layoutContext, elementState, designRow, NEXT_SHOWS, IMAGE_FITS, CORNERS, FILL_CLEAR,
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
     churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason,
-    OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE,
+    OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, whenLabel, ghostReason,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";

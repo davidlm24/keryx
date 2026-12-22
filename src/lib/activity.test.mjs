@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wordRuns, wordCount, wordsOf, blanksView, memorizeHidden, memorizeView, memorizeOrder, discussionTime, stageLines } from "./activity.js";
+import { wordRuns, wordCount, wordsOf, blanksView, memorizeHidden, memorizeView, discussionTime, stageLines, classText } from "./activity.js";
+import { memorizeOrder } from "./console/school.js";
 
 test("words and what lies between them, as written", () => {
     const runs = wordRuns("Porque Deus amou o mundo, de tal maneira…");
@@ -45,4 +46,16 @@ test("the Palco shows the teacher the answer", () => {
     assert.deepEqual(stageLines({ kind: "truefalse", correct: 1 }), ["Resposta: Falso"]);
     assert.deepEqual(stageLines({ kind: "memorize" }), []);
     assert.deepEqual(stageLines(null), []);
+});
+
+test("a slide as plain text for the class: the hidden words are gaps", () => {
+    const blanks = { text: "Porque Deus amou", activity: { kind: "blanks", blanks: [1, 2] } };
+    assert.equal(classText(blanks, 0), "Porque ____ ____");
+    assert.equal(classText(blanks, 1), "Porque Deus ____");
+    assert.equal(classText(blanks, 2), "Porque Deus amou");
+    assert.equal(classText({ text: "Deus amou", activity: { kind: "blanks", blanks: [0, 1] } }, 0), "", "not a word left");
+    assert.equal(classText({ text: "É amor", activity: { kind: "memorize", order: [1, 0], rounds: 2 } }, 1), "É ____");
+    assert.equal(classText({ text: "Santo\nSanto" }), "Santo\nSanto");
+    assert.equal(classText({ image_url: "a.jpg" }), "");
+    assert.equal(classText(null), "");
 });
