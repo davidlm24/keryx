@@ -78,11 +78,16 @@ export function fundoGoesOnNow(live) {
     return !["content", "media", "video", "tool", "communication"].some((layer) => live[layer]);
 }
 
+// Whether the screens show a Fundo whose file is gone, black, with nothing on
+// air over it: found gone during a song or with the telas travadas, or left
+// there by an item (its theme's picture) with no papel de parede to follow it.
+export const fundoGone = (live, gone = () => false) => fundoGoesOnNow(live) && Boolean(live.background) && gone(live.background.value);
+
 // What a new papel de parede (background.set's arguments, null: none) does to
 // the Fundo now: [op, args], or null for nothing. With none left because its
 // file is gone, the picture that is not there leaves the screens too.
 export function fundoOpNow(live, args, gone = () => false) {
     if (!fundoGoesOnNow(live)) return null;
     if (args) return ["background.set", args];
-    return live.background && gone(live.background.value) ? ["background.clear", {}] : null;
+    return fundoGone(live, gone) ? ["background.clear", {}] : null;
 }

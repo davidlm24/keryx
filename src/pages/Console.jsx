@@ -23,7 +23,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoOpNow } from "@/lib/console/defaultFundo";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow } from "@/lib/console/defaultFundo";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -616,13 +616,15 @@ export default function Console() {
     const padraoKey = JSON.stringify(fundoPadrao);
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
+    // One found gone while something was on air, or the telas travadas, goes as soon as it can.
+    const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
+        if (!liveReady || (padraoSent.current === padraoKey && !fundoIsGone)) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const now = fundoOpNow(c.live, fundoPadrao, cultoFiles.gone);
         if (now) c.liveOp(...now).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, fundoIsGone]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
