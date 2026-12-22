@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyHistory, record, undo, redo, breakGroup, canUndo, canRedo, historyKey, hasOwnUndo, HISTORY_LIMIT } from "./editorHistory.js";
+import { emptyHistory, record, amend, undo, redo, breakGroup, canUndo, canRedo, historyKey, hasOwnUndo, HISTORY_LIMIT } from "./editorHistory.js";
 
 // Walk a run of changes the way the editors do: each records the draft it replaced.
 const walk = (h, steps) => steps.reduce((acc, [before, opts]) => record(acc, before, opts), h);
@@ -98,4 +98,13 @@ test("which fields keep their own undo", () => {
     assert.equal(hasOwnUndo({ tagName: "BUTTON" }), false);
     assert.equal(hasOwnUndo({ tagName: "DIV", isContentEditable: true }), true);
     assert.equal(hasOwnUndo(null), false);
+});
+
+test("a change from outside the drawing reaches every step: undo and redo never bring the old one back (DEZ-111)", () => {
+    const off = (d) => ({ ...d, chords: false });
+    let r = undo(walk(emptyHistory(), [[{ x: 1, chords: true }, { group: "drag" }], [{ x: 2, chords: true }]]), { x: 3, chords: true });
+    const h = amend(r.history, off);
+    assert.deepEqual([undo(h, off(r.value)).value, redo(h, off(r.value)).value], [{ x: 1, chords: false }, { x: 3, chords: false }]);
+    r = amend(record(emptyHistory(), "a", { group: "drag" }), (d) => d);
+    assert.equal(record(r, "b", { group: "drag" }).past.length, 1, "no step of its own: the drag still folds");
 });

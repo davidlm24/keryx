@@ -66,6 +66,23 @@ export function switchReason(el, path, own) {
     return k ? `Desligado em Ajustes › Conteúdo › ${page.words[k]}. Ligue lá para ele voltar.` : "";
 }
 
+// The drawing with the switches of its Ajustes turned meanwhile (`was`, `now`:
+// the page's drawing before and after, outputPrefs pageDesign): only what the
+// switches moved, so a change not saved yet stays and the saved drawing has
+// what the screen already shows.
+export function followSwitches(design, was, now) {
+    const moved = new Map();
+    for (const e of now?.elements || []) {
+        const b = was?.elements.find((x) => x.id === e.id);
+        if (!b) continue;
+        const props = Object.fromEntries(Object.entries(e.props || {}).filter(([k, v]) => b.props?.[k] !== v));
+        const hidden = Boolean(b.hidden) !== Boolean(e.hidden) ? { hidden: Boolean(e.hidden) } : {};
+        if (Object.keys(props).length || "hidden" in hidden) moved.set(e.id, { hidden, props });
+    }
+    if (!design || !moved.size) return design;
+    return { ...design, elements: design.elements.map((e) => { const m = moved.get(e.id); return m ? { ...e, ...m.hidden, props: { ...e.props, ...m.props } } : e; }) };
+}
+
 // ---- The text bar (TextBar.jsx speaks the theme's keys) ----
 // What the bar shows for an element: its weight, align and colour under the
 // theme's names, the rest as they are.

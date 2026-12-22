@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason } from "./layoutEditor.js";
+import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches } from "./layoutEditor.js";
 import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
+import { pageDesign, normalizePref } from "./outputPrefs.js";
 
 test("locked elements retain position through group movement and alignment", () => {
     const locked = normalizeElement({ id: "locked", type: "text", x: 10, y: 10, locked: true });
@@ -245,4 +246,30 @@ test("zoom from 100 to 400 %, the arrows 0,1 % (E5)", () => {
     assert.equal(zoomWheel(1, 100), 1);
     assert.equal(zoomWheel(3.9, -100), 4);
     assert.deepEqual(NUDGE, { step: 0.1, big: 1 });
+});
+
+test("a switch of Ajustes turned while the drawing has changes reaches it, and nothing else moves (DEZ-111)", () => {
+    const page = (path, options = {}) => pageDesign(path, normalizePref({ screen_path: path, options }));
+    const el = (d, id) => d.elements.find((e) => e.id === id);
+    const seed = normalizeLayout(page("/StageView"));
+    const moved = { ...seed, elements: seed.elements.map((e) => (e.id === "palco_clock" ? { ...e, x: 5, y: 40 } : e.id === "palco_notes" ? { ...e, hidden: true } : e)) };
+    const off = followSwitches(moved, page("/StageView"), page("/StageView", { chords: false, annotations: false }));
+    assert.deepEqual([el(off, "palco_clock").x, el(off, "palco_clock").y], [5, 40], "the clock stays where it was put");
+    assert.equal(el(off, "palco_chords").hidden, true);
+    assert.deepEqual([el(off, "palco_current").props.chords, el(off, "palco_current").props.annotations], [false, false]);
+    assert.equal(el(off, "palco_notes").hidden, true, "a part hidden by its eye keeps it");
+    const back = followSwitches(off, page("/StageView", { chords: false, annotations: false }), page("/StageView"));
+    assert.deepEqual(normalizeLayout(back), normalizeLayout(moved), "turned on again");
+    assert.equal(followSwitches(moved, page("/StageView"), page("/StageView")), moved, "no switch moved: the same drawing");
+
+    const pastor = normalizeLayout(page("/PastorView"));
+    const p = followSwitches(pastor, page("/PastorView"), page("/PastorView", { next_count: 5, chords: true, video: false }));
+    assert.equal(el(p, "pastor_next").props.count, 5);
+    assert.deepEqual([el(p, "pastor_monitor").props.chords, el(p, "pastor_monitor").props.video], [true, false]);
+    // An untouched drawing becomes the page's own again, whatever was turned.
+    for (const [path, options] of [["/StageView", { clock: false, next: false }], ["/PastorView", { clock: false, next_count: 0 }]]) {
+        const fresh = normalizeLayout(page(path, options));
+        assert.deepEqual(normalizeLayout(followSwitches(normalizeLayout(page(path)), page(path), page(path, options))).elements, fresh.elements, path);
+    }
+    assert.equal(followSwitches(null, null, page("/StageView")), null);
 });
