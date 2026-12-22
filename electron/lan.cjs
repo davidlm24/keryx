@@ -643,7 +643,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         clients.add(client);
         req.on("close", () => clients.delete(client));
         if (screenId) {
-            if (url.searchParams.get("picked") === "1" && screen) screens.setPage(screenId, screen);
+            if (url.searchParams.get("picked") === "1" && screen) screens.picked(screenId, screen);
             else {
                 screens.seen(screenId);
                 const kept = screens.get(screenId)?.page || "";

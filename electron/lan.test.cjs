@@ -8,9 +8,9 @@ const schema = require("./db/schema.json");
 const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, REMOTE_ACTIONS } = require("./lan.cjs");
 const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
-const { createDevices } = require("./phoneDevices.cjs");
+const { createDevices, hashOf } = require("./phoneDevices.cjs");
 
-async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false } = {}) {
+async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, diskRefuses = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lan-"));
     const dist = path.join(root, "dist");
     fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
@@ -29,7 +29,7 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     const store = createStore({ file: ":memory:", schema, log: () => {} });
     const cfg = { ...config };
     // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
-    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { cfg.devices = rows; } }) : null;
+    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { if (diskRefuses) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
     const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs });
     return { lan, store, live, cfg, devices };
@@ -974,4 +974,21 @@ test("relayRole: control, team and pulpit go as they are; anything else is the C
     assert.equal(relayRole("team"), "team");
     assert.equal(relayRole("control"), "control");
     for (const odd of [undefined, null, "", "admin", "toString"]) assert.equal(relayRole(odd), "control", String(odd));
+});
+
+// DEZ-438: the full disk of a service day; the phone was paired weeks ago.
+test("parear: with a disk that refuses every save the paired phone still opens its page, watches and commands", async (t) => {
+    const secret = "k".repeat(43);
+    const at = new Date(Date.now() - 86400000).toISOString();
+    const row = { id: "0123456789abcdef", role: "control", name: "Celular do João", hash: hashOf(secret), createdAt: at, lastSeen: at, agent: "Android" };
+    const f = await started({ ...TEAM, devices: [row] }, { pairing: true, diskRefuses: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    const cookie = `keryx_dev=${row.id}.${secret}`;
+    assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);
+    const res = await fetch(`${f.base}/api/remote`, { method: "POST", headers: { "content-type": "application/json", "x-keryx": "1", cookie }, body: JSON.stringify({ v: 2, action: "next", args: {} }) });
+    assert.equal(res.status, 200);
+    const stream = await fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
+    assert.equal(stream.status, 200);
+    assert.equal(f.lan.clients()[0].deviceId, row.id);
+    await stream.body.cancel();
 });

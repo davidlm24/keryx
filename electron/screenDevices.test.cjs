@@ -49,6 +49,17 @@ test("seen: a new screen is saved at once, then at most every 10 minutes; flush 
     assert.equal(box.writes, writes + 2, "past 10 minutes: saved");
 });
 
+test("a disk that refuses the save never costs a screen its stream; what the operator asks still says so (DEZ-438)", () => {
+    const logs = [];
+    const refused = () => { throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); };
+    const screens = createScreens({ load: () => ({}), save: refused, pages: PAGES, log: (m) => logs.push(m) });
+    assert.doesNotThrow(() => screens.seen(ID));
+    assert.doesNotThrow(() => screens.picked(ID, "/StageView"));
+    assert.match(logs.join(), /EPERM/);
+    assert.doesNotThrow(() => screens.flush());
+    assert.throws(() => screens.rename(ID, "TV do palco"), /EPERM/);
+});
+
 test("normalizeScreens: bad rows, unknown pages and stale screens go; 30 at most", () => {
     const now = Date.parse("2026-11-15T19:00:00Z");
     const pages = new Set(PAGES);

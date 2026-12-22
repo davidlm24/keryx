@@ -1099,18 +1099,16 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", () => app.quit());
 app.on("will-quit", () => {
-    if (soundEngine) soundEngine.stop();
-    if (videoCuts) videoCuts.stop();
-    if (sync) sync.stop();
-    if (gerarInbox) gerarInbox.stop();
-    if (gerarOutbox) gerarOutbox.stop();
-    if (gerarLibrary) gerarLibrary.stop();
-    if (gerar) gerar.stop();
-    if (youtube) youtube.stop();
-    if (network) network.stop();
+    // One that fails never keeps what is on air, the marker or the backup
+    // below from being put away.
+    for (const part of [soundEngine, videoCuts, sync, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
+        try { if (part) part.stop(); } catch (err) { logger.warn(`[keryx] ao fechar: ${err && err.message}`); }
+    }
     if (live) live.flush();
     // A normal quit: nothing to recover, and the watchdog lets it go.
     if (runMarker) runMarker.clear();
+    // Last word of this computer's settings: a save the disk refused gets one more try.
+    if (appSettings) appSettings.flush();
     if (system) {
         try {
             system.backupNow("ao fechar");
