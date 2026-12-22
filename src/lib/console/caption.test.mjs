@@ -96,6 +96,12 @@ test("refusedNow: the pill says the YouTube refusal until anything else happens"
     const gone = applyOp(applyOp(emptyState(1), "media.show", file, 10), "media.clear", { refused: 4, url: file.url }, 20);
     assert.equal(refusedNow(gone), "O arquivo não abriu");
     assert.deepEqual([pillState({ doc: gone }).state, pillState({ doc: gone }).word], ["warn", "Não abriu"]);
+    // A list of audios went on to its next one: it plays, and the pill says no more.
+    const songs = [{ kind: "audio", url: "keryx-media://a.mp3" }, { kind: "audio", url: "keryx-media://b.mp3" }];
+    const list = (at, from) => applyOp(from || applyOp(emptyState(1), "audio.playlist", { items: songs }, 10), "audio.advance", { fromIndex: from ? 1 : 0, refused: 4 }, at);
+    assert.equal(refusedNow(list(20)), null);
+    assert.equal(pillState({ doc: list(20) }).word, "No ar");
+    assert.equal(refusedNow(list(30, list(20))), "O arquivo não abriu", "the last of the list: nothing plays");
 });
 
 test("pillState: the Programa's pill says its state in a word (owner 2026-11-30, quadro 4 = B)", () => {

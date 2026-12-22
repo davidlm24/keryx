@@ -25,10 +25,12 @@ export const onAirDoc = (doc) => (doc && (doc.video || mainLayer(doc) !== "none"
 // The Programa's pill right after an output took off what would not play
 // (live.refused, owner 2026-10-27, mockup board 5): amber "YouTube recusou o
 // vídeo", or for a file "O arquivo não abriu" (FUNC-003), while nothing is on
-// the screens and nothing has changed since.
+// the screens and nothing has changed since. A list of audios that went on to
+// its next one is playing: nothing to say.
 export const isFileRefusal = (refused) => ["video", "audio"].includes(refused?.kind);
 export function refusedNow(doc) {
     if (!doc?.refused || doc.refused.at !== doc.updatedAt || mainLayer(doc) !== "none" || doc.video) return null;
+    if (doc.refused.layer === "audio" && doc.audio && !doc.audio.playback?.paused) return null;
     return isFileRefusal(doc.refused) ? "O arquivo não abriu" : "YouTube recusou o vídeo";
 }
 
