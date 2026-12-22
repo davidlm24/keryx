@@ -130,9 +130,18 @@ const times = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // The band after the cuts were read (quadro D): its look (`warn` when the
 // count does not match), its words, the buttons it offers (`use`: the main
-// action's label; `crop`: Marcar a faixa do texto…).
-export function cutsBand(found, count, { cropped = false } = {}) {
+// action's label; `crop`: Marcar a faixa do texto…). `found`: the cuts Usar
+// os cortes would use, the ones cutsInRange leaves (DEZ-124: it counted the
+// whole file's, and promised what the plan did not do); `read`: all of them.
+export function cutsBand(found, count, { cropped = false, read = found } = {}) {
     const where = cropped ? " na faixa do texto" : "";
+    if (!found && read) {
+        return {
+            kind: "none", warn: true, use: "", crop: false,
+            title: "Nenhum corte entre o Início e o Fim",
+            text: `O vídeo tem ${cutsCount(read)}${where}, fora desse trecho. Confira o Início e o Fim, ou marque os slides com Espaço.`,
+        };
+    }
     if (!found) {
         return {
             kind: "none", warn: true, use: "", crop: true,

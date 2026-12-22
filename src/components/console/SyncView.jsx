@@ -1055,11 +1055,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         {host?.canUnlink && media && <Btn small onClick={() => { leaveFile(""); clk.current = { base: 0, at: null }; setMedia(""); }}>Desvincular mídia</Btn>}
                         {picking && <PlaybackPicker anchorRef={pickAnchor} media={libMedia} current={media} onPick={chooseMedia} onClose={() => setPicking(false)} onComputer={() => { setPicking(false); fileRef.current?.click(); }} />}
                         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; fromComputer(f); }} />
-                        {video && n > 0 && !mediaOnly && <CutsButton vc={vc} />}
+                        {video && n > 0 && !mediaOnly && <CutsButton vc={vc} found={cutsHere?.length} />}
                         {video && n > 0 && !mediaOnly && <Seg small label="Visualização" value={sideBySide ? "lado" : "sobre"} onChange={(v) => { const next = v === "lado"; setSideBySide(next); try { localStorage.setItem("keryx.sync.sideBySide", next ? "1" : "0"); } catch { /* preference is optional */ } }} options={[["sobre", "Sobrepostos"], ["lado", "Lado a lado"]]} />}
                         <Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} />
                     </>} bodyStyle={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)" }}>
-                        <CutsNotes vc={vc} count={byLine ? slideOf.length : n} offer={cutsOffer && !aligned && rec === null}
+                        <CutsNotes vc={vc} found={cutsHere?.length} count={byLine ? slideOf.length : n} offer={cutsOffer && !aligned && rec === null}
                             onUse={takeCuts} onDismiss={() => setCutsOffer(false)}
                             cropping={Boolean(cropping)} onCrop={() => { setCropping(vc.crop || CROP_START); pause(); }} onCropRead={readCrop} onCropCancel={() => setCropping(null)} />
                         {sug && (

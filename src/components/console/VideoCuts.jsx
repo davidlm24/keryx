@@ -72,9 +72,10 @@ export function useVideoCuts({ media, video, mediaOnly, slides, failed, duration
     return { cuts, reading, error, crop, why, find, cancel, clearError: () => setError("") };
 }
 
-// The header's door (D2 = B): the button until read, then "18 cortes".
-export function CutsButton({ vc }) {
-    if (vc.cuts) return <span className="kx-meta sync-cuts-n" title="Os cortes da imagem: os triângulos na régua. Gravando, o Espaço gruda no mais próximo (Alt + Espaço marca exato)">{cutsCount(vc.cuts.length)}</span>;
+// The header's door (D2 = B): the button until read, then "18 cortes": the
+// `found` between the Início and the Fim, the triangles on the ruler.
+export function CutsButton({ vc, found = 0 }) {
+    if (vc.cuts) return <span className="kx-meta sync-cuts-n" title="Os cortes da imagem: os triângulos na régua. Gravando, o Espaço gruda no mais próximo (Alt + Espaço marca exato)">{cutsCount(found)}</span>;
     return <Btn small disabled={Boolean(vc.why) || Boolean(vc.reading)} onClick={() => vc.find()} title={vc.why || "Para um vídeo que já traz a letra: acha onde a imagem muda, para as marcas grudarem ali"}><Icon name="scissors" size={12} />Achar os cortes da letra</Btn>;
 }
 
@@ -82,7 +83,7 @@ export function CutsButton({ vc }) {
 // cortes, Marcar a faixa do texto…, Dispensar) and the band of the text being
 // marked. The marks used wait on the page's band for the marks of another
 // recording (`aligned`, door "cuts", in SyncView).
-export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop, onCropRead, onCropCancel }) {
+export function CutsNotes({ vc, found = 0, count, offer, onUse, onDismiss, cropping, onCrop, onCropRead, onCropCancel }) {
     if (vc.reading) {
         return (
             <div className="sync-note">
@@ -117,7 +118,7 @@ export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop
         );
     }
     if (!vc.cuts || !offer) return null;
-    const band = cutsBand(vc.cuts.length, count, { cropped: Boolean(vc.crop) });
+    const band = cutsBand(found, count, { cropped: Boolean(vc.crop), read: vc.cuts.length });
     return (
         <div className={`sync-note ${band.warn ? "is-warn" : "is-ask"}`} role="status">
             {band.warn && <Icon name="warn" className="sync-warn" />}

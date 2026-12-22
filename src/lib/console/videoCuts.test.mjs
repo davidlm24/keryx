@@ -115,3 +115,21 @@ test("cutsCount and cutsWhy", () => {
     assert.match(cutsWhy({ ...ok, ffmpeg: false }), /ffmpeg/);
     assert.match(cutsWhy({ ...ok, failed: true }), /reproduzir/);
 });
+
+test("the band counts the cuts Usar os cortes will use: between the Início and the Fim (DEZ-124)", () => {
+    // Two title cards before the Início, then one cut per slide or fewer.
+    const read = [2, 5, ...Array.from({ length: 10 }, (_, i) => 12 + i * 8)].map((t) => ({ t, score: 0.5 }));
+    for (const range of [{ from: 10 }, { from: null, to: 60 }, { from: 10, to: 60 }, {}]) {
+        const here = cutsInRange(read, range);
+        for (const count of [6, 10, 12]) assert.equal(cutsBand(here.length, count, { read: read.length }).kind, cutsPlan(here, count).kind);
+    }
+    // None of them there: never "the picture does not change", and nothing to use.
+    const none = cutsBand(cutsInRange(read, { from: 200 }).length, 12, { read: read.length });
+    assert.equal(none.kind, "none");
+    assert.equal(none.title, "Nenhum corte entre o Início e o Fim");
+    assert.match(none.text, /^O vídeo tem 12 cortes, fora desse trecho\./);
+    assert.deepEqual([none.use, none.crop], ["", false]);
+    assert.match(cutsBand(0, 12, { read: 1, cropped: true }).text, /^O vídeo tem 1 corte na faixa do texto, fora desse trecho\./);
+    // None read at all: the words it had.
+    assert.equal(cutsBand(0, 12, { read: 0 }).title, "O vídeo não troca a imagem de repente");
+});
