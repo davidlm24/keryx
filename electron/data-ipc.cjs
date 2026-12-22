@@ -34,6 +34,7 @@ const bibleFormats = require("./bibleFormats.cjs");
 const { createSystemFonts } = require("./systemFonts.cjs");
 const { importMedia, MAX_IMPORT_BYTES } = require("./mediaImport.cjs");
 const { createPackages } = require("./keryxPackage.cjs");
+const { dbMessage } = require("./db/dbErrors.cjs");
 
 function registerDataIpc({ store, outputs, system, network, sync, gerar = null, live, lyrics, youtube, bibleSetup = null, mediaDir, mediaBaseUrl, isTrustedSender, log }) {
     const reject = { error: { message: "Origem não autorizada.", status: 403 } };
@@ -46,7 +47,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
         } catch (err) {
             if (err && err.status) return { error: { message: err.message, status: err.status } };
             log(`[keryx-db] ${entity}.${op}: ${err && err.stack}`);
-            return { error: { message: `Erro na base de dados local: ${err && err.message}`, status: 500 } };
+            return { error: dbMessage(err) };
         }
     });
 

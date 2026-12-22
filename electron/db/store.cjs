@@ -14,6 +14,7 @@
 const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS } = require("./syncScope.cjs");
+const { dbProblem } = require("./dbErrors.cjs");
 
 // Deletes of synced entities leave a mark (entity, id, when) so the delete can
 // travel to the church's other computers instead of the row coming back from
@@ -430,7 +431,9 @@ function createStore({ file, schema, log = console.warn }) {
             db.exec("COMMIT");
             return result;
         } catch (err) {
-            db.exec("ROLLBACK");
+            // On a full disk or an I/O error SQLite has already rolled back:
+            // its refusal of a second one must not hide the reason.
+            try { db.exec("ROLLBACK"); } catch { /* nothing left to undo */ }
             throw err;
         }
     }
@@ -752,7 +755,8 @@ function createStore({ file, schema, log = console.warn }) {
     // per row against the local row's date or delete, the computer's id
     // breaking ties; what is taken emits its change event so open windows
     // refresh, and is never recorded in this computer's outbox (no echo).
-    // A change that fails is rolled back alone and counted.
+    // A change that fails is rolled back alone and counted; the disk's own
+    // fault (full, unreadable) stops them all, and the transport asks again.
     function applyRemote(changes) {
         if (!Array.isArray(changes)) throw new StoreError("applyRemote precisa de uma lista.", 400);
         const result = { applied: 0, skipped: 0, failed: 0 };
@@ -768,6 +772,7 @@ function createStore({ file, schema, log = console.warn }) {
                 result.applied += 1;
                 return done.event ? [done.event] : [];
             } catch (err) {
+                if (dbProblem(err)) throw err;
                 db.exec("ROLLBACK TO keryx_remote; RELEASE keryx_remote");
                 result.failed += 1;
                 log(`[keryx-db] alteração remota ignorada (${change?.entity} ${change?.id}): ${err.message}`);
