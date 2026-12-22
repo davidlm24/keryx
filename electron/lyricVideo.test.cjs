@@ -1,7 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { segments, fadePlan, ffmpegArgs, mediaPathOf, fileNameFor } = require("./lyricVideo.cjs");
+const fs = require("node:fs");
+const os = require("node:os");
+const { EventEmitter } = require("node:events");
+const { segments, fadePlan, ffmpegArgs, mediaPathOf, fileNameFor, createLyricVideo } = require("./lyricVideo.cjs");
 
 test("segments: the background before the first mark, each slide to the next, the last to the end", () => {
     assert.deepEqual(segments([12, 20, 30], 40), [
@@ -87,4 +90,93 @@ test("the song's Início: the video leaves out the part before it (2026-11-28)",
     const noEnd = ffmpegArgs({ segs: segments([1], 10), fade: 0, frameFile: (f) => `F/${f}.png`, audio: "A/p.mp3", out: "O/y.mp4", total: 10, from: 2 });
     assert.equal(noEnd[noEnd.indexOf("-af") + 1], "afade=t=in:st=0:d=0.15");
     assert.ok(!ffmpegArgs({ segs: segments([1], 10), fade: 0, frameFile: (f) => `F/${f}.png`, audio: "A/p.mp3", out: "O/z.mp4", total: 10 }).includes("-ss"));
+});
+
+// The exporter over a temp folder, a window that draws nothing and an ffmpeg
+// that only starts.
+function rig() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lyricvideo-test-"));
+    const toolsDir = path.join(root, "tools");
+    const tmpRoot = path.join(root, "tmp");
+    fs.mkdirSync(toolsDir);
+    fs.mkdirSync(tmpRoot);
+    fs.writeFileSync(path.join(toolsDir, "ffmpeg.exe"), "");
+    const out = path.join(root, "Culto.mp4");
+    const wins = [];
+    class Win {
+        constructor() {
+            this.gone = false;
+            this.webContents = Object.assign(new EventEmitter(), { capturePage: async () => ({ toPNG: () => Buffer.from("png") }) });
+            wins.push(this);
+        }
+        loadURL() { return Promise.resolve(); }
+        isDestroyed() { return this.gone; }
+        destroy() { this.gone = true; }
+    }
+    const killed = [];
+    const video = createLyricVideo({
+        BrowserWindow: Win, dialog: { showSaveDialog: async () => ({ filePath: out }) }, url: "http://127.0.0.1/Render", webPreferences: {},
+        toolsDir, mediaDir: root, tmpRoot, log: { warn() {}, error() {} },
+        spawnProc: () => {
+            fs.writeFileSync(out, "half a video");
+            return Object.assign(new EventEmitter(), { pid: 1, stdout: new EventEmitter(), stderr: new EventEmitter() });
+        },
+        killTree: (proc) => killed.push(proc.pid),
+    });
+    const song = { title: "Canto", doc: { content: { slides: [{ text: "a", start: 0 }] } }, total: 30, fade: 0 };
+    const works = () => fs.readdirSync(tmpRoot);
+    const encoding = async () => {
+        await video.start(song);
+        const id = [...video.jobs.keys()].at(-1);
+        const event = { sender: wins.at(-1).webContents };
+        await video.frame(event, { id, frame: "bg" });
+        await video.frame(event, { id, frame: 0 });
+        video.drawn(event, { id });
+        return id;
+    };
+    return { video, out, wins, killed, song, works, encoding, tmpRoot };
+}
+
+// DEZ-035: closing KERYX in the middle left the half video and the drawn
+// slides behind.
+test("closing KERYX during an export takes the half video, the drawn slides and ffmpeg with it", async () => {
+    const r = rig();
+    await r.encoding();
+    assert.equal(r.works().length, 1);
+    r.video.stop();
+    assert.deepEqual(r.killed, [1]);
+    assert.deepEqual(r.works(), []);
+    assert.equal(fs.existsSync(r.out), false, "an MP4 cut short plays nowhere");
+    r.video.stop(); // nothing left: nothing to do
+    assert.deepEqual(r.killed, [1]);
+});
+
+test("stopped, or canceled, before ffmpeg wrote anything: the file already there under that name stays", async () => {
+    for (const how of ["stop", "cancel"]) {
+        const r = rig();
+        fs.writeFileSync(r.out, "last week's");
+        const { id } = await r.video.start(r.song);
+        if (how === "stop") r.video.stop(); else r.video.ops.cancel({ id });
+        assert.equal(fs.readFileSync(r.out, "utf8"), "last week's", how);
+        assert.deepEqual(r.works(), []);
+        assert.equal(r.wins[0].gone, true);
+    }
+});
+
+test("what a KERYX that died left in the temp folder goes a day later, and nothing else does", async () => {
+    const r = rig();
+    const old = path.join(r.tmpRoot, "keryx-video-old");
+    fs.mkdirSync(old);
+    fs.writeFileSync(path.join(old, "bg.png"), "x");
+    const twoDays = new Date(Date.now() - 2 * 86400000);
+    fs.utimesSync(old, twoDays, twoDays);
+    const other = path.join(r.tmpRoot, "another-program");
+    fs.mkdirSync(other);
+    fs.utimesSync(other, twoDays, twoDays);
+    await r.video.start(r.song);
+    await r.video.sweep();
+    assert.equal(fs.existsSync(old), false);
+    assert.equal(fs.existsSync(other), true);
+    assert.equal(r.works().length, 2, "the export under way keeps its folder");
+    r.video.stop();
 });

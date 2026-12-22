@@ -131,6 +131,7 @@ let youtube = null;
 // The hidden window that plays every sound (electron/soundEngine.cjs).
 let soundEngine = null;
 let videoCuts = null; // "Achar os cortes da letra" (electron/videoCuts.cjs)
+let lyricVideo = null; // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs)
 // running.json while KERYX runs (electron/runMarker.cjs): found at start, the
 // last run died instead of quitting.
 let runMarker = null;
@@ -1087,22 +1088,18 @@ app.whenReady().then(async () => {
     // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs): a hidden page
     // draws the slides, the installer's ffmpeg (the YouTube tools' folder)
     // joins them with the playback's sound.
-    registerLyricVideo({
-        ipcMain,
+    lyricVideo = createLyricVideo({
         BrowserWindow,
-        isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url),
+        dialog,
+        url: appUrl + "/Render",
+        webPreferences,
+        toolsDir: app.isPackaged ? path.join(process.resourcesPath, "youtube") : path.join(__dirname, "..", "vendor", "youtube"),
+        mediaDir,
+        emit: (job) => broadcast("keryx:lyricVideo", job),
         log: logger,
-        video: createLyricVideo({
-            BrowserWindow,
-            dialog,
-            url: appUrl + "/Render",
-            webPreferences,
-            toolsDir: app.isPackaged ? path.join(process.resourcesPath, "youtube") : path.join(__dirname, "..", "vendor", "youtube"),
-            mediaDir,
-            emit: (job) => broadcast("keryx:lyricVideo", job),
-            log: logger,
-        }),
     });
+    registerLyricVideo({ ipcMain, BrowserWindow, isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url), log: logger, video: lyricVideo });
+    lyricVideo.sweep();
     // "Achar os cortes da letra" (electron/videoCuts.cjs): the same ffmpeg
     // reads where a lyric video's picture changes, for Marcar os tempos.
     videoCuts = createVideoCuts({
@@ -1128,7 +1125,7 @@ app.on("window-all-closed", () => { if (consoleMade) app.quit(); });
 app.on("will-quit", () => {
     // One that fails never keeps what is on air, the marker or the backup
     // below from being put away.
-    for (const part of [soundEngine, videoCuts, sync, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
+    for (const part of [soundEngine, videoCuts, lyricVideo, sync, gerarInbox, gerarOutbox, gerarLibrary, gerar, youtube, network]) {
         try { if (part) part.stop(); } catch (err) { logger.warn(`[keryx] ao fechar: ${err && err.message}`); }
     }
     if (live) live.flush();
