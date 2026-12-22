@@ -80,7 +80,11 @@ export function createNetworkBridge() {
     // A 401 means the PIN changed: reload, which lands on the PIN form.
     const authLost = () => setTimeout(() => window.location.reload(), RELOAD_AFTER_AUTH_LOSS_MS);
 
+    // The computer's clock against this device's, as the last live state told
+    // it (liveClient.js counts by it); NaN: not known, or the read failed.
+    let skew = NaN;
     const emitLive = (snapshot) => {
+        skew = snapshot.serverNow - Date.now();
         for (const listener of liveListeners) {
             try {
                 listener(snapshot);
@@ -106,10 +110,9 @@ export function createNetworkBridge() {
     }
 
     // The live state again. One that fails is read at the next heartbeat.
-    let skew = NaN;
-    const reread = (at) => getJson("/api/live").then(({ data }) => {
-        skew = data ? at : NaN;
+    const reread = () => getJson("/api/live").then(({ data }) => {
         if (data) emitLive(data);
+        else skew = NaN;
     });
 
     // A link can die without a word (the computer's Wi-Fi drops): the stream
@@ -164,10 +167,9 @@ export function createNetworkBridge() {
             heard();
             // The heartbeat says the computer's time: a TV that just learned
             // the date, or a PC whose clock was corrected, had the timer and
-            // the video wrong until the next change on air. A late heartbeat
-            // only costs a read more.
-            const at = JSON.parse(event.data).t - Date.now();
-            if (!(Math.abs(at - skew) < CLOCK_MS)) reread(at);
+            // the video wrong until the next change on air; so had a screen
+            // whose last change came late. A late heartbeat costs one read.
+            if (!(Math.abs(JSON.parse(event.data).t - Date.now() - skew) < CLOCK_MS)) reread();
         });
         // The console chose another page for this screen ("Mostra ▾"): a full
         // load, so the stream comes back saying the new page.
@@ -189,7 +191,7 @@ export function createNetworkBridge() {
             // again here.
             if (wasOpen) {
                 window.dispatchEvent(new Event("online"));
-                reread(skew);
+                reread();
             }
             wasOpen = true;
             heard();

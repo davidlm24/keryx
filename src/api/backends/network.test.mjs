@@ -110,6 +110,7 @@ test("the live state is read again when the two clocks move apart (DEZ-322)", as
     s.bridge.live.onChange((d) => live.push(d));
     s.made[0].open();
     let ahead = 0; // the computer's clock against this device's
+    s.env.answer = () => ({ status: 200, json: async () => ({ data: { rev: 1, serverNow: Date.now() + ahead } }) });
     const beat = async () => { t.mock.timers.tick(10_000); s.made[0].say("hb", { t: Date.now() + ahead }); await settle(); await settle(); };
     await beat();
     const first = s.reads.length;
@@ -129,6 +130,28 @@ test("the live state is read again when the two clocks move apart (DEZ-322)", as
     const told = live.length;
     await beat();
     assert.equal(live.length, told + 1);
+});
+
+test("on a slow Wi-Fi a late heartbeat costs one read, and a late change is put right at the next one (DEZ-322)", async (t) => {
+    clock(t);
+    const s = screen(t);
+    const live = [];
+    s.bridge.live.onChange((d) => live.push(d));
+    s.made[0].open();
+    const beat = async (late = 0) => { t.mock.timers.tick(10_000); s.made[0].say("hb", { t: Date.now() - late }); await settle(); await settle(); };
+    await beat();
+    const reads = s.reads.length;
+    await beat(900);
+    assert.equal(s.reads.length, reads + 1);
+    for (let i = 0; i < 3; i++) await beat();
+    assert.equal(s.reads.length, reads + 1, "the read said the clocks agree");
+    // A change on air that took 2 s to come moved this screen's clock.
+    s.made[0].say("live", { rev: 2, serverNow: Date.now() - 2000 });
+    await beat();
+    assert.equal(s.reads.length, reads + 2);
+    assert.equal(live.at(-1).serverNow, Date.now());
+    await beat();
+    assert.equal(s.reads.length, reads + 2);
 });
 
 test("the stream says this screen's id and this window's (DEZ-293)", (t) => {
