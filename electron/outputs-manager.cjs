@@ -240,10 +240,12 @@ function createOutputManager({
                 win.setBounds(placement.display.bounds);
                 hideFromTaskbar(win);
                 // Back from waiting: shown where its monitor is (never on the
-                // console's first), then full screen, the keyboard untouched.
+                // console's first), then full screen. That activates it on
+                // Windows, one already on screen too (sent to another monitor):
+                // the keyboard goes back either way.
                 if (!current.visible) win.showInactive();
                 win.setFullScreen(true);
-                if (!current.visible) setTimeout(() => giveBack(win), 50);
+                setTimeout(() => giveBack(win), 50);
             }
             setPointer(win, true);
             heldOn.set(win, placement.display.id);
@@ -297,7 +299,7 @@ function createOutputManager({
         // Silent, every one, Projeção included: every sound of this computer
         // plays in the sound engine (soundEngine.cjs; owner 2026-11-08, after
         // a video sounded once per open output on 07/11).
-        if (win.webContents.setAudioMuted) win.webContents.setAudioMuted(true);
+        win.webContents.setAudioMuted(true);
 
         // Opening one (and going full screen) activates it on Windows, so
         // the keyboard goes back (giveBack) once it is up.

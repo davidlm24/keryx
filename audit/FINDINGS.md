@@ -11,7 +11,7 @@
 | ARCH-007 | 1 | P3 | M | Oversized files and leftovers (Console.jsx, CLAUDE.md 88 KB, supabase/) | src/pages/Console.jsx | Open (left out of 0.2.39: see 11) |
 | ARCH-008 | 1 | P3 | S | Backups only at open/close | electron/system.cjs:165 | Open (left out of 0.2.39: see 11) |
 | ARCH-009 | 1 | P3 | S | 15 unused Base44 entities + web-build leftovers (owner: delete) | base44/entities; syncScope.cjs | Open (left out of 0.2.39: see 11) |
-| TEST-001 | 7* | P2 | S | `npm test` unquoted globs skip ~490/732 tests outside cmd.exe | package.json "test" | Open (second wave, tests-smoke) |
+| TEST-001 | 7* | P2 | S | `npm test` unquoted globs skip ~490/732 tests outside cmd.exe | package.json "test" | Fixed (#553) |
 | TEST-002 | 7* | P3 | S | Flaky LAN test: fixed 100 ms sleep | electron/lan.test.cjs:112 | Fixed (#546) |
 
 *Found during the test run; full write-up in pass 7.
@@ -332,16 +332,16 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-245 | 11 | P3 | S | 'arquivo(s)' instead of a real plural in backup, restore and import messages | electron/system.cjs:173 | Fixed (#546) |
 | DEZ-247 | 11 | P1 | S | Network screens keep showing the old content after KERYX restarts, and miss the next slides after a crash | src/api/liveClient.js:52 | Fixed (#547) |
 | DEZ-248 | 11 | P2 | S | Output windows ignore 'Teclas de uma letra': with letters off, B, L or C on a focused output still changes the congregation's screen | src/lib/screenKeys.js:20 | Fixed (#549) |
-| DEZ-250 | 11 | P2 | S | npm test cannot notice that output windows are no longer muted | electron/outputs-manager.cjs:279 | Open (second wave, tests-smoke) |
-| DEZ-251 | 11 | P2 | S | No test checks that the keyboard goes back to the console after an output opens | electron/outputs-manager.cjs:159 | Open (second wave, tests-smoke) |
-| DEZ-252 | 11 | P3 | S | No test holds one failing output apart from the others when they open at launch or a monitor changes | electron/outputs-manager.cjs:440 | Open (second wave, tests-smoke) |
+| DEZ-250 | 11 | P2 | S | npm test cannot notice that output windows are no longer muted | electron/outputs-manager.cjs:279 | Fixed (#553) |
+| DEZ-251 | 11 | P2 | S | No test checks that the keyboard goes back to the console after an output opens | electron/outputs-manager.cjs:159 | Fixed (#553) |
+| DEZ-252 | 11 | P3 | S | No test holds one failing output apart from the others when they open at launch or a monitor changes | electron/outputs-manager.cjs:440 | Fixed (#553) |
 | DEZ-253 | 11 | P2 | M | Several live-state rules that decide what the congregation sees have no test | shared/live-state.mjs:909 | Open (second wave, clock-sleep) |
 | DEZ-254 | 11 | P2 | M | src/lib/console/stage.js, which turns the Prévia into the command that goes on air, has no unit test and node --test cannot load it | src/lib/console/stage.js:5 | Open (second wave, clock-sleep) |
 | DEZ-255 | 11 | P3 | S | No test proves that one failing listener or a full disk cannot stop the live state from reaching the other screens | electron/live.cjs:40 | Fixed (#546) |
 | DEZ-256 | 11 | P2 | S | Desfazer and the Setlist's Autoplay have untested rules that would put the wrong item on air | src/lib/console/restore.js:1 | Open (second wave, undo-restore) |
 | DEZ-257 | 11 | P3 | S | Sync safeguards against damaged files on the shared account are untested | electron/sync.cjs:484 | Fixed (#546) |
-| DEZ-259 | 11 | P3 | S | KERYX_SMOKE=1 npm run desktop:dev can never pass: the adapter check still expects the NVI to be read online | electron/smoke.cjs:3939 | Open (second wave, tests-smoke) |
-| DEZ-260 | 11 | P3 | S | Four console smoke checks do not check anything: three results never reach the verdict and one looks for classes that no longer exist | electron/smoke.cjs:2841 | Open (second wave, tests-smoke) |
+| DEZ-259 | 11 | P3 | S | KERYX_SMOKE=1 npm run desktop:dev can never pass: the adapter check still expects the NVI to be read online | electron/smoke.cjs:3939 | Fixed (#553) |
+| DEZ-260 | 11 | P3 | S | Four console smoke checks do not check anything: three results never reach the verdict and one looks for classes that no longer exist | electron/smoke.cjs:2841 | Fixed (#553) |
 | DEZ-261 | 11 | P1 | S | An aviso whose `files` is not a list kills the projector and the console together, and Recarregar does not bring the console back | src/lib/console/notice.js:69 | Fixed (#546) |
 | DEZ-262 | 11 | P1 | M | When what is on air makes a drawing throw, the console has no way back: one error page for the whole window, whose only action reads the same live state again | src/components/ErrorBoundary.jsx:38 | Open (marked 2026-12-22, for 0.2.40) |
 | DEZ-263 | 11 | P1 | S | An output whose page throws stays black and reloads every 10 s for ever, while the console says "2 telas" in green and "No ar" | src/components/ErrorBoundary.jsx:17 | Fixed (#547) |

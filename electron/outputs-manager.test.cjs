@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
+const { OUTPUTS } = require("./outputs.cjs");
 
 const ORIGIN = "http://127.0.0.1:7700";
 const display = (id, x, primary) => ({ id, label: `Tela ${id}`, bounds: { x, y: 0, width: 1920, height: 1080 }, workArea: { x, y: 0, width: 1920, height: 1040 }, scaleFactor: 1, primary });
@@ -8,10 +9,19 @@ const display = (id, x, primary) => ({ id, label: `Tela ${id}`, bounds: { x, y: 
 // Stand-ins for Electron: a screen with the given monitors, windows that
 // record what was done to them.
 // options: what a BrowserWindow is made with (show, x, y, width, height).
-function fakeWindow(options = {}) {
+// desk: whose keyboard it is ({ focused }), shared by the windows of a test;
+// going full screen takes it, as on Windows.
+function fakeWindow(options = {}, desk = { focused: null }) {
     const handlers = {};
+    const pageHandlers = {};
     const calls = [];
-    const emit = (event) => (handlers[event] || []).forEach((fn) => fn());
+    const listen = (map, event, fn, once = false) => (map[event] ||= []).push({ fn, once });
+    const fire = (map, event) => {
+        const all = map[event] || [];
+        map[event] = all.filter((h) => !h.once);
+        all.forEach((h) => h.fn());
+    };
+    const emit = (event) => fire(handlers, event);
     const { x = 0, y = 0, width = 1280, height = 720 } = options;
     const win = {
         calls,
@@ -19,14 +29,20 @@ function fakeWindow(options = {}) {
         fullScreen: false,
         visible: options.show !== false,
         bounds: { x, y, width, height },
-        on: (event, fn) => { (handlers[event] ||= []).push(fn); return win; },
-        once: (event, fn) => { (handlers[event] ||= []).push(fn); return win; },
+        on: (event, fn) => { listen(handlers, event, fn); return win; },
+        once: (event, fn) => { listen(handlers, event, fn, true); return win; },
         isDestroyed: () => win.destroyed,
         isFullScreen: () => win.fullScreen,
         isVisible: () => win.visible,
-        isFocused: () => false,
+        isFocused: () => desk.focused === win,
+        focus: () => { desk.focused = win; },
         // As Electron on Windows: a hidden window that leaves full screen is shown again.
-        setFullScreen: (v) => { calls.push(["setFullScreen", v]); if (!v && win.fullScreen && !win.visible) win.visible = true; win.fullScreen = v; },
+        setFullScreen: (v) => {
+            calls.push(["setFullScreen", v]);
+            if (!v && win.fullScreen && !win.visible) win.visible = true;
+            win.fullScreen = v;
+            if (v) { desk.focused = win; emit("enter-full-screen"); }
+        },
         isMinimized: () => Boolean(win.minimized),
         restore: () => { win.minimized = false; },
         setParentWindow: (parent) => { win.parent = parent; },
@@ -45,9 +61,10 @@ function fakeWindow(options = {}) {
         close: () => { if (win.destroyed) return; emit("close"); win.destroyed = true; emit("closed"); },
         destroy: () => { if (win.destroyed) return; win.destroyed = true; emit("closed"); },
         setTitle: (title) => { win.title = title; },
+        pageLoads: () => fire(pageHandlers, "did-finish-load"),
         webContents: {
-            on: () => {},
-            once: () => {},
+            on: (event, fn) => listen(pageHandlers, event, fn),
+            once: (event, fn) => listen(pageHandlers, event, fn, true),
             insertCSS: () => { calls.push(["insertCSS"]); return Promise.resolve("css"); },
             setAudioMuted: (on) => { win.muted = on; },
             removeInsertedCSS: (key) => { calls.push(["removeInsertedCSS", key]); return Promise.resolve(); },
@@ -72,8 +89,9 @@ function fakeBlocker() {
 }
 
 // monitors may change while the manager runs: plug and unplug them, then
-// say so as Electron's screen does (screen.emit).
-function manager({ monitors, settings = {}, consoleBounds = undefined, operatorWindow, onChange }) {
+// say so as Electron's screen does (screen.emit). desk: a window made takes
+// the keyboard (fakeWindow); refuses: the outputs whose window cannot be made.
+function manager({ monitors, settings = {}, consoleBounds = undefined, operatorWindow, onChange, desk = null, refuses = [], log = undefined }) {
     const opened = [];
     const store = { ...settings };
     const handlers = {};
@@ -90,11 +108,18 @@ function manager({ monitors, settings = {}, consoleBounds = undefined, operatorW
         screen,
         settings: { get: (k, d) => store[k] ?? d, set: (k, v) => { store[k] = v; } },
         getOrigin: () => ORIGIN,
-        openWindow: (url, options) => { const win = fakeWindow(options); opened.push({ url, options, win }); return win; },
-        BrowserWindow: { getFocusedWindow: () => null },
+        openWindow: (url, options) => {
+            if (refuses.some((key) => url.endsWith(key))) throw new Error("a janela não abriu");
+            const win = fakeWindow(options, desk || undefined);
+            if (desk && win.visible) win.focus();
+            opened.push({ url, options, win });
+            return win;
+        },
+        BrowserWindow: { getFocusedWindow: () => desk?.focused || null },
         powerSaveBlocker: blocker,
         operatorWindow,
         onChange,
+        ...(log ? { log } : {}),
         ...(consoleBounds ? { consoleBounds } : {}),
     });
     return { outputs, opened, screen, blocker };
@@ -703,4 +728,125 @@ test("auto: the projector that comes back under another id in the same change is
         assert.equal(win.visible && win.fullScreen, true);
         assert.deepEqual(row(outputs, "/Projection").placement.displayId, again.id);
     }
+});
+
+// DEZ-250: every sound plays in the sound engine; an output that is heard too
+// is the echo of 07/11.
+test("every output is silent, whichever way it opens, and so is a training window", () => {
+    const monitors = [display(1, 0, true), display(2, 1920, false)];
+    const keys = OUTPUTS.map((o) => o.key);
+    const silent = (wins) => assert.deepEqual(wins.map((w) => w.muted), keys.map(() => true));
+
+    const byHand = manager({ monitors });
+    for (const key of keys) byHand.outputs.open(key);
+    silent(byHand.opened.map((o) => o.win));
+
+    const atLaunch = manager({ monitors, settings: { outputs: Object.fromEntries(keys.map((key) => [key, { openAtLaunch: true }])) } });
+    assert.deepEqual(atLaunch.outputs.openAtLaunch(), keys);
+    silent(atLaunch.opened.map((o) => o.win));
+
+    const byPage = manager({ monitors });
+    silent(keys.map((key) => {
+        const win = fakeWindow();
+        assert.equal(byPage.outputs.track(win, ORIGIN + key), key);
+        return win;
+    }));
+
+    const training = manager({ monitors, operatorWindow: () => fakeWindow() });
+    silent(keys.map((key) => {
+        const win = fakeWindow();
+        training.outputs.dressTraining(win, key);
+        return win;
+    }));
+});
+
+// DEZ-251: Enter, the arrows and a typed reference are the console's; an
+// output that keeps the keyboard leaves it deaf, with no word about it.
+test("the keyboard goes back to the console when an output opens, comes back or changes monitor", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const desk = { focused: null };
+    const consoleWin = fakeWindow({}, desk);
+    const [console1, tela2, tela3] = [display(1, 0, true), display(2, 1920, false), display(3, 3840, false)];
+    const { outputs, opened, screen } = manager({ monitors: [console1, tela2, tela3], operatorWindow: () => consoleWin, desk });
+    consoleWin.focus();
+    // What was done took the keyboard to the output, which gives it back at
+    // once. The rest of the clock runs before the next step, so that the late
+    // look of an opening (1 s) never covers for it.
+    const givesBack = (what, act) => {
+        act();
+        const { win } = opened[0];
+        assert.equal(desk.focused, win, `${what}: the output took it`);
+        t.mock.timers.tick(50);
+        assert.equal(desk.focused, consoleWin, what);
+        t.mock.timers.tick(5000);
+    };
+    givesBack("opened", () => outputs.open("/Projection"));
+    const { win } = opened[0];
+    screen.monitors = [console1, tela3];
+    screen.emit("display-removed");
+    assert.equal(win.visible, false);
+    givesBack("its monitor came back", () => { screen.monitors = [console1, tela2, tela3]; screen.emit("display-added"); });
+    givesBack("sent to another monitor", () => outputs.setAssignment("/Projection", { target: ref(tela3) }));
+    assert.deepEqual(win.bounds, tela3.bounds);
+    const moved = { ...tela3, bounds: { ...tela3.bounds, x: 5760 } };
+    givesBack("its monitor moved", () => { screen.monitors = [console1, tela2, moved]; screen.emit("display-metrics-changed"); });
+    assert.deepEqual(win.bounds, moved.bounds);
+
+    // The operator clicked another window meanwhile: it stays there.
+    const editor = fakeWindow({}, desk);
+    outputs.setAssignment("/Projection", { target: ref(tela2) });
+    editor.focus();
+    t.mock.timers.tick(5000);
+    assert.equal(desk.focused, editor);
+    // Opened by a page of its own window: back to that one.
+    outputs.track(fakeWindow({}, desk), `${ORIGIN}/LyricProjection`);
+    assert.notEqual(desk.focused, editor);
+    t.mock.timers.tick(50);
+    assert.equal(desk.focused, editor);
+});
+
+test("an output in a window gives the keyboard back once its page is there", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const desk = { focused: null };
+    const consoleWin = fakeWindow({}, desk);
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true)], operatorWindow: () => consoleWin, desk });
+    consoleWin.focus();
+    outputs.open("/Projection");
+    const [{ win }] = opened;
+    assert.equal(desk.focused, win);
+    win.pageLoads();
+    t.mock.timers.tick(50);
+    assert.equal(desk.focused, consoleWin);
+});
+
+// DEZ-252: after a crash in the middle of the culto, or a cable that comes
+// back, one output that fails never leaves the others dark.
+test("one output that cannot open at launch does not hold the others", () => {
+    const said = [];
+    const outs = { "/Projection": { openAtLaunch: true }, "/LyricProjection": { openAtLaunch: true }, "/StageView": { openAtLaunch: true } };
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], settings: { outputs: outs }, refuses: ["/Projection"], log: (line) => said.push(line) });
+    const launched = outputs.openAtLaunch();
+    assert.deepEqual([...launched].sort(), ["/LyricProjection", "/StageView"]);
+    assert.equal(opened.length, 2);
+    assert.equal(row(outputs, "/Projection").open, false);
+    assert.equal(said.length, 1);
+    assert.match(said[0], /\/Projection/);
+});
+
+test("one output that cannot be moved does not hold the others when a monitor comes back", () => {
+    const said = [];
+    const [console1, tela2, tela3] = [display(1, 0, true), display(2, 1920, false), display(3, 3840, false)];
+    const { outputs, opened, screen } = manager({ monitors: [console1, tela2, tela3], log: (line) => said.push(line) });
+    outputs.open("/Projection");
+    outputs.open("/LyricProjection");
+    const [proj, lyrics] = opened.map((o) => o.win);
+    screen.monitors = [console1];
+    screen.emit("display-removed");
+    assert.deepEqual([proj.visible, lyrics.visible], [false, false]);
+    proj.setBounds = () => { throw new Error("Object has been destroyed"); };
+    screen.monitors = [console1, tela2, tela3];
+    screen.emit("display-added");
+    assert.equal(lyrics.visible && lyrics.fullScreen, true);
+    assert.deepEqual(lyrics.bounds, tela3.bounds);
+    assert.match(said.join(), /\/Projection/);
 });
