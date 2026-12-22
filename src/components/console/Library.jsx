@@ -31,6 +31,7 @@ import { useCopyingFiles } from "@/hooks/useCopyingFiles";
 import { stageFromSong, stageFromMedia, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
 import { TabRow } from "./TabsPanel";
 import { menuItem } from "@/lib/console/menuLabels";
+import { MISSING_SAY } from "@/lib/console/sendBlock";
 import { stageDragProps as dragProps } from "./dragGhost";
 import { canGroup, foldersOf, folderOpen, visibleRows, folderCount } from "@/lib/console/libraryFolders";
 
@@ -181,7 +182,7 @@ const MediaRow = React.memo(function MediaRow({ m, songs, job, acts, state, mark
             icon={mediaIcon(m)}
             title={m.title}
             tip={takesTip(m) ? `${m.title} · ${takesTip(m)}` : undefined}
-            meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), takesCount(m), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
+            meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? MISSING_SAY : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), takesCount(m), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
             metaClass={job?.phase === "failed" || (!jobLine && m.missing && !m.syncing) ? "kx-warn" : ""}
             state={`${state} ${marked ? "is-marked" : ""}`}
             lead={picking ? <RowMark /> : null}
@@ -332,7 +333,8 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         // Só o som, and Esc leaves it playing (owner 2026-12-01).
         onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
         canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageOfRow(m)) }),
-        onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
+        // On a file that is gone, with it chosen: Localizar… is there.
+        onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia(m.missing ? `select:${m.id}` : null) },
         // A video or an audio: Editar vídeo, its one window (name, cut, lyric;
         // owner 2026-12-07). A picture or a PDF: the Mídia with it chosen.
         onEditMedia && editsInWindow(m) ? menuItem("editar", { onSelect: () => onEditMedia(m.id) })

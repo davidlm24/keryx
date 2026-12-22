@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBlock, missingSay, preparedSay } from "./sendBlock.js";
-import { stageFromSong, stageFromMedia, stageOp } from "./stage.js";
+import { sendBlock, missingSay, preparedSay, MISSING_SAY } from "./sendBlock.js";
+import { stageFromSong, stageFromMedia, stageFromMaterial, stageOp } from "./stage.js";
 import { noPlaybackSay } from "./songStage.js";
 import { songForTake } from "./mediaTakes.js";
 import { applyOp, currentSlide, emptyState } from "../../../shared/live-state.mjs";
@@ -35,9 +35,17 @@ test("what still waits: the sync's file, a file of the Mídia", () => {
     assert.equal(sendBlock(fine, { pending: new Set([url]) }).code, "syncing");
     const file = stageFromMedia({ id: "m2", type: "audio", file_url: url, title: "Hino", missing: true });
     assert.equal(sendBlock(file).code, "missing", "there the file is the item");
-    assert.match(missingSay(file), /Localize o arquivo/);
+    // Localizar… is in the Mídia, and every message says so (DEZ-228).
+    for (const said of [sendBlock(file).message, missingSay(file), MISSING_SAY]) assert.match(said, /abra a Mídia e use Localizar…/i);
+    assert.match(missingSay(file), /Hino/);
     const version = { id: "m1", type: "audio", title: "Playback", file_url: "keryx-media://g.mp3", take_id: "g", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.mp3" }, { id: "a", key: "A", file_url: "keryx-media://a.mp3", missing: true }] };
     assert.equal(sendBlock(stageFromMedia(version, { takeId: "a" })).code, "missing", "the version a Mídia item picked is refused like any missing file (2026-12-19)");
+});
+
+test("a material of the Escola with no file: nothing of it is in the Mídia, so it says to edit the material", () => {
+    const m = stageFromMaterial({ id: "b1", type: "video", title: "Davi" });
+    assert.equal(sendBlock(m).code, "missing");
+    for (const said of [sendBlock(m).message, missingSay(m)]) assert.equal(said, "“Davi” não tem arquivo: edite o material.");
 });
 
 test("a song on a version of its playback that is not here goes with its lyrics alone, never with another version (DEZ-131, DEZ-374)", () => {
