@@ -90,7 +90,7 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
     const envTab = (value, label, title) => (
-        <button type="button" role="tab" aria-selected={env === value} tabIndex={env === value ? 0 : -1} className={`kx-t ${env === value ? "is-on" : ""}`} title={title} onClick={() => setEnv(value)}>{label}</button>
+        <button type="button" role="tab" aria-selected={env === value} tabIndex={env === value ? 0 : -1} className={`kx-t ${env === value ? "is-on" : ""}`} title={`${title} · ${keyHint("env")}`} aria-keyshortcuts="Control+B" onClick={() => setEnv(value)}>{label}</button>
     );
     return (
         <div className="topbar" inert={inert ? "" : undefined}>

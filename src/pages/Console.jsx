@@ -138,7 +138,7 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, bibleKey, slideKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, bibleKey, slideKey, envKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
@@ -1225,6 +1225,8 @@ export default function Console() {
                 if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
                 if (ref) return;
             }
+            // Ctrl+B: the Bíblia and back, with nothing open over the console.
+            if (envKey(e) && !e.repeat && liveKeyPasses("env", { ...over, window: winOpen })) { e.preventDefault(); setEnv((v) => (v === "biblia" ? "culto" : "biblia")); return; }
             // 1–9 and R: the song on air, never in the Bíblia (bibleKey above).
             const jump = env === "biblia" ? null : slideKey(e, letters);
             if (jump && !e.repeat && liveKeyPasses("slide", { ...over, window: winOpen && winTop?.page !== "school" })) c.jumpTo(jump);
@@ -1309,7 +1311,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, setEnv, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys

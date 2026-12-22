@@ -89,6 +89,24 @@ export function sectionOrder({ bibleFirst = false } = {}) {
         : ["setlist", "songs", "bible", "media", "pieces", "school", "commands"];
 }
 
+// A reference typed: its rows. In the Console the first is prepared there (or
+// sent, Ctrl+Enter) and the second opens the Bíblia; in the Bíblia it opens.
+// A chapter alone goes as its first verse does, the whole chapter from it
+// (UX-013, owner 2026-12-22, mark 15 = A: "sl 23" took the operator to the
+// Bíblia and "sl 23 1" did not), and is never added to the Setlist.
+// name: formatReference(ref). -> [{ key, title, meta?, ref, here, add }]
+export function referenceRows(ref, name, { inBible = false } = {}) {
+    const verse = Boolean(ref.verseStart);
+    if (inBible) return [{ key: "ref", title: name, meta: verse ? "Abrir na Bíblia · pôr os versículos na prévia" : "Abrir o capítulo na Bíblia", ref, here: false, add: false }];
+    return [
+        { key: "ref", title: name, meta: verse ? "O capítulo vai, parado neste versículo: as setas seguem dali" : "Enter põe na prévia · Ctrl+Enter envia", ref: verse ? ref : { ...ref, verseStart: 1, verseEnd: 1 }, here: true, add: verse },
+        { key: "open", title: `Abrir ${name} na Bíblia`, ref, here: false, add: false },
+    ];
+}
+// It goes first in Tudo; a chapter alone gives way to the song of that name
+// ("salmo 91"). song: the title of the first song found.
+export const referenceFirst = (ref, typed, song) => Boolean(ref && (ref.verseStart || !fold(song || "").startsWith(fold(typed).trim())));
+
 // Tab / Shift+Tab: the next kind with something to show (Tudo always).
 // With nothing typed every kind counts.
 export function nextScope(current, dir, counts, typed) {

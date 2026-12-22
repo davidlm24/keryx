@@ -21,7 +21,7 @@ import { isSelect, isAltGr, focusKind, letterKeys, LETTER } from "./liveKeys.js"
 import { airShortcut } from "./airActions.js";
 export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat, HELD_STEP_MS } from "./liveKeys.js";
 
-const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
+const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", env: "Ctrl+B", delete: "Delete", rename: "F2" };
 
 // The key a menu or a tooltip names for an action under that choice, or
 // null when no key does it (Tela preta with the letters off). bible: the
@@ -117,6 +117,7 @@ const SHORTCUTS_MID = [
     { keys: "Esc", label: "Tirar tudo do ar na hora, música incluída (o aviso traz Desfazer) ou fechar o que está aberto", action: "end", probe: { key: "Escape" } },
     { keys: "Ctrl+Z", label: "Desfazer o Esc ou o Encerrar (enquanto o aviso mostra Desfazer)", action: "undo", probe: { key: "z", ctrlKey: true } },
     { keys: "Letra", label: "Na Bíblia: digitar a referência (ex.: jo 3 16)", action: null, probe: null },
+    { keys: FIXED_HINTS.env, label: "Ir para a Bíblia ou voltar ao Console", action: "env", probe: { key: "b", ctrlKey: true } },
 ];
 // Not liveAction's: the lists' (gridNav.js, multiSelect.js, dropOrder.js),
 // the pages' own, the menu bar's (menuNav.js) and the search's.
@@ -223,3 +224,8 @@ export function slideKey(e, letters = "on") {
     const digit = /^[1-9]$/.exec(e.key)?.[0] || (mode === "shift" && /^Digit([1-9])$/.exec(e.code || "")?.[1]);
     return digit ? Number(digit) : null;
 }
+
+// Ctrl+B goes to the Bíblia and back (CONSOLE | BÍBLIA; UX-013, owner
+// 2026-12-22, mark 15 = A), whatever the letter keys, as Ctrl+F searches: the
+// console's alone, so apart from liveAction. Never from a text field.
+export const envKey = (e) => (e.key === "b" || e.key === "B") && Boolean(e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && focusKind(e.target) !== "text";

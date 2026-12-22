@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, slideKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, slideKey, envKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -377,13 +377,29 @@ test("1 to 9 and R: ligadas, com Shift, desligadas; never typing, never with Ctr
     for (const letters of ["on", "shift"]) assert.match(LETTER_KEYS_HINT[letters], /1 a 9/);
 });
 
+test("Ctrl+B goes to the Bíblia and back, whatever the letter keys; never from a field nor under something open (UX-013)", () => {
+    const at = (k, target = nothing, mods = { ctrlKey: true }) => envKey({ key: k, target, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+    assert.deepEqual([at("b"), at("B"), at("b", tab), at("b", button), at("b", nothing, { metaKey: true })], [true, true, true, true, true]);
+    assert.equal(at("b", input), false, "typing");
+    for (const mods of [{}, { shiftKey: true }, { ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }]) assert.equal(at("b", nothing, mods), false, JSON.stringify(mods));
+    assert.equal(at("c"), false);
+    // B alone stays Tela preta, and Ctrl+B is never it nor a reference's letter.
+    assert.equal(key("b", nothing, { ctrlKey: true }), null);
+    assert.equal(jump("b", nothing, { ctrlKey: true }), null);
+    for (const over of [{ menu: {} }, { popover: "outs" }, { confirm: {} }, { window: true }]) assert.equal(liveKeyPasses("env", over), false);
+    assert.equal(keyHint("env", "off"), "Ctrl+B", "named by the tabs");
+    const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(src("../../pages/Console.jsx"), /envKey\(e\) && !e\.repeat && liveKeyPasses\("env", \{ \.\.\.over, window: winOpen \}\)/);
+    assert.match(src("../../components/console/TopBar.jsx"), /keyHint\("env"\)/);
+});
+
 test("the shortcut list and the keys never drift apart, for every choice of the letter keys", () => {
     const body = { tagName: "BODY", closest: () => null };
     for (const [letters] of LETTER_KEYS) {
         const press = (probe) => {
             const e = { target: body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...probe };
             const jump = slideKey(e, letters);
-            return liveAction(e, letters) || (jump && (jump === "chorus" ? "chorus" : "slide"));
+            return liveAction(e, letters) || (envKey(e) && "env") || (jump && (jump === "chorus" ? "chorus" : "slide"));
         };
         const listed = new Set();
         for (const s of shortcutsFor(letters)) {
@@ -403,7 +419,7 @@ test("the shortcut list and the keys never drift apart, for every choice of the 
             }
         }
         for (const action of handled) assert.ok(listed.has(action), `${letters}: ${action} is not in the shortcut list`);
-        if (letters === "on") for (const a of ["send", "next", "prev", "selUp", "selDown", "black", "logo", "clear", "end", "undo", "search", "help", "play", "slide", "chorus"]) assert.ok(handled.has(a), a);
+        if (letters === "on") for (const a of ["send", "next", "prev", "selUp", "selDown", "black", "logo", "clear", "end", "undo", "search", "help", "play", "slide", "chorus", "env"]) assert.ok(handled.has(a), a);
         if (letters === "off") for (const a of ["black", "logo", "clear", "help", "slide", "chorus"]) assert.ok(!listed.has(a), `off: ${a} listed`);
     }
     assert.deepEqual(SHORTCUTS, shortcutsFor("on"));
