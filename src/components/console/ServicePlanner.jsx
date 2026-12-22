@@ -43,6 +43,7 @@ import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
 import { insertionIndex, quickAddKind, exactFirst } from "@/lib/console/plannerAdd";
+import { shownField, leaveField, settleField, settleFields, serviceForm } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
@@ -250,7 +251,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // Configurações › Culto edits both lists while the planner stays open.
     useEffect(() => keryx.entities.ServiceTemplate.subscribe(() => client.invalidateQueries({ queryKey: ["console", "serviceTemplates"] })), [client]);
     useEffect(() => keryx.entities.WorshipTeam.subscribe(() => client.invalidateQueries({ queryKey: ["console", "worshipTeam"] })), [client]);
-    const [form, setForm] = useState(null);
+    // What is being typed in the culto's fields, over the row as it is now
+    // (plannerFields.js): a field not touched shows it and saves nothing.
+    const [edits, setEdits] = useState({});
+    useEffect(() => { setEdits((e) => settleFields(e, svc)); }, [svc]);
+    const form = svc ? serviceForm(svc, edits, today()) : null;
     const [member, setMember] = useState("");
     const [sel, setSel] = useState(focusId);
     const [adding, setAdding] = useState(null); // an ADD type
@@ -273,17 +278,18 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
 
     const [busy, setBusy] = useState("");
 
-    useEffect(() => {
-        if (!svc) return;
-        setForm({ title: svc.title || "", date: svc.date || today(), startTime: svc.startTime || svc.time || "", location: svc.location || "", service_type: svc.service_type || "culto", event_description: svc.event_description || "", notes: svc.notes || "" });
-    }, [svc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
     const refresh = () => client.invalidateQueries({ queryKey: ["console", "serviceItems"] });
     const run = async (p, message) => {
         try { const r = await p; if (message) c.say(message); return r; } catch (err) { c.say(err?.message || "Não foi possível."); return null; } finally { refresh(); }
     };
     const saveSvc = (patch, message) => run(keryx.entities.Service.update(serviceId, patch), message);
-    const commit = (key) => { if (form && (svc?.[key] ?? "") !== form[key]) saveSvc({ [key]: form[key] }); };
+    const typed = (key, value) => setEdits((e) => ({ ...e, [key]: { value } }));
+    const commit = async (key) => {
+        const { save, edit } = leaveField(svc?.[key], edits[key]);
+        if (edits[key]) setEdits((e) => ({ ...e, [key]: edit }));
+        // Not saved: the text stays, to be tried again.
+        if (save !== undefined && !(await saveSvc({ [key]: save }))) setEdits((e) => (e[key] === edit ? { ...e, [key]: { value: save } } : e));
+    };
 
     const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items), [svc, form?.startTime, items]);
 
@@ -477,7 +483,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const popAnchor = useRef(null);
     const popRef = useRef(null);
     usePlaced(popRef, popAnchor, { open: Boolean(pop) });
-    if (!svc || !form) return <div className="win-body" />;
+    if (!svc) return <div className="win-body" />;
     const cultoActions = (
         <>
             <span className="pl-popwrap" ref={popAnchor}>
@@ -500,7 +506,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     );
 
     const anchorItem = anchor ? items.find((it) => it.id === anchor) : null;
-    const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
+    const f = (key) => ({ value: form[key], onChange: (v) => typed(key, v), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
     const songMatches = adding === "SONG" ? exactFirst(data.songs.filter((s) => match(pick, s.title, s.artist)), pick) : [];
     const pickList = !adding ? [] : adding === "SONG"
         ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: itemDuration("SONG", s.duration, getPrefs()) } }))
@@ -556,10 +562,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     <CfgGroup id="planner.culto" title="Dados" fold={false}>
                     <div className="frm pl-frm">
                         <span className="k">Nome</span><Field label="Nome" icon={null} {...f("title")} placeholder="Culto de domingo" />
-                        <span className="k">Data</span><input type="date" className="pl-input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} onBlur={() => commit("date")} aria-label="Data" />
-                        <span className="k">Hora</span><input type="time" className="pl-input" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} onBlur={() => commit("startTime")} aria-label="Hora de início" />
+                        <span className="k">Data</span><input type="date" className="pl-input" value={form.date} onChange={(e) => typed("date", e.target.value)} onBlur={() => commit("date")} aria-label="Data" />
+                        <span className="k">Hora</span><input type="time" className="pl-input" value={form.startTime} onChange={(e) => typed("startTime", e.target.value)} onBlur={() => commit("startTime")} aria-label="Hora de início" />
                         <span className="k">Local</span><Field label="Local" icon={null} {...f("location")} placeholder="Templo principal" />
-                        <span className="k">Tipo</span><Seg small label="Tipo" value={form.service_type} onChange={(v) => { setForm({ ...form, service_type: v }); saveSvc({ service_type: v }); }} options={[["culto", "Culto"], ["evento", "Evento"]]} />
+                        <span className="k">Tipo</span><Seg small label="Tipo" value={form.service_type} onChange={(v) => saveSvc({ service_type: v })} options={[["culto", "Culto"], ["evento", "Evento"]]} />
                         {form.service_type === "evento" && <><span className="k">Evento</span><Field label="Evento" icon={null} {...f("event_description")} placeholder="Descrição do evento" inputProps={{ spellCheck: true }} /></>}
                         <span className="k">Status</span><Seg small label="Status" value={statusOf(svc.status)} onChange={(v) => saveSvc({ status: v })} options={STATUS} />
                         <span className="k">Notas</span><Field label="Notas" icon={null} {...f("notes")} placeholder="Notas gerais do culto" inputProps={{ spellCheck: true }} />
@@ -717,10 +723,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                     {open && (
                                         <div className="pl-detail">
                                             <div className="frm pl-frm">
-                                                <span className="k">Título</span><input key={`t${it.id}${it.title}`} className="pl-input" defaultValue={it.title} aria-label="Título" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== it.title) updateItem(it.id, { title: v }); }} />
-                                                <span className="k">Duração</span><input key={`d${it.id}${it.duration}`} className="pl-input pl-dur" defaultValue={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const s = parseDuration(e.target.value); if (s !== null && s !== it.duration) updateItem(it.id, { duration: s }); }} />
+                                                <span className="k">Título</span><ItemField className="pl-input" value={it.title || ""} aria-label="Título" onSave={(text) => { const v = text.trim(); return v && v !== it.title ? updateItem(it.id, { title: v }) : null; }} />
+                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const s = parseDuration(text); return s !== null && s !== it.duration ? updateItem(it.id, { duration: s }) : null; }} />
                                                 {/* Who sings (ServiceItem.requested_by; a pedido brings it, Rodada Q S13, and the Setlist's right click sets it, 2026-11-10): editable, "" = none. */}
-                                                <span className="k">Quem canta</span><input key={`r${it.id}${it.requested_by || ""}`} className="pl-input" defaultValue={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = singerOf({ requested_by: e.target.value }); if (v !== (it.requested_by || "")) updateItem(it.id, { requested_by: v }); }} />
+                                                <span className="k">Quem canta</span><ItemField className="pl-input" value={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onSave={(text) => { const v = singerOf({ requested_by: text }); return v !== (it.requested_by || "") ? updateItem(it.id, { requested_by: v }) : null; }} />
                                                 {vers && <>
                                                     <span className="k">Versão</span>
                                                     <select className="pl-pick" value={vers.cur.id} aria-label="Versão do playback" title="O arquivo do playback que este item toca neste culto" onChange={(e) => updateItem(it.id, { take_id: e.target.value === vers.def.id ? "" : e.target.value })}>
@@ -729,7 +735,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                                 </>}
                                                 <span className="k">Ao terminar</span><Seg small label="Ao terminar" value={endChoice(it)} options={END_ACTIONS.map((a) => [a, END_LABEL[a]])} onChange={(a) => updateItem(it.id, { end_action: a })} />
                                                 <span className="k">{it.type === "TEXT" ? "Texto" : "Notas"}</span>
-                                                <textarea className="ed-text" style={{ height: 64 }} defaultValue={it.notes || ""} onBlur={(e) => { if (e.target.value !== (it.notes || "")) updateItem(it.id, { notes: e.target.value }); }} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />
+                                                <ItemField as="textarea" className="ed-text" style={{ height: 64 }} value={it.notes || ""} onSave={(text) => updateItem(it.id, { notes: text })} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />
                                             </div>
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
@@ -755,4 +761,21 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             </div>
         </>
     );
+}
+
+// A text field of an open item (plannerFields.js, as the culto's own): the
+// row as it is now, and what is being typed over it, saved on leaving.
+// onSave(text) -> the save (null once it failed: the text stays), or null when
+// there is nothing to save and the field goes back to the row.
+function ItemField({ as: Tag = "input", value, onSave, ...props }) {
+    const [edit, setEdit] = useState(null);
+    useEffect(() => { setEdit((e) => settleField(value, e)); }, [value]);
+    const leave = async () => {
+        const { save, edit: left } = leaveField(value, edit);
+        const saving = save === undefined ? null : onSave(save);
+        setEdit(save === undefined || saving ? left : null);
+        if (saving && !(await saving)) setEdit((e) => (e === left ? { value: save } : e));
+    };
+    return <Tag {...props} value={shownField(value, edit)} onChange={(e) => setEdit({ value: e.target.value })} onBlur={leave}
+        onKeyDown={(e) => { if (Tag === "input" && e.key === "Enter") e.currentTarget.blur(); }} />;
 }
