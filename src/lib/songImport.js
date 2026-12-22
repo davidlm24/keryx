@@ -154,6 +154,23 @@ export function cleanSongRow(row) {
     return out;
 }
 
+// The file of a song's playback when it is one of a KERYX's media folder, in
+// the form a page or the store names it; null = another address, or none.
+const MEDIA_FILE = /^(?:keryx-media:\/\/|https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/media\/)([^/?#]+)$/i;
+export const playbackName = (url) => MEDIA_FILE.exec(typeof url === "string" ? url : "")?.[1] ?? null;
+
+// A song that names a file of a media folder, on this computer: the file is
+// here (`has(name)`), or the song comes without it and what is the file's (its
+// cut, o som ou o vídeo). The marks stay, as when a song's playback is taken
+// off: with no file nothing follows them by itself (DEZ-089).
+export function playbackHere(row, has) {
+    const name = playbackName(row.audio_url);
+    if (!name) return row;
+    if (has(name)) return { ...row, audio_url: `keryx-media://${name}` };
+    const { audio_url: _a, playback_mode: _p, start_at: _s, end_at: _e, end_fade: _f, ...rest } = row;
+    return rest;
+}
+
 // The JSON the songs page exports ({ songs: [...] } or a bare list): rows
 // with a title and lyrics only.
 export function songsFromJson(raw) {

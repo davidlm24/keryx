@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
+import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, playbackName, playbackHere, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
 
 test("ChordPro: directives give title/artist, sections and no inline chords", () => {
     const raw = "{title: Algo Novo}\n{artist: Kemuel}\n{sov 1}\n[G]Vem me visitar [D]hoje aqui\n{eov}\n{soc}\nEspírito, [C]vem\n{eoc}";
@@ -368,4 +368,21 @@ test("notes: songSlidesFor sends the twins; reflow and insertParts keep the note
     assert.equal(songSlidesFor({ slides: [{ text: "a // 2x" }] }).slides[0].text, "a");
     assert.equal(reflowLyrics("a\n// suave\nb\nc", 1), "a\n\n// suave\nb\n\nc");
     assert.equal(insertParts("a\n// suave\nb", [{ before: 1, label: "Solo" }]), "a\n\n[Solo]\n\n// suave\nb");
+});
+
+// "Só as letras" of an older KERYX named the playback by the other computer's
+// address: the song waited for a file that is not here (DEZ-089).
+test("a playback that is not on this computer does not come with the song", () => {
+    const song = { title: "Hino", lyrics: "um", playback_mode: "sound", start_at: "3", end_at: "200", end_fade: "3", line_starts: [12], slides: [{ text: "um", start: 12 }] };
+    for (const url of ["http://127.0.0.1:7700/media/play.mp3", "http://localhost:7701/media/play.mp3", "keryx-media://play.mp3"]) {
+        assert.equal(playbackName(url), "play.mp3", url);
+        // Its marks stay: they wait for a playback, as when one is taken off.
+        assert.deepEqual(playbackHere({ ...song, audio_url: url }, () => false), { title: "Hino", lyrics: "um", line_starts: [12], slides: [{ text: "um", start: 12 }] });
+        assert.deepEqual(playbackHere({ ...song, audio_url: url }, (name) => name === "play.mp3"), { ...song, audio_url: "keryx-media://play.mp3" }, "a church's own file: nothing is lost");
+    }
+    for (const url of ["https://youtu.be/abc", "https://site.org/media/a.mp3", "http://127.0.0.1:7700/media/bundled/a.webp", "", undefined, 5]) {
+        assert.equal(playbackName(url), null, String(url));
+        const row = { ...song, audio_url: url };
+        assert.equal(playbackHere(row, () => false), row);
+    }
 });

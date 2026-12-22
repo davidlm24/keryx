@@ -20,7 +20,7 @@
 import { songKey } from "../../shared/syncDuplicates.mjs";
 import { internetLink } from "./console/mediaInfo.js";
 import { filesOfMedia, settledTakes, takesOf } from "./console/mediaTakes.js";
-import { isPlain, shapeRow } from "./rowShape.js";
+import { isPlain, listOf, shapeRow } from "./rowShape.js";
 import { cleanSongRow } from "./songImport.js";
 import { codecOfRow, codecProblem, codecWhat, refusalSummary } from "./videoCodec.js";
 
@@ -214,9 +214,17 @@ export function packageFileName(kind, rows = [], now = new Date()) {
 }
 
 // "Só as letras": the JSON "Exportar todas" always wrote, which every
-// importer of songs reads back (songsFromJson).
+// importer of songs reads back (songsFromJson). Only these: the playback is a
+// file of this computer, and its marks, its cut, the theme and how often this
+// church sings the song mean nothing on another one (DEZ-089).
+const LETTERS_OF_SONG = ["title", "artist", "copyright", "ccli_number", "category", "lyrics", "lines_per_slide", "song_key", "bpm", "chords", "musician_notes", "font_size"];
+const LETTERS_OF_SLIDE = ["text", "label", "is_chorus", "chorded"];
+const only = (row, keys) => Object.fromEntries(keys.filter((k) => row[k] !== undefined && row[k] !== null && row[k] !== "").map((k) => [k, row[k]]));
 export function lyricsJson(songs = [], now = new Date()) {
-    const rows = songs.map(({ id: _id, created_date: _c, updated_date: _u, created_by_id: _b, created_by: _cb, ...rest }) => rest);
+    const rows = songs.map((song) => {
+        const slides = listOf(song.slides).filter(isPlain).map((s) => only(s, LETTERS_OF_SLIDE));
+        return { ...only(song, LETTERS_OF_SONG), ...(slides.length ? { slides } : {}) };
+    });
     return JSON.stringify({ exported_at: now.toISOString(), app: "KERYX", count: rows.length, songs: rows }, null, 2);
 }
 
