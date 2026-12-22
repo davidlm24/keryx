@@ -997,6 +997,15 @@ export default function Console() {
     // B, L or C reached the screens. "/" writes it here before React does.
     const openRef = useRef(open);
     openRef.current = open;
+    // Pronto para o culto opened by itself (below), until it closes.
+    const [readyAuto, setReadyAuto] = useState(false);
+    useEffect(() => { if (open !== "pronto") setReadyAuto(false); }, [open]);
+    const readyByItself = readyAuto && open === "pronto";
+    // What the operator has in hands, read when it would open: typing, or
+    // anything open over the console.
+    const busyNow = useRef(null);
+    busyNow.current = () => Boolean(openRef.current || winOpen || ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || editing || quick !== null)
+        || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
@@ -1015,7 +1024,9 @@ export default function Console() {
             // What is open over the console: one list for the quick jump, Esc
             // and the live keys below (keys.js, DEZ-399). A dialog a panel or
             // a page drew itself is in layerStore.js.
-            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen, dialog: openLayers.any() };
+            // Pronto para o culto, opened by itself, is only beside: Esc closes
+            // it, the other keys go on as if it were not there (DEZ-212).
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !readyByItself, dialog: openLayers.any() };
             // Never over a menu, a question or a dialog: the letter belongs to it.
             if (env === "biblia" && quick === null && !winOpen && !overConsole(over)) {
                 const ch = quickJumpKey(e, letters);
@@ -1033,7 +1044,7 @@ export default function Console() {
                 // "window": Esc goes to the TOP page's registered request
                 // (nav.js), which pops one level — "← Voltar" — or, at the
                 // first, closes; an unsaved guard may ask instead.
-                const top = escapeTarget({ ...over, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
+                const top = escapeTarget({ ...over, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
                 if (top !== "end") {
                     e.preventDefault();
                     if (top === "menu") setCtxMenu(null);
@@ -1103,7 +1114,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1542,14 +1553,16 @@ export default function Console() {
         const check = () => {
             let shown = false;
             try { shown = sessionStorage.getItem(key) === "1"; } catch { /* asked once per page */ }
-            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown })) return;
+            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown, busy: busyNow.current() })) return;
             try { sessionStorage.setItem(key, "1"); } catch { /* the page's own flag */ }
-            setOpen((o) => o || "pronto");
+            setReadyAuto(true);
+            setOpen("pronto");
+            announce(`Pronto para o culto: ${ready.problems === 1 ? "1 pendência" : `${ready.problems} pendências`}`);
         };
         check();
         const id = setInterval(check, 30_000);
         return () => clearInterval(id);
-    }, [readyAt, ready.problems, service?.id, service?.date]);
+    }, [readyAt, ready.problems, service?.id, service?.date, announce]);
     const readyAction = (a) => {
         setOpen(null);
         if (a.kind === "open") openOutput(a.key);
@@ -1900,7 +1913,7 @@ export default function Console() {
             )}
             {libReq && <BackgroundLibrary c={c} request={libReq} onDone={closeLibrary} escRef={libEsc} />}
             {confirmReq && <ConfirmDialog request={confirmReq} onAnswer={answerConfirm} />}
-            {open && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
+            {open && !readyByItself && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
             {open === "lyrics" && <LyricsSearch c={c} initial={lyricsQ} onClose={() => setOpen(null)} onImported={(song) => { c.setPrev(stageFromSong(song, {}, data.themes)); openSong(song.id); }} />}
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
@@ -1931,7 +1944,7 @@ export default function Console() {
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
-            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
+            <ReadyPop open={open} ready={ready} byItself={readyByItself} onClose={() => setOpen(null)} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />

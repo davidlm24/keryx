@@ -60,6 +60,16 @@ test("it opens by itself 30 min before the culto, once, only with something to f
     assert.equal(opensByItself({ startAt, now: startAt - 1000, problems: 1, shown: true }), false, "once");
 });
 
+// DEZ-212, DEZ-326: it opened over what the operator was doing, took the
+// focus out of the field being typed in (the next letters were Tela preta
+// and Logo), and with a menu open counted as shown without being shown.
+test("it waits while the operator is busy, and opens at the next look", () => {
+    const startAt = 10_000_000;
+    const at = { startAt, now: startAt - 20 * 60 * 1000, problems: 2, shown: false };
+    assert.equal(opensByItself({ ...at, busy: true }), false, "typing, or something open");
+    assert.equal(opensByItself({ ...at, now: at.now + 30_000, busy: false }), true, "the next look, still unshown");
+});
+
 test("a legacy playback without a media row uses its disk check and offers to relink missing files", () => {
     const check = (mediaMissing) => readiness({ outputs, service, items: [{ type: "SONG", contentId: "old" }],
         songs: [{ id: "old", audio_url: "keryx-media://old.mp3", mediaMissing }], bibles: ["NVI"] }).rows.find((r) => r.id === "arquivos");
