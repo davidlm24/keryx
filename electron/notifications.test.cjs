@@ -64,3 +64,19 @@ test("a broken settings value is ignored", () => {
     assert.deepEqual(createNotifications({ settings: memorySettings({ notifications: "x" }) }).list(), []);
     assert.deepEqual(createNotifications({ settings: memorySettings({ notifications: [null, { id: "1" }] }) }).list(), []);
 });
+
+test("with the data disk full the windows still hear, and nobody who asked breaks (DEZ-439)", () => {
+    const pushed = [];
+    const logged = [];
+    const settings = { get: (_k, d) => d, set: () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); } };
+    const n = createNotifications({ settings, onChange: (l) => pushed.push(l.map((x) => x.title)), log: (m) => logged.push(m) });
+    const note = n.add({ key: "backup-failed", kind: "warn", title: "O backup não foi feito" });
+    assert.equal(note.title, "O backup não foi feito");
+    assert.deepEqual(pushed, [["O backup não foi feito"]]);
+    assert.equal(n.markAllRead().length, 1);
+    n.remove((x) => x.key === "backup-failed");
+    n.dismiss("nada");
+    n.clear();
+    assert.deepEqual(pushed.at(-1), []);
+    assert.match(logged[0], /ENOSPC/);
+});
