@@ -4,6 +4,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useThemes, useLibrary } from "./useConsoleData";
 import { useStamp } from "./useConsole";
 import { songContent, songStart } from "@/lib/console/content";
+import { readSaved } from "@/lib/console/songRepeats";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { emptyState } from "@shared/live-state.mjs";
 import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews } from "@/lib/console/lyricVideo";
@@ -132,8 +133,9 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
     // Its progress (keryx:lyricVideo), this dialog's job only.
     useJobNews(bridge, job?.id, setJob);
     const total = videoLength(song, media);
-    const slides = useMemo(() => (song.slides || []).length, [song]);
-    const marked = (song.slides || []).filter((s) => Number.isFinite(s?.start)).length;
+    const saved = useMemo(() => readSaved(song).slides || [], [song]);
+    const slides = saved.length;
+    const marked = saved.filter((s) => Number.isFinite(s?.start)).length;
     const save = async () => {
         const t = Date.now();
         const args = { ...songContent(song, {}, themes), kind: "lyrics" };

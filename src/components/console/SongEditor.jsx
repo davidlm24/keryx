@@ -15,7 +15,7 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines } from "@/lib/songImport";
+import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines, noteRows, noteRowsSay } from "@/lib/songImport";
 import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
 import { songToEdit, draftToEdit, openMarks, carryMarks, followLyrics, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
@@ -40,7 +40,7 @@ import { CfgGroup } from "./settings/parts";
 
 // How the lyrics are written: the tooltip of the "?" beside the chords (it was
 // a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
-const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
+const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · //Santo é o Senhor//, aberta e fechada, é cantada e vai ao ar sem os sinais · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
 import { songInfoSummary } from "@/lib/console/pageGroups";
 import { mediaOfFile, filesOfMedia } from "@/lib/console/mediaTakes";
 
@@ -369,6 +369,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         if (!String(song?.lyrics || "").trim()) return true;
         return ask({ title: "Trocar a letra pela cifra?", text: "A letra que está no editor será substituída pelo texto importado. Os outros dados da música ficam como estão.", ok: "Trocar a letra", danger: true });
     };
+    // What an import made notes for the musicians, at the end of its toast.
+    const saidNotes = (lyrics) => { const said = noteRowsSay(noteRows(lyrics)); return said && ` · ${said}`; };
     // The cifra as KERYX writes lyrics: the parts under [Name], the chords
     // inline (songFormats/text.js). The text goes whole, never trimmed first:
     // the spaces before the first chord are its column. A "Tom: G" above it
@@ -388,7 +390,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
-        c.say(`${sections.length} ${sections.length === 1 ? "estrofe importada" : "estrofes importadas"} da cifra.`);
+        c.say(`${sections.length} ${sections.length === 1 ? "estrofe importada" : "estrofes importadas"} da cifra${saidNotes(lyrics)}.`);
     };
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
@@ -401,7 +403,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
-        c.say("Letra montada com a cifra nas linhas · os acordes aparecem nas telas com cifra ligada.");
+        c.say(`Letra montada com a cifra nas linhas · os acordes aparecem nas telas com cifra ligada${saidNotes(inline)}.`);
     };
     // The legacy chords block merged into the lyrics as inline chords; the
     // block empties and goes, so the chords live in one place (C-19).

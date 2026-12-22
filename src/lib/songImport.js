@@ -1,7 +1,7 @@
 // Songs from text: cifra/ChordPro and plain lyrics files from the computer,
 // lyrics pasted or brought from the web. Pure (no React, no I/O), so node
 // --test checks it; the console's "+ › Letras" and ChordImporter use it.
-import { stripChords, hasInlineChords, isNoteLine, hasNotes, notesOnly } from "./chords.js";
+import { stripChords, hasInlineChords, isNoteLine, noteOf, hasNotes, notesOnly, sungRow } from "./chords.js";
 import { CHORUS_RE, isNoLyrics, sungText, readBlocks, blocksBefore, hasParts, withoutPartRows } from "./songParts.js";
 import { generateSlides } from "../utils/songSections.js";
 import { isOpenLyrics, parseOpenLyrics } from "./songFormats/openlyrics.js";
@@ -161,11 +161,19 @@ export function readSongFile(name, raw, { lines = 0 } = {}) {
 
 // -- Importar músicas (ImportSongsDialog) ---------------------------------------
 
+// The rows of a lyric that are only a musicians' note ("// suave"): the import
+// says how many (owner 2026-12-22, DEZ-312), for a printed lyric may have
+// written // for something else and those never reach the projector.
+export const noteRows = (lyrics) => String(lyrics || "").split(/\r?\n/).filter((row) => isNoteLine(row) && noteOf(row)).length;
+export const noteRowsSay = (n) => (n ? `${n} ${n === 1 ? "linha virou" : "linhas viraram"} anotação` : "");
+
 // What the import will do, file by file: one item per song (ok, or
 // repeated — already in the library or earlier in this import, by songKey)
 // and one per file that gave none (bad, with the reason). files: [{ name,
 // format, rows } | { name, error }]. A row's `check` (holyrics.js: a repeat
-// to look at) goes on the item, never into the library. -> { items, counts }
+// to look at) and its note rows (`notes`; not KERYX's own export, where they
+// were notes already) go on the item, never into the library.
+// -> { items, counts }
 export function importPlan(files, existing = []) {
     const library = new Set(existing.map(songKey));
     const seen = new Set();
@@ -179,7 +187,8 @@ export function importPlan(files, existing = []) {
             const k = songKey(row);
             const where = library.has(k) ? "library" : seen.has(k) ? "import" : "";
             seen.add(k);
-            items.push({ key: `${i}:${j}`, status: where ? "repeated" : "ok", where, title: row.title, row, format: f.format, file: f.name, ...(check ? { check } : {}) });
+            const notes = f.format === "KERYX" ? 0 : noteRows(row.lyrics);
+            items.push({ key: `${i}:${j}`, status: where ? "repeated" : "ok", where, title: row.title, row, format: f.format, file: f.name, ...(check ? { check } : {}), ...(notes ? { notes } : {}) });
         });
     });
     const counts = { ok: 0, repeated: 0, bad: 0 };
@@ -197,7 +206,7 @@ export function importRowMeta(item) {
     if (item.status === "bad") return item.reason;
     if (item.status === "repeated") return item.where === "library" ? "parece repetida · já está na biblioteca" : "parece repetida · já está nesta importação";
     const { row } = item;
-    return [row.artist, row.song_key && `Tom ${row.song_key}`].filter(Boolean).join(" · ");
+    return [row.artist, row.song_key && `Tom ${row.song_key}`, noteRowsSay(item.notes)].filter(Boolean).join(" · ");
 }
 export function importRowSize(row) {
     const slides = listOf(row?.slides);
@@ -238,12 +247,13 @@ export function splitRepeated(rows, existing = []) {
 }
 
 // The toast after an import. bad: ["nome (motivo)"]; check: the titles whose
-// repeated part KERYX could not be sure of.
-export function importSummary({ made = 0, repeated = 0, bad = [], check = [] }) {
+// repeated part KERYX could not be sure of; notes: their rows that are notes.
+export function importSummary({ made = 0, repeated = 0, bad = [], check = [], notes = 0 }) {
     if (!made && !repeated) return `Nenhuma letra encontrada${bad.length ? ` · não deu: ${bad.join(", ")}` : ""}.`;
     const parts = [];
     if (made) parts.push(`${made} ${made === 1 ? "música importada" : "músicas importadas"}`);
     if (repeated) parts.push(`${repeated} ${repeated === 1 ? "já estava na biblioteca e ficou de fora" : "já estavam na biblioteca e ficaram de fora"}`);
+    if (made && notes) parts.push(noteRowsSay(notes));
     if (made && check.length) parts.push(`confira as partes repetidas de ${check.slice(0, 3).join(", ")}${check.length > 3 ? ` e mais ${check.length - 3}` : ""}`);
     if (bad.length) parts.push(`não deu: ${bad.join(", ")}`);
     const text = `${parts.join(" · ")}.`;
@@ -285,7 +295,7 @@ function slidesOf(blocks, { lines = 0, chorded = false } = {}) {
         const pairs = [];
         for (const raw of rows) {
             const text = sungText(raw).replace(/\s+$/, "");
-            if (text.trim()) { pairs.push({ raw: [...notes, raw].join("\n"), text }); notes = []; }
+            if (text.trim()) { pairs.push({ raw: [...notes, sungRow(raw)].join("\n"), text }); notes = []; }
             else if (isNoteLine(raw)) notes.push(raw.trim());
         }
         if (pairs.length && notes.length) { pairs[pairs.length - 1].raw += `\n${notes.join("\n")}`; notes = []; }
@@ -409,7 +419,7 @@ export function songSlidesFor(song) {
     // "[Refrão]" as a line (2026-11-11).
     else if (hasParts(song.lyrics)) base = slidesFromLyrics(song.lyrics || "");
     else base = generateSlides(song.lyrics || "");
-    const texts = base.map((s) => String(s.chorded ?? s.text ?? ""));
+    const texts = base.map((s) => String(s.chorded ?? s.text ?? "").split("\n").map(sungRow).join("\n"));
     const chordedSlides = texts.some((t) => hasMarks(t)) ? texts : null;
     return {
         slides: base.map(({ chorded: _c, ...rest }) => ({ ...rest, text: stripChords(String(rest.text || "")) })),

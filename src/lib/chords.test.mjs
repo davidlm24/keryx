@@ -117,6 +117,35 @@ test("notes: // marks a musicians' note, alone or after the line; :// is a link"
     assert.equal(dropNotes("// suave\n[G]Tua presença // 2x"), "[G]Tua presença");
 });
 
+// Owner 2026-12-22, mark 23 = A (DEZ-312): printed lyrics write "cante duas
+// vezes" as //Santo é o Senhor//.
+test("a row opened and closed with // is sung, without the marks; // suave and linha // 2x stay notes", async () => {
+    const { sungRow, noteOf, stripNote, isNoteLine, hasNote, hasNotes, stripChords, notesOnly, dropNotes } = await import("./chords.js");
+    for (const [row, words] of [
+        ["//Santo é o Senhor//", "Santo é o Senhor"], ["  // Aleluia //  ", "Aleluia"], ["//: Santo é o Senhor ://", "Santo é o Senhor"], ["//:Santo://", "Santo"],
+        ["//Glória, glória// //Aleluia//", "Glória, glória Aleluia"], ["//Glória// e //amém//", "Glória e amém"],
+        ["//[G]Santo é o [D]Senhor//", "[G]Santo é o [D]Senhor"], ["[G]//Santo é o [D]Senhor//", "[G]Santo é o [D]Senhor"], ["//Santo é o [D]Senhor//[G]", "Santo é o [D]Senhor [G]"],
+    ]) {
+        assert.equal(stripNote(row), words, row);
+        assert.deepEqual([hasNote(row), noteOf(row), isNoteLine(row)], [false, "", false], row);
+    }
+    // How many times, after the closing mark, is the musicians'.
+    for (const [row, words, note] of [["//Santo é o Senhor// 2x", "Santo é o Senhor", "2x"], ["//Santo// (2x)", "Santo", "(2x)"], ["//:Santo:// bis", "Santo", "bis"]]) {
+        assert.deepEqual([stripNote(row), noteOf(row), isNoteLine(row)], [words, note, false], row);
+        assert.equal(sungRow(row), `${words} // ${note}`);
+    }
+    // Notes as before: no closing mark, a count alone, a link, nothing in it.
+    for (const row of ["// suave", "//suave", "// suave // 2x", "// 2x //", "// (2x)", "//", "////", "// ver https://x.org/a"]) assert.deepEqual([isNoteLine(row), sungRow(row)], [true, row], row);
+    for (const row of ["linha // 2x", "a // b //", "https://x.org/a//", "linha"]) assert.equal(sungRow(row), row);
+    assert.equal(stripNote("Rompe cadeias // 2x"), "Rompe cadeias");
+    // The finding's own lyrics.
+    const text = "Santo, santo\n//Santo é o Senhor//\nCantarei // de todo o coração\n// Aleluia //\n// suave";
+    assert.equal(stripChords(text), "Santo, santo\nSanto é o Senhor\nCantarei\nAleluia");
+    assert.equal(notesOnly("[G]//Santo// 2x\n// suave"), "Santo // 2x\n// suave");
+    assert.equal(dropNotes("[G]//Santo// 2x\n// suave"), "[G]Santo");
+    assert.equal(hasNotes("//Santo é o Senhor//"), false);
+});
+
 // DEZ-452: it split with a lookbehind, which Safari has only since 16.4: the
 // Palco went black on an older iPad with a song with chords on air.
 test("a line's segments cut into words, the chord on the first, every space kept", () => {

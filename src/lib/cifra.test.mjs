@@ -67,3 +67,11 @@ test("keyChords: the chords of the song's key, for the editor's chips", () => {
     assert.deepEqual(keyChords(""), []);
     assert.deepEqual(keyChords("Verso"), []);
 });
+
+// DEZ-312: a repeated row under its chords.
+test("chords over a row opened and closed with // go into its words, never into the marks", () => {
+    assert.equal(chordLinesToInline("G        D\n//Santo é o Senhor//"), "//[G]Santo é[D] o Senhor//");
+    assert.equal(chordLinesToInline("G                    D\n//: Santo é o Senhor ://"), "//: [G]Santo é o Senhor[D] ://");
+    assert.equal(chordLinesToInline(" G                     D\n//Santo é o Senhor// 2x"), "//[G]Santo é o Senhor[D]// 2x");
+    for (const row of ["//[G]Santo é[D] o Senhor//", "//: [G]Santo é o Senhor[D] ://", "//[G]Santo é o Senhor[D]// 2x"]) assert.equal(stripChords(row), "Santo é o Senhor");
+});

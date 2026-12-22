@@ -61,11 +61,23 @@ export const stripLine = (line) => String(line ?? "").replace(INLINE_RE, (all, t
 // Equipe's Cifra) draw it in italics where it was written and the projector
 // never shows it. "://" (a link) is not one.
 const NOTE_MARK_RE = /(^|[^:])\/\/(.*)$/;
-export const hasNote = (line) => NOTE_MARK_RE.test(String(line ?? ""));
-export const noteOf = (line) => { const m = NOTE_MARK_RE.exec(String(line ?? "")); return m ? m[2].trim() : ""; };
+// Printed lyrics write "cante duas vezes" as //Santo é o Senhor// (or
+// "//: … ://"): a row opened and closed with // is sung (owner 2026-12-22,
+// mark 23 = A). -> it without the marks, what comes after the closing one
+// ("2x") its note; any other row as it is. A count alone is not words.
+const REPEAT_RE = /^\s*\/\/(?=.*[^\s/:\dx()]).*(\/\/\s*$|[^\s/:]\/\/|:\/\/\s)/;
+export const sungRow = (line) => {
+    const s = String(line ?? "");
+    if (!REPEAT_RE.test(stripLine(s))) return s;
+    const [first, ...rest] = s.split(/\s*:?\/\/:?\s*/);
+    const note = rest.pop();
+    return `${first}${rest.filter(Boolean).join(" ")}${stripLine(note).trim() ? " // " : note && " "}${note}`;
+};
+export const hasNote = (line) => NOTE_MARK_RE.test(sungRow(line));
+export const noteOf = (line) => { const m = NOTE_MARK_RE.exec(sungRow(line)); return m ? m[2].trim() : ""; };
 // The line without its note (its chords stay).
 export const stripNote = (line) => {
-    const s = String(line ?? "");
+    const s = sungRow(line);
     const m = NOTE_MARK_RE.exec(s);
     return m ? s.slice(0, m.index + m[1].length).replace(/\s+$/, "") : s;
 };

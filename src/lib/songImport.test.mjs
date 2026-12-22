@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, playbackName, playbackHere, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
+import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, playbackName, playbackHere, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts, noteRows, noteRowsSay } from "./songImport.js";
 
 test("ChordPro: directives give title/artist and sections; the chords stay in the lyrics, never in the slides", () => {
     const raw = "{title: Algo Novo}\n{artist: Kemuel}\n{sov 1}\n[G]Vem me visitar [D]hoje aqui\n{eov}\n{soc}\nEspírito, [C]vem\n{eoc}";
@@ -490,4 +490,26 @@ test("an old save with a name inside a stanza and no chorded twins still gives t
     const air = songSlidesFor({ lyrics, slides });
     assert.deepEqual(air.slides.map((s) => s.text), ["Quao grande\nCantarei\nE todos", "Com esplendor"]);
     assert.deepEqual(air.chordedSlides, ["[G]Quao grande\n[D]Cantarei\n[Em]E todos", "[C]Com esplendor"]);
+});
+
+// Owner 2026-12-22, mark 23 = A (DEZ-312): //X// is sung; what became a note is said.
+test("a row between // is sung wherever the lyrics come from, and the import says how many rows became notes", () => {
+    const raw = "Santo, santo\n//Santo é o Senhor//\nCantarei // forte\n\n//: Aleluia ://\n\n// suave\nGlória\n//Deus poderoso\nreinará//";
+    const row = songFromText(raw, { title: "Hino" });
+    assert.deepEqual(row.slides.map((s) => s.text), ["Santo, santo\nSanto é o Senhor\nCantarei", "Aleluia", "Glória\nreinará"]);
+    assert.ok(row.lyrics.includes("//Santo é o Senhor//"), "the lyrics keep the marks: they say it is sung twice");
+    assert.deepEqual(sungLines(raw).length, 6);
+    const holyrics = JSON.stringify([{ title: "Hino", lyrics: { paragraphs: [{ number: 1, text: "//Santo é o Senhor//\nCantarei", description: "" }] } }]);
+    assert.deepEqual(songsFromFile("h.json", holyrics)[0].slides.map((s) => s.text), ["Santo é o Senhor\nCantarei"]);
+    // "// suave" and "//Deus poderoso", which no // closes on its row: two.
+    assert.equal(noteRows(raw), 2);
+    assert.equal(noteRows("//Santo// 2x\nCantarei // forte\n//\n"), 0, "a sung row with a note is still a row");
+    assert.deepEqual([noteRowsSay(0), noteRowsSay(1), noteRowsSay(2)], ["", "1 linha virou anotação", "2 linhas viraram anotação"]);
+    const kept = { title: "Outra", lyrics: "// suave\num", slides: [] };
+    const { items } = importPlan([{ name: "a.txt", format: "texto", rows: [{ ...row, artist: "Fulano" }, { title: "Sem", lyrics: "um", slides: [] }] }, { name: "k.json", format: "KERYX", rows: [kept] }]);
+    assert.equal(importRowMeta(items[0]), "Fulano · 2 linhas viraram anotação");
+    assert.deepEqual(items.map((it) => it.notes || 0), [2, 0, 0], "KERYX's own export: they were notes already");
+    assert.equal("notes" in items[0].row, false, "never into the library");
+    assert.equal(importSummary({ made: 2, notes: 2 }), "2 músicas importadas · 2 linhas viraram anotação.");
+    assert.equal(importSummary({ repeated: 1, notes: 0 }), "1 já estava na biblioteca e ficou de fora.");
 });

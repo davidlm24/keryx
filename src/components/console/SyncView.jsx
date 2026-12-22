@@ -15,6 +15,7 @@ import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
 import { CfgGroup, CfgDisc } from "./settings/parts";
 import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
+import { readSaved } from "@/lib/console/songRepeats";
 import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
@@ -197,7 +198,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     useEffect(() => { if (vc.cuts) setCutsOffer(true); }, [vc.cuts]);
     const [options, setOptions] = useState({});
     const [durations, setDurations] = useState(null);
-    const savedDurations = host?.song?.follow_mode === "time" ? host.song.slides?.map((slide) => slide.duration) : [];
+    const savedDurations = host?.song?.follow_mode === "time" ? readSaved(host.song).slides?.map((slide) => slide.duration) : [];
     const slideDurations = durations || savedDurations || [];
     const [durationIndex, setDurationIndex] = useState(0);
     const songOptions = { ...host?.song, ...options, audio_url: media, line_starts: starts };

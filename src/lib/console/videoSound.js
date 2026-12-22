@@ -21,6 +21,7 @@ import { cutFor, cutPatch } from "./mediaEdit.js";
 import { heard } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
+import { readSaved } from "./songRepeats.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
 import { clipOver } from "../clipOver.js";
 import { prefState } from "../outputPrefs.js";
@@ -119,7 +120,7 @@ export function playbackSummary(song) {
     if (song.mediaMissing) return "Arquivo indisponível";
     const { video, playbackKind } = songMedia(song);
     const mode = video ? "Vídeo e letra" : playbackKind === "video" ? "Só o som" : "Áudio e letra";
-    const slides = listOf(song.slides);
+    const slides = listOf(readSaved(song).slides);
     const marks = slides.filter((slide) => isMark(slide?.start)).length;
     const advance = followModeOf(song);
     const status = advance === "time" ? "Por tempo" : advance === "off" ? "Manual"
