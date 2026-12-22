@@ -2106,7 +2106,8 @@ the warnings stay). **Menus
   pedido or chat message (`usePedidos`), `say(text, action, { important })`
   — shows 6 s at least, a plain toast never swallows it, and two gold rings
   (2 px) leave its border 3 times, then one thin ring stays (T3/T4; reduced motion
-  and forced colours keep only the ring). **It waits to be seen** (owner
+  and forced colours keep only the ring; the rings move 6 px out on every side,
+  never a scale, so the top bar never cuts them, owner 2026-12-22, 36 A). **It waits to be seen** (owner
   2026-11-07: the rings ran out while the operator was on the phone): its 6 s
   start, and its rings play, at the first sign of someone at the console after
   it arrived — the window's focus, the page shown again, the mouse or a key —
