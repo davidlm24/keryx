@@ -117,7 +117,8 @@ export { renamedVersion, RETIRED_VERSIONS };
 // ARC, NAA, NTLH, KJA or ACF before installing) is read from the internet, and a chapter that cannot be fetched comes from the first
 // installed edition instead (`fallback`), said so; an edition that is
 // neither (NVI, AA, the open ones or a church's own edition not installed
-// here) gives way to the first installed one.
+// here) gives way to the first installed one. `installed` comes in the order
+// to try them (installedFor, bibleEditions.js).
 // -> { use, online, fallback }
 export function editionPlan(asked, installed = []) {
     const wanted = renamedVersion(asked);
@@ -127,14 +128,18 @@ export function editionPlan(asked, installed = []) {
 }
 
 // Reads a chapter by a plan: `get(edition)` resolves the chapter or throws;
-// when the planned edition fails and there is a fallback, that one is read.
+// when the planned edition fails and there is a fallback, that one is read,
+// then the others of `installed`; none has it: why the planned one failed.
 // -> { ...chapter, version, fellBack }
-export async function readByPlan(plan, get) {
+export async function readByPlan(plan, get, installed = []) {
     try {
         return { ...(await get(plan.use)), version: plan.use, fellBack: null };
     } catch (err) {
         if (!plan.fallback) throw err;
-        return { ...(await get(plan.fallback)), version: plan.fallback, fellBack: plan.use };
+        for (const v of new Set([plan.fallback, ...installed])) {
+            try { return { ...(await get(v)), version: v, fellBack: plan.use }; } catch { /* the next one */ }
+        }
+        throw err;
     }
 }
 

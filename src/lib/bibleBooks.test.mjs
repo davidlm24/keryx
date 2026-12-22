@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bibleBooks, findBook, parseReference, formatReference, editionPlan, readByPlan, BIBLE_VERSIONS, bookNumber, renamedVersion } from "./bibleBooks.js";
-import { editionList, editionCredit, missingTestament, ownEdition } from "./bibleEditions.js";
+import { editionList, editionCredit, missingTestament, ownEdition, installedFor } from "./bibleEditions.js";
 
 const ref = (book, chapter, verseStart = null, verseEnd = verseStart) => ({ book, chapter, verseStart, verseEnd });
 
@@ -134,4 +134,33 @@ test("an edition with only the New Testament says so on an Old Testament book", 
     const ot = ownEdition({ sigla: "AT", name: "Só AT", testament: "ot" });
     assert.match(missingTestament(ot, "Mateus"), /só o Antigo Testamento/);
     assert.equal(missingTestament(null, "Gênesis"), null);
+});
+
+test("falling back, an edition that has the book comes first (DEZ-191)", async () => {
+    const editions = editionList([{ sigla: "NT1", testament: "nt" }, { sigla: "AT1", testament: "ot" }]);
+    // Each edition as getChapter reads it: online ones fail, a missing testament says so.
+    const get = async (v) => {
+        const e = editions.find((x) => x.id === v);
+        if (["NAA", "ARA"].includes(v)) throw new Error(`A ${v} não carregou da internet.`);
+        const half = missingTestament(e, "Salmos");
+        if (half) throw new Error(half);
+        return { verses: [{ number: 1, text: v }] };
+    };
+    const read = (wanted, installed, book = "Salmos") => { const here = installedFor(installed, editions, book); return readByPlan(editionPlan(wanted, here), get, here); };
+    const a = await read("NAA", ["BLT", "NVI"]);
+    assert.deepEqual([a.version, a.fellBack], ["NVI", "NAA"]);
+    // Not online nor here: the first one that has the book, no "fell back".
+    const b = await read("NVI", ["BLT", "NTLH"]);
+    assert.deepEqual([b.version, b.fellBack], ["NTLH", null]);
+    assert.equal((await read("NVI", ["NT1", "AT1"])).version, "AT1");
+    // The one the operator chose says what it lacks.
+    await assert.rejects(read("BLT", ["BLT", "NVI"]), /A BLT tem só o Novo Testamento/);
+    // Nothing here has the book: why the chosen one did not come, not the BLT.
+    await assert.rejects(read("NAA", ["BLT"]), /A NAA não carregou/);
+    // The next one is tried when the first one cannot be read.
+    const broken = async (v) => { if (v === "ACF") throw new Error("capítulo falta"); return get(v); };
+    assert.equal((await readByPlan(editionPlan("NAA", ["ACF", "NVI"]), broken, ["ACF", "NVI"])).version, "NVI");
+    // No book in hand: the whole Bibles first; else the order they came in.
+    assert.deepEqual(installedFor(["AT1", "BLT", "NTLH", "NVI"], editions), ["NTLH", "NVI", "AT1", "BLT"]);
+    assert.deepEqual(installedFor(["BLT", "NVI"], editions, "João"), ["BLT", "NVI"]);
 });

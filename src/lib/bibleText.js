@@ -12,7 +12,7 @@
 import { keryx } from "@/api/keryxClient";
 import { ClientError } from "@/api/errors";
 import { BIBLE_VERSIONS, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
-import { editionList, missingTestament } from "@/lib/bibleEditions";
+import { editionList, installedFor, missingTestament } from "@/lib/bibleEditions";
 import { searchTerms, anchorTerm } from "@/lib/bibleSearch";
 
 const ONLINE_CACHE_PREFIX = "bible_";
@@ -30,10 +30,16 @@ export async function installedVersions({ refresh = false } = {}) {
     return installedCache;
 }
 
+// The installed editions in the order to try them: the ones that have this
+// book first (no book: the whole Bibles; installedFor).
+export async function installedOrder(book = null) {
+    return installedFor(Object.keys(await installedVersions()), editionList(await ownEditions()), book);
+}
+
 // The edition to read for `wanted` (editionPlan in bibleBooks.js): itself
 // when installed or online, else the first installed one.
 export async function preferredVersion(wanted) {
-    return editionPlan(wanted, Object.keys(await installedVersions())).use;
+    return editionPlan(wanted, await installedOrder()).use;
 }
 
 // A chapter in the edition the operator chose: online when it is not
@@ -41,8 +47,8 @@ export async function preferredVersion(wanted) {
 // (`fellBack` names the edition that could not be read).
 // -> { verses, source, version, fellBack }
 export async function readChapter(wanted, book, chapter) {
-    const plan = editionPlan(wanted, Object.keys(await installedVersions()));
-    return readByPlan(plan, (edition) => getChapter(edition, book, chapter));
+    const here = await installedOrder(book);
+    return readByPlan(editionPlan(wanted, here), (edition) => getChapter(edition, book, chapter), here);
 }
 
 export function forgetInstalledVersions() {
@@ -130,7 +136,7 @@ export async function searchVerses(query, version, limit = 20) {
     if (!keryx.isDesktop) return null;
     const q = String(query || "").trim();
     if (q.length < 3) return [];
-    const installed = Object.keys(await installedVersions());
+    const installed = await installedOrder();
     if (!installed.length) {
         throw new ClientError("Nenhuma Bíblia instalada. Instale uma em Configurações › Bíblia e músicas.", 404);
     }
@@ -150,7 +156,7 @@ export async function searchBible(query, version, { books = null, limit = 300 } 
     if (!keryx.isDesktop) return null;
     const terms = searchTerms(query);
     if (anchorTerm(terms).length < 3) return { version, terms, total: 0, verses: [], short: true };
-    const installed = Object.keys(await installedVersions());
+    const installed = await installedOrder(books?.[0]);
     if (!installed.length) {
         throw new ClientError("Nenhuma Bíblia instalada. Baixe uma em Configurações › Bíblia e músicas para buscar por palavra.", 404);
     }

@@ -222,7 +222,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!version) return undefined;
         let alive = true;
         setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
-        readChapter(version, book, chapter).then((r) => {
+        // The one chosen, not `version`: which edition stands in for it depends on the book.
+        readChapter(wanted, book, chapter).then((r) => {
             if (!alive) return;
             setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
             if (r.fellBack) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
