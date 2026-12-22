@@ -124,6 +124,6 @@
     .kl-bg::after { background: var(--bg-0); opacity: var(--kl-dim, 0.72); }
     .kl-el.is-box, .kl-el.kl-band { background: var(--bg-1); }
     .kl-prog.is-line .kl-seg { background: var(--line-strong); }
-    .kl-prog.is-line .kl-seg.is-cur { background: var(--air-tint); }
+    .kl-prog.is-line .kl-seg.is-cur:not(.is-lit) { background: var(--air-tint); }
     .kl-prog.is-line .kl-seg.is-warn { background: var(--warn-tint); }
 }

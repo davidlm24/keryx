@@ -97,6 +97,8 @@ test("what a phone's colours say survives a browser with no color-mix", () => {
     for (const sel of [".rm-hold-fill", ".rm-hold.is-end .rm-hold-fill", ".rm-b.rm-act.is-end .rm-hold-fill", ".rm-vrow.is-in", ".rm-stage"]) assert.ok(remote.includes(sel), `${sel} has a plain colour`);
     assert.ok(plain("src/components/network/net.css").includes(".net-reconnect"));
     for (const sel of [".kl-el.is-box", ".kl-el.kl-band"]) assert.ok(plain("src/components/screen/layout.css").includes(sel), sel);
+    // The slide on air with no time to count is lit: it is .is-cur too, and this block comes last.
+    assert.match(plain("src/components/screen/layout.css"), /\.kl-seg\.is-cur:not\(\.is-lit\)/);
     for (const block of [remote, plain("src/components/network/net.css"), plain("src/components/screen/layout.css")]) assert.doesNotMatch(block, /color-mix/);
     const glass = read("src/components/network/remote.css").split("\n").filter((l) => l.startsWith("@supports (") && l.includes("backdrop-filter"));
     assert.equal(glass.length, 1);
