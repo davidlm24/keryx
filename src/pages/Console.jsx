@@ -1554,7 +1554,7 @@ export default function Console() {
     // Fase D): the active one; on the shared Setlist, none (the planner's
     // chooser), as the Setlist's own button always did.
     const planId = view.active ? serviceId : null;
-    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, looks: cultoFiles.looks, bibles }), [outputs, service, view.active, items, data.media, data.songs, cultoFiles.looks, bibles]);
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: cultoFiles.media, songs: data.songs, pieces: data.pieces, materials: data.materials, read: data.read, looks: cultoFiles.looks, bibles }), [outputs, service, view.active, items, data.songs, data.pieces, data.materials, data.read.songs, data.read.media, data.read.pieces, data.read.materials, cultoFiles, bibles]); // eslint-disable-line react-hooks/exhaustive-deps
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
         if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
@@ -1938,7 +1938,7 @@ export default function Console() {
             )}
             {open === "verificar" && (
                 <div className="verif-overlay">
-                    <VerifyView c={c} items={playable} data={data} looks={cultoFiles.looks} outputs={health.rows.filter((r) => r.local)} network={network}
+                    <VerifyView c={c} items={playable} data={data} media={cultoFiles.media} looks={cultoFiles.looks} outputs={health.rows.filter((r) => r.local)} network={network}
                         onIdentify={identifyScreens}
                         onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} onAction={readyAction} />
                 </div>

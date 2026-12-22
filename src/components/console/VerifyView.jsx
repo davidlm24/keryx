@@ -8,7 +8,7 @@ import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
 import { mediaLine, lookLine } from "@/lib/console/verifyMedia";
-import { setlistFiles } from "@/lib/console/cultoFiles";
+import { setlistFiles, goneItems } from "@/lib/console/cultoFiles";
 import { outputLine } from "@/lib/console/verifyOutputs";
 
 // Verificar: the readiness check before the service. Every line is a real
@@ -33,7 +33,7 @@ async function fileState(url) {
 
 // `outputs`: the local rows of outputHealth (outputs.js), as Saídas has them;
 // `looks`: what the culto puts on the screens besides its items (cultoLooks.js).
-export default function VerifyView({ c, items, data, looks = [], outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia, onAction }) {
+export default function VerifyView({ c, items, data, media: rows = data.media, looks = [], outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia, onAction }) {
     const [groups, setGroups] = useState(null);
     const [running, setRunning] = useState(false);
     const [installing, setInstalling] = useState(null);
@@ -56,7 +56,10 @@ export default function VerifyView({ c, items, data, looks = [], outputs, networ
 
         // Mídia da setlist: the files its items play (cultoFiles.js, the same
         // list as Pronto para o culto: the version picked, a song's playback).
-        const files = setlistFiles(items, data);
+        const lists = { songs: data.songs, pieces: data.pieces, materials: data.materials, media: rows, read: data.read };
+        const files = setlistFiles(items, lists).filter((f) => f.row);
+        const toPlanner = { label: "Planejar o culto", run: () => onAction?.({ kind: "planner" }) };
+        const empty = goneItems(items, lists).map((it) => line(it.title || "Sem título", "Não existe mais no KERYX · troque ou tire o item", "miss", toPlanner, "warn"));
         // A PowerPoint cannot go on air, nor a PDF before its pages (Rodada F3).
         const docs = [];
         const openIt = { label: "Abrir a Mídia", run: () => onOpenMedia?.() };
@@ -69,7 +72,7 @@ export default function VerifyView({ c, items, data, looks = [], outputs, networ
             const l = mediaLine(f, await fileState(f.row?.file_url), { online: navigator.onLine });
             (l.net ? net : media).push(line(l.title, l.meta, l.state, l.action ? openIt : null, l.net ? "external" : "film"));
         }));
-        media.push(...docs);
+        media.push(...docs, ...empty);
         out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", looks.length ? "Os dos avisos e dos fundos estão abaixo" : "Os itens vão só com o texto", "info", null, "film")] });
         // The avisos' pictures, the papel de parede, the themes' backgrounds, the logo.
         if (looks.length) out.push({ name: "Avisos e fundos", lines: looks.map((k) => { const l = lookLine(k); return line(l.title, l.meta, l.state, l.state !== "ok" && k.action ? { label: k.action.label, run: () => onAction?.(k.action) } : null, "image"); }) });
@@ -106,7 +109,10 @@ export default function VerifyView({ c, items, data, looks = [], outputs, networ
             used.add(getPrefs().bible_version);
             // The version each reading was saved with (BiblePassage.version).
             const passages = await Promise.all(items.filter((it) => String(it.type).toUpperCase() === "BIBLE" && it.contentId)
-                .map((it) => keryx.entities.BiblePassage.get(it.contentId).catch(() => null)));
+                .map((it) => keryx.entities.BiblePassage.get(it.contentId).catch((err) => {
+                    if (err?.status === 404) bible.push(line(it.title || "Passagem", "Não existe mais no KERYX · troque ou tire o item", "miss", toPlanner, "book"));
+                    return null;
+                })));
             for (const p of passages) if (p?.version) used.add(p.version);
             // Not installed: read from the internet, and without it the
             // chapters not read yet come from an installed edition (editionPlan).
@@ -140,7 +146,7 @@ export default function VerifyView({ c, items, data, looks = [], outputs, networ
 
         setGroups(out);
         setRunning(false);
-    }, [items, data, looks, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [items, data, rows, looks, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const installBible = async (v) => {
         setInstalling(v);

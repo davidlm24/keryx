@@ -90,7 +90,8 @@ function useMediaFiles(rows) {
 
 // What the culto puts on the screens besides its items' own files, each
 // judged (cultoLooks.js), and whether an address is known to be gone (the
-// papel de parede gives way, defaultFundo.js). `library`: useLibrary's.
+// papel de parede gives way, defaultFundo.js). `media`: the Mídia and the
+// fundos in one list (an item may name either). `library`: useLibrary's.
 export function useCultoLooks({ items, service, user, ids, themeId, library }) {
     const { media, backgroundMedia, pieces, materials, themes } = library;
     const looks = useMemo(() => cultoLooks({ items, pieces, materials, service, user, themes, ids, themeId }), [items, pieces, materials, service, user, themes, ids, themeId]);
@@ -99,7 +100,7 @@ export function useCultoLooks({ items, service, user, ids, themeId, library }) {
     const loose = useMemo(() => looseFiles([...looks, { urls: localFiles([user?.default_background, user?.standby_background]) }], rows).map((file_url) => ({ file_url })), [looks, rows, user]);
     const checked = useMediaFiles(loose);
     const states = useMemo(() => fileStates([...rows, ...checked]), [rows, checked]);
-    return useMemo(() => ({ looks: judgeLooks(looks, states), gone: (url) => states.get(url) === "missing" }), [looks, states]);
+    return useMemo(() => ({ looks: judgeLooks(looks, states), gone: (url) => states.get(url) === "missing", media: rows }), [looks, states, rows]);
 }
 
 // The projection themes (the same list and cache as useLibrary's).
@@ -155,11 +156,14 @@ export function useLibrary() {
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     const pieces = piecesQ.data;
     const themes = useList("ProjectionTheme", ["name"]).data;
-    const materials = useList("BibleMaterial", ["-created_date"]).data;
+    const materialsQ = useList("BibleMaterial", ["-created_date"]);
+    const materials = materialsQ.data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;
     const timerPresets = useList("TimerPreset", ["minutes"]).data;
     const loaded = { songs: answered(songsQ), media: answered(mediaQ) && answered(songsQ), pieces: answered(piecesQ) };
-    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded };
+    // Really read: a list that failed is empty too, and nothing is "gone" by it (goneItems).
+    const read = { songs: songsQ.isSuccess, media: mediaQ.isSuccess && songsQ.isSuccess, pieces: piecesQ.isSuccess, materials: materialsQ.isSuccess };
+    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded, read };
 }
 
 // Every background the galleries can offer, with the church's settings

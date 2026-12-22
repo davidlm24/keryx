@@ -4,16 +4,17 @@
 // Setlist needs, a Bíblia installed — each pendência with the button that
 // fixes it. It never says "pronto" without being so: no box to tick.
 import { filesOfMedia } from "./mediaTakes.js";
-import { setlistFiles, blockWord } from "./cultoFiles.js";
+import { setlistFiles, blockWord, goneItems } from "./cultoFiles.js";
 import { outputHealth } from "./outputs.js";
 
 // `outputs` the local outputs (useOutputs: { key, label, open, removed,
 // placement, failure }),
 // `service` the culto on the consoles (null with none), `shared` whether it
 // is the shared Setlist, `items` its ServiceItems, `media` the Mídia's rows
-// (decorated: `missing`, `syncing`), `looks` what else the culto puts on the
+// (decorated: `missing`, `syncing`), `songs`, `pieces` (the avisos) and
+// `materials` the lists its items name, `read` which of them were read, `looks` what else the culto puts on the
 // screens, judged (cultoLooks.js), `bibles` the editions installed here.
-export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], looks = [], bibles = [] } = {}) {
+export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], pieces = [], materials = [], read = {}, looks = [], bibles = [] } = {}) {
     const rows = [];
     // The state the top bar and Saídas say (outputHealth): a window waiting for
     // its monitor, or one that stopped responding, is open and shows nothing.
@@ -39,11 +40,14 @@ export function readiness({ outputs = [], service = null, shared = false, items 
         return files.length > 0 && songs.filter((song) => files.includes(song.audio_url)).length > 1;
     });
     if (multiple.length) rows.push({ id: "versoes", ok: false, title: "Escolha a letra na Setlist", text: multiple.map((item) => item.title).join(", ") });
+    // Items naming what no longer exists (never counted again as a file).
+    const empty = goneItems(playable, { songs, pieces, materials, media, read });
+    if (empty.length) rows.push({ id: "conteudo", ok: false, title: empty.length === 1 ? "1 item sem conteúdo" : `${empty.length} itens sem conteúdo`, text: `${empty.map((it) => it.title).join(", ")} · ${empty.length === 1 ? "não existe" : "não existem"} mais no KERYX`, action: { kind: "planner", label: "Planejar o culto" } });
     // Each item with the file it plays (cultoFiles.js, the same list Verificar
     // tudo reads). One nobody looked at yet counts for neither side.
     const files = setlistFiles(playable, { media, songs });
     const are = (...states) => files.filter((f) => states.includes(f.state));
-    const gone = [...are("gone", "missing"), ...looks.filter((l) => l.state === "missing")];
+    const gone = [...are("missing"), ...looks.filter((l) => l.state === "missing")];
     const coming = [...are("syncing"), ...looks.filter((l) => l.state === "syncing")];
     const here = are("here");
     const online = are("online");

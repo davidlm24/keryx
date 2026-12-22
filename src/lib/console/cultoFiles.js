@@ -60,3 +60,27 @@ export function setlistFiles(items, { media = [], songs = [] } = {}) {
     }
     return out;
 }
+
+// The Setlist items whose song, aviso, material or file is no longer in KERYX
+// (deleted, here or on another computer, with a modelo still naming it): they
+// looked normal everywhere and only failed on the send (DEZ-372). `read`:
+// which lists were really read ({ songs, pieces, materials, media }: useLibrary);
+// one that was not never makes an item gone. A passage is not judged here (no
+// list of them; Verificar tudo reads each one).
+const LIST = { SONG: "songs", ANNOUNCEMENT: "pieces", MATERIAL: "materials" };
+export function goneItems(items, { read = {}, ...lists } = {}) {
+    return (items || []).filter((it) => {
+        const key = MEDIA_TYPES.has(TYPE(it)) ? "media" : LIST[TYPE(it)];
+        return Boolean(key && it.contentId && read[key]) && !(lists[key] || []).some((r) => r.id === it.contentId);
+    });
+}
+const named = (it) => `“${it.title || "Sem título"}”`;
+// Said when such an item is prepared or sent, and after a modelo or another
+// culto brings some into a Setlist ("" with none).
+export const goneSay = (item) => `${named(item)} não existe mais no KERYX: troque ou tire o item da setlist.`;
+export function goneNote(items) {
+    if (!items.length) return "";
+    const names = items.map(named);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : names[0];
+    return ` ${list} ${names.length > 1 ? "não existem mais no KERYX: troque ou tire os itens." : "não existe mais no KERYX: troque ou tire o item."}`;
+}

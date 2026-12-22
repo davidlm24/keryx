@@ -110,3 +110,15 @@ test("a legacy playback without a media row uses its disk check and offers to re
     assert.equal(check(false).ok, true);
     assert.equal(check(true).action.kind, "song");
 });
+
+test("an item whose song or aviso was deleted is a pendência, said by name (DEZ-372)", () => {
+    const list = [{ type: "SONG", contentId: "sumiu", title: "Jardim" }, { type: "ANNOUNCEMENT", contentId: "p9", title: "Retiro" }, { type: "VIDEO", contentId: "m9", title: "Vinheta" }, { type: "SONG", contentId: "s1", title: "Hino" }];
+    const read = { songs: true, pieces: true, materials: true, media: true };
+    const run = (extra) => readiness({ outputs, service, items: list, songs: [{ id: "s1" }], bibles: ["NVI"], ...extra });
+    const r = run({ read });
+    assert.equal(r.problems, 1, "each item once, never also as a file missing");
+    const row = r.rows.find((x) => x.id === "conteudo");
+    assert.deepEqual([row.title, row.text, row.action.kind], ["3 itens sem conteúdo", "Jardim, Retiro, Vinheta · não existem mais no KERYX", "planner"]);
+    assert.equal(run({ read: { ...read, songs: false, media: false, pieces: false } }).problems, 0, "lists not read yet");
+    assert.equal(run({}).problems, 0);
+});

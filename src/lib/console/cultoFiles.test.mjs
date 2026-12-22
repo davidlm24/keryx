@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLocalMedia, fileState, blockWord, setlistFiles } from "./cultoFiles.js";
+import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote } from "./cultoFiles.js";
 
 const base = "http://127.0.0.1:7700/media/";
 
@@ -50,4 +50,22 @@ test("a playback with no row in the Mídia: not looked at yet, here, gone", () =
     assert.deepEqual([state(undefined), state(false), state(true)], ["unknown", "here", "missing"]);
     assert.equal(setlistFiles([{ type: "SONG", contentId: "s" }], { songs: [{ id: "s", audio_url: "https://youtu.be/dQw4w9WgXcQ" }] })[0].state, "online");
     assert.deepEqual(setlistFiles([{ type: "SONG", contentId: "s" }, { type: "SONG", contentId: "x" }], { songs: [{ id: "s" }] }), [], "no media, no file");
+});
+
+test("a Setlist item whose content was deleted, judged only by a list that was really read (DEZ-372)", () => {
+    const items = [
+        { type: "SONG", contentId: "s1", title: "Hino" }, { type: "SONG", contentId: "sumiu", title: "Jardim" },
+        { type: "ANNOUNCEMENT", contentId: "p9", title: "Retiro" }, { type: "MATERIAL", contentId: "x9", title: "Lição" },
+        { type: "VIDEO", contentId: "m9", title: "Vinheta" }, { type: "BIBLE", contentId: "b9", title: "João 3" },
+        { type: "TIMER", title: "Timer" }, { type: "ANNOUNCEMENT", title: "Sem linha" },
+    ];
+    const lists = { songs: [{ id: "s1" }], pieces: [], materials: [], media: [] };
+    const read = { songs: true, pieces: true, materials: true, media: true };
+    assert.deepEqual(goneItems(items, { ...lists, read }).map((it) => it.title), ["Jardim", "Retiro", "Lição", "Vinheta"], "a passage is not judged here: no list of them is read");
+    assert.deepEqual(goneItems(items, { ...lists, read: { ...read, pieces: false, materials: false } }).map((it) => it.title), ["Jardim", "Vinheta"]);
+    assert.deepEqual(goneItems(items, lists), [], "nothing read yet: no false alarm while KERYX opens");
+    assert.equal(goneSay(items[1]), "“Jardim” não existe mais no KERYX: troque ou tire o item da setlist.");
+    assert.equal(goneNote([]), "");
+    assert.equal(goneNote([items[1]]), " “Jardim” não existe mais no KERYX: troque ou tire o item.");
+    assert.equal(goneNote([items[1], items[2]]), " “Jardim” e “Retiro” não existem mais no KERYX: troque ou tire os itens.");
 });
