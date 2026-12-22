@@ -24,7 +24,7 @@ export function useCodecBackfill(rows) {
             tried.add(`${row.id}|${row.file_url}`);
             setBusy(true);
             readVideoCodec(rangeReader(row.file_url))
-                .then((found) => found && keryx.entities.Media.update(row.id, codecFields(found)))
+                .then((found) => found && found.codec !== row.video_codec && keryx.entities.Media.update(row.id, codecFields(found)))
                 .catch((err) => console.warn("[keryx] codec do vídeo:", row.title, err?.message || err))
                 .finally(() => { setBusy(false); setTick((n) => n + 1); });
         }, PAUSE_MS);

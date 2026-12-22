@@ -43,12 +43,10 @@ export default function LiveMediaView({ media, fadeOut = null, muted = false, wa
     };
     // A YouTube link the player refused (owner 2026-10-27, Y4 = A): it
     // leaves the screens at once, marked (`refused`), so the console says
-    // why and offers to download it; a list skips it.
+    // why and offers to download it; a list skips it. A file that does not
+    // play leaves the same way (FUNC-003).
     const refuse = (code) => {
-        if (!keryx.isDesktop || keryx.isNetworkScreen || fadeOut || media.kind !== "youtube") return;
-        const mark = { refused: code, url: media.url };
-        const done = inPlaylist ? projection.advanceMedia(index, mark) : projection.clearMedia(mark);
-        done.catch((err) => console.error("[keryx] mídia:", err));
+        if (keryx.isDesktop && !NET && !fadeOut) projection.refuse("media", media, code);
     };
 
     // Images in a playlist stay up for a few seconds, counted from when the

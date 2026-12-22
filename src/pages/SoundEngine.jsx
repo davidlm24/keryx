@@ -64,13 +64,15 @@ export default function SoundEngine() {
                 takes the media layer's element in this commit before the
                 fading media below looks for it (LiveVideo, mediaPool.js). */}
             {audio && (
-                <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
+                <LiveVideo item={audio} meter="audio" watchStart
+                    onEnded={() => { projection.audioEnded(audio).catch(() => {}); }}
+                    onRefused={(code) => projection.refuse("audio", audio, code)} />
             )}
             {leaving("audio").map((e) => <LiveVideo key={e.key} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.video && (
                 <LiveVideo item={plan.video} meter="video" className="w-full h-full" watchStart
                     onEnded={() => { projection.videoEnded(plan.video).catch(() => {}); }}
-                    onRefused={(code) => { projection.clearVideo({ refused: code, url: plan.video.url }).catch(() => {}); }} />
+                    onRefused={(code) => projection.refuse("video", plan.video, code)} />
             )}
             {leaving("video").map((e) => <LiveVideo key={e.key} item={e.item} fadeOut={{ at: e.at, until: e.until }} className="w-full h-full" />)}
             {plan.media && <LiveMediaView media={plan.media} watchStart />}

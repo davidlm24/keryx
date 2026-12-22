@@ -22,12 +22,16 @@ export const captionParts = (doc) => {
 // sample when nothing is on air (Telas e saídas' cards, the editors).
 export const onAirDoc = (doc) => (doc && (doc.video || mainLayer(doc) !== "none") ? doc : null);
 
-// The Programa's pill right after an output took a refused YouTube link off
+// The Programa's pill right after an output took off what would not play
 // (live.refused, owner 2026-10-27, mockup board 5): amber "YouTube recusou o
-// vídeo" while nothing is on the screens and nothing has changed since.
+// vídeo", or for a file "O arquivo não abriu" (FUNC-003), while nothing is on
+// the screens and nothing has changed since. A list of audios that went on to
+// its next one is playing: nothing to say.
+export const isFileRefusal = (refused) => ["video", "audio"].includes(refused?.kind);
 export function refusedNow(doc) {
-    if (!doc?.refused || doc.refused.at !== doc.updatedAt) return null;
-    return mainLayer(doc) === "none" && !doc.video ? "YouTube recusou o vídeo" : null;
+    if (!doc?.refused || doc.refused.at !== doc.updatedAt || mainLayer(doc) !== "none" || doc.video) return null;
+    if (doc.refused.layer === "audio" && doc.audio && !doc.audio.playback?.paused) return null;
+    return isFileRefusal(doc.refused) ? "O arquivo não abriu" : "YouTube recusou o vídeo";
 }
 
 // Whether what is on air is what the player plays (owner's pick A, Rodada
@@ -120,7 +124,7 @@ export function pillState({ doc, locked = false, projectorDown = false, where = 
         return { state: "warn", word: "Treino", title: shown, pos: covered || idle ? "" : pos, inPlayer, idle, said: ["Treino", shown].filter(Boolean).join(" · ").toLowerCase(), saysWhere: false };
     }
     const state = warn ? "warn" : locked ? "rh" : covered ? "cov" : idle ? "idle" : "air";
-    const word = refused ? "YouTube recusou"
+    const word = refused ? (isFileRefusal(doc.refused) ? "Não abriu" : "YouTube recusou")
         : warn ? (noScreen ? "Nenhuma tela" : projectorDown ? "Projetor fechado" : "No ar")
         : locked ? "Travado"
         : covered ? (layer === "black" ? "Tela preta" : "Logo")

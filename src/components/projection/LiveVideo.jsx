@@ -3,6 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { playbackPlan, playbackGain, fadeGain } from "@shared/live-state.mjs";
 import { createPool } from "@/lib/mediaPool";
 import { applySink } from "@/lib/soundSink";
+import { watchErrors, reloadFailed } from "@/lib/videoErrors";
 import { getYouTubeId, youTubeApi, YT_UNREACHABLE } from "@/utils/youtube";
 import { usePrefs } from "@/hooks/useUser";
 import { clipRate, tapGate } from "@/lib/network/screenStage";
@@ -91,6 +92,8 @@ function videoStill(el, poster) {
  * onRefused(code): a YouTube link the player will not play (YouTube's error
  *   number: 101/150 the owner does not let it play outside YouTube, 100
  *   gone or private). The player stays black, never YouTube's error page.
+ *   With watchStart, a file that does not play too (videoErrors.js): every
+ *   window plays the same file, one of them says so.
  *
  * On a screen of the church network (a tablet, a TV; owner 2026-11-01, S1
  * and M4 = A) every video plays muted — the sound comes out of the KERYX
@@ -226,6 +229,7 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
         const onEnd = () => callbacks.current.onEnded?.();
         el.addEventListener("loadedmetadata", onMeta);
         el.addEventListener("ended", onEnd);
+        const unwatch = watchErrors(el, (code) => { if (callbacks.current.watchStart) callbacks.current.onRefused?.(code); });
         host.appendChild(el);
         videoRef.current = el;
         // Taken from another player: already loaded, no loadedmetadata to wait for.
@@ -233,6 +237,7 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
         return () => {
             el.removeEventListener("loadedmetadata", onMeta);
             el.removeEventListener("ended", onEnd);
+            unwatch();
             if (el.playbackRate !== 1) el.playbackRate = 1;
             if (videoRef.current === el) videoRef.current = null;
             videos.release(el);
@@ -248,6 +253,7 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
 
     // Follow every change of the shared playback, and correct drift now and then.
     useEffect(() => {
+        reloadFailed(videoRef.current);
         syncRef.current();
         const id = setInterval(() => syncRef.current(), SYNC_MS);
         return () => clearInterval(id);

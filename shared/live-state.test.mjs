@@ -1655,10 +1655,9 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     const out = applyOp(media, "media.clear", { refused: 150, url: yt.url }, T0 + 40);
     assert.equal(out.media, null);
     assert.equal(out.fade, null, "a cut");
-    assert.deepEqual(out.refused, { layer: "media", id: "y1", url: yt.url, title: "Clipe", code: 150, at: T0 + 40 });
+    assert.deepEqual(out.refused, { layer: "media", kind: "youtube", id: "y1", url: yt.url, title: "Clipe", code: 150, at: T0 + 40 });
     assert.equal(out.ended, null, "refused is not ended (the Setlist automática does not move on)");
     assert.equal(applyOp(media, "media.clear", { refused: 150, url: "https://youtu.be/zzzzzzzzzzz" }, T0 + 40), media, "a late report about another link");
-    assert.equal(applyOp(run([["media.show", { ...CLIP, id: "m1" }, T0]]), "media.clear", { refused: 150, url: CLIP.url }, T0 + 1).media.id, "m1", "only a YouTube link is refused");
     assert.equal(applyOp(media, "media.clear", {}, T0 + 40).refused, null, "Parar marks nothing");
     // The video channel, and a list skips the refused link.
     assert.equal(applyOp(run([["video.show", yt, T0]]), "video.clear", { refused: 101, url: yt.url }, T0 + 2).refused.layer, "video");
@@ -1667,6 +1666,29 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     assert.deepEqual([next.media.id, next.refused.id, next.refused.code], ["b", "y1", 150]);
     // It works locked: it only takes something off.
     assert.equal(applyOp(applyOp(media, "screens.lock", { locked: true }, T0), "media.clear", { refused: 150, url: yt.url }, T0 + 5).refused.id, "y1");
+});
+
+// A file the player cannot open, or gone from the folder (FUNC-003): it stood
+// on air as a black screen, and the Setlist automática waited for its end.
+test("refused: a file that does not play leaves its layer, marked as a file (FUNC-003)", () => {
+    const wmv = { kind: "video", url: "keryx-media://t.wmv", title: "Testemunho", id: "m1" };
+    const mp3 = { kind: "audio", url: "keryx-media://s.mp3", title: "Fundo", id: "a1" };
+    for (const [layer, item] of [["media", wmv], ["video", wmv], ["audio", mp3]]) {
+        const on = run([["content.show", song, T0], [`${layer}.show`, item, T0 + 1]]);
+        const report = { refused: 4, url: item.url, shownAt: T0 + 1 };
+        const off = applyOp(applyOp(on, "screens.lock", { locked: true }, T0 + 2), `${layer}.clear`, report, T0 + 9);
+        assert.deepEqual([off[layer], off.leaving, off.ended], [null, [], null], "a cut, and it did not end");
+        assert.equal(off.content.title, on.content.title, "the text under it is still there");
+        assert.deepEqual(off.refused, { layer, kind: item.kind, id: item.id, url: item.url, title: item.title, code: 4, at: T0 + 9 });
+        const again = applyOp(on, `${layer}.show`, item, T0 + 5);
+        assert.equal(applyOp(again, `${layer}.clear`, report, T0 + 9), again, "a late report of the send before");
+    }
+    // A list goes on to the next one; one of audios stops at its end.
+    const tracks = run([["audio.playlist", { items: [mp3, { ...mp3, url: "keryx-media://b.mp3", id: "a2" }] }, T0]]);
+    const next = applyOp(tracks, "audio.advance", { fromIndex: 0, refused: 4, url: mp3.url, shownAt: T0 }, T0 + 3);
+    assert.deepEqual([next.audio.id, next.refused.id, next.ended], ["a2", "a1", null]);
+    const end = applyOp(next, "audio.advance", { fromIndex: 1, refused: 4, url: "keryx-media://b.mp3", shownAt: T0 + 3 }, T0 + 6);
+    assert.deepEqual([end.audio.playback.paused, end.ended.id, end.refused.id], [true, "a2", "a2"]);
 });
 
 test("refused: a list nothing of which plays leaves the screens instead of going round (DEZ-016)", () => {

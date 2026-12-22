@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { codecInMoov, readVideoCodec, rangeReader, codecProblem, codecOfRow, codecFields, codecMark, codecHint, codecRefusal, refusalSummary, needsCodec } from "./videoCodec.js";
+import { codecInMoov, readVideoCodec, rangeReader, codecProblem, codecOfRow, codecFields, codecMark, codecHint, codecRefusal, codecWhy, refusalSummary, needsCodec, VIDEO_NAME } from "./videoCodec.js";
 
 // Tiny hand-built MP4 boxes: just enough of the tree for the walk.
 const bytes = (...parts) => Uint8Array.from(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : Array.isArray(p) ? p : [p])));
@@ -55,7 +55,7 @@ test("codecInMoov: the video track's sample entry names the codec", () => {
     assert.equal(codecInMoov(moov(track("vide", sampleEntry("av01", av1C(0x40))))).bitDepth, 10);
     assert.equal(codecInMoov(moov(track("vide", sampleEntry("av01", av1C(0x60))))).bitDepth, 12);
     assert.equal(codecInMoov(moov(track("vide", sampleEntry("vp09", vpcC(10))))).bitDepth, 10);
-    assert.deepEqual(codecInMoov(moov(track("vide", sampleEntry("apcn")))), { codec: "other", bitDepth: null, chroma: null, width: 1920, height: 1080, format: "apcn" }, "ProRes");
+    assert.deepEqual(codecInMoov(moov(track("vide", sampleEntry("CFHD")))), { codec: "other", bitDepth: null, chroma: null, width: 1920, height: 1080, format: "CFHD" }, "a codec it does not name");
     assert.equal(codecInMoov(moov(sound)), null, "no video track");
     assert.equal(codecInMoov(bytes(0, 0, 0, 3, "moov")), null, "a broken box");
 });
@@ -81,6 +81,64 @@ test("readVideoCodec: WebM and files that are not a video", async () => {
     assert.equal(await readVideoCodec(memReader(bytes(1, 2)), 2), null, "too short");
     const noMoov = join(box("ftyp", "isom"), box("mdat", zeros(8)));
     assert.equal(await readVideoCodec(memReader(noMoov), noMoov.length), null, "no moov");
+});
+
+// Matroska (WebM, MKV) elements: the id, the size in 8 bytes, the body.
+const el = (id, ...body) => { const inner = bytes(...body); return bytes(id, 0x01, 0, 0, 0, be32(inner.length), [...inner]); };
+const CLUSTER = [0x1f, 0x43, 0xb6, 0x75], TRACKS = [0x16, 0x54, 0xae, 0x6b];
+const mkvTrack = (type, codec, config, w = 1920, h = 1080) => [...el(0xae, [...el(0x83, type)], [...el(0x86, codec)], [...(config ? el([0x63, 0xa2], [...config]) : [])], type === 1 ? [...el(0xe0, [...el(0xb0, be16(w))], [...el(0xba, be16(h))])] : [])];
+const mkv = (tracks, { before = [], open = false } = {}) => {
+    const inside = bytes([...el([0x15, 0x49, 0xa9, 0x66], zeros(30))], before, [...el(TRACKS, ...tracks)], [...el(CLUSTER, zeros(40))]);
+    // A live recording leaves the segment's size open (all ones).
+    return join(el([0x1a, 0x45, 0xdf, 0xa3], [...el([0x42, 0x82], "matroska")]), open ? bytes([0x18, 0x53, 0x80, 0x67], 0x01, new Array(7).fill(0xff), [...inside]) : el([0x18, 0x53, 0x80, 0x67], [...inside]));
+};
+const config = (b) => b.subarray(8); // a configuration box without its header is the track's CodecPrivate
+
+test("readVideoCodec: an MKV says the codec it holds, not just that it is one (FUNC-003)", async () => {
+    const read = async (file, calls) => readVideoCodec(memReader(file, calls), file.length);
+    const calls = [];
+    const h264 = mkv([mkvTrack(2, "A_AAC"), mkvTrack(1, "V_MPEG4/ISO/AVC", config(avcC(100)), 1280, 720)]);
+    assert.deepEqual(await read(h264, calls), { codec: "avc1", bitDepth: 8, chroma: "420", width: 1280, height: 720 }, "the sound track is skipped");
+    assert.ok(calls.length < 8, "headers, then the tracks: never the video itself");
+    const hevc = await read(mkv([mkvTrack(1, "V_MPEGH/ISO/HEVC", config(hvcC(10)))], { open: true }));
+    assert.deepEqual([hevc.codec, hevc.bitDepth], ["hvc1", 10]);
+    assert.equal(codecProblem(hevc), "hevc", "refused as the same video in an MP4");
+    assert.equal(codecProblem(await read(mkv([mkvTrack(1, "V_MPEG4/ISO/AVC", config(avcC(110)))]))), "10bit");
+    assert.equal((await read(mkv([mkvTrack(1, "V_VP9")]))).codec, "vp09");
+    assert.equal((await read(mkv([mkvTrack(1, "V_VP8\0\0")]))).codec, "vp08", "the name's padding is not part of it");
+    assert.equal((await read(mkv([mkvTrack(1, "V_AV1", config(av1C(0x40)))]))).bitDepth, 10);
+    assert.equal(codecProblem(await read(mkv([mkvTrack(1, "V_MPEG4/ISO/ASP")]))), "never", "DivX, Xvid");
+    assert.equal(codecProblem(await read(mkv([mkvTrack(1, "V_MPEG2")]))), "never");
+    const odd = await read(mkv([mkvTrack(1, "V_REAL/RV40")]));
+    assert.deepEqual([odd.codec, odd.format, codecProblem(odd)], ["other", "V_REAL/RV40", null], "one it does not name passes");
+    // Nothing it can read: it is one, as before.
+    assert.equal((await read(mkv([mkvTrack(2, "A_OPUS")]))).codec, "webm", "no video track");
+    assert.equal((await read(mkv([mkvTrack(1, "V_VP9")], { before: [...el(CLUSTER, zeros(8))] }))).codec, "webm", "the tracks come before the video, or it stops looking");
+});
+
+test("readVideoCodec: files the player cannot open at all are named by their first bytes (FUNC-003)", async () => {
+    const read = async (file) => readVideoCodec(memReader(file), file.length);
+    const ts = (size, at) => { const b = new Uint8Array(size * 4); for (let i = at; i < b.length; i += size) b[i] = 0x47; return b; };
+    const files = {
+        avi: bytes("RIFF", zeros(4), "AVI LIST", zeros(200)),
+        wmv: bytes(0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11, zeros(200)),
+        flv: bytes("FLV", 1, 5, zeros(200)),
+    };
+    for (const [codec, file] of Object.entries(files)) {
+        const found = await read(file);
+        assert.equal(found.codec, codec);
+        assert.equal(codecProblem(found), "never", codec);
+    }
+    for (const file of [bytes(0, 0, 1, 0xba, zeros(200)), bytes(0, 0, 1, 0xb3, zeros(200)), ts(188, 0), ts(192, 4)]) assert.equal((await read(file)).codec, "mpeg", "MPEG, a DVD's VOB, a camera's TS");
+    assert.equal(await read(bytes("RIFF", zeros(4), "WAVEfmt ", zeros(200))), null, "a sound file is not one");
+    assert.equal(await read(bytes(0x47, zeros(400))), null, "one byte does not make a TS");
+    // In an MP4 or MOV: what the player never decodes, by the codec's name.
+    for (const [entry, codec] of [["apcn", "prores"], ["mp4v", "mp4v"], ["jpeg", "mjpeg"], ["dvcp", "dv"], ["s263", "h263"], ["AVdh", "dnxhd"], ["mp2v", "mpeg2"]]) {
+        const found = codecInMoov(moov(track("vide", sampleEntry(entry))));
+        assert.deepEqual([found.codec, codecProblem(found)], [codec, "never"], entry);
+    }
+    // A pictures track (chapters) before the video: the video is what plays.
+    assert.equal(codecInMoov(moov(track("vide", sampleEntry("jpeg")), track("vide", sampleEntry("avc1", avcC(77))))).codec, "avc1");
 });
 
 test("rangeReader: asks for the bytes, keeps them whether the server honours Range or not", async () => {
@@ -137,6 +195,18 @@ test("the words: the mark, its tooltip, a refusal and several (pt-BR, one place)
     assert.equal(codecMark({ codec: "avc1", bitDepth: 8, chroma: "420" }), "");
     assert.equal(codecHint(null), "");
     assert.equal(codecRefusal("c.mp4", { codec: "webm" }), "");
+    // A format the player does not open at all: it never plays (FUNC-003).
+    const avi = { codec: "avi", bitDepth: null, chroma: null };
+    assert.equal(codecMark(avi), "AVI · não toca");
+    assert.equal(codecHint(avi), "Este vídeo está em AVI e o KERYX não toca esse formato. Converta para MP4 H.264 no HandBrake (gratuito), predefinição \"Fast 1080p30\", e envie de novo.");
+    assert.equal(codecRefusal("batismo 2009.avi", avi), "batismo 2009.avi recusado: o KERYX não toca vídeo em AVI. Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".");
+    assert.ok(codecRefusal("abertura do culto.avi", avi).length <= 140);
+    assert.equal(codecMark({ codec: "mp4v" }), "MPEG-4 antigo · não toca", "short, in a row of a list");
+    assert.equal(codecWhy(avi), "o KERYX não toca vídeo em AVI");
+    assert.equal(codecWhy(hevc), "HEVC (H.265) pode congelar nas telas");
+    assert.equal(codecWhy({ codec: "avc1", bitDepth: 8, chroma: "420" }), "");
+    assert.equal(refusalSummary([{ name: "a.wmv", codec: { codec: "wmv" } }, { name: "b.mp4", codec: hevc }]),
+        "2 vídeos recusados (WMV, HEVC): a.wmv, b.mp4. Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".");
     // Several at once: one sentence, every name, the kinds once.
     assert.equal(refusalSummary([{ name: "a.mp4", codec: hevc }, { name: "b.mp4", codec: { codec: "avc1", bitDepth: 10 } }, { name: "c.mp4", codec: { codec: "hev1" } }]),
         "3 vídeos recusados (HEVC, 10 bits): a.mp4, b.mp4, c.mp4. Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".");
@@ -153,4 +223,18 @@ test("needsCodec: a video file on this computer whose codec is not known", () =>
     assert.equal(needsCodec({ ...file, file_url: "https://youtu.be/abc" }), false);
     assert.equal(needsCodec({ ...file, type: "image" }), false);
     assert.equal(needsCodec(null), false);
+    // An MKV read before the reader looked inside one is read again, once.
+    const mkvRow = { type: "video", file_url: "http://127.0.0.1:7700/media/v.mkv", video_codec: "webm" };
+    assert.equal(needsCodec(mkvRow), true);
+    assert.equal(needsCodec({ ...mkvRow, video_codec: "vp09" }), false);
+    assert.equal(needsCodec({ ...mkvRow, file_url: "http://127.0.0.1:7700/media/v.webm" }), false);
+    // So is a codec it had no name for (a ProRes, a DivX in an MP4): it never
+    // plays, or plays black with the sound and no error, and needs its mark.
+    assert.equal(needsCodec({ ...file, video_codec: "other" }), true);
+    assert.equal(needsCodec({ ...file, video_codec: "prores" }), false);
+});
+
+test("VIDEO_NAME: the files read as videos when Windows does not say what they are", () => {
+    for (const n of ["a.mp4", "A.MKV", "culto.avi", "x.wmv", "VTS_01_1.VOB", "00001.MTS", "b.m2ts", "c.mpeg", "d.flv", "e.3gp"]) assert.ok(VIDEO_NAME.test(n), n);
+    for (const n of ["a.mp3", "mp4", "b.pdf", "c.avif", "letras.txt"]) assert.ok(!VIDEO_NAME.test(n), n);
 });

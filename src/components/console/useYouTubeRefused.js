@@ -3,6 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { downloadToMedia, markYouTubeState } from "@/hooks/useYouTubeJobs";
 import { refusedWords, stateOfCode } from "@/lib/youtubeLinks";
 import { mediaFromYouTube } from "@/lib/mediaImport";
+import { isFileRefusal } from "@/lib/console/caption";
 
 // An output took a YouTube link off the screens because the player refused
 // it (live.refused, owner 2026-10-27, Y4 = A): the console says why, with
@@ -22,7 +23,7 @@ export function useYouTubeRefused({ c, media, askText }) {
     const mediaRef = useRef(media);
     mediaRef.current = media;
     useEffect(() => {
-        if (!refused || !(refused.at > seen.current)) return;
+        if (!refused || isFileRefusal(refused) || !(refused.at > seen.current)) return;
         seen.current = refused.at;
         const state = stateOfCode(refused.code);
         const row = (mediaRef.current || []).find((m) => m.file_url === refused.url) || null;
