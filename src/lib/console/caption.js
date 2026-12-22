@@ -119,7 +119,8 @@ export function pillState({ doc, locked = false, projectorDown = false, where = 
     const pos = (covered && !hidden) || idle ? "" : at;
     const refused = refusedNow(doc);
     const noScreen = /^nenhuma\b/.test(where?.short || "");
-    const warn = Boolean(projectorDown || refused || where?.filtered || (!idle && !covered && where?.warn));
+    // An output that leaves the item out says nothing while no screen shows it.
+    const warn = Boolean(projectorDown || refused || (where?.filtered && !hidden) || (!idle && !covered && where?.warn));
     // O modo treino: nothing here reaches a screen, so the word says so and
     // no count of screens follows (orange, as a warning: quadro 1 = C).
     if (training) {

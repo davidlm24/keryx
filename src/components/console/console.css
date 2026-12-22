@@ -288,6 +288,8 @@
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
 .console .prog-pill .pp-more { display: none; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
+/* "Texto oculto" is the longest word and keeps the slide's place: there the count goes sooner, for every button to fit. */
+@container prog-screen (max-width: 730px) { .console .prog-pill.is-hid .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
 /* Tela preta, Logo and Limpar say their name (owner 2026-12-08, G2 = A: the

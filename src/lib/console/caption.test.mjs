@@ -162,6 +162,9 @@ test("the text hidden in Camadas is said: the pill and a screen reader (297)", (
     assert.equal(st.said, "texto oculto · hino");
     assert.equal(airAnnouncement(hidden), "Texto oculto: Hino · 1/2");
     assert.equal(pillState({ doc: hidden, where: { short: "nenhuma tela", warn: true } }).word, "Texto oculto", "as Tela preta: no amber for what shows nothing");
+    // An output that leaves songs out by its rule: the pill said "No ar" again, in orange, over a screen with no text.
+    const left = pillState({ doc: hidden, where: { short: "1 de 2 telas", warn: true, filtered: true } });
+    assert.deepEqual([left.state, left.word], ["cov", "Texto oculto"]);
     // What already outranks Tela preta outranks it too.
     assert.equal(pillState({ doc: hidden, locked: true, where: two }).word, "Travado");
     assert.equal(pillState({ doc: hidden, training: true }).word, "Treino");

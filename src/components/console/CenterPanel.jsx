@@ -6,7 +6,7 @@ import PlayerBar from "./PlayerBar";
 import MultiView from "./MultiView";
 import { previewDoc } from "@/lib/console/previewDoc";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
-import { captionParts, pillState } from "@/lib/console/caption";
+import { captionParts, pillState, TEXT_HIDDEN } from "@/lib/console/caption";
 import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import { clipOver } from "@/lib/clipOver";
@@ -81,7 +81,7 @@ export function ProgramaPill({ c, projectorDown, where, alertLeft = "", camadas,
     // In training it says Treino (nothing reaches a screen).
     const st = pillState({ doc: cur, locked, projectorDown, where, training });
     return (
-        <div className={`prog-pill kx-pill is-${st.state}`} role="group" aria-label="Programa">
+        <div className={`prog-pill kx-pill is-${st.state}${st.word === TEXT_HIDDEN ? " is-hid" : ""}`} role="group" aria-label="Programa">
             <span className={`kx-prog-cap prog-cap is-${st.state}`} aria-label={`Programa · ${st.said}`}>
                 {/* Nothing on air: the word is the caption (the smoke reads it as one). */}
                 <span className={`pp-word is-${st.state}${st.idle ? " kx-mon-t" : ""}`}>{st.word}</span>

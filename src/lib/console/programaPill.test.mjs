@@ -37,6 +37,14 @@ test("Voltar ao anterior and Camadas are in the pill, and fold with it (145)", (
     assert.match(page, /camadas=\{camadasOn \? null : \{ open: drawer, onToggle: \(\) => setDrawer\(\(d\) => !d\) \}\}/);
 });
 
+// Measured on 2026-12-22: at 1240 × 800 and 1366 × 768 (a screen of 656 and 677
+// px) the slide's place ran under the Aviso rápido's button.
+test("with the text hidden the count of screens goes first: its word is the longest", () => {
+    assert.match(pill, /st\.word === TEXT_HIDDEN \? " is-hid" : ""/);
+    const rule = css.split("\n").find((l) => l.includes(".prog-pill.is-hid .prog-where { display: none; }")) || "";
+    assert.ok(Number(/max-width: (\d+)px/.exec(rule)?.[1]) >= 720, rule || "the rule is there");
+});
+
 test("the training banner says the agreed sentence (145)", () => {
     const banner = page.match(/train-banner"[\s\S]*?Sair do treino/)[0];
     assert.match(banner, /<b className="train-tag">TREINO<\/b>/);
