@@ -789,7 +789,7 @@ export default function Console() {
     // Setlist automática (Rodada N2, useSetlistAutoplay.js): with the culto's
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
-    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, prefs, projectorOpen: soundOut, buildStage, sendStage });
+    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
     const endsAlone = useCallback((it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null), [data.songs]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a

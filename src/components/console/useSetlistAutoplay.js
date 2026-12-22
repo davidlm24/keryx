@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { reportedDuration } from "./meterStore";
-import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, songAsSent, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { playbackGone } from "@/lib/console/songStage";
+import { mediaOfFile, songForTake } from "@/lib/console/mediaTakes";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
@@ -15,12 +17,17 @@ import { itemEnded, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, c
 // note. Cancelled by Esc (escapeTarget "countdown"), the row's or the
 // toast's Cancelar, anything sent meanwhile, and the switch going off.
 // -> { pending: { kind: "count", nextId, until } | { kind: "paused", nextId, why } | null, cancel }
-export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorOpen, buildStage, sendStage }) {
+export function useSetlistAutoplay({ c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
     const [pending, setPending] = useState(null);
     const on = Boolean(service?.autoplay);
     const latest = useRef(null);
-    latest.current = { c, service, items, songs, prefs, projectorOpen, buildStage, sendStage, pending };
-    const songOf = (item) => (String(item?.type || "").toUpperCase() === "SONG" ? (latest.current.songs || []).find((s) => s.id === item.contentId) || null : null);
+    latest.current = { c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage, pending };
+    // The song as the item sends it: by the version of its playback it picked (useBuildStage).
+    const songOf = (item) => {
+        const song = String(item?.type || "").toUpperCase() === "SONG" ? (latest.current.songs || []).find((s) => s.id === item.contentId) || null : null;
+        const file = song && item.take_id ? mediaOfFile(latest.current.media, song.audio_url) : null;
+        return file ? songForTake(song, file, item.take_id) : song;
+    };
 
     const cancel = useCallback(() => {
         if (!latest.current.pending) return;
@@ -72,6 +79,7 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
     const airItemId = c.cur?.session?.itemId || null;
     const watching = on && Boolean(airItemId) && items.some((x) => x.id === airItemId) && !pending;
     const handled = useRef(null);
+    const sent = useRef({ key: null, gone: false });
     useEffect(() => {
         if (!watching) return undefined;
         const tick = () => {
@@ -81,7 +89,9 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
             if (!item) return;
             const key = `${item.id}@${s.itemAt}`;
             if (handled.current === key) return;
-            if (!itemEnded({ live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item) })) return;
+            const song = songOf(item);
+            if (sent.current.key !== key) sent.current = { key, gone: playbackGone(song) };
+            if (!itemEnded({ live, item, now: keryx.live.now(), reported: reportedDuration, song: songAsSent(song, sent.current.gone) })) return;
             handled.current = key;
             ended(item);
         };

@@ -39,6 +39,10 @@ const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT"]);
 // The song's file, when it can play here: one that is gone (or still coming)
 // went on air as its lyrics alone (songStage.js) and ends as a song with no media.
 const fileOf = (song) => (playbackGone(song) ? null : song?.audio_url || null);
+// The song as it went on air (`gone`: without its playback): a file that
+// arrives while its lyrics are on air is not playing there, and its end, which
+// never comes, would hold the Setlist.
+export const songAsSent = (song, gone) => (song && playbackGone(song) !== gone ? { ...song, mediaMissing: gone, mediaSyncing: false } : song);
 const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
