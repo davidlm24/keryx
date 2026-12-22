@@ -419,8 +419,9 @@ function createOutputManager({
         }
         // Every open output again: one named on a monitor sends an output on
         // "Automático" that was there to the next free one (autoScreens).
-        if (win && !win.isDestroyed() && next.removed) close(key);
-        else reapplyAll();
+        const closing = next.removed && win && !win.isDestroyed();
+        if (next.removed) close(key);
+        if (!closing) reapplyAll();
         return list();
     }
 

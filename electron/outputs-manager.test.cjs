@@ -464,6 +464,13 @@ test("closing a failed output ends the failure too, its dead window gone (DEZ-28
     outputs.setAssignment("/LyricProjection", { removed: true });
     outputs.setAssignment("/LyricProjection", { removed: false });
     assert.deepEqual([row(outputs, "/LyricProjection").open, row(outputs, "/LyricProjection").failure], [false, null]);
+    // Nor when its dead window was closed by hand before.
+    outputs.open("/LyricProjection");
+    outputs.markFailed("/LyricProjection", "crashed");
+    opened[3].win.close();
+    outputs.setAssignment("/LyricProjection", { removed: true });
+    outputs.setAssignment("/LyricProjection", { removed: false });
+    assert.equal(row(outputs, "/LyricProjection").failure, null);
 });
 
 test("a page that throws marks only its own output, until it draws again (DEZ-263)", (t) => {

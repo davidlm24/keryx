@@ -3,10 +3,10 @@ import Icon from "./Icon";
 import { Seg, TrainingContext } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
-import { prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, designProps } from "@/lib/outputPrefs";
+import { PREF_OUTPUTS, prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, designProps } from "@/lib/outputPrefs";
 import { leftOutNow } from "@/lib/console/airScreens";
 import { useOutputPref, useRailViews } from "@/hooks/useOutputPref";
-import { clipOver } from "@/lib/clipOver";
+import { clipOver, noClip } from "@/lib/clipOver";
 import { useScreenDesign } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { useLiveNow } from "@/hooks/useLiveState";
@@ -26,7 +26,8 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     // A Conteúdo choice leaves the Palco's factory drawing out, as its page does.
     const layout = pref.content && !saved ? null : drawing;
     const own = !pref.content && SCREEN_PAGES.some((p) => p.key === page) ? page : null;
-    const doc = useMemo(() => (own ? null : prefState(page, live, pref, theme)), [own, page, live, pref, theme]);
+    const seen = useMemo(() => (own ? null : prefState(page, live, pref, theme)), [own, page, live, pref, theme]);
+    const doc = useMemo(() => (PREF_OUTPUTS.includes(page) ? seen : noClip(seen)), [page, seen]);
     const vars = own ? null : prefVars(pref);
     // What this output receives (O que esta tela recebe): the quadrant says
     // it; the Palco and the Pastor draw their own design.
