@@ -4,6 +4,9 @@ import { applyOp, emptyState, followIndex, followPosition, toolTime } from "../.
 import { applyBatch } from "../../../shared/live-batch.mjs";
 import { restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
+import { stageFromHistory, stageOp } from "./stage.js";
+import { withManualIntro } from "./content.js";
+import { discussionTime } from "../activity.js";
 import { movedUnder } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
@@ -285,4 +288,61 @@ test("Desfazer: the letra automática comes back as it was, paused or with its c
         const held = applyOp(on, "content.follow", { action: "pause" }, T + 35_000);
         assert.deepEqual(undone(held, { esc: T + 40_000 }).content.follow, held.content.follow);
     }
+});
+
+test("Desfazer and Voltar ao anterior: what the activities had revealed stays revealed, a discussion goes on (DEZ-332)", () => {
+    const slides = [
+        { text: "Quem escreveu?", activity: { kind: "choice", options: ["Paulo", "Pedro"], correct: 0 } },
+        { text: "Conversem", activity: { kind: "discussion", minutes: 10 } },
+    ];
+    let s = applyOp(emptyState(T), "content.show", { kind: "text", title: "Aula 1", slides }, T);
+    assert.deepEqual(s.content.revealed, {}, "a send starts with nothing revealed");
+    s = applyOp(s, "content.reveal", {}, T + 10_000);
+    s = applyOp(s, "content.goTo", { index: 1 }, T + 15_000);
+    s = applyOp(s, "content.reveal", {}, T + 20_000);
+    const revealed = { 0: { step: 1, at: T + 10_000 }, 1: { step: 1, at: T + 20_000 } };
+    assert.deepEqual(s.content.revealed, revealed);
+    const back = undone(s);
+    assert.deepEqual(back.content.revealed, revealed);
+    // 10 min, begun at 0:20: at 7:05 there are 3:15 left, and the bell rings then.
+    assert.deepEqual([discussionTime(slides[1].activity, back.content.revealed[1], T + 425_000).left, back.content.index], [195_000, 1]);
+    const verse = applyOp(s, "content.show", { kind: "bible", title: "João 3", slides: ["16"] }, T + 30_000);
+    const [op, args] = stageOp(stageFromHistory(verse.history[0], restoreArgs));
+    assert.deepEqual(applyOp(verse, op, args, T + 60_000).content.revealed, revealed, "Voltar ao anterior too");
+});
+
+// "Música enviada à mão começa com" (User.manual_intro): a song that was past
+// its beginning does not begin again when it is put back.
+test("Desfazer and Voltar: the song's beginning is where it was, shown or passed (DEZ-431)", () => {
+    const slides = [{ text: "um" }, { text: "dois" }];
+    const song = { kind: "lyrics", title: "Canto", ref: { songId: "s1" }, slides };
+    const voltar = (s, manual) => {
+        const verse = applyOp(s, "content.show", { kind: "bible", title: "João 3", slides: ["16"] }, T + 30_000);
+        const [op, args] = stageOp(stageFromHistory(verse.history[0], restoreArgs));
+        return applyOp(verse, op, withManualIntro(op, args, manual), T + 60_000);
+    };
+    for (const manual of ["title", "blank"]) {
+        const sent = applyOp(emptyState(T), "content.show", withManualIntro("content.show", song, manual), T);
+        const first = applyOp(sent, "content.next", {}, T + 5000);
+        assert.deepEqual([sent.content.intro, first.content.intro, first.content.index], [true, undefined, 0], manual);
+        for (const [name, back] of [["Desfazer", undone(first)], ["Voltar", voltar(first, manual)]]) assert.deepEqual([back.content.intro, back.content.index], [undefined, 0], `${manual}, slide 1: ${name}`);
+        for (const [name, back] of [["Desfazer", undone(sent)], ["Voltar", voltar(sent, manual)]]) assert.deepEqual([back.content.intro, back.content.introMode], [true, sent.content.introMode], `${manual}, still in it: ${name}`);
+        // Sent again from the list, it begins again.
+        assert.equal(applyOp(first, "content.show", withManualIntro("content.show", song, manual), T + 9000).content.intro, true);
+    }
+    // One with marks and no media: Iniciar after the Desfazer still gives the introduction.
+    const marked = { ...song, slides: [{ text: "um", start: 8 }, { text: "dois", start: 20 }], follow: { source: "clock" } };
+    for (const introMode of [undefined, "title"]) {
+        const waiting = applyOp(applyOp(emptyState(T), "content.show", { ...marked, introMode }, T), "content.goTo", { index: 0 }, T + 1000);
+        const back = undone(waiting);
+        assert.deepEqual([back.content.intro, back.content.introMode], [undefined, introMode]);
+        assert.equal(applyOp(back, "content.follow", { action: "start" }, T + 500_000).content.intro, true);
+    }
+    // One following its playback, past its first mark: slide 1 at once, not the background until the follower looks.
+    const url = "keryx-media://pb.mp3";
+    let on = applyOp(applyOp(emptyState(T), "audio.show", { url }, T), "content.show", { ...marked, follow: { source: "audio", url } }, T);
+    assert.equal(on.content.intro, true);
+    assert.equal(undone(on, { esc: T + 3000 }).content.intro, true);
+    on = applyOp(on, "content.goTo", { index: 0, auto: true }, T + 8000);
+    assert.equal(undone(on, { esc: T + 12_000 }).content.intro, undefined);
 });

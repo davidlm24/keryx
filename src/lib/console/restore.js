@@ -12,8 +12,11 @@ import { startArgs } from "./songEnd.js";
 export function restoreArgs(entry) {
     const d = entry.data;
     // The song's Fim, its Início and how it begins ride along (owner
-    // 2026-11-12/28): a song put back keeps its marks.
-    if (entry.layer === "content") return ["content.show", { kind: d.kind, ref: d.ref, title: d.title, artist: d.artist, slides: d.slides, index: d.index, style: d.style, stage: d.stage, audio: d.audio, follow: d.follow, ends: d.ends, starts: d.starts, introMode: d.introMode }];
+    // 2026-11-12/28): a song put back keeps its marks. So does what the
+    // Escola's activities had revealed, a discussion's timer by its own clock.
+    // `intro`: whether it was still in its beginning; past it, it does not
+    // begin again (audit DEZ-431; "blank" is not kept on the live item).
+    if (entry.layer === "content") return ["content.show", { kind: d.kind, ref: d.ref, title: d.title, artist: d.artist, slides: d.slides, index: d.index, style: d.style, stage: d.stage, audio: d.audio, follow: d.follow, ends: d.ends, starts: d.starts, introMode: d.intro ? d.introMode || "blank" : d.introMode, intro: Boolean(d.intro), revealed: d.revealed }];
     if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster }];
     if (entry.layer === "communication") return d.playlist ? ["communication.show", { playlist: d.playlist, index: d.playlistIndex }] : ["communication.show", { item: d.item }];
     if (entry.layer === "tool") return ["tool.show", { mode: d.mode, text: d.text, style: d.style, durationMs: d.mode === "timer" ? Math.max(1, d.endsAt - d.startedAt) : undefined }];
