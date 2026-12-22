@@ -35,6 +35,8 @@ const clamp = (v, [lo, hi]) => {
 //   media  a Mídia picture set up as a background before the libraries were
 //          separate (it only has a BackgroundPref): Tirar dos fundos drops
 //          that row, the Mídia keeps the file
+// While a theme, a culto or the screens still show one of these two, its
+// BackgroundPref stays, hidden, for its look (backgroundUse.js).
 export const ORIGINS = ["keryx", "own", "media"];
 
 // Every background with its settings: bundled ({ id, url, category, name? })
@@ -84,7 +86,8 @@ export function visibleBackgrounds(list, { only, except } = {}) {
 // every background can leave the library, the factory ones included):
 //   "exclude"  a factory photo leaves the library for good (hidden)
 //   "delete"   the church's own file: its Media row is deleted
-//   "untrack"  a Mídia picture: Tirar dos fundos (its BackgroundPref goes)
+//   "untrack"  a Mídia picture: Tirar dos fundos (its BackgroundPref goes,
+//              or hides while something still shows it)
 // One already excluded (an old Oculto too) is never listed: nothing to offer.
 export function backgroundActions(b) {
     if (!b || b.hidden) return [];

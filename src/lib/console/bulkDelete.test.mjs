@@ -148,6 +148,7 @@ test("Tirar dos fundos for several: one question that says where each origin goe
     assert.deepEqual(factory.warn, ["1 vem com o KERYX e sai da biblioteca de vez: para usar de novo, traga a imagem do computador."]);
     assert.equal(focusesCancel(factory), true, "nothing gives it back: it opens on Cancelar");
     assert.equal(backgroundQuestion({ skipped: [b("Campo")] }), null, "nothing can go further");
+    assert.equal(backgroundQuestion({ delete: [b("Cruz")] }, "1 tema usa este fundo: continua como está.").text, "1 tema usa este fundo: continua como está.");
     const soft = backgroundQuestion({ untrack: [b("Igreja")] });
     assert.equal(soft.title, "Tirar o fundo?", "only a Mídia picture: Tirar");
     assert.deepEqual(soft.warn, []);
@@ -201,9 +202,10 @@ test("several backgrounds out at once: each origin its way, one plan (owner 2026
         { id: "m1", file_url: "http://h/media/own.png" }, { id: "m3", file_url: "http://h/media/twice.png" },
         { id: "m4", file_url: "http://h/media/twice.png" },
     ];
-    assert.deepEqual(prefsAfterDelete(plan.delete, media), ["p-own"], "another copy of twice.png stays a background: its settings stay");
-    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png")], media.slice(0, 2)), ["p-twice"], "the last copy: its settings go too");
-    assert.deepEqual(prefsAfterDelete([], media), [], "a file whose delete failed keeps its look and category");
+    assert.deepEqual(prefsAfterDelete(plan.delete, media).drop, ["p-own"], "another copy of twice.png stays a background: its settings stay");
+    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png")], media.slice(0, 2)).drop, ["p-twice"], "the last copy: its settings go too");
+    assert.deepEqual(prefsAfterDelete([], media), { drop: [], hide: [] }, "a file whose delete failed keeps its look and category");
     const copy = { ...by("http://h/media/twice.png"), mediaId: "m4" };
-    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png"), copy], media), ["p-twice"], "both copies gone: once");
+    assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png"), copy], media).drop, ["p-twice"], "both copies gone: once");
+    assert.deepEqual(prefsAfterDelete(plan.delete, media, () => true), { drop: [], hide: ["p-own"] }, "still used by a theme: its look stays, hidden");
 });

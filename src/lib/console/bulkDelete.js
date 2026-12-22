@@ -198,19 +198,22 @@ export function backgroundRemoval(entries = []) {
     return plan;
 }
 
-// After the files were deleted: the BackgroundPref ids that go with them —
-// only of rows whose Media delete went through, and never while another copy
+// After the files were deleted: what happens to their BackgroundPref rows —
+// only of rows whose Media delete went through, and nothing while another copy
 // of the file is still a background row (it would lose its look and category).
 //   deleted          the entries whose Media row is gone
 //   backgroundMedia  every background row of the Media table, as it was
-export function prefsAfterDelete(deleted = [], backgroundMedia = []) {
+//   inUse(url)       whether something still shows it (backgroundUse.js)
+// -> { drop, hide }: the ids to delete, and the ones that stay hidden (the
+// themes and cultos on the file keep its dim and blur; DEZ-380).
+export function prefsAfterDelete(deleted = [], backgroundMedia = [], inUse = () => false) {
     const gone = new Set(deleted.map((b) => b.mediaId));
-    const ids = new Set();
+    const ids = { drop: new Set(), hide: new Set() };
     for (const b of deleted) {
         const kept = backgroundMedia.some((m) => !gone.has(m.id) && m.file_url === b.url);
-        if (b.pref?.id && !kept) ids.add(b.pref.id);
+        if (b.pref?.id && !kept) ids[inUse(b.url) ? "hide" : "drop"].add(b.pref.id);
     }
-    return [...ids];
+    return { drop: [...ids.drop], hide: [...ids.hide] };
 }
 
 // The action for the marked backgrounds (owner 2026-10-22, "use excluir"):
@@ -225,8 +228,9 @@ export function backgroundAction(plan = {}) {
 // The one question for several backgrounds (backgroundRemoval in
 // backgroundPrefs.js): it says where each origin goes. What leaves for good
 // is the amber line, the verb is Excluir, and it opens on Cancelar.
-// null = nothing can go further (every one already out).
-export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [], skipped = [] } = {}) {
+// null = nothing can go further (every one already out). `uses`: who still
+// shows them (backgroundUse.js say).
+export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [], skipped = [] } = {}, uses = "") {
     const going = [...exclude, ...del, ...untrack];
     const n = going.length;
     if (!n) return null;
@@ -234,6 +238,7 @@ export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [
     const text = [
         untrack.length && `${count(untrack, "é da Mídia e sai", "são da Mídia e saem")} só dos fundos: a Mídia continua com ${untrack.length === 1 ? "ele" : "eles"}.`,
         skipped.length && `${count(skipped, "já saiu", "já saíram")} da biblioteca.`,
+        uses,
     ].filter(Boolean).join(" ");
     const warn = [
         exclude.length && `${count(exclude, "vem com o KERYX e sai", "vêm com o KERYX e saem")} da biblioteca de vez: para usar de novo, traga a imagem do computador.`,
