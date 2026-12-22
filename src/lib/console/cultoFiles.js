@@ -1,0 +1,62 @@
+// The files a culto depends on, in one list for both checks before the
+// service — Pronto para o culto (readiness.js) and Verificar tudo
+// (VerifyView.jsx) —, so they cannot disagree (audit 2026-12-21, DEZ-151):
+// each Setlist item with the file it really plays, the version it picked
+// included (ServiceItem.take_id), and whether that file can play. Pure.
+import { mediaOfFile, withTake } from "./mediaTakes.js";
+import { isYouTubeUrl } from "../../utils/youtube.js";
+import { linkNote } from "../youtubeLinks.js";
+import { presentationBlock, isPowerPoint } from "../presentation.js";
+
+const MEDIA_TYPES = new Set(["VIDEO", "AUDIO", "IMAGE", "PDF", "POWERPOINT"]);
+const TYPE = (it) => String(it?.type || "").toUpperCase();
+
+// A file of this computer's media folder, in either form its address has: the
+// store's (keryx-media://) and the pages' (http://127.0.0.1:7700/media/, which
+// is what a row read by a window carries: testing only the first form is what
+// kept the probe of the old playbacks from ever running, DEZ-135). The files
+// that ship with KERYX (bundled/) are always here.
+export const isLocalMedia = (url) => /^(?:keryx-media:\/\/|https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/media\/)(?!bundled\/)./i.test(String(url || ""));
+
+// What a file is, for the lists: "missing" (gone), "syncing" (coming),
+// "refused" (a link YouTube does not play here), "blocked" (a PowerPoint, a
+// PDF whose pages are not ready), "online" (needs the internet), "unknown" (a
+// local file nobody looked at yet: neither here nor gone) or "here".
+export function fileState(row) {
+    if (row?.syncing) return "syncing";
+    if (row?.missing) return "missing";
+    if (linkNote(row)) return "refused";
+    if (presentationBlock(row)) return "blocked";
+    if (/^https?:/i.test(row?.file_url || "") && !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i.test(row.file_url)) return "online";
+    return row?.missing === undefined && !row?.id ? "unknown" : "here";
+}
+
+// Why a file that is here will not play, in few words ("" otherwise).
+export const blockWord = (row) => linkNote(row) || (isPowerPoint(row) ? "PowerPoint: salve como PDF" : presentationBlock(row) ? "PDF: as páginas ainda estão sendo preparadas" : "");
+
+// The Setlist's files: its media items and its songs' playbacks.
+// -> [{ title, what, row, state, mediaId, songId }]; a media item whose row
+// is not in the Mídia comes with row null and state "gone".
+export function setlistFiles(items, { media = [], songs = [] } = {}) {
+    const byId = new Map(media.map((m) => [m.id, m]));
+    const songOf = new Map(songs.map((s) => [s.id, s]));
+    const out = [];
+    for (const it of items || []) {
+        if (it.enabled === false || !it.contentId) continue;
+        const type = TYPE(it);
+        if (MEDIA_TYPES.has(type)) {
+            const m = byId.get(it.contentId);
+            const row = m ? withTake(m, it.take_id || "") : null;
+            out.push({ title: it.title || row?.title || "Mídia", what: "Arquivo", row, state: row ? fileState(row) : "gone", mediaId: it.contentId, songId: null });
+        } else if (type === "SONG") {
+            const song = songOf.get(it.contentId);
+            if (!song?.audio_url) continue;
+            const m = mediaOfFile(media, song.audio_url);
+            // A song from the old system names a file with no row in the
+            // Mídia: its own probe says whether it is here (useLibrary).
+            const row = m ? withTake(m, it.take_id || "") : { file_url: song.audio_url, ...(isYouTubeUrl(song.audio_url) ? { type: "video" } : {}), ...(song.mediaMissing === undefined ? {} : { missing: song.mediaMissing, syncing: song.mediaSyncing }) };
+            out.push({ title: it.title || song.title || "Música", what: "Playback", row, state: fileState(row), mediaId: m?.id || null, songId: song.id });
+        }
+    }
+    return out;
+}

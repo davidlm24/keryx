@@ -7,8 +7,8 @@ import { BIBLE_VERSIONS, editionPlan } from "@/lib/bibleBooks";
 import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
-import { presentationBlock } from "@/lib/presentation";
-import { verifyMediaState } from "@/lib/console/verifyMedia";
+import { mediaLine } from "@/lib/console/verifyMedia";
+import { setlistFiles } from "@/lib/console/cultoFiles";
 
 // Verificar: the readiness check before the service. Every line is a real
 // check, never a promise: output windows and network screens, every media
@@ -17,9 +17,7 @@ import { verifyMediaState } from "@/lib/console/verifyMedia";
 // for offline use, and what needs the internet. States: Pronto / Atenção / Falta.
 
 const STATE = { ok: ["Pronto", "kx-prev"], warn: ["Atenção", "kx-warn"], miss: ["Falta", "kx-warn"], info: ["—", "kx-meta"] };
-const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT", "AUDIO"];
 const isExternal = (url) => /^https?:\/\//.test(url || "") && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url);
-const isYouTube = (url) => /youtu\.?be/.test(url || "");
 
 async function fileState(url) {
     if (!url) return "miss";
@@ -53,33 +51,20 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
         if (!outs.length && !nets.length) outs.push(line("Saídas", keryx.isDesktop ? "Nenhuma saída configurada" : "No navegador, as telas abrem em abas", "info", null, "monitor"));
         out.push({ name: "Saídas", lines: [...outs, ...nets] });
 
-        // Mídia da setlist: files of media items, songs' playback and backgrounds.
-        const files = [];
+        // Mídia da setlist: the files its items play (cultoFiles.js, the same
+        // list as Pronto para o culto: the version picked, a song's playback).
+        const files = setlistFiles(items, data);
         // A PowerPoint cannot go on air, nor a PDF before its pages (Rodada F3).
         const docs = [];
-        for (const it of items) {
-            const type = String(it.type || "").toUpperCase();
-            if (MEDIA_TYPES.includes(type)) {
-                const m = data.media.find((x) => x.id === it.contentId);
-                if (m && !m.missing && presentationBlock(m)) docs.push(line(it.title || m.title || "Apresentação", m.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-                files.push({ title: it.title || m?.title || "Mídia", what: "Arquivo", url: m?.file_url || "", media: true, row: m });
-            } else if (type === "SONG") {
-                const s = data.songs.find((x) => x.id === it.contentId);
-                if (s?.audio_url) files.push({ title: s.title, what: "Playback", url: s.audio_url });
-                if (s?.background_image && !s.background_image.includes("gradient")) files.push({ title: s.title, what: "Fundo", url: s.background_image });
-            }
-        }
+        const openIt = { label: "Abrir a Mídia", run: () => onOpenMedia?.() };
+        for (const { title, row, state } of files) if (state === "blocked") docs.push(line(title, row.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", openIt, "film"));
         const media = [];
         const net = [];
         await Promise.all(files.map(async (f) => {
-            const st = await fileState(f.url);
-            if (st === "net") net.push(line(f.title, `${f.what} · ${isYouTube(f.url) ? "YouTube" : "na internet"} · precisa de internet durante o culto`, navigator.onLine ? "ok" : "warn", null, "external"));
-            // A Mídia row says whether its file is still coming by the sync
-            // or is gone (HEUR-018); a song's playback or picture is a file alone.
-            else if (f.media) {
-                const result = verifyMediaState(f.row, st);
-                media.push(line(f.title, result.meta, result.state, result.state === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-            } else media.push(line(f.title, st === "ok" ? `${f.what} · encontrado` : `${f.what} · Arquivo não encontrado`, st === "ok" ? "ok" : "miss", st === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
+            // The row says whether its file is still coming by the sync or is
+            // gone (HEUR-018), or a link YouTube refuses to play here.
+            const l = mediaLine(f, await fileState(f.row?.file_url), { online: navigator.onLine });
+            (l.net ? net : media).push(line(l.title, l.meta, l.state, l.action ? openIt : null, l.net ? "external" : "film"));
         }));
         media.push(...docs);
         out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", "Músicas, leituras e avisos não dependem de arquivos", "info", null, "film")] });

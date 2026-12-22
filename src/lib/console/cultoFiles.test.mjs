@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isLocalMedia, fileState, blockWord, setlistFiles } from "./cultoFiles.js";
+
+const base = "http://127.0.0.1:7700/media/";
+
+test("a file of this computer, in the store's form and in the pages'", () => {
+    for (const url of ["keryx-media://hino.mp3", `${base}hino.mp3`, "http://localhost:5173/media/hino.mp3"]) assert.equal(isLocalMedia(url), true, url);
+    for (const url of ["", null, `${base}bundled/fundo.jpg`, "keryx-media://bundled/x.jpg", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://site.org/media/a.mp3", base]) assert.equal(isLocalMedia(url), false, String(url));
+});
+
+test("what each file is", () => {
+    const yt = { id: "y", type: "video", file_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+    assert.equal(fileState({ id: "a", file_url: `${base}a.mp4`, missing: false }), "here");
+    assert.equal(fileState({ id: "a", file_url: `${base}a.mp4`, missing: true }), "missing");
+    assert.equal(fileState({ id: "a", file_url: `${base}a.mp4`, missing: true, syncing: true }), "syncing");
+    assert.equal(fileState(yt), "online");
+    assert.equal(fileState({ ...yt, youtube_state: "blocked" }), "refused");
+    assert.equal(fileState({ id: "p", type: "powerpoint", file_url: `${base}a.pptx`, missing: false }), "blocked");
+    assert.equal(fileState({ id: "p", type: "pdf", file_url: `${base}a.pdf`, missing: false }), "blocked");
+    assert.equal(fileState({ id: "p", type: "pdf", file_url: `${base}a.pdf`, missing: false, pages: [{ url: `${base}p1.webp` }] }), "here");
+    assert.equal(fileState({ file_url: `${base}a.mp3` }), "unknown", "no row and not looked at: neither here nor gone");
+    assert.equal(blockWord({ ...yt, youtube_state: "blocked" }), "o dono não deixa tocar fora do YouTube");
+    assert.equal(blockWord({ type: "powerpoint" }), "PowerPoint: salve como PDF");
+    assert.equal(blockWord({ type: "video", file_url: `${base}a.mp4` }), "");
+});
+
+test("the Setlist's files are the ones its items play: the version picked, not the default (DEZ-151)", () => {
+    const row = { id: "m1", type: "audio", title: "Santo", file_url: `${base}g.mp3`, take_id: "g", missing: false, takes: [
+        { id: "g", key: "G", file_url: `${base}g.mp3`, missing: false }, { id: "a", key: "A", file_url: `${base}a.mp3`, missing: true, syncing: true }] };
+    const songs = [{ id: "s1", title: "Santo", audio_url: `${base}g.mp3` }];
+    const list = setlistFiles([
+        { type: "SONG", contentId: "s1", title: "Santo", take_id: "a" },
+        { type: "SONG", contentId: "s1", title: "Santo" },
+        { type: "AUDIO", contentId: "m1", title: "Santo", take_id: "a" },
+        { type: "audio", contentId: "m1", title: "Santo", enabled: false },
+        { type: "SECTION", title: "Louvor" },
+        { type: "VIDEO", contentId: "sumiu", title: "Vinheta" },
+    ], { media: [row], songs });
+    assert.deepEqual(list.map((f) => [f.what, f.row?.file_url || null, f.state]), [
+        ["Playback", `${base}a.mp3`, "syncing"], ["Playback", `${base}g.mp3`, "here"], ["Arquivo", `${base}a.mp3`, "syncing"], ["Arquivo", null, "gone"],
+    ]);
+    // The other way round: the default is gone, the version picked is here.
+    const other = { ...row, missing: true, takes: [{ ...row.takes[0], missing: true }, { ...row.takes[1], missing: false, syncing: false }] };
+    assert.equal(setlistFiles([{ type: "SONG", contentId: "s1", take_id: "a" }], { media: [other], songs })[0].state, "here");
+});
+
+test("a playback with no row in the Mídia: not looked at yet, here, gone", () => {
+    const state = (mediaMissing) => setlistFiles([{ type: "SONG", contentId: "s" }], { songs: [{ id: "s", audio_url: `${base}hino.mp3`, mediaMissing }] })[0].state;
+    assert.deepEqual([state(undefined), state(false), state(true)], ["unknown", "here", "missing"]);
+    assert.equal(setlistFiles([{ type: "SONG", contentId: "s" }], { songs: [{ id: "s", audio_url: "https://youtu.be/dQw4w9WgXcQ" }] })[0].state, "online");
+    assert.deepEqual(setlistFiles([{ type: "SONG", contentId: "s" }, { type: "SONG", contentId: "x" }], { songs: [{ id: "s" }] }), [], "no media, no file");
+});

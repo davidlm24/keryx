@@ -1,5 +1,6 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesOf } from "@/lib/console/mediaTakes";
+import { isLocalMedia } from "@/lib/console/cultoFiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -130,7 +131,7 @@ export function useLibrary() {
     // Probe the actual file without adding phantom entries to the library.
     const orphanFiles = useMemo(() => {
         const known = new Set(allMedia.flatMap((m) => filesOfMedia(m)));
-        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => url?.startsWith("keryx-media://") && !known.has(url)));
+        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => isLocalMedia(url) && !known.has(url)));
         return [...urls].map((file_url) => ({ file_url }));
     }, [songsQ.data, allMedia]);
     const checkedFiles = useMediaFiles(orphanFiles);

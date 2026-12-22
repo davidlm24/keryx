@@ -60,6 +60,38 @@ test("it opens by itself 30 min before the culto, once, only with something to f
     assert.equal(opensByItself({ startAt, now: startAt - 1000, problems: 1, shown: true }), false, "once");
 });
 
+const HTTP = "http://127.0.0.1:7700/media/";
+const files = (r) => r.rows.find((x) => x.id === "arquivos");
+
+test("a playback nobody looked at yet is neither here nor missing (DEZ-135)", () => {
+    const check = (mediaMissing) => readiness({ outputs, service, items: [{ type: "SONG", contentId: "old", title: "Hino" }],
+        songs: [{ id: "old", audio_url: `${HTTP}hino.mp3`, mediaMissing }], bibles: ["NVI"] });
+    assert.equal(check(undefined).problems, 0, "it said 1 arquivo faltando for a file that was there");
+    assert.equal(files(check(undefined)), undefined, "and it is not counted as here either");
+    assert.equal(files(check(false)).ok, true);
+    assert.equal(files(check(true)).title, "1 arquivo faltando");
+});
+
+test("a file that is here but cannot play is a pendência; a link that plays only asks for the internet (DEZ-176)", () => {
+    const yt = { type: "video", file_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+    const items = ["l1", "l2", "p1", "d1", "m1"].map((id) => ({ type: id[0] === "p" ? "POWERPOINT" : id[0] === "d" ? "PDF" : "VIDEO", contentId: id, title: `Item ${id}` }));
+    const media = [
+        { id: "l1", ...yt }, { id: "l2", ...yt, youtube_state: "blocked" },
+        { id: "p1", type: "powerpoint", file_url: `${HTTP}a.pptx`, missing: false }, { id: "d1", type: "pdf", file_url: `${HTTP}a.pdf`, missing: false },
+        { id: "m1", type: "video", file_url: `${HTTP}a.mp4`, missing: false },
+    ];
+    const r = readiness({ outputs, service, items, media, bibles: ["NVI"] });
+    assert.equal(r.problems, 1, "so the list opens by itself before the culto");
+    const row = r.rows.find((x) => x.id === "naotoca");
+    assert.equal(row.title, "3 itens não vão ao ar");
+    assert.equal(row.text, "Item l2 (o dono não deixa tocar fora do YouTube), Item p1 (PowerPoint: salve como PDF), Item d1 (PDF: as páginas ainda estão sendo preparadas)");
+    assert.deepEqual(row.action, { kind: "media", id: "l2", label: "Abrir a Mídia" });
+    assert.equal(files(r).text, "o arquivo da Setlist neste computador · 1 link precisa de internet");
+    const link = readiness({ outputs, service, items: [items[0]], media, bibles: ["NVI"] });
+    assert.equal(link.problems, 0, "a link that plays is no pendência");
+    assert.equal(files(link).text, "1 link precisa de internet");
+});
+
 test("a legacy playback without a media row uses its disk check and offers to relink missing files", () => {
     const check = (mediaMissing) => readiness({ outputs, service, items: [{ type: "SONG", contentId: "old" }],
         songs: [{ id: "old", audio_url: "keryx-media://old.mp3", mediaMissing }], bibles: ["NVI"] }).rows.find((r) => r.id === "arquivos");

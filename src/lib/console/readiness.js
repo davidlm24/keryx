@@ -3,9 +3,8 @@
 // already knows — the screens, the culto and its Setlist, the files the
 // Setlist needs, a Bíblia installed — each pendência with the button that
 // fixes it. It never says "pronto" without being so: no box to tick.
-import { filesOfMedia, mediaOfFile, withTake } from "./mediaTakes.js";
-
-const MEDIA_TYPES = new Set(["VIDEO", "AUDIO", "IMAGE", "PDF", "POWERPOINT"]);
+import { filesOfMedia } from "./mediaTakes.js";
+import { setlistFiles, blockWord } from "./cultoFiles.js";
 
 // `outputs` the local outputs (useOutputs: { key, label, open, removed }),
 // `service` the culto on the consoles (null with none), `shared` whether it
@@ -33,23 +32,25 @@ export function readiness({ outputs = [], service = null, shared = false, items 
         return files.length > 0 && songs.filter((song) => files.includes(song.audio_url)).length > 1;
     });
     if (multiple.length) rows.push({ id: "versoes", ok: false, title: "Escolha a letra na Setlist", text: multiple.map((item) => item.title).join(", ") });
-    // Each item with the file it plays: the version it picked (ServiceItem.take_id,
-    // mediaTakes.js), else the row's default.
-    const needs = playable.filter((it) => MEDIA_TYPES.has(it.type) && it.contentId).map((it) => { const row = byId.get(it.contentId); return { ...it, file: row && withTake(row, it.take_id || "") }; });
-    for (const it of playable.filter((entry) => entry.type === "SONG" && entry.contentId)) {
-        const song = songs.find((entry) => entry.id === it.contentId);
-        if (!song?.audio_url || /^https?:.*(?:youtube\.com|youtu\.be)/i.test(song.audio_url)) continue;
-        const row = mediaOfFile(media, song.audio_url);
-        const file = row ? withTake(row, it.take_id || "") : song.mediaMissing !== undefined ? { missing: song.mediaMissing, syncing: song.mediaSyncing } : null;
-        needs.push({ ...it, contentId: row?.id || `song-media:${it.contentId}`, songId: it.contentId, file });
-    }
-    const gone = needs.filter((it) => !it.file || (it.file.missing && !it.file.syncing));
-    const coming = needs.filter((it) => it.file?.syncing);
-    if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: String(gone[0].contentId).startsWith("song-media:")
-        ? { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" }
-        : { kind: "media", id: gone[0].contentId, label: "Localizar…" } });
+    // Each item with the file it plays (cultoFiles.js, the same list Verificar
+    // tudo reads). One nobody looked at yet counts for neither side.
+    const files = setlistFiles(playable, { media, songs });
+    const are = (...states) => files.filter((f) => states.includes(f.state));
+    const gone = are("gone", "missing");
+    const coming = are("syncing");
+    const here = are("here");
+    const online = are("online");
+    // Here, but the screens cannot play it: a refused link, a PowerPoint, a PDF without its pages.
+    const stuck = are("refused", "blocked");
+    if (stuck.length) rows.push({ id: "naotoca", ok: false, title: stuck.length === 1 ? "1 item não vai ao ar" : `${stuck.length} itens não vão ao ar`, text: stuck.map((f) => `${f.title} (${blockWord(f.row)})`).join(", "), ...(stuck[0].mediaId ? { action: { kind: "media", id: stuck[0].mediaId, label: "Abrir a Mídia" } } : {}) });
+    if (gone.length) rows.push({ id: "arquivos", ok: false, title: gone.length === 1 ? "1 arquivo faltando" : `${gone.length} arquivos faltando`, text: gone.map((it) => it.title).join(", "), action: gone[0].mediaId
+        ? { kind: "media", id: gone[0].mediaId, label: "Localizar…" }
+        : { kind: "song", id: gone[0].songId, label: "Escolher arquivo…" } });
     else if (coming.length) rows.push({ id: "arquivos", ok: false, title: coming.length === 1 ? "1 arquivo chegando" : `${coming.length} arquivos chegando`, text: `${coming.map((it) => it.title).join(", ")} · pela sincronização` });
-    else if (needs.length) rows.push({ id: "arquivos", ok: true, title: "Arquivos", text: `${needs.length === 1 ? "o arquivo" : `os ${needs.length} arquivos`} da Setlist neste computador` });
+    else if (here.length || online.length) rows.push({ id: "arquivos", ok: true, title: "Arquivos", text: [
+        here.length && `${here.length === 1 ? "o arquivo" : `os ${here.length} arquivos`} da Setlist neste computador`,
+        online.length && (online.length === 1 ? "1 link precisa de internet" : `${online.length} links precisam de internet`),
+    ].filter(Boolean).join(" · ") });
 
     rows.push(bibles.length
         ? { id: "biblia", ok: true, title: "Bíblia", text: `${bibles.slice(0, 3).join(", ")}${bibles.length > 3 ? ` e mais ${bibles.length - 3}` : ""} ${bibles.length === 1 ? "instalada" : "instaladas"}` }
