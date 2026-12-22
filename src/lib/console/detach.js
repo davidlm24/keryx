@@ -48,6 +48,14 @@ export function attachModule(layout, id) {
     return { ...layout, detached };
 }
 
+// The dock changed (before → after): a panel this change took to the tray
+// closes its window too, as Ver's switch always did. One already in the tray
+// keeps it: on a smaller window the default leaves the Painel, Camadas and
+// Temas there while they are used on another monitor (DEZ-370).
+export const trayed = (layout, before, after) => detachedList(layout)
+    .filter((id) => after?.hidden?.includes(id) && !before?.hidden?.includes(id))
+    .reduce(attachModule, layout);
+
 // The window's title: the module's own name.
 export const panelTitle = (id) => MODULES[id]?.name || "Painel";
 // One window per panel (the pages' are keryx-janela-<page>, nav.js).

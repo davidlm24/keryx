@@ -13,7 +13,7 @@ import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from 
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
 import { camadasAddItems } from "@/components/console/camadasMenu";
-import { canDetach, isDetached, detachedList, detachModule, attachModule, panelTitle, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
+import { canDetach, isDetached, detachedList, detachModule, attachModule, trayed, panelTitle, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
 import "@ds/tokens.css";
 import "@ds/components/bundle.css";
 import "@/components/console/console.css";
@@ -1355,15 +1355,15 @@ export default function Console() {
     // Its toast shows over THE window too: a page open there leaves first.
     useFileRefused({ c, media: data.media, openMedia: (intent) => leaveWin(() => openMedia(intent)) });
     const playerDocked = !onScreen("player");
-    const setDock = (next) => setLayout({ ...layout, dock: next });
+    // Every change of the culto's dock: what goes to the tray closes its window.
+    const setDock = (next) => setLayout({ ...trayed(layout, dock, next), dock: next });
     // Ver's and Configurações' module switches: the culto's tray on this
     // computer. They see the layout with the tray as `hidden`; a switch
     // moves the module out (to the tray) or back (to its default place).
     const uiLayout = { ...layout, hidden: trayFlags(dock, VER_MODULES) };
     const setUiLayout = (given) => {
-        const next = detachedList(given).reduce((l, id) => (given.hidden?.[id] ? attachModule(l, id) : l), given);
-        const d = applyTrayFlags(dock, next.hidden, VER_MODULES, dockOpts);
-        setLayout({ ...next, hidden: layout.hidden, dock: d === dock ? next.dock : d });
+        const d = applyTrayFlags(dock, given.hidden, VER_MODULES, dockOpts);
+        setLayout({ ...trayed(given, dock, d), hidden: layout.hidden, dock: d === dock ? given.dock : d });
     };
     // The Bíblia's own dock (BibleEnv.jsx draws its modules), the same way.
     const bibleDock = useMemo(() => (layout.bibleDock ? normalizeDock({ ...layout.bibleDock, env: "biblia" }) : fromBibleArrangement(layout)),
@@ -1449,7 +1449,7 @@ export default function Console() {
     const pickPreset = (id) => {
         const p = presetOf(presets, id);
         if (!p) { replaceLayout(restoreHere(), "Painéis no padrão."); return; }
-        replaceLayout({ ...layout, [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id }, `Painéis “${p.name}”.`, presetDirty);
+        replaceLayout({ ...trayed(layout, envDock, p.dock), [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id }, `Painéis “${p.name}”.`, presetDirty);
     };
     const savePresetAs = (name) => {
         const id = globalThis.crypto?.randomUUID?.() || `d${Date.now()}`;
