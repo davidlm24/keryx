@@ -322,6 +322,18 @@ export function waitStep(pending, { live, on, items, kept = items }) {
     return { keep: false, from: kept.find((x) => x.id === pending.fromId) || null };
 }
 
+// What is up while a wait is held (`noted`, kept in the pending), and whether
+// somebody took it off since: an Esc or a Limpar pressed on an output's own
+// window, which the console's `mayGo` does not hear, ends the wait as its own
+// does. What left at its end (live.ended) and a music stopped under the cover
+// (Parar) are no such order.
+export const noted = (live) => ({ up: LAYERS.filter((k) => live?.[k]), endedAt: live?.ended?.at || 0 });
+export function takenOff({ up = [], endedAt }, live) {
+    const left = up.filter((k) => !live[k]);
+    if (!left.length || noted(live).endedAt !== endedAt) return false;
+    return !coverOn(live) || left.some((k) => k !== "audio");
+}
+
 // The pause ran out with nobody awake (the lid was closed on it): the next
 // one never goes on air by itself hours later.
 export const WAIT_LATE_MS = 5000;

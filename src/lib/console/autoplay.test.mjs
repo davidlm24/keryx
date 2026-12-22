@@ -6,7 +6,7 @@ import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver, coverOn, putOver, heldSay, AUTOPLAY_SAY,
+    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver, coverOn, putOver, heldSay, noted, takenOff, AUTOPLAY_SAY,
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
 import { undoEndOps } from "./restore.js";
@@ -777,6 +777,30 @@ test("nothing over it: a video, a Fim, a file and a duration that end go on as a
     assert.equal(atItsEnd(music, null, loop, [["communication.advance", { fromIndex: 0 }, T0 + 30_000]], end).over, null);
     // ... and put on after it, they are.
     assert.equal(atItsEnd(music, null, [["audio.show", { url: PB, kind: "audio", id: "m1" }], onAir("i1")], [["communication.show", { playlist: [{ id: "n" }, { id: "m" }] }, T0 + 20_000], ["communication.advance", { fromIndex: 0 }, T0 + 30_000]], end).over, "communication");
+});
+
+test("an Esc or a Limpar pressed on an output's window ends the wait under a cover", () => {
+    const covered = (ops) => run([...ops, onAir("i1"), ["screen.set", { mode: "black" }, T0 + 60_000]]);
+    const url = "keryx-media://v.mp4";
+    const video = ["media.show", { kind: "video", url, id: "m2" }];
+    const music = ["audio.show", { url: PB, kind: "audio", id: "m1" }];
+    const at = (live, op, args = {}) => applyOp(live, op, args, T0 + 200_000);
+    const sung = covered([music, lyricsOf()]);
+    const held = noted(sung);
+    assert.equal(takenOff(held, sung), false);
+    assert.equal(takenOff(held, at(sung, "screen.set", { mode: "show" })), false, "the cover alone: it counts again");
+    for (const op of ["clear", "text.clear"]) assert.equal(takenOff(held, at(sung, op)), true, op);
+    // The end that reaches the console after the wait began is no order.
+    const seen = covered([lyricsOf(), video]);
+    assert.equal(takenOff(noted(seen), at(seen, "media.clear", { ended: true, url })), false);
+    const fim = covered([music, lyricsOf({ ends: { url: PB, at: 180, fade: 3 } })]);
+    assert.equal(takenOff(noted(fim), at(fim, "clear", { ended: true })), false);
+    // A music alone: Parar under the cover leaves the wait, Esc ends it.
+    const alone = covered([music]);
+    assert.equal(takenOff(noted(alone), at(alone, "audio.clear")), false);
+    assert.equal(takenOff(noted(alone), at(alone, "clear")), true);
+    const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
+    assert.match(hook, /takenOff\(pending, c\.cur\)/);
 });
 
 test("the wait under a cover gives way to a send, and the hook asks all of it", () => {

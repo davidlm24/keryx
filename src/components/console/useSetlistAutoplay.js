@@ -3,7 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { dropsCountdown } from "@/lib/console/training";
 import { goneNote, lostBetween } from "@/lib/console/cultoFiles";
 import { reportedDuration } from "./meterStore";
-import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, waitOver, onClock, itemSong, coverOn, putOver, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, waitOver, onClock, itemSong, coverOn, putOver, noted, takenOff, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import { awakeLook } from "@/lib/console/awake";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
@@ -16,7 +16,8 @@ import { awakeLook } from "@/lib/console/awake";
 // like the letra automática; locked, it refuses and says so; with the
 // projector window closed and something to hear, it stops with an amber
 // note. Under the Tela preta or the Logo it is held, and the pause starts
-// again when the cover comes off (never after an Esc or a Limpar); with
+// again when the cover comes off (never after an Esc or a Limpar, on an output's
+// window too: takenOff); with
 // something put over the item it waits for a send (putOver, mark 20).
 // Cancelled by Esc (escapeTarget "countdown"), the row's or the
 // toast's Cancelar, anything sent meanwhile, and the switch going off.
@@ -71,7 +72,7 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         const check = shouldAdvance({ locked: Boolean(live?.locked), over: Boolean(putOver(live, item, watch.current)), covered: Boolean(coverOn(live)), projectorOpen: d.projectorOpen, hasSound: hasSound(item, songOf(item)) || hasSound(next, songOf(next)) });
         if (check.ok) return true;
         const wait = { nextId: next.id, fromId: item.id, since: keryx.live.now(), clockMoved: live?.clockMoved || 0, lists: listsOn(live) };
-        if (check.why === "covered") { setPending({ kind: "held", ...wait, cover: coverOn(live), asked: d.c.ask?.() }); return false; }
+        if (check.why === "covered") { setPending({ kind: "held", ...wait, cover: coverOn(live), ...noted(live), asked: d.c.ask?.() }); return false; }
         d.c.say(AUTOPLAY_SAY[check.why]);
         if (check.why === "projector") setPending({ kind: "paused", why: "projector", ...wait });
         return false;
@@ -157,11 +158,12 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
             const cover = coverOn(c.cur);
             if (pending.kind === "count" && cover) {
                 if (pending.said) c.unsay?.(pending.said);
-                setPending({ ...pending, kind: "held", cover, asked: c.ask?.() });
+                setPending({ ...pending, kind: "held", cover, ...noted(c.cur), asked: c.ask?.() });
             }
             if (pending.kind !== "held") return;
-            if (c.mayGo && !c.mayGo(pending.asked)) setPending(null);
-            else if (cover && cover !== pending.cover) setPending({ ...pending, cover });
+            const now = noted(c.cur);
+            if ((c.mayGo && !c.mayGo(pending.asked)) || takenOff(pending, c.cur)) setPending(null);
+            else if (cover && (cover !== pending.cover || now.endedAt !== pending.endedAt || now.up.join() !== pending.up.join())) setPending({ ...pending, cover, ...now });
             else if (!cover) { setPending(null); const from = kept.find((x) => x.id === pending.fromId); if (from) ended(from); }
             return;
         }
