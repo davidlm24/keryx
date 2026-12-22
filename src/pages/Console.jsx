@@ -236,7 +236,7 @@ export default function Console() {
     // saved here has filled the Prévia by then (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes });
+        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces });
         const now = again();
         if (!now) return undefined;
         const put = ({ stage, ready, lyric }) => {
@@ -247,7 +247,7 @@ export default function Console() {
         if (!now.lyric) { put(now); return undefined; }
         const id = setTimeout(() => put(now), 400);
         return () => clearTimeout(id);
-    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes]);
+    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
@@ -1440,8 +1440,8 @@ export default function Console() {
     const panelTabsShown = shownTabs("panel", tabLists.panel).map((t) => (teamUnread[t.id] ? { ...t, dot: "novos" } : t));
     const panelOnScreen = onScreen("abas");
     const prepare = (s) => c.setPrev(s);
-    // A fundo musical goes on air without passing by the Prévia (its Enter
-    // would start the music over).
+    // A double click, the menu's Enviar ao ar: on air, without passing by the
+    // Prévia, which keeps the item prepared next.
     const goStage = (s) => sendStage(s);
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}

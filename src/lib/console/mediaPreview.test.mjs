@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaPreviewReady, refreshedPreview, songSavedPreview, songSavedOnAir } from "./mediaPreview.js";
-import { stageFromMedia, stageFromSong, stageAt } from "./stage.js";
+import { mediaPreviewReady, refreshedPreview, songSavedPreview, songSavedOnAir, prevAfterNoticeSave, noticeOnAir } from "./mediaPreview.js";
+import { stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList, stageAt } from "./stage.js";
 import { songsForPlayback } from "./videoSound.js";
 import { songForTake } from "./mediaTakes.js";
 
@@ -134,4 +134,47 @@ test("a song saved follows the file it plays when the default or the playback ch
     const changed = { ...lyric, audio_url: other.file_url };
     assert.equal(songSavedOnAir(live, changed, { media: [file, other], themes: [] }).args.follow.url, other.file_url);
     assert.equal(songSavedPreview({ ...prepared, takeId: "a" }, changed, { media: [file, other], themes: [] }).playback, other.file_url);
+});
+
+const aviso = (id, text, at = "2026-12-20T10:00:00.000Z") => ({ id, type: "announcement", title: text, text, duration: 30, updated_date: at });
+const LATER = "2026-12-20T11:00:00.000Z";
+
+test("an aviso saved again is the one in the Prévia, still the Setlist's item (DEZ-373)", () => {
+    const old = stageFromPiece(aviso("p1", "Culto de jovens, sábado às 19h"));
+    const prepared = { ...old, args: { ...old.args, ref: { serviceItemId: "i4", serviceItemIndex: 3, serviceId: "c1" } } };
+    const now = prevAfterNoticeSave(prepared, aviso("p1", "Culto de jovens, sábado às 20h", LATER));
+    assert.equal(now.args.item.text, "Culto de jovens, sábado às 20h");
+    assert.equal(now.title, "Culto de jovens, sábado às 20h");
+    assert.equal(now.id, "piece:p1");
+    assert.deepEqual(now.args.ref, prepared.args.ref);
+    // Tocar todos keeps its order and its place.
+    const all = { ...stageFromPieceList([aviso("p1", "19h"), aviso("p2", "Oferta")]), index: 0 };
+    const list = prevAfterNoticeSave(all, aviso("p1", "20h", LATER));
+    assert.deepEqual(list.args.playlist.map((p) => p.text), ["20h", "Oferta"]);
+    assert.equal(list.id, all.id);
+    // A new aviso put in the Prévia before it had a row.
+    const rascunho = stageFromPiece({ ...aviso("rascunho", "19h") });
+    assert.equal(prevAfterNoticeSave(rascunho, aviso("p9", "20h"), { draft: true }).id, "piece:p9");
+    assert.equal(prevAfterNoticeSave(rascunho, aviso("p9", "20h")), rascunho, "another aviso's draft");
+    // Anything else is the same object: nothing to put.
+    for (const other of [null, stageFromPiece(aviso("p3", "x")), stageFromSong(data([lyric]).songs[0])]) assert.equal(prevAfterNoticeSave(other, aviso("p1", "20h")), other);
+});
+
+test("an aviso corrected on another computer reaches the Prévia too, and an older copy never does", () => {
+    const prepared = stageFromPiece(aviso("p1", "19h"));
+    const lib = (...pieces) => ({ songs: [], media: [], themes: [], pieces });
+    assert.equal(refreshedPreview(prepared, lib(aviso("p1", "20h", LATER))).stage.args.item.text, "20h");
+    assert.equal(refreshedPreview(prepared, lib(aviso("p1", "19h"))), null);
+    const saved = stageFromPiece(aviso("p1", "20h", LATER));
+    assert.equal(refreshedPreview(saved, lib(aviso("p1", "19h"))), null, "just saved here: the list is still catching up");
+    assert.equal(refreshedPreview(stageFromPieceList([aviso("p1", "19h"), aviso("p2", "x")]), lib(aviso("p1", "20h", LATER), aviso("p2", "x"))).stage.args.playlist[0].text, "20h");
+    assert.equal(refreshedPreview(prepared, lib()), null, "deleted elsewhere: it stays in hand");
+});
+
+test("whether the aviso saved is on the screens now", () => {
+    assert.equal(noticeOnAir({ communication: { item: { id: "p1" } } }, "p1"), true);
+    assert.equal(noticeOnAir({ communication: { item: { id: "p1" }, playlist: [{ id: "p1" }, { id: "p2" }] } }, "p2"), true);
+    assert.equal(noticeOnAir({ communication: { item: { id: "p1" } } }, "p2"), false);
+    assert.equal(noticeOnAir({ content: {} }, "p1"), false);
+    assert.equal(noticeOnAir(null, "p1"), false);
 });

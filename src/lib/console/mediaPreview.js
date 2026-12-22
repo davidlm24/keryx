@@ -3,7 +3,7 @@
 // would only reach it when picked again. These say when it is built again
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
-import { stageFromMedia, stageFromSong } from "./stage.js";
+import { stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
@@ -22,8 +22,9 @@ const SONG = "song:";
 // (nothing), or { stage, ready, lyric }. ready: it was waiting for its file
 // and can go now; lyric: a song's title or words are others. Neither = a
 // silent change (its file, its Início, its marks).
-export function refreshedPreview(prev, { songs = [], media = [], themes = [] } = {}) {
+export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [] } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
+    if (prev.kind === "piece") return pieceAgain(prev, pieces);
     return String(prev.id || "").startsWith(SONG) ? songAgain(prev, { songs, media, themes }) : mediaAgain(prev, { songs, media, themes });
 }
 
@@ -60,6 +61,36 @@ function songAgain(prev, { songs, media, themes }) {
     if (!ready && songKey(stage) === songKey(prev)) return null;
     return { stage: atSameWords(prev, stage), ready, lyric: wordsOf(stage) !== wordsOf(prev) };
 }
+
+// An aviso (CommunicationVideo) rides whole in its stage, so one corrected
+// in its editor went on air with the old text (DEZ-373). The Prévia with
+// `row` in its place: the aviso itself, still the Setlist's item it was; its
+// entry in Tocar todos; `draft`: a new one put there before it had a row
+// (NoticeEditor.jsx). Any other Prévia: the same object.
+export function prevAfterNoticeSave(prev, row, { draft = false } = {}) {
+    if (!prev || !row?.id) return prev;
+    if (prev.id === `piece:${row.id}` || (draft && prev.id === "piece:rascunho")) {
+        const stage = stageFromPiece(row);
+        return { ...stage, args: { ...prev.args, ...stage.args } };
+    }
+    const list = prev.kind === "piece" ? prev.args?.playlist : null;
+    if (!list?.some((p) => p.id === row.id)) return prev;
+    return { ...prev, args: { ...prev.args, playlist: list.map((p) => (p.id === row.id ? row : p)) } };
+}
+
+// The same from the list, when another computer saved it: only a row newer
+// than the copy (one saved here is in the Prévia before the list is read again).
+function pieceAgain(prev, pieces) {
+    let stage = prev;
+    for (const had of prev.args?.playlist || [prev.args?.item]) {
+        const row = had && pieces.find((p) => p.id === had.id);
+        if (row && String(row.updated_date || "") > String(had.updated_date || "")) stage = prevAfterNoticeSave(stage, row);
+    }
+    return stage === prev ? null : { stage, ready: false, lyric: false };
+}
+
+// Is that aviso on the screens (alone, or in the sequence playing)?
+export const noticeOnAir = (live, id) => Boolean(live?.communication && [live.communication.item, ...(live.communication.playlist || [])].some((p) => p?.id === id));
 
 // A song just saved here (`row` as the store has it: it names one file of its
 // Mídia row). It plays the version asked for while the row still holds it,
