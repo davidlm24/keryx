@@ -371,7 +371,7 @@ test("the button's, the opening and the closing copies go without the Bíblias; 
     const rig = restoreRig({ answer: 1, picked: (usb) => path.join(usb, day) });
     fs.copyFileSync(path.join(dataDir, "backups", day), path.join(rig.usb, day));
     await rig.system.ops.chooseRestoreBackupFile(null);
-    assert.match(rig.prompts[0].detail, /1 Bíblia não está junto deste backup \(NVI\)\. Instale de novo depois, em Configurações › Bíblias instaladas\./);
+    assert.match(rig.prompts[0].detail, /1 Bíblia não está junto deste backup \(NVI\)\. Instale de novo depois, em Configurações › Bíblia e músicas\./);
     fs.copyFileSync(path.join(dataDir, "backups", `keryx-biblias-${store.pcId}.db`), path.join(rig.usb, `keryx-biblias-${store.pcId}.db`));
     await rig.system.ops.chooseRestoreBackupFile(null);
     assert.doesNotMatch(rig.prompts[1].detail, /Bíblia/);

@@ -427,7 +427,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // the day's (backupBibles.cjs): a day copied alone to a computer that does
     // not have them comes without, said there too.
     const lostBibles = (list) => (list.length
-        ? `${plural(list.length, "Bíblia não está", "Bíblias não estão")} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblias instaladas.`
+        ? `${plural(list.length, "Bíblia não está", "Bíblias não estão")} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblia e músicas.`
         : "");
     async function restoreBackupFile(event, file, day, mirrorDir = null, named = true) {
         const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
