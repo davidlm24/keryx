@@ -27,7 +27,7 @@ const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|mp3|m4a|wav|ogg|aac|flac|jpe?g|png|we
 // A storage path, each segment encoded, its slashes kept.
 const storagePath = (p) => String(p || "").split("/").map(enc).join("/");
 
-function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, fetchImpl = globalThis.fetch, log = console.warn }) {
+function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn }) {
     let running = null;
 
     const cfg = () => {
@@ -65,13 +65,36 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         try {
             await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
             const name = att.file_name || path.basename(att.storage_path || "arquivo");
+            // importMedia answers { data: { fileName } } | { error }.
             const out = await importFile({ sourcePath: tmp, name });
-            if (!out || out.error || !out.fileName) throw Object.assign(new Error((out && out.error && out.error.message) || "O arquivo não foi salvo."), { code: "import" });
+            const fileName = out && !out.error && out.data && out.data.fileName;
+            if (!fileName) throw Object.assign(new Error((out && out.error && out.error.message) || "O arquivo não foi salvo."), { code: "import" });
             const size = (await fsp.stat(tmp).catch(() => null))?.size || declared || 0;
-            return { fileName: out.fileName, name, size };
+            return { fileName, name, size };
         } finally {
             await fsp.rm(tmp, { force: true }).catch(() => {});
         }
+    }
+
+    // KERYX 0.2.33 to 0.2.38 took every copy for a failure, so no attachment
+    // ever came and the queue forgot it: the requests THIS computer brought
+    // (its links in the GERAR) whose card says "arquivo não veio"
+    // (failedBefore: their GERAR ids) go through the queue again, once
+    // (`filesAgain`).
+    async function again() {
+        if (!failedBefore || !cfg().device || cfg().filesAgain) return;
+        try {
+            const ids = [...new Set(failedBefore() || [])].slice(-MAX_QUEUE);
+            const rows = ids.length ? await link.rest("GET", `keryx_request_links?select=request_id&device_id=eq.${enc(cfg().device.id)}&request_id=in.(${ids.map(enc).join(",")})`) : [];
+            const mine = new Set((Array.isArray(rows) ? rows : []).map((r) => r && r.request_id));
+            for (const id of ids) if (mine.has(id)) queue(id);
+        } catch (err) {
+            // No answer, or this device out: the next pass asks again. Anything
+            // else never holds the files that come now.
+            if (err.code === "offline" || err.code === "needs" || err.pg === "42501") throw err;
+            log(`[gerar] anexos de antes: ${err.message}`);
+        }
+        if (cfg().device) settings.set(KEY, { ...cfg(), filesAgain: true });
     }
 
     async function one(entry) {
@@ -101,17 +124,20 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         return true;
     }
 
+    // A request this computer brought: its files come down next.
+    function queue(requestId) {
+        if (!requestId || list().some((e) => e.requestId === requestId)) return;
+        save([...list(), { requestId: String(requestId), done: [] }]);
+    }
+
     return {
-        // A request this computer brought: its files come down next.
-        queue(requestId) {
-            if (!requestId || list().some((e) => e.requestId === requestId)) return;
-            save([...list(), { requestId: String(requestId), done: [] }]);
-        },
+        queue,
         // One pass over the queue, one file at a time; stops when the GERAR
         // cannot be reached.
         run() {
             if (running) return running;
             running = (async () => {
+                await again();
                 for (const entry of list()) {
                     const ok = await one(entry);
                     if (!ok) return;

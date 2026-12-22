@@ -961,6 +961,8 @@ app.whenReady().then(async () => {
         deliver: gerarDeliver,
         importFile: ({ sourcePath, name }) => importMedia({ mediaDir, sourcePath, name }, { log: (m) => logger.warn(m) }),
         tmpDir: path.join(dataDir, "gerar-anexos"),
+        failedBefore: () => store.call("ServiceMessage", "filter", [{ source: "gerar", kind: "pedido", gerar_file: "failed" }, "sentAt"])
+            .filter((r) => r.external_id && r.gerar_status !== "cancelled" && r.gerar_status !== "declined").map((r) => String(r.external_id)),
         fetchImpl: googleFetch,
         log: (m) => logger.warn(m),
     });
