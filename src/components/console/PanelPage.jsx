@@ -42,6 +42,7 @@ import { usePrefs, getPrefs } from "@/hooks/useUser";
 import { relayListen, relaySend } from "@/lib/janelaRelay";
 import { selections } from "@/lib/console/selectionStore";
 import { panelTitle } from "@/lib/console/detach";
+import { panelClosing } from "@/lib/console/nav";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab } from "@/lib/console/panelTabs";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { plan, neighbours, itemOnAir } from "@/lib/console/setlist";
@@ -96,13 +97,22 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     // the themes when Temas is in the tray, the Slides their No ar · Prévia
     // tabs when No ar is.
     const [placed, setPlaced] = useState(null);
+    const hostRef = useRef(h);
+    hostRef.current = h;
     useEffect(() => relayListen("janela", (m) => {
         if (m.type === "console.autoplay") setPending(m.pending);
         else if (m.type === "console.panels") setPlaced(m.placed);
         // Esc from here ended the air (air.end): Desfazer here too.
         else if (m.type === "console.ended") say("Projeção encerrada.", m.undo ? { label: "Desfazer", undo: true, run: () => relaySend("janela", "air.undo") } : null);
         else if (m.type === "panel.focus" && m.module === module) { if (m.tab) setPanelTab(m.tab); try { window.focus(); } catch { /* the system decides */ } }
-        else if (m.type === "panel.close" && m.module === module) onClose(true);
+        else if (m.type === "panel.close" && m.module === module) {
+            // A page open over the panel (a new aviso half written) leaves
+            // through its guard first; Continuar keeps the panel here (DEZ-175).
+            if (panelClosing(hostRef.current.stackNow()) === "close") { onClose(true); return; }
+            relaySend("janela", "panel.keep", { module, asking: true });
+            try { window.focus(); } catch { /* the system decides */ }
+            hostRef.current.leaveAll({ stay: () => relaySend("janela", "panel.keep", { module }) });
+        }
     }), [module, onClose, say]);
     // In the browser preview there is no main process to say the window
     // closed: the page says it as it goes (the desktop's main says it itself).
@@ -134,7 +144,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     useEffect(() => {
         if (!escRef) return undefined;
         escRef.current = (mode) => {
-            if (mode === "all" || mode === "back") { leave(); return; }
+            if (mode !== "esc") { leave(); return; }
             if (lyrics) { setLyrics(null); return; }
             if (menu) { setMenu(null); return; }
             if (selections.clearTop()) return;
@@ -208,7 +218,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const prepareItem = async (item, index) => { try { c.setPrev(await buildStage(item, index)); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
         const goItem = async (item, index) => { try { h.sendNow(await buildStage(item, index)); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
         // Item anterior / Próximo item: on air as the console's footer does, its Prévia untouched.
-        const stepSetlist = async (item) => { try { toConsole("stage.send", { stage: await buildStage(item, items.indexOf(item)), keepPrev: true }); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
+        const stepSetlist = async (item) => { try { await h.sendNow(await buildStage(item, items.indexOf(item)), { keepPrev: true }); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
         const nb = neighbours(kept, airItemId);
         const endsAlone = (it) => itemEndsAlone(it, { songs: data.songs, media: data.media });
         const headMenu = (e) => openMenu(e, { title: "Setlist", items: setlistHeadItems({ view, service, services, active: activeSvc, items, saveToCulto: writes.saveToCulto, onPlan: () => openPlanner(view.active ? serviceId : null) }) });

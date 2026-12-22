@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { dblSends } from "./dblSend";
+import { dblSends, dblWord } from "./dblSend";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
@@ -294,7 +294,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                             actions={<>
                                                 <Btn onClick={(e) => { e.stopPropagation(); onEditMaterial?.(m.id); }} aria-label={`Editar ${m.title}`}>Editar</Btn>
                                                 {onAddToSetlist && <Btn onClick={(e) => { e.stopPropagation(); onAddToSetlist(m); }} title="Adicionar ao fim da setlist" aria-label={`Adicionar ${m.title} à setlist`}>Setlist</Btn>}
-                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title="Enviar ao ar · duplo clique" aria-label={`Projetar ${m.title}`}>Projetar</Btn>
+                                                <Btn onClick={(e) => { e.stopPropagation(); send(m); }} title={`Enviar ao ar${dblWord(" · duplo clique")}`} aria-label={`Projetar ${m.title}`}>Projetar</Btn>
                                             </>} />
                                     ))}
                                 </React.Fragment>
@@ -330,7 +330,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                 const note = list.air ? revealNote(sl.activity, revealStep(airMaterial, i), activitySteps(sl)) : "";
                                 const here = i === list.index;
                                 return (
-                                    <div key={i} className={`kx-row kx-row-1 kx-t sv-qrow ${here ? (list.air ? "is-air" : "is-prev") : ""}`} role="button" tabIndex={0} title={list.air ? "Clique vai a este no ar" : "Clique escolhe por onde a Prévia começa · duplo clique envia"}
+                                    <div key={i} className={`kx-row kx-row-1 kx-t sv-qrow ${here ? (list.air ? "is-air" : "is-prev") : ""}`} role="button" tabIndex={0} title={list.air ? "Clique vai a este no ar" : `Clique escolhe por onde a Prévia começa${dblWord(" · duplo clique envia")}`}
                                         onClick={() => pickSlide(i)} onDoubleClick={!dblSends() ? undefined : () => sendSlide(i)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); pickSlide(i); } }}>
                                         <span className="sv-qn">{i + 1}</span>
                                         <div className="kx-row-main"><div className="kx-row-title">{sl.text || sl.label || "Imagem"}</div></div>

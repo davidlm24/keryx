@@ -2,7 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Icon, { iconSvg } from "./Icon";
 import { Split, onTabsKey, DockEditCtx } from "./kx";
-import { MODULES, moveModules, hideModule, setActive, resizeChild, defaultSize, canTray, isPinned, rebaseDock, snapPct, dockMotion, easesBetween, PANEL_HEAD, dockLocked, resizeExact, evenExact } from "@/lib/console/dock";
+import { MODULES, moveModules, hideModule, setActive, resizeChild, defaultSize, canTray, isPinned, rebaseDock, snapPct, dockMotion, easesBetween, PANEL_HEAD, dockLocked, resizeExact, evenExact, pathKey } from "@/lib/console/dock";
+import { frontOf } from "@/lib/console/panelFront";
 import { canDetach } from "@/lib/console/detach";
 
 // Ver › Editar painéis for the culto environment (2026-10-13; the
@@ -25,7 +26,7 @@ import { canDetach } from "@/lib/console/detach";
 //     must never start from a layout move). A drop on a group's middle makes
 //     tabs, on a side splits; on the tray ([data-dock-tray]) hides.
 
-const key = (path) => JSON.stringify(path);
+const key = pathKey;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const nameOf = (id) => MODULES[id]?.name || id;
 // The first module in a frame: a stable React key for its cell.
@@ -339,10 +340,16 @@ export function DockPresetsBar({ preset, changed, onSave, onSaveAs, onDelete, pr
 // while editing); `onPickSplit(path)`: a splitter touched while editing
 // (the split the banner's 50 · 50, 33 · 33 · 34, 25 · 50 · 25 act on,
 // Rodada P4-2).
-export default function DockView({ frame, dock, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null }) {
+// `shown`/`onShown`: the tab in front of each group the window's size joined,
+// kept by the host when it asks which panels are on screen (panelFront.js).
+// `dockOpts`: the window the default is built for (dock.js fromArrangement),
+// what a splitter's "restaura" goes back to; the Bíblia's needs none.
+export default function DockView({ frame, dock, dockOpts, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null }) {
     // The tab in front of a group made of a split that does not fit (it is
     // not in the dock: a bigger screen splits it again).
-    const [shown, setShown] = useState({});
+    const [ownShown, setOwnShown] = useState({});
+    const shown = hostShown || ownShown;
+    const setShown = onShown || setOwnShown;
     const box = useRef(null);
     useDockEase(box, frame, editing);
     useKeyingFlag();
@@ -386,7 +393,7 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
 
     const group = (f) => {
         const k = key(f.path);
-        const active = f.collapsed ? (f.tabs.includes(shown[k]) ? shown[k] : f.active) : f.active;
+        const active = frontOf(f, shown);
         const pick = (id) => (f.collapsed ? setShown((s) => ({ ...s, [k]: id })) : onDock(setActive(dock, f.path, id)));
         const live = f.tabs.includes("previa") || f.tabs.includes("abas");
         const tabs = f.tabs.length > 1;
@@ -473,7 +480,7 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
         f.children.forEach((ch, i) => {
             // A folding module (the No ar strip) eases in and out of its
             // place; gone, it takes no room and has no splitter beside it.
-            const cls = `${ch.fold ? ` dock-fold${ch.gone ? " is-gone" : ""}` : ""}${ch.locked ? " dock-locked" : ""}${ch.folded ? " dock-folded" : ""}`;
+            const cls = `${ch.fold ? ` dock-fold${ch.gone ? " is-gone" : ""}` : ""}${ch.locked ? " dock-locked" : ""}${ch.capped ? " dock-capped" : ""}${ch.folded ? " dock-folded" : ""}`;
             out.push(
                 <div key={firstOf(ch.frame)} className={`dock-cell${cls}`} aria-hidden={ch.gone || undefined} inert={ch.gone ? "" : undefined} data-ease={`${JSON.stringify(f.path)}/${ch.at.join(",")}`}
                     style={ch.fixed ? { flex: `0 0 ${Math.round(ch.size)}px` } : { flex: "1 1 0" }}>
@@ -503,12 +510,14 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
             const total = f.dir === "row" ? f.w : f.h;
             const resizeAll = (v) => { const px = pct ? snapPct(v, total) : v; return at.reduce((d, j) => resizeChild(d, f.path, j, px), base()); };
             const share = total > 0 ? Math.round((size / total) * 100) : null;
+            // null: an arrangement of the operator's, nothing to go back to.
+            const own = defaultSize(dock, f.path, index, dockOpts);
             out.push(
                 <Split key={`s${i}`} horizontal={f.dir === "col"} size={size} sign={sign} onPick={pick(f)}
                     name={`${f.dir === "row" ? "Largura" : "Altura"} · ${allNames(f.children[owner].frame).join(", ")}`}
                     value={share ?? undefined} min={share !== null ? 0 : undefined} max={share !== null ? 100 : undefined} valueText={share !== null ? `${share}%` : undefined}
                     onSize={(v) => onDock(resizeAll(v))}
-                    onReset={() => { const d = defaultSize(dock, f.path, index); if (d !== null) onDock(resizeAll(d)); }}
+                    onReset={own === null ? null : () => onDock(resizeAll(own))}
                     clamp={(v) => Math.round(v)}
                     label={editing && share !== null ? `${share}%` : null}
                     onPercent={(n) => { if (Number.isFinite(n) && total > 0) onDock(resizeAll(Math.round((Math.max(1, Math.min(99, n)) / 100) * total))); }} />,

@@ -1,15 +1,15 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
 import { undoEndOps, undoneSay } from "@/lib/console/restore";
-import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
+import { lastFromEnd, lastStays, airKey, airSlideStale, standsIn, behindPrev, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
-import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
+import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, createToastClock, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
-import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
-import { useBackgroundPrefs, useMediaRows, useSongRows, useThemes } from "./useConsoleData";
+import { withBackgroundDefaults, backgroundDefaults, backgroundLook, followLook } from "@/lib/console/backgroundPrefs";
+import { useBackgroundSettings, useMediaRows, useSongRows, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -74,7 +74,7 @@ export function useStamp(themeId) {
     // Each background's dim and blur (Aparência › Fundos), a starting point
     // for the items that use it. stamp() gives an op the church's defaults;
     // the Prévia renders through it too, so it shows what will go out.
-    const bgPrefs = useBackgroundPrefs();
+    const { prefs: bgPrefs, read: bgPrefsRead, asked: bgPrefsAsked } = useBackgroundSettings();
     // The default theme (Configurações › Temas e fundos) dresses a song
     // or a passage that has no look of its own, at send time: what is on
     // air never changes by itself (themes.js, withThemeDefaults).
@@ -97,7 +97,7 @@ export function useStamp(themeId) {
         const theme = themeForKind(themes, kind, kindIds, themeId);
         return themeFit(theme, { kind, pair, metrics: styleMetrics(themeStyle(theme)) });
     }, [themes, kindIds, themeId]);
-    return { stamp, bgPrefs, fitFor };
+    return { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor };
 }
 
 // A toast: one line, 3 s (6 s for a long one, such as how to send a
@@ -110,10 +110,6 @@ export function useStamp(themeId) {
 export function useToast() {
     const [toasts, setToasts] = useState(emptyToasts);
     const ids = useRef(0);
-    const timer = useRef(null);
-    const held = useRef(false);
-    const left = useRef(0);
-    const since = useRef(0);
     // opts: { ms } how long it shows, when not toastMs's (the Setlist
     // automática's countdown lasts its pause); { replace } a plain toast that
     // takes an action toast's place (its Cancelar answered another way);
@@ -121,6 +117,7 @@ export function useToast() {
     // round it, and a plain toast never takes its place.
     const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}) })), []);
     const done = useCallback(() => setToasts(nextToast), []);
+    const [clock] = useState(() => createToastClock(done));
     // The toast showing goes now, if it is this one (a countdown overtaken).
     const unsay = useCallback((text) => setToasts((s) => dropToast(s, text)), []);
     // Something new went on air: Esc's Desfazer is over (toastQueue.js).
@@ -129,28 +126,25 @@ export function useToast() {
     // The important toast's wave: how many times it started (Toast.jsx
     // restarts the rings on each), and whether its time waits to be seen.
     const [wave, setWave] = useState(0);
-    const unseen = useRef(false);
+    // Before the paint: the pointer already over the new one holds it after.
+    useLayoutEffect(() => {
+        clock.show(cur ? { ms: cur.ms, waits: waitsToBeSeen(cur) } : null);
+        return clock.stop;
+    }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
-        clearTimeout(timer.current);
-        unseen.current = false;
         setWave(0);
-        if (!cur) { held.current = false; return undefined; }
-        left.current = cur.ms;
-        const start = () => { if (!held.current) { since.current = Date.now(); timer.current = setTimeout(done, left.current); } };
-        if (!waitsToBeSeen(cur)) { start(); return undefined; }
+        if (!waitsToBeSeen(cur)) return undefined;
         // Someone at the console when it arrives: the wave plays at once.
         let playedAt = 0;
         const here = () => document.visibilityState === "visible" && document.hasFocus();
         if (here()) { playedAt = Date.now(); setWave(1); }
         // Its time starts at the first sign of someone after it arrived;
         // the wave plays again then if it ran out unseen (toastQueue.js).
-        unseen.current = true;
         const seen = () => {
             if (document.visibilityState !== "visible") return;
             off();
-            unseen.current = false;
             if (replaysWave(playedAt, Date.now())) setWave((n) => n + 1);
-            start();
+            clock.seen();
         };
         const kinds = ["focus", "pointermove", "pointerdown", "keydown"];
         const off = () => { kinds.forEach((k) => window.removeEventListener(k, seen, true)); document.removeEventListener("visibilitychange", seen); };
@@ -158,16 +152,7 @@ export function useToast() {
         document.addEventListener("visibilitychange", seen);
         return off;
     }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    const holdToast = useCallback((on) => {
-        if (Boolean(on) === held.current) return;
-        held.current = Boolean(on);
-        clearTimeout(timer.current);
-        if (unseen.current) return; // not counting yet: it waits to be seen
-        if (on) left.current = Math.max(0, left.current - (Date.now() - since.current));
-        // Let go: what was left, never less than a moment to read it again.
-        else { since.current = Date.now(); left.current = Math.max(left.current, 1500); timer.current = setTimeout(done, left.current); }
-    }, [done]);
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const holdToast = clock.hold;
     const toastAction = useMemo(() => (cur?.action ? { ...cur.action, run: () => { done(); cur.action.run(); } } : null), [cur, done]);
     return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
 }
@@ -292,7 +277,7 @@ export function useConsole() {
         window.addEventListener("storage", on);
         return () => window.removeEventListener("storage", on);
     }, []);
-    const { stamp, bgPrefs, fitFor } = useStamp(themeId);
+    const { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
     // What the last Encerrar can put back (the phone and a panel in its own
     // window ask for it by undoAir; the toast's Desfazer is the same).
@@ -332,13 +317,13 @@ export function useConsole() {
 
     // The idle wallpaper follows its settings: editing its dim or blur in
     // Fundos (or the settings loading after it was applied) updates the
-    // screens that show it.
+    // screens that show it. Never by a list not read yet.
     useEffect(() => {
-        if (live?.idle !== "background" || !live.idleUrl) return;
+        if (!bgPrefsRead || live?.idle !== "background" || !live.idleUrl) return;
         const { dim, blur } = backgroundDefaults(bgPrefs, live.idleUrl);
         if (dim === (live.idleDim ?? null) && blur === (live.idleBlur ?? null)) return;
         keryx.live.call("idle.set", { mode: "background", url: live.idleUrl, dim, blur }).catch(() => {});
-    }, [live?.idle, live?.idleUrl, live?.idleDim, live?.idleBlur, bgPrefs]);
+    }, [live?.idle, live?.idleUrl, live?.idleDim, live?.idleBlur, bgPrefs, bgPrefsRead]);
 
     // The Tela ociosa's look follows the church's (Editor de telas › Tela
     // ociosa saves User.idle_look, which also syncs between computers): this
@@ -359,8 +344,8 @@ export function useConsole() {
     // The Fundo on air follows its picture's settings (the library is the one
     // place to set dim, blur, fit and position, 2026-10-13): when they change,
     // the Fundo showing that picture takes them at once. Only on a change of
-    // the settings — a theme that brought its own dim keeps it until then —
-    // and never past Camadas' padlock.
+    // the settings — a theme that brought its own dim keeps it until then
+    // (followLook: that one alone) — and never past Camadas' padlock.
     const liveRef = useRef(live);
     liveRef.current = live;
     // O modo treino (startTraining, below).
@@ -394,39 +379,33 @@ export function useConsole() {
     }, [following, follow]);
     const seenPrefs = useRef({});
     useEffect(() => {
+        // The first list read is not a change (DEZ-281).
+        if (!bgPrefsRead) return;
         // Changed while training: the church's Fundo takes it on leaving (DEZ-011).
         const { was: prev, given } = givenTo(seenPrefs.current, bgPrefs, training);
         seenPrefs.current = given;
         if (!prev || prev === bgPrefs) return;
         const cur = keryx.live.current() || liveRef.current;
         const bg = cur?.background;
-        if (!bg || (bg.kind !== "image" && bg.kind !== "video") || layerLocked(cur, "background")) return;
-        const look = backgroundLook(bgPrefs, bg.value);
-        // This picture's own settings, not another picture's row (a favourite, a hidden one).
-        if (JSON.stringify(look) === JSON.stringify(backgroundLook(prev, bg.value))) return;
-        // A setting back to "padrão" (null) leaves the picture without it, so
-        // the screens use their own default again.
-        const next = { ...bg };
-        let changed = false;
-        for (const [k, v] of Object.entries(look)) {
-            if (v === (bg[k] ?? null)) continue;
-            changed = true;
-            if (v === null) delete next[k]; else next[k] = v;
-        }
-        if (changed) keryx.live.call("background.set", next).catch(() => {});
-    }, [bgPrefs, training]);
+        if (!bg || layerLocked(cur, "background")) return;
+        const next = followLook(bg, backgroundLook(prev, bg.value), backgroundLook(bgPrefs, bg.value));
+        if (next) keryx.live.call("background.set", next).catch(() => {});
+    }, [bgPrefs, bgPrefsRead, training]);
 
-    const setPrev = useCallback(async (stage) => {
+    // back: clearing a stand-in (null) gives back the item behind it.
+    const setPrev = useCallback(async (stage, { back = false } = {}) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
         // it until the pages are ready (presentationPreviewStatus; Rodada H).
-        // A slide of the air over a prepared item keeps that item behind it.
+        // A slide of the air, or a theme's example, over a prepared item keeps
+        // that item behind it.
         const was = prevRef.current;
-        if (stage?.airSlide) { if (was && !was.airSlide && !was.theme) behind.current = was; }
-        else behind.current = null;
+        const kept = behindPrev(stage, was, behind.current);
+        if (!stage && back && standsIn(was)) stage = behind.current;
+        behind.current = kept;
         restored.current = null;
         putPrev(stage);
     }, [say, pending, putPrev]);
@@ -488,7 +467,7 @@ export function useConsole() {
         const clearPrev = () => {
             const now = prevRef.current;
             const next = prevAfterSend(now, { sent, was, behind: behind.current });
-            if (next !== now) { if (now.airSlide) restoreBehind(next, "sent"); else { restored.current = null; putPrev(next); } }
+            if (next !== now) { if (standsIn(now)) restoreBehind(next, "sent"); else { restored.current = null; putPrev(next); } }
             else if (behind.current?.id === sent.id) behind.current = null;
         };
         // A theme's example (Camadas › Temas, nothing on air): sending it uses
@@ -652,5 +631,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

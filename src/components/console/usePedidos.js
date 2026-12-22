@@ -44,7 +44,7 @@ export function usePedidos({ c, messages, open = {}, reachable = true, show, foc
         for (const r of fresh) told.current.add(r.id);
         // Keep the list short: the ids of the last few hundred rows are enough.
         try { window.sessionStorage.setItem(TOLD_KEY, JSON.stringify([...told.current].slice(-300))); } catch { /* this window only */ }
-        const { c: con, show: showTabs, focus: focusTab, reachable: canSee, open: isOpen, bell: ring } = latest.current;
+        const { c: con, show: showTabs, reachable: canSee, open: isOpen, bell: ring } = latest.current;
         showTabs([...new Set(fresh.map(tabOf))]);
         // Every new pedido also stays in the bell (2026-10-27), even one read now.
         for (const r of fresh) { const note = pedidoNote(r); if (note) ring?.(note); }
@@ -52,7 +52,8 @@ export function usePedidos({ c, messages, open = {}, reachable = true, show, foc
         if (!unread.length) return;
         const last = unread[unread.length - 1];
         const words = unread.length > 1 ? `${messageSay(last)} · e mais ${unread.length - 1}` : messageSay(last);
-        if (canSee) con.say(words, { label: "Ver", run: () => focusTab(tabOf(last)) }, { important: true });
+        // Ver runs seconds later: the console as it is then (DEZ-365).
+        if (canSee) con.say(words, { label: "Ver", run: () => latest.current.focus(tabOf(last)) }, { important: true });
         else con.say(`${words} · veja em Ver › Painel`, null, { important: true });
     }, [messages]);
 

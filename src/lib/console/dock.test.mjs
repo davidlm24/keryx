@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { MODULES, normalizeDock, fromArrangement, fromBibleArrangement, defaultDock, moveModules, hideModule, returnModule, trayFlags, applyTrayFlags, defaultSize, setActive, resizeChild, fitDock, goneModules, lyricsOnAir, onAirHeight, bandOf, moveBand, allocate, minSize, leaves, nodeAt, pathOf, group, split, NEW_PX, ONAIR_H, ONAIR_PAGE_LINES, TEMAS_H, PANEL_HEAD, PLAYER_SLOT, rebaseDock, setDockMode, snapPct, dockMode, PCT_STEP, FOLD_STRIP, canFoldModule, programaNatural, dockMotion, easesBetween, GUTTER, dockLocked, setDockLock, withLockOf, setSplitWeights, resizeExact, evenExact, presetsForSplit, weightsLabel, parseWeights, toWeights, allocateWeights, bibleLocks, bibleBooksRoom, BIBLE_FIT_MAX, bibleStepped, BIBLE_STEPS_H, BIBLE_STEP_MODULES, PLAYER_IDLE_SLOT, idlePlayerIn, STACK_W } from "./dock.js";
+import { tierFor } from "./layout.js";
+import { presetChanged } from "./dockPresets.js";
 
 const g = (...tabs) => group(tabs);
 // The window band: the console's shape before the strip went under the
@@ -491,6 +494,34 @@ test("the No ar strip is as tall as the slide with the most lines", () => {
     assert.equal(onAirHeight([{ text: "", image_url: "p1.jpg", label: "Página 1" }]), 76 + ONAIR_PAGE_LINES * 18, "a presentation's page: a thumbnail of ONAIR_PAGE_LINES lines");
 });
 
+test("lyrics that are one slide never hide the Programa and the Prévia: the strip stops where they need the room (DEZ-363)", () => {
+    const joined = (f) => (f.kind === "group" ? (f.collapsed ? [f.tabs] : []) : f.children.flatMap((ch) => joined(ch.frame)));
+    const strip = (f) => (f.kind === "group" ? null : f.children.reduce((a, ch) => a ?? (ch.frame.tabs?.[0] === "onair" ? ch.size : strip(ch.frame)), null));
+    const lines = (n) => onAirHeight([{ text: Array.from({ length: n }, () => "verso").join("\n") }]);
+    for (const [w, h, tier] of [[1908, 968, "wide"], [1524, 752, "wide"], [1428, 788, "wide"], [1354, 656, "medium"], [948, 536, "narrow"]]) {
+        for (const onairSpan of ["columns", "window"]) {
+            const opts = { width: w, height: h, tier, onairSpan };
+            const base = fromArrangement({}, opts);
+            const d = leaves(base.tree).includes("onair") ? base : returnModule(base, "onair", opts);
+            // What joins as tabs by itself at this size, the strip at its smallest.
+            const own = joined(fitDock(d, w, h, { locked: { onair: ONAIR_H } }));
+            if (tier !== "narrow") assert.deepEqual(own, [], `${w} × ${h}`);
+            for (const n of [1, 4, 8, 15, 25, 40]) {
+                const f = fitDock(d, w, h, { locked: { onair: lines(n) } });
+                assert.deepEqual(joined(f), own, `${n} lines at ${w} × ${h} (${onairSpan})`);
+                assert.ok(strip(f) >= ONAIR_H && strip(f) <= lines(n), `${n} lines at ${w} × ${h}: ${strip(f)}`);
+            }
+        }
+    }
+    // Room for it: as tall as its slides, as before.
+    const d = fromArrangement({}, { width: 1908, height: 968 });
+    assert.equal(strip(fitDock(d, 1908, 968, { locked: { onair: lines(15) } })), lines(15));
+    // `capped` says its slides are taller than it: only then it scrolls down.
+    const capped = (f) => (f.kind === "group" ? false : f.children.some((ch) => ch.capped || capped(ch.frame)));
+    assert.equal(capped(fitDock(d, 1908, 968, { locked: { onair: lines(15) } })), false);
+    assert.equal(capped(fitDock(d, 1908, 968, { locked: { onair: lines(25) } })), true);
+});
+
 // The Bíblia's dock: the same engine, its own modules.
 const bible = () => split("row", [
     split("col", [g("books"), g("chapters"), g("verses")], [320, 200, null]),
@@ -978,4 +1009,45 @@ test("a big monitor stacks the centre: the Programa over a Prévia of its size, 
     const smaller = fromArrangement({}, { width: 1668, height: 942 }).tree.children[0].children[0];
     assert.equal(smaller.children.length, 3);
     assert.deepEqual(leaves(smaller.children[2]), ["programa", "previa", "abas"]);
+});
+
+test("a splitter's restore gives the console's own size at every width, not the big monitor's (DEZ-368)", () => {
+    const sizes = [[1908, 968], [1700, 900], [1428, 788], [1354, 656], [1228, 736], [948, 536]];
+    for (const [width, height] of sizes) {
+        const opts = { width, height, tier: tierFor(width), onairSpan: "columns" };
+        const dock = fromArrangement({}, opts);
+        let fixed = 0;
+        const walk = (n, path) => {
+            if (!n.children) return;
+            n.children.forEach((ch, i) => {
+                if (n.sizes[i] !== null) { fixed += 1; assert.equal(defaultSize(dock, path, i, opts), n.sizes[i], `${width} × ${height} · ${leaves(ch).join("+")}`); }
+                walk(ch, [...path, i]);
+            });
+        };
+        walk(dock.tree, []);
+        assert.ok(fixed > 0);
+    }
+});
+
+test("the No ar strip comes back to the band it was in, and the default with that band is not \"alterada\" (DEZ-369)", () => {
+    for (const onairSpan of ["columns", "window"]) {
+        const opts = { width: 1908, height: 968, tier: "wide", onairSpan };
+        const dock = fromArrangement({}, opts);
+        assert.equal(bandOf(dock.tree, "onair"), onairSpan);
+        const back = returnModule(hideModule(dock, "onair"), "onair", opts);
+        assert.equal(bandOf(back.tree, "onair"), onairSpan);
+        assert.deepEqual(back.tree, dock.tree);
+        assert.equal(presetChanged({ dock: defaultDock(opts) }, dock), false);
+    }
+});
+
+test("what builds the default again is told the window it is for (DEZ-368, DEZ-369)", () => {
+    // Without the options these answer for a big monitor with the default band.
+    const at = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+    const page = at("../../pages/Console.jsx");
+    const view = at("../../components/console/Dock.jsx");
+    for (const call of page.match(/returnModule\([^)]*\)/g)) assert.match(call, /, (dockOpts|envDockOpts)\)$/, call);
+    for (const call of view.match(/defaultSize\([^)]*\)/g)) assert.match(call, /, dockOpts\)$/, call);
+    assert.match(page, /<DockView frame=\{dockFrame\}[^>]*dockOpts=\{dockOpts\}/);
+    assert.match(page, /padraoDock = useMemo\(\(\) => defaultDock\(dockOpts\), \[mainSize\.w, mainSize\.h, tier, layout\.onairSpan\]\)/);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, movedUnder } from "./airActions.js";
+import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, movedUnder, alertCovered } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { soundPlan } from "../soundPlan.js";
 
@@ -42,6 +42,18 @@ test("each command takes off what it says and leaves what it says (the live stat
 test("Tela preta and Logo cover the screens; the item stays on air under them", () => {
     assert.equal(applyOp(full(), "screen.set", { mode: "black" }, T0 + 100).screen, "black");
     assert.equal(applyOp(full(), "screen.set", { mode: "logo" }, T0 + 100).screen, "logo");
+});
+
+// DEZ-390: sent before the culto over the Logo, "Carro com o farol aceso" was
+// said to be on air, nobody saw it, and it came up over the first song.
+test("an Aviso rápido under Tela preta or the Logo: whoever sent it hears that it waits", () => {
+    const sent = (mode) => run([["screen.set", { mode }], ["alert.show", { message: "Carro com farol aceso", type: "message" }, T0 + 1]]);
+    assert.equal(alertCovered(sent("show")), null);
+    assert.equal(alertCovered(null), null);
+    const logo = alertCovered(sent("logo"));
+    assert.deepEqual([logo.by, logo.when, logo.off], ["logo", "quando o logo sair", "Tirar o logo"]);
+    assert.equal(logo.say, "As telas mostram o logo: o aviso aparece quando ele sair.");
+    assert.equal(alertCovered(sent("black")).say, "As telas mostram a tela preta: o aviso aparece quando ela sair.");
 });
 
 test("\"o som continua por baixo\": what the sound engine plays is the same under both", () => {

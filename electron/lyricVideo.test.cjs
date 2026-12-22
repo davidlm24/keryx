@@ -174,6 +174,19 @@ test("closing KERYX during an export takes the half video, the drawn slides and 
     assert.deepEqual(r.killed, [1]);
 });
 
+// DEZ-362: what a console that loaded again asks for.
+test("list gives the export being made, which cancel stops, and says where each one got to", async () => {
+    const r = rig();
+    const { id } = await r.video.start(r.song);
+    assert.deepEqual(r.video.ops.list(), [{ id, title: "Canto", phase: "frames", pct: 0, error: "", out: r.out, beside: false }]);
+    r.video.ops.cancel({ id });
+    const next = await r.encoding();
+    assert.deepEqual(r.video.ops.list().map((j) => [j.id, j.phase]), [[id, "canceled"], [next, "encode"]]);
+    assert.deepEqual(r.video.ops.cancel({ id: next }), { ok: true });
+    assert.deepEqual(r.killed, [1]);
+    assert.deepEqual(r.video.ops.list().map((j) => j.phase), ["canceled", "canceled"]);
+});
+
 test("stopped, or canceled, before ffmpeg wrote anything: the file already there under that name stays", async () => {
     for (const how of ["stop", "cancel"]) {
         const r = rig();

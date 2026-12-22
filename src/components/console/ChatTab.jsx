@@ -5,6 +5,7 @@ import { chatOf, chatHead, isOperator, operatorChat, PEDIDO_MAX, isGerar } from 
 import { keryx } from "@/api/keryxClient";
 import { replyTarget, replyBack, replyLine, REFUSED } from "@/lib/console/gerarBack";
 import { useGerar, pushToGerar } from "@/hooks/useGerar";
+import { useDraft } from "./useDraft";
 import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./PedidosTab";
 
 // The Chat tab of the panel beside the Prévia (Rodada Q; S12 = B, the
@@ -21,7 +22,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite }) {
     const listRef = usePinnedList(rows.length);
     const tools = useMessageTools(c, data);
     const gerar = useGerar().status;
-    const [text, setText] = useState("");
+    const [text, setText, draft] = useDraft("chat");
     const [busy, setBusy] = useState(false);
     const send = async () => {
         const fields = operatorChat(text);
@@ -31,7 +32,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite }) {
         setBusy(true);
         try {
             const row = await onWrite(target ? { ...fields, gerar_event: target } : fields);
-            setText("");
+            draft.sent(text);
             if (target) {
                 pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`), c.say)
                     .then((queued) => (queued || !row?.id ? null : keryx.entities.ServiceMessage.update(row.id, { gerar_status: REFUSED }))).catch(() => {});

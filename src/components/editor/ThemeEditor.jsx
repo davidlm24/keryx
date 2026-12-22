@@ -22,14 +22,17 @@ import { useLibraryPicker, ALL_KINDS } from "../console/library/libraryContext";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import Icon from "../console/Icon";
 import { IconBtn } from "../console/kx";
-import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxSummary, placeSummary, fundoSummary, transitionSummary } from "@/lib/console/themes";
+import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxOpacity, boxSummary, placeSummary, fundoSummary, transitionSummary } from "@/lib/console/themes";
 import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
-import { useChurchFonts } from "../console/useConsoleData";
-import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
+import { useBackgroundPrefs, useChurchFonts } from "../console/useConsoleData";
+import { themeBoxRect, rectToTheme, resizeWidth, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
+import { bgInForce, withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
+import { themeScreens, themeSavedSay, saveThemeTip } from "@/lib/console/lookExplain";
+import { useOutputPrefRows } from "@/hooks/useOutputPref";
 import { ConfirmContext } from "../console/ConfirmDialog";
 import { deleteSeveral } from "../console/bulkActions";
 import { useRowFollow } from "../console/useRowFollow";
@@ -155,10 +158,18 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const bg = bgSpec(draft || {});
     const setBg = (patch) => set(bgFields(patch && bg ? { ...bg, ...patch } : patch));
+    // The picture's own settings (the background library) fill what the theme
+    // does not say, here as at send (DEZ-108): the controls show what is in
+    // force, and a choice is always written, Cobrir, Centro and Sem included,
+    // or the picture's would win on air (DEZ-434).
+    const bgPrefs = useBackgroundPrefs();
+    const bgLook = bgInForce(bg, bgPrefs);
     // A theme is saved with a background from the library (owner 2026-10-14,
     // themeHasBackground): Salvar waits for one, an old theme without one
     // included; Ctrl+S without one opens the library.
     const pickLibrary = useLibraryPicker();
+    // A screen with this theme as its own changes when it is saved (DEZ-115).
+    const prefRows = useOutputPrefRows();
     const NEEDS_BG = "Escolha um fundo da biblioteca para salvar o tema.";
     const chooseBg = async () => {
         const r = await pickLibrary({ accept: ALL_KINDS, value: bg, title: "Fundo do tema" });
@@ -196,7 +207,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
             const next = draftOver(draft, latest.current, fresh, GROUPS);
             setDraft(next);
             history.reset(next);
-            say("Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
+            say(themeSavedSay(themeScreens(row.id, prefRows)));
             onSaved?.(row);
             return row;
         } catch (err) { say(err?.message || "Não foi possível salvar o tema."); return null; }
@@ -253,7 +264,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // leaveRef is the detached footer's guarded Fechar. Anything over the
     // editor (the library, a confirm) takes the keys first.
     // Esc on the focused box only takes the focus off it (the arrows stop).
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else leave(mode === "all"); };
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else return leave(mode === "all"); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
@@ -314,13 +325,13 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (!draft) return null;
         try {
             let st = emptyState(madeAt.current);
-            const b = themeBackgroundArgs(viewDraft);
+            const b = withBackgroundDefaults("background.set", themeBackgroundArgs(viewDraft), bgPrefs);
             if (b) st = applyOp(st, "background.set", b, madeAt.current);
             const s = SAMPLES[sample].args;
             st = applyOp(st, "content.show", { ...s, style: { ...themeStyle(viewDraft), title: viewDraft.show_item_title !== false ? "show" : "hide" } }, madeAt.current);
             return slide && st.content.slides.length > slide ? { ...st, content: { ...st.content, index: slide } } : st;
         } catch { return null; }
-    }, [viewDraft, sample, slide]);
+    }, [viewDraft, sample, slide, bgPrefs]);
     const slides = SAMPLES[sample].args.slides.length;
     useEffect(() => {
         if (!demo.n) return undefined;
@@ -380,7 +391,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         // The box (or its handles) takes the focus: the arrows go on from there.
         if (handle !== "m") boxRef.current?.focus({ preventScroll: true });
         setAtLimit(false);
-        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin, safe: SAFE };
+        drag.current = { handle, from: pct(e), px: { x: e.clientX, y: e.clientY }, started: false, rect0: rect, text0: shownRect ? { top: shownRect.y, h: shownRect.h } : null, pending: null, margin };
     };
     const onMove = (e) => {
         const d = drag.current;
@@ -395,17 +406,13 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const dx = p.x - d.from.x, dy = p.y - d.from.y;
         // A corner of the safe area: the Margem follows the pointer.
         if (d.handle === "m") { d.pending = { text_margin: marginFromEdge(p.x) }; }
+        // A side handle: the width alone (themeBox.js resizeWidth).
+        else if (d.handle) { d.pending = resizeWidth(draft, d.handle, dx, d.margin); }
         else {
-        let r;
-        // Widths in % of the screen, inside the safe area (themeBox.js).
-        const minW = (MIN_WIDTH * d.safe.w) / 100;
-        if (d.handle === "e") r = { ...d.rect0, w: Math.min(d.safe.x + d.safe.w - d.rect0.x, Math.max(minW, d.rect0.w + dx)) };
-        else if (d.handle === "w") { const w = Math.min(d.rect0.x + d.rect0.w - d.safe.x, Math.max(minW, d.rect0.w - dx)); r = { ...d.rect0, x: d.rect0.x + d.rect0.w - w, w }; }
-        else r = { ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy };
-        d.pending = rectToTheme(r, { box: draft.text_box, margin: d.margin });
+        d.pending = rectToTheme({ ...d.rect0, x: d.rect0.x + dx, y: d.rect0.y + dy }, { box: draft.text_box, margin: d.margin });
         // Moving: the column from the box, the height from the text itself,
         // so the text lands where the pointer puts it (themeBox.js placeText).
-        if (!d.handle && d.text0) {
+        if (d.text0) {
             const { text_position, text_nudge, limit } = placeText(d.text0.top + dy, d.text0.h, d.margin);
             d.pending = { ...d.pending, text_position, text_nudge };
             d.limit = limit;
@@ -494,7 +501,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             <div className="frm nv-frm">
                             <span className="k">Caixa do texto</span>
                             <span className="nv-inline">
-                                <Seg small label="Caixa do texto" value={draft.text_box || ""} options={BOXES} onChange={(v) => set({ text_box: v, ...(v ? { text_box_color: draft.text_box_color || "#000000", text_box_opacity: draft.text_box_opacity || 0.55 } : { text_box_color: "", text_box_opacity: "" }) })} />
+                                <Seg small label="Caixa do texto" value={draft.text_box || ""} options={BOXES} onChange={(v) => set({ text_box: v, ...(v ? { text_box_color: draft.text_box_color || "#000000", text_box_opacity: boxOpacity(draft) } : { text_box_color: "", text_box_opacity: "" }) })} />
                                 {draft.text_box && <input type="color" className="ed-color" value={draft.text_box_color || "#000000"} onChange={(e) => set({ text_box_color: e.target.value })} aria-label="Cor da caixa" title="Cor da caixa" />}
                             </span>
                             {/* The box's opacity was fixed at 55% with no
@@ -503,8 +510,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             {draft.text_box && <>
                                 <span className="k">Opacidade da caixa</span>
                                 <span className="nv-inline">
-                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round((Number(draft.text_box_opacity) || 0.55) * 100)} onChange={(e) => set({ text_box_opacity: Number(e.target.value) / 100 })} aria-label="Opacidade da caixa" />
-                                    <span className="kx-meta">{Math.round((Number(draft.text_box_opacity) || 0.55) * 100)}%</span>
+                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round(boxOpacity(draft) * 100)} onChange={(e) => set({ text_box_opacity: Number(e.target.value) / 100 })} aria-label="Opacidade da caixa" />
+                                    <span className="kx-meta">{Math.round(boxOpacity(draft) * 100)}%</span>
                                 </span>
                             </>}
                             </div>
@@ -536,7 +543,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             <span className="kx-meta">{draft.overflow === "split" ? "Bíblia e Texto viram mais slides; a música diminui a letra." : "A letra diminui até o slide caber inteiro na tela."}</span>
                             </div>
                         </CfgGroup>
-                        <CfgGroup id="tema.fundo" k="tema.fundo" title="Fundo" summary={fundoSummary(draft)}>
+                        <CfgGroup id="tema.fundo" k="tema.fundo" title="Fundo" summary={fundoSummary(draft, bgPrefs)}>
                             <div className="frm nv-frm">
                             <span className="k">Fundo</span>
                             <span className="nv-inline">
@@ -545,24 +552,24 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             </span>
                             {bg && bg.kind !== "color" && bg.kind !== "generator" && <>
                                 <span className="k">Ajuste do fundo</span>
-                                <Seg small label="Ajuste do fundo" value={bg.fit || "cover"} options={[["cover", "Cobrir"], ["contain", "Conter"]]} onChange={(v) => setBg({ fit: v === "cover" ? undefined : v })} />
+                                <Seg small label="Ajuste do fundo" value={bgLook.fit} options={[["cover", "Cobrir"], ["contain", "Conter"]]} onChange={(v) => setBg({ fit: v })} />
                                 {/* Which part of the picture stays on screen
                                     (the spec always carried it; no UI until
                                     Rodada C, fase d). */}
                                 <span className="k">Posição do fundo</span>
-                                <Seg small label="Posição do fundo" value={bg.position || "center"} options={[["top", "Topo"], ["center", "Centro"], ["bottom", "Base"]]} onChange={(v) => setBg({ position: v === "center" ? undefined : v })} />
+                                <Seg small label="Posição do fundo" value={bgLook.position} options={[["top", "Topo"], ["center", "Centro"], ["bottom", "Base"]]} onChange={(v) => setBg({ position: v })} />
                             </>}
                             {bg && bg.kind !== "color" && <>
                                 <span className="k">Escurecer</span>
                                 <span className="nv-inline">
-                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100)} onChange={(e) => setBg({ dim: Number(e.target.value) / 100 })} aria-label="Escurecer o fundo" />
-                                    <span className="kx-meta">{Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100)}%</span>
+                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round(bgLook.dim * 100)} onChange={(e) => setBg({ dim: Number(e.target.value) / 100 })} aria-label="Escurecer o fundo" />
+                                    <span className="kx-meta">{Math.round(bgLook.dim * 100)}%</span>
                                 </span>
                                 {bg.kind !== "generator" && <>
                                     <span className="k">Desfoque</span>
                                     <span className="nv-inline">
-                                        <input type="range" className="le-range" min={0} max={20} step={1} value={Number(bg.blur) || 0} onChange={(e) => setBg({ blur: Number(e.target.value) === 0 ? undefined : Number(e.target.value) })} aria-label="Desfoque do fundo" />
-                                        <span className="kx-meta">{Number(bg.blur) ? `${bg.blur} px` : "Sem"}</span>
+                                        <input type="range" className="le-range" min={0} max={20} step={1} value={bgLook.blur} onChange={(e) => setBg({ blur: Number(e.target.value) })} aria-label="Desfoque do fundo" />
+                                        <span className="kx-meta">{bgLook.blur ? `${bgLook.blur} px` : "Sem"}</span>
                                     </span>
                                 </>}
                             </>}
@@ -586,7 +593,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                         <div className="nv-foot">
                             {!bg && <span className="kx-meta is-warn nv-hint" style={{ marginRight: "auto" }}><Icon name="warn" size={12} />{NEEDS_BG}</span>}
                             <Btn onClick={() => leave()}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
-                            <Btn kind="brand" disabled={busy || !bg} onClick={save} title={bg ? "Ctrl+S" : NEEDS_BG}>Salvar tema</Btn>
+                            <Btn kind="brand" disabled={busy || !bg} onClick={save} title={bg ? saveThemeTip(themeScreens(savedId.current, prefRows)) : NEEDS_BG}>Salvar tema</Btn>
                         </div>
                     )}
                 </Panel>
@@ -661,7 +668,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                 actions={<>
                     <UndoRedo history={history} />
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={busy || !bg} onClick={save} title={bg ? "Ctrl+S" : NEEDS_BG}>Salvar tema</Btn>
+                    <Btn small kind="brand" disabled={busy || !bg} onClick={save} title={bg ? saveThemeTip(themeScreens(savedId.current, prefRows)) : NEEDS_BG}>Salvar tema</Btn>
                 </>}
                 detach={onDetach} />
             <div className="win-body is-ed">{body}</div>

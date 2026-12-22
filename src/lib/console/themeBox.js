@@ -3,7 +3,7 @@
 // renderer already understands — text_align (left/center/right),
 // text_position (top/middle/bottom), text_max_width (40–100 %) and
 // text_nudge (−20…20 % of the height). Dragging snaps to the 3×3 zones, a
-// horizontal resize sets the width, and a vertical offset inside the zone is
+// horizontal resize sets the width alone, and a vertical offset inside the zone is
 // the nudge; "" always means the factory look (center / middle / full
 // width / no nudge), so an untouched theme writes no field. Pure; tested in
 // themeBox.test.mjs.
@@ -99,6 +99,19 @@ export function rectToTheme(rect, { box = "", margin = MARGIN_DEFAULT } = {}) {
         text_max_width: band || pct >= 100 ? "" : pct,
         text_nudge: nudge === 0 ? "" : nudge,
     };
+}
+
+// A side handle ("e" or "w") dragged dx % of the screen: the width, and only
+// it (DEZ-106: read as a whole box, narrowing a centred text also moved it to
+// a side and to another height). Centro grows and shrinks on both sides, so
+// the edge held stays under the pointer; Esq. and Dir. keep their own edge.
+export function resizeWidth(style = {}, handle, dx, margin = marginOf(style)) {
+    if (style.text_box === "band") return { text_max_width: "" };
+    const area = safeArea(margin).w;
+    const from = clamp(Number(style.text_max_width) || 100, MIN_WIDTH, 100);
+    const by = (handle === "w" ? -1 : 1) * (Number(dx) || 0) * (alignOf(style) === "center" ? 2 : 1);
+    const pct = Math.round(clamp(from + (by / area) * 100, MIN_WIDTH, 100));
+    return { text_max_width: pct >= 100 ? "" : pct };
 }
 
 // The Margem a drag of the safe area's edge leaves (the editor's handles):

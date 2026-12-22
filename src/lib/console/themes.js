@@ -3,11 +3,13 @@
 // selected. Shared by Camadas (apply/save) and Configurações › Temas e fundos (the
 // editor). Pure, so node --test checks it.
 import { bgSpec, cleanSpec } from "./backgroundSpec.js";
+import { bgInForce } from "./backgroundPrefs.js";
 import { themeBackgroundArgs, defaultTheme } from "./themeCore.js";
 import { SIZE_PRESETS, sameSize, sizeCqw } from "../textSize.js";
 import { TRANSITIONS, NATURAL_MS } from "./look.js";
 import { steppedSize } from "./songSize.js";
 import { textBudget } from "./textBudget.js";
+import { STYLE_KEYS, layerLocked, layerHidden } from "../../../shared/live-state.mjs";
 
 // The six size presets, smallest first: what a song or an aviso chooses,
 // and the shortcuts beside a theme's free size (a number in cqw since the
@@ -236,6 +238,71 @@ export function withThemeDefaults(op, args, theme) {
     return { ...rest, style, ...(fundo ? { fundo } : {}) };
 }
 
+// ---- A theme and what is on air (Temas, Camadas › Texto principal) ----
+
+// A theme as the item on air wears it: a song keeps its size step from it
+// (content.stage.size_step, content.js).
+export const themeOver = (theme, content) => {
+    const step = content?.stage?.size_step;
+    return theme && step ? { ...theme, font_size: steppedSize(theme.font_size, step) } : theme;
+};
+
+// The theme that dresses what is on air, by its kind as the send does (stamp):
+// { theme, own }. own: the kind's own (the Bíblia's, Texto's), which never
+// becomes the theme in use. theme null: the factory look, or a PDF.
+export function themeOnAir(themes, content, ids = {}, inUse = null) {
+    const kind = content?.kind || "lyrics";
+    const theme = kind === "presentation" ? null : themeForKind(themes, kind, ids, inUse);
+    return { theme, own: Boolean(theme && KIND_FIELD[kind] && ids?.[kind] === theme.id) };
+}
+
+const styleOnly = (style) => Object.fromEntries(Object.entries(style || {}).filter(([k]) => STYLE_KEYS.includes(k)));
+const sameFundo = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+
+// The ops that put a theme on the air (`live`: as it is now): its text look on
+// the text on air (the item's other choices kept, its title's too), its
+// background on the Fundo unless Camadas' padlock holds it.
+export function themeAirOps(live, theme) {
+    const { content } = live || {};
+    const ops = [];
+    if (content) {
+        ops.push(["content.update", { style: styleOnly({ ...content.style, ...themeStyle(themeOver(theme, content)) }) }]);
+    }
+    const bg = themeBackgroundArgs(theme);
+    if (bg && !layerLocked(live, "background")) ops.push(["background.set", bg]);
+    return ops;
+}
+
+// Whether a theme put on the air now has a Desfazer: with nothing on air there
+// is nothing to take back, and with the telas travadas, or in a detached window
+// while the console trains (`held`, DEZ-171), it is refused (its answer would
+// wait behind the undo toast, toastQueue.js).
+export const themeTakesBack = (live, held = "") => Boolean(live?.content && !live.locked && !held);
+
+// Desfazer of that: the look and the Fundo there were (`before`), while the
+// same item is on air and the Fundo is still the one the theme put there
+// (`after`: the state it left, null = it was refused; `live`: now). A Fundo
+// hidden by the eye is hidden again: background.set shows it.
+export function themeUndoOps(before, after, live) {
+    if (!after || live?.content?.startedAt !== before?.content?.startedAt) return [];
+    const ops = before.content ? [["content.update", { style: styleOnly(before.content.style) }]] : [];
+    if (sameFundo(live.background, after.background) && !layerLocked(live, "background")) {
+        if (!sameFundo(before.background, after.background)) ops.push(before.background ? ["background.set", before.background] : ["background.clear", {}]);
+        const hid = (s) => layerHidden(s, "background");
+        if (before.background && hid(before) && !hid(after)) ops.push(["layers.hide", { layer: "background" }]);
+    }
+    return ops;
+}
+
+// The look on air as a new theme (Camadas' Salvar como novo), over `theme`:
+// its size without the song's step, which every send adds again.
+export function themeFromAir(theme, content) {
+    const style = content?.style || {};
+    const step = content?.stage?.size_step;
+    const size = !step ? style.font_size : sameSize(style.font_size, themeOver(theme || {}, content).font_size) ? theme?.font_size : steppedSize(style.font_size, -step);
+    return Object.fromEntries(Object.entries(themeStyle({ ...theme, ...style, font_size: size })).filter(([, v]) => v !== ""));
+}
+
 // ---- The Editor de temas' group summaries (Rodada HF3, owner 2026-10-20) ----
 // One pt-BR line per CfgGroup of the form, from the draft, shown while the
 // group is closed. Pure (tested). A draft is the editor's: "" = the factory.
@@ -245,10 +312,13 @@ const pctOf = (n) => `${Math.round(n)} %`;
 const BOX_NAMES = { band: "Faixa", block: "Bloco" };
 const POS_NAMES = { top: "Alto", bottom: "Baixo" };
 
+// How solid the box is: 0 is a choice (no box drawn), nothing chosen the
+// renderer's own.
+export const boxOpacity = (t) => (t?.text_box_opacity === "" || t?.text_box_opacity == null ? 0.55 : Number(t.text_box_opacity));
 export function boxSummary(t) {
     const kind = BOX_NAMES[t?.text_box];
     if (!kind) return "Sem caixa";
-    return `${kind} · ${pctOf((Number(t.text_box_opacity) || 0.55) * 100)}`;
+    return `${kind} · ${pctOf(boxOpacity(t) * 100)}`;
 }
 
 // Where the box sits (the alignment is the text bar's).
@@ -258,11 +328,13 @@ export function placeSummary(t) {
     return `${POS_NAMES[t?.text_position] || "Meio"} · ${pctOf(width)}${margin != null && margin !== 8 ? ` · margem ${pctOf(margin)}` : ""}${t?.overflow === "split" ? " · divide" : ""}`;
 }
 
-export function fundoSummary(t) {
+// prefs: the pictures' own settings (BackgroundPref), which fill what the
+// theme does not say (bgInForce).
+export function fundoSummary(t, prefs = []) {
     const bg = bgSpec(t || {});
     if (!bg) return "Falta escolher";
     const kind = { image: "Imagem", video: "Vídeo", generator: "Gerado", color: "Cor" }[bg.kind] || "Fundo";
-    const dim = bg.kind === "color" ? null : Math.round((bg.dim ?? (bg.kind === "image" ? 0.45 : 0)) * 100);
+    const dim = bg.kind === "color" ? null : Math.round(bgInForce(bg, prefs).dim * 100);
     return dim ? `${kind} · escurecer ${dim} %` : kind;
 }
 

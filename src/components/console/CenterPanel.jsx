@@ -4,19 +4,22 @@ import Icon from "./Icon";
 import { Monitor, Panel } from "./kx";
 import PlayerBar from "./PlayerBar";
 import MultiView from "./MultiView";
-import { applyOp, emptyState } from "@shared/live-state.mjs";
-import { stageOp } from "@/lib/console/stage";
-import { applyWithFundo } from "@/lib/console/backgroundSpec";
+import { previewDoc } from "@/lib/console/previewDoc";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { captionParts, pillState } from "@/lib/console/caption";
-import { OUTPUT_VIEWS } from "@/lib/network/views";
-import { prefState, prefVars, prefClass, outputsNotShowing, alertOf } from "@/lib/outputPrefs";
+import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
+import LayoutRenderer from "@/components/screen/LayoutRenderer";
+import { clipOver } from "@/lib/clipOver";
+import { useScreenDesign } from "@/hooks/useLayout";
+import { useChurch } from "@/hooks/useChurch";
+import { prefState, prefVars, prefClass, alertOf, designProps } from "@/lib/outputPrefs";
+import { outputsNotShowing } from "@/lib/console/airScreens";
 import { useOutputPref, useOutputPrefRows } from "@/hooks/useOutputPref";
 import "@/components/screen/output-prefs.css";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls } from "@/lib/pendingMedia";
 import { keyHint } from "@/lib/console/keys";
-import { airTip, endTip } from "@/lib/console/airActions";
+import { airTip, endTip, alertCovered } from "@/lib/console/airActions";
 import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
@@ -24,29 +27,7 @@ import { presentationPreviewStatus } from "@/lib/presentation";
 import { teacherNotes } from "@/lib/console/school";
 import { sendBlock } from "@/lib/console/sendBlock";
 
-// What the Prévia would look like on air: the stage applied with the live
-// state's own rules to a copy of the current look (background, logo,
-// overlays) — or, for another slide of what is on air, to a copy of what is
-// on air. Never sent.
-export function previewDoc(stage, cur, now, stamp) {
-    if (!stage) return null;
-    if (stage.airSlide && cur?.content) {
-        // A preview, never sent: the lock (which refuses goTo) does not apply to it,
-        // nor does a clip over the slides (it would hide the slide chosen).
-        try { return applyOp({ ...cur, locked: false, video: null }, "content.goTo", { index: stage.index }, now); } catch { return cur; }
-    }
-    const base = { ...emptyState(now), background: cur?.background || null, lockedLayers: cur?.lockedLayers || [], logo: cur?.logo || emptyState().logo, overlays: cur?.overlays || [] };
-    try {
-        if (stage.video) return applyOp(base, "content.show", { title: stage.title, slides: [{ text: "" }] }, now);
-        const [op, args] = stageOp(stage);
-        // As send does it: the item's background replaces the Fundo.
-        return applyWithFundo(base, op, stamp ? stamp(op, args) : args, now);
-    } catch {
-        return base;
-    }
-}
-
-export { captionParts };
+export { captionParts, previewDoc };
 
 // The same as one line: "Programa · Canto · 2/6" (Escola bíblica, Saídas).
 export const captionOf = (doc, word) => {
@@ -87,7 +68,7 @@ const wordBtn = ({ className = "", ...props }, icon, word) => <button type="butt
 // there has its name in the player; `airInPlayer`) —, the slide (2/6), on
 // how many screens and the live actions. The menu holds the history,
 // Camadas, and the screen actions that do not fit on a narrow monitor.
-export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview, onMore, onEnd }) {
+export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
@@ -103,8 +84,10 @@ export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview
             </span>
             {/* An Aviso rápido on air (owner 2026-11-09, A5 = A): Esc and Limpar
                 leave it, so it stays in sight here, and a click takes it off
-                (it works locked). Never folded into the "…". */}
-            {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}” · clique para tirar`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
+                (it works locked). Never folded into the "…". Its tooltip says when
+                Tela preta or the Logo cover it (alertCovered) and names the open
+                screens that leave it out by their rule (`alertLeft`). */}
+            {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}”${alertCovered(cur) ? ` · aparece ${alertCovered(cur).when}` : ""} · clique para tirar${alertLeft ? `\n${alertLeft}` : ""}`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
             {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
             {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Mais ações do Programa" }, "more")}
             {btn({ className: `mx-toggle ${multiviewOn ? "is-on" : ""}`, onClick: onMultiview, "aria-label": "Multiview", "aria-pressed": multiviewOn, title: multiviewOn ? "Voltar a ver só o Programa" : "Multiview: várias saídas ao mesmo tempo, com o que está no ar" }, "grid")}
@@ -249,7 +232,7 @@ function PreviaPill({ prev, block, onSend }) {
 // pill's style (owner 2026-10-20, Rodada N5; PreviaPill), plus Enter, a
 // double click on it or its right-click menu send. Where it goes is the
 // dock's (Dock.jsx).
-export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onShowKind = null, notesInTab = false, className = "" }) {
+export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPrevMenu, onShowKind = null, notesInTab = false, className = "" }) {
     // A file the sync has not brought yet: said over the Prévia, not drawn broken.
     const pending = usePendingMedia();
     const { cur, prev, locked, stamp } = c;
@@ -271,12 +254,19 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
     const { pref: railPref, theme: railTheme } = useOutputPref(railOut);
     const railDoc = useMemo(() => prefState(railOut, pdoc, railPref, railTheme), [railOut, pdoc, railPref, railTheme]);
     const railVars = prefVars(railPref);
+    // A Projeção with a drawing of its own (Editor de telas) shows the stage in
+    // it: the same here, by its page's rules (OutputScreen; a clip covers it
+    // whole), a still frame as ever. Its Próximos follow the prepared item.
+    const { layout } = useScreenDesign(railOut, railPref);
+    const church = useChurch();
+    const drawn = useMemo(() => (layout && railDoc && !clipOver(railDoc).box ? { ...pdoc, session: previewSession(cur?.session || null, prev?.args?.ref) } : null), [layout, railDoc, pdoc, cur?.session, prev]);
+    const upcoming = useMemo(() => (drawn ? nextItems(items, drawn.session, 10) : []), [drawn, items]);
     // Every output that normally shows the prepared kind and, by what it
     // receives (Ajustes › O que esta tela recebe), will not: an amber band
     // each, with the fix (owner 2026-10-27, P1 = A; onShowKind adds the kind
     // to that output's rule, the toast offers Desfazer).
     const outputRows = useOutputPrefRows();
-    const notShowing = useMemo(() => outputsNotShowing(prev, outputRows), [prev, outputRows]);
+    const notShowing = useMemo(() => outputsNotShowing(prev, outputRows, pdoc), [prev, outputRows, pdoc]);
     // The caption is a badge in the screen's top-left corner.
     const capTitle = prev ? prev.title : "";
     const capPos = prev && prev.slides.length > 1 ? `${prev.index + 1}/${prev.slides.length}` : "";
@@ -297,7 +287,8 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
     };
     return (
         <Panel bare className={`prev-panel ${className}`}>
-            <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
+            <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={drawn ? null : railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
+                {drawn && <LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed />}
                 {prevCap}
                 {dropOn && <div className="kx-drop-hint"><span>{dropOn > 1 ? "Só o primeiro vai para a prévia" : "Solte para preparar"}</span></div>}
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}

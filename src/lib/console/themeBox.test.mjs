@@ -194,3 +194,26 @@ test("stepColumn and the double click's place", () => {
     assert.equal(stepColumn({ text_align: "right" }, -1), "");
     assert.deepEqual(PLACE_DEFAULT, { text_align: "", text_position: "", text_nudge: "" });
 });
+
+test("resizeWidth: a side handle changes the width and nothing else (DEZ-106)", async () => {
+    const { resizeWidth } = await import("./themeBox.js");
+    for (const text_align of ["", "left", "right"]) for (const text_position of ["", "top", "bottom"]) for (let n = -20; n <= 20; n += 0.5) {
+        const style = { text_align, text_position, text_nudge: n || "", text_max_width: 80 };
+        for (const handle of ["e", "w"]) for (const dx of [-30, -0.5, 0, 0.5, 30]) {
+            assert.deepEqual(Object.keys(resizeWidth(style, handle, dx)), ["text_max_width"]);
+        }
+    }
+    // Centro: both edges move, so the edge held stays under the pointer.
+    assert.equal(resizeWidth({}, "e", -8.4).text_max_width, 80);
+    assert.equal(resizeWidth({}, "w", 8.4).text_max_width, 80);
+    // Esq. and Dir. keep their own edge: only the free one moves.
+    assert.equal(resizeWidth({ text_align: "left", text_max_width: 80 }, "e", -8.4).text_max_width, 70);
+    assert.equal(resizeWidth({ text_align: "right", text_max_width: 80 }, "w", 8.4).text_max_width, 70);
+    // Out again to the whole area: the factory width; never under the minimum.
+    assert.equal(resizeWidth({ text_max_width: 80 }, "e", 30).text_max_width, "");
+    assert.equal(resizeWidth({}, "e", -90).text_max_width, MIN_WIDTH);
+    // In % of the safe area of the theme's own Margem.
+    assert.equal(resizeWidth({ text_margin: 0 }, "e", -10, 0).text_max_width, 80);
+    // A band goes edge to edge.
+    assert.equal(resizeWidth({ text_box: "band" }, "e", -20).text_max_width, "");
+});

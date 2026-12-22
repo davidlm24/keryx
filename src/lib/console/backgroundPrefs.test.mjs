@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
-    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, withBackgroundDefaults,
+    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook,
     CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
 } from "./backgroundPrefs.js";
 import { bundledBackgrounds, bundledBackgroundId } from "../backgrounds.js";
+import { bgSpec, bgFields } from "./backgroundSpec.js";
+import { themeBackgroundArgs, fundoSummary } from "./themes.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 test("a bundled background has one key whatever serves it", () => {
     assert.equal(sourceOf("http://127.0.0.1:7700/media/bundled/backgrounds/1557672172-298e090bd0f1.webp"), "bundled:1557672172-298e090bd0f1");
@@ -181,4 +185,87 @@ test("the papel de parede Esc puts back carries its own look (0.2.18)", () => {
     assert.equal(withBackgroundDefaults("background.default", none, prefs), none);
     const color = { background: { kind: "color", value: "#000000" } };
     assert.equal(withBackgroundDefaults("background.default", color, prefs), color);
+});
+
+test("a theme's Fundo in the Editor is what goes on air: its own choice, else the picture's, else the factory's (DEZ-108)", () => {
+    const prefs = [{ source: "x.png", dim_pct: 0, blur_px: 6, fit: "contain", position: "top" }];
+    const theme = (bg) => bgFields({ kind: "image", value: "x.png", ...bg });
+    const onAir = (bg) => applyOp(emptyState(1), "background.set", withBackgroundDefaults("background.set", themeBackgroundArgs(theme(bg)), prefs), 1).background;
+    for (const bg of [{}, { dim: 0.3 }, { blur: 0, fit: "cover", position: "center" }]) {
+        const { dim, blur, fit, position } = onAir(bg);
+        assert.deepEqual(bgInForce(bgSpec(theme(bg)), prefs), { dim, blur, fit, position });
+    }
+    assert.deepEqual(bgInForce({ kind: "image", value: "y.png" }, prefs), { dim: 0.45, blur: 0, fit: "cover", position: "center" }, "nothing set anywhere: as the screens draw it");
+    assert.equal(bgInForce({ kind: "video", value: "v.mp4" }, prefs).dim, 0);
+    assert.equal(fundoSummary(theme({}), prefs), "Imagem", "Escurecer 0 % from the library");
+    assert.equal(fundoSummary(theme({ dim: 0.3 }), prefs), "Imagem · escurecer 30 %");
+    assert.equal(fundoSummary(bgFields({ kind: "image", value: "y.png" }), prefs), "Imagem · escurecer 45 %");
+});
+
+test("a theme's Sem desfoque, Cobrir and Centro are choices: they win over the picture's (DEZ-434)", () => {
+    const prefs = [{ source: "x.png", dim_pct: 60, blur_px: 8, fit: "contain", position: "top" }];
+    const saved = bgFields({ kind: "image", value: "x.png", dim: 0, blur: 0, fit: "cover", position: "center" });
+    const set = withBackgroundDefaults("background.set", themeBackgroundArgs(saved), prefs);
+    assert.deepEqual([set.dim, set.blur, set.fit, set.position], [0, 0, "cover", "center"]);
+    // The Editor de temas writes each one: `undefined` dropped the choice.
+    const editor = readFileSync(new URL("../../components/editor/ThemeEditor.jsx", import.meta.url), "utf8");
+    assert.doesNotMatch(editor, /setBg\(\{[^}]*undefined/);
+});
+
+test("the library opened to manage has no Usar: nothing waits for the answer (DEZ-181)", () => {
+    const b = { origin: "keryx", pref: null };
+    assert.deepEqual(tileActions(b), ["use", "exclude"]);
+    assert.deepEqual(tileActions(b, { manage: true }), ["exclude"]);
+});
+
+// The store's BackgroundPref: a row that is not there is a 404.
+const prefStore = () => {
+    const rows = new Map();
+    let n = 0;
+    return {
+        rows,
+        create: async (row) => { const id = `p${++n}`; rows.set(id, { id, ...row }); return rows.get(id); },
+        update: async (id, patch) => { if (!rows.has(id)) throw Object.assign(new Error("Registro não encontrado."), { status: 404 }); rows.set(id, { ...rows.get(id), ...patch }); return rows.get(id); },
+    };
+};
+
+test("a background brought back after its settings row was deleted gets a new row (DEZ-448)", async () => {
+    const store = prefStore();
+    const creating = new Map();
+    const b = { source: "foto.jpg", pref: null };
+    await savePref(store, creating, b, { dim: 0.3 });
+    store.rows.clear();
+    await Promise.all([savePref(store, creating, b, { dim: 0.4 }), savePref(store, creating, b, { blur: 6 })]);
+    assert.deepEqual([...store.rows.values()], [{ id: "p2", source: "foto.jpg", dim: 0.4, blur: 6 }], "one new row, both changes in it");
+});
+
+test("two saves racing make one row; a failed create is tried again", async () => {
+    const store = prefStore();
+    const creating = new Map();
+    const b = { source: "foto.jpg", pref: null };
+    await Promise.all([savePref(store, creating, b, { dim: 0.3 }), savePref(store, creating, b, { blur: 4 })]);
+    assert.equal(store.rows.size, 1);
+    const create = store.create;
+    store.create = async () => { throw new Error("cheio"); };
+    const other = { source: "outra.jpg", pref: null };
+    await assert.rejects(savePref(store, creating, other, { dim: 0.3 }), /cheio/);
+    store.create = create;
+    await savePref(store, creating, other, { dim: 0.3 });
+    assert.equal(store.rows.size, 2);
+});
+
+test("a change of a picture's settings touches only that setting on the Fundo (DEZ-281)", () => {
+    const url = "keryx-media://monte.jpg";
+    const prefs = (row) => backgroundLook(row ? [{ source: sourceOf(url), ...row }] : [], url);
+    // A theme that shows it whole, blurred and lighter than the picture's own.
+    const onAir = { kind: "image", value: url, dim: 0.2, blur: 6, fit: "contain" };
+    assert.deepEqual(followLook(onAir, prefs({ dim_pct: 30 }), prefs({ dim_pct: 40 })), { ...onAir, dim: 0.4 }, "only the Escurecer changed");
+    assert.equal(followLook(onAir, prefs({ dim_pct: 30, favorite: false }), prefs({ dim_pct: 30, favorite: true })), null, "a favourite is no look");
+    // Back to padrão, the screens use their own default again: only for it.
+    assert.deepEqual(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 40 }), prefs({ dim_pct: null })), { kind: "image", value: url, blur: 6, fit: "contain" });
+    // Its row gone from the library: only what the row said goes.
+    assert.deepEqual(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 40 }), prefs(null)), { kind: "image", value: url, blur: 6, fit: "contain" });
+    assert.equal(followLook({ ...onAir, dim: 0.4 }, prefs({ dim_pct: 30 }), prefs({ dim_pct: 40 })), null, "already so");
+    assert.equal(followLook({ kind: "color", value: "#000000" }, prefs(null), prefs({ dim_pct: 40 })), null, "a colour has no settings");
+    assert.equal(followLook(null, prefs(null), prefs({ dim_pct: 40 })), null);
 });

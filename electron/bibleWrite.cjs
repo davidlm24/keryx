@@ -26,11 +26,13 @@ const VERSES = "BibleVerse";
 
 const turn = () => new Promise((resolve) => { setImmediate(resolve); });
 const swapsOf = (store) => store.getMeta(SWAPS) || {};
+const siglas = new WeakMap(); // store -> installedSiglas, until an edition comes or goes
 function setSwap(store, version, swap) {
     const next = { ...swapsOf(store) };
     if (swap) next[version] = swap; else delete next[version];
     stamp(store, version);
     store.setMeta(SWAPS, Object.keys(next).length ? next : null);
+    siglas.delete(store);
 }
 
 // { NVI: 31105, … }: the editions of this computer that are whole. A staged
@@ -40,6 +42,14 @@ function installedVersions(store) {
     const swaps = swapsOf(store);
     return Object.fromEntries(Object.entries(store.countBy(VERSES, "version"))
         .filter(([v]) => !v.startsWith(STAGE) && !swaps[v]?.fresh && !swaps[v]?.gone));
+}
+
+// Only their siglas, counted once: the sync asks at every pass, and the count
+// goes over every verse here (31k an edition). Every edition comes and goes
+// through setSwap.
+function installedSiglas(store) {
+    if (!siglas.has(store)) siglas.set(store, Object.keys(installedVersions(store)));
+    return siglas.get(store);
 }
 
 // How many times an edition's verses changed here: who keeps a copy of them
@@ -138,4 +148,4 @@ function recoverInstalls(store) {
     });
 }
 
-module.exports = { writeEdition, removeEdition, recoverInstalls, installedVersions, stampOf, SLICE, DROP_SLICE };
+module.exports = { writeEdition, removeEdition, recoverInstalls, installedVersions, installedSiglas, stampOf, SLICE, DROP_SLICE };

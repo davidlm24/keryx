@@ -3,9 +3,10 @@ import Icon from "./Icon";
 import { Seg, TrainingContext } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
-import { prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, leftOutNow } from "@/lib/outputPrefs";
+import { PREF_OUTPUTS, prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, designProps } from "@/lib/outputPrefs";
+import { leftOutNow } from "@/lib/console/airScreens";
 import { useOutputPref, useRailViews } from "@/hooks/useOutputPref";
-import { clipOver } from "@/lib/clipOver";
+import { clipOver, noClip } from "@/lib/clipOver";
 import { useScreenDesign } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { useLiveNow } from "@/hooks/useLiveState";
@@ -21,9 +22,12 @@ import "@/components/screen/output-prefs.css";
 // is on screen.
 function Tile({ page, index, live, now, logoUrl, items, motion, look, status, onPick, onRule, church }) {
     const { pref, theme } = useOutputPref(page);
-    const { layout } = useScreenDesign(page, pref);
+    const { layout: drawing, own: saved } = useScreenDesign(page, pref);
+    // A Conteúdo choice leaves the Palco's factory drawing out, as its page does.
+    const layout = pref.content && !saved ? null : drawing;
     const own = !pref.content && SCREEN_PAGES.some((p) => p.key === page) ? page : null;
-    const doc = useMemo(() => (own ? null : prefState(page, live, pref, theme)), [own, page, live, pref, theme]);
+    const seen = useMemo(() => (own ? null : prefState(page, live, pref, theme)), [own, page, live, pref, theme]);
+    const doc = useMemo(() => (PREF_OUTPUTS.includes(page) ? seen : noClip(seen)), [page, seen]);
     const vars = own ? null : prefVars(pref);
     // What this output receives (O que esta tela recebe): the quadrant says
     // it; the Palco and the Pastor draw their own design.
@@ -34,7 +38,7 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     const upcoming = useMemo(() => (layout ? nextItems(items, live?.session || null, 10) : []), [layout, items, live?.session]);
     let body;
     // A clip covers the screen's own drawing whole, as its page does (TabletVideoReceiver).
-    if (layout && (own || (doc && !clipOver(doc).box))) body = <LayoutRenderer teacher={SCREEN_PAGES.some((p) => p.key === page)} layout={layout} live={live} screenState={own ? undefined : doc} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} scale={own ? pref.scale : 1} embed motion={motion} />;
+    if (layout && (own || (doc && !clipOver(doc).box))) body = <LayoutRenderer teacher={SCREEN_PAGES.some((p) => p.key === page)} layout={layout} live={live} screenState={own ? undefined : doc} {...designProps(page, live, pref, doc)} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} scale={own ? pref.scale : 1} embed motion={motion} />;
     else if (doc) body = <ScreenRenderer state={doc} now={now} logoUrl={logoUrl} preview motion={motion} />;
     else body = <div className="kx-screen-empty">Nada no ar nesta saída</div>;
     return (

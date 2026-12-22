@@ -3256,6 +3256,9 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.presetShown = await waitFor(() => live.get().alert && live.get().alert.message === "Kids: chamar os pais da sala 2" && live.get().alert.type === "message");
         live.call("alert.clear");
         await click(".kx-preset-x", "");
+        // Excluir asks first (UX-021).
+        await waitFor(() => js("Boolean(document.querySelector('.console .confirm-dialog'))"), 3000);
+        await click(".console .confirm-dialog button", "Excluir");
         result.presetDeleted = await waitFor(async () => !(await presetRows()).some((r) => r.message === "Kids: chamar os pais da sala 2"));
         for (const r of await presetRows()) await js(`window.keryxDesktop.db.call("AlertPreset", "delete", [${JSON.stringify(r.id)}])`).catch(() => {});
 
@@ -3286,6 +3289,8 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await waitFor(() => js(`!document.querySelector(".kx-timer-air")`));
         await sleep(400);
         await click(".kx-timer-chip:has(.kx-preset-x) .kx-preset-x");
+        await waitFor(() => js("Boolean(document.querySelector('.console .confirm-dialog'))"), 3000);
+        await click(".console .confirm-dialog button", "Excluir");
         result.timerDeleted = await waitFor(async () => !(await timerRows()).some((r) => r.minutes === 7));
         for (const r of await timerRows()) await js(`window.keryxDesktop.db.call("TimerPreset", "delete", [${JSON.stringify(r.id)}])`).catch(() => {});
 
@@ -3999,9 +4004,10 @@ const step = (name) => { if (VERBOSE) console.log(`smoke: ${name}`); };
 // Updates and the bell, without a real update: the smoke pushes updater
 // states over the same channel the main process uses (keryx:update) and adds
 // a notification through the main process. The menu offers "Atualizar agora",
-// the popup shows the progress, a downloaded update with something on air
-// waits for a click, with nothing on air it counts down (cancelled here; the
-// updater is off in an unpackaged app anyway). The bell's dot goes when read.
+// the popup shows the progress, a downloaded update under Tela preta counts
+// down (cancelled here; the updater is off in an unpackaged app anyway), and
+// with something on air, or that was since it opened, waits for a click. The
+// bell's dot goes when read.
 async function checkUpdates(webContents, { system, live, settings }) {
     const result = { ok: false };
     const js = (code) => webContents.executeJavaScript(code);
@@ -4031,6 +4037,10 @@ async function checkUpdates(webContents, { system, live, settings }) {
         await js("document.querySelector('.scrim') && document.querySelector('.scrim').click(); true");
 
         // The menu offers the update while it comes down; the popup follows it.
+        // Under Tela preta, as every normal start: the only place it counts down.
+        live.call("clear");
+        live.call("screen.set", { mode: "black" });
+        await js("document.activeElement && document.activeElement.blur(); true"); // a field with the focus holds the count
         push({ status: "downloading", version: "9.9.9", percent: 40, transferred: 56e6, total: 140e6, bytesPerSecond: 2e6, notes: "• Nota da versão do smoke" });
         await js("document.querySelector('.markbtn').click(); true");
         result.menuItem = await waitFor(() => has(".kx-pop", "Atualizando…")) && await has(".kx-pop", "40%");
@@ -4040,21 +4050,29 @@ async function checkUpdates(webContents, { system, live, settings }) {
         result.bar = await js("(() => { const b = document.querySelector('.upd-bar > b'); return b ? b.style.transform : null; })()");
         await shot("atualizacao");
 
-        // Downloaded with something on air: no countdown, an explicit button.
-        live.call("content.show", { kind: "lyrics", title: "No ar", slides: [{ text: "Algo no ar" }] });
+        // Downloaded, nothing on the screens: it counts down by itself; Cancelar stops it.
         push({ status: "downloaded", version: "9.9.9", percent: 100 });
-        result.waitsOnAir = await waitFor(() => has(".dialog.upd", "Instalar mesmo assim")) && !(await has(".dialog.upd", "Reiniciando em"));
-        // Nothing on air: it counts down by itself; Cancelar stops it.
-        live.call("clear");
         result.countdown = await waitFor(() => has(".dialog.upd", "Reiniciando em"));
         await clickText(".dialog.upd button", "Cancelar");
         result.cancelled = await waitFor(() => has(".dialog.upd", "Instalar e reiniciar")) && !(await has(".dialog.upd", "Reiniciando em"));
         await clickText(".dialog.upd button", "Depois");
         result.closed = await waitFor(() => js("!document.querySelector('.dialog.upd')"));
+        // Opened again, with something on air: an explicit button, which stays
+        // when it ends (DEZ-323: the gap is the next item's, not the update's).
+        await js("document.querySelector('.markbtn').click(); true");
+        await waitFor(() => clickText(".kx-pop button, .kx-pop [role=menuitem]", "Atualizar agora"));
+        live.call("content.show", { kind: "lyrics", title: "No ar", slides: [{ text: "Algo no ar" }] });
+        result.waitsOnAir = await waitFor(async () => (await has(".dialog.upd", "Instalar mesmo assim")) && !(await has(".dialog.upd", "Reiniciando em")));
+        live.call("clear");
+        live.call("screen.set", { mode: "black" });
+        result.waitsAfter = await waitFor(() => has(".dialog.upd", "Instalar e reiniciar")) && (await sleep(1500), !(await has(".dialog.upd", "Reiniciando em")));
+        await clickText(".dialog.upd button", "Depois");
+        result.closed = result.closed && await waitFor(() => js("!document.querySelector('.dialog.upd')"));
     } catch (err) {
         result.error = String(err && err.message);
     } finally {
         push({ status: "none" });
+        try { live.call("screen.set", { mode: "show" }); } catch { /* as it was */ }
         try { system.notifications.clear(); } catch { /* not there */ }
     }
     // Novidades: from the Ajuda menu (every version's notes; the bar's menu,
@@ -4075,7 +4093,7 @@ async function checkUpdates(webContents, { system, live, settings }) {
         result.whatsNewSeen = await waitFor(() => settings.get("whatsNew", null) === null, 4000);
     } catch (err) { result.whatsNewError = err.message; }
     result.ok = Boolean(result.bellDot && result.bellList && result.bellAnchored && result.bellRead && result.menuItem && result.popup && result.notes && result.bar === "scaleX(0.4)"
-        && result.waitsOnAir && result.countdown && result.cancelled && result.closed && result.whatsNewMenu && result.whatsNewAuto && result.whatsNewSeen);
+        && result.waitsOnAir && result.waitsAfter && result.countdown && result.cancelled && result.closed && result.whatsNewMenu && result.whatsNewAuto && result.whatsNewSeen);
     return result;
 }
 

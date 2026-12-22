@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, fundoWaits, FUNDO_TITLES } from "./defaultFundo.js";
+import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, fundoWaits, padraoAtOpen, FUNDO_TITLES } from "./defaultFundo.js";
+import { givenTo } from "./training.js";
 import { applyOp, emptyState, restoreState, LIVE_VERSION } from "../../../shared/live-state.mjs";
 
 const T = new Date(2026, 9, 11, 19, 0).getTime();
@@ -128,4 +129,35 @@ test("a new Fundo padrão goes on at once with nothing on air, under Tela preta 
     assert.equal(fundoGoesOnNow(applyOp(empty, "screens.lock", { locked: true }, T)), false, "Travar telas");
     assert.equal(fundoGoesOnNow(applyOp(empty, "layers.lock", { layer: "background", locked: true }, T)), false, "Camadas' padlock");
     assert.equal(fundoGoesOnNow(null), false);
+});
+
+// The console's effect (Console.jsx) on the first run of its page: `again` when
+// this window's page had already run (a reload, a crash of the page).
+function opens(live, args, again) {
+    const { was } = givenTo(padraoAtOpen(live, args, again), JSON.stringify(args), false);
+    if (was === JSON.stringify(args)) return live;
+    const next = applyOp(live, "background.default", { background: args }, T);
+    const now = fundoOpNow(next, args);
+    return now ? applyOp(next, ...now, T) : next;
+}
+
+test("KERYX opening puts the papel de parede on the Fundo; its page opening again keeps what the operator left (DEZ-357)", () => {
+    const wall = defaultFundoArgs(defaultFundo({ user }));
+    const other = defaultFundoArgs(defaultFundo({ service: { background: { kind: "color", value: "#203040" } }, user }));
+    let live = opens(emptyState(T), wall, false);
+    assert.equal(live.background.value, "keryx-media://igreja.webp");
+    // Limpar at the end of a song: its Fundo stays behind the prayer.
+    const left = applyOp(live, "background.set", { kind: "image", value: "keryx-media://hino.jpg" }, T);
+    assert.equal(opens(left, wall, true), left, "nothing sent");
+    // The Fundo hidden by the eye stays hidden.
+    const hidden = applyOp(live, "layers.hide", { layer: "background" }, T);
+    assert.deepEqual(opens(hidden, wall, true).hiddenLayers, ["background"]);
+    // Changed while the page was away: that one goes on, as a change always does.
+    live = opens(left, other, true);
+    assert.deepEqual([live.defaultBackground.value, live.background.value], ["#203040", "#203040"]);
+    // KERYX opening on last week's song background: the papel de parede.
+    assert.equal(opens(restoreState({ ...left, version: LIVE_VERSION }, T), wall, false).background.value, "keryx-media://igreja.webp");
+    // With none, before and now: nothing.
+    const none = emptyState(T);
+    assert.equal(opens(none, null, true), none);
 });

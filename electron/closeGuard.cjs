@@ -80,12 +80,16 @@ async function closeAll(windows, { wait = 3000 } = {}) {
 
 // Whether a page inside the console's own window has changes not saved
 // (src/lib/console/unsaved.js). One that does not answer has nothing to save.
-async function hasUnsaved(win, wait) {
+// busy: a detached page the operator is using counts too (window.keryxBusy,
+// Janela.jsx): typing, a question, a copy into the Mídia (DEZ-403).
+const UNSAVED = "window.keryxUnsaved && window.keryxUnsaved()";
+const BUSY = "window.keryxBusy && window.keryxBusy()";
+async function hasUnsaved(win, wait, busy = false) {
     if (!win || win.isDestroyed()) return false;
     let timer = null;
     const late = new Promise((resolve) => { timer = setTimeout(resolve, wait, false); });
     try {
-        return Boolean(await Promise.race([win.webContents.executeJavaScript("Boolean(window.keryxUnsaved && window.keryxUnsaved())"), late]));
+        return Boolean(await Promise.race([win.webContents.executeJavaScript(`Boolean((${UNSAVED})${busy ? ` || (${BUSY})` : ""})`), late]));
     } catch {
         return false;
     } finally {
@@ -97,12 +101,12 @@ async function hasUnsaved(win, wait) {
 // the console's own pages answer for their changes, then the other windows
 // close. closing(): they are closing for the quit; keptOpen(): KERYX stays
 // after all. quiet: nobody clicked (the update's countdown), so with anything
-// unsaved, in a detached page too, KERYX stays and no question comes up by
-// itself. -> true when it may go.
+// unsaved or in use, in a detached page too, KERYX stays and no question comes
+// up by itself. -> true when it may go.
 async function letGo({ dialog, win, others, closing = () => {}, keptOpen = () => {}, wait = 1500, quiet = false }) {
     let ok = false;
     try {
-        if (quiet) for (const w of others()) if (await hasUnsaved(w, wait)) return false;
+        if (quiet) for (const w of others()) if (await hasUnsaved(w, wait, true)) return false;
         ok = !(await hasUnsaved(win, wait)) || (!quiet && askLeave(dialog, win));
         if (ok) {
             closing();

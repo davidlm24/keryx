@@ -4,6 +4,7 @@ import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { tabStep, tabStop } from "@/lib/console/tablist";
 import { SELECT_MANY, selectionCount } from "@/lib/console/multiSelect";
 import { unsaved } from "@/lib/console/unsaved";
+import { typedNumber, fieldText, leftNumber } from "@/lib/console/numberField";
 export { tabStop } from "@/lib/console/tablist";
 
 // The kx- components of docs/design-system/components/bundle.css as React
@@ -268,6 +269,20 @@ export function NumBox({ value, onChange, min, max, step = 1, unit = "", label, 
             {unit && <span className="kx-num-u" aria-hidden="true">{unit}</span>}
         </span>
     );
+}
+
+// A plain number field (no − and +) that can be emptied to type another
+// number (src/lib/console/numberField.js, DEZ-435). onChange gets numbers
+// only, within [min, max], as they are typed; left empty, the one it had.
+export function NumInput({ value, onChange, min, max, type = "number", ...rest }) {
+    const [typed, setTyped] = useState(null);
+    const onType = (e) => {
+        const n = typedNumber(e.target.value, min, max);
+        setTyped({ text: e.target.value, of: n ?? value, before: typed && typed.of === value ? typed.before : value });
+        if (n !== null && n !== value) onChange(n);
+    };
+    const onLeave = () => { const n = leftNumber(typed, value); setTyped(null); if (n !== null) onChange(n); };
+    return <input type={type} min={min} max={max} value={fieldText(typed, value)} onChange={onType} onBlur={onLeave} {...rest} />;
 }
 
 // The id of the visible label of the form row a control sits in
@@ -581,9 +596,9 @@ export function Split({ horizontal, size, onSize, onReset, sign = 1, clamp, labe
             aria-valuemax={max}
             aria-valuetext={valueText}
             aria-label={name || (horizontal ? "Altura do painel" : "Largura do painel")}
-            aria-description="Setas ajustam, Enter restaura"
+            aria-description={onReset ? "Setas ajustam, Enter restaura" : "Setas ajustam"}
             tabIndex={0}
-            title="Arraste para redimensionar · duplo clique restaura"
+            title={onReset ? "Arraste para redimensionar · duplo clique restaura" : "Arraste para redimensionar"}
             onFocus={onPick}
             onMouseDown={(e) => { onPick?.(); if (e.target.closest?.(".kx-split-pct")) return; e.preventDefault(); drag.current = { x: e.clientX, y: e.clientY, size }; document.documentElement.dataset.resizing = ""; document.body.style.cursor = horizontal ? "row-resize" : "col-resize"; }}
             onDoubleClick={(e) => { if (!e.target.closest?.(".kx-split-pct")) onReset?.(); }}

@@ -5,7 +5,7 @@ import Icon from "./Icon";
 import { Btn, Seg } from "./kx";
 import { useContextMenu } from "./ContextMenu";
 import { useConfirm } from "./ConfirmDialog";
-import { themeStyle, sameLook, newThemeBackground, defaultTheme, themeName } from "@/lib/console/themes";
+import { sameLook, newThemeBackground, defaultTheme, themeName, themeOver, themeOnAir, themeFromAir } from "@/lib/console/themes";
 import { applyThemeOnAir } from "./themeActions";
 import { STYLE_KEYS, LAYER_ORDER, layerHidden, layerLocked } from "@shared/live-state.mjs";
 import { OVERLAY_LIMIT, overlayName, newOverlay, overlayRows, overlayPlace, placeAt, OVERLAY_ROWS, OVERLAY_COLS } from "@/lib/console/overlays";
@@ -59,7 +59,8 @@ const NO_TEXT = "Escreva o texto da sobreposição primeiro.";
 
 export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
     // The item's title: its own choice (style.title), else the church's.
-    const showTitle = usePrefs().show_item_title;
+    const prefs = usePrefs();
+    const showTitle = prefs.show_item_title;
     const { cur } = c;
     const [sel, setSel] = useState("text");
     // The layer whose settings are open under the list (its pencil); none at
@@ -76,9 +77,14 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
     const overlays = cur?.overlays || [];
     const ovRows = overlayRows(overlays);
     const openOv = overlays.find((o) => o?.id === open) || null;
-    // The theme in use (Temas, c.themeId), else the default.
-    const theme = themes.find((t) => t.id === c.themeId) || defaultTheme(themes);
-    const modified = Boolean(theme && content && !sameLook(style, theme));
+    // The theme that dresses what is on air (a passage's and a Texto's may be
+    // their own, DEZ-110); with none on it, or nothing on air, the theme in
+    // use (Temas, c.themeId), else the default. A song's size step from it is
+    // no difference (DEZ-109).
+    const { theme: worn, own } = themeOnAir(themes, content, { bible: prefs.bible_theme_id, text: prefs.text_theme_id }, c.themeId);
+    const theme = worn || themes.find((t) => t.id === c.themeId) || defaultTheme(themes);
+    const themeOf = own ? (content.kind === "bible" ? "da Bíblia" : "do Texto") : "em uso";
+    const modified = Boolean(worn && content && !sameLook(style, themeOver(worn, content)));
 
     const visible = { logo: logo.visible, text: Boolean(content) && !layerHidden(cur, "content"), bg: Boolean(cur?.background) && !layerHidden(cur, "background") };
     // Empty (nothing in the layer) is not hidden: its own look, the name
@@ -183,7 +189,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
             // on air goes with it, any kind (a picture, a clip, a generated one
             // with its numbers and colours, a colour), else the theme in use's;
             // with neither, the library is asked, and closing it saves nothing.
-            const look = Object.fromEntries(Object.entries(themeStyle({ ...theme, ...style })).filter(([, v]) => v !== ""));
+            const look = themeFromAir(theme, content);
             let spec = newThemeBackground(cur?.background, theme);
             if (!spec) {
                 const r = await pickLibrary({ accept: ALL_KINDS, title: "Fundo do tema novo" });
@@ -191,7 +197,8 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
                 if (!spec) { c.say("Tema não salvo: falta o fundo."); return; }
             }
             const row = await keryx.entities.ProjectionTheme.create({ name: "", ...look, ...bgFields(spec) });
-            c.setThemeId(row.id);
+            // (A passage's look never becomes the songs' theme in use.)
+            if (!own) c.setThemeId(row.id);
             c.say("Tema salvo, sem nome.", { label: "Editar", run: () => { const r = openEditor({ theme: row.id }); if (r?.error) c.say(r.error); } });
         } catch (err) {
             c.say(err?.message || "Não foi possível salvar o tema.");
@@ -325,13 +332,13 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
                     Editor de temas (owner's review 2026-10-14); here only the
                     item's title choice, and the way back to the theme in use
                     when what is on air looks otherwise (a song's own look). */}
-                {open === "text" && <span className="layeracts" style={{ gridColumn: "1 / -1" }}><Btn small onClick={editTheme} title={inUseName ? `O tema em uso (${inUseName}) no Editor de temas` : "O tema em uso no Editor de temas"}>Editar tema…</Btn></span>}
+                {open === "text" && <span className="layeracts" style={{ gridColumn: "1 / -1" }}><Btn small onClick={editTheme} title={inUseName ? `O tema ${themeOf} (${inUseName}) no Editor de temas` : `O tema ${themeOf} no Editor de temas`}>Editar tema…</Btn></span>}
                 {open === "text" && (!content ? <span className="kx-meta" style={{ gridColumn: "1 / -1" }}>Nada no ar.</span> : <>
                     <span className="k">Título</span><Seg small label="Título" value={style.title || (showTitle ? "show" : "hide")} options={[["show", "Com"], ["hide", "Sem"]]} onChange={setTitle} />
                     {modified && <>
-                        <span className="kx-meta" style={{ gridColumn: "1 / -1" }}>{inUseName ? <>Diferente do tema <b>{inUseName}</b></> : "Diferente do tema em uso"}</span>
+                        <span className="kx-meta" style={{ gridColumn: "1 / -1" }}>{inUseName ? <>Diferente do tema <b>{inUseName}</b></> : `Diferente do tema ${themeOf}`}</span>
                         <span className="layeracts" style={{ gridColumn: "1 / -1" }}>
-                            <Btn kind="outline" small onClick={() => applyThemeOnAir(c, theme)} title="O texto no ar volta ao visual do tema em uso">Restaurar</Btn>
+                            <Btn kind="outline" small onClick={() => applyThemeOnAir(c, theme, { inUse: !own })} title={`O texto no ar volta ao visual do tema ${themeOf}`}>Restaurar</Btn>
                             <Btn small onClick={saveAsNew} title="Guarda o visual no ar como um tema novo, sem nome">Salvar como novo</Btn>
                         </span>
                     </>}
