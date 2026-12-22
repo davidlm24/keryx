@@ -5,6 +5,9 @@
 // tested (mediaEdit.test.mjs). Console only.
 import { marksWith, songsUsing } from "./songPick.js";
 import { rowStart, rowEnd, trimSummary, DEFAULT_END_FADE } from "./mediaEnd.js";
+import { filesOfMedia } from "./mediaTakes.js";
+import { marksOver, marksPatch } from "./songMarks.js";
+import { changedFields, sameValue, orGone, movedQuestion } from "./rowSave.js";
 
 const isSet = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
 const byTitle = (a, b) => String(a.title || "").localeCompare(String(b.title || ""), "pt-BR");
@@ -91,3 +94,75 @@ export function sharedCutChanges(versions, cut) {
         return Object.keys(patch).length ? [{ entity: "Song", id: song.id, stamp: song.updated_date, patch }] : [];
     });
 }
+
+// The file's part of a Salvar over its row as it is NOW (audit 2026-12-22,
+// DEZ-278: a name or a category changed on another computer refused every
+// Salvar, for good). `opened`: the row as the page opened it; `info`: the
+// information changed here; `cut`: the cut as the page has it. What was not
+// touched here stays as it is there — the cut too, and `cut` comes back as
+// that one, for the songs. `clash`: "fields" (the same field changed on both
+// sides), "file" (another file is the row's now, and the marks or the cut —
+// `timed` — were made on the one before), "" when nobody has to be asked.
+const CUT = ["start_at", "end_at", "end_fade"];
+export function fileOver(opened, fresh, info = {}, cut = {}, { timed = false } = {}) {
+    const moved = changedFields(mediaRevision(opened), mediaRevision(fresh));
+    const cutHere = Object.keys(cutPatch(opened, cut)).length > 0;
+    const written = cutHere ? cutPatch(fresh, cut) : {};
+    const other = moved.includes("file_url") && (cutHere || timed);
+    const both = (moved.some((k) => CUT.includes(k)) && Object.keys(written).length > 0) || Object.keys(info).some((k) => moved.includes(k) && !sameValue(info[k], fresh[k]));
+    const { adopted: _a, ...stored } = cutFor(fresh);
+    return { patch: { ...info, ...written }, cut: cutHere ? cut : stored, clash: other ? "file" : both ? "fields" : "" };
+}
+export const fileQuestion = (file, clash) => (clash === "file"
+    ? { title: "O arquivo mudou em outro lugar", text: `"${file.title || "Arquivo"}" toca outro arquivo agora: a versão foi trocada em outra janela ou computador. As marcas e o corte daqui foram feitos no de antes. Gravar por cima?`, ok: "Gravar por cima", danger: true }
+    : movedQuestion("O arquivo", file.title || "Arquivo"));
+
+// The rows Editar vídeo's Salvar sends to the store's one transaction
+// (Media.saveTimeline): the file, the songs that left it, the lyric linked and
+// the other lyrics on it, each over the row read just before. `linked`: { opened,
+// fresh }, the song as the page opened it and as it is now. A song deleted
+// meanwhile is only left out (DEZ-424: its 404 refused the whole save).
+// `read`: { media, song } by id; `overwrite(file, clash)` asks.
+// -> the rows, or null when the operator said no.
+export async function mediaChanges({ row, info = {}, cut = {}, marks = [], extra = null, removed = [], linked = null, others = [], read, overwrite }) {
+    const file = await read.media(row.id);
+    const songOf = (id) => orGone(read.song(id));
+    const now = filesOfMedia(file);
+    const files = new Set([...filesOfMedia(row), ...now]);
+    const fresh = linked?.fresh || null;
+    const links = Boolean(fresh) && !now.includes(fresh.audio_url);
+    const over = fileOver(row, file, info, cut, { timed: Boolean(fresh) && (Boolean(cut.marksDirty) || links) });
+    if (over.clash && !(await overwrite(file, over.clash))) return null;
+    const changes = Object.keys(over.patch).length ? [timelineFile(file, over.patch)] : [];
+    for (const id of removed) {
+        const was = await songOf(id);
+        if (was && files.has(was.audio_url)) changes.push({ entity: "Song", id, stamp: was.updated_date, patch: { audio_url: "" } });
+    }
+    if (fresh) {
+        // The page's extra says what changed there; the cut goes as it IS now.
+        const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
+        // The marks are by the lines of the lyrics the page opened: over
+        // lyrics saved since, each goes to its line there.
+        const at = marksOver(linked.opened, fresh, marks, own);
+        const patch = {
+            ...(cut.marksDirty ? marksPatch(fresh, at.marks, at.extra, { total: row.duration || null, byLine: at.byLine }) : {}),
+            ...cutPatch(fresh, over.cut),
+            ...(links ? { audio_url: now.includes(row.file_url) ? row.file_url : file.file_url } : {}),
+        };
+        if (Object.keys(patch).length) changes.push({ entity: "Song", id: fresh.id, stamp: fresh.updated_date, patch });
+    }
+    // The file has one cut. Alternate versions keep their own marks,
+    // introduction, advance and playback mode (each read again: one just sent
+    // on air would refuse the save by its play count).
+    if (CUT.some((key) => key in over.patch)) {
+        const songs = (await Promise.all(others.map((s) => songOf(s.id)))).filter((s) => s && files.has(s.audio_url));
+        changes.push(...sharedCutChanges(songs, over.cut));
+    }
+    return changes;
+}
+
+// What a draft of the timeline is stamped with (useDraftRecovery): the marks
+// belong to the file the page opened on and to the lyrics as they were. Never
+// the file chosen there with Trocar… (the draft is what holds it: stamped with
+// it, it was never offered back, DEZ-139), nor the row's name and category.
+export const timelineStamp = (fileUrl, ...song) => JSON.stringify([fileUrl || "", ...song]);

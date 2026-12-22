@@ -11,6 +11,7 @@ import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
 import { usePackages } from "./packages";
 import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats, rememberMadeHere } from "@/lib/mediaImport";
+import { mediaLength } from "@/lib/mediaLength";
 import { useDropTarget } from "./FileDrop";
 import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
@@ -38,7 +39,7 @@ import { useYouTubeJobs, downloadToMedia, cancelDownload } from "@/hooks/useYouT
 import { isYouTubeRow, stateOfCheck, jobMeta, jobFraction, jobActive, linkNote } from "@/lib/youtubeLinks";
 import { cleanSourceUrl, sourceLink, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX } from "@/lib/console/mediaInfo";
 import { getYouTubeId } from "@/utils/youtube";
-import TakesList, { JoinTakesDialog, lengthOf, useTakeActions } from "./MediaTakes";
+import TakesList, { JoinTakesDialog, useTakeActions } from "./MediaTakes";
 import { canHaveTakes, canJoin, defaultTake, takesOf, takesCount, takesTip } from "@/lib/console/mediaTakes";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
@@ -308,7 +309,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         try {
             // A video that may freeze is refused here too (uploadFile).
             const { file_url, codec } = await uploadFile(file);
-            const duration = m.type === "video" || m.type === "audio" ? await lengthOf(file_url) : 0;
+            const duration = m.type === "video" || m.type === "audio" ? await mediaLength(file_url) : 0;
             const patch = locatedPatch(m, { file_url, codec, duration });
             // The songs, avisos, themes, cultos… that name the lost file follow it.
             const { moved } = await keryx.entities.Media.relocate(m.id, patch, { from: m.file_url, to: file_url });

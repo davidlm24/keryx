@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn } from "./kx";
-import { draftPrefix, draftWriter, pickDraft } from "@/lib/console/draftRecovery";
+import { draftPrefix, draftWriter, pickDraft, draftQuestion } from "@/lib/console/draftRecovery";
 
 // A local checkpoint is never committed automatically. Keep each window's
 // writes separate and only recover against the same saved revision (which
@@ -35,6 +35,7 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
         return () => { window.removeEventListener("pagehide", drafts.flush); drafts.flush(); };
     }, [drafts]);
     const resolve = (take) => {
+        if (!offer) return; // the window that was writing it saved it meanwhile
         if (take && restore(offer.data, offer) === false) return;
         try {
             // Another window may still be editing this draft.
@@ -49,5 +50,24 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
             <Btn small onClick={() => resolve(false)}>Descartar rascunho</Btn>
         </div>
     );
-    return { clear, banner };
+    return { clear, banner, offer, resolve };
+}
+
+// The same draft for an editor with no band of its own (the aviso, the
+// material, the theme, a screen's drawing): asked once, as the page opens on
+// that row — after a Salvar the revision is another one, and a draft another
+// window is writing now is nobody's question. `what`: its name in the question.
+export function useDraftQuestion(id, stamp, dirty, snapshot, restore, { older = "", what = "", ask = null, active = true } = {}) {
+    const { clear, offer, resolve } = useDraftRecovery(id, stamp, dirty, snapshot, restore, { older });
+    const opened = useRef(null);
+    if (id && opened.current === null) opened.current = stamp;
+    const asked = useRef(false);
+    const now = useRef(null);
+    now.current = resolve;
+    useEffect(() => {
+        if (!offer || !ask || !active || dirty || asked.current || stamp !== opened.current) return;
+        asked.current = true;
+        ask(draftQuestion(what, offer, older)).then((a) => { if (a) now.current(a === "save"); });
+    }, [offer, ask, active, dirty, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+    return clear;
 }

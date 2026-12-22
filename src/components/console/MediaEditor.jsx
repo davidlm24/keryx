@@ -13,11 +13,12 @@ import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCategories";
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
-import { syncInputFor, marksPatch, marksOver, marksRevision } from "@/lib/console/songMarks";
+import { syncInputFor, marksRevision } from "@/lib/console/songMarks";
 import TakesList from "./MediaTakes";
 import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
 import { songRevision, saveSongOver } from "@/lib/console/songRevision";
-import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, timelineFile, mediaRevision, sharedCutChanges } from "@/lib/console/mediaEdit";
+import { changedFields } from "@/lib/console/rowSave";
+import { cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, mediaRevision, mediaChanges, fileQuestion, timelineStamp } from "@/lib/console/mediaEdit";
 
 const same = (a, b) => String(a) === String(b);
 const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -97,6 +98,8 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     const storedCats = usePrefs().media_categories;
     const cats = useMemo(() => managedMediaCategories(storedCats, media), [storedCats, media]);
     const [row, setRow] = useState(initialRow);
+    // The file the page opened on: Trocar… changes `row`, never this one.
+    const [openedOn, setOpenedOn] = useState(initialRow.file_url);
     const what = row.type === "audio" ? "áudio" : "vídeo";
     const [info, setInfo] = useState(() => infoOf(row));
     const [linkId, setLinkId] = useState(() => linkedSong(row, songs, wanted)?.id ?? null);
@@ -134,6 +137,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     const fileGuard = () => (pageNow().dirty || hostDirty ? "Salve ou descarte as mudanças antes de trocar o arquivo desta mídia." : "");
     const fileMoved = (next) => {
         setRow(next);
+        setOpenedOn(next.file_url);
         setInfo(infoOf(next));
         const { adopted: _a, ...cut } = cutFor(next, song);
         setCut0(cut);
@@ -199,36 +203,16 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         if (saving.current) return;
         saving.current = true;
         try {
-            const changesOver = async (fresh) => {
-                const changes = [];
-                const filePatch = { ...infoPatch(row, info), ...cutPatch(row, cut) };
-                if (Object.keys(filePatch).length) changes.push(timelineFile(row, filePatch));
-                for (const sid of removed) {
-                    if (same(sid, linkId)) continue;
-                    const was = await keryx.entities.Song.get(sid);
-                    if (files.includes(was?.audio_url)) changes.push({ entity: "Song", id: sid, stamp: was.updated_date, patch: { audio_url: "" } });
-                }
-                if (fresh) {
-                    // The page's extra says what changed there; the cut goes as it IS now.
-                    const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
-                    // The marks are by the lines of the lyrics the page opened:
-                    // over lyrics saved since, each goes to its line there.
-                    const over = marksOver(input.song, fresh, marks, own);
-                    const patch = {
-                        ...(cut.marksDirty ? marksPatch(fresh, over.marks, over.extra, { total: row.duration || null, byLine: over.byLine }) : {}),
-                        ...cutPatch(fresh, cut),
-                        ...(!files.includes(fresh.audio_url) ? { audio_url: row.file_url } : {}),
-                    };
-                    if (Object.keys(patch).length) changes.push({ entity: "Song", id: song.id, stamp: fresh.updated_date, patch });
-                }
-                // The file has one cut. Alternate versions keep their own marks,
-                // introduction, advance and playback mode (each read again: one
-                // just sent on air would refuse the save by its play count).
-                if (["start_at", "end_at", "end_fade"].some((key) => key in filePatch)) {
-                    changes.push(...sharedCutChanges(await Promise.all(others.map((s) => keryx.entities.Song.get(s.id))), cut));
-                }
-                return changes;
-            };
+            // Each row read again: the file renamed or a song deleted elsewhere
+            // no longer refuses the save (mediaEdit.js mediaChanges).
+            let agreed = false;
+            const changesOver = (fresh) => mediaChanges({
+                row, info: infoPatch(row, info), cut, marks, extra, others,
+                removed: [...removed].filter((sid) => !same(sid, linkId)),
+                linked: fresh && { opened: input.song, fresh },
+                read: { media: (mid) => keryx.entities.Media.get(mid), song: (sid) => keryx.entities.Song.get(sid) },
+                overwrite: async (file, clash) => agreed || (agreed = await ask(fileQuestion(file, clash))),
+            });
             const saved = await saveSongOver({
                 opened: input?.rev,
                 rev: marksRevision,
@@ -250,11 +234,14 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     // Esc closes the lyric picker first; the rest is the page's.
     if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) { setPicking(false); return undefined; } return inner.current?.(mode); };
 
+    const infoDraft = useMemo(() => ({ info, was: mediaRevision(row) }), [info, row]);
     const host = {
         recoveryId: `timeline:media:${initialRow.id}:${linkId || ""}`,
-        stamp: JSON.stringify([mediaRevision(row), input?.rev]),
-        infoDraft: info,
-        restoreInfo: setInfo,
+        stamp: timelineStamp(openedOn, input?.rev),
+        infoDraft,
+        // The row as the draft saw it comes back too: Salvar asks when the
+        // same field was changed elsewhere since (fileOver).
+        restoreInfo: (d) => { setInfo(d.info); setRow((r) => ({ ...r, ...d.was })); },
         title: song ? "Sincronizar" : editorTitle(row),
         song,
         chooseMedia: Boolean(song),
@@ -300,9 +287,17 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
     const ask = useConfirm();
     const storedCats = usePrefs().media_categories;
     const cats = useMemo(() => managedMediaCategories(storedCats, media), [storedCats, media]);
+    // What was changed here is against the row as it was then, never the
+    // list's: a name changed on another computer meanwhile read as an edit of
+    // this page, and Salvar put the old one back.
+    const [was, setWas] = useState(row);
     const [info, setInfo] = useState(() => infoOf(row));
-    const patch = infoPatch(row, info);
+    const patch = infoPatch(was, info);
     const dirty = Object.keys(patch).length > 0;
+    const saving = useRef(false);
+    useEffect(() => {
+        if (!dirty && changedFields(mediaRevision(was), mediaRevision(row)).length) { setWas(row); setInfo(infoOf(row)); }
+    }, [row]); // eslint-disable-line react-hooks/exhaustive-deps
     useUnloadGuard(dirty);
     const leave = async (all = false) => {
         if (dirty) {
@@ -313,8 +308,24 @@ function LinkEditor({ c, row, media, onClose, escRef, active, askText }) {
         onClose(all);
     };
     const save = async (all = false) => {
-        if (!dirty) return;
-        try { await keryx.entities.Media.update(row.id, patch); c.say(savedWord(row)); onClose(all); } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
+        if (!dirty || saving.current) return;
+        saving.current = true;
+        try {
+            let agreed = false;
+            const saved = await saveSongOver({
+                read: async () => null,
+                changes: () => mediaChanges({
+                    row: was, info: patch, cut: cutFor(was),
+                    read: { media: (mid) => keryx.entities.Media.get(mid) },
+                    overwrite: async (file, clash) => agreed || (agreed = await ask(fileQuestion(file, clash))),
+                }),
+                write: (rows) => keryx.entities.Media.saveTimeline(rows),
+            });
+            if (!saved) return;
+            c.say(savedWord(row));
+            onClose(all);
+        } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
+        finally { saving.current = false; }
     };
     if (escRef) escRef.current = (mode) => leave(mode === "all");
     const keys = useRef(null);

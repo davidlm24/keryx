@@ -1,7 +1,11 @@
 // node --test src/lib/console/draftRecovery.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft } from "./draftRecovery.js";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftQuestion } from "./draftRecovery.js";
+import { focusesCancel } from "./confirm.js";
 import { songRevision } from "./songRevision.js";
 
 const now = 1000 * 60 * 60 * 24 * 365;
@@ -83,4 +87,37 @@ test("a draft is written once every half second of typing, and at once on leavin
     const full = draftWriter({ setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => {} });
     full.put(own, "r1", {});
     full.flush();
+});
+
+test("the question says what the draft is of, and a reflex Enter keeps it", () => {
+    const q = draftQuestion('O aviso "Conferência"', { at: now, moved: false }, "O aviso mudou depois.");
+    assert.match(q.text, /^O aviso "Conferência" tem um rascunho de .* que não chegou a ser salvo\.$/);
+    assert.equal(focusesCancel(q), true);
+    assert.match(draftQuestion("O tema", { at: now, moved: true }, "O tema mudou depois.").text, /salvo\. O tema mudou depois\.$/);
+});
+
+// An editor that holds its window for unsaved changes also keeps them on this
+// computer: the console restarted by a crash took the aviso, the material, the
+// theme and the screen being written with it, detached windows too (DEZ-361).
+test("every page with an unsaved guard keeps a draft", () => {
+    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const COVERED = { "components/console/MediaEditor.jsx": "SyncView, which it hosts", "components/console/kx.jsx": "the guard itself" };
+    const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.jsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    const guarded = files(src).map((p) => [path.relative(src, p).split(path.sep).join("/"), fs.readFileSync(p, "utf8")])
+        .filter(([, code]) => /useUnloadGuard\(|addEventListener\("beforeunload"/.test(code));
+    assert.ok(guarded.length >= 7, "the guard was renamed: this test sees no page");
+    assert.deepEqual(guarded.filter(([name, code]) => !COVERED[name] && !/useDraft(Recovery|Question)\(/.test(code)).map(([name]) => name), []);
+});
+
+// Salvar reads the row and may ask or wait for a file: a second Ctrl+S meanwhile
+// made the row twice, or asked about the page's own save (DEZ-159, DEZ-279).
+test("every Salvar of an editor goes one at a time, over the row read again", () => {
+    const src = fileURLToPath(new URL("../../components", import.meta.url));
+    const read = (name) => fs.readFileSync(path.join(src, name), "utf8");
+    for (const name of ["console/NoticeEditor.jsx", "console/MaterialView.jsx", "console/SongEditor.jsx", "editor/ThemeEditor.jsx", "editor/ScreenEditor.jsx"]) assert.match(read(name), /saving\.current\) return|saving\.current \|\|/, name);
+    // Editar vídeo's two pages: the file's and the YouTube link's.
+    const media = read("console/MediaEditor.jsx");
+    assert.equal(media.match(/saving\.current\) return/g)?.length, 2);
+    assert.equal(media.match(/=> mediaChanges\(|await mediaChanges\(/g)?.length, 2);
+    assert.doesNotMatch(media, /entities\.Media\.update\(/);
 });

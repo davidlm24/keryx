@@ -15,6 +15,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { useDialogFocus } from "./useDialogFocus";
 import { uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { mediaLength } from "@/lib/mediaLength";
 import { titleOfFile } from "@/lib/mediaRepeats";
 import { locatedSay } from "@/lib/console/mediaLocate";
 import { mmss } from "@/lib/console/libraryRows";
@@ -24,18 +25,6 @@ import {
 } from "@/lib/console/mediaTakes";
 import { fileReset, locateEdit, removeEdits, removeQuestion, splitEdits, splitQuestion, joinEdits, writeTogether } from "@/lib/console/takeWrites";
 
-// A file's length, read from the file itself (0 when it cannot be read).
-export const lengthOf = (url) => new Promise((resolve) => {
-    const el = document.createElement("video");
-    let done = false;
-    const end = (v) => { if (done) return; done = true; el.removeAttribute("src"); el.load(); resolve(v); };
-    el.preload = "metadata";
-    el.muted = true;
-    el.onloadedmetadata = () => end(Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration) : 0);
-    el.onerror = () => end(0);
-    setTimeout(() => end(0), 8000);
-    el.src = url;
-});
 const songsOn = async (url) => (url ? keryx.entities.Song.filter({ audio_url: url }) : []);
 // Who names these rows, one of their files or versions, as the store has it now (takeWrites.js).
 async function usesOf(rows) {
@@ -65,7 +54,7 @@ export function useTakeActions({ say }) {
             // One of this row's own files asks first, before it is copied (`m`: as the lists have it, with the sizes).
             if (!(await pickRepeats([file], [m], confirm)).list.length) return null;
             const { file_url } = await uploadFile(file);
-            const duration = await lengthOf(file_url);
+            const duration = await mediaLength(file_url);
             const row = await fresh(m);
             // The row's own file, when this is its second: its name, else the lyric's key.
             let first = {};
@@ -90,7 +79,7 @@ export function useTakeActions({ say }) {
         // Localizar…: another file in the take's place; whatever named the old one follows.
         locate: (m, takeId, file) => run(async () => {
             const { file_url } = await uploadFile(file);
-            const duration = await lengthOf(file_url);
+            const duration = await mediaLength(file_url);
             const found = { file_url, duration, title: titleOfFile(file) };
             const done = await writeTogether(async () => locateEdit(await fresh(m), takeId, found), (args) => keryx.entities.Media.relocate(...args));
             if (!done) return null;
@@ -121,7 +110,7 @@ export function useTakeActions({ say }) {
         join: (rows, mainId, marks) => run(async () => {
             // A file whose length was never read gets it now, before anything is written.
             const unread = joinRows(await Promise.all(rows.map(fresh)), mainId).filter((x) => !x.duration);
-            const lengths = Object.fromEntries(await Promise.all(unread.map(async (x) => [x.file_url, await lengthOf(x.file_url)])));
+            const lengths = Object.fromEntries(await Promise.all(unread.map(async (x) => [x.file_url, await mediaLength(x.file_url)])));
             const saved = await together(async () => { const list = await Promise.all(rows.map(fresh)); return joinEdits(list, mainId, marks, await usesOf(list), lengths); });
             if (!saved) return null;
             const row = saved(mainId);
