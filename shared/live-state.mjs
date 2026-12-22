@@ -564,10 +564,15 @@ const need = (layer, label) => {
     return layer;
 };
 
-// A question under a video, a timer or an aviso is not walked: its answer
-// would be given unseen (DEZ-331). Tela preta and Logo only cover.
+// Something is over the slides on air: a timer, an aviso, a media, or a clip
+// of the video channel that did not come with them. Tela preta and Logo only
+// cover (what is under them is the operator's to prepare).
+export const slidesUnder = (s) => Boolean(s?.content && (s.tool || s.communication || s.media || (s.video && s.video.shownAt !== s.content.startedAt)));
+// So the arrows do not walk them (UX-012, owner 2026-12-22: a song came back
+// slides ahead, a question with its answer given unseen, DEZ-331); a click on
+// a slide and the letra automática still go there (content.goTo).
 const walkable = (s) => {
-    if ((s.tool || s.communication || s.media || s.video) && activitySteps(currentSlide(s.content))) throw new LiveError("A pergunta está coberta por outro item.", 409);
+    if (slidesUnder(s) || (s.video && activitySteps(currentSlide(s.content)))) throw new LiveError("Outro item está por cima dos slides.", 409);
 };
 
 // The volume a new item starts at: 1, or the sender's (`muted`: 0).
@@ -940,16 +945,17 @@ const OPS = {
     "content.next": (s, { of }, now) => {
         const current = need(s.content, "projetado");
         if (late(current, of)) return null;
+        walkable(s);
         // In the introduction: the first slide comes in (its mark, for a media).
         if (current.intro) return OPS["content.goTo"](s, { index: current.index }, now);
-        walkable(s);
         if (revealStep(current) < activitySteps(currentSlide(current))) return OPS["content.reveal"](s, { by: 1 }, now);
         return OPS["content.goTo"](s, { index: current.index + 1 }, now);
     },
     "content.prev": (s, { of }, now) => {
         const current = need(s.content, "projetado");
-        if (current.intro || late(current, of)) return null;
+        if (late(current, of)) return null;
         walkable(s);
+        if (current.intro) return null;
         if (revealStep(current) > 0) return OPS["content.reveal"](s, { by: -1 }, now);
         return OPS["content.goTo"](s, { index: current.index - 1 }, now);
     },

@@ -321,7 +321,7 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
         const bar = nowBarInfo(live);
         assert.equal(bar.now, title, "the dock names what the church sees, as the header");
         assert.equal(bar.next, "Por baixo: Tu és digno / de toda honra");
-        assert.equal(bar.arrows, true, "the slides still move under it");
+        assert.equal(bar.arrows, true, "a tap is refused with what is over them (coveredStep)");
         const p = pulpitView(live);
         assert.equal(p.tone, "covered");
         assert.equal(p.covered, `${word} nas telas`);

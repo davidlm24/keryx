@@ -14,7 +14,7 @@ import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeF
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
-import { movedUnder } from "@/lib/console/airActions";
+import { coveredStep } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { awakeLook } from "@/lib/console/awake";
@@ -203,9 +203,11 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
+        // Under an aviso, a timer or a video nobody would see it move.
+        const covered = coveredStep(live);
+        if (covered) { say(covered); return; }
         // `of`: this item, never one that went on air meanwhile (DEZ-412).
-        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt })
-            .then((now) => { const under = movedUnder(live, now); if (under) say(under); }, () => {});
+        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt }).catch(() => {});
     }, [live, locked, callOp, say]);
 
     const goTo = useCallback((index) => {
