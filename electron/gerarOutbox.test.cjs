@@ -7,7 +7,7 @@ const { createGerarOutbox } = require("./gerarOutbox.cjs");
 
 const pgError = (pg, status = 409) => Object.assign(new Error(`pg ${pg}`), { pg, status });
 
-function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), on = true } = {}) {
+function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), touchRpc = () => "2026-11-18T19:00:00Z", on = true } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
     const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
     const calls = [];
@@ -23,7 +23,7 @@ function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "
         },
         async rpc(name, args) {
             calls.push(`RPC ${name}`);
-            const out = name === "set_event_live_request_status" ? statusRpc(args) : chatRpc(args);
+            const out = name === "set_event_live_request_status" ? statusRpc(args) : name === "touch_keryx_device" ? touchRpc() : chatRpc(args);
             if (out instanceof Error) throw out;
             return out;
         },
@@ -187,4 +187,26 @@ test("a refusal of another kind drops that entry; a bad entry is never kept; no 
     assert.deepEqual(t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c", text: "  " }), { queued: false });
     t.data.gerar = {};
     assert.deepEqual(t.outbox.add({ type: "status", requestId: "r1", status: "completed" }), { queued: false });
+});
+
+test("a reply to a culto deleted in the GERAR (42501, but this computer is still in): it is said not to go, and the rest goes", async () => {
+    const t = setup({ chatRpc: (a) => (a._event_id === "gone" ? pgError("42501", 403) : { id: "gm-9" }) });
+    t.outbox.add({ type: "chat", eventId: "gone", clientMessageId: "c-1", text: "um", rowId: "row-1" });
+    t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-2", text: "dois", rowId: "row-2" });
+    await t.outbox.flush();
+    assert.equal(t.state.refused, null, "never precisa de você for that");
+    assert.equal(t.outbox.pending(), 0);
+    assert.deepEqual(t.updates, [saysNo("row-1"), ["ServiceMessage", "update", "row-2", { external_id: "gm-9" }]]);
+});
+
+test("a reply refused because this computer is out: precisa de você, kept; the GERAR unreachable just then: later", async () => {
+    for (const [touchRpc, refused, scheduled] of [[() => pgError("42501", 403), "revoked", 0], [() => Object.assign(new Error("O GERAR não respondeu."), { status: 503, code: "offline" }), null, 1]]) {
+        const t = setup({ chatRpc: () => pgError("42501", 403), touchRpc });
+        t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "um", rowId: "row-1" });
+        await t.outbox.flush();
+        assert.equal(t.state.refused, refused);
+        assert.equal(t.scheduledCount(), scheduled);
+        assert.equal(t.outbox.pending(), 1);
+        assert.deepEqual(t.updates, []);
+    }
 });

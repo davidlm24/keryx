@@ -14,7 +14,8 @@
 //
 // Unreachable, too many at once (429), a session being renewed (401) or a
 // version that keeps changing: tried again later, in order. 42501: precisa de
-// você (the queue waits for a new code). Any other refusal drops that entry,
+// você (the queue waits for a new code), unless only the culto of a reply is
+// gone from the GERAR (cultoGone). Any other refusal drops that entry,
 // logged; a chat reply that will not go (refused, or still here when the
 // computer leaves the GERAR) says so on its row: gerar_status "refused",
 // "não foi ao GERAR" (replyLine), never "esperando" for ever.
@@ -107,6 +108,16 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
         }
     }
 
+    // A reply to a culto deleted in the GERAR is refused as if this computer
+    // were out (42501); the touch, the test of that, tells the two apart. Taken
+    // for the computer, it asked for a new code that changed nothing: the reply,
+    // still first in the queue, was refused again right after.
+    async function cultoGone(entry, err) {
+        if (entry.type !== "chat" || err.pg !== "42501") return false;
+        await link.rpc("touch_keryx_device", {});
+        return true;
+    }
+
     // In order, one at a time; stops at the first unreachable one.
     function flush() {
         if (running) return running;
@@ -120,8 +131,10 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
                     if (entry.type === "status") await sendStatus(entry);
                     else if (entry.type === "chat") await sendChat(entry);
                     drop(entry);
-                } catch (err) {
-                    if (err.pg === "42501") { link.refused("revoked"); return; }
+                } catch (refusal) {
+                    let err = refusal;
+                    const gone = await cultoGone(entry, err).catch((e) => { err = e; return false; });
+                    if (err.pg === "42501" && !gone) { link.refused("revoked"); return; }
                     if (err.code === "needs") return;
                     if (err.code === "offline" || err.status >= 500 || err.status === 429 || err.status === 401 || err.pg === "40001") { later(); return; }
                     log(`[gerar] volta (${entry.type}) recusada: ${err.status || ""} ${err.pg || ""} ${err.message}`);
