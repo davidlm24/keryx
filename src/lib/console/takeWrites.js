@@ -7,6 +7,7 @@
 // changed key, or pointed at nothing, without a word. mediaTakes.js says what
 // the row becomes; here is who follows. Pure; console only.
 import { takesOf, defaultTake, takeFor, takeLabel, filesOfMedia, setTake, removeTake, splitTake, joinTakes, joinSongs } from "./mediaTakes.js";
+import { cutFor } from "./mediaEdit.js";
 import { serviceName } from "./bulkDelete.js";
 import { isConsoleSetlist } from "./consoleSetlist.js";
 
@@ -16,6 +17,13 @@ import { isConsoleSetlist } from "./consoleSetlist.js";
 const same = (a, b) => String(a ?? "") === String(b ?? "");
 const isSong = (it) => String(it?.type || "").toUpperCase() === "SONG";
 const songsOf = (row, songs = []) => songs.filter((s) => filesOfMedia(row).includes(s.audio_url));
+// The Início and Fim its versions play with: the row's, else its lyric's (a
+// song cut before the timeline wrote the file's too, as cutFor plays it).
+function cutOf(row, songs) {
+    const own = songsOf(row, songs);
+    const { start, end, endFade } = cutFor(row, own.length === 1 ? own[0] : null);
+    return { start_at: start, end_at: end, end_fade: endFade };
+}
 
 // A video's still and codec are its file's: a new file's are made again
 // (usePosterBackfill, useCodecBackfill).
@@ -78,7 +86,7 @@ export function removeEdits(row, takeId, now = {}) {
 // with the row, so a song's item stays the song, on the default.
 export function splitEdits(row, takeId, now = {}, id) {
     const t = takesOf(row).find((x) => x.id === takeId);
-    const plan = splitTake(row, takeId);
+    const plan = splitTake({ ...row, ...cutOf(row, now.songs) }, takeId);
     if (!t || !plan) return null;
     const here = onRow(row, now.songs);
     return [
@@ -178,7 +186,8 @@ export function splitQuestion(row, takeId, now = {}) {
         ...(lyric ? useLine((it) => here(it) && follows(it), now, (one) => `${one ? "o item do arquivo continua" : "os itens do arquivo continuam"} com esta versão, mas sem a letra.`) : []),
     ];
     if (!warn.length) return null;
-    const cut = ["start_at", "end_at"].some((k) => Number(row[k]) > 0);
+    const { start_at, end_at } = cutOf(row, now.songs);
+    const cut = start_at > 0 || end_at > 0;
     return {
         title: "Separar esta versão?",
         text: `${named(row, takeId)} volta a ser uma mídia própria${cut ? ", com o mesmo corte" : ""}.${lyric ? ` A letra continua em "${row.title || "Arquivo"}".` : ""}`,

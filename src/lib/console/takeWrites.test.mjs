@@ -133,6 +133,21 @@ test("Separar versão: the row it becomes keeps the cut, and nobody is left nami
     assert.equal(splitEdits(k.get("Media", row.id), "a", k.uses([row]), "outro"), null, "pressed again: there is no version to split");
 });
 
+test("Separar versão: a cut that only the lyric had goes with the version too (DEZ-148)", () => {
+    // Songs cut before 2026-12-07 have the Início and Fim; their file has none, and plays with the song's.
+    const k = open();
+    const row = k.make("Media", inTakes([take("g", "G"), take("a", "A")]));
+    const song = k.make("Song", { title: "Santo", audio_url: url("g"), start_at: 9, end_at: 240, end_fade: 4 });
+    k.item({ type: "AUDIO", contentId: row.id, take_id: "a" });
+    assert.match(splitQuestion(row, "a", k.uses([row])).text, /, com o mesmo corte\./);
+    const [made, left] = k.write(splitEdits(row, "a", k.uses([row]), "novo"));
+    assert.deepEqual([made.data.start_at, made.data.end_at, made.data.end_fade], ["9", "240", 4]);
+    assert.equal(left.data.start_at || "", "", "the row that stays is as it was");
+    // Two lyrics may be cut each its own way: then there is no cut to take.
+    const two = { songs: [song, { ...song, id: "outra", start_at: 30 }] };
+    assert.equal("start_at" in splitEdits(row, "a", two, "x")[0].patch, false);
+});
+
 test("Separar versão says what each Setlist item will play, and asks only then (DEZ-148)", () => {
     const row = { id: "m", ...inTakes([take("g", "G"), take("a", "A", "noback")]) };
     const services = [{ id: "s1", title: "Domingo", date: "2026-12-27" }, { id: "s2", title: "Setlist", service_type: "console" }];
