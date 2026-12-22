@@ -25,29 +25,46 @@ export function fileName(url, media = []) {
     try { return decodeURIComponent(tail) || "o arquivo"; } catch { return tail || "o arquivo"; }
 }
 
-// The dialog's list: the Mídia's videos and audios (tab "all" | "video" |
-// "audio", searched without accents), each with why it cannot be the
+// A row of the Mídia as the dialog lists it, with why it cannot be the
 // reference (`off`): the song's own file, a YouTube link, a file that is
-// not here. The ones that can come first, and among them the ones named
-// like the song (`prefer`: its title), so the one chosen at first is
-// likely the recording the marks were made against.
-// -> [{ id, row, title, sub, icon, off }]
-export function refRows(media, { current = "", tab = "all", query = "", prefer = "", limit = 60 } = {}) {
+// not here. -> { id, row, title, sub, icon, off, like }
+const refRow = (m, current, like) => {
+    const off = m.file_url && m.file_url === current ? "é o arquivo desta música"
+        : getYouTubeId(String(m.file_url || "")) ? "link do YouTube · baixe para a Mídia"
+        : m.missing ? "o arquivo não está neste computador"
+        : m.syncing ? "o arquivo ainda está chegando"
+        : !m.file_url ? "sem arquivo" : "";
+    const sub = [m.duration > 0 ? mmss(m.duration) : "", m.category || ""].filter(Boolean).join(" · ");
+    return { id: m.id, row: m, title: m.title || "Sem título", sub, icon: mediaIcon(m), off, like: Boolean(like) && fold(m.title).includes(like) };
+};
+const isRef = (m) => m.type === "video" || m.type === "audio";
+
+// The dialog's list: the Mídia's videos and audios (tab "all" | "video" |
+// "audio", searched without accents). The ones that can come first, and
+// among them the file the marks were made against (`was`), then the ones
+// named like the song (`prefer`: its title). At most `limit`: what is
+// chosen is never looked for here (refRowOf).
+export function refRows(media, { current = "", tab = "all", query = "", prefer = "", was = "", limit = 60 } = {}) {
     const want = fold(query);
     const like = fold(prefer);
-    const rows = (media || []).filter((m) => (m.type === "video" || m.type === "audio")
-        && (tab === "all" || m.type === tab)
-        && (!want || fold(m.title).includes(want)));
-    return rows.map((m) => {
-        const off = m.file_url && m.file_url === current ? "é o arquivo desta música"
-            : getYouTubeId(String(m.file_url || "")) ? "link do YouTube · baixe para a Mídia"
-            : m.missing ? "o arquivo não está neste computador"
-            : m.syncing ? "o arquivo ainda está chegando"
-            : !m.file_url ? "sem arquivo" : "";
-        const sub = [m.duration > 0 ? mmss(m.duration) : "", m.category || ""].filter(Boolean).join(" · ");
-        return { id: m.id, row: m, title: m.title || "Sem título", sub, icon: mediaIcon(m), off, like: Boolean(like) && fold(m.title).includes(like) };
-    }).sort((a, b) => (Boolean(a.off) - Boolean(b.off)) || (b.like - a.like)).slice(0, limit);
+    const first = (r) => (was && r.row.file_url === was ? 2 : r.like ? 1 : 0);
+    return (media || []).filter((m) => isRef(m) && (tab === "all" || m.type === tab) && (!want || fold(m.title).includes(want)))
+        .map((m) => refRow(m, current, like))
+        .sort((a, b) => (Boolean(a.off) - Boolean(b.off)) || (first(b) - first(a))).slice(0, limit);
 }
+
+// The recording chosen, by its id in the whole Mídia (DEZ-120: it was looked
+// for in a list of 60, so an older one clicked in the list was "none").
+// null = none, or one that cannot be the reference.
+export function refRowOf(media, id, { current = "" } = {}) {
+    const m = id ? (media || []).find((x) => x.id === id && isRef(x)) : null;
+    const row = m && refRow(m, current, "");
+    return row && !row.off ? row : null;
+}
+
+// The one chosen when the dialog opens: the file the marks were made
+// against, else the first of the list that can be used.
+export const firstRef = (media, opts = {}) => refRows(media, opts).find((r) => !r.off) || null;
 
 // The marks that differ between two lists (indexes).
 export function changedMarks(a, b) {

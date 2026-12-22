@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
 
 const media = [
     { id: "a", type: "video", title: "Graça que alcança · ao vivo", file_url: "http://127.0.0.1:7700/media/ao-vivo.mp4", duration: 252, category: "Louvor" },
@@ -31,6 +31,26 @@ test("refRows: videos and audios, the song's own file, YouTube and a missing fil
     // Named like the song: first among the ones that can be chosen.
     const more = [{ id: "z", type: "audio", title: "Outra música", file_url: "http://127.0.0.1:7700/media/z.mp3" }, ...media];
     assert.equal(refRows(more, { current: media[1].file_url, prefer: "Graça que alcança" })[0].id, "a");
+});
+
+test("refRowOf: the recording chosen is found past the 60 the list shows (DEZ-120)", () => {
+    const many = Array.from({ length: 90 }, (_, i) => ({ id: `n${i}`, type: "audio", title: `Áudio ${i}`, file_url: `http://127.0.0.1:7700/media/n${i}.mp3` }));
+    const library = [...many, { id: "old", type: "video", title: "Hino de exemplo ao vivo", file_url: "http://127.0.0.1:7700/media/hino.mp4", duration: 60 }, media[2], media[3]];
+    // The list shows it (named like the song, or searched); the click must take it.
+    assert.equal(refRows(library, { prefer: "Hino de exemplo" })[0].id, "old");
+    assert.equal(refRowOf(library, "old")?.title, "Hino de exemplo ao vivo");
+    assert.equal(refRowOf(library, "n84")?.row.file_url, many[84].file_url);
+    // The same reasons keep one out: the song's own file, YouTube, a file not here.
+    for (const id of ["c", "d"]) assert.equal(refRowOf(library, id), null);
+    assert.equal(refRowOf(library, "old", { current: "http://127.0.0.1:7700/media/hino.mp4" }), null);
+    assert.equal(refRowOf(library, null), null);
+    // At first: the file the marks were made against, wherever it is in the
+    // library, and it heads the list; else the first that can be used.
+    const was = many[84].file_url;
+    assert.equal(firstRef(library, { was, prefer: "Hino de exemplo" })?.id, "n84");
+    assert.equal(refRows(library, { was, prefer: "Hino de exemplo" })[0].id, "n84");
+    assert.equal(firstRef(library, { was, current: was, prefer: "Hino de exemplo" })?.id, "old");
+    assert.equal(firstRef([media[2]], {}), null);
 });
 
 test("changedMarks: the indexes that moved, appeared or went", () => {
