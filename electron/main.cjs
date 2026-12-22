@@ -46,6 +46,7 @@ const { createConsoleZoom, zoomCommand } = require("./consoleZoom.cjs");
 const windowState = require("./windowState.cjs");
 const { isAppPage, opensOutside } = require("./appUrls.cjs");
 const { createSplash, splashEnabled } = require("./splash.cjs");
+const { afterBackup } = require("./afterBackup.cjs");
 const schema = require("./db/schema.json");
 
 // A projection window covered by another window is still projecting. Windows
@@ -592,7 +593,7 @@ app.whenReady().then(async () => {
         try {
             const placement = consolePlacement(settings);
             const box = placement.maximized ? screen.getDisplayMatching(placement.bounds).workArea : placement.bounds;
-            splash = createSplash({ BrowserWindow, box, version: app.getVersion(), appPath: app.getAppPath(), log: (m) => logger.warn(m) });
+            splash = createSplash({ BrowserWindow, box, version: app.getVersion(), appPath: app.getAppPath(), log: (m) => logger.warn(m), took: (m) => logger.info(m) });
             // On screen before the long steps start (it opens in well under a second).
             await Promise.race([splash.ready, new Promise((r) => setTimeout(r, 1500))]);
             await splash.step("data");
@@ -1079,20 +1080,6 @@ app.whenReady().then(async () => {
     // monitor the console will open on (consoleBounds above).
     outputs.openAtLaunch(crash && crash.lit ? crash.outputs : []);
     runMarker.settled();
-    // The opening backup, then what may write to the store by itself (the
-    // Bíblias downloading, the sync below), so the backup is still taken
-    // before anything of this session changes the data.
-    if (splash) await splash.step("backup");
-    try {
-        await system.backupSoon("ao abrir"); // off the main thread: the outputs' pages load meanwhile
-    } catch { /* logged; the app still opens */ }
-    if (!SMOKE) {
-        // An edition a closed KERYX left half-way first (bibleWrite.cjs).
-        recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${(err.cause || err).message}`))
-            .then(() => bibleSetup.start()).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
-        powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
-    }
-
     // A backup restored, or an export imported, on a computer that syncs:
     // what the operator chose before the restart (system.cjs syncQuestion),
     // now that the swapped-in database is open. Without `swapped` it is an
@@ -1107,10 +1094,37 @@ app.whenReady().then(async () => {
     ipcMain.handle("keryx:sync:missing", (event) => (isAppUrl(event.senderFrame && event.senderFrame.url)
         ? { data: sync.missing() }
         : { error: { message: "Origem não autorizada.", status: 403 } }));
-    sync.start(afterImport?.swapped ? { answer: afterImport, answered } : undefined);
-    powerMonitor.on("resume", () => sync.poke());
-    if (!SMOKE) gerar.start();
-    powerMonitor.on("resume", () => { gerar.resume(); });
+    // The opening backup, then what may write to the store by itself (the
+    // Bíblias downloading, the sync), so the backup is still taken before
+    // anything of this session changes the data. The copy is made off the
+    // main thread, of the database as it finds it, and the console opens
+    // meanwhile: on a slow pen drive it takes seconds (PERF-010).
+    if (splash) await splash.step("backup");
+    const begun = afterBackup({
+        backup: () => system.backupSoon("ao abrir"),
+        left: () => quitting,
+        log: (m) => logger.error(m),
+        parts: [
+            () => {
+                if (SMOKE) return;
+                // An edition a closed KERYX left half-way first (bibleWrite.cjs).
+                recoverInstalls(store).catch((err) => logger.warn(`[keryx-biblias] ${(err.cause || err).message}`))
+                    .then(() => bibleSetup.start()).catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
+                powerMonitor.on("resume", () => { bibleSetup.flush().catch(() => {}); });
+            },
+            () => {
+                sync.start(afterImport?.swapped ? { answer: afterImport, answered } : undefined);
+                powerMonitor.on("resume", () => sync.poke());
+            },
+            () => {
+                if (!SMOKE) gerar.start();
+                powerMonitor.on("resume", () => { gerar.resume(); });
+            },
+        ],
+    });
+    // A restore's answer goes before any pass, and the console can ask for one
+    // (Sincronizar agora): then it waits.
+    if (afterImport?.swapped) await begun;
 
     if (splash) await splash.step("console");
     const win = createMainWindow(settings);

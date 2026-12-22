@@ -253,7 +253,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             // an unplugged drive, full disk, or another transient failure.
             notifications?.remove?.((n) => n.key === "backup-failed" || (!fallback && n.key === "backup-fallback"));
             checkDate(dir);
-            if (reason !== "ao fechar") backupMedia(reason);
+            if (reason === "ao fechar") closed = true;
+            else backupMedia(reason);
             return result;
         } catch (error) {
             logger.error(`[keryx-backup] ${reason} falhou: ${error.stack || error.message}`);
@@ -267,10 +268,12 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // so the outputs go on being served: the opening one and the button.
     // Closing cannot wait: it uses backupNow. Asked twice, one copy.
     let soon = null;
+    let closed = false; // the closing backup was made
     function backupSoon(reason) {
         if (AUTOMATIC.includes(reason) && !prefs().enabled) return Promise.resolve(backupNow(reason));
         soon ||= (async () => {
             const prepared = await backup.prepareBackup({ from: path.join(dataDir, "keryx.db"), dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
+            if (closed) return null; // KERYX closed meanwhile: this copy is older than the day's
             return backupNow(reason, prepared);
         })().finally(() => { soon = null; });
         return soon;

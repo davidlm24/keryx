@@ -341,6 +341,21 @@ test("Fazer backup agora copies the database off the main thread, and as before 
     store.close();
 });
 
+// The console opens during the opening copy (PERF-010), so KERYX can close in it.
+test("closed during the opening copy: the closing backup stays the day's, never the copy made before it", async () => {
+    const { system, store, dataDir } = sys();
+    store.call("Song", "create", [{ title: "Hino" }]);
+    const opening = system.backupSoon("ao abrir");
+    store.call("Song", "create", [{ title: "Feita no culto" }]);
+    const { file } = system.backupNow("ao fechar");
+    store.close();
+    assert.equal(await opening, null);
+    const copy = new (require("node:sqlite").DatabaseSync)(file, { readOnly: true });
+    assert.equal(copy.prepare("SELECT COUNT(*) AS n FROM song").get().n, 2);
+    copy.close();
+    assert.ok(fs.existsSync(path.join(dataDir, "backups", path.basename(file))));
+});
+
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
     const bodies = [];
     const failing = (message) => {

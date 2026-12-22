@@ -780,7 +780,9 @@ Original plan, for reference:
   The opening copy and "Fazer backup agora" are written by a worker thread on
   a connection of its own (`prepareBackup`, `system.backupSoon`), so main goes
   on serving the outputs; closing, and a thread that fails, copy on main as
-  before. The backup is still the whole database in one file, installed
+  before. The console opens during the opening copy; what writes by itself
+  (the Bíblias' downloads, the sync, the GERAR) starts after it
+  (`electron/afterBackup.cjs`). The backup is still the whole database in one file, installed
   Bibles included. **Media** (2026-10-09): in a folder the church chose (not the
   default one, which is on the same disk) the media folder is mirrored into
   `<folder>/media` (`mirrorMedia`): in the background on launch, with
