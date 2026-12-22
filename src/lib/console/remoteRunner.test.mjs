@@ -721,6 +721,17 @@ test("player: the phone never seeks before the song's Início (2026-11-28)", asy
     assert.equal(d.calls.at(-1)[2].time, 40, "after it: as asked (the phone's bar is in the file's time)");
 });
 
+test("player: the phone never seeks past a Fim, the song's or the file's (DEZ-015)", async () => {
+    const d = playing(fakeConsole());
+    d.cur = { ...d.cur, content: { ...d.cur.content, ends: { url: "http://x/media/v.mp4", at: 35, fade: 3 } } };
+    await run(d, "player", { do: "forward" });
+    assert.equal(d.calls.at(-1)[2].time, 35);
+    const file = playing(fakeConsole());
+    file.media = [{ id: "v", type: "video", title: "Clipe", file_url: "http://x/media/v.mp4", end_at: 90 }];
+    await run(file, "player", { do: "seek", to: 110 });
+    assert.equal(file.calls.at(-1)[2].time, 90);
+});
+
 // O modo treino (quadro 1 = C): a phone reads, never changes anything.
 test("training: the phones read, every change is refused", async () => {
     const d = planConsole();

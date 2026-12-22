@@ -1,11 +1,11 @@
 // What the player's buttons do now, for every door that has them (the bar,
 // Space, the menu, the palette, the phone): playerOp (player.js) with where
-// the item is, how long it is and its Início. Apart from player.js, which
-// rides in the outputs' chunks. Pure, so node --test can check it.
+// the item is, how long it is, its Início and its Fim. Apart from player.js,
+// which rides in the outputs' chunks. Pure, so node --test can check it.
 import { livePosition } from "../../../shared/live-state.mjs";
-import { playerOp, playedOut } from "./player.js";
-import { startFrom, fromOp } from "./songEnd.js";
-import { startLookup } from "./mediaEnd.js";
+import { playerOp, playedOut, followsItem } from "./player.js";
+import { startFrom, fromOp, endLength } from "./songEnd.js";
+import { startLookup, endLookup, endLengthOf } from "./mediaEnd.js";
 
 // The item on `layer` has nothing left to play (audit DEZ-391: a fundo
 // musical that ended read as playing, and Tocar and −10 gave silence): its
@@ -14,18 +14,26 @@ import { startLookup } from "./mediaEnd.js";
 export const playerOver = (live, layer, now, length = null) => playedOut(live, layer)
     || (length > 0 && Boolean(live?.[layer]?.playback) && livePosition(live[layer].playback, now) >= length);
 
+// The buttons that stop at the Fim (the volume's drag reads no list).
+const MOVES = new Set(["back", "forward", "seek"]);
+
 // The op of a button, or null (playerOp). pos: where a drag asks to go (the
 // other buttons count from now); reported: the length an output measured;
-// end: where the bar ends (a Fim), else the file's length; rows: the Mídia's,
-// for a file's own Início.
-export function playerAct({ live, layer, action, now, pos = null, volume = null, reported = null, end = null, rows = [] }) {
+// rows and songs: the Mídia's and the Biblioteca's, for the Início and the Fim
+// of a file or of a song. Both are read here, for every door: the search and
+// the phone stopped at the file's length and played the part after the Fim
+// (audit DEZ-015).
+export function playerAct({ live, layer, action, now, pos = null, volume = null, reported = null, rows = [], songs = [] }) {
     const item = layer ? live?.[layer] : null;
     if (!item) return null;
     const from = startFrom(live, item) || startLookup(rows)(item);
     const length = reported || item.duration || null;
     // Over: Tocar plays it again from its start.
     if (action === "toggle" && playerOver(live, layer, now, length)) return ["transport", { layer, action: "play", time: from }];
-    const duration = end || length;
+    // Where the bar ends: the Fim, never past the file's own end.
+    const whole = length || (followsItem(live.content?.follow, item) && live.content.follow.length) || null;
+    const fim = MOVES.has(action) ? endLength(live, item) || endLengthOf(item, endLookup(rows, songs)) : null;
+    const duration = fim && whole ? Math.min(fim, whole) : fim || whole;
     const at = pos ?? livePosition(item.playback, now);
     // −10 counts from the end, not from a clock that ran on past it.
     return fromOp(playerOp(live, layer, action, { pos: duration ? Math.min(at, duration) : at, duration, volume }), from);

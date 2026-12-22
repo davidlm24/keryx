@@ -54,7 +54,7 @@ test("a finished file: −10 counts from its end, not from the clock that ran on
     assert.equal(act(list, "back", now).audio.playback.position, LENGTH - 10);
 });
 
-test("while it plays: the buttons as they were, kept after the Início and within the end", () => {
+test("while it plays: the buttons as they were, kept after the Início and within the length", () => {
     const live = start("audio.show", { url, id: "m1" });
     const at = (sec) => T0 + sec * S;
     assert.equal(playerOver(live, "audio", at(100), LENGTH), false);
@@ -62,7 +62,6 @@ test("while it plays: the buttons as they were, kept after the Início and withi
     assert.equal(playerOver(live, "audio", at(241)), false, "nothing says how long it is");
     assert.equal(act(live, "toggle", at(100)).audio.playback.paused, true);
     assert.equal(act(live, "forward", at(100)).audio.playback.position, 110);
-    assert.equal(act(live, "forward", at(100), { end: 105 }).audio.playback.position, 105, "the Fim");
     const rows = [{ id: "m1", type: "audio", file_url: url, start_at: 30 }];
     assert.equal(act(live, "back", at(35), { rows }).audio.playback.position, 30);
     assert.equal(act(live, "prev", at(35), { rows }).audio.playback.position, 30);
@@ -83,4 +82,32 @@ test("Tocar todos that went round to the same file is playing: Space pauses it",
         assert.equal(playerOver(round, "media", now), false);
         assert.deepEqual(playerAct({ live: round, layer: "media", action: "toggle", now })[1].action, "pause");
     }
+});
+
+// The search's ±10 s and the phone's buttons ask with what they have, no end
+// of their own: the part the church cut stays cut on both sides (audit DEZ-015).
+test("±10 s from the search or the phone: never before the Início nor past the Fim", () => {
+    const at = (sec) => T0 + sec * S;
+    // A song's playback, its spoken introduction and its last part cut.
+    const song = applyOp(applyOp(emptyState(T0), "content.show", {
+        kind: "lyrics", title: "Hino", slides: [{ text: "a" }], starts: { url, at: 20 }, ends: { url, at: 180, fade: 3 },
+    }, T0), "audio.show", { url, title: "Hino" }, T0);
+    assert.equal(act(song, "back", at(22)).audio.playback.position, 20);
+    assert.equal(act(song, "forward", at(175)).audio.playback.position, 180, "not 185: it ended 5 s into the cut part");
+    assert.equal(act(song, "seek", at(100), { pos: 200 }).audio.playback.position, 180);
+    // Its lyrics taken off (Limpar): the Fim is still the song's.
+    const songs = [{ id: "s1", title: "Hino", audio_url: url, end_at: "180", end_fade: "3" }];
+    const sound = start("audio.show", { url, title: "Hino" });
+    assert.equal(act(sound, "forward", at(175), { songs }).audio.playback.position, 180);
+    // A Mídia file's own.
+    const rows = [{ id: "m1", type: "audio", file_url: url, start_at: 20, end_at: 180 }];
+    const file = start("audio.show", { url, id: "m1" });
+    assert.equal(act(file, "back", at(22), { rows }).audio.playback.position, 20);
+    assert.equal(act(file, "forward", at(175), { rows }).audio.playback.position, 180);
+    // A Fim marked past the file's length: the file's end.
+    assert.equal(act(file, "forward", at(235), { rows: [{ ...rows[0], end_at: 999 }] }).audio.playback.position, LENGTH);
+    // No length told yet: the song's own, else no end at all.
+    const followed = { ...song, content: { ...song.content, ends: null, follow: { source: "playback", url, length: 200 } } };
+    assert.equal(act(followed, "forward", at(195), { reported: null }).audio.playback.position, 200);
+    assert.equal(act(sound, "forward", at(195), { reported: null }).audio.playback.position, 205);
 });

@@ -272,7 +272,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const run = (action, extra) => {
         // The live clock: its play/pause is the follow's.
         if (clockOnly) { if (action === "toggle") followOp(followAction(follow)); return; }
-        const op = playerAct({ live: cur, layer, action, now: keryx.live.now(), reported, end: fileEnd, rows: library.media, ...extra });
+        const op = playerAct({ live: cur, layer, action, now: keryx.live.now(), reported, rows: library.media, songs: library.songs, ...extra });
         if (op) c.callOp(op[0], op[1]).catch(() => {});
     };
     const off = !item;
@@ -291,7 +291,7 @@ export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
         return () => clearTimeout(t);
     }, [scrub]);
     const seekTo = (t) => {
-        const op = canSeek ? playerAct({ live: cur, layer, action: "seek", now: keryx.live.now(), pos: t + from, reported, end: fileEnd, rows: library.media }) : null;
+        const op = canSeek ? playerAct({ live: cur, layer, action: "seek", now: keryx.live.now(), pos: t + from, reported, rows: library.media, songs: library.songs }) : null;
         if (!op) { setScrub(null); return; }
         setScrub({ t: op[1].time - from, held: false, key: pbKey });
         c.callOp(op[0], op[1]).catch(() => setScrub(null));
