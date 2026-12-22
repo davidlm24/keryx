@@ -73,8 +73,12 @@ test("the church's active culto is the one listed, before its first item and ove
     assert.equal(listedService("", null), null);
 });
 
-test("hasItems: whether the Setlist listed has anything to send, null while it is not known", () => {
-    assert.equal(hasItems(null), null);
+test("hasItems: whether the Setlist listed has anything to send, null with none to list yet, undefined while it is being read", () => {
+    assert.equal(hasItems(null, listedService("", null)), null);
+    // The culto is known and its items did not come yet (a tablet just opened
+    // mid-service, a slow Wi-Fi), or the live state itself did not.
+    assert.equal(hasItems(null, listedService("B", null)), undefined);
+    assert.equal(hasItems(null, undefined), undefined);
     assert.equal(hasItems([]), false);
     assert.equal(hasItems([{ id: "s", type: "SECTION" }, { id: "x", enabled: false }]), false);
     assert.equal(hasItems([{ id: "a" }]), true);

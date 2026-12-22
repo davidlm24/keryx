@@ -15,7 +15,7 @@ function useServiceId(live) {
         if (!itemId) { setFromItem(null); return undefined; }
         return liveRead(() => keryx.entities.ServiceItem.get(itemId), (it) => setFromItem(it?.serviceId || null));
     }, [itemId]);
-    return live && listedService(active, live.session, fromItem);
+    return live ? listedService(active, live.session, fromItem) : undefined;
 }
 
 // The service's items, from the database (a network screen reads it like the
@@ -34,10 +34,11 @@ function useServiceItems(serviceId) {
 // What comes next in the church's Setlist, for the Pastor and Palco screens
 // (PastorScreen's "Próximo", a layout's "Próximos da Setlist"): the playable
 // items after the one on air, up to `count`, and whether that Setlist has
-// any (hasItems: null while it is not known; layouts.js noItemsText).
+// any (hasItems; layouts.js noItemsText).
 export function useUpcoming(live, count = 10) {
     const session = live?.session || null;
-    const items = useServiceItems(useServiceId(live));
+    const serviceId = useServiceId(live);
+    const items = useServiceItems(serviceId);
     const upcoming = useMemo(() => nextItems(items, session, count), [items, session, count]);
-    return { upcoming, hasService: hasItems(items) };
+    return { upcoming, hasService: hasItems(items, serviceId) };
 }

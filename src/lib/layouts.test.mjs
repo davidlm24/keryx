@@ -178,7 +178,8 @@ test("nothing to list: the end of the Setlist, an empty one, or one not known ye
     assert.equal(says(false), "A Setlist está vazia.");
     // No culto active and nothing sent: the console's shared Setlist, not known here.
     assert.equal(says(null), "A lista aparece quando o primeiro item for ao ar.");
-    assert.equal(noItemsText(layoutContext({ live: null, now: T0 })), says(null));
+    // Still being read, maybe with an item on air: no sentence that may be false.
+    assert.equal(noItemsText(layoutContext({ live: null, now: T0 })), "");
 });
 
 test("snapRect: edges, centre and other elements", () => {

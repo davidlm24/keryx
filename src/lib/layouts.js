@@ -540,9 +540,10 @@ export function fillLook(el) {
 // The next Setlist items an element lists.
 export const elementItems = (el, ctx) => ctx.upcoming.slice(0, Math.max(1, el.props.count || 1));
 // What the list says with none: the end of it, an empty one, or one this
-// screen does not know yet (no culto active and nothing sent: useUpcoming).
+// screen does not know yet (null: no culto active and nothing sent); nothing
+// while it is being read (undefined: something may be on air) — useUpcoming.
 export const noItemsText = ({ hasService }) => (hasService ? "Fim da setlist."
-    : hasService === false ? "A Setlist está vazia." : "A lista aparece quando o primeiro item for ao ar.");
+    : hasService === false ? "A Setlist está vazia." : hasService === null ? "A lista aparece quando o primeiro item for ao ar." : "");
 
 // Whether an element has anything to draw now: a text element with a
 // string, a chords block with chords, dots with more than one slide, a logo

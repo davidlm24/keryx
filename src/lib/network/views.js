@@ -34,8 +34,9 @@ export const standbyView = (live) => (live
 // cannot look up: the last item sent's (`fromItem`), else the session's.
 export const listedService = (active, session, fromItem) => active || fromItem || session?.serviceId || null;
 
-// Whether that Setlist has anything to send; null while it is not known.
-export const hasItems = (items) => (items ? playableItems(items).length > 0 : null);
+// Whether that Setlist has anything to send: null with none to list yet
+// (listedService's null), undefined while it is being read.
+export const hasItems = (items, serviceId) => (items ? playableItems(items).length > 0 : serviceId === null ? null : undefined);
 
 // The pastor's "next" in the service: the playable items after the one on
 // air (the session's item, else its position `itemIndex`), at most `count`.
