@@ -14,8 +14,9 @@ import { ClientError } from "@/api/errors";
 import { BIBLE_VERSIONS, bookNumber, editionPlan, readByPlan } from "@/lib/bibleBooks";
 import { editionList, installedFor, missingTestament } from "@/lib/bibleEditions";
 import { searchTerms, anchorTerm } from "@/lib/bibleSearch";
+import { createChapterCache } from "@/lib/bibleCache";
 
-const ONLINE_CACHE_PREFIX = "bible_";
+const onlineCache = createChapterCache(() => localStorage);
 
 const versionInfo = (id) => BIBLE_VERSIONS.find((v) => v.id === id);
 
@@ -26,6 +27,7 @@ export async function installedVersions({ refresh = false } = {}) {
     if (!installedCache || refresh) {
         const res = await window.keryxDesktop.bible.status();
         installedCache = res.error ? {} : res.data;
+        onlineCache.tidy(Object.keys(installedCache));
     }
     return installedCache;
 }
@@ -71,14 +73,10 @@ export async function editionInfo(id) {
 
 // One chapter from the internet: { verses } or { error } (why it could not
 // be read: no internet, the service down…), or null when the edition has no
-// online source. The cache's key changed with the source (bolls.life text,
-// without the old service's), so nothing read from the old one is reused.
+// online source. What was read before is kept here (bibleCache.js).
 async function fetchOnline(version, book, chapter) {
-    const key = `${ONLINE_CACHE_PREFIX}b_${version}_${book}_${chapter}`;
-    try {
-        const cached = JSON.parse(localStorage.getItem(key) || "null");
-        if (Array.isArray(cached) && cached.length) return { verses: cached };
-    } catch { /* ignore a bad cache entry */ }
+    const cached = onlineCache.read(version, book, chapter);
+    if (cached) return { verses: cached };
 
     const code = versionInfo(version)?.online;
     const number = bookNumber(book);
@@ -90,7 +88,7 @@ async function fetchOnline(version, book, chapter) {
         const res = await window.keryxDesktop.bible.onlineChapter(code, number, chapter);
         if (res.error) return { error: res.error.message.replace(/\.$/, "") };
         if (!res.data.length) return { error: "o capítulo não existe nesta edição" };
-        try { localStorage.setItem(key, JSON.stringify(res.data)); } catch { /* the cache is a convenience */ }
+        onlineCache.save(version, book, chapter, res.data);
         return { verses: res.data };
     } catch (err) {
         return { error: err?.message || "não respondeu" };
