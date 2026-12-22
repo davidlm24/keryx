@@ -40,6 +40,7 @@ import { cleanSourceUrl, sourceLink, mediaInfoPatch, DESCRIPTION_MAX, TITLE_MAX 
 import { getYouTubeId } from "@/utils/youtube";
 import TakesList, { JoinTakesDialog, useTakeActions } from "./MediaTakes";
 import { canHaveTakes, canJoin, defaultTake, takesOf, takesCount, takesTip } from "@/lib/console/mediaTakes";
+import { orGone } from "@/lib/console/rowSave";
 
 const CATS = [["todas", "Todas"], ["video", "Vídeos"], ["image", "Imagens"], ["audio", "Áudios"], ["doc", "Apresentações"]];
 const inCat = (m, cat) => cat === "todas" || (cat === "image" ? m.type === "image" || m.type === "gif" : cat === "doc" ? m.type === "pdf" || m.type === "powerpoint" : m.type === cat);
@@ -317,10 +318,10 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             else {
                 // Read again after the copy (it may take minutes): a row written
                 // meanwhile (the star, a still, another computer) refused the new file.
-                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => keryx.entities.Song.get(song.id))]);
+                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => orGone(keryx.entities.Song.get(song.id)))]);
                 await keryx.entities.Media.saveTimeline([
                     { entity: "Media", id: m.id, stamp: row.updated_date, patch },
-                    ...tied.filter((song) => song.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
+                    ...tied.filter((song) => song?.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
                 ]);
             }
             c.say(`${m.title}: arquivo encontrado.`);

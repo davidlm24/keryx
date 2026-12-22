@@ -546,8 +546,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             // air would refuse the whole save by its play count.
             let agreed = false;
             const fileChanges = async () => {
-                if (!source) return { rows: [], patch: cutPatch(song, nextCut) };
-                const now = await keryx.entities.Media.get(source.id);
+                const now = source && await orGone(keryx.entities.Media.get(source.id));
+                if (!now) return { rows: [], patch: cutPatch(song, nextCut) };
                 const over = fileOver(source, now, {}, nextCut, { timed: true });
                 if (over.clash && !agreed && !(agreed = await ask(fileQuestion(now, over.clash)))) return null;
                 const cutToo = { patch: cutPatch(song, over.cut) };
