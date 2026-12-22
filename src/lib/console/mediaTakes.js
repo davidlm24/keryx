@@ -320,8 +320,10 @@ export function splitTake(m, takeId) {
     const t = takesOf(m).find((x) => x.id === takeId);
     if (!t || takesOf(m).length < 2) return null;
     const label = takeLabel(t);
+    // The versions share the row's Início and Fim: the row it becomes keeps them.
+    const cut = Object.fromEntries(["start_at", "end_at", "end_fade"].filter((k) => m[k] !== null && m[k] !== undefined && m[k] !== "").map((k) => [k, m[k]]));
     return {
         patch: removeTake(m, takeId),
-        row: { title: `${m.title || "Arquivo"}${label ? ` · ${label}` : ""}`, type: m.type, file_url: t.file_url, duration: t.duration || 0, category: m.category || "Outros" },
+        row: { title: `${m.title || "Arquivo"}${label ? ` · ${label}` : ""}`, type: m.type, file_url: t.file_url, duration: t.duration || 0, category: m.category || "Outros", ...cut },
     };
 }
