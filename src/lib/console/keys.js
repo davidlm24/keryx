@@ -122,6 +122,7 @@ const SHORTCUTS_MID = [
 // Not liveAction's: the lists' (gridNav.js, multiSelect.js, dropOrder.js),
 // the pages' own, the menu bar's (menuNav.js) and the search's.
 const SHORTCUTS_LISTS = [
+    { keys: "Enter  ↓", label: "Na busca da Biblioteca: pôr a primeira na prévia / entrar na lista", action: null, probe: null },
     { keys: FIXED_HINTS.rename, label: "Renomear a linha em foco, ou editar o slide", action: null, probe: null },
     { keys: FIXED_HINTS.delete, label: "Excluir ou tirar o que está marcado (pergunta)", action: null, probe: null },
     { keys: "Ctrl+A", label: "Marcar a lista toda (Ctrl ou Shift + clique: vários)", action: null, probe: null },

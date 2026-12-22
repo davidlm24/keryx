@@ -21,6 +21,7 @@ import CodecMark from "@/components/console/CodecMark";
 import { isYouTubeRow, jobMeta, jobFraction } from "@/lib/youtubeLinks";
 import { downloadToMedia, useYouTubeJobs } from "@/hooks/useYouTubeJobs";
 import { findSongs, findMedia, findCopies } from "@/lib/console/rowSearch";
+import { walkList, enterAgain } from "@/lib/console/listWalk";
 import { importMediaFiles, importSummary, pickRepeats } from "@/lib/mediaImport";
 import { useExportVideo } from "./ExportVideoDialog";
 import { editsInWindow } from "@/lib/console/mediaEdit";
@@ -253,9 +254,11 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const mediaKinds = libMediaKinds(tab, shownIds);
 
     // What the tab on screen lists, after its search (and ☆), in order.
-    const songsShown = useMemo(() => (tab === "letras" ? findSongs(favOnly ? data.songs.filter((s) => s.is_favorite) : data.songs, ql) : NONE), [tab, data.songs, favOnly, ql]);
+    const songsFor = (text) => findSongs(favOnly ? data.songs.filter((s) => s.is_favorite) : data.songs, text);
+    const mediaFor = (text) => findMedia(data.media.filter((m) => mediaKinds.includes(m.type)), text);
+    const songsShown = useMemo(() => (tab === "letras" ? songsFor(ql) : NONE), [tab, data.songs, favOnly, ql]); // eslint-disable-line react-hooks/exhaustive-deps
     const mediaKindsKey = (mediaKinds || []).join();
-    const mediaShown = useMemo(() => (mediaKinds ? findMedia(data.media.filter((m) => mediaKinds.includes(m.type)), ql) : NONE), [mediaKindsKey, data.media, ql]); // eslint-disable-line react-hooks/exhaustive-deps
+    const mediaShown = useMemo(() => (mediaKinds ? mediaFor(ql) : NONE), [mediaKindsKey, data.media, ql]); // eslint-disable-line react-hooks/exhaustive-deps
     const listRows = tab === "letras" ? songsShown : mediaKinds ? mediaShown : NONE;
     const allRows = tab === "letras" ? data.songs : mediaKinds ? data.media : NONE;
 
@@ -346,12 +349,53 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         menuItem("excluir", { onSelect: () => removeRows([m]) }),
         onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageOfRow(m)) }),
     ] }));
+    // The search and the list from the keyboard (listWalk.js, mark 14 = A).
+    const search = useRef(null);
+    const entered = useRef(null); // the row the key before this one prepared
+    const looking = useRef(false); // in the list by ↓ from the search, no Enter yet
+    // The rows on screen, and the folders' headers among them.
+    const walkable = () => [...(listBox.current?.querySelectorAll(".kx-row:not(.is-copying), .lib-folder") || [])];
+    const walk = (e, at, rows) => {
+        const to = walkList(e, at, rows.length, { looking: looking.current });
+        if (to === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        looking.current = to >= 0 && (at < 0 || looking.current);
+        (to < 0 ? search.current : rows[to])?.focus();
+    };
+    const firstOf = (text) => (tab === "letras" ? songsFor(text) : mediaKinds ? mediaFor(text) : NONE)[0];
+    const searchKey = (e) => {
+        if (e.key !== "Enter") { walk(e, -1, walkable()); return; }
+        // What is typed now: the list follows a moment behind. It is only
+        // prepared; the focus leaves the field, so the next Enter sends it.
+        const row = q.trim() && !e.repeat && !e.nativeEvent.isComposing && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey ? firstOf(q) : null;
+        if (!row) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.blur();
+        if (listBox.current) listBox.current.scrollTop = 0;
+        onPrepare(stageOfRow(row)); // the marks of a selection stay
+    };
+    // A row in focus (Tab, ↓), never one of its buttons (but for Esc).
+    const listWalk = (e) => {
+        const rows = walkable();
+        const at = rows.indexOf(e.key === "Escape" ? e.target.closest(".kx-row, .lib-folder") : e.target);
+        if (at >= 0) walk(e, at, rows);
+        if (!e.defaultPrevented) listKeys(e);
+    };
+    const inPrev = (row) => Boolean(prevId) && (prevId === stageOfRow(row)?.id || (tab !== "letras" && syncedSongsForMedia(row, data.songs).some((s) => prevId === `song:${s.id}`)));
     // What the rows do, always this render's (they keep only the ref).
     acts.current = {
         stage: stageOfRow,
         // A selection click marks (and prepares nothing); a plain one clears
         // what was marked and prepares, as always.
-        click: (row, e) => { if (!ms.click(row.id, e)) onPrepare(stageOfRow(row)); },
+        click: (row, e) => {
+            looking.current = false;
+            if (ms.click(row.id, e) || e?.repeat) return;
+            const sends = enterAgain(e, { id: row.id, last: entered.current, inPrev: inPrev(row) });
+            entered.current = e?.type === "keydown" && !sends ? row.id : null;
+            if (sends && onGo) onGo(c.prev); else onPrepare(stageOfRow(row));
+        },
         go: (row) => { if (!ms.picking) onGo(stageOfRow(row)); },
         menu: (row, e) => (tab === "letras" ? songMenu : mediaMenu)(row)(e),
         // Dragging a marked row with others marked takes them all (Rodada O2).
@@ -405,7 +449,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
             <TabRow tabs={tabs} active={tab} onPick={setTab} />
 
             <div className="searchrow">
-                <Field value={q} onChange={setQ} placeholder="Buscar…" />
+                <Field inputRef={search} value={q} onChange={setQ} placeholder="Buscar…" onKeyDown={searchKey} inputProps={{ onFocus: () => { looking.current = false; } }} />
                 {tab === "letras" && <IconBtn name="star" on={favOnly} title={favOnly ? "Mostrar todas" : "Só favoritas"} aria-label="Só favoritas" onClick={() => setFavOnly((f) => !f)} />}
                 {groupable && <IconBtn name="folder" on={grouped} className={grouped && ql ? "is-dim" : ""} title={grouped ? (ql ? "Em pastas · a busca mostra a lista inteira" : "Mostrar sem pastas") : "Agrupar em pastas"} aria-label="Agrupar em pastas" onClick={() => fold.onGroup(tab, !grouped)} />}
             </div>
@@ -413,7 +457,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
             {tab === "letras" && (() => {
                 const songs = songsShown;
                 return (
-                    <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                    <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listWalk}>
                         {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${late}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
                             <span className="lib-empty-actions">
                                 {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
@@ -451,7 +495,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         {audios.length > 1 && (
                             <div className="listhead"><span className="kx-section">Áudios <span className="kx-count">· {audios.length}</span></span><span style={{ flex: 1 }} /><Btn small onClick={() => onPrepare(stageFromAudioList(audios))} title="Preparar uma sequência no canal de áudio, sem as letras">Só áudio · todos</Btn></div>
                         )}
-                        <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                        <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listWalk}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
                             {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${late}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
                                 {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}
