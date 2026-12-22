@@ -228,7 +228,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                                             <React.Fragment key={key}><span className="k">{label}</span><input className="pl-input" defaultValue={cls[key] || ""} aria-label={label} onBlur={(e) => e.target.value !== (cls[key] || "") && saveClass({ [key]: e.target.value })} /></React.Fragment>
                                         ))}
                                         <span />
-                                        <span><Btn small onClick={removeClass}>Excluir turma…</Btn></span>
+                                        <span><Btn small onClick={() => removeClass()}>Excluir turma…</Btn></span>
                                     </div>
                                 </CfgGroup>
                                 <div className="listhead"><span className="kx-section">Alunos <span className="kx-count">· {(cls.students || []).length} · {presentCount(cls, today)} presentes hoje</span></span></div>

@@ -163,6 +163,14 @@ test("delete returns success and is quiet for missing ids", () => {
     assert.equal(s.call("Song", "list", []).length, 0);
 });
 
+// DEZ-173: a caller with no id was told "success" and said "excluída" over a row still there.
+test("delete with no id at all is refused, never a quiet success", () => {
+    const s = fresh();
+    s.call("BibleSchoolClass", "create", [{ name: "Jovens" }]);
+    for (const id of [undefined, null, ""]) assert.throws(() => s.call("BibleSchoolClass", "delete", [id]), { status: 400 }, String(id));
+    assert.equal(s.call("BibleSchoolClass", "list", []).length, 1);
+});
+
 test("change events: create, update, delete carry the whole row", () => {
     const s = fresh();
     const events = [];

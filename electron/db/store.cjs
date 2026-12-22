@@ -638,6 +638,8 @@ function createStore({ file, schema, log = console.warn }) {
             return updated;
         },
         delete(entity, def, [id]) {
+            // An unknown id is quiet (Base44), no id at all is a caller's mistake.
+            if (id === undefined || id === null || id === "") throw new StoreError("Registro não encontrado.", 400);
             const old = getRow(def, id);
             if (old) {
                 transaction(() => {
