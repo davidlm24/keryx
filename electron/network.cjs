@@ -16,7 +16,7 @@ const PIN = /^\d{4,8}$/;
 const newRemoteCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, "0");
 const newRemoteSecret = () => crypto.randomBytes(32).toString("hex");
 
-function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null }) {
+function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null, onClients }) {
     if (port === undefined || Number.isNaN(port)) port = DEFAULT_PORT;
     const config = () => {
         const saved = settings.get(SETTINGS_KEY, {}) || {};
@@ -46,7 +46,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         pages: NETWORK_SCREENS.map((s) => s.path),
         log: (m) => logger.warn(m),
     });
-    const lan = createLanServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m) });
+    const lan = createLanServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, onClients, log: (m) => logger.warn(m) });
     // Whether Windows lets the phones in on this network (firewall.cjs).
     const firewall = createFirewall({ log: (m) => logger.warn(m) });
     // The controle remoto's settings ("network".remote): on/off, its code and

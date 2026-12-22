@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, safeStorage, screen, session, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell } = require("electron");
 const { startStaticServer, MEDIA_PREFIX } = require("./server.cjs");
 const { createStore } = require("./db/store.cjs");
 const { registerDataIpc } = require("./data-ipc.cjs");
@@ -20,6 +20,7 @@ const { createCheckSchedule } = require("./updateSchedule.cjs");
 const { createNotifications } = require("./notifications.cjs");
 const { createSystem } = require("./system.cjs");
 const { createNetwork } = require("./network.cjs");
+const { createNetworkAwake } = require("./networkAwake.cjs");
 const { remoteReads, relayRole } = require("./lan.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createRunMarker } = require("./runMarker.cjs");
@@ -839,8 +840,10 @@ app.whenReady().then(async () => {
     if (splash) await splash.step("network");
     // Tablets and TVs on the church network (off until enabled in Settings).
     // KERYX_LAN_PORT=0 lets a smoke run use a free port.
+    const networkAwake = createNetworkAwake({ blocker: powerSaveBlocker, log: (m) => logger.warn(m) });
     network = createNetwork({
         onRemote,
+        onClients: networkAwake.clients,
         store,
         live,
         settings,

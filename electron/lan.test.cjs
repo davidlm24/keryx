@@ -10,7 +10,7 @@ const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createDevices, hashOf } = require("./phoneDevices.cjs");
 
-async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, diskRefuses = false } = {}) {
+async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, diskRefuses = false, onClients } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lan-"));
     const dist = path.join(root, "dist");
     fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
@@ -31,7 +31,7 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
     const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { if (diskRefuses) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
-    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs });
+    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, onClients });
     return { lan, store, live, cfg, devices };
 }
 
@@ -991,4 +991,22 @@ test("parear: with a disk that refuses every save the paired phone still opens i
     assert.equal(stream.status, 200);
     assert.equal(f.lan.clients()[0].deviceId, row.id);
     await stream.body.cancel();
+});
+
+test("the server says how many screens and phones are connected as they come and go (DEZ-032)", async (t) => {
+    const counts = [];
+    const f = await started(undefined, { onClients: (n) => counts.push(n) });
+    t.after(() => f.lan.stop());
+    const open = async () => { const c = new AbortController(); const res = await fetch(`${f.base}/api/events?screen=/StageView`, { signal: c.signal }); assert.equal(res.status, 200); return c; };
+    const until = async (n) => { for (let i = 0; i < 100 && counts.at(-1) !== n; i += 1) await new Promise((r) => setTimeout(r, 10)); return counts.at(-1); };
+    const a = await open();
+    const b = await open();
+    assert.deepEqual(counts, [1, 2]);
+    a.abort();
+    assert.equal(await until(1), 1);
+    b.abort();
+    assert.equal(await until(0), 0);
+    await open().catch(() => {});
+    f.lan.stop();
+    assert.equal(await until(0), 0, "turned off: nobody is connected");
 });
