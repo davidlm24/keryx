@@ -121,7 +121,8 @@ export function readSongFile(name, raw, { lines = 0 } = {}) {
 // What the import will do, file by file: one item per song (ok, or
 // repeated — already in the library or earlier in this import, by songKey)
 // and one per file that gave none (bad, with the reason). files: [{ name,
-// format, rows } | { name, error }]. -> { items, counts }
+// format, rows } | { name, error }]. A row's `check` (holyrics.js: a repeat
+// to look at) goes on the item, never into the library. -> { items, counts }
 export function importPlan(files, existing = []) {
     const library = new Set(existing.map(songKey));
     const seen = new Set();
@@ -131,11 +132,11 @@ export function importPlan(files, existing = []) {
             items.push({ key: `${i}`, status: "bad", title: f.name, reason: f.error || "nenhuma letra encontrada", format: f.format || "" });
             return;
         }
-        f.rows.forEach((row, j) => {
+        f.rows.forEach(({ check, ...row }, j) => {
             const k = songKey(row);
             const where = library.has(k) ? "library" : seen.has(k) ? "import" : "";
             seen.add(k);
-            items.push({ key: `${i}:${j}`, status: where ? "repeated" : "ok", where, title: row.title, row, format: f.format, file: f.name });
+            items.push({ key: `${i}:${j}`, status: where ? "repeated" : "ok", where, title: row.title, row, format: f.format, file: f.name, ...(check ? { check } : {}) });
         });
     });
     const counts = { ok: 0, repeated: 0, bad: 0 };
@@ -192,12 +193,14 @@ export function splitRepeated(rows, existing = []) {
     return { fresh, repeated };
 }
 
-// The toast after an import. bad: ["nome (motivo)"].
-export function importSummary({ made = 0, repeated = 0, bad = [] }) {
+// The toast after an import. bad: ["nome (motivo)"]; check: the titles whose
+// repeated part KERYX could not be sure of.
+export function importSummary({ made = 0, repeated = 0, bad = [], check = [] }) {
     if (!made && !repeated) return `Nenhuma letra encontrada${bad.length ? ` · não deu: ${bad.join(", ")}` : ""}.`;
     const parts = [];
     if (made) parts.push(`${made} ${made === 1 ? "música importada" : "músicas importadas"}`);
     if (repeated) parts.push(`${repeated} ${repeated === 1 ? "já estava na biblioteca e ficou de fora" : "já estavam na biblioteca e ficaram de fora"}`);
+    if (made && check.length) parts.push(`confira as partes repetidas de ${check.slice(0, 3).join(", ")}${check.length > 3 ? ` e mais ${check.length - 3}` : ""}`);
     if (bad.length) parts.push(`não deu: ${bad.join(", ")}`);
     const text = `${parts.join(" · ")}.`;
     return text[0].toUpperCase() + text.slice(1);

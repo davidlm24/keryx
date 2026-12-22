@@ -55,6 +55,13 @@ export function partRow(row, { bare = false } = {}) {
     return ok && (!bars || b[2]) ? { name: b[1].trim(), bars } : null;
 }
 
+// A name as a file brought in gives it to the song: "REFRÃO" is "Refrão", any
+// other as it is written.
+export const tidyName = (name) => {
+    const s = String(name || "").replace(/\s+/g, " ").trim();
+    return s === s.toLocaleUpperCase("pt-BR") ? s.charAt(0) + s.slice(1).toLocaleLowerCase("pt-BR") : s;
+};
+
 // The lyrics in blocks: a blank line ends one, and so does a part's name
 // wherever it is (pasted lyrics often have no blank line above "[Refrão]").
 // -> [{ notes, head, name, bars, rows, inside? }]: the note rows above the

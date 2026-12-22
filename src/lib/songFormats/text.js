@@ -7,7 +7,7 @@
 // as they came in. Pure; songImport.js turns it into Song rows.
 import { isChordLine, isChordToken, hasInlineChords } from "../chords.js";
 import { chordLinesToInline } from "../cifra.js";
-import { isNoLyrics, partRow, readBlocks, sungText } from "../songParts.js";
+import { isNoLyrics, partRow, readBlocks, sungText, tidyName } from "../songParts.js";
 
 // ChordPro uses directives in braces: {title:}, {c:}, {soc}, {eoc}, {sov}, {eov}.
 export const isChordPro = (raw) => /\{(title|t|artist|c|soc|eoc|sov|eov|comment|start_of_chorus|end_of_chorus|start_of_verse|end_of_verse)(:|\})\s*/i.test(raw);
@@ -81,11 +81,6 @@ function takeHeading(blocks, { title, artist }) {
     return out;
 }
 
-// "REFRÃO" -> "Refrão"; any other name as it is written.
-const tidy = (name) => {
-    const s = name.replace(/\s+/g, " ").trim();
-    return s === s.toLocaleUpperCase("pt-BR") ? s.charAt(0) + s.slice(1).toLocaleLowerCase("pt-BR") : s;
-};
 // Bars played, not a part the next words belong to.
 const PLAYED = /^(intro|outro|final)(\s+\d+)?$/i;
 
@@ -104,7 +99,7 @@ export function parseSongText(raw, { title = "", artist = "" } = {}) {
     const out = [];
     let label = "";
     blocks.forEach((b, i) => {
-        const name = b.head ? tidy(b.name) : "";
+        const name = b.head ? tidyName(b.name) : "";
         const head = b.head ? [`[${name}]`] : [];
         // ChordPro's own "[G]  [D]" row stands for itself; bare chords go into the line under them.
         const over = b.rows.some((r) => isChordLine(r) && !(pro && hasInlineChords(r)));
