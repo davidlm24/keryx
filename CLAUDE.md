@@ -3215,7 +3215,9 @@ the warnings stay). **Menus
   Mídia**. A refusal on air (the player's `onError`, `LiveVideo onRefused`;
   the iframe stays hidden until it plays, so YouTube's error page never
   reaches a screen) takes the item off with `media.clear`/`video.clear`/
-  `media.advance` `{ refused: code, url }` → `live.refused` (Y4 = A); the
+  `media.advance` `{ refused: code, url }` → `live.refused` (Y4 = A; a file
+  that will not play too, since 2026-12-22: `src/lib/videoErrors.js`,
+  `useFileRefused`); the
   console says why with Baixar para a Mídia (`useYouTubeRefused`, a plain
   toast), the pill turns amber (`refusedNow`), the row and its Setlist items
   say "não toca pelo YouTube". **The download** is yt-dlp + ffmpeg **shipped in
@@ -3265,7 +3267,8 @@ the warnings stay). **Menus
   from hvcC/avcC/av1C/vpcC) on import and by `useCodecBackfill` (HTTP Range)
   into `Media.video_codec`/`video_bit_depth`/`video_chroma`. **A video that
   may freeze is refused, never converted** (owner's O11 = B, 2026-10-21:
-  `codecProblem` = HEVC, H.264 above 8 bits or not 4:2:0; a codec the reader
+  `codecProblem` = HEVC, H.264 above 8 bits or not 4:2:0, and what the
+  player never opens: AVI, WMV, FLV, MPEG, ProRes…; a codec the reader
   does not name passes) by `uploadFile` (mediaImport.js), **the one door
   for a file the operator picks** — the Mídia, the backgrounds, the song and
   aviso editors, an Escola material, a screen's design, Localizar…, the logo;

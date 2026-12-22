@@ -23,6 +23,8 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - Sending a song never writes the Song row: a play is one SongHistory row. A count on the Song dates the whole row again and, through the sync, undoes edits made elsewhere; `play_count` and `last_played_at` are old data, kept. (`deliver` in src/pages/Console.jsx; src/lib/songCounters.test.mjs)
 - A look value this KERYX does not know (a theme from a newer version) is dropped by itself and never refuses the send, or every song the theme dresses stays off the air. (`style` in shared/live-state.mjs)
 - A new kind of activity needs its entry in `REVEAL_WORDS`: the phone, the Púlpito and the Escola say from it what → does on that slide. (src/lib/revealWords.js; src/lib/network/remoteView.test.mjs)
+- Desfazer puts everything back in one change but keeps which layer went up first: the older items carry `ago`, and a song put back under a clip that its Fim left on air carries `than: "video"`. A clip with the same time as the text is read as the song's own, so a text and a clip sent apart never go back with one time. (`undoEndOps` in restore.js, `applyBatch` in shared/live-batch.mjs)
+- A question of the Escola covered by a video, a timer, an aviso or the video channel is not walked, and no row of the Escola page is green under it; ask `seenContent`. Under Tela preta and Logo the operator may still prepare. (school.js)
 
 ## Screens and clips
 
@@ -41,6 +43,8 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - Projeção, Letras, Vídeo and Avisos keep no clock and never pass `now` to OutputScreen: the whole screen would be drawn again every second. A new thing that counts time goes in `countsTime` (ScreenRenderer) or `layoutTicks` (a design), or it stands still. (src/components/screen/ScreenRenderer.jsx, src/lib/layouts.js)
 - YouTube's script not loading refuses the link only in the window with `watchStart` (the sound engine); every other one stays black and tries again every 10 s, so a TV without internet never takes the video off the others. YouTube's own error codes still refuse from any window of this computer. (src/utils/youtube.js, src/components/projection/LiveVideo.jsx)
 - An output on Automático whose monitor leaves waits hidden for that one, even with another free one that was there before: the church's screen would go to the wrong wall. It takes a monitor that was not connected before (the same projector under another id); a new Destino or reopening uses the free one. (outputs-manager.cjs, `autoScreens` in outputs.cjs)
+- What fades out in the sound engine goes through `stillFading`: a file that plays again takes the place of its fading copy, on any channel. One file, one player, or the church hears it twice. (src/lib/soundPlan.js)
+- The Próximos of the Pastor and the Palco list the church's active culto, from its first item before anything is sent, also when the session on air is another culto's. With none active it is the culto of the last item sent: a network screen cannot read Service rows. (`listedService`, `nextItems` in src/lib/network/views.js; consoleSetlist.test.mjs refuses the old words)
 
 ## A song's Início, Fim and marks
 
@@ -101,6 +105,12 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - A phone Sheet takes the focus only as it opens, never from a field inside it, and gives it back to its opener unless something else took it. Its effect must not depend on `onClose`, new at every render, or the keyboard closes while the person types. (src/lib/network/sheetFocus.js, src/components/network/remote/parts.jsx)
 - A live region is on the page before its words are, and never holds something that counts (clocks, percentages), or a screen reader misses the message or reads every second. (src/components/network/remote/; src/lib/network/liveRegions.test.mjs)
 
+## The console's lists
+
+- A row's stage is built when its drag starts or it is used, never while it is drawn: `stageDragProps` takes a function. Built for every row at every slide, it froze a big library. (dragStage.js)
+- The Biblioteca's rows are `React.memo`: a new thing a row shows is a prop that keeps its identity (never an inline function, object or glyph), and a new thing it does goes in `acts.current`. (Library.jsx; libraryRows.test.mjs)
+- Never change an array of rows in place, make a new one: `syncedSongsForMedia` indexes the songs once per array. (videoSound.js, listCache.js)
+
 ## Files that are missing
 
 - A song always goes on air with its lyrics: a playback or version that is gone or still coming is left out and said once. Only a Mídia item, whose file IS the item, is refused. A song row read straight from the store goes through `withFileState` before it becomes a stage, or it asks the screens for a file that is not here. (songStage.js; also remoteRunner.test.mjs)
@@ -108,6 +118,8 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - A papel de parede whose file is not here gives way: the culto's to the church's, then the Tela ociosa (`defaultFundo`). While the sync is still bringing the file, the one before stays only if the screens can draw it (`fundoWaits`), and a new Tela ociosa look waits for its file, or the screens go black. A gone Fundo leaves once nothing is over it (`fundoGone`), never past Travar telas or the padlock. (defaultFundo.js, `idleComing` in useConsole.js)
 - The church's logo without its file falls back to the one shipped with KERYX and is looked for again every 30 s. (src/hooks/useChurchLogo.js, src/lib/logoFile.js)
 - A font of the church cannot be deleted while a theme or an aviso names it, and Verificar tudo checks the fonts of both. A new kind of row with a `font_family` goes in `fontUsers` and `familiesInUse`. (fontUse.js)
+- A file that will not play is loaded once more, then reported by ONE window (`watchStart`) through `projection.refuse`, as `live.refused` = { layer, kind, id, url, title, code, at }. An AUDIO_RENDERER_ERROR is never the file's fault. A refused item is not `ended`: the Autoplay does not move on. (src/lib/videoErrors.js, fileRefused.js, src/components/projection/LiveVideo.jsx)
+- `codecProblem` also refuses on import what the player never opens ("never": AVI, WMV, FLV, MPEG, ProRes…) and looks inside MKV and WebM. A codec it does not name passes and is read again once per session, so a codec named later gets its mark. `VIDEO_NAME` is the one list of video file names. (src/lib/videoCodec.js)
 
 ## Database, backup and restore
 
@@ -197,3 +209,4 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - Older phones and TVs have no `color-mix`. In tokens.json one is compiled to the finished colour; in remote.css, net.css and layout.css a state drawn with it also needs a plain colour in the sheet's `@supports not` block. That block wins the ties, so its selectors must not catch a state that already had a plain colour. (scripts/ds-tokens.cjs; src/lib/stateColors.test.mjs, src/lib/designTokens.test.mjs)
 - In console.css one class names one thing: a second use of the name changes the first. The `container` shorthand replaces the names given before it, so a list that is also another container names both. (src/components/console/console.css; src/lib/cssCascade.test.mjs)
 - On the phone, the last child of `.rm-main.is-split` is `.rm-scroll` or `.rm-foot`: only those get the padding that keeps the list out from under the dock and the tab bar. (src/components/network/remote.css; no test)
+- Off-screen rows of `.lib-list` are skipped by the browser and count with the height their lines will have: a change to a row's height changes `contain-intrinsic-size` too. In a check read a row with `textContent`, never `innerText`, which is empty far off screen. (console.css; src/lib/cssCascade.test.mjs)
