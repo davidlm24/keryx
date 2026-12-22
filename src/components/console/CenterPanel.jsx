@@ -40,6 +40,9 @@ export function previewDoc(stage, cur, now, stamp) {
         try { return applyOp({ ...cur, locked: false, video: null }, "content.goTo", { index: stage.index }, now); } catch { return cur; }
     }
     const base = { ...emptyState(now), background: cur?.background || null, lockedLayers: cur?.lockedLayers || [], logo: cur?.logo || emptyState().logo, overlays: cur?.overlays || [] };
+    // A timer covers the item on air without taking it off: a Projeção whose
+    // drawing keeps the timer in a corner goes on showing it (DEZ-296).
+    if (stage.kind === "tool") Object.assign(base, { content: cur?.content || null, media: cur?.media || null });
     try {
         if (stage.video) return applyOp(base, "content.show", { title: stage.title, slides: [{ text: "" }] }, now);
         const [op, args] = stageOp(stage);
