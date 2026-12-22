@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow, fileLine } from "./plannerAdd.js";
 import { PPTX_HINT } from "../presentation.js";
+import { stageFromTool } from "./stage.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -108,6 +110,20 @@ test("the Timer form reads what the quick field reads, and a number alone as min
     for (const text of ["10 min", "5:30", "2,5 min"]) assert.equal(quickAddKind(text, songs).seconds, form(text), text);
     assert.deepEqual(timerRow(600), { type: "TIMER", title: "Timer 10 min", duration: 600 });
     assert.deepEqual(timerRow(330), { type: "TIMER", title: "Timer 5:30", duration: 330 });
+});
+
+test("a timer of the Setlist counts on air what it says, to the second (DEZ-163)", () => {
+    for (const seconds of [30, 150, 330, 600]) {
+        const row = timerRow(seconds);
+        const stage = stageFromTool("timer", { seconds: row.duration });
+        assert.equal(stage.title, row.title);
+        const { tool } = applyOp(emptyState(1000), stage.op, stage.args, 1000);
+        assert.equal(tool.endsAt - tool.startedAt, seconds * 1000, row.title);
+    }
+    assert.deepEqual(stageFromTool("timer", { minutes: 5 }), stageFromTool("timer", { seconds: 300 }), "a button's minutes are the same timer");
+    assert.equal(stageFromTool("timer").id, "tool:timer::5");
+    const build = readFileSync(new URL("../../components/console/useBuildStage.js", import.meta.url), "utf8");
+    assert.match(build, /stageFromTool\("timer", \{ seconds: item\.duration \|\| 300 \}\)/, "it was rounded to whole minutes there");
 });
 
 test("a PowerPoint or a file that is gone is listed with why, and never becomes an item (DEZ-167)", () => {

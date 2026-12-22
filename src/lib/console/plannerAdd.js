@@ -1,7 +1,7 @@
 import { referenceFrom } from "./quickRef.js";
 import { videoLink } from "../youtubeLinks.js";
 import { searchText } from "../searchText.js";
-import { formatDuration } from "../songImport.js";
+import { timerTitle } from "./stage.js";
 import { isPowerPoint, presentationMeta, PPTX_HINT } from "../presentation.js";
 
 // Planejar o culto's quick add and where a new item lands (owner 2026-11-30,
@@ -76,7 +76,7 @@ export function timerSeconds(value, { bare = false } = {}) {
     return seconds <= 3 * 60 * 60 ? seconds : 0;
 }
 // The setlist's row for it.
-export const timerRow = (seconds) => ({ type: "TIMER", title: `Timer ${seconds % 60 ? formatDuration(seconds) : `${seconds / 60} min`}`, duration: seconds });
+export const timerRow = (seconds) => ({ type: "TIMER", title: timerTitle(seconds), duration: seconds });
 
 // What the one field means. A song's own title wins over everything that
 // could read otherwise ("Salmo 91" the song is a song, not the psalm) — two
