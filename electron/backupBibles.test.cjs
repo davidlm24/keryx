@@ -160,6 +160,24 @@ test("a day restored on this computer, or on a new one, comes with its Bíblias"
     there.close();
 });
 
+test("a Bíblia corrected after the last backup is not taken for the one in the file, once an older day is restored", async () => {
+    const { data, dir, store, back } = await church("NVI", "BKJ");
+    const { file } = back();
+    await install(store, "BKJ", "corrigida"); // as many verses, no backup since
+    store.close();
+    await restoreInto(data, file);
+    const again = openAt(data);
+    const text = (db) => read(db, "SELECT text FROM bible_verse WHERE id = 'BKJ-0'")[0].text;
+    assert.match(text(path.join(data, "keryx.db")), /^corrigida/, "the one of this computer");
+    const next = () => runBackup({ store: again, dir, from: path.join(data, "keryx.db"), owner: "pc1", now: new Date(2026, 11, 9) });
+    assert.equal(next().whole, "");
+    assert.match(text(biblesFile(dir, "pc1")), /^corrigida/, "and the file has it too");
+    const kept = fs.statSync(biblesFile(dir, "pc1")).mtimeMs;
+    next();
+    assert.equal(fs.statSync(biblesFile(dir, "pc1")).mtimeMs, kept, "written once");
+    again.close();
+});
+
 test("a day copied alone says which Bíblias stayed behind; one from before, or Exportar tudo, has its own", async () => {
     const { data, dir, store, back } = await church("NVI", "BKJ");
     const { file } = back();

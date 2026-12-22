@@ -79,7 +79,7 @@ function copier({ DatabaseSync, fs, path, pathToFileURL }) {
             if (held) {
                 const cols = (at) => db.prepare(`PRAGMA ${at}.table_info(bible_verse)`).all().map((c) => c.name);
                 const list = cols("main").filter((c) => cols("old").includes(c)).map(quoted).join(", ");
-                db.exec(`INSERT OR IGNORE INTO main.bible_verse (${list}) SELECT ${list} FROM old.bible_verse WHERE version NOT IN (SELECT version FROM live.bible_verse)`);
+                db.exec(`INSERT OR IGNORE INTO main.bible_verse (${list}) SELECT ${list} FROM old.bible_verse WHERE version NOT IN (SELECT version FROM live.bible_verse WHERE version IS NOT NULL)`);
             }
             db.exec("CREATE TABLE keryx_bibles (editions TEXT)");
             db.prepare("INSERT INTO keryx_bibles (editions) VALUES (?)").run(JSON.stringify({ ...held, ...editions }));
@@ -161,7 +161,9 @@ function besideBackup(dbFile) {
 // A backup about to be restored (`staged`, KERYX's own copy of it) gets back
 // the editions it had: from the database it takes the place of (`live`), else
 // from the files beside it. A whole one, from before this, has its verses and
-// nothing is done. -> the siglas found nowhere.
+// nothing is done. Each comes with which install it is of there (editionsOf):
+// the day's own would say the file beside the copies holds a text that it does
+// not, and it would never be written there. -> the siglas found nowhere.
 function fillBibles({ staged, live = null, files = [] }) {
     const db = new DatabaseSync(staged);
     try {
@@ -172,6 +174,7 @@ function fillBibles({ staged, live = null, files = [] }) {
             return JSON.parse(said).filter((v) => !has.has(v));
         };
         const cols = (at) => db.prepare(`PRAGMA ${at}.table_info(bible_verse)`).all().map((c) => `"${c.name}"`);
+        const metaOf = (at, key) => JSON.parse(db.prepare(`SELECT value FROM ${at}._meta WHERE key = ?`).get(key)?.value || "{}") || {};
         for (const file of [live, ...files].filter((f) => f && fs.existsSync(f))) {
             if (!left().length) break;
             let attached = false;
@@ -180,10 +183,14 @@ function fillBibles({ staged, live = null, files = [] }) {
                 db.prepare("ATTACH ? AS source").run(file === live ? `${pathToFileURL(file).href}?mode=ro` : file);
                 attached = true;
                 // An edition still coming in there is not whole.
-                const busy = file === live ? JSON.parse(db.prepare("SELECT value FROM source._meta WHERE key = 'bible_swaps'").get()?.value || "{}") : {};
+                const busy = file === live ? metaOf("source", "bible_swaps") : {};
                 const list = cols("main").filter((c) => cols("source").includes(c)).join(", ");
                 const bring = db.prepare(`INSERT OR IGNORE INTO main.bible_verse (${list}) SELECT ${list} FROM source.bible_verse WHERE version = ?`);
-                for (const v of left().filter((x) => !busy[x])) bring.run(v);
+                const came = left().filter((v) => !busy[v] && bring.run(v).changes > 0);
+                if (!came.length) continue;
+                const installs = file === live ? metaOf("source", "bible_revs") : JSON.parse(db.prepare("SELECT editions FROM source.keryx_bibles").get().editions);
+                const revs = Object.fromEntries(came.map((v) => [v, String(installs[v] || "").split(" ").at(-1)])); // a file says "31105 <rev>"
+                db.prepare("INSERT OR REPLACE INTO main._meta (key, value) VALUES ('bible_revs', ?)").run(JSON.stringify({ ...metaOf("main", "bible_revs"), ...revs }));
             } catch (err) {
                 if (diskIsFull(err)) throw err; // one that does not open or read: the next one
             } finally {
