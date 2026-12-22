@@ -9,7 +9,7 @@ import { SIZE_PRESETS, sameSize, sizeCqw } from "../textSize.js";
 import { TRANSITIONS, NATURAL_MS } from "./look.js";
 import { steppedSize } from "./songSize.js";
 import { textBudget } from "./textBudget.js";
-import { STYLE_KEYS, layerLocked } from "../../../shared/live-state.mjs";
+import { STYLE_KEYS, layerLocked, layerHidden } from "../../../shared/live-state.mjs";
 
 // The six size presets, smallest first: what a song or an aviso chooses,
 // and the shortcuts beside a theme's free size (a number in cqw since the
@@ -273,14 +273,22 @@ export function themeAirOps(live, theme) {
     return ops;
 }
 
+// Whether a theme put on the air now has a Desfazer: with nothing on air there
+// is nothing to take back, and with the telas travadas it is refused (its
+// answer would wait behind the undo toast, toastQueue.js).
+export const themeTakesBack = (live) => Boolean(live?.content && !live.locked);
+
 // Desfazer of that: the look and the Fundo there were (`before`), while the
 // same item is on air and the Fundo is still the one the theme put there
-// (`after`: the state it left, null = it was refused; `live`: now).
+// (`after`: the state it left, null = it was refused; `live`: now). A Fundo
+// hidden by the eye is hidden again: background.set shows it.
 export function themeUndoOps(before, after, live) {
     if (!after || live?.content?.startedAt !== before?.content?.startedAt) return [];
     const ops = before.content ? [["content.update", { style: styleOnly(before.content.style) }]] : [];
-    if (sameFundo(live.background, after.background) && !sameFundo(before.background, after.background) && !layerLocked(live, "background")) {
-        ops.push(before.background ? ["background.set", before.background] : ["background.clear", {}]);
+    if (sameFundo(live.background, after.background) && !layerLocked(live, "background")) {
+        if (!sameFundo(before.background, after.background)) ops.push(before.background ? ["background.set", before.background] : ["background.clear", {}]);
+        const hid = (s) => layerHidden(s, "background");
+        if (before.background && hid(before) && !hid(after)) ops.push(["layers.hide", { layer: "background" }]);
     }
     return ops;
 }

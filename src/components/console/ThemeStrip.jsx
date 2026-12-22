@@ -93,7 +93,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     };
     const openThemeLibrary = async () => {
         const r = await pick({ accept: "theme", title: "Temas", value: current?.id || null });
-        if (r?.theme) pickTheme(c, r.theme);
+        if (r?.theme) inUse(r.theme);
     };
     // Right click on a theme: everything that can be done with it from here.
     const menu = useContextMenu();

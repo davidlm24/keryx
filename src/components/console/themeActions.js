@@ -1,5 +1,5 @@
 import { keryx } from "@/api/keryxClient";
-import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy, themeAirOps, themeUndoOps } from "@/lib/console/themes";
+import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy, themeAirOps, themeTakesBack, themeUndoOps } from "@/lib/console/themes";
 import { getPrefs, updateUser } from "@/hooks/useUser";
 
 // What clicking a theme does, shared by Camadas › Temas (ThemeStrip)
@@ -22,13 +22,14 @@ const airNow = (c) => keryx.live.current() || c.cur;
 // the look can be seen before it is used (owner's request 2026-10-13);
 // Enviar ao ar then applies it. -> with text on air, its Desfazer (UX-009):
 // the look, the Fundo and the theme in use of before, given the console as it
-// is by then; null otherwise.
+// is by then; null otherwise (locked too: refused, liveOps says why).
 export function pickTheme(c, theme) {
     if (!theme) return null;
     const before = airNow(c);
     if (!before?.content) { c.setThemeId(theme.id); c.setPrev(themeSampleStage(theme)); return null; }
     const was = c.themeId;
     const applied = applyThemeOnAir(c, theme);
+    if (!themeTakesBack(before)) return null;
     return async (now) => {
         const after = await applied;
         if (now.themeId === theme.id) now.setThemeId(was);

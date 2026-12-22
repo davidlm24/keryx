@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
-import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeUndoOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { applyOp, emptyState, layerHidden } from "../../../shared/live-state.mjs";
+import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeTakesBack, themeUndoOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
 import { songContent, passageContent } from "./content.js";
 import { sizeCqw } from "../textSize.js";
 
@@ -443,4 +443,26 @@ test("Desfazer of a theme clicked: the look and the Fundo that were there, never
     const next = applyOp(now, "content.show", { kind: "lyrics", title: "Outra", slides: [{ text: "a" }] }, 9);
     assert.deepEqual(themeUndoOps(before, now, next), [], "another item on air");
     assert.deepEqual(themeUndoOps(before, null, before), [], "refused: nothing to undo");
+});
+
+test("Desfazer of a theme hides again the Fundo the eye had hidden; it is not offered with the telas travadas (UX-009)", () => {
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo" }) };
+    const before = applyOp(sent(song, [NAVY, BIG], {}, "navy"), "layers.hide", { layer: "background" }, 2);
+    const now = after(before, themeAirOps(before, BIG));
+    assert.equal(layerHidden(now, "background"), false, "a new Fundo shows");
+    const undone = after(now, themeUndoOps(before, now, now));
+    assert.deepEqual([undone.background, layerHidden(undone, "background")], [before.background, true]);
+    // The same background in both themes: only the eye had changed.
+    const twin = { ...BIG, background: NAVY.background };
+    const same = after(before, themeAirOps(before, twin));
+    assert.equal(layerHidden(after(same, themeUndoOps(before, same, same)), "background"), true);
+    // Shown before: shown after.
+    const shown = applyOp(before, "layers.show", { layer: "background" }, 2);
+    const put = after(shown, themeAirOps(shown, BIG));
+    assert.equal(layerHidden(after(put, themeUndoOps(shown, put, put)), "background"), false);
+
+    assert.equal(themeTakesBack(before), true);
+    assert.equal(themeTakesBack({ ...before, locked: true }), false);
+    assert.equal(themeTakesBack(emptyState(0)), false);
+    assert.equal(themeTakesBack(null), false);
 });
