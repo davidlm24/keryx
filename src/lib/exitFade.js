@@ -79,11 +79,13 @@ export const ghostStart = (view, rev) => ({ rev, prev: view, base: view, since: 
 // `now`. `msOf(before, after)` says how long `before` fades out over
 // `after` (screenExitMs, videoExitMs). A change that fades nothing leaves a
 // ghost running; inside a burst the ghost is from the screen before the
-// burst, its start kept so it never jumps.
-export function ghostTrack(track, view, rev, msOf, now, enabled = true) {
+// burst, its start kept so it never jumps. `drawn`: the view on the screen
+// until this change, when it changed without one (what the output receives,
+// its settings): what fades out is what was there.
+export function ghostTrack(track, view, rev, msOf, now, enabled = true, drawn = track.prev) {
     if (rev === track.rev) return track;
     const burst = now - track.since < GHOST_BURST_MS;
-    const base = burst ? track.base : track.prev;
+    const base = burst ? track.base : drawn;
     const ms = enabled ? msOf(base, view) : 0;
     let ghost = track.ghost;
     if (ms > 0) {
