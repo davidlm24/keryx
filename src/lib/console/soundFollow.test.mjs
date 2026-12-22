@@ -78,6 +78,17 @@ test("the PC woke: the USB may be another connection now, so every element is se
     assert.deepEqual(music.asked, ["", MIXER]);
 });
 
+test("the computer's clock put right is no sleep: the music never passes by Windows' default for it", async (t) => {
+    const { element, list } = room(MIXER);
+    const music = element(MIXER);
+    let wall = 1_000_000;
+    t.mock.method(Date, "now", () => wall);
+    const follow = createSinkFollow({ sink: () => MIXER, elements: () => [music], devices: list });
+    wall += 10 * 60_000;
+    await follow.tick();
+    assert.deepEqual(music.asked, []);
+});
+
 test("Windows' default is Windows' business; another choice starts over; a list that cannot be read changes nothing", async () => {
     const { devices, element, list } = room();
     let sink = "";

@@ -21,8 +21,10 @@ async function put(el, sink, again) {
 }
 
 // sink() the device chosen ("" = Windows' default, which Windows moves by
-// itself), elements() this window's, devices() the computer's now.
-export function createSinkFollow({ sink, elements, devices, now = Date.now }) {
+// itself), elements() this window's, devices() the computer's now. now(): a
+// clock that only counts (through a sleep too, on Windows); the computer's
+// put right by minutes would read as one.
+export function createSinkFollow({ sink, elements, devices, now = () => performance.now() }) {
     let away = null; // the device chosen, while it was not on the list
     let last = now();
     const apply = (id, again = false) => Promise.all([...elements()].map((el) => put(el, id, again)));
