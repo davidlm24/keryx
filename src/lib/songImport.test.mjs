@@ -52,6 +52,7 @@ test("every importer names a stanza Estrofe; lyrics already saved keep their Ver
     // Written twice in a row it is one name; a longer name is the file's own.
     assert.equal(songFromText("Verso 1\n[Verso 1]\nlinha a\n\n[Refrão]\nr").lyrics, "[Estrofe 1]\nlinha a\n\n[Refrão]\nr");
     assert.equal(songFromText("[Verso final]\nlinha a").lyrics, "[Verso final]\nlinha a");
+    assert.equal(songFromText("[Verso 1]\na\n\n[Verso 2 (2x)]\nb").lyrics, "[Estrofe 1]\na\n\n[Estrofe 2 (2x)]\nb", "one song never says both words");
     const saved = "[Verso 1]\nlinha a\n\n[Refrão]\ncanto a";
     assert.deepEqual(songSlidesFor({ lyrics: saved }).slides.map((s) => s.label), ["Verso 1", "Refrão"]);
     const [json] = songsFromJson(JSON.stringify({ songs: [{ title: "Hino", lyrics: saved }] }));

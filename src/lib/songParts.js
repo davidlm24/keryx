@@ -62,7 +62,7 @@ export function partRow(row, { bare = false } = {}) {
 export const tidyName = (name) => {
     const s = String(name || "").replace(/\s+/g, " ").trim();
     const said = s === s.toLocaleUpperCase("pt-BR") ? s.charAt(0) + s.slice(1).toLocaleLowerCase("pt-BR") : s;
-    return said.replace(/^verso(?= ?\d*$)/i, "Estrofe");
+    return said.replace(/^verso(?= ?\d*( ?\(?(\d+x|x\d+|bis)\)?)?$)/i, "Estrofe");
 };
 
 // The lyrics in blocks: a blank line ends one, and so does a part's name
