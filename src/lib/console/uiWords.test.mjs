@@ -117,3 +117,14 @@ test("no English word but Autoplay, no layout for the console's panels (DEZ-243)
         [/Logo do console/, "Logo no canto"],
     ]), []);
 });
+
+// Salvar is the word; Gravar is recording (Marcar os tempos) and "Guardar no
+// culto…" the owner's own (U3). Remover is only for an output (saída).
+test("Salvar, Tirar and Adicionar, each for its own thing (UX-110)", () => {
+    assert.deepEqual(said([
+        [/(?:possível (?:guardar(?! no culto)|gravar)|"Guardando…|guardá-lo|para guardar um|Guardar (?!no culto))/, "salvar (or Adicionar à Mídia)", { only: ["src/components/", "src/pages/"] }],
+        [/Gravar (?:as marcas|o que está|por cima)|"O que gravar"/, "Salvar", { only: ["src/components/"] }],
+        [/"Remover|>Remover|PIN removido/, "Tirar", { only: ["src/components/console/settings/RedeSection.jsx"] }],
+    ]), []);
+    assert.doesNotMatch(read("src/components/editor/ThemeEditor.jsx"), /themeTitle = [^;]*Tema sem nome/, "never a caption: only menus, tooltips and a select");
+});

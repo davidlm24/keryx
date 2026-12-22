@@ -442,7 +442,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             const saved = await saveSongOver({
                 opened: opened?.rev,
                 read: async () => (isNew ? null : keryx.entities.Song.get(songId)),
-                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar o que está aqui por cima?`, ok: "Gravar por cima", danger: true }),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Salvar o que está aqui por cima?`, ok: "Salvar por cima", danger: true }),
                 changes: async (fresh) => [...((await fileChanges?.()) || []), { entity: "Song", id: isNew ? null : songId, stamp: fresh?.updated_date, patch: songWrite(data, isNew ? undefined : opened?.starred) }],
                 write: (rows) => keryx.entities.Media.saveTimeline(rows),
             });

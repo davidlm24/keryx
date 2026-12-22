@@ -68,7 +68,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
             await keryx.entities.Service.update(sid, { theme_id: t.id });
             c.setThemeId(t.id);
             c.say(`${named(t)} é o tema ${shared ? "da Setlist" : "do culto"}.`);
-        } catch (err) { c.say(err?.message || "Não foi possível gravar o tema do culto."); }
+        } catch (err) { c.say(err?.message || "Não foi possível salvar o tema do culto."); }
     };
     const edit = (id) => { const r = openEditor({ theme: id }); if (r?.error) c.say(r.error); };
     const chooseBg = async (t) => {

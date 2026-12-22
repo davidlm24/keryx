@@ -14,7 +14,7 @@ import { useSaveBackgroundPref } from "./settings/FundosGallery";
 const BLEND_OPTIONS = [["h", "Horiz.", { title: "Horizontal: da esquerda para a direita" }], ["v", "Vert.", { title: "Vertical: de cima para baixo" }], ["d", "Diag.", { title: "Diagonal" }], ["move", "Mover", { title: "Em movimento: duas manchas que se movem devagar" }]];
 
 const CATALOG_VIEWS = [["visible", "Catálogo"], ["favorites", "Favoritos"], ["hidden", "Ocultos"]];
-const EMPTY_CATALOG = { visible: "O catálogo está vazio. Veja os fundos ocultos.", favorites: "Marque uma estrela para guardar um favorito.", hidden: "Nenhum fundo oculto." };
+const EMPTY_CATALOG = { visible: "O catálogo está vazio. Veja os fundos ocultos.", favorites: "Marque uma estrela para salvar um favorito.", hidden: "Nenhum fundo oculto." };
 
 export function GeneratorTiles({ current, onPick, onHide, say }) {
     const prefs = useBackgroundPrefs();

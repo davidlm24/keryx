@@ -393,7 +393,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
 
     const others = [...themes].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"));
     const band = draft.text_box === "band";
-    const themeTitle = draft.name || (savedId.current ? "Tema sem nome" : "Novo tema");
+    // A saved theme with no name has no caption ("Tema sem nome" is for menus and selects).
+    const themeTitle = draft.name || (savedId.current ? "" : "Novo tema");
+    const caption = [themeTitle, dirty && "não salvo"].filter(Boolean).join(" · ");
     const pickTheme = (
         <select className="pl-input le-use" value={savedId.current || ""} onChange={(e) => switchTo(e.target.value || "new")} aria-label="Trocar de tema" title="Editar outro tema">
             {!savedId.current && <option value="">{themeTitle}</option>}
@@ -406,7 +408,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const body = (
         <>
             <div className="col nv-l" style={colAjustes.style}>
-                <Panel title={hosted ? "Tema" : <>Tema <span className="kx-count">· {themeTitle}{dirty ? " · não salvo" : ""}</span></>} actions={<>{pickTheme}{deleteBtn}</>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
+                <Panel title={hosted ? "Tema" : <>Tema {caption && <span className="kx-count">· {caption}</span>}</>} actions={<>{pickTheme}{deleteBtn}</>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {/* The text bar (Rodada P, P8-1 = A): everything about
                         the text, in one place (owner 2026-10-22: no group
                         below repeats it) — the font (its origin in the
@@ -614,7 +616,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     if (!hosted) return body;
     return (
         <>
-            <WinBar title="Editor de temas" sub={`${themeTitle}${dirty ? " · não salvo" : ""}`}
+            <WinBar title="Editor de temas" sub={caption}
                 actions={<>
                     <UndoRedo history={history} />
                     <Btn small onClick={() => leave()}>Cancelar</Btn>

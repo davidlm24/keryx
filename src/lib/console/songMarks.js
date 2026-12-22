@@ -200,7 +200,7 @@ export function marksPatch(song, lineStarts, extra = null, { total = null, byLin
     return patch;
 }
 
-// Editar vídeo › "Gravar por cima" (audit 2026-12-22, DEZ-305): the marks
+// Editar vídeo › "Salvar por cima" (audit 2026-12-22, DEZ-305): the marks
 // were made on the lyrics as the page opened them (`opened`), and the song
 // was saved elsewhere since (`fresh`: a line added with "Editar este
 // slide…", another computer). By position every slide after that line took

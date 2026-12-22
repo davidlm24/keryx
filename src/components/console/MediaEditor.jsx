@@ -233,7 +233,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
                 opened: input?.rev,
                 rev: marksRevision,
                 read: async () => (song ? keryx.entities.Song.get(song.id) : null),
-                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Salvar as marcas daqui por cima?`, ok: "Salvar por cima", danger: true }),
                 changes: changesOver,
                 write: (rows) => keryx.entities.Media.saveTimeline(rows),
             });
