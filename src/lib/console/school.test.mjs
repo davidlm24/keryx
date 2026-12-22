@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, teacherNotes, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -172,4 +172,20 @@ test("the question on air is the class's only while nothing covers it, a clip of
     for (const [op, args] of [["video.show", { kind: "youtube", url: "https://youtu.be/x" }], ["media.show", { kind: "video", url: "keryx-media://v.mp4" }], ["tool.show", { mode: "timer", durationMs: 60000 }], ["communication.show", { item: { text: "Oi" } }]]) assert.equal(seenContent(applyOp(quiz, op, args, 1)), null, op);
     assert.equal(seenContent(null), null);
     assert.equal(seenContent(emptyState(0)), null);
+});
+
+test("the teacher's notes on the console: the Prévia's, else those of what covers the screen, never the covered item's (DEZ-340)", () => {
+    const lesson = { title: "Quiz", index: 1, slides: [{ text: "Um" }, { text: "Dois", label: "Pergunta" }], stage: { notes: "Falar baixo", slide_notes: ["", "Atos 9"] } };
+    const quiz = { title: "Quiz", notes: "Falar baixo", slide: { label: "Pergunta", text: "Atos 9" } };
+    assert.deepEqual(teacherNotes(null, { content: lesson }), quiz);
+    const map = { kind: "image", title: "Viagens de Paulo", notes: "Mostrar Antioquia" };
+    assert.deepEqual(teacherNotes(null, { content: lesson, media: map }), { title: "Viagens de Paulo", notes: "Mostrar Antioquia", slide: null });
+    assert.deepEqual(teacherNotes(null, { media: map }), { title: "Viagens de Paulo", notes: "Mostrar Antioquia", slide: null });
+    assert.equal(teacherNotes(null, { content: lesson, media: { kind: "image", title: "Foto" } }), null, "a picture of the Mídia over the quiz: not the quiz's notes");
+    assert.equal(teacherNotes(null, { content: lesson, video: { kind: "youtube", title: "Clipe" } }), null);
+    // The Prévia first, a slide with no name by its number.
+    const prev = { title: "Outro", notes: "", index: 0, slides: [{ text: "A" }], slideNotes: ["Nota A"] };
+    assert.deepEqual(teacherNotes(prev, { content: lesson }), { title: "Outro", notes: "", slide: { label: "Slide 1", text: "Nota A" } });
+    assert.deepEqual(teacherNotes({ title: "Hino", slides: [], index: 0 }, { content: lesson }), quiz);
+    assert.equal(teacherNotes(null, null), null);
 });

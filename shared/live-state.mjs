@@ -493,6 +493,8 @@ function mediaItem(value) {
     if (value.id !== undefined && value.id !== null) out.id = text(value.id, "Id", { max: 200 });
     // A still of a video (Media.thumbnail_url), for previews that do not play it.
     if (value.poster) out.poster = text(value.poster, "Miniatura", { max: MAX_URL });
+    // An Escola material's notes: the console and the Palco, never the projector.
+    if (value.notes) out.notes = text(value.notes, "Notas", { max: MAX_LOOSE });
     return out;
 }
 
@@ -543,6 +545,7 @@ function carried(item, now) {
     if (item.duration != null) out.duration = item.duration;
     if (item.id != null) out.id = item.id;
     if (item.poster) out.poster = item.poster;
+    if (item.notes) out.notes = item.notes;
     const pb = item.playback;
     out.playback = { paused: Boolean(pb?.paused), position: livePosition(pb, now), at: now, volume: pb?.volume ?? 1 };
     out.shownAt = now;

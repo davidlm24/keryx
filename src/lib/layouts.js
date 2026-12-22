@@ -421,7 +421,7 @@ export function layoutContext({ live, now, upcoming = [], hasService, church = n
     return {
         ...base, video, videoTakes,
         content: { kind: "video", title }, slides: [], index: 0, song: { title }, intro: false, progress: null, presentation: false,
-        current: null, next: nextItem ? { text: nextItem.title || "" } : null, slideNote: "",
+        current: null, next: nextItem ? { text: nextItem.title || "" } : null, slideNote: "", mediaNotes: "",
         elapsed: video.playback ? Math.max(0, Math.floor(livePosition(video.playback, now))) : 0,
     };
 }
@@ -447,6 +447,8 @@ function baseContext({ live, now, upcoming, hasService, church, teacher }) {
         current: !content ? null : intro ? { text: "", label: "Introdução", intro: true } : slides[index] || null,
         next: !content ? null : intro ? slides[index] || null : slides[index + 1] || null,
         slideNote: content?.stage?.slide_notes?.[index] || "",
+        // An Escola picture's or video's own notes, for the teacher (DEZ-340).
+        mediaNotes: (teacher && live?.media?.notes) || "",
         elapsed: content?.startedAt ? Math.max(0, Math.floor((now - content.startedAt) / 1000)) : 0,
         running: session?.startedAt ? Math.max(0, Math.floor((now - session.startedAt) / 1000)) : null,
         tool,
@@ -464,7 +466,7 @@ export const slidePage = (slide) => (slide && !slide.text && typeof slide.image_
 
 // Whether an element shows now, by its rule.
 export function elementVisible(el, ctx) {
-    if (el.when === "content") return Boolean(ctx.content);
+    if (el.when === "content") return Boolean(ctx.content || (el.type === "notes" && ctx.mediaNotes));
     if (el.when === "tool") return Boolean(ctx.tool);
     if (el.when === "idle") return !ctx.content && !ctx.tool;
     if (el.when === "blank") return mainLayer(ctx.live) === "none" && !ctx.live?.video;
@@ -505,7 +507,7 @@ export function elementText(el, ctx) {
         case "song_key": return song.song_key ? String(song.song_key) : "";
         case "bpm": return song.bpm ? String(song.bpm) : "";
         case "song_time": return ctx.content ? formatSpan(ctx.elapsed) : "";
-        case "notes": return [song.musician_notes, ctx.slideNote].filter(Boolean).join("\n");
+        case "notes": return ctx.mediaNotes || [song.musician_notes, ctx.slideNote].filter(Boolean).join("\n");
         case "text": return el.props.text || "";
         default: return undefined;
     }

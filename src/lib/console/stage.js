@@ -171,7 +171,8 @@ export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
 // options and answer, revealed on the same slide: content.reveal), video and
 // image through the media layer. The teacher's notes ride along for the
 // console and the stage screen (content.stage.notes, and each question's in
-// content.stage.slide_notes), never the projector.
+// content.stage.slide_notes; a video's or a picture's on the media item,
+// DEZ-340), never the projector.
 export function stageFromMaterial(m) {
     const notes = String(m.description || "").trim();
     const meta = materialMeta(m);
@@ -179,7 +180,7 @@ export function stageFromMaterial(m) {
         const url = m.type === "video" ? m.video_url : m.image_url;
         if (!url) return { ...stageFromText(m.title || "Material", m.title || ""), id: `material:${m.id}`, meta, notes, missing: true };
         const s = stageFromMedia({ id: m.id, type: m.type, file_url: url, title: m.title || "" });
-        return { ...s, id: `material:${m.id}`, meta, notes };
+        return { ...s, args: notes ? { ...s.args, notes } : s.args, id: `material:${m.id}`, meta, notes };
     }
     const { slides, slideNotes } = materialStage(m);
     const style = { text_color: m.text_color || "", background_image: m.background_image || "", background_color: m.background_image ? "" : (m.background_color || "") };

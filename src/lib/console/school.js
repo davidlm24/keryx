@@ -161,6 +161,21 @@ export function materialMeta(m) {
 // channel's too), a timer or an aviso (DEZ-331, EXT-004).
 export const seenContent = (live) => (live?.content && !live.tool && !live.communication && !live.media && !live.video ? live.content : null);
 
+// The notes for the teacher that the console shows (TeacherNotes): the Prévia's
+// material and its question in hand, else those of what is on air. A video or
+// a picture over the text brings its own, or none: never those of the lesson
+// it covers (DEZ-340). -> { title, notes, slide: { label, text } | null } | null
+export function teacherNotes(prev, live) {
+    const slide = (list, i, slides) => (list?.[i] ? { label: slides?.[i]?.label || `Slide ${i + 1}`, text: list[i] } : null);
+    const said = (title, notes, note) => (notes || note ? { title, notes, slide: note } : null);
+    const own = prev && said(prev.title, prev.notes, slide(prev.slideNotes, prev.index, prev.slides));
+    if (own) return own;
+    const over = live?.media || live?.video;
+    if (over) return said(over.title, over.notes, null);
+    const c = live?.content;
+    return c ? said(c.title, c.stage?.notes, slide(c.stage?.slide_notes, c.index, c.slides)) : null;
+}
+
 // The Escola's Revelar button for the slide on air: what a click does now
 // (`to`: the step it goes to) — one step on, and from the last back to the
 // start. `max` is activitySteps(slide), `step` revealStep(content). The words

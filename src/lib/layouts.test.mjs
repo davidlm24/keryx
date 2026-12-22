@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
 import { stageLines } from "./activity.js";
+import { stageFromMaterial } from "./console/stage.js";
+import { restoreArgs } from "./console/restore.js";
+import { streamCaption } from "./streamCaption.js";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
     findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
@@ -62,6 +65,33 @@ test("a public screen's own drawing shows an activity as the class sees it; the 
     assert.equal(at(words).live, words);
     // A song is the same everywhere, its notes included.
     assert.deepEqual(at(song()), { ...at(song(), true), step: 0 });
+});
+test("a picture material's notes reach the Palco's Notas, and no public drawing (DEZ-340)", () => {
+    const stage = stageFromMaterial({ id: "m1", type: "image", title: "Viagens de Paulo", image_url: "keryx-media://mapa.jpg", description: " Mostrar Antioquia " });
+    assert.equal(stage.notes, "Mostrar Antioquia");
+    const map = applyOp(emptyState(T0), stage.op, stage.args, T0);
+    assert.equal(map.media.notes, "Mostrar Antioquia");
+    const notes = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements.find((e) => e.type === "notes");
+    const said = (live, opts) => { const ctx = layoutContext({ live, now: T0, ...opts }); return elementVisible(notes, ctx) ? elementText(notes, ctx) : null; };
+    assert.equal(said(map, { teacher: true }), "Mostrar Antioquia");
+    assert.equal(said(map), null);
+    // Over a lesson or a song: the picture's own; with none, the one under it as before.
+    const over = applyOp(song(), stage.op, stage.args, T0);
+    assert.equal(said(over, { teacher: true }), "Mostrar Antioquia");
+    assert.equal(said(over), "Intro 2x");
+    const photo = applyOp(song(), "media.show", { kind: "image", url: "keryx-media://f.jpg" }, T0);
+    assert.equal("notes" in photo.media, false);
+    assert.equal(said(photo, { teacher: true }), "Intro 2x");
+    // Put back from the history, and to the sound channel and back.
+    assert.equal(restoreArgs({ layer: "media", data: map.media })[1].notes, "Mostrar Antioquia");
+    const clip = stageFromMaterial({ id: "m2", type: "video", title: "Filme", video_url: "keryx-media://f.mp4", description: "Parar aos 2 min" });
+    const eye = applyOp(applyOp(applyOp(emptyState(T0), clip.op, clip.args, T0), "media.toAudio", {}, T0), "audio.toMedia", {}, T0);
+    assert.equal(eye.media.notes, "Parar aos 2 min");
+    // A clip that takes the Palco whole: nothing written over it.
+    const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
+    assert.equal(said(eye, { teacher: true, elements: palco }), "");
+    assert.equal(said(eye, { teacher: true }), "Parar aos 2 min", "with the Palco's Vídeo switched off");
+    assert.equal(streamCaption(map), null);
 });
 const song = (now = T0) => applyOp(emptyState(now), "content.show", {
     kind: "lyrics", title: "Grande é o Senhor", artist: "Adhemar", slides: [{ text: "Grande é o Senhor" }, { text: "e mui digno" }],
