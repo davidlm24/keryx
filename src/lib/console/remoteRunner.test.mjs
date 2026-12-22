@@ -195,6 +195,14 @@ test("sendNext: the next item, or 409 with none", async () => {
     assert.equal((await run(fakeConsole({ nextItem: null }), "sendNext")).code, "nothing");
 });
 
+test("a song whose playback is not here goes with its lyrics, and the console says it went without it", async () => {
+    const d = fakeConsole();
+    d.stages.song = (row) => ({ id: `song:${row.id}`, title: row.title, noPlayback: { why: "missing", word: "playback" } });
+    const r = await run(d, "sendMedia", { kind: "song", id: "s1" });
+    assert.equal(r.ok, true);
+    assert.equal(r.message, 'Celular: enviou "Hino" · sem o playback.');
+});
+
 test("sendMedia: by kind and id; a missing file and a file still syncing say so", async () => {
     const d = fakeConsole();
     assert.equal((await run(d, "sendMedia", { kind: "media", id: "m1", toVideo: true })).ok, true);

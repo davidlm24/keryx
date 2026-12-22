@@ -25,7 +25,8 @@ import { useUser, usePrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
-import { LOCKED_SAY, PENDING_SKIP, missingSay, preparedSay, sendBlock, soundLost, withoutLostSound } from "@/lib/console/sendBlock";
+import { LOCKED_SAY, PENDING_SKIP, preparedSay, sendBlock } from "@/lib/console/sendBlock";
+import { noPlaybackSay } from "@/lib/console/songStage";
 
 // The console's own state around the live state. One console, always live:
 // every operation goes to the live state (shared/live-state.mjs).
@@ -394,7 +395,7 @@ export function useConsole() {
 
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        const said = preparedSay(stage, pending);
+        const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
@@ -436,12 +437,13 @@ export function useConsole() {
     // message }) instead of the toast. (keepPrev, still passed by some
     // senders, is now how every send behaves.) asked: the ticket of a send
     // that waited for something first (`ask`); dropped when it may no longer
-    // go. Everything it does is ONE change (sendOps, liveOps).
+    // go. serviceId: the culto the console shows (the session it is sent in,
+    // liveSession.js). Everything it does is ONE change (sendOps, liveOps).
     const { ask, may: mayGo } = asks;
     // What is in the operator's hands this instant (a passage that took
     // seconds to read asks what changed: sendChain.js createWanted).
     const inHand = useCallback(() => ({ prev: prevRef.current, live: keryx.live.current() || liveRef.current }), []);
-    const send = useCallback(async (stage = prev, { why = null, asked = null } = {}) => {
+    const send = useCallback(async (stage = prev, { why = null, asked = null, serviceId = null } = {}) => {
         const refused = (b) => { if (why) why(b); else say(b.message); return false; };
         const ticket = asked || asks.ask();
         if (!asks.may(ticket)) return false;
@@ -458,9 +460,6 @@ export function useConsole() {
             if (restored.current.by === "air") restored.current = null;
             return refused({ status: 409, message: restoredSay(stage) });
         }
-        // A song whose playback is gone: its lyrics, by hand (sendBlock.js).
-        const noSound = soundLost(stage);
-        if (noSound) stage = withoutLostSound(stage);
         const sent = stage;
         const clearPrev = () => {
             const now = prevRef.current;
@@ -488,7 +487,7 @@ export function useConsole() {
         const sound = soundStays(op, stage, live) ? live.media.url : null;
         let shown = null;
         try {
-            const ops = sendOps(stage, { op, args, live, sound });
+            const ops = sendOps(stage, { op, args, live, sound, serviceId, now: keryx.live.now() });
             const cover = asks.cover(ticket);
             if (cover) ops.push({ op: "screen.set", args: { mode: cover } });
             asks.went(ticket);
@@ -504,7 +503,8 @@ export function useConsole() {
         if (sound) {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
-        } else if (noSound) say(missingSay(stage));
+        // A song whose playback is not here went with its lyrics alone (songStage.js).
+        } else if (stage.noPlayback) say(noPlaybackSay(stage, { sent: true }));
         return true;
     }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, putPrev]);
 

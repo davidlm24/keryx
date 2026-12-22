@@ -21,7 +21,7 @@ import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
-import { sendBlock, soundLost } from "@/lib/console/sendBlock";
+import { sendBlock } from "@/lib/console/sendBlock";
 
 // What the Prévia would look like on air: the stage applied with the live
 // state's own rules to a copy of the current look (background, logo,
@@ -325,7 +325,7 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
                     ? <div className="kx-screen-hatch kx-pdf-wait"><div>{blockedMessage}<small>{prev.title}</small>{pagesProgress?.error?.retryable && <button type="button" onClick={() => retryPages(prev.args?.id)}>Tentar de novo</button>}</div></div>
                     : prev && pendingUrls(prev, pending, { skip: ["poster", "thumbnail_url"] }).length > 0
                     ? <div className="kx-screen-hatch"><div>Baixando…<small>{prev.title} · da sincronização</small></div></div>
-                    : prev?.missing && !soundLost(prev) && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
+                    : prev?.missing && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
             </Monitor>
             {!notesInTab && <TeacherNotes prev={prev} cur={cur} />}
         </Panel>

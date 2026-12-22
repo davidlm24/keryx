@@ -7,7 +7,7 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
-import { refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
+import { readySay, refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
 import { mediaOfFile } from "@/lib/console/mediaTakes";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
@@ -25,7 +25,7 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow } from "@/lib/console/defaultFundo";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -35,7 +35,7 @@ import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
-import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
+import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
@@ -61,7 +61,7 @@ import { alertCards } from "@/lib/console/alerts";
 import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
-import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { endsByItself, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
 import { useExportVideo } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
@@ -136,9 +136,11 @@ import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
+import { withFileState } from "@/lib/console/songStage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
+import { sessionStale } from "@/lib/console/liveSession";
 import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { readChapter } from "@/lib/bibleText";
@@ -234,8 +236,10 @@ export default function Console() {
     // A file still coming by the sync is rebuilt the same way once it arrives
     // (audit 2026-11-28, HEUR-017), and so are a song or a file whose row
     // changed while it waited there: a new Início, the download, a lyric
-    // corrected on another computer (mediaPreview.js). A moment later: a song
-    // saved here has filled the Prévia by then (songSaved), so nothing is said.
+    // corrected on another computer (mediaPreview.js), and a song prepared
+    // without its playback (songStage.js) takes it back, on the same slide. A
+    // moment later: a song saved here has filled the Prévia by then
+    // (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
         const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces });
@@ -243,7 +247,7 @@ export default function Console() {
         if (!now) return undefined;
         const put = ({ stage, ready, lyric }) => {
             cSetPrev(stage);
-            if (ready) cSay(`${stage.title || "Arquivo"} chegou e está pronto na Prévia.`);
+            if (ready) cSay(readySay(cPrev, stage));
             else if (lyric) cSay(`A letra de "${stage.title}" mudou · a Prévia já está com a nova.`);
         };
         if (!now.lyric) { put(now); return undefined; }
@@ -584,6 +588,10 @@ export default function Console() {
         })().catch(() => {}).finally(() => { merging.current = false; });
     }, [services]);
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
+    // KERYX opens, or the culto changes, hours after the last thing sent: the
+    // Pastor's "Culto há" and "Próximos" are not last week's (liveSession.js).
+    const liveIsHere = Boolean(c.live);
+    useEffect(() => { if (liveIsHere && sessionStale(keryx.live.current(), keryx.live.now())) keryx.live.call("session.end").catch(() => {}); }, [serviceId, liveIsHere]);
     // Papel de parede (owner's decisions 2026-10-12/14, src/lib/console/defaultFundo.js):
     // the service's background, else the church's ("Qualquer outro culto").
     // The live state keeps it (background.default) so Esc puts it back, whoever sends;
@@ -612,17 +620,22 @@ export default function Console() {
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
     // used to bring it back at the renderer's 45 % fallback).
-    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
+    // One whose file is not here gives way: the church's, then the Tela ociosa.
+    const lookIds = useMemo(() => ({ bible: churchRow?.bible_theme_id, text: churchRow?.text_theme_id, tool: churchRow?.timer_theme_id }), [churchRow?.bible_theme_id, churchRow?.text_theme_id, churchRow?.timer_theme_id]);
+    const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
+    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
+    // One found gone while something was on air, or the telas travadas, goes as soon as it can.
+    const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
+        if (!liveReady || (padraoSent.current === padraoKey && !fundoIsGone)) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
-        const live = c.live;
-        if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+        const now = fundoOpNow(c.live, fundoPadrao, cultoFiles.gone);
+        if (now) c.liveOp(...now).catch(() => {});
+    }, [liveReady, padraoKey, fundoIsGone]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -659,7 +672,8 @@ export default function Console() {
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
     // The library's rows, decorated with missing/syncing, so a Setlist item
-    // whose file is gone is refused like the Biblioteca's (FLOW-003).
+    // whose file is gone is refused like the Biblioteca's (FLOW-003), and a
+    // song goes without the playback that is not here (songStage.js).
     const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
 
     // A song saved in the editor: the Prévia and the screens take its new
@@ -670,6 +684,8 @@ export default function Console() {
         // on air by now.
         const held = mediaOfFile(data.media, row.audio_url);
         const media = withCutOf(data.media, held && await keryx.entities.Media.get(held.id).catch(() => null));
+        // Its playback may still not be here (songStage.js).
+        row = withFileState(row, data.songs, media);
         const { prev, live } = c.inHand();
         // Each with the version of the playback it plays (mediaPreview.js).
         if (prev?.id === `song:${row.id}` && !prev.airSlide) c.setPrev(songSavedPreview(prev, row, { media, themes: data.themes }));
@@ -686,7 +702,7 @@ export default function Console() {
         // A slide of it waiting in the Prévia stays on the same words too
         // (never over an item prepared meanwhile).
         if (prev?.airSlide && prev.id === `song:${row.id}` && c.inHand().prev === prev) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
-    }, [c, data.media, data.themes]);
+    }, [c, data.media, data.songs, data.themes]);
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after
@@ -735,7 +751,7 @@ export default function Console() {
             }).catch(() => {});
         }
         const sent = stage || c.prev;
-        const went = await c.send(stage, opts);
+        const went = await c.send(stage, { ...opts, serviceId });
         if (!went) return false;
         // A send from the console's own hand (not the phone's, keepPrev).
         if (!opts?.keepPrev) handoffToLiveKeys();
@@ -788,7 +804,7 @@ export default function Console() {
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
     const autoplay = useSetlistAutoplay({ c, service, items, kept, ready: data.loaded.songs && data.loaded.media, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
-    const endsAlone = useCallback((it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null), [data.songs]);
+    const endsAlone = useCallback((it) => endsByItself(it, itemSong(it, { songs: data.songs, media: data.media })), [data.songs, data.media]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
     // Setlist, Painel or Biblioteca in a window of its own).
@@ -1578,7 +1594,7 @@ export default function Console() {
     // Fase D): the active one; on the shared Setlist, none (the planner's
     // chooser), as the Setlist's own button always did.
     const planId = view.active ? serviceId : null;
-    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, bibles }), [outputs, service, view.active, items, data.media, data.songs, bibles]);
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: cultoFiles.media, songs: data.songs, pieces: data.pieces, materials: data.materials, read: data.read, looks: cultoFiles.looks, bibles }), [outputs, service, view.active, items, data.songs, data.pieces, data.materials, data.read.songs, data.read.media, data.read.pieces, data.read.materials, cultoFiles, bibles]); // eslint-disable-line react-hooks/exhaustive-deps
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
         if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
@@ -1601,6 +1617,8 @@ export default function Console() {
         else if (a.kind === "media") openMedia(`select:${a.id}`);
         else if (a.kind === "song") openSong(a.id, { sync: true });
         else if (a.kind === "bibles") setBibleAsk("menu");
+        else if (a.kind === "settings") openSettings(a.id);
+        else if (a.kind === "notice") openNotice(a.id);
     };
     const svcAt = (now) => {
         const late = service ? serviceTiming({ items: playable, times: svcTimes, airIdx: playAirIdx, startedAt: svcStart, now }).late : 0;
@@ -1960,9 +1978,9 @@ export default function Console() {
             )}
             {open === "verificar" && (
                 <div className="verif-overlay">
-                    <VerifyView c={c} items={playable} data={data} outputs={outputs.filter((o) => !o.removed)} network={network}
+                    <VerifyView c={c} items={playable} data={data} media={cultoFiles.media} looks={cultoFiles.looks} outputs={health.rows.filter((r) => r.local)} network={network}
                         onIdentify={identifyScreens}
-                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} />
+                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} onAction={readyAction} />
                 </div>
             )}
             <MenuBarPop menus={menus} open={open} setOpen={setOpen} />

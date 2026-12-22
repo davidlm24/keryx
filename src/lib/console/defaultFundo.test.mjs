@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoNow, FUNDO_TITLES } from "./defaultFundo.js";
+import { defaultFundo, defaultFundoArgs, defaultFundoFrom, fundoGoesOnNow, fundoGone, fundoNow, fundoOpNow, FUNDO_TITLES } from "./defaultFundo.js";
 import { applyOp, emptyState, restoreState, LIVE_VERSION } from "../../../shared/live-state.mjs";
 
 const T = new Date(2026, 9, 11, 19, 0).getTime();
@@ -17,6 +17,44 @@ test("the service's background first, then the church's", () => {
     assert.deepEqual([church.from, church.spec.value], ["igreja", "keryx-media://igreja.webp"], "a weekday background no longer counts");
     assert.equal(defaultFundo({ service: null, user: {} }), null);
     assert.equal(defaultFundo(), null);
+});
+
+test("a papel de parede whose file is gone gives way: the church's, then none (the Tela ociosa) — DEZ-371", () => {
+    const service = { background: { kind: "image", value: "keryx-media://culto.jpg" } };
+    const gone = (...names) => (url) => names.some((n) => url === `keryx-media://${n}`);
+    assert.equal(defaultFundo({ service, user, gone: gone() }).from, "culto", "nothing known to be gone: as always");
+    assert.equal(defaultFundo({ service, user, gone: gone("culto.jpg") }).from, "igreja");
+    assert.equal(defaultFundo({ service, user, gone: gone("culto.jpg", "igreja.webp") }), null);
+    assert.equal(defaultFundo({ service: { background: { kind: "generator", value: "aurora" } }, user, gone: () => true }).from, "culto", "a generated one has no file");
+
+    // On the screens now, with nothing on air: the new one goes on; with none
+    // left, the gone picture leaves (it was black) and the Tela ociosa shows.
+    const live = applyOp(emptyState(T), "background.set", { kind: "image", value: "keryx-media://culto.jpg" }, T);
+    const args = defaultFundoArgs(defaultFundo({ service, user, gone: gone("culto.jpg") }));
+    assert.deepEqual(fundoOpNow(live, args, gone("culto.jpg")), ["background.set", args]);
+    assert.deepEqual(fundoOpNow(live, null, gone("culto.jpg")), ["background.clear", {}]);
+    assert.equal(fundoOpNow(live, null, gone()), null, "a Fundo that is here stays");
+    assert.equal(fundoOpNow(applyOp(live, "content.show", { title: "x", slides: [{ text: "a" }] }, T), args, gone("culto.jpg")), null, "never under what is on air");
+    assert.equal(fundoOpNow(applyOp(live, "screens.lock", { locked: true }, T), null, gone("culto.jpg")), null);
+});
+
+test("a Fundo found gone under a song, or with the telas travadas, goes as soon as nothing is over it", () => {
+    const gone = (url) => url === "keryx-media://some.jpg";
+    const song = ["content.show", { title: "x", slides: [{ text: "a" }] }];
+    const run = (...ops) => ops.reduce((s, [op, args], i) => applyOp(s, op, args, T + i), emptyState(T));
+    const bg = ["background.set", { kind: "image", value: "keryx-media://some.jpg" }];
+    assert.equal(fundoGone(run(bg, song), gone), false, "the song is on air: nothing moves under it");
+    const after = run(bg, song, ["clear", {}]);
+    assert.equal(after.background.value, "keryx-media://some.jpg", "Esc with no papel de parede leaves the Fundo as it is");
+    assert.equal(fundoGone(after, gone), true, "it was black until something else was sent");
+    assert.deepEqual(fundoOpNow(after, null, gone), ["background.clear", {}]);
+    const locked = run(bg, ["screens.lock", { locked: true }]);
+    assert.equal(fundoGone(locked, gone), false);
+    assert.equal(fundoGone(applyOp(locked, "screens.lock", { locked: false }, T + 9), gone), true);
+    assert.equal(fundoGone(run(bg, ["layers.lock", { layer: "background", locked: true }]), gone), false, "the padlock holds it");
+    assert.equal(fundoGone(run(["background.set", { kind: "image", value: "keryx-media://aqui.jpg" }]), gone), false);
+    assert.equal(fundoGone(emptyState(T), () => true), false);
+    assert.equal(fundoGone(null, gone), false);
 });
 
 test("rows from before: the standby picture still counts", () => {

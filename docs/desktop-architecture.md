@@ -985,7 +985,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    Prévia says it over the screen, and the console refuses to send any
    stage — or the theme that would dress it — naming a pending file
    (`send` in useConsole.js, `PENDING_SAY`; a video's still does not
-   count). A file no row here names any more (its row deleted meanwhile)
+   count) — except a song's playback or clip, coming or gone: the lyrics
+   go on air without it and the console says so (`songStage.js`). A file no row here names any more (its row deleted meanwhile)
    leaves the list.
    **The cleanup of `sync/media`** (it would only grow: a video deleted on
    every computer held the Drive's space for ever). After each pass a

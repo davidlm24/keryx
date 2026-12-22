@@ -9,6 +9,7 @@ import { livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
 import { mediaOfFile, songForTake, takesOf } from "./mediaTakes.js";
+import { playbackGone } from "./songStage.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -38,6 +39,13 @@ export const gapOf = (service, prefs) => {
 const TYPE = (item) => String(item?.type || "").toUpperCase();
 // MATERIAL: an Escola material may be a video or a picture (stageFromMaterial).
 const ON_PROJECTOR = new Set(["VIDEO", "IMAGE", "PDF", "POWERPOINT", "MATERIAL"]);
+// The song's file, when it can play here: one that is gone (or still coming)
+// went on air as its lyrics alone (songStage.js) and ends as a song with no media.
+const fileOf = (song) => (playbackGone(song) ? null : song?.audio_url || null);
+// The song as it went on air (`gone`: without its playback): a file that
+// arrives while its lyrics are on air is not playing there, and its end, which
+// never comes, would hold the Setlist.
+export const songAsSent = (song, gone) => (song && playbackGone(song) !== gone ? { ...song, mediaMissing: gone, mediaSyncing: false } : song);
 const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.start));
 
 // Whether an item is heard: a video, an audio file, a song with its
@@ -46,7 +54,7 @@ const hasMarks = (song) => (song?.slides || []).some((s) => Number.isFinite(s?.s
 // it closed the Setlist never moves on to (or from) one.
 export function hasSound(item, song = null) {
     const t = TYPE(item);
-    return t === "VIDEO" || t === "AUDIO" || (t === "SONG" && Boolean(song?.audio_url));
+    return t === "VIDEO" || t === "AUDIO" || (t === "SONG" && Boolean(fileOf(song)));
 }
 
 // Whether an item can end by itself: its file ends, or it has a duration.
@@ -55,7 +63,7 @@ export function hasSound(item, song = null) {
 export function endsByItself(item, song = null) {
     const t = TYPE(item);
     if (t === "VIDEO" || t === "AUDIO") return true;
-    if (t === "SONG" && (song?.audio_url || hasMarks(song))) return true;
+    if (t === "SONG" && (fileOf(song) || hasMarks(song))) return true;
     return Number(item?.duration) > 0;
 }
 
@@ -68,7 +76,9 @@ export function itemSong(item, { songs = [], media = [], live = null } = {}) {
     const song = songs.find((s) => s.id === item.contentId) || null;
     const file = song ? mediaOfFile(media, song.audio_url) : null;
     if (!file) return song;
-    const urls = [live?.audio?.url, live?.video?.url, live?.media?.url, live?.ended?.url];
+    // An end from before this item was sent is another item's (the same song in another version).
+    const ended = live?.ended?.at >= (live?.session?.itemAt || 0) ? live.ended.url : null;
+    const urls = [live?.audio?.url, live?.video?.url, live?.media?.url, ended];
     const takes = takesOf(file);
     const playing = urls.map((u) => (u ? takes.find((t) => t.file_url === u)?.id : null)).find(Boolean);
     const take = playing || item.take_id;
@@ -93,7 +103,7 @@ function itemMedia(live, item, song) {
     }
     return null;
 }
-const songUrl = (live, song) => song?.audio_url || live?.content?.follow?.url || null;
+const songUrl = (live, song) => fileOf(song) || live?.content?.follow?.url || null;
 
 // How close to the end counts as the end (a report can come a frame late).
 export const END_SLACK = 0.25;
@@ -173,6 +183,8 @@ export const itemEnded = (o) => endedAt(o) !== null;
 //          was away, still counts, unless something newer is on air. The same
 //          after AWAY_MS without a look: the PC slept with the item on air.
 //   training: the air is the training's copy; coming or going, it is another air.
+// A song counts as it was sent, with its playback or its lyrics alone
+// (songAsSent), whatever its file does meanwhile.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
 export const AWAY_MS = 120_000;
@@ -180,9 +192,11 @@ export function watchStep(watch, { live, item, now, reported = null, song = null
     const itemAt = live.session.itemAt || null;
     const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
     // Covered by something else, what was sent is not sent again when it is back.
-    const sent = Math.max(sentAt(live, item, song), same ? watch.sent : 0);
+    const sent = Math.max(sentAt(live, item, same ? songAsSent(song, watch.gone) : song), same ? watch.sent : 0);
+    const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
+    song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
+    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.

@@ -41,6 +41,7 @@ import { useActiveService } from "./useActiveService";
 import { cultosOf } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
 import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
+import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
 const ADD = [
@@ -404,11 +405,14 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             ok: "Adicionar depois",
         });
     };
+    // What came in naming a song, an aviso or a file deleted since (DEZ-372):
+    // it keeps its place, and the toast says which to swap or take out.
+    const goneIn = (rows) => goneNote(goneItems(rows, { songs: data.songs, pieces: data.pieces, materials: data.materials, media: [...data.media, ...(data.backgroundMedia || [])], read: data.read }));
     const fromTemplate = async (t) => {
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -424,7 +428,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
     // back to its own choice).

@@ -139,9 +139,11 @@ export function songMedia(song) {
 // own — a stage with a playback or a video of its own silences the one
 // playing, as always (live-state's hush) — over a video file (not YouTube,
 // which cannot play hidden) that is playing and can be heard. The video
-// channel is never touched: a text on the projector does not hide it.
+// channel is never touched: a text on the projector does not hide it. A song
+// whose own playback is not here (`noPlayback`, songStage.js) is not one with
+// no sound of its own: it silences the video as it would have.
 export function soundStays(op, stage, live) {
-    if (op !== "content.show" || !stage || stage.playback || stage.video) return false;
+    if (op !== "content.show" || !stage || stage.playback || stage.video || stage.noPlayback) return false;
     const media = live?.media;
     return Boolean(media && media.kind === "video" && heard(media) && !media.playback?.paused);
 }

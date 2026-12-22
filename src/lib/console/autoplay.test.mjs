@@ -6,8 +6,9 @@ import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, AWAY_MS, itemSong, listsOn,
+    watchStep, FRESH_MS, AWAY_MS, itemSong, listsOn, songAsSent,
 } from "./autoplay.js";
+import { songForTake } from "./mediaTakes.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -112,6 +113,41 @@ test("a song on another version of its playback ends when THAT file does (DEZ-00
     assert.equal(itemEnded({ live: other, item, now: 6000, song: itemSong(item, { songs, media, live: other }) }), false);
     assert.equal(itemSong({ ...item, take_id: "" }, { songs, media, live: null }), songs[0]);
     assert.equal(itemSong({ type: "VIDEO", contentId: "m1" }, { songs, media }), null);
+});
+
+test("a song on air without its playback (the file is not here) ends by its duration, never waits for the file", () => {
+    const song = { id: "s1", audio_url: "keryx-media://pb.mp3", mediaMissing: true };
+    const item = { id: "i1", type: "SONG", contentId: "s1", duration: 240 };
+    const live = run([["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i1" } }, T0], onAir("i1")]);
+    assert.equal(itemEnded({ live, item, song, now: T0 + 239_000 }), false);
+    assert.equal(itemEnded({ live, item, song, now: T0 + 240_000 }), true, "DEZ-131: it used to wait for ever");
+    assert.equal(endsByItself({ ...item, duration: 0 }, song), false, "no file and no duration: said in the row's menu");
+    assert.equal(hasSound(item, song), false);
+    assert.equal(hasSound(item, { ...song, mediaMissing: false }), true);
+});
+
+test("its playback arrives while the lyrics are on air: still its duration, as it was sent", () => {
+    const song = { id: "s1", audio_url: "keryx-media://pb.mp3", mediaMissing: true, mediaSyncing: true };
+    const item = { id: "i1", type: "SONG", contentId: "s1", duration: 240 };
+    const live = run([["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i1" } }, T0], onAir("i1")]);
+    const here = { ...song, mediaMissing: false, mediaSyncing: false };
+    assert.equal(itemEnded({ live, item, song: here, now: T0 + 10e6 }), false, "the file, which is not playing, would hold the Setlist");
+    assert.equal(itemEnded({ live, item, song: songAsSent(here, true), now: T0 + 240_000 }), true);
+    // Sent with it: gone from the disk meanwhile, it is still what ends the item.
+    assert.equal(itemEnded({ live, item, song: songAsSent(song, false), now: T0 + 240_000 }), false);
+    assert.equal(songAsSent(song, true), song);
+    assert.equal(songAsSent(null, false), null);
+});
+
+test("an item that picked another version ends with that file, or by its duration with that one missing", () => {
+    const row = { id: "m1", type: "audio", file_url: "keryx-media://g.mp3", missing: false, take_id: "g", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.mp3", missing: false }, { id: "a", key: "A", file_url: "keryx-media://a.mp3", missing: false }] };
+    const song = { id: "s1", audio_url: "keryx-media://g.mp3", mediaMissing: false };
+    const item = { id: "i1", type: "SONG", contentId: "s1", take_id: "a", duration: 240 };
+    const lyrics = ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i1" } }, T0];
+    const live = applyOp(run([["audio.show", { url: "keryx-media://a.mp3", kind: "audio" }, T0], lyrics, onAir("i1")]), "audio.ended", { url: "keryx-media://a.mp3" }, T0 + 200_000);
+    assert.equal(itemEnded({ live, item, song: songForTake(song, row, item.take_id), now: T0 + 200_100 }), true);
+    const gone = { ...row, takes: [row.takes[0], { ...row.takes[1], missing: true }] };
+    assert.equal(itemEnded({ live: run([lyrics, onAir("i1")]), item, song: songForTake(song, gone, item.take_id), now: T0 + 240_000 }), true);
 });
 
 test("text, Bíblia and a timer: their duration; a picture list past its last picture", () => {
@@ -389,6 +425,35 @@ test("the item's own version of the playback ends it, not the default's file (DE
     assert.deepEqual(did((now) => (now < T0 + 90_000 ? live : out)), [["act", 90_000]], "as the sound engine reports it");
     // Another version picked while this one plays: the one playing ends it (DEZ-004).
     assert.deepEqual(did((now) => (now < T0 + 90_000 ? live : out), { ...item, take_id: "" }), [["act", 90_000]]);
+});
+
+test("a song sent without its playback ends as it was sent, whatever its file does meanwhile (DEZ-131)", () => {
+    const G = "keryx-media://g.mp3", A = "keryx-media://a.mp3";
+    const file = (missing) => [{ id: "m1", type: "audio", file_url: G, missing: false, take_id: "g", takes: [{ id: "g", key: "G", file_url: G, missing: false }, { id: "a", key: "A", file_url: A, missing }] }];
+    const songs = [{ id: "s1", audio_url: G, mediaMissing: false }];
+    const item = { id: "i1", type: "SONG", contentId: "s1", take_id: "a", duration: 240 };
+    const lyrics = ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i1" } }, T0];
+    // Its version is here (or gone) from the first minute on.
+    const watch = (live, before, after) => {
+        let watcher = null;
+        const did = [];
+        for (let now = T0; now <= T0 + 6 * MIN; now += TICK) {
+            const media = file(now < T0 + MIN ? before : after);
+            const r = watchStep(watcher, { live, item, now, song: itemSong(item, { songs, media, live }) });
+            watcher = r.watch;
+            if (r.act || r.late) did.push([r.act ? "act" : "late", now - T0]);
+        }
+        return did;
+    };
+    const alone = run([lyrics, onAir("i1")]);
+    assert.deepEqual(watch(alone, true, true), [["act", 4 * MIN]], "its duration");
+    assert.deepEqual(watch(alone, true, false), [["act", 4 * MIN]], "the file arrived meanwhile: it is not what plays");
+    // Sent with it, 5 minutes long: its file gone from the disk meanwhile still ends it.
+    const whole = run([["audio.show", { url: A, kind: "audio", duration: 300 }, T0], lyrics, onAir("i1")]);
+    assert.deepEqual(watch(whole, false, true), [["act", 5 * MIN - TICK]]);
+    // The same song, in the version that is here, ended just before: that end is not this item's.
+    const after = { ...alone, ended: { url: G, at: T0 - 5000 } };
+    assert.deepEqual(watch(after, true, true), [["act", 4 * MIN]]);
 });
 
 test("the next track of a list playing under it does not cancel the countdown (DEZ-013)", () => {

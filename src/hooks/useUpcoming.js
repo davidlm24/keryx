@@ -2,18 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { nextItems } from "@/lib/network/views";
 
-// The service on air: the session's, else the service of the item on air (a
+// The service on air: the one of the item on air, else the session's (a
 // session that began before a service was picked keeps serviceId empty).
 function useServiceId(session) {
     const [fromItem, setFromItem] = useState(null);
-    const itemId = session?.serviceId ? null : session?.itemId || null;
+    const itemId = session?.itemId || null;
     useEffect(() => {
         if (!itemId) { setFromItem(null); return undefined; }
         let alive = true;
         keryx.entities.ServiceItem.get(itemId).then((it) => { if (alive) setFromItem(it?.serviceId || null); }).catch(() => { if (alive) setFromItem(null); });
         return () => { alive = false; };
     }, [itemId]);
-    return session?.serviceId || fromItem;
+    return fromItem || session?.serviceId || null;
 }
 
 // The service's items, from the database (a network screen reads it like the

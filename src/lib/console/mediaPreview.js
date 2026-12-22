@@ -7,7 +7,8 @@ import { stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
-import { withoutLostSound } from "./sendBlock.js";
+import { playbackCameBack } from "./songStage.js";
+import { isLocalMedia } from "./cultoFiles.js";
 import { presentationBlock } from "../presentation.js";
 
 // A prepared media row is live data: once sync has delivered its file (or a
@@ -20,9 +21,10 @@ const holds = (row, takeId) => !takeId || takesOf(row).some((t) => t.id === take
 const SONG = "song:";
 
 // What the console does with the Prévia now that the rows changed: null
-// (nothing), or { stage, ready, lyric }. ready: it was waiting for its file
-// and can go now; lyric: a song's title or words are others. Neither = a
-// silent change (its file, its Início, its marks).
+// (nothing), or { stage, ready, lyric }. ready: it was waiting for its file,
+// or would go without its playback, and the file is here now; lyric: a
+// song's title or words are others. Neither = a silent change (its file, its
+// Início, its marks).
 export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [] } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
     if (prev.kind === "piece") return pieceAgain(prev, pieces);
@@ -47,8 +49,8 @@ function mediaAgain(prev, { songs, media, themes }) {
     return { stage, ready: false, lyric: false };
 }
 
-// What a song's stage draws and plays; not whether its file is here.
-const songKey = (s) => JSON.stringify([s.title, s.slides, s.video || null, s.playback || null, s.playbackKind || null, { ...s.args, ref: null }]);
+// What a song's stage draws and plays, or why it plays nothing (songStage.js).
+const songKey = (s) => JSON.stringify([s.title, s.slides, s.video || null, s.playback || null, s.playbackKind || null, s.noPlayback?.why || null, { ...s.args, ref: null }]);
 const wordsOf = (s) => JSON.stringify([s.title, (s.slides || []).map((x) => x?.text || "")]);
 const atSameWords = (prev, stage) => ({ ...stage, index: slideOnAirAfterEdit(prev.slides, prev.index, stage.slides) });
 
@@ -60,10 +62,15 @@ function songAgain(prev, { songs, media, themes }) {
     const file = prev.takeId ? mediaOfFile(media, song.audio_url) : null;
     if (prev.takeId && !holds(file, prev.takeId)) return null;
     const stage = stageFromSong(file ? songForTake(song, file, prev.takeId) : song, prev.args?.ref || {}, themes);
-    const ready = Boolean(prev.missing && !stage.missing);
+    const ready = playbackCameBack(prev, stage, songs, media);
+    // Its playback only looks back: nobody has seen the file here yet (KERYX opening).
+    if (prev.noPlayback && !ready && isLocalMedia(stage.playback || stage.video)) return null;
     if (!ready && songKey(stage) === songKey(prev)) return null;
     return { stage: atSameWords(prev, stage), ready, lyric: wordsOf(stage) !== wordsOf(prev) };
 }
+
+// What the console says of a Prévia that was waiting and can go now (`ready`).
+export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlayback.word} de “${stage.title}” chegou e está pronto na Prévia.` : `${stage.title || "Arquivo"} chegou e está pronto na Prévia.`);
 
 // An aviso (CommunicationVideo) rides whole in its stage, so one corrected
 // in its editor went on air with the old text (DEZ-373). The Prévia with
@@ -106,11 +113,12 @@ export const withCutOf = (media, row) => (row ? media.map((m) => (m.id === row.i
 // else the default, with the file's cut and key (songsForPlayback) — never
 // the raw row, whose follow, Início and Fim named the default's file while
 // another version played.
-function savedStage(row, { media, themes, ref, take }) {
+function savedStage(row, { media, themes, ref, take, alone = false }) {
     const song = songsForPlayback([row], media)[0];
     const file = mediaOfFile(media, song.audio_url);
     const picked = file ? take(file) : null;
-    return stageFromSong(picked ? songForTake(song, file, picked) : song, ref || {}, themes);
+    const plays = picked ? songForTake(song, file, picked) : song;
+    return stageFromSong(alone ? { ...plays, mediaMissing: true } : plays, ref || {}, themes);
 }
 
 // The Prévia's song saved again, on the same words.
@@ -124,6 +132,9 @@ export function songSavedOnAir(live, row, { media = [], themes = [] } = {}) {
     const c = live.content;
     const urls = [c.follow?.url, c.ends?.url, c.starts?.url, live.audio?.url, live.video?.url, live.media?.url].filter(Boolean);
     const take = (file) => { const takes = takesOf(file); return urls.map((u) => takes.find((t) => t.file_url === u)?.id).find(Boolean) || ""; };
-    // Sent without its lost playback, it stays by hand (sendBlock.js).
-    return withoutLostSound(savedStage(row, { media, themes, ref: c.ref, take }));
+    const stage = savedStage(row, { media, themes, ref: c.ref, take });
+    // Sent without its playback (songStage.js), its letra automática runs on
+    // the live clock: a file that arrived since is not playing, and would stop it.
+    const url = stage.playback || stage.video;
+    return url && c.follow && !c.follow.url && !urls.includes(url) ? savedStage(row, { media, themes, ref: c.ref, take, alone: true }) : stage;
 }

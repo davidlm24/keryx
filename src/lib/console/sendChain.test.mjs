@@ -21,14 +21,38 @@ test("a send is a whole list: the session, the sound, the Fundo, the lyrics, the
     assert.equal(ops.filter((x) => x.optional).length, 1);
     const s = run(emptyState(T), ops, T + 1);
     assert.deepEqual([s.content.title, s.audio.url, s.session.itemId, s.session.serviceId], ["Hino a", "keryx-media://a.mp3", "i1", "c1"]);
-    // An item of another culto, the session still running: it is of that one now
-    // (Pastor and Palco read its Setlist: DEZ-268).
+    // An item of another culto, the session still running: a session of that one,
+    // from now (Pastor and Palco read its Setlist and its clock: DEZ-268, DEZ-227).
     const other = run(s, chain(stageFromSong(song("b"), { serviceItemId: "i9", serviceItemIndex: 0, serviceId: "c2" }), s), T + 2);
-    assert.deepEqual([other.session.id, other.session.serviceId, other.session.itemId, other.session.itemIndex, other.session.itemAt], [s.session.id, "c2", "i9", 0, T + 2]);
+    assert.notEqual(other.session.id, s.session.id);
+    assert.deepEqual([other.session.startedAt, other.session.serviceId, other.session.itemId, other.session.itemIndex, other.session.itemAt], [T + 2, "c2", "i9", 0, T + 2]);
+    // One that began with no culto known goes on, and is of the item's now.
+    const none = run(emptyState(T), chain(stageFromSong(song("b")), emptyState(T)), T + 1);
+    assert.equal(none.session.serviceId, null);
+    const known = run(none, chain(stageFromSong(song("b"), { serviceItemId: "i9", serviceItemIndex: 0, serviceId: "c2" }), none), T + 2);
+    assert.deepEqual([known.session.id, known.session.serviceId, known.session.itemId], [none.session.id, "c2", "i9"]);
     // Running already, no Setlist item: neither is touched.
     assert.deepEqual(chain(stageFromSong(song("b")), s).map((x) => x.op), ["audio.show", "background.set", "content.show"]);
     // The Fundo's padlock is read from what is on air now.
     assert.deepEqual(chain(stageFromSong(song("b")), { ...s, lockedLayers: ["background"] }).map((x) => x.op), ["audio.show", "content.show"]);
+});
+
+test("another culto, or a service hours later, is a session of its own, in the same change (DEZ-227)", () => {
+    const HOUR = 3_600_000;
+    const stage = (id, serviceId) => stageFromSong(song(id), { serviceItemId: `i-${id}`, serviceItemIndex: 0, serviceId });
+    const send = (live, s, at, serviceId = null) => run(live, sendOps(s, { op: "content.show", args: stageOp(s)[1], live, serviceId, now: at }), at);
+    const sunday = send(emptyState(T), stage("a", "c1"), T, "c1");
+    assert.equal(sunday.session.serviceId, "c1");
+    const more = send(sunday, stage("b", "c1"), T + HOUR, "c1");
+    assert.deepEqual([more.session.id, more.session.startedAt], [sunday.session.id, T], "the same service goes on");
+    const evening = send(more, stage("c", "c2"), T + 2 * HOUR, "c2");
+    assert.notEqual(evening.session.id, sunday.session.id);
+    assert.deepEqual([evening.session.serviceId, evening.session.startedAt, evening.session.itemId], ["c2", T + 2 * HOUR, "i-c"]);
+    // A song of the Biblioteca: the culto the console shows.
+    assert.equal(send(more, stageFromSong(song("d")), T + 2 * HOUR, "c2").session.serviceId, "c2");
+    // Last week's, the shared Setlist's id the same for ever.
+    const week = send(more, stage("e", "c1"), T + 7 * 24 * HOUR, "c1");
+    assert.equal(week.session.startedAt, T + 7 * 24 * HOUR);
 });
 
 test("a text over a playing video, and a song with its clip", () => {

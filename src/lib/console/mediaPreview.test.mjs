@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaPreviewReady, refreshedPreview, songSavedPreview, songSavedOnAir, withCutOf, prevAfterNoticeSave, noticeOnAir } from "./mediaPreview.js";
+import { mediaPreviewReady, readySay, refreshedPreview, songSavedPreview, songSavedOnAir, withCutOf, prevAfterNoticeSave, noticeOnAir } from "./mediaPreview.js";
 import { stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList, stageAt } from "./stage.js";
 import { songsForPlayback } from "./videoSound.js";
 import { songForTake } from "./mediaTakes.js";
@@ -70,16 +70,37 @@ test("a song prepared while its playback was coming is ready when it arrives (DE
     const coming = { ...file, missing: true, syncing: true, takes: [{ ...G, missing: true, syncing: true }, A] };
     const [song] = data([lyric], [coming]).songs;
     const waiting = stageAt(stageFromSong(song, { serviceItemId: "i1" }), 1);
-    assert.equal(waiting.missing, true);
+    assert.equal(waiting.noPlayback.why, "syncing", "it can go already, with its lyrics alone");
     assert.equal(refreshedPreview(waiting, data([lyric], [coming])), null);
     const again = refreshedPreview(waiting, data([lyric]));
     assert.equal(again.ready, true);
-    assert.equal(again.stage.missing, undefined);
+    assert.equal(again.stage.noPlayback, undefined);
+    assert.equal(again.stage.playback, G.file_url);
+    assert.equal(readySay(waiting, again.stage), "O playback de “Santo” chegou e está pronto na Prévia.");
+    assert.equal(readySay({ id: "media:m1", missing: true }, { title: "Clipe" }), "Clipe chegou e está pronto na Prévia.");
     assert.equal(again.stage.index, 1);
     assert.equal(again.stage.args.ref.serviceItemId, "i1");
     // Localizar…: the song's file is another one now.
     const found = { ...file, takes: [], take_id: "", file_url: "keryx-media://achado.mp3" };
     assert.equal(refreshedPreview(waiting, data([{ ...lyric, audio_url: found.file_url }], [found])).stage.playback, found.file_url);
+    // KERYX opening: the row says nothing of its file yet. It waits for the answer.
+    const unseen = { ...file, missing: undefined, takes: [{ ...G }, A] };
+    assert.equal(refreshedPreview(waiting, data([lyric], [unseen])), null);
+    // Its playback taken off the song: nothing arrived, nothing to say.
+    const off = refreshedPreview(waiting, data([{ ...lyric, audio_url: "" }]));
+    assert.deepEqual([off.ready, off.stage.noPlayback], [false, undefined]);
+});
+
+test("a song prepared whole whose playback leaves the disk is prepared again without it, on the same slide", () => {
+    const prepared = stageAt(stageFromSong(songForTake(data([lyric]).songs[0], file, "a"), { serviceItemId: "i1" }), 1);
+    const noA = { ...file, takes: [G, { ...A, missing: true }] };
+    const again = refreshedPreview(prepared, data([lyric], [noA]));
+    assert.equal(again.stage.noPlayback.why, "missing");
+    assert.equal(again.stage.playback, null, "never the default version in its place (DEZ-374)");
+    assert.deepEqual([again.stage.takeId, again.stage.index, again.ready, again.lyric], ["a", 1, false, false]);
+    // And the version picked comes back when it is here.
+    const back = refreshedPreview(again.stage, data([lyric], [{ ...file, takes: [G, { ...A, missing: false }] }]));
+    assert.deepEqual([back.ready, back.stage.playback], [true, A.file_url]);
 });
 
 test("a lyric corrected elsewhere reaches the Prévia; a send counted does not touch it (DEZ-276)", () => {
@@ -167,7 +188,15 @@ test("a song on air without its lost playback stays by hand when its lyric is sa
     const gone = { ...file, missing: true, takes: [{ ...G, missing: true }, A] };
     const live = { content: { kind: "lyrics", ref: { songId: "s1" } } };
     const s = songSavedOnAir(live, lyric, { media: [gone], themes: [] });
-    for (const k of ["follow", "ends", "starts"]) assert.equal(s.args[k], undefined, k);
+    for (const k of ["ends", "starts"]) assert.equal(s.args[k], undefined, k);
+    assert.equal(s.args.follow?.url, undefined, "its marks on the live clock, as it was sent");
+    // The file arrived since: it is not playing there, and the letra automática already running goes on.
+    const byClock = { content: { kind: "lyrics", ref: { songId: "s1" }, follow: { source: "clock", clock: { paused: false, position: 12, at: 1000 } } } };
+    const after = songSavedOnAir(byClock, lyric, { media: [{ ...file, missing: false }], themes: [] });
+    assert.equal(after.args.follow.url, undefined);
+    assert.equal(after.args.ends, undefined);
+    // One that plays, saved, still follows it.
+    assert.equal(songSavedOnAir({ content: { ...byClock.content, follow: { source: "audio", url: G.file_url } }, audio: { url: G.file_url } }, lyric, { media: [file], themes: [] }).args.follow.url, G.file_url);
 });
 
 const aviso = (id, text, at = "2026-12-20T10:00:00.000Z") => ({ id, type: "announcement", title: text, text, duration: 30, updated_date: at });

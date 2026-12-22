@@ -97,6 +97,8 @@ function useJanelaConsole() {
     const ops = useLiveOps(live, say, bgPrefs);
     const pending = usePendingMedia();
     const [prev, setPrevMirror] = useState(null);
+    const prevRef = useRef(prev);
+    prevRef.current = prev;
     // The item Esc took off, as the console keeps it (a detached Slides
     // shows it, "parou aqui"); its arrows move it there (last.move).
     const [last, setLast] = useState(null);
@@ -115,7 +117,7 @@ function useJanelaConsole() {
     }, []);
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        const said = preparedSay(stage, pending);
+        const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);

@@ -2,20 +2,23 @@
 // goes (audit 2026-12-21). Pure, tested; useConsole.js and Console.jsx run it.
 import { fundoOps } from "./backgroundSpec.js";
 import { airKey } from "./lastOnAir.js";
+import { sessionFor } from "./liveSession.js";
 import { startArgs } from "./songEnd.js";
 
 // The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
-// session (none running yet), the sound, the item's own background on the
-// Fundo (unless the padlock holds it: fundoOps), the item, and where the
-// Setlist is — of which culto too (the session outlives the first one:
-// DEZ-268); `optional`: that mark never holds an item back. `op`/`args`:
-// the stage's own, stamped; `sound`: the url of the video on the projector
-// that becomes sound only first (soundStays in videoSound.js).
-export function sendOps(stage, { op, args, live, sound = null }) {
+// session (none running, another culto's, or a service hours ago: sessionFor,
+// DEZ-227), the sound, the item's own background on the Fundo (unless the
+// padlock holds it: fundoOps), the item, and where the Setlist is — of which
+// culto too (DEZ-268); `optional`: that mark never holds an item back.
+// `op`/`args`: the stage's own, stamped; `sound`: the url of the video on
+// the projector that becomes sound only first (soundStays in videoSound.js);
+// `serviceId`: the culto the console shows, `now`: the live clock.
+export function sendOps(stage, { op, args, live, sound = null, serviceId = null, now = 0 }) {
     const ref = stage.args?.ref || {};
     const starts = stage.args?.starts;
     const list = [];
-    if (!live?.session) list.push({ op: "session.start", args: { serviceId: ref.serviceId || null } });
+    const start = sessionFor(live, { refServiceId: ref.serviceId, activeServiceId: serviceId }, now);
+    if (start) list.push({ op: "session.start", args: start });
     if (sound) list.push({ op: "media.toAudio", args: {} });
     if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, ...startArgs(starts, stage.video) } });
     // A song's playback: the audio channel, with the player (Rodada D4); a
