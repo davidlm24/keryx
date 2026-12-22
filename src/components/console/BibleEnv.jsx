@@ -24,7 +24,8 @@ import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/cons
 import { restoreArgs } from "@/lib/console/restore";
 import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airVerses, airStyle } from "@/lib/console/bibleVerses";
+import { rangeLabel, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
+import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
@@ -94,6 +95,8 @@ function ListMenu({ icon, label, unit, empty, rows }) {
 // groups (versionGroups), the closed box only the sigla — laid over the
 // select, which stays the control (the keyboard, the screen reader).
 // `none`: the label of an option "" (the 2ª versão's "Sem 2ª versão").
+// How long + Setlist waits for a 2ª versão still being read.
+const PAIR_WAIT_MS = 4000;
 // The version band's height on top of Livros (--band, console.css): added to
 // the measured books, so Livros' locked height holds both.
 const VBAND_H = 36;
@@ -244,12 +247,17 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const second = want2 && want2 !== ver ? want2 : "";
     const pairKey = `${second}|${book}|${chapter}`;
     const [pairRead, setPairRead] = useState(null); // { key, version, verses } | { key, failed }
+    // Since when this chapter's is asked for, and its answer on the way: a
+    // send does not wait for it (needsPair below), + Setlist does.
+    const pairAsked = useRef({ key: "", at: 0, answer: null });
     useEffect(() => {
         if (!second || !ver) return undefined;
         let alive = true;
-        readChapter(second, book, chapter).then((r) => {
-            if (alive) setPairRead(r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true });
-        }).catch(() => { if (alive) setPairRead({ key: pairKey, failed: true }); });
+        const answer = readChapter(second, book, chapter)
+            .then((r) => (r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true }))
+            .catch(() => ({ key: pairKey, failed: true }));
+        pairAsked.current = { key: pairKey, at: pairAsked.current.key === pairKey ? pairAsked.current.at : keryx.live.now(), answer };
+        answer.then((r) => { if (alive) setPairRead(r); });
         return () => { alive = false; };
     }, [second, book, chapter, ver, installRev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pair = second && pairRead?.key === pairKey && !pairRead.failed ? pairRead : null;
@@ -305,18 +313,24 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setBook(r.book); setChapter(r.chapter);
         setSel([r.verse]); setAnchor(r.verse);
     }, []);
-    // A double click on a result: project from that verse right away.
+    // A double click on a result: project from that verse right away. Read
+    // from the internet it may take seconds: only the last one asked for
+    // goes out, over what is on air by then (live, below).
+    const sending = useRef(0);
     const sendResult = useCallback(async (r) => {
         pickResult(r);
+        const mine = ++sending.current;
         try {
             const got = await readChapter(version, r.book, r.chapter);
             // The 2ª versão of that chapter too, when it can be read.
             const two = want2 && want2 !== got.version ? await readChapter(want2, r.book, r.chapter).catch(() => null) : null;
+            if (mine !== sending.current) return;
             const both = two?.version === want2;
-            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
+            const now = live.current.c.cur?.content;
+            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: now?.kind === "bible" ? now : null, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
             if (st) onSend(st);
-        } catch (err) { c.say(err?.message || "Não foi possível abrir o capítulo."); }
-    }, [pickResult, version, want2, how, onAir, look, onSend, c, fitWith]);
+        } catch (err) { if (mine === sending.current) c.say(err?.message || "Não foi possível abrir o capítulo."); }
+    }, [pickResult, version, want2, how, look, onSend, c, fitWith]);
 
     // ↑/↓ from the console: move the selection one verse (in Buscar, one
     // result), keep it in view.
@@ -391,8 +405,19 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         } catch (err) { c.say(err?.message || "Não foi possível."); }
     };
     // Adds the selected verses as a passage (never the whole chapter).
+    const adding = useRef(false);
     const addToService = async () => {
-        const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair, fit });
+        if (adding.current) return;
+        // The item keeps its slides: a 2ª versão still on its way is waited
+        // for, a little, or the passage would stay with one edition for good.
+        let two = pair;
+        if (second && pairRead?.key !== pairKey && pairAsked.current.key === pairKey) {
+            adding.current = true;
+            const r = await Promise.race([pairAsked.current.answer, new Promise((ok) => { setTimeout(ok, PAIR_WAIT_MS, null); })]);
+            adding.current = false;
+            two = r && !r.failed ? r : null;
+        }
+        const passage = passageOf({ verses, nums: sel, how, version: ver, book, chapter, pair: two, fit: fitWith(Boolean(two)) });
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
@@ -524,25 +549,27 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         const now = lookDefaults({ ...live.current.prefs, ...patch }).bible;
         live.current.c.callOp("content.update", { style: airStyle(on.style, now, on.slides.some((x) => x.pair)) }).catch(() => { /* callOp said why */ });
     };
-    const rebuildAir = async (patch) => {
-        if (!canTouchAir()) return;
-        const on = bibleOnAir();
-        const t = airPassage(on);
-        if (!t) return;
-        const next = { ...live.current.prefs, ...patch };
-        try {
-            const got = await readChapter(next.bible_version, t.book, t.chapter);
-            const w2 = next.bible_version_2;
-            const two = w2 && w2 !== got.version ? await readChapter(w2, t.book, t.chapter).catch(() => null) : null;
-            const both = two?.version === w2;
-            const st = stageRebuiltOnAir(on, { verses: got.verses, version: got.version, how: next.bible_verses_per_slide, pair: both ? { version: w2, verses: two.verses } : null, fit: live.current.c.fitFor?.("bible", both ? (next.bible_pair === "stack" ? "stack" : "side") : null) || null });
-            // Something else went on air meanwhile, or the screens locked: leave it.
+    // Which edition is read and which answer counts are airRebuild.js's: the
+    // edition on air stays unless the change is the version, and a slow
+    // answer never undoes a later change or a slide moved meanwhile.
+    const rebuilder = useRef(null);
+    if (!rebuilder.current) rebuilder.current = createAirRebuilder({
+        onAir: bibleOnAir, prefs: () => live.current.prefs, locked: () => live.current.c.locked,
+        read: readChapter, say: (text) => live.current.c.say(text),
+        put: async (on, { version: v, verses: vs, pair: two, how: by, place }) => {
             const cc = live.current.c;
-            if (!st || bibleOnAir()?.startedAt !== on.startedAt || cc.locked) return;
+            const st = stageRebuiltOnAir(on, { verses: vs, version: v, how: by, pair: two, fit: cc.fitFor?.("bible", two ? place : null) || null });
+            if (!st) return;
             const args = cc.stamp("content.show", { ...st.args, index: st.index });
             await cc.callOp("content.update", { title: args.title, slides: args.slides, style: args.style, ref: args.ref, index: st.index });
-        } catch (err) { if (err?.message) live.current.c.say(err.message); }
-    };
+        },
+    });
+    const rebuildAir = (patch) => { if (canTouchAir()) rebuilder.current(patch); };
+    // Sent while the 2ª versão was still being read: it joins once it comes
+    // (locked: the next send carries it, chapterOnAir).
+    useEffect(() => {
+        if (pair && !c.locked && needsPair(bibleOnAir(), { book, chapter, version2: pair.version, since: pairAsked.current.at })) rebuilder.current();
+    }, [pair]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // What the No ar pill's dot says (the Programa's tones, ProgramaPill).
     const airCap = captionParts(c.cur).title;
