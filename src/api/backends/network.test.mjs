@@ -155,3 +155,19 @@ test("the stream says this screen's id and this window's (DEZ-293)", (t) => {
     closed.bridge.live.onChange(() => {});
     assert.equal(closed.made[0].url.search, "?screen=%2FStageView");
 });
+
+test("a page that throws while drawing says so on its stream, until it draws again (DEZ-263)", (t) => {
+    clock(t);
+    const s = screen(t);
+    s.bridge.live.onChange(() => {});
+    const failed = () => s.last().url.searchParams.get("failed");
+    assert.equal(failed(), null);
+    s.session.set("keryx.failed", "1"); // src/lib/screenGuard.js
+    s.bridge.connection.reopen();
+    assert.equal(s.made.length, 2);
+    assert.equal(s.made[0].readyState, 2);
+    assert.equal(failed(), "1");
+    s.session.set("keryx.failed", "0");
+    s.bridge.connection.reopen();
+    assert.equal(failed(), null);
+});

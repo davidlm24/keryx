@@ -1,9 +1,14 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
+import { keryx } from "@/api/keryxClient";
+import { createScreenGuard, unattended } from "@/lib/screenGuard";
 
-// Unattended screens (TVs, tablets) have nobody to press "Recarregar".
-const SCREEN_PATHS = ["/Projection", "/LyricProjection", "/VideoProjection", "/CommunicationProjection", "/StageView", "/PastorView", "/StreamView"];
-const SCREEN_RELOAD_MS = 10000;
+// Main marks an output "Falhou" (and rings the bell for the sound engine);
+// a screen on the network says it on its event stream.
+const tell = (times) => {
+    window.keryxDesktop?.screenFailed?.(times);
+    keryx.connection.reopen?.();
+};
 
 class Boundary extends React.Component {
     state = { error: null };
@@ -14,33 +19,39 @@ class Boundary extends React.Component {
 
     componentDidCatch(error, info) {
         console.error("[keryx] erro de renderização:", error, info?.componentStack);
-        if (this.props.isScreen) {
-            this.reloadTimer = setTimeout(() => window.location.reload(), SCREEN_RELOAD_MS);
-        }
+        this.guard?.failed();
     }
 
-    componentDidUpdate(prev) {
-        if (prev.resetKey !== this.props.resetKey && this.state.error) {
-            clearTimeout(this.reloadTimer);
-            this.setState({ error: null });
-        }
+    componentDidMount() {
+        if (!this.props.isScreen) return;
+        this.guard = createScreenGuard({ report: tell, reload: () => window.location.reload() });
+        // What threw may be gone with the next item: drawn again at once.
+        this.off = keryx.live.subscribe(() => { if (this.state.error) this.setState({ error: null }); });
+        if (!this.state.error) this.guard.ok();
+    }
+
+    componentDidUpdate(prev, was) {
+        if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+        else if (was.error && !this.state.error) this.guard?.ok();
     }
 
     componentWillUnmount() {
-        clearTimeout(this.reloadTimer);
+        this.off?.();
+        this.guard?.stop();
     }
 
     render() {
         if (!this.state.error) return this.props.children;
 
+        // Black; Transmissão transparent (OBS lays it over the camera).
         if (this.props.isScreen) {
-            return <div className="fixed inset-0 bg-black" />;
+            return this.props.resetKey === "/StreamView" ? null : <div className="fixed inset-0 bg-black" />;
         }
 
         return (
             <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">
                 <div className="max-w-md text-center space-y-4">
-                    <h1 className="text-2xl font-heading font-semibold">Algo correu mal</h1>
+                    <h1 className="text-2xl font-heading font-semibold">Algo deu errado</h1>
                     <p className="text-muted-foreground">
                         Esta página encontrou um erro inesperado. Os dados salvos não foram afetados.
                     </p>
@@ -63,9 +74,8 @@ class Boundary extends React.Component {
 
 export default function ErrorBoundary({ children }) {
     const { pathname } = useLocation();
-    const isScreen = SCREEN_PATHS.some(p => pathname === p || pathname.startsWith(p + "/"));
     return (
-        <Boundary resetKey={pathname} isScreen={isScreen}>
+        <Boundary resetKey={pathname} isScreen={unattended(pathname)}>
             {children}
         </Boundary>
     );

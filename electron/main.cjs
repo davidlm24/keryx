@@ -761,6 +761,13 @@ app.whenReady().then(async () => {
         }
         rendererLog.write(id, url, payload);
     });
+    // A page that threw while drawing (src/lib/screenGuard.js): its output is
+    // "Falhou" until it draws again. Which one is told by the window itself.
+    ipcMain.on("keryx:screen-failed", (event, times) => {
+        if (!isAppUrl(event.senderFrame && event.senderFrame.url) || !Number.isInteger(times)) return;
+        if (soundEngine && soundEngine.window()?.webContents === event.sender) soundEngine.pageFailed(times);
+        else outputs?.pageFailed(event.sender, times > 0);
+    });
 
     // Controle remoto: a phone's command (electron/lan.cjs, checked there
     // against shared/remoteProtocol.json) goes to the console, which runs it
@@ -1054,7 +1061,7 @@ app.whenReady().then(async () => {
     const win = createMainWindow(settings);
     // Every sound of this computer plays in one hidden window, the sound
     // engine; the outputs are muted (owner 2026-11-08).
-    soundEngine = createSoundEngine({ BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger });
+    soundEngine = createSoundEngine({ BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger, notify: (n) => notifications.add(n), dismiss: (key) => notifications.remove((n) => n.key === key) });
     // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs): a hidden page
     // draws the slides, the installer's ffmpeg (the YouTube tools' folder)
     // joins them with the playback's sound.

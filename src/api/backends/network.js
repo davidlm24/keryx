@@ -5,6 +5,7 @@
 // (store changes as plain messages, the live state as "live" events).
 
 import { initialConnection, nextConnection } from "../../lib/network/connection.js";
+import { failedTimes } from "../../lib/screenGuard.js";
 
 const RELOAD_AFTER_AUTH_LOSS_MS = 2000;
 // The server's heartbeat comes every 10 s: this long without a word and the
@@ -118,11 +119,15 @@ export function createNetworkBridge() {
     let tried = 0;
     const watch = () => {
         if (Date.now() - Math.max(tried, lastEventAt) < SILENT_MS) return;
+        onConn("error");
+        reopen();
+    };
+
+    function reopen() {
         source?.close();
         source = null;
-        onConn("error");
         connect();
-    };
+    }
 
     function connect() {
         if (source) return;
@@ -133,11 +138,12 @@ export function createNetworkBridge() {
         }
         tried = Date.now();
         // Which page this screen shows, for the console's list of screens,
-        // and this screen's own id (the console names it and sends it to a page).
+        // and this screen's own id (the console names it and sends it to a
+        // page). &failed=1: its page throws while drawing (screenGuard.js).
         const id = ownId("localStorage");
         const win = ownId("sessionStorage");
         const picked = pickedHere();
-        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}&win=${win}` : ""}${picked ? "&picked=1" : ""}`);
+        source = new EventSource(`/api/events?screen=${encodeURIComponent(window.location.pathname)}${id ? `&id=${id}&win=${win}` : ""}${picked ? "&picked=1" : ""}${failedTimes() ? "&failed=1" : ""}`);
         source.onmessage = (event) => {
             heard();
             let change;
@@ -244,6 +250,7 @@ export function createNetworkBridge() {
         connection: {
             current: () => conn,
             lastEventAt: () => lastEventAt,
+            reopen,
             subscribe(listener) {
                 connListeners.add(listener);
                 connect();

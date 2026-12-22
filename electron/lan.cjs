@@ -662,7 +662,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
         const win = String((screenId && url.searchParams.get("win")) || "");
-        const client = { res, win, picked: Boolean(url) && url.searchParams.get("picked") === "1", waiting: false, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
+        const client = { res, win, picked: Boolean(url) && url.searchParams.get("picked") === "1", waiting: false, failed: Boolean(url) && url.searchParams.get("failed") === "1", ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
         clients.add(client);
         req.on("close", () => {
             clients.delete(client);
@@ -843,11 +843,13 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         clients: () => {
             const names = screenLabels(store);
             const kept = screens ? screens.list() : {};
-            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId }) => ({
+            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId, failed }) => ({
                 ip: ip.replace(/^::ffff:/, ""), agent, since, screen, ...(role ? { role } : {}), ...(deviceId ? { deviceId } : {}),
                 // A screen's own id and the name the operator gave it (R2);
                 // one that two windows say is neither's.
                 ...(!screenId ? {} : screens.shared(screenId) ? { sharedId: screenId } : { screenId, name: kept[screenId]?.name || "" }),
+                // Its page throws while drawing (src/lib/screenGuard.js).
+                ...(failed ? { failed } : {}),
                 label: screen === REMOTE_PATH ? roleName(role) : names[screen] || NETWORK_SCREENS.find((s) => s.path === screen)?.label || "",
             }));
         },

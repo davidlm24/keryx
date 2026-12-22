@@ -361,3 +361,20 @@ test("two windows on one PC: a row each, no false drop when they part, and the o
     assert.equal(seen[netId(both[0])].droppedAt, at(19, 3));
     assert.equal(seen[netId(both[1])].droppedAt, null);
 });
+
+// DEZ-263: a screen on the network whose page throws while drawing.
+test("a network screen that stopped drawing is Falhou, a problem, never a connected screen", () => {
+    let seen = remember({}, { clients: [tv] }, at(19, 0));
+    seen = remember(seen, { clients: [{ ...tv, failed: true }] }, at(19, 5));
+    const h = outputHealth({ outputs: [proj(true)], seen });
+    const row = h.rows.find((r) => !r.local);
+    assert.equal(row.state, "failed");
+    assert.equal(h.status.compact, "1 com problema");
+    assert.equal(h.onAir.text, "em 1 de 2 telas");
+    assert.equal(h.banner.title, "Letras parou de responder");
+    assert.deepEqual([rowStatus(row).text, rowStatus(row).tone], ["Falhou", "warn"]);
+    const later = remember(seen, { clients: [{ ...tv, failed: true }] }, at(19, 6));
+    assert.equal(later, seen, "the same failure: the alert rings once");
+    seen = remember(seen, { clients: [tv] }, at(19, 7));
+    assert.equal(outputHealth({ outputs: [proj(true)], seen }).problems, 0);
+});

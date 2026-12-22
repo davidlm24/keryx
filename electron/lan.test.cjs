@@ -888,6 +888,7 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const row = lan.clients().find((c) => c.screenId === ID);
     assert.equal(row.screen, "/LyricProjection");
     assert.equal(row.name, "");
+    assert.equal(row.failed, undefined);
     assert.equal(lan.navigate(ID, "/Console"), null, "only a page the network serves");
     assert.equal(lan.navigate("bad id", "/StageView"), null);
     assert.equal(lan.navigate(ID, "/StageView"), 1);
@@ -899,6 +900,11 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const again = await fetch(`${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
     assert.match(await framesUntil(again, (s) => s.includes("event: nav")), /"path":"\/StageView"/);
     b.abort();
+    // A page that throws while drawing says so (DEZ-263, src/lib/screenGuard.js).
+    const e = new AbortController();
+    await fetch(`${base}/api/events?screen=%2FStageView&id=${ID}&failed=1`, { signal: e.signal });
+    assert.equal(lan.clients().find((cl) => cl.screenId === ID && cl.failed)?.screen, "/StageView");
+    e.abort();
     // A page picked on the device itself becomes the one kept; no nav.
     const c = new AbortController();
     const picked = await fetch(`${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
