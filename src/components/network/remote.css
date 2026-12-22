@@ -250,6 +250,8 @@
 .rm-chips.is-wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 2px 0; }
 .rm-chip, .rm-b.rm-chip { font-family: inherit; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg-1); color: var(--fg-2); font-size: 13px; font-weight: 500; }
 .rm-chip[aria-pressed="true"] { background: var(--bg-3); color: var(--fg-1); border-color: var(--fg-3); }
+/* A long aviso pronto stays inside its sheet, on one line (the preview has it whole). */
+.rm-chips.is-wrap > .rm-chip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-field { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-2); color: var(--fg-1); }
 .rm-field:focus-within { border-color: var(--rh); }
 .rm-field .kx-i { flex: none; color: var(--fg-3); }

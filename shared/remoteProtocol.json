@@ -22,7 +22,7 @@
     "itemTitle": 80,
     "timers": 12,
     "alerts": 12,
-    "alertMessage": 80,
+    "alertMessage": 200,
     "passageText": 280,
     "chapterText": 24000,
     "verseText": 600,
