@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { Panel, Btn, Seg, WinBar } from "../console/kx";
-import { FormRow } from "../console/settings/parts";
+import { ColorField, FormRow } from "../console/settings/parts";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import ScreensMenu, { IDLE_SCREEN } from "./ScreensMenu";
 import { emptyState } from "@shared/live-state.mjs";
@@ -11,6 +11,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { useWinCol } from "@/components/console/winLayout";
 import { setIdleLook, setIdleMode } from "@/lib/console/idle";
+import { pendingSave } from "@/lib/console/pendingSave";
 import { useLibraryPicker } from "@/components/console/library/libraryContext";
 import { BgThumb } from "@/components/console/library/BgChip";
 import { useBackgrounds } from "@/components/console/useConsoleData";
@@ -36,26 +37,34 @@ export default function IdleEditor({ say, live: liveState, screens, onClose, onS
     const prefs = usePrefs();
     const church = useChurch();
     const saved = useMemo(() => idleLookOf(prefs.idle_look) || { ...IDLE_LOOK_DEFAULT }, [prefs.idle_look]);
-    // What the controls show: a change at once, saved a moment later (a colour
-    // being dragged would otherwise write the profile at every step).
+    // What the controls show: a change at once, saved a moment later (a slider
+    // being dragged would otherwise write the profile at every step). A colour
+    // still being picked (`trying`) is only drawn.
     const [draft, setDraft] = useState(null);
-    const look = draft || saved;
-    const timer = useRef(null);
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const [trying, setTrying] = useState(null);
+    const look = trying ? { ...(draft || saved), ...trying } : draft || saved;
     const commit = (next) => setIdleLook(next).catch(() => say("Não foi possível salvar a tela ociosa.")).finally(() => setDraft((d) => (d === next ? null : d)));
     // The idle mode is the live state's (Logo or Preto, also in Saídas).
     const black = liveState?.idle === "black";
     const c = useMemo(() => ({ say, liveOp: (op, args) => keryx.live.call(op, args) }), [say]);
-    const save = (patch) => {
+    const commitRef = useRef(null);
+    commitRef.current = commit;
+    const [waiting] = useState(() => pendingSave((next) => commitRef.current(next), 250));
+    const save = (patch, when = "later") => {
         const next = { ...look, ...patch };
         setDraft(next);
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => commit(next), 250);
+        setTrying(null);
+        waiting[when](next);
     };
     // "Outra": its words save when the field is left (or Enter).
     const [own, setOwn] = useState(look.text);
     useEffect(() => { setOwn(look.text); }, [look.text]);
-    const saveOwn = () => { const t = own.trim(); if (t !== look.text) save({ text: t }); };
+    const saveOwn = () => { const t = own.trim(); if (t !== look.text) save({ text: t }, "now"); };
+    // Closing the page saves what was still waiting, the phrase in the field
+    // included: the page has no Salvar (DEZ-113).
+    const leave = useRef(null);
+    leave.current = () => { if (trying) save({}); if (look.phrase === "own") saveOwn(); waiting.flush(); };
+    useEffect(() => () => leave.current(), []);
 
     // Da biblioteca (Rodada Q6): a picture or a clip of the background
     // library, chosen there; its name rides along for the summaries.
@@ -118,13 +127,13 @@ export default function IdleEditor({ say, live: liveState, screens, onClose, onS
                                     </FormRow>
                                 </> : look.bg === "color" ? (
                                     <FormRow k="Cor">
-                                        <input type="color" className="ed-color" value={look.color} onChange={(e) => save({ color: e.target.value })} aria-label="Cor do fundo da tela ociosa" />
+                                        <ColorField value={look.color} onPick={(color) => setTrying({ color })} onChange={(color) => save({ color })} aria-label="Cor do fundo da tela ociosa" />
                                     </FormRow>
                                 ) : <>
                                     <FormRow k="Cores">
-                                        <input type="color" className="ed-color" value={look.c1} onChange={(e) => save({ c1: e.target.value })} aria-label="Primeira cor do degradê" />
+                                        <ColorField value={look.c1} onPick={(c1) => setTrying({ c1 })} onChange={(c1) => save({ c1 })} aria-label="Primeira cor do degradê" />
                                         <span className="kx-meta">→</span>
-                                        <input type="color" className="ed-color" value={look.c2} onChange={(e) => save({ c2: e.target.value })} aria-label="Segunda cor do degradê" />
+                                        <ColorField value={look.c2} onPick={(c2) => setTrying({ c2 })} onChange={(c2) => save({ c2 })} aria-label="Segunda cor do degradê" />
                                     </FormRow>
                                     <FormRow k="Direção">
                                         <Seg small label="Direção do degradê" value={look.dir} options={DIRS} onChange={(v) => save({ dir: v })} />
@@ -145,7 +154,7 @@ export default function IdleEditor({ say, live: liveState, screens, onClose, onS
                                     </FormRow>
                                 )}
                                 <FormRow k="">
-                                    <Btn small disabled={isDefaultIdleLook(look)} onClick={() => { clearTimeout(timer.current); setDraft(null); setIdleLook(null).catch(() => say("Não foi possível salvar a tela ociosa.")); }} title="O degradê azul, o logo M e nenhuma frase">Voltar ao padrão</Btn>
+                                    <Btn small disabled={isDefaultIdleLook(look)} onClick={() => { waiting.drop(); setTrying(null); setDraft(null); setIdleLook(null).catch(() => say("Não foi possível salvar a tela ociosa.")); }} title="O degradê azul, o logo M e nenhuma frase">Voltar ao padrão</Btn>
                                 </FormRow>
                             </>}
                         </div>
