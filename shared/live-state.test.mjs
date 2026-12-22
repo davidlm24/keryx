@@ -156,6 +156,15 @@ test("playbackPlan: a file that ended and starts again plays at once", () => {
     assert.equal(playbackPlan(over, { ...pb(30), paused: true }, T0).play, undefined);
 });
 
+// The element is synced every 2 s: a pause that fades longer than that (the Fim
+// of a music list) took it back to the second it was paused at, heard by all.
+test("playbackPlan: a sound fading out plays on, and is taken back only once silent", () => {
+    const pb = { paused: true, position: 200, at: T0, volume: 1, ramp: { at: T0, ms: 8000, from: 1, to: 0 } };
+    const el = (currentTime) => ({ currentTime, paused: false, ended: false, duration: 240 });
+    for (const sec of [2, 4, 6]) assert.deepEqual(playbackPlan(el(200 + sec), pb, T0 + sec * 1000), { volume: 1 - sec / 8 });
+    assert.deepEqual(playbackPlan(el(208), pb, T0 + 8000), { volume: 0, seek: 200, pause: true });
+});
+
 test("playlists advance once even when several outputs report the same end", () => {
     let s = run([["media.playlist", { items: [{ kind: "image", url: "a" }, { kind: "video", url: "b" }], index: 0 }]]);
     s = applyOp(s, "media.advance", { fromIndex: 0 }, T0 + 5000);

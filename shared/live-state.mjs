@@ -1427,7 +1427,8 @@ export function slideProgress(state, now) {
 export function playbackPlan(el, playback, now, { loop = false, tolerance = 1.5 } = {}) {
     const plan = { volume: (playback.volume ?? 1) * playbackGain(playback, now) };
     const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null;
-    let target = livePosition(playback, now);
+    // While a pause fades out the element plays on: so does where it should be.
+    let target = livePosition(fadingOut(playback, now) ? { ...playback, paused: false } : playback, now);
     if (duration) target = loop ? target % duration : Math.min(target, duration);
     const finished = !loop && duration && target >= duration;
     // Finished (no loop): rest on the last frame rather than replay.
