@@ -1171,7 +1171,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      and its next edit would erase them everywhere. While something is
      parked and another connected computer runs a newer version, the
      status says `newer` ({ version, mine, kept }) and the bell once per
-     version (`sync-newer`; DEZ-419, 2026-12-22).
+     version (`sync-newer`; DEZ-419, 2026-12-22) — not for a new field
+     that comes empty, which every row edited there carries. A media file
+     named only by what is parked comes down too (`store.parkedRows`):
+     after the update nothing would ask for it.
    What only the real thing can confirm (docs/checklist-pc-igreja.md, item
    8): two PCs on Google Drive para computador, the first join of the
    church PC copying every media file into Drive while it projects, a code

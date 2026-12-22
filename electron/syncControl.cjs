@@ -287,7 +287,9 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     }
     // What the others, on a newer KERYX, sent and this version cannot use (the
     // store keeps it, `_parked`, until this computer is updated): the version
-    // they are on, or null. One newer version alone says nothing yet.
+    // they are on, or null. One newer version alone says nothing yet, nor do
+    // its new fields while they are empty (every row it edits carries them).
+    const given = (v) => !(v === null || v === undefined || v === "" || v === false || (typeof v === "object" && !Object.keys(v).length));
     function newerKeryx(computers) {
         const mine = describe()?.version;
         const top = (computers || [])
@@ -295,7 +297,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             .map((c) => c.version)
             .reduce((a, b) => (laterVersion(b, a) ? b : a), "");
         if (!mine || !laterVersion(top, mine)) return null;
-        const kept = store.parkedCount();
+        const kept = store.parkedRows().filter((row) => Object.values(row || {}).some(given)).length;
         return kept ? { version: top, mine, kept } : null;
     }
     // The bell says it once per version, even across restarts.

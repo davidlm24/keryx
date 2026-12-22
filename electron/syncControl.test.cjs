@@ -451,6 +451,10 @@ test("what a newer KERYX sent and this one cannot use: the bell says so once, un
     await settle([casa, igreja], 1);
     const notes = () => igreja.bell.filter((n) => n.key === "sync-newer");
     assert.equal(notes().length, 0, "a newer version alone says nothing");
+    casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Sem versão", order: 0 }]);
+    await settle([casa, igreja, igreja], 1);
+    assert.equal(notes().length, 0, "nor a new field nobody filled");
+    assert.equal((await igreja.call("status")).newer, null);
     const item = casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Hino", order: 1, take_id: "a-sem-back" }]);
     await settle([casa, igreja, igreja], 1);
     assert.equal(notes().length, 1);
