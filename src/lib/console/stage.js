@@ -7,6 +7,7 @@ import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
 import { materialStage, materialMeta } from "./school.js";
+import { materialFile } from "./materialFile.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
 import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "../presentation.js";
 import { chunkText } from "./textBudget.js";
@@ -171,15 +172,17 @@ export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
 // options and answer, revealed on the same slide: content.reveal), video and
 // image through the media layer. The teacher's notes ride along for the
 // console and the stage screen (content.stage.notes, and each question's in
-// content.stage.slide_notes), never the projector.
-export function stageFromMaterial(m) {
+// content.stage.slide_notes), never the projector. `media`: the rows its file
+// is looked up in (materialFile.js); one that is gone is refused, one still
+// coming goes when it is here (its address waits, sendBlock).
+export function stageFromMaterial(m, media = []) {
     const notes = String(m.description || "").trim();
     const meta = materialMeta(m);
     if (m.type === "video" || m.type === "image") {
-        const url = m.type === "video" ? m.video_url : m.image_url;
-        if (!url) return { ...stageFromText(m.title || "Material", m.title || ""), id: `material:${m.id}`, meta, notes, missing: true };
-        const s = stageFromMedia({ id: m.id, type: m.type, file_url: url, title: m.title || "" });
-        return { ...s, id: `material:${m.id}`, meta, notes };
+        const file = materialFile(m, media);
+        if (!file) return { ...stageFromText(m.title || "Material", m.title || ""), id: `material:${m.id}`, meta, notes, missing: true };
+        const s = stageFromMedia(file);
+        return { ...s, id: `material:${m.id}`, meta, notes, missing: Boolean(file.missing && !file.syncing) };
     }
     const { slides, slideNotes } = materialStage(m);
     const style = { text_color: m.text_color || "", background_image: m.background_image || "", background_color: m.background_image ? "" : (m.background_color || "") };

@@ -6,6 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
+import { materialUrl, rowOfAddress } from "@/lib/console/materialFile";
 import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
@@ -84,7 +85,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         try {
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });
-            c.setPrev(stageFromMaterial(saved));
+            c.setPrev(stageFromMaterial(saved, media));
             c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
             orig.current = JSON.stringify(draft);
             onClose();
@@ -131,7 +132,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const bar = (title) => (
         <WinBar title="Material" sub={title} actions={draft ? <>
             {draft.id && <Btn small onClick={remove}>Excluir…</Btn>}
-            <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
+            <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }, media))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
             <Btn small onClick={() => leave()}>Cancelar</Btn>
             <Btn small kind="brand" disabled={busy} onClick={save} title="Ctrl+S">{busy ? "Salvando…" : "Salvar material"}</Btn>
         </> : null} />
@@ -143,6 +144,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const vs = draft.slides || [];
     const setV = (i, patch) => set({ slides: vs.map((v, k) => (k === i ? { ...v, ...patch } : v)) });
     const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
+    // The file chosen, at the address its row has now (a link downloaded since).
+    const fileNow = rowOfAddress(materialUrl(draft), files)?.file_url || materialUrl(draft);
     const upload = async (file) => {
         if (!file) return;
         try { const { file_url } = await uploadFile(file); set(draft.type === "video" ? { video_url: file_url } : { image_url: file_url }); } catch (err) { c.say(err?.message || "Não foi possível copiar o arquivo."); }
@@ -328,10 +331,10 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                 <>
                                     <span className="k">{draft.type === "video" ? "Vídeo" : "Imagem"}</span>
                                     <div className="sv-file">
-                                        <select className="pl-input" value={(draft.type === "video" ? draft.video_url : draft.image_url) || ""} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
+                                        <select className="pl-input" value={fileNow} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
                                             <option value="">Escolha da Mídia…</option>
                                             {files.map((m) => <option key={m.id} value={m.file_url}>{m.title}</option>)}
-                                            {(draft.type === "video" ? draft.video_url : draft.image_url) && !files.some((m) => m.file_url === (draft.type === "video" ? draft.video_url : draft.image_url)) && <option value={draft.type === "video" ? draft.video_url : draft.image_url}>Arquivo atual</option>}
+                                            {fileNow && !files.some((m) => m.file_url === fileNow) && <option value={fileNow}>Arquivo atual</option>}
                                         </select>
                                         <Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn>
                                         <input ref={fileRef} type="file" hidden accept={draft.type === "video" ? "video/*" : "image/*"} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />

@@ -10,6 +10,7 @@ import { deleteSeveral } from "./bulkActions";
 import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
+import { materialUrl } from "@/lib/console/materialFile";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { AGE_GROUPS, ageLabel, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
@@ -165,8 +166,8 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // Editing is the Material page of THE window (MaterialView.jsx, Rodada
     // C fase c): "Novo material" and Editar push it, "← Escola bíblica"
     // comes back here, and its unsaved guard asks there.
-    const prepare = (m) => c.setPrev(stageFromMaterial(m));
-    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
+    const prepare = (m) => c.setPrev(stageFromMaterial(m, media));
+    const send = (m) => { const st = stageFromMaterial(m, media); if (st.missing && !materialUrl(m)) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
     // nothing to guard here, it just leaves. Every other key is the

@@ -1,5 +1,6 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
+import { materialUrl } from "@/lib/console/materialFile";
 import { pageFile, pagesGone } from "@/lib/presentation";
 import { isLocalMedia, askedWhile, comingFiles } from "@/lib/console/cultoFiles";
 import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere, stillComing } from "@/lib/console/cultoLooks";
@@ -141,30 +142,33 @@ const answered = (q) => !q.isPending;
 
 export function useLibrary() {
     const songsQ = useList("Song", ["title"]);
+    const materialsQ = useList("BibleMaterial", ["-created_date"]);
+    const materials = materialsQ.data;
     const mediaQ = useList("Media", ["-created_date"]);
     const piecesQ = useList("CommunicationVideo", ["title"]);
     const allMedia = useMediaFiles(mediaQ.data);
-    // Older songs can point to an imported local file without a Media row.
+    // Older songs can point to an imported local file without a Media row, and
+    // a material's "Do computador…" makes none.
     // Probe the actual file without adding phantom entries to the library.
     const orphanFiles = useMemo(() => {
         const known = new Set(allMedia.flatMap((m) => filesOfMedia(m)));
-        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => isLocalMedia(url) && !known.has(url)));
+        const urls = new Set([...songsQ.data.map((s) => s.audio_url), ...materials.map(materialUrl)].filter((url) => isLocalMedia(url) && !known.has(url)));
         return [...urls].map((file_url) => ({ file_url }));
-    }, [songsQ.data, allMedia]);
+    }, [songsQ.data, materials, allMedia]);
     const checkedFiles = useMediaFiles(orphanFiles);
     const songs = useMemo(() => songsForPlayback(songsQ.data, [...allMedia, ...checkedFiles]), [songsQ.data, allMedia, checkedFiles]);
     const media = useMemo(() => songsQ.isPending ? EMPTY : allMedia.filter((m) => !isBackgroundMedia(m) && !isFontMedia(m)), [allMedia, songsQ.isPending]);
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
+    // Where the Escola's materials find their file (materialFile.js).
+    const materialMedia = useMemo(() => [...media, ...checkedFiles], [media, checkedFiles]);
     const pieces = piecesQ.data;
     const themes = useList("ProjectionTheme", ["name"]).data;
-    const materialsQ = useList("BibleMaterial", ["-created_date"]);
-    const materials = materialsQ.data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;
     const timerPresets = useList("TimerPreset", ["minutes"]).data;
     const loaded = { songs: answered(songsQ), media: answered(mediaQ) && answered(songsQ), pieces: answered(piecesQ) };
     // Really read: a list that failed is empty too, and nothing is "gone" by it (goneItems).
     const read = { songs: songsQ.isSuccess, media: mediaQ.isSuccess && songsQ.isSuccess, pieces: piecesQ.isSuccess, materials: materialsQ.isSuccess };
-    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded, read };
+    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, materialMedia, alertPresets, timerPresets, loaded, read };
 }
 
 // Every background the galleries can offer, with the church's settings
