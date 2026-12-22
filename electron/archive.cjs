@@ -127,6 +127,28 @@ function checkDatabase(file) {
     }
 }
 
+// The write-ahead log beside a database holds its latest changes (KERYX
+// restarts with app.exit, or died): folded into the file, the database is
+// whole on its own.
+function foldWal(file) {
+    const db = new DatabaseSync(file);
+    try {
+        db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+        db.close();
+    }
+}
+
+// The staged database takes this computer's id already here, before the
+// question: one that cannot be written is refused then, not after the restart.
+function prepareStaged(staging, dataDir) {
+    try {
+        keepComputerId(path.join(staging, "keryx.db"), path.join(dataDir, "keryx.db"));
+    } catch (err) {
+        throw new ArchiveError(`Não foi possível preparar os dados (${err.message}). Confira o espaço livre no disco e tente de novo.`);
+    }
+}
+
 // Validates the zip and extracts it to <dataDir>/pending-import/. Nothing
 // live is changed. Returns { media, manifest }. `freeSpace` and the limits
 // are there for the tests.
@@ -187,6 +209,7 @@ async function stageImport({ zipFile, dataDir, freeSpace = freeSpaceOf, maxEntri
         if (manifest.version > VERSION) throw new ArchiveError("Esta exportação foi feita por uma versão mais nova do KERYX. Atualize o KERYX e tente de novo.");
         if (!hasDb) throw new ArchiveError("A exportação não contém o banco de dados.");
         checkDatabase(path.join(staging, "keryx.db"));
+        prepareStaged(staging, dataDir);
     } catch (err) {
         fs.rmSync(staging, { recursive: true, force: true });
         throw err;
@@ -216,12 +239,23 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
         }
     };
     try {
-        await fs.promises.copyFile(dbFile, path.join(staging, "keryx.db"));
+        const stagedDb = path.join(staging, "keryx.db");
+        // Each copy keeps the source's read-only mark (a CD, a protected
+        // file), and KERYX could never open on it: taken off.
+        const bring = async (from, to) => {
+            await fs.promises.copyFile(from, to);
+            await fs.promises.chmod(to, 0o666);
+        };
+        await bring(dbFile, stagedDb);
+        const wal = fs.existsSync(`${dbFile}-wal`);
+        if (wal) await bring(`${dbFile}-wal`, `${stagedDb}-wal`);
         try {
-            checkDatabase(path.join(staging, "keryx.db"));
+            if (wal) foldWal(stagedDb);
+            checkDatabase(stagedDb);
         } catch {
             throw new ArchiveError("Este backup está corrompido ou não é do KERYX. Escolha outro dia.");
         }
+        prepareStaged(staging, dataDir);
         let media = 0;
         let fromBackup = 0;
         for (const name of names(mediaDir)) {
@@ -238,7 +272,7 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
             for (const name of names(mirrorDir)) {
                 const to = path.join(target, name);
                 if (fs.existsSync(to)) continue;
-                await fs.promises.copyFile(path.join(mirrorDir, name), to);
+                await bring(path.join(mirrorDir, name), to);
                 media += 1;
                 fromBackup += 1;
             }
@@ -377,7 +411,15 @@ function swapIn(dataDir, now, wait) {
     const stagedDb = path.join(staging, "keryx.db");
     // Checked again here: nothing live is moved for a database that will not open.
     checkDatabase(stagedDb);
-    const pcId = keepComputerId(stagedDb, path.join(dataDir, "keryx.db"));
+    const liveDb = path.join(dataDir, "keryx.db");
+    const pcId = keepComputerId(stagedDb, liveDb);
+    // What is set aside is whole in its keryx.db (one day it is copied out
+    // and restored); a database that does not open goes as it is.
+    if (fs.existsSync(liveDb)) {
+        try {
+            foldWal(liveDb);
+        } catch { /* its -wal goes beside it */ }
+    }
 
     const archived = path.join(dataDir, `before-import-${stamp(now)}`);
     fs.mkdirSync(archived, { recursive: true });

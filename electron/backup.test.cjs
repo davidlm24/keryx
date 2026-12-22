@@ -522,3 +522,63 @@ test("what the operator reads after the restart: done and where the old data is,
     assert.equal(importWords({ error: "X", archived: null }).body, "Os dados anteriores foram mantidos. Para tentar de novo, faça a importação ou a restauração outra vez.\n\nX");
     assert.match(importWords({ error: "X", archived }).body, /before-import-20261222-100000/);
 });
+
+// DEZ-042: a database whose latest changes are still in its -wal, as a KERYX
+// that died (or an app.exit) leaves it: "no wal" is only in the second file.
+function withWal(dir) {
+    fs.mkdirSync(dir, { recursive: true });
+    const src = tmp();
+    const store = openAt(src);
+    store.call("Song", "create", [{ title: "antes" }]);
+    store.close();
+    const db = new DatabaseSync(path.join(src, "keryx.db"));
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; INSERT INTO song (id, title) VALUES ('w1', 'no wal')");
+    for (const n of ["keryx.db", "keryx.db-wal"]) fs.copyFileSync(path.join(src, n), path.join(dir, n));
+    db.close();
+    return path.join(dir, "keryx.db");
+}
+
+test("restoring a copy with its -wal beside it brings the latest changes too", async () => {
+    const dbFile = withWal(path.join(tmp(), "before-import-copia"));
+    const data = tmp();
+    await stageRestore({ dataDir: data, dbFile, mediaDir: path.join(data, "media") });
+    confirmPendingImport(data, { kind: "restore" });
+    applyPendingImport(data);
+    assert.equal(songsOf(data), "antes,no wal");
+});
+
+test("the data set aside is whole in its keryx.db alone", async () => {
+    const dest = await stagedImport();
+    for (const n of fs.readdirSync(dest).filter((x) => x.startsWith("keryx.db"))) fs.rmSync(path.join(dest, n));
+    withWal(dest);
+    confirmPendingImport(dest);
+    const { archived } = applyPendingImport(dest);
+    const alone = tmp();
+    fs.copyFileSync(path.join(archived, "keryx.db"), path.join(alone, "keryx.db"));
+    assert.equal(songsOf(alone), "antes,no wal");
+    assert.equal(songsOf(dest), "Importada");
+});
+
+test("a live database that will not open does not stop the restore, and is kept as it is", async () => {
+    const dest = await stagedImport();
+    fs.writeFileSync(path.join(dest, "keryx.db"), "estragado");
+    confirmPendingImport(dest, { kind: "restore" });
+    const { archived } = applyPendingImport(dest);
+    assert.equal(fs.readFileSync(path.join(archived, "keryx.db"), "utf8"), "estragado");
+    assert.equal(songsOf(dest), "Importada");
+});
+
+test("a backup marked read-only (a CD, a protected copy) restores, and KERYX opens on it", async () => {
+    const source = tmp();
+    const store = openAt(source);
+    store.call("Song", "create", [{ title: "Do CD" }]);
+    const { file } = runBackup({ store, dir: path.join(source, "cd"), now: new Date(2026, 10, 2) });
+    store.close();
+    fs.chmodSync(file, 0o444);
+    const data = tmp();
+    await stageRestore({ dataDir: data, dbFile: file, mediaDir: path.join(data, "media") });
+    confirmPendingImport(data, { kind: "restore" });
+    applyPendingImport(data);
+    assert.equal(songsOf(data), "Do CD");
+    fs.chmodSync(file, 0o666);
+});
