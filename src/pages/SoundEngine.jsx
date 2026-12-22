@@ -7,7 +7,7 @@ import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { usePrefs } from "@/hooks/useUser";
 import { leavingAudio, screenExitMs, videoExitMs } from "@/lib/exitFade";
-import { soundPlan, mediaSoundOf, heard, heardSince } from "@/lib/soundPlan";
+import { soundPlan, mediaSoundOf, stillFading, heard, heardSince } from "@/lib/soundPlan";
 import { ringBell } from "@/lib/bell";
 import { applySink, setSoundSink } from "@/lib/soundSink";
 
@@ -41,6 +41,16 @@ export default function SoundEngine() {
     // The audio channel, and what a new sound stopped on it with a fade.
     const audio = plan.audio;
     const fading = leavingAudio(live, keryx.live.now());
+    // What still fades out: never a file that plays again (stillFading); its
+    // player here lets the element go in this commit and the new one takes it.
+    const given = useRef([]);
+    const still = stillFading([
+        ...fading.map((e) => ({ ...e, key: `a${e.at}:${e.item.url}` })),
+        ...(leavingVideo ? [{ layer: "video", key: `v${vghost.key}`, item: leavingVideo, at: vghost.at, until: vghost.until }] : []),
+        ...(leavingMedia ? [{ layer: "media", key: `m${ghost.key}`, item: leavingMedia, at: ghost.at, until: ghost.until }] : []),
+    ], plan, given.current);
+    given.current = still.gone;
+    const leaving = (layer) => still.fading.filter((e) => e.layer === layer);
     const lastUntil = Math.max(0, ...fading.map((e) => e.until));
     useEffect(() => {
         if (!lastUntil) return undefined;
@@ -56,15 +66,15 @@ export default function SoundEngine() {
             {audio && (
                 <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
             )}
-            {fading.map((e) => <LiveVideo key={`${e.at}:${e.item.url}`} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
+            {leaving("audio").map((e) => <LiveVideo key={e.key} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.video && (
                 <LiveVideo item={plan.video} meter="video" className="w-full h-full" watchStart
                     onEnded={() => { projection.videoEnded(plan.video).catch(() => {}); }}
                     onRefused={(code) => { projection.clearVideo({ refused: code, url: plan.video.url }).catch(() => {}); }} />
             )}
-            {leavingVideo && <LiveVideo key={vghost.key} item={leavingVideo} fadeOut={{ at: vghost.at, until: vghost.until }} className="w-full h-full" />}
+            {leaving("video").map((e) => <LiveVideo key={e.key} item={e.item} fadeOut={{ at: e.at, until: e.until }} className="w-full h-full" />)}
             {plan.media && <LiveMediaView media={plan.media} watchStart />}
-            {leavingMedia && <LiveMediaView key={ghost.key} media={leavingMedia} fadeOut={{ at: ghost.at, until: ghost.until }} />}
+            {leaving("media").map((e) => <LiveMediaView key={e.key} media={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.track && <audio key={plan.track.key} ref={applySink} src={plan.track.src} autoPlay />}
             {plan.notice && <audio key={plan.notice.key} ref={applySink} src={plan.notice.src} autoPlay loop />}
             {plan.chime && <Chime key={plan.chime} />}
