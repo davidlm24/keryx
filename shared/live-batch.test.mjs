@@ -71,3 +71,50 @@ test("`ago`: an item put back with the others counts as put up that much before 
     assert.equal(applyBatch(applyOp, clip, under, T + 100).content.startedAt, clip.video.shownAt - 1);
     assert.equal(applyBatch(applyOp, start([]), under, T + 100).content.startedAt, T + 99);
 });
+
+test("`follow`: a song put back has its letra automática as it was, never what a page makes up (DEZ-008)", () => {
+    const slides = [{ text: "um", start: 0 }, { text: "dois", start: 20 }];
+    const show = (follow) => ({ op: "content.show", args: { title: "Hino", slides, follow } });
+    const put = (follow, was) => applyBatch(applyOp, start([]), [{ ...show(follow), follow: was }], T + 100).content.follow;
+    const url = "keryx-media://pb.mp3";
+    assert.deepEqual(put({ source: "audio", url }, { source: "audio", url, paused: true, offset: 0, clock: null, pausedIndex: 1 }), { source: "audio", url, paused: true, offset: 0, clock: null, pausedIndex: 1 });
+    const clock = { paused: false, position: 3, at: T };
+    assert.deepEqual(put({ source: "clock" }, { source: "clock", paused: false, offset: 2, clock, pausedIndex: null }), { source: "clock", paused: false, offset: 2, clock, pausedIndex: null });
+    // A send says nothing: afresh. Another source, or one the song no longer has: left alone.
+    assert.equal(put({ source: "clock" }, undefined).clock, null);
+    assert.equal(put({ source: "clock" }, { source: "time", paused: false, clock }).clock, null);
+    assert.equal(put(null, { source: "clock", paused: false, clock }), null);
+    // Out of shape: a clock that does not run waits for Iniciar.
+    assert.deepEqual(put({ source: "clock" }, { source: "clock", paused: false, offset: "x", clock: { position: NaN, at: T }, pausedIndex: {} }), { source: "clock", paused: true, offset: 0, clock: null, pausedIndex: null });
+    const on = start([["content.show", { title: "Hino", slides, follow: { source: "clock" } }]]);
+    assert.equal(applyBatch(applyOp, on, [{ op: "content.next", follow: { source: "clock", paused: false, clock } }], T + 100).content.follow.clock, null, "only what this change puts up");
+});
+
+test("`since`: an aviso put back counts from when it had gone up, never from what a page makes up (DEZ-008)", () => {
+    const item = { type: "countdown", text: "O culto começa em", duration: 600 };
+    const at = (more, op = "communication.show", args = { item }) => applyBatch(applyOp, start([["communication.show", { item }]]), [{ op, args, ...more }], T + 100).communication.startedAt;
+    assert.equal(at({ since: T - 5000 }), T - 5000);
+    for (const since of [undefined, null, "5", NaN, 0, -1, T + 101]) assert.equal(at({ since }), T + 100, String(since));
+    assert.equal(at({ since: T - 5000 }, "tool.clear", {}), T, "only what this change puts up");
+});
+
+test("a history entry says the Fundo it was over, not the one that took its place (DEZ-009)", () => {
+    const run = withBatch(applyOp);
+    const bg = (value) => ({ kind: "color", value });
+    const send = (s, title, value, at) => run(s, "batch", { ops: [...(value ? [{ op: "background.set", args: bg(value) }] : []), { op: "content.show", args: { title, slides: ["a"] } }] }, at);
+    const papel = run(run(emptyState(T), "background.default", { background: bg("#101010") }, T), "background.set", bg("#101010"), T);
+    const song = send(papel, "Hino", "#223344", T + 1);
+    // As a send goes: the passage's Fundo first, then the passage.
+    let s = send(song, "João 3", "#445566", T + 2);
+    assert.deepEqual([s.history[0].title, s.history[0].background.value, s.background.value], ["Hino", "#223344", "#445566"]);
+    assert.equal(s.history[0].data, song.content, "still the item itself");
+    // One op alone: Esc, Limpar, a picture over it.
+    for (const [op, args] of [["clear", {}], ["text.clear", {}], ["content.clear", {}], ["media.show", { kind: "image", url: "keryx-media://a.png" }]]) assert.equal(run(song, op, args, T + 2).history[0].background.value, "#223344", op);
+    // Over the papel de parede, or nothing: nothing to put back.
+    s = send(send(papel, "Oração", null, T + 1), "João 3", "#445566", T + 2);
+    assert.deepEqual([s.history[0].title, "background" in s.history[0]], ["Oração", false]);
+    assert.equal("background" in run(send(emptyState(T), "Oração", null, T + 1), "clear", {}, T + 2).history[0], false);
+    // An entry from before keeps its own.
+    s = run(run(song, "batch", { ops: [{ op: "content.show", args: { title: "João 3", slides: ["a"] } }] }, T + 2), "background.set", bg("#998877"), T + 3);
+    assert.equal(run(s, "clear", {}, T + 4).history.find((h) => h.title === "Hino").background.value, "#223344");
+});

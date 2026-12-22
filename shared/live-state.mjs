@@ -381,12 +381,13 @@ function revealedWith(revealed, index, step, now) {
     else delete next[index];
     return next;
 }
-// After a live edit: only what still fits the slides now.
+// After a live edit, or put back with the item (content.show): only what fits
+// the slides now.
 function revealedFor(revealed, items) {
     const out = {};
     for (const [k, r] of Object.entries(revealed || {})) {
         const max = activitySteps(items[Number(k)]);
-        if (max && r?.step > 0) out[k] = { ...r, step: Math.min(r.step, max) };
+        if (max && r?.step > 0 && r.at > 0) out[k] = { ...r, step: Math.min(r.step, max) };
     }
     return out;
 }
@@ -464,10 +465,11 @@ function introAt(items, follow, index, position = 0, mode = "") {
 }
 // content.show's intro and introMode keys, only when not the defaults: the
 // mode a sender asks ("" = blank); a song following its media by its marks
-// (introAt), any other with "blank" or "title", from slide 1.
-function introOn(items, follow, index, v) {
+// (introAt), any other with "blank" or "title", from slide 1. `was` false: a
+// song put back whose beginning was over (restore.js).
+function introOn(items, follow, index, v, was) {
     const m = v ? oneOf(v, ["blank", "title", "slide"], "Começo") : "";
-    const on = follow?.url ? introAt(items, follow, index, 0, m) : (m === "blank" || m === "title") && !index && items.length > 0;
+    const on = was !== false && (follow?.url ? introAt(items, follow, index, 0, m) : (m === "blank" || m === "title") && !index && items.length > 0);
     return { ...(on ? { intro: true } : {}), ...(m && m !== "blank" ? { introMode: m } : {}) };
 }
 const withIntro = (content, on) => {
@@ -811,7 +813,7 @@ const OPS = {
                 artist: text(a.artist, "Artista", { max: 500 }),
                 slides: items,
                 index,
-                ...introOn(items, follow, index, a.introMode),
+                ...introOn(items, follow, index, a.introMode, a.intro),
                 ...(a.ends ? { ends: loose(a.ends, "Fim") } : {}),
                 ...(a.starts ? { starts: loose(a.starts, "Início") } : {}),
                 style: style(a.style),
@@ -820,8 +822,9 @@ const OPS = {
                 // sent before Rodada D4; a playback now goes to the audio channel).
                 audio: text(a.audio, "Áudio", { max: MAX_URL }) || null,
                 follow,
-                // How far each slide's activity was revealed (content.reveal).
-                revealed: {},
+                // How far each slide's activity was revealed (content.reveal):
+                // nothing, but for an item put back (restore.js).
+                revealed: revealedFor(a.revealed, items),
                 startedAt: now,
             },
             fade: exitFade(a.fade, now),

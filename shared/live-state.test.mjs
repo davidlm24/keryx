@@ -1256,6 +1256,10 @@ test("Escola bÃ­blica: a slide's activity is revealed without changing slide; â†
     s = applyOp(s, "content.reveal", { index: 1 }, T0);
     const edited = applyOp(s, "content.update", { slides: quiz.slides.slice(0, 1) }, T0);
     assert.deepEqual(edited.content.revealed, {});
+    // Put back (restore.js): what fits its slides, with the time it was revealed at.
+    const put = (revealed) => run([["content.show", { ...quiz, revealed }]]).content.revealed;
+    assert.deepEqual(put({ 0: { step: 1, at: T0 }, 2: { step: 9, at: T0 }, 3: { step: 1, at: T0 }, 9: { step: 1, at: T0 } }), { 0: { step: 1, at: T0 }, 2: { step: 2, at: T0 } });
+    for (const bad of [null, "x", { 0: { step: 1 } }, { 0: { step: 1, at: "agora" } }, { 0: null }]) assert.deepEqual(put(bad), {});
     // Locked: refused, like moving the slide.
     assert.throws(() => applyOp(applyOp(s, "screens.lock", { locked: true }, T0), "content.reveal", { index: 0 }, T0), (e) => e.status === 423);
     // A plain song still walks as before.

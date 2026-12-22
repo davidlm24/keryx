@@ -523,3 +523,36 @@ test("a cronômetro with no limit stays on air until the operator moves on (DEZ-
     const limited = { ...item, ...noticeItem({ ...row, duration: 90 }) };
     assert.deepEqual(watched(() => ({ live, item: limited }), T0, T0 + 10 * MIN).did, [["act", 90_000]]);
 });
+
+// DEZ-256: rules that held with no test of their own.
+test("a list on its first file is not over when that file is", () => {
+    const files = (kind, ext) => ["a", "b", "c"].map((n) => ({ kind, url: `keryx-media://${n}.${ext}`, id: n, duration: 30 }));
+    for (const [type, op, items] of [["VIDEO", "media.playlist", files("video", "mp4")], ["AUDIO", "audio.playlist", files("audio", "mp3")]]) {
+        const item = { id: "i1", type, contentId: "a" };
+        const live = run([[op, { items, index: 0 }, T0], onAir("i1")]);
+        assert.equal(itemEnded({ live, item, now: T0 + 40_000 }), false, `${type}: two more to play`);
+        const last = run([[op, { items, index: 2 }, T0], onAir("i1")]);
+        assert.equal(itemEnded({ live: last, item: { ...item, contentId: "c" }, now: T0 + 40_000 }), true, `${type}: the last one`);
+    }
+});
+
+test("anything sent by hand takes the place of the countdown, whatever its layer", () => {
+    const since = T0 + 10_000;
+    const later = since + 1000;
+    const ended = run([["media.show", { kind: "video", url: "keryx-media://a.mp4", id: "m1" }], onAir("i1"), ["media.clear", { ended: true }, since]]);
+    assert.equal(newOnAir(ended, since), false);
+    for (const [op, args, layer] of [
+        ["content.show", { title: "Hino", slides: ["um"] }, "content"],
+        ["media.show", { kind: "image", url: "keryx-media://a.png" }, "media"],
+        ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, "video"],
+        ["audio.show", { url: "keryx-media://a.mp3" }, "audio"],
+        ["tool.show", { mode: "clock" }, "tool"],
+        ["communication.show", { item: { text: "Um carro está com o farol aceso" } }, "communication"],
+    ]) {
+        const live = applyOp(ended, op, args, later);
+        assert.deepEqual(["content", "media", "video", "audio", "tool", "communication"].filter((k) => live[k]), [layer]);
+        assert.ok(live.session.itemAt < since, "the Setlist's mark says nothing of it");
+        assert.equal(newOnAir(live, since), true, layer);
+        assert.equal(newOnAir(live, later), false, `${layer}: already there`);
+    }
+});
