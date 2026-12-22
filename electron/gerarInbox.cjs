@@ -12,10 +12,9 @@
 //
 // Two computers never bring the same request: the LOCK is a row of
 // keryx_request_links with this device's id, inserted before the console
-// writes (23505 = another computer took it: skip). With the console closed
-// nothing is locked: the request waits in the GERAR. A lock whose
-// keryx_message_id never came (KERYX closed in between) is finished on the
-// next catch-up. After the console's row: the link gets its id and a "new"
+// writes (23505 = another computer took it: skip). A lock whose
+// keryx_message_id never came (the console closed, or KERYX closed in
+// between) stays this computer's and is finished on the next catch-up. After the console's row: the link gets its id and a "new"
 // request becomes "in_review" (set_event_live_request_status, the version
 // read; 40001 = read it again and try once more).
 //
@@ -100,8 +99,8 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
     }
     const remember = (row) => { if (row && row.events && row.events.id) events.set(row.events.id, row.events); };
 
-    // The console writes the rows; null = the console is not there (nothing
-    // is locked then).
+    // The console writes the rows; null = the console is not there (what was
+    // locked waits for the next catch-up).
     async function hand(items) {
         if (!items.length) return [];
         const res = await deliver({ items });

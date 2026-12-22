@@ -105,7 +105,7 @@ function ItemNotes({ c, items, prevItemId, airItemId, service, onSaveNotes }) {
 // The operator's free notes (Service.operator_notes, owner 2026-10-14):
 // they ride the service and the backup, never the PDF or a screen. Saved a
 // moment after typing stops and on leaving the field (Esc leaves it); with
-// no service the first save starts the day's draft (onSave does).
+// no service the first save makes the shared Setlist (onSave does).
 function OperatorNotes({ service, onSave }) {
     const saved = service?.operator_notes || "";
     const [text, setText] = useState(saved);

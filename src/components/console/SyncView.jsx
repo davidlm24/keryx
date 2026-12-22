@@ -68,7 +68,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // "Buscar marcas…" (owner 2026-10-22, the mockup "Sincronizar · marcas do
 // LRCLIB", S1–S4; SyncMarks.jsx, src/lib/console/lrcPick.js): the marks of a
 // recording found on LRCLIB come in dashed, in that recording's times
-// (`sug`), and Aplicar waits; Espaço while the playback plays sets the first
+// (`sug`), and Salvar waits; Espaço while the playback plays sets the first
 // of them where the singing starts and every other mark moves by the same
 // amount (`done`, with Desfazer); Pular keeps them as they came. Any other
 // change while they are dashed (a time typed, − / +, Aqui, a marker
@@ -79,7 +79,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // The gold row is always the one Espaço marks: a click on a row, its ✕ or
 // Backspace bring it back there; at the last line the media pauses and says
 // so. The video or playback can be chosen here too (PlaybackPicker, the
-// computer's files entering the Mídia); Aplicar takes it with the marks.
+// computer's files entering the Mídia); Salvar takes it with the marks.
 // The Início (owner 2026-11-28, mockup "Cortar o começo da música", C1–C3
 // A): where the file starts playing on air (Song.start_at), a white flag
 // with the part before it hatched; "Achar o som" puts it a little before the
@@ -89,7 +89,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "
 // `mediaOnly` (owner 2026-12-07: "a marcação deve ser uma das funções do
 // editor de vídeos / música com o timeline"): a Mídia file with no song —
 // "Início e fim…" opens this page on it, only the Início and the Fim with
-// its fade; nothing of lyrics, marks or the playback picker. Aplicar gives
+// its fade; nothing of lyrics, marks or the playback picker. Salvar gives
 // back { start_at, end_at, end_fade } (the host saves the Media row). A
 // song with media and no slides gets the Início and Fim rows too.
 export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", canInsert = false, onApply, onClose, escRef, active = true, say }) {
@@ -119,7 +119,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const rangeFrom = useRef(null);
     const menu = useContextMenu();
     // Lyrics that are one slide (owner 2026-11-11, option 1): split them
-    // here, in 2 or 4 lines, before marking; Aplicar takes the split along.
+    // here, in 2 or 4 lines, before marking; Salvar takes the split along.
     const [split, setSplit] = useState(0);
     const groupsNow = split > 0 ? chunkGroups(n, split, groupRows?.[0]?.label || "") : groupRows;
     // One time per slide (owner 2026-11-11): the marks live on each slide's
@@ -595,9 +595,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (dirtyAll) {
             const a = await ask(unsavedQuestion(`"${host.sub || title}" tem mudanças não salvas.`));
             if (!a) return;
-            // Salvar / Aplicar: what the bar's button does, then on where it was going.
+            // Salvar: what the bar's button does, then on where it was going.
             if (a === "save") {
-                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou cancele." : host?.blocked || "Nada para salvar."); return; }
+                if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de salvar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou cancele." : host?.blocked || "Nada para salvar."); return; }
                 await apply(all);
                 return;
             }

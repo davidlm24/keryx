@@ -319,9 +319,9 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 
 /* ---- Pill (kx-pill; the app's old name .prog-pill): a monitor's caption and controls inside its screen ----
    Bottom-right, over the frame, the Multiview's labels and the drop hint; it takes the clicks the screen never
-   does. Anatomy: the state's dot (kx-pill-dot: grey idle, is-air red, is-prev green, is-rh blue, is-warn amber),
+   does. Anatomy: the state's dot (kx-pill-dot: grey idle, is-air green, is-prev gold, is-rh blue, is-warn orange),
    the title (kx-pill-title, fg-1 600, ends in "…"), telemetry (.kx-meta), separators (kx-pill-sep), groups of
-   round 24 px glyph buttons (kx-pill-btns) and Encerrar apart in the air's red (kx-pill-end). The Programa, the
+   round 24 px glyph buttons (kx-pill-btns) and Encerrar apart in red (kx-pill-end). The Programa, the
    Prévia (Enviar ao ar) and the Bíblia's No ar wear it; how it folds as the screen narrows is console.css's. */
 .kx .kx-pill { position: absolute; right: var(--space-2); bottom: var(--space-2); z-index: var(--z-pill); display: flex; align-items: center; gap: 6px; max-width: calc(100% - 2 * var(--space-2)); height: 32px; box-sizing: border-box; padding: 0 4px 0 10px; border-radius: var(--radius-round); background: var(--chrome-on-screen); box-shadow: 0 0 0 1px var(--chrome-ring); font-family: var(--font-sans); color: var(--fg-2); white-space: nowrap; pointer-events: auto; }
 .kx .kx-pill .kx-prog-cap { flex: 0 1 auto; gap: 6px; }

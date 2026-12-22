@@ -5,9 +5,9 @@
 // Culto). It goes on the Fundo when KERYX opens with none, when a service is
 // chosen, and on Esc (the live state's background.default; never past
 // Camadas' padlock).
-//   Service.background            the culto's (a template brings it, and a
-//                                 day with no service gets its draft
-//                                 "Setlist de dd/mm")
+//   Service.background            the culto's (a template brings it), or
+//                                 the shared Setlist's with no culto active
+//                                 (consoleSetlist.js)
 //   User.default_background       the church's (the "Qualquer outro culto"
 //                                 row, Configurações › Culto › Fora do ar)
 // Rows from before keep a picture in standby_background; it still counts.
