@@ -15,6 +15,7 @@ const { registerSoundOut } = require("./soundOut.cjs");
 const { createLogger, captureConsole } = require("./logger.cjs");
 const { createRendererLog } = require("./rendererLog.cjs");
 const { applyPendingImport, importWords } = require("./archive.cjs");
+const { cleanLeftovers } = require("./leftovers.cjs");
 const { createUpdater, installedNote } = require("./updater.cjs");
 const { createCheckSchedule } = require("./updateSchedule.cjs");
 const { createNotifications } = require("./notifications.cjs");
@@ -576,6 +577,9 @@ app.whenReady().then(async () => {
         fatal("KERYX não conseguiu abrir os dados", `Não foi possível abrir ${path.join(dataDir, "keryx.db")}:\n${err.message}`);
         return;
     }
+
+    // Copies and downloads cut short last time, before anything makes new ones.
+    cleanLeftovers({ dataDir, mediaDir, tmpDir: os.tmpdir(), log: (m) => logger.info(m) });
 
     // The loopback server runs in dev too: it serves the media library.
     let serverUrl;
