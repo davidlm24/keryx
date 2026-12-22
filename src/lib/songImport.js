@@ -1,7 +1,8 @@
 // Songs from text: cifra/ChordPro and plain lyrics files from the computer,
 // lyrics pasted or brought from the web. Pure (no React, no I/O), so node
 // --test checks it; the console's "+ › Letras" and ChordImporter use it.
-import { isChordLine, stripLine, stripChords, hasInlineChords, stripNote, isNoteLine, hasNotes } from "./chords.js";
+import { isChordLine, stripChords, hasInlineChords, isNoteLine, hasNotes } from "./chords.js";
+import { CHORUS_RE, isNoLyrics, sungText, readBlocks, hasParts, withoutPartRows } from "./songParts.js";
 import { generateSlides } from "../utils/songSections.js";
 import { isOpenLyrics, parseOpenLyrics } from "./songFormats/openlyrics.js";
 import { isHolyrics, parseHolyrics } from "./songFormats/holyrics.js";
@@ -10,16 +11,7 @@ import { songKey } from "../../shared/syncDuplicates.mjs";
 // ChordPro uses directives in braces: {title:}, {c:}, {soc}, {eoc}, {sov}, {eov}.
 export const isChordPro = (raw) => /\{(title|t|artist|c|soc|eoc|sov|eov|comment|start_of_chorus|end_of_chorus|start_of_verse|end_of_verse)(:|\})\s*/i.test(raw);
 
-const CHORUS_RE = /refr[ãa]o|coro|chorus/i;
-// A part with no lyrics (owner 2026-11-11: "um momento de ministração"): its
-// name alone between blank lines is a slide with no text — the screens show
-// only the background, the Palco the part's name — that is marked like any
-// slide. Any other name alone keeps naming the stanzas after it.
-export const NO_LYRICS_RE = /^(ministra[çc][ãa]o|instrumental|solo|interl[úu]dio|introdu[çc][ãa]o)(\s+\d+)?$/i;
-export const isNoLyrics = (label) => NO_LYRICS_RE.test(String(label || "").trim());
-
-// A lyrics row as sung: no chords, no musicians' note ("// suave").
-const sungText = (raw) => stripLine(stripNote(raw));
+export { NO_LYRICS_RE, isNoLyrics } from "./songParts.js";
 
 // -> [{ section, text }]
 export function parseChordPro(raw) {
@@ -301,9 +293,10 @@ export const MAX_LINES = 12;
 export const linesLimit = (n) => { const v = Math.round(Number(n)); return Number.isFinite(v) && v > 0 ? Math.min(MAX_LINES, v) : 0; };
 
 // The editor's live split of the lyrics into slides: stanzas are separated
-// by a blank line; a stanza that starts with "[Label]" names itself and the
-// stanzas after it until the next label (chorus labels mark is_chorus);
-// lines > 0 cuts long stanzas. -> [{ text, label, is_chorus? }]
+// by a blank line or by a part's name (readBlocks, songParts.js); a "[Label]"
+// row names the rows after it and the stanzas after them until the next label
+// (chorus labels mark is_chorus); lines > 0 cuts long stanzas.
+// -> [{ text, label, is_chorus? }]
 // With { chorded: true } each slide also carries `chorded`: the same rows
 // with their inline chords and the musicians' notes, for the Palco (same
 // cuts as the text). Chords-only rows ("[G] [D]") leave both. A note alone
@@ -315,12 +308,9 @@ export function slidesFromLyrics(lyrics, { lines = 0, chorded = false } = {}) {
     const out = [];
     let label = "";
     let notes = [];
-    String(lyrics || "").replace(/\r/g, "").split(/\n\s*\n/).forEach((block) => {
-        let rows = block.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
-        if (!rows.length) return;
-        while (rows.length && isNoteLine(rows[0])) { notes.push(rows[0].trim()); rows = rows.slice(1); }
-        const m = rows.length ? /^\s*\[(.+?)\]\s*$/.exec(rows[0]) : null;
-        if (m && !hasInlineChords(rows[0])) { label = m[1].trim(); rows = rows.slice(1); }
+    readBlocks(lyrics).forEach(({ notes: above, head, name, rows }) => {
+        notes.push(...above.map((n) => n.trim()));
+        if (head) label = name;
         const pairs = [];
         for (const raw of rows) {
             const text = sungText(raw).replace(/\s+$/, "");
@@ -331,7 +321,7 @@ export function slidesFromLyrics(lyrics, { lines = 0, chorded = false } = {}) {
         if (!pairs.length) {
             // A part with no lyrics alone: its own empty slide (its notes
             // with it); the stanzas after it carry no label of its.
-            if (m && isNoLyrics(label)) {
+            if (head && isNoLyrics(label)) {
                 out.push({ text: "", label, ...(chorded ? { chorded: notes.join("\n") } : {}) });
                 label = "";
                 notes = [];
@@ -365,60 +355,52 @@ export const sungLines = (lyrics) => slidesFromLyrics(lyrics, { lines: 1 }).map(
 // every time): each { before, label } goes alone between blank lines right
 // before sung line `before` (sungLines' index; the count of lines puts it
 // at the end). Between two stanzas it is a block of its own; inside one it
-// cuts the stanza there. The lines after a part lose the label they took
-// from above (slidesFromLyrics resets it), so they get it back as their own
-// "[Label]" heading. -> the new lyrics.
+// cuts the stanza there. A stanza keeps its own name and the notes above it;
+// lines that took their label from above lose it after a part
+// (slidesFromLyrics resets it), so they get it back as their own "[Label]"
+// heading. -> the new lyrics.
 export function insertParts(lyrics, parts = []) {
     const want = (parts || []).filter((p) => Number.isInteger(p?.before) && p.before >= 0 && String(p.label || "").trim());
     if (!want.length) return String(lyrics || "");
     const partBlock = (p) => `[${String(p.label).trim()}]`;
     const at = (j) => want.filter((p) => p.before === j);
     const out = [];
+    // Notes alone between blank lines are the next stanza's: a part put
+    // before it goes above them.
+    let held = [];
     let label = "";
     let j = 0;
-    String(lyrics || "").replace(/\r/g, "").split(/\n\s*\n/).forEach((block) => {
-        let rows = block.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
-        if (!rows.length) return;
-        const m = /^\s*\[(.+?)\]\s*$/.exec(rows[0]);
-        let head = null;
-        if (m && !hasInlineChords(rows[0])) { head = rows[0]; label = m[1].trim(); rows = rows.slice(1); }
+    readBlocks(lyrics).forEach(({ notes, head, name, rows }) => {
+        if (!head && !rows.length) { held.push(notes.join("\n")); return; }
+        if (head) label = name;
         const sung = rows.map((r, i) => (sungText(r).trim() ? i : -1)).filter((i) => i >= 0);
-        if (!sung.length) {
-            if (head && isNoLyrics(label)) {
-                // A part already there: one slot of its own.
-                for (const p of at(j)) out.push(partBlock(p));
-                j += 1;
-                label = "";
-            }
-            out.push([head, ...rows].filter(Boolean).join("\n"));
-            return;
-        }
-        // Cut the stanza before each sung line that has parts to go before it.
-        let piece = head ? [head] : [];
+        // A part already there is one slot of its own; a name alone, none.
+        const slots = sung.length || (head && isNoLyrics(label) ? 1 : 0);
+        const first = slots ? at(j) : [];
+        for (const p of first) out.push(partBlock(p));
+        out.push(...held);
+        held = [];
+        // After a part the label is gone: what took it from above names itself.
+        let piece = [...notes, ...(head ? [head] : first.length && sung.length && label ? [`[${label}]`] : [])];
         let from = 0;
-        let pieceLabel = label;
+        // Cut the stanza before each sung line that has parts to go before it.
         sung.forEach((ri, s) => {
-            const here = at(j + s);
-            if (here.length) {
-                // Chords-only and note rows right above the line go with it.
-                let cut = ri;
-                while (cut > from && !sungText(rows[cut - 1]).trim() && !(/^\s*\[(.+?)\]\s*$/.test(rows[cut - 1]) && !hasInlineChords(rows[cut - 1]))) cut--;
-                // What comes before the part, only when it holds a sung line
-                // (a stanza's own heading alone goes with the rest, below).
-                const before = rows.slice(from, cut);
-                piece.push(...before);
-                if (before.some((r) => sungText(r).trim())) out.push(piece.join("\n"));
-                for (const p of here) out.push(partBlock(p));
-                // After a part the label is gone: the rest names itself again.
-                piece = pieceLabel && !isNoLyrics(pieceLabel) ? [`[${pieceLabel}]`] : [];
-                from = cut;
-            }
+            const here = s ? at(j + s) : [];
+            if (!here.length) return;
+            // Chords-only and note rows right above the line go with it.
+            let cut = ri;
+            while (!sungText(rows[cut - 1]).trim()) cut--;
+            out.push([...piece, ...rows.slice(from, cut)].join("\n"));
+            for (const p of here) out.push(partBlock(p));
+            piece = label ? [`[${label}]`] : [];
+            from = cut;
         });
-        piece.push(...rows.slice(from));
-        out.push(piece.join("\n"));
-        j += sung.length;
+        out.push([...piece, ...rows.slice(from)].join("\n"));
+        j += slots;
+        if (slots && !sung.length) label = "";
     });
     for (const p of want.filter((x) => x.before >= j)) out.push(partBlock(p));
+    out.push(...held);
     return out.join("\n\n");
 }
 
@@ -443,13 +425,13 @@ const hasMarks = (text) => hasInlineChords(text) || hasNotes(text);
 // here, whatever wrote it — the projector never shows a chord or a note.
 export function songSlidesFor(song) {
     let base;
-    if (song.slides?.length) base = withChordedTwins(song);
+    if (song.slides?.length) base = withChordedTwins(withoutPartRows(song));
     else if (linesLimit(song.lines_per_slide)) base = slidesFromLyrics(song.lyrics || "", { lines: linesLimit(song.lines_per_slide), chorded: true });
     else if (hasMarks(song.lyrics || "")) base = slidesFromLyrics(song.lyrics || "", { chorded: true });
     // A song never saved in the editor with [Parte] lines: the editor's own
     // split (labels, a part with no lyrics), not generateSlides, which showed
     // "[Refrão]" as a line (2026-11-11).
-    else if (/^\s*\[[^\]]+\]\s*$/m.test(song.lyrics || "")) base = slidesFromLyrics(song.lyrics || "");
+    else if (hasParts(song.lyrics)) base = slidesFromLyrics(song.lyrics || "");
     else base = generateSlides(song.lyrics || "");
     const texts = base.map((s) => String(s.chorded ?? s.text ?? ""));
     const chordedSlides = texts.some((t) => hasMarks(t)) ? texts : null;
@@ -468,12 +450,9 @@ export function songSlidesFor(song) {
 export function reflowLyrics(lyrics, lines = 0) {
     if (!(lines > 0)) return String(lyrics || "");
     const out = [];
-    String(lyrics || "").replace(/\r/g, "").split(/\n\s*\n/).forEach((block) => {
-        let rows = block.split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
-        if (!rows.length) return;
-        let head = null;
-        if (/^\s*\[(.+?)\]\s*$/.test(rows[0]) && !hasInlineChords(rows[0])) { head = rows[0].trim(); rows = rows.slice(1); }
-        if (!rows.length) { out.push(head); return; }
+    readBlocks(lyrics).forEach(({ notes, head, rows }) => {
+        // The notes above the name and the name go with the first block.
+        const top = [...notes, ...(head ? [head.trim()] : [])];
         // Only sung rows count toward the block size; a chords-only row
         // ("[G] [D]") or a note ("// suave") rides with the row after it,
         // never a slide of its own.
@@ -485,10 +464,9 @@ export function reflowLyrics(lyrics, lines = 0) {
             lead = [];
         }
         if (lead.length) (groups[groups.length - 1] || groups[0] || (groups.push([]) && groups[0])).push(...lead);
-        if (!groups.length) { out.push([head, ...rows].filter(Boolean).join("\n")); return; }
+        if (!groups.length) { out.push(top.join("\n")); return; }
         for (let i = 0; i < groups.length; i += lines) {
-            const chunk = groups.slice(i, i + lines).flat().join("\n");
-            out.push(i === 0 && head ? head + "\n" + chunk : chunk);
+            out.push([...(i ? [] : top), ...groups.slice(i, i + lines).flat()].join("\n"));
         }
     });
     return out.join("\n\n");

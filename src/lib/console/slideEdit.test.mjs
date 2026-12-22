@@ -87,3 +87,11 @@ test("the song on air saved again keeps the same words on screen (audit 2026-11-
     assert.equal(slideOnAirAfterEdit(old, 3, [{ text: "x" }, { text: "y" }]), 1);
     assert.equal(slideOnAirAfterEdit(old, 0, []), 0);
 });
+
+test("a slide saved with its part's name in the text opens and saves without it (audit DEZ-302)", () => {
+    const s = { lyrics: "Santo\n\n[Segunda Parte]\nOutra linha", slides: [{ text: "Santo", is_chorus: true }, { text: "[Segunda Parte]\nOutra linha", is_chorus: true }] };
+    assert.deepEqual([slideToEdit(s, 1).text, slideToEdit(s, 1).label], ["Outra linha", "Segunda Parte"]);
+    const { patch } = editSlide(s, 1, "Outra linha nova");
+    assert.equal(patch.lyrics, "Santo\n\n[Segunda Parte]\nOutra linha nova");
+    assert.deepEqual(patch.slides.map((x) => [x.text, x.label || "", Boolean(x.is_chorus)]), [["Santo", "", false], ["Outra linha nova", "Segunda Parte", false]]);
+});

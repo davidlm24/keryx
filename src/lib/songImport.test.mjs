@@ -300,6 +300,52 @@ test("insertParts: a Ministração between slides, the other lines where they we
     assert.equal(insertParts(song, []), song);
 });
 
+// Audit DEZ-309: a name with no blank line above it was a sung line.
+test("a part's name in the middle of a stanza names what follows; 2 and 4 linhas cut the same slides", () => {
+    const L = "Senhor te quero\nQuero ouvir tua voz\n[Refrão]\nEu quero mais\nMuito mais\n[Verso 2]\nOutra";
+    assert.deepEqual(slidesFromLyrics(L).map((s) => [s.text, s.label]), [["Senhor te quero\nQuero ouvir tua voz", ""], ["Eu quero mais\nMuito mais", "Refrão"], ["Outra", "Verso 2"]]);
+    assert.deepEqual(sungLines(L).map((l) => l.text), ["Senhor te quero", "Quero ouvir tua voz", "Eu quero mais", "Muito mais", "Outra"]);
+    for (const n of [1, 2, 4]) {
+        assert.deepEqual(sungLines(reflowLyrics(L, n)), sungLines(L), `${n} linhas`);
+        assert.deepEqual(slidesFromLyrics(reflowLyrics(L, n), { lines: n }), slidesFromLyrics(L, { lines: n }), `${n} linhas`);
+    }
+    // The name with its chords or its repeat note is still only a name (DEZ-302).
+    assert.deepEqual(slidesFromLyrics("[Intro] G  D/F#  Em  C\n\n[Primeira Parte]\num\n[Refrão] (2x)\ndois").map((s) => [s.text, s.label]), [["um", "Primeira Parte"], ["dois", "Refrão"]]);
+});
+
+test("a saved song with a part's name in a slide goes on air without it (DEZ-302)", () => {
+    const { slides } = songSlidesFor({ lyrics: "x", slides: [{ text: "Santo", is_chorus: true }, { text: "[Segunda Parte]\nOutra linha", is_chorus: true }, { text: "[Final] G  D" }] });
+    assert.deepEqual(slides, [{ text: "Santo", is_chorus: true }, { text: "Outra linha", label: "Segunda Parte" }, { text: "", label: "Final" }]);
+    assert.deepEqual(songSlidesFor({ lyrics: "[Intro] G  D\n\n[Verso]\num" }).slides.map((s) => s.text), ["um"]);
+});
+
+// Audit DEZ-303: insertParts and reflowLyrics did not see a name under a note.
+test("a note above the part's name: inserting and cutting count the same lines", () => {
+    const L = "x\ny\n\n// n\n[Refrão]\na\nb\nc\nd\n\n[Verso 2]\nz";
+    const texts = (t) => sungLines(t).map((l) => [l.text, l.label]);
+    const was = texts(L);
+    const got = insertParts(L, [{ before: 6, label: "Ministração" }]);
+    assert.deepEqual(texts(got), [...was.slice(0, 6), ["", "Ministração"], ...was.slice(6)]);
+    assert.deepEqual(slidesFromLyrics(reflowLyrics("// n\n[Refrão]\na\nb\nc\nd", 2), { lines: 2, chorded: true }), slidesFromLyrics("// n\n[Refrão]\na\nb\nc\nd", { lines: 2, chorded: true }));
+    // Before the stanza: its note and its name stay on it.
+    assert.equal(insertParts(L, [{ before: 2, label: "Solo" }]), "x\ny\n\n[Solo]\n\n// n\n[Refrão]\na\nb\nc\nd\n\n[Verso 2]\nz");
+    assert.equal(insertParts("a\n\n// suave\n\nb", [{ before: 1, label: "Solo" }]), "a\n\n[Solo]\n\n// suave\n\nb", "a note alone above the stanza too");
+});
+
+test("any lyrics: a part inserted anywhere moves no other line and no other name", () => {
+    let seed = 11;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed >> 8) % n; };
+    const rows = [() => `linha ${rnd(90)}`, () => `linha ${rnd(90)}`, () => `[G]linha [D]${rnd(90)}`, () => "// nota", () => `linha ${rnd(90)} // 2x`, () => "", () => "", () => "[Refrão]", () => `[Verso ${rnd(3)}]`, () => "[Solo]", () => "[Refrão] (2x)", () => "[G] [D]", () => "[Intro] G  D"];
+    for (let i = 0; i < 1500; i += 1) {
+        const L = Array.from({ length: 1 + rnd(14) }, () => rows[rnd(rows.length)]()).join("\n");
+        const was = sungLines(L);
+        const at = rnd(was.length + 1);
+        const got = sungLines(insertParts(L, [{ before: at, label: "Ministração" }]));
+        assert.deepEqual(got, [...was.slice(0, at), { text: "", label: "Ministração" }, ...was.slice(at)], JSON.stringify([L, at]));
+        for (const n of [1, 2, 4]) assert.deepEqual(slidesFromLyrics(reflowLyrics(L, n), { lines: n }), slidesFromLyrics(L, { lines: n }), JSON.stringify([L, n]));
+    }
+});
+
 // Musicians' notes (owner 2026-11-26): "// suave" rides only in the chorded
 // twin, where it was written; the projector's text never has it.
 test("notes: in the twin where written, never in the text", () => {

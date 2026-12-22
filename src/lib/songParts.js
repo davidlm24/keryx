@@ -22,11 +22,11 @@ export const sungText = (raw) => stripLine(stripNote(raw));
 // "2x", "x2", "2 vezes", "bis": how many times, never a part's name.
 const TIMES = "(?:\\d+\\s*(?:x|vez(?:es)?)|x\\s*\\d+|bis)";
 const TIMES_RE = new RegExp(`^${TIMES}$`, "i");
-const TIMES_IN = new RegExp(`(^|[\\s\\])])[([]?\\s*${TIMES}\\s*[)\\]]?(?=$|[\\s([])`, "gi");
+const TIMES_IN = new RegExp(`(^|[\\s\\])])[([]?\\s*${TIMES}\\s*[)\\]]?(?=$|[\\s([:])`, "gi");
 // After a name: nothing, how many times it is sung, or only its chords
 // ("[Refrão] (2x)", "[Intro] G  D/F#  Em  C").
 const afterName = (rest) => {
-    const left = rest.replace(TIMES_IN, "$1").trim();
+    const left = rest.replace(TIMES_IN, "$1").replace(/:\s*$/, "").trim();
     return { ok: !left || isChordLine(left), bars: Boolean(left) };
 };
 
@@ -57,9 +57,10 @@ export function partRow(row, { bare = false } = {}) {
 
 // The lyrics in blocks: a blank line ends one, and so does a part's name
 // wherever it is (pasted lyrics often have no blank line above "[Refrão]").
-// -> [{ notes, head, name, bars, rows }]: the note rows above the name (or
-// above the first row), the name's own row (null: none) and the rows under
-// it, as typed. A note right above a name goes with the name.
+// -> [{ notes, head, name, bars, rows, inside? }]: the note rows above the
+// name (or above the first row), the name's own row (null: none) and the rows
+// under it, as typed; inside = the name was in the middle of a stanza. A note
+// right above a name goes with the name.
 export function readBlocks(lyrics, { bare = false } = {}) {
     const out = [];
     for (const chunk of String(lyrics || "").replace(/\r/g, "").split(/\n\s*\n/)) {
@@ -77,13 +78,25 @@ export function readBlocks(lyrics, { bare = false } = {}) {
                     if (!cur.rows.every(isNoteLine)) while (isNoteLine(cur.rows[cur.rows.length - 1])) notes.unshift(cur.rows.pop());
                     out.push(cur);
                 }
-                cur = { notes, head: row, name: part.name, bars: part.bars, rows: [] };
+                cur = { notes, head: row, name: part.name, bars: part.bars, rows: [], ...(first ? {} : { inside: true }) };
             } else if (first && isNoteLine(row)) cur.notes.push(row);
             else cur.rows.push(row);
         }
         out.push(cur);
     }
     return out;
+}
+
+// The marks of lyrics read before a name inside a stanza was one: it was a
+// sung line then, with an entry of its own. -> the marks without those
+// entries (the same ones when they do not count that way).
+export function marksWithoutNames(lyrics, marks) {
+    const counted = readBlocks(lyrics).flatMap(({ head, name, rows, inside }) => {
+        const sung = rows.filter((r) => sungText(r).trim()).map(() => true);
+        if (!sung.length && head && isNoLyrics(name)) return [true];
+        return inside ? [false, ...sung] : sung;
+    });
+    return marks.length === counted.length ? marks.filter((_, i) => counted[i]) : marks;
 }
 
 // Lyrics with a part's name in them.

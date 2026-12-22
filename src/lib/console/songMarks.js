@@ -4,21 +4,23 @@
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } from "../songImport.js";
+import { withoutPartRows } from "../songParts.js";
 import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
 
-// The slides a saved song has: its own, else the lyrics split as it asks.
+// The slides a saved song has: its own (a part's name saved as a row of one
+// out, withoutPartRows), else the lyrics split as it asks.
 export const songBase = (song) => ((song?.slides || []).length
-    ? song.slides
+    ? withoutPartRows(song).slides
     : slidesFromLyrics(unCR(song?.lyrics), { lines: linesLimit(song?.lines_per_slide), chorded: true }));
 
 // One time per sung line: Song.line_starts, else the old per-slide marks on
 // each slide's first line.
 export const lineMarksOf = (song, slides = songBase(song)) => (Array.isArray(song?.line_starts) && song.line_starts.length
-    ? song.line_starts.map((v) => (isMark(v) ? v : null))
+    ? withoutPartRows(song).line_starts.map((v) => (isMark(v) ? v : null))
     : linesFromStarts(slides, slides.map((x) => (isMark(x.start) ? x.start : null))));
 
 // What Song.line_starts keeps: one entry per sung line of the slides saved,

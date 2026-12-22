@@ -8,6 +8,7 @@
 // runs songSaved. Console only.
 import { slidesFromLyrics, linesLimit, withTimings } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
+import { withoutPartRows } from "../songParts.js";
 import { slideSpan } from "./lyricFit.js";
 import { startsFromLines, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
 
@@ -43,7 +44,8 @@ const sameText = (a, b) => a.length === b.length && a.every((s, i) => String(s.t
 // — "nolyrics" (a part with no lyrics, a [Ministração]) or "mismatch" (the
 // saved slides were made apart from the lyrics: only the editor can say
 // where this slide is).
-export function slideToEdit(song, index) {
+export function slideToEdit(row, index) {
+    const song = withoutPartRows(row);
     const lyrics = unCR(song?.lyrics);
     const lines = linesLimit(song?.lines_per_slide);
     const fresh = slidesFromLyrics(lyrics, { lines, chorded: true });
@@ -59,7 +61,8 @@ export function slideToEdit(song, index) {
 
 // The Song patch for slide `index` now reading `text`, or { refused }
 // ("empty" too). Only lyrics, slides and line_starts change.
-export function editSlide(song, index, text) {
+export function editSlide(row, index, text) {
+    const song = withoutPartRows(row);
     const open = slideToEdit(song, index);
     if (open.refused) return open;
     const next = unCR(text).replace(/^\s*\n/, "").replace(/\s+$/, "");

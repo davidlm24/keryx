@@ -272,3 +272,8 @@ test("Shift + clique takes every slide from the one clicked first to this one (o
     assert.deepEqual([...pickRange(c.picked, c.anchor, 6, { shift: true, ctrl: true }).picked], [0, 4, 5, 6]);
     assert.deepEqual([...pickRange(c.picked, c.anchor, 6, { shift: true }).picked], [4, 5, 6], "Shift alone replaces what was picked");
 });
+
+test("remapMarks: a part's name typed in the middle of a stanza is not a line (audit DEZ-309)", () => {
+    assert.deepEqual(remapMarks("a\nb\nc", "a\n[Refrão]\nb\nc", [1, 2, 3]), [1, 2, 3]);
+    assert.deepEqual(remapMarks("a\n[Refrão]\nb\nc", "a\nb\nc", [1, 2, 3]), [1, 2, 3]);
+});

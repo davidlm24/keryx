@@ -18,6 +18,7 @@ import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration,
 import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
 import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { chordLinesToInline, keyChords } from "@/lib/cifra";
+import { withoutPartRows } from "@/lib/songParts";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
@@ -130,8 +131,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             setDurationText("");
             return undefined;
         }
-        keryx.entities.Song.get(songId).then((row) => {
+        keryx.entities.Song.get(songId).then((saved) => {
             if (!alive) return;
+            const row = withoutPartRows(saved);
             setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));

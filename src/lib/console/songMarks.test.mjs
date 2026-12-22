@@ -102,3 +102,18 @@ test("switching to timed advance does not reuse mark intervals as overrides", ()
     assert.equal(withException.slides[1].duration, 8);
     assert.deepEqual(withException.line_starts, patch.line_starts);
 });
+
+test("a part's name saved as a row of a slide leaves it, and every mark stays on its line (audit DEZ-309)", () => {
+    // As it was saved before: "[Refrão]" counted as a sung line.
+    const song = {
+        id: "s", title: "Santo", lyrics: "a\nb\n[Refrão]\nc\n\nd",
+        slides: [{ text: "a\nb\n[Refrão]\nc", start: 5 }, { text: "d", start: 20 }],
+        line_starts: [5, null, 9, null, 20],
+    };
+    const input = syncInputFor(song);
+    assert.deepEqual(input.slides.map((s) => s.text), ["a\nb\nc", "d"]);
+    assert.deepEqual(input.starts, [5, null, 9, 20]);
+    assert.equal(input.canInsert, true, "the slides read the lyrics line for line again");
+    const patch = marksPatch(song, input.starts, { parts: [{ before: 3, label: "Ministração" }] });
+    assert.deepEqual(patch.slides.map((s) => [s.text, s.label || "", s.start ?? null]), [["a\nb", "", 5], ["c", "Refrão", 9], ["", "Ministração", 20], ["d", "Refrão", null]]);
+});
