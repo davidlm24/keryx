@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults,
+    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref,
     CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
 } from "./backgroundPrefs.js";
 import { bundledBackgrounds, bundledBackgroundId } from "../backgrounds.js";
@@ -206,4 +206,46 @@ test("a theme's Sem desfoque, Cobrir and Centro are choices: they win over the p
     const saved = bgFields({ kind: "image", value: "x.png", dim: 0, blur: 0, fit: "cover", position: "center" });
     const set = withBackgroundDefaults("background.set", themeBackgroundArgs(saved), prefs);
     assert.deepEqual([set.dim, set.blur, set.fit, set.position], [0, 0, "cover", "center"]);
+});
+
+test("the library opened to manage has no Usar: nothing waits for the answer (DEZ-181)", () => {
+    const b = { origin: "keryx", pref: null };
+    assert.deepEqual(tileActions(b), ["use", "exclude"]);
+    assert.deepEqual(tileActions(b, { manage: true }), ["exclude"]);
+});
+
+// The store's BackgroundPref: a row that is not there is a 404.
+const prefStore = () => {
+    const rows = new Map();
+    let n = 0;
+    return {
+        rows,
+        create: async (row) => { const id = `p${++n}`; rows.set(id, { id, ...row }); return rows.get(id); },
+        update: async (id, patch) => { if (!rows.has(id)) throw Object.assign(new Error("Registro não encontrado."), { status: 404 }); rows.set(id, { ...rows.get(id), ...patch }); return rows.get(id); },
+    };
+};
+
+test("a background brought back after its settings row was deleted gets a new row (DEZ-448)", async () => {
+    const store = prefStore();
+    const creating = new Map();
+    const b = { source: "foto.jpg", pref: null };
+    await savePref(store, creating, b, { dim: 0.3 });
+    store.rows.clear();
+    await Promise.all([savePref(store, creating, b, { dim: 0.4 }), savePref(store, creating, b, { blur: 6 })]);
+    assert.deepEqual([...store.rows.values()], [{ id: "p2", source: "foto.jpg", dim: 0.4, blur: 6 }], "one new row, both changes in it");
+});
+
+test("two saves racing make one row; a failed create is tried again", async () => {
+    const store = prefStore();
+    const creating = new Map();
+    const b = { source: "foto.jpg", pref: null };
+    await Promise.all([savePref(store, creating, b, { dim: 0.3 }), savePref(store, creating, b, { blur: 4 })]);
+    assert.equal(store.rows.size, 1);
+    const create = store.create;
+    store.create = async () => { throw new Error("cheio"); };
+    const other = { source: "outra.jpg", pref: null };
+    await assert.rejects(savePref(store, creating, other, { dim: 0.3 }), /cheio/);
+    store.create = create;
+    await savePref(store, creating, other, { dim: 0.3 });
+    assert.equal(store.rows.size, 2);
 });
