@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -86,6 +86,20 @@ test("a material of a turma that was deleted is every turma's again (DEZ-345)", 
     assert.deepEqual(turmaFields(orphan, classes), { class_id: "", class_name: "", age_group: "all" });
     assert.deepEqual(turmaFields(materials[1], classes), { class_id: "t2", class_name: "Adolescentes", age_group: "teens" });
     assert.deepEqual(turmaFields(orphan, undefined), {}, "the turmas not read yet: what it has stays");
+});
+
+// DEZ-334: saved in the middle of the copy, the video of the lesson was never in it.
+test("Salvar waits for the file being copied, and says when a video or an image was saved with none", () => {
+    const d = { ...blankMaterial(null), title: "Paulo", type: "video" };
+    assert.equal(materialSaveBlock(d), "");
+    assert.equal(materialSaveBlock(d, { copying: true }), "O arquivo ainda está sendo copiado. Espere terminar para salvar.");
+    assert.equal(materialSaveBlock({ ...d, title: "  " }), "Dê um título ao material.");
+    const say = (m) => savedSay(m, stageFromMaterial({ id: "m", ...m }));
+    assert.equal(say(d), "Material salvo sem o arquivo: escolha o vídeo antes de projetar.");
+    assert.equal(say({ ...d, type: "image" }), "Material salvo sem o arquivo: escolha a imagem antes de projetar.");
+    assert.equal(say({ ...d, video_url: "keryx-media://v.mp4" }), "Material salvo · está na Prévia.");
+    assert.equal(say({ ...d, type: "quiz", quiz_questions: [{ question: "Quem?" }, { question: "", notes: "x" }] }), "Material salvo · está na Prévia · 1 pergunta sem texto fica de fora.");
+    assert.match(say({ ...d, type: "truefalse", quiz_questions: [{ question: "a", explain: "x".repeat(501) }] }), /^Material salvo\. Afirmação: a explicação passa/);
 });
 
 test("a material or a class out of shape shows what it can and never breaks a list (DEZ-265)", () => {

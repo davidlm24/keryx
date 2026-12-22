@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -63,7 +63,14 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         setDraft(d);
         orig.current = JSON.stringify(d);
     }, [materials, materialId, isNew, draft]);
-    const dirty = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
+    // "Do computador…" while the file is copied: it counts as unsaved, and
+    // Salvar waits for it (materialSaveBlock).
+    const [copying, setCopying] = useState(false);
+    const edited = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
+    const dirty = Boolean(edited || copying);
+    // What a save reads: the question of leaving may wait while the copy ends.
+    const latest = useRef(null);
+    latest.current = { draft, copying };
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
     const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -75,7 +82,9 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
     const save = async () => {
-        if (!draft.title.trim()) { c.say("Dê um título ao material."); return; }
+        const { draft, copying } = latest.current;
+        const no = materialSaveBlock(draft, { copying });
+        if (no) { c.say(no); return; }
         if (saving.current) return;
         saving.current = true;
         setBusy(true);
@@ -86,7 +95,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             client.invalidateQueries({ queryKey: MATERIALS });
             const stage = stageFromMaterial(saved);
             c.setPrev(stage);
-            c.say(stage.blocked ? `Material salvo. ${stage.blocked}` : ["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
+            c.say(savedSay(data, stage));
             orig.current = JSON.stringify(draft);
             onClose();
         } catch (err) { c.say(err?.message || "Não foi possível."); }
@@ -134,7 +143,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             {draft.id && <Btn small onClick={remove}>Excluir…</Btn>}
             <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
             <Btn small onClick={() => leave()}>Cancelar</Btn>
-            <Btn small kind="brand" disabled={busy} onClick={save} title="Ctrl+S">{busy ? "Salvando…" : "Salvar material"}</Btn>
+            <Btn small kind="brand" disabled={busy || copying} onClick={save} title={copying ? materialSaveBlock(draft, { copying }) : "Ctrl+S"}>{busy ? "Salvando…" : "Salvar material"}</Btn>
         </> : null} />
     );
     if (!draft) return <>{bar("Abrindo…")}<div className="win-body" /></>;
@@ -146,7 +155,9 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
     const upload = async (file) => {
         if (!file) return;
+        setCopying(true);
         try { const { file_url } = await uploadFile(file); set(draft.type === "video" ? { video_url: file_url } : { image_url: file_url }); } catch (err) { c.say(err?.message || "Não foi possível copiar o arquivo."); }
+        setCopying(false);
     };
     // Switching to Slides or Texto shows the slides as they are now.
     const setType = (type) => {
@@ -329,12 +340,12 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                 <>
                                     <span className="k">{draft.type === "video" ? "Vídeo" : "Imagem"}</span>
                                     <div className="sv-file">
-                                        <select className="pl-input" value={(draft.type === "video" ? draft.video_url : draft.image_url) || ""} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
-                                            <option value="">Escolha da Mídia…</option>
+                                        <select className="pl-input" disabled={copying} value={copying ? "" : (draft.type === "video" ? draft.video_url : draft.image_url) || ""} onChange={(e) => set(draft.type === "video" ? { video_url: e.target.value } : { image_url: e.target.value })} aria-label="Arquivo">
+                                            <option value="">{copying ? "Copiando o arquivo…" : "Escolha da Mídia…"}</option>
                                             {files.map((m) => <option key={m.id} value={m.file_url}>{m.title}</option>)}
                                             {(draft.type === "video" ? draft.video_url : draft.image_url) && !files.some((m) => m.file_url === (draft.type === "video" ? draft.video_url : draft.image_url)) && <option value={draft.type === "video" ? draft.video_url : draft.image_url}>Arquivo atual</option>}
                                         </select>
-                                        <Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn>
+                                        <Btn small disabled={copying} onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn>
                                         <input ref={fileRef} type="file" hidden accept={draft.type === "video" ? "video/*" : "image/*"} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
                                     </div>
                                 </>

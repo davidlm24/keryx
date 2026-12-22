@@ -90,6 +90,18 @@ export function leftOutSay(m) {
     if (!n) return "";
     return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
 }
+// Why Salvar cannot run now ("" = it can): the file still being copied would
+// stay out of the material, and nothing would point at it (DEZ-334).
+export function materialSaveBlock(draft, { copying = false } = {}) {
+    if (copying) return "O arquivo ainda está sendo copiado. Espere terminar para salvar.";
+    return trim(draft?.title) ? "" : "Dê um título ao material.";
+}
+// The toast of a save. `stage`: what it became in the Prévia (stageFromMaterial).
+export function savedSay(m, stage) {
+    if (stage.missing) return `Material salvo sem o arquivo: escolha ${m.type === "video" ? "o vídeo" : "a imagem"} antes de projetar.`;
+    if (stage.blocked) return `Material salvo. ${stage.blocked}`;
+    return `${["Material salvo · está na Prévia", leftOutSay(m)].filter(Boolean).join(" · ")}.`;
+}
 const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
 // A question's options without the empty ones, the right one followed.
