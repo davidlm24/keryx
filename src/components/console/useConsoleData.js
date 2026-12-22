@@ -166,7 +166,7 @@ export function useLibrary() {
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     // Where the Escola's materials find their file (materialFile.js).
     const materialMedia = useMemo(() => [...media, ...backgroundMedia, ...checkedFiles], [media, backgroundMedia, checkedFiles]);
-    // An aviso naming a picture or a clip that is gone says so (noticeFiles.js).
+    // An aviso naming a file that is gone: what is said, and what goes on air (noticeFiles.js).
     const pieces = useMemo(() => markNotices(piecesQ.data, fileStates([...allMedia, ...checkedFiles])), [piecesQ.data, allMedia, checkedFiles]);
     const themes = useList("ProjectionTheme", ["name"]).data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;

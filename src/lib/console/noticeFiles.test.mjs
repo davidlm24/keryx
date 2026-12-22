@@ -38,6 +38,17 @@ test("its clip is what covers the screen: gone, it does not go; here, the pictur
     assert.equal(noticeGone(marked(row, { "clipe.mp4": "here", "foto.jpg": "missing" })), false);
 });
 
+test("without its music it goes on air and names none, so the player's is not stopped for it (marks 24 and 35b)", () => {
+    const row = aviso("a", { background_image: F("foto.jpg"), background_audio: F("som.mp3") });
+    const st = stageFromPiece(marked(row, { "som.mp3": "missing", "foto.jpg": "here" }));
+    assert.deepEqual([st.args.item.background_audio, st.args.item.background_image, sendBlock(st)], ["", F("foto.jpg"), null]);
+    assert.equal(noticeGone(marked(row, { "som.mp3": "missing" })), false, "its row says nothing");
+    assert.equal(marked(row, { "som.mp3": "syncing" }), row, "still coming, it is waited for");
+    // In the Prévia as the file comes back.
+    const back = refreshedPreview(st, { songs: [], media: [], themes: [], pieces: [row] });
+    assert.equal(back.stage.args.item.background_audio, F("som.mp3"));
+});
+
 test("in its Sequência only the part that is gone is skipped; none left, it does not go", () => {
     const row = aviso("a", { files: [pic("1.jpg"), pic("2.mp4", { type: "video" }), pic("som.mp3", { type: "audio" }), pic("3.jpg")] });
     const some = noticeHere(marked(row, { "2.mp4": "missing", "som.mp3": "missing" }));

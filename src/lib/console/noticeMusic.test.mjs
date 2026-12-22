@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createNoticeMusic, noticeStore } from "./noticeMusic.js";
 import { createAirWatch } from "./airWatch.js";
+import { markNotices } from "./noticeFiles.js";
 import { undoEndOps, undoVideoLeft } from "./restore.js";
 import { sendOps } from "./sendChain.js";
 import { stageFromMedia, stageFromPiece, stageOp } from "./stage.js";
@@ -54,6 +55,16 @@ test("the player's list pauses under the aviso and goes on from there, fading", 
     assert.equal(Math.round(livePosition(playback, T + 91_000)), 31);
     assert.deepEqual([playback.ramp.to, playback.ramp.ms, playlist.length], [1, 200, 2]);
     assert.deepEqual(a.sent, ["transport audio pause", "transport audio play"]);
+});
+
+test("an aviso whose music is not here does not stop the player's: nothing would play in its place", () => {
+    const a = air();
+    a.act(0, "audio.playlist", list);
+    const [row] = markNotices([loud()], new Map([[http("contagem.mp3"), "missing"]]));
+    const [op, args] = stageOp(stageFromPiece(row));
+    a.act(30, op, args);
+    assert.equal(a.doc.communication.item.id, "n", "it is on the screens");
+    assert.deepEqual([a.plays(), a.sent], [[http("a.mp3")], []]);
 });
 
 test("in a sequence it is back for the aviso with no music, and pauses at the next one with it", () => {

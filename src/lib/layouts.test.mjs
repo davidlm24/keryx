@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
 import { stageLines } from "./activity.js";
-import { stageFromMaterial } from "./console/stage.js";
+import { stageFromMaterial, stageFromTool, stageOp } from "./console/stage.js";
+import { sendOps } from "./console/sendChain.js";
 import { restoreArgs } from "./console/restore.js";
 import { streamCaption } from "./streamCaption.js";
 import { clockOf } from "./console/notice.js";
@@ -63,6 +64,15 @@ test("the Palco with a timer, a clock, a stopwatch or a text on air and no lyric
     const over = drawn(tool({ mode: "timer", durationMs: 273_000 }, song()));
     assert.ok("palco_current" in over && !("palco_timer" in over) && !("palco_now" in over));
     assert.deepEqual(Object.keys(over), Object.keys(drawn(song())));
+    // Sent over a video of the Mídia or a clip, which goes on as sound
+    // (videoSound.js), the timer has the screen: no video, no bands.
+    for (const op of ["media.show", "video.show"]) {
+        const film = applyOp(emptyState(T0), op, { kind: "video", id: "v", url: "keryx-media://v.mp4", title: "Clipe" }, T0);
+        const stage = stageFromTool("timer", { seconds: 273 });
+        const [tool1, args] = stageOp(stage);
+        const live = sendOps(stage, { op: tool1, args, live: film, now: T0 }).reduce((l, s) => applyOp(l, s.op, s.args, T0), film);
+        assert.deepEqual([live.audio?.url, Object.keys(drawn(live))], ["keryx-media://v.mp4", ["palco_timer", "palco_now"]], op);
+    }
     // Any other design's timer reads as it did.
     assert.equal(elementText(normalizeElement({ type: "timer" }), layoutContext({ live: tool({ mode: "timer", durationMs: 273_000 }), now: T0 + 1000 })), "00:04:32");
 });
