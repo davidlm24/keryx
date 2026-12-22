@@ -58,6 +58,12 @@ test("a BKJ file is known by its abbreviation, file or title, never the KJA nor 
     assert.deepEqual(knownOwnEdition({ file: "x.xml", title: "Bíblia King James 1611" }), bkj);
     assert.equal(knownOwnEdition({ file: "kja.xml", title: "Bíblia King James Atualizada" }), null);
     assert.equal(knownOwnEdition({ file: "bkj.xml", title: "King James Atualizada" }), null);
+    // Called BKJA: the Atualizada too, with no title to say so (DEZ-153).
+    assert.equal(knownOwnEdition({ file: "BKJA.xml" }), null);
+    assert.equal(knownOwnEdition({ file: "BKJA.bbl.mybible", abbrev: "BKJA", title: "BKJA" }), null);
+    assert.equal(knownOwnEdition({ file: "PorBKJA_vpl.zip" }), null);
+    assert.equal(ownSiglaGuess({ file: "BKJA.xml" }), "BKJA");
+    assert.deepEqual(knownOwnEdition({ file: "PorBKJ_vpl.zip" }), bkj);
     assert.equal(knownOwnEdition({ file: "kjv1611.xml", title: "King James 1611", language: "Inglês" }), null);
     assert.equal(knownOwnEdition({ file: "nvi.xml", title: "Nova Versão Internacional" }), null);
     assert.equal(ownNameGuess({ file: "bkj1611.bbl.mybible", title: "BKJ" }), "Bíblia King James Fiel 1611");

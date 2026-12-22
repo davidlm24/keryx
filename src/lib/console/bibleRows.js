@@ -60,10 +60,10 @@ const KNOWN_OWN = [{
     name: "Bíblia King James Fiel 1611",
     retired: "BKJ1611",
     // Its abbreviation, its file's name or its title; never the King James
-    // Atualizada (KJA) nor an English or Spanish King James.
+    // Atualizada (KJA, or BKJA) nor an English or Spanish King James.
     is: (read, base) => !/^(Inglês|Espanhol)$/.test(read?.language || "")
-        && !/atualizada|\bkja\b/i.test(`${read?.title || ""} ${base}`)
-        && (/^bkj/i.test(read?.abbrev || "") || /bkj/i.test(base) || /king\s*james\s*(fiel|1611)/i.test(read?.title || "")),
+        && !/atualizada|\bb?kja/i.test(`${read?.title || ""} ${base}`)
+        && (/^bkj(?!a)/i.test(read?.abbrev || "") || /bkj(?!a)/i.test(base) || /king\s*james\s*(fiel|1611)/i.test(read?.title || "")),
 }];
 const fileBase = (read) => String(read?.file || "").replace(/(\.bbl)?\.[^.]+$/i, "").replace(/_vpl$/i, "");
 
