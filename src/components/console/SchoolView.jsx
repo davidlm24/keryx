@@ -12,7 +12,7 @@ import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
-import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, turmaWriter } from "@/lib/console/turmaWrites";
+import { newStudent, withNewStudent, withStudent, toggleToday, fieldPatch, stillTyped, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -34,7 +34,7 @@ function TurmaField({ cls, field, label, onSave }) {
     const [typed, setTyped] = useState(null);
     const ref = useRef(null);
     const saved = cls[field] || "";
-    useEffect(() => { if (document.activeElement !== ref.current) setTyped(null); }, [saved]);
+    useEffect(() => { const focused = document.activeElement === ref.current; setTyped((t) => stillTyped(t, saved, focused)); }, [saved]);
     return <input ref={ref} className="pl-input" value={typed ?? saved} aria-label={label} onChange={(e) => setTyped(e.target.value)} onBlur={() => { const patch = fieldPatch(cls, field, typed); if (patch) onSave(patch); else setTyped(null); }} />;
 }
 
@@ -114,7 +114,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         const who = cls.students[i];
         return writeTurma(cls.id, withStudent(who, i, change)).then((row) => { if (!row) c.say(`"${who.name}" não está mais na turma ${cls.name}.`); refresh(); }).catch(fail);
     };
-    const togglePresence = (i) => changeStudent(i, toggleToday());
+    const togglePresence = (i) => changeStudent(i, toggleToday(cls.students[i]));
     // "Tirar", never "Excluir" (copy rules): the student leaves this class.
     const removeStudent = async (i) => {
         const { name } = cls.students[i];

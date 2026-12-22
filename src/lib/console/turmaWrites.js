@@ -4,7 +4,7 @@
 // change waits for the one before it and is made on the row as it is now, on
 // that student. Pure but for the store it is given, tested.
 import { listOf } from "../rowShape.js";
-import { dayOf, toggleAttendance } from "./school.js";
+import { dayOf, isPresent, toggleAttendance } from "./school.js";
 
 const newId = () => `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const newStudent = (name) => ({ id: newId(), name, age: 0, parent_phone: "", attendance: [] });
@@ -29,8 +29,14 @@ export const withStudent = (who, index, change) => (row) => {
 export const withNewStudent = (student) => (row) => ({ students: [...listOf(row?.students), student] });
 
 // The presence of a click: the day it was made, never the day the page was
-// last drawn (left open past midnight, it wrote the day before; DEZ-353).
-export const toggleToday = (now = new Date()) => { const day = dayOf(now); return (student) => toggleAttendance(student, day); };
+// last drawn (left open past midnight, it wrote the day before; DEZ-353), and
+// the other way of what the click saw (`who`, as drawn): pressed again because
+// nothing had moved yet, it asks for the same, never to undo it.
+export const toggleToday = (who, now = new Date()) => {
+    const day = dayOf(now);
+    const here = !isPresent(who, day);
+    return (student) => (isPresent(student, day) === here ? student : toggleAttendance(student, day));
+};
 
 // What a field of Dados da turma saves when it is left: only what was typed
 // in it (`typed`; null: nothing), never what it showed (a Tab through Nome
@@ -40,6 +46,11 @@ export function fieldPatch(row, key, typed) {
     const value = key === "name" ? typed.trim() : typed;
     return (key === "name" && !value) || value === (row[key] || "") ? null : { [key]: value };
 }
+// What stays typed in it once the turma has another value there: nothing when
+// the field was left, or when that value is what was typed. A window switched
+// to another leaves the field without losing the focus, so its own save kept
+// the old text there, and leaving it later wrote it back.
+export const stillTyped = (typed, saved, focused) => (focused && typed !== null && typed.trim() !== saved.trim() ? typed : null);
 
 // write(id, change): `change` (above) runs on the row read fresh, one write
 // at a time. Answers the row saved, or null when there was nothing to write.

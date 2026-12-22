@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newStudent, withStudent, turmaWriter, toggleToday, fieldPatch } from "./turmaWrites.js";
+import { newStudent, withStudent, turmaWriter, toggleToday, fieldPatch, stillTyped } from "./turmaWrites.js";
 import { toggleAttendance } from "./school.js";
 
 // The store, answering a moment later as the main process does.
@@ -69,10 +69,25 @@ test("a write that fails does not hold the next one", async () => {
 // DEZ-353: the page open since Saturday night wrote Sunday's first presence on Saturday.
 test("a presence goes to the day of the click, on both sides of midnight", () => {
     const ana = { name: "Ana", attendance: [] };
-    assert.deepEqual(toggleToday(new Date(2026, 11, 19, 23, 59))(ana).attendance, ["2026-12-19"]);
-    assert.deepEqual(toggleToday(new Date(2026, 11, 20, 0, 1))(ana).attendance, ["2026-12-20"]);
-    const both = toggleToday(new Date(2026, 11, 20, 0, 1))(toggleToday(new Date(2026, 11, 19, 23, 59))(ana));
-    assert.deepEqual(both.attendance, ["2026-12-19", "2026-12-20"], "yesterday's stays");
+    const [before, after] = [new Date(2026, 11, 19, 23, 59), new Date(2026, 11, 20, 0, 1)];
+    assert.deepEqual(toggleToday(ana, before)(ana).attendance, ["2026-12-19"]);
+    assert.deepEqual(toggleToday(ana, after)(ana).attendance, ["2026-12-20"]);
+    const sat = toggleToday(ana, before)(ana);
+    assert.deepEqual(toggleToday(sat, after)(sat).attendance, ["2026-12-19", "2026-12-20"], "yesterday's stays");
+});
+
+// The clicks wait their turn now, so a second one on a row still drawn
+// unmarked would have undone the first.
+test("a student clicked twice before the page moved stays marked, and a click on a marked one unmarks", async () => {
+    const drawn = [newStudent("Ana"), newStudent("Beto")];
+    const db = store({ id: "t", students: drawn });
+    const write = turmaWriter(db);
+    const now = new Date(2026, 11, 20, 9, 0);
+    await Promise.all([0, 0, 1].map((i) => write("t", withStudent(drawn[i], i, toggleToday(drawn[i], now)))));
+    assert.deepEqual(names(db.now()), [["Ana", 1], ["Beto", 1]]);
+    const [ana] = db.now().students;
+    await write("t", withStudent(ana, 0, toggleToday(ana, now)));
+    assert.deepEqual(names(db.now()), [["Ana", 0], ["Beto", 1]]);
 });
 
 // DEZ-346: Tab through Nome after a rename wrote the old name back.
@@ -85,4 +100,12 @@ test("a field of Dados da turma saves only what was typed in it", () => {
     assert.equal(fieldPatch(row, "teacher_name", "Ana"), null);
     assert.deepEqual(fieldPatch(row, "name", " Jovens "), { name: "Jovens" });
     assert.equal(fieldPatch(row, "name", "  "), null, "never a turma with no name");
+});
+
+test("a field left by switching windows follows the turma again once it saved", () => {
+    // The window lost the focus, the field did not: its own save comes back.
+    assert.equal(stillTyped("Jovens ", "Jovens", true), null, "saved: nothing is typed any more");
+    assert.equal(stillTyped("Jov", "Adolescentes", true), "Jov", "renamed elsewhere while someone types");
+    assert.equal(stillTyped("Jov", "Adolescentes", false), null);
+    assert.equal(stillTyped(null, "Adolescentes", true), null);
 });
