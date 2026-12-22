@@ -6,9 +6,9 @@
 // the song editor does, and keeps the marks of every other slide on their
 // lines (spliceMarks). Pure; the console writes the patch (Song.update) and
 // runs songSaved. Console only.
-import { slidesFromLyrics, linesLimit, withTimings } from "../songImport.js";
+import { slidesFromLyrics, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
-import { slideSpan } from "./lyricFit.js";
+import { slideSpan, stanzaAt } from "./lyricFit.js";
 import { startsFromLines, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
 
 const unCR = (s) => String(s || "").replace(/\r\n?/g, "\n");
@@ -57,6 +57,24 @@ export function slideToEdit(song, index) {
     return { text: lyrics.slice(span[0], span[1]), label: slide.label || "", span };
 }
 
+// The lyrics with slide `index` (at `span`) reading `next`. A stanza the
+// slides cut by count (imported with 2 linhas: the text keeps it whole) is
+// cut again by count, so a line more or less in it pushed the lines of the
+// slides after it: then the stanza first gets its blank lines where its
+// slides end, as the editor's 2 / 4 linhas writes them (audit 2026-12-22,
+// DEZ-311).
+function lyricsWith(lyrics, saved, index, span, next, lines) {
+    const plain = lyrics.slice(0, span[0]) + next + lyrics.slice(span[1]);
+    if (!(lines > 0)) return plain;
+    const base = slidesFromLyrics(plain, { lines });
+    const after = saved.length - index - 1;
+    if (base.length >= saved.length && sameText(saved.slice(0, index), base.slice(0, index)) && sameText(saved.slice(index + 1), base.slice(base.length - after))) return plain;
+    const [a, b] = stanzaAt(lyrics, span[0]);
+    const cut = lyrics.slice(0, a) + reflowLyrics(lyrics.slice(a, b), lines) + lyrics.slice(b);
+    const at = slideSpan(cut, saved, index);
+    return at ? cut.slice(0, at[0]) + next + cut.slice(at[1]) : plain;
+}
+
 // The Song patch for slide `index` now reading `text`, or { refused }
 // ("empty" too). Only lyrics, slides and line_starts change.
 export function editSlide(song, index, text) {
@@ -65,9 +83,9 @@ export function editSlide(song, index, text) {
     const next = unCR(text).replace(/^\s*\n/, "").replace(/\s+$/, "");
     if (!next.trim()) return { refused: "empty" };
     const lyrics = unCR(song.lyrics);
-    const newLyrics = lyrics.slice(0, open.span[0]) + next + lyrics.slice(open.span[1]);
     const lines = linesLimit(song.lines_per_slide);
     const saved = (song.slides || []).length ? song.slides : slidesFromLyrics(lyrics, { lines, chorded: true });
+    const newLyrics = lyricsWith(lyrics, saved, index, open.span, next, lines);
     const base = slidesFromLyrics(newLyrics, { lines, chorded: true });
     // The marks: by line (line_starts), else the old per-slide ones.
     const total = lineCount(saved);
@@ -76,12 +94,13 @@ export function editSlide(song, index, text) {
         : linesFromStarts(saved, saved.map((s) => (isMark(s.start) ? s.start : null)));
     const oldRows = String(saved[index].text || "").split("\n").length;
     const newRows = oldRows + lineCount(base) - total;
-    const lineStarts = spliceMarks(had, slideFirstLines(saved)[index], oldRows, Math.max(0, newRows));
+    const splice = (byLine) => spliceMarks(byLine, slideFirstLines(saved)[index], oldRows, Math.max(0, newRows));
+    const lineStarts = splice(had);
     const marked = lineStarts.some(isMark);
     const followMode = song.follow_mode === "time" ? "time" : "";
-    // Por tempo: each slide's own duration stays with its slide while the
-    // count is the same.
-    const secs = followMode === "time" && base.length === saved.length ? saved.map((s) => (s.duration > 0 ? s.duration : null)) : [];
+    // Por tempo: each slide's own seconds stay on its first line, as the
+    // marks do (this slide cut in two: its first half keeps them).
+    const secs = followMode === "time" ? startsFromLines(base, splice(linesFromStarts(saved, saved.map((s) => (s.duration > 0 ? s.duration : null))))) : [];
     const slides = timedSlides(base, startsFromLines(base, lineStarts), { followMode, secs, total: song.duration || null });
     return { patch: { lyrics: newLyrics, slides: slidesToSave(slides), line_starts: marked ? fitMarks(lineStarts, lineCount(base)) : [] } };
 }

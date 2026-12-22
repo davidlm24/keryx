@@ -41,6 +41,37 @@ test("2 linhas: one chunk of a stanza is one slide", () => {
     assert.deepEqual(patch.slides.map((x) => x.text), ["Um\nDois", "Três\nQuatro e mais"]);
 });
 
+test("a stanza cut by the import, not in the text: the other slides stay as they are (DEZ-311)", () => {
+    // Imported with "2 linhas": the lyrics keep the stanza whole.
+    const lyrics = "[Verso]\nLinha A\nLinha B\nLinha C\nLinha D\n\nLinha E\nLinha F";
+    const s = song({ lyrics, lines_per_slide: 2, line_starts: [10, null, 20, null, 30, null] });
+    assert.equal(s.slides.length, 3);
+    const others = (slides, n) => slides.slice(-n).map(({ text, label, start }) => [text, label, start]);
+    const kept = [["Linha C\nLinha D", "Verso", 20], ["Linha E\nLinha F", "Verso", 30]];
+    // Two short lines joined, a line more, a line less.
+    const joined = editSlide(s, 0, "Linha A Linha B").patch;
+    assert.deepEqual(joined.slides.map((x) => x.text), ["Linha A Linha B", "Linha C\nLinha D", "Linha E\nLinha F"]);
+    assert.deepEqual(others(joined.slides, 2), kept);
+    assert.equal(joined.slides[0].start, 10);
+    assert.equal(joined.lyrics, "[Verso]\nLinha A Linha B\n\nLinha C\nLinha D\n\nLinha E\nLinha F", "only its own stanza is cut");
+    const more = editSlide(s, 0, "Linha A\nLinha A2\nLinha B").patch;
+    assert.deepEqual(more.slides.slice(0, 2).map((x) => x.text), ["Linha A\nLinha A2", "Linha B"]);
+    assert.deepEqual(others(more.slides, 2), kept);
+    const last = editSlide(s, 1, "Linha C").patch;
+    assert.deepEqual([last.slides[0].text, last.slides[0].start, last.slides[1].text, last.slides[1].start], ["Linha A\nLinha B", 10, "Linha C", 20]);
+    assert.deepEqual(others(last.slides, 1), kept.slice(1));
+    // The box opens on the same slides after it.
+    assert.equal(slideToEdit({ ...s, ...joined }, 1).text, "Linha C\nLinha D");
+});
+
+test("Por tempo: a slide cut in two keeps every slide's own seconds (DEZ-166)", () => {
+    const s = song({ follow_mode: "time" });
+    s.slides = s.slides.map((x, i) => (i === 0 ? { ...x, duration: 12 } : i === 3 ? { ...x, duration: 30 } : x));
+    const { patch } = editSlide(s, 0, "[G]Primeira linha\n\nSegunda [D]linha");
+    assert.equal(patch.slides.length, 5);
+    assert.deepEqual(patch.slides.map((x) => x.duration), [12, undefined, undefined, undefined, 30]);
+});
+
 test("the marks of the other slides stay on their lines", () => {
     const s = song({ line_starts: [1, 2, 10, 11, 20, 21, 30, 31] });
     // A line added to the chorus (slide 1): the verse after it keeps 20 and 21.
