@@ -16,7 +16,7 @@ import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
 import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
-import { openMarks, carryMarks, draftMarks, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
+import { openMarks, carryMarks, followLyrics, draftMarks, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
 import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
@@ -89,8 +89,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // 2026-11-10): the slides take their first marked line (startsFromLines),
     // so changing the split never loses them. Por tempo (Rodada P7), a slide's
     // own seconds go the same way, on its first line. This is the baseline,
-    // as the song was opened (songDraft.js): what they are now is read from
-    // it and the lyrics as they are.
+    // as the song was opened, and where its lines are now (songDraft.js):
+    // the marks are read from it.
     const [base, setBase] = useState(null);
     const [busy, setBusy] = useState("");
     // One save at a time: a held Ctrl+S or a double click created a new
@@ -174,9 +174,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     openedNow.current = opened?.rev || "";
     // Every change of the lyrics carries the marks with their lines (owner
     // 2026-11-14: typing, the chips, Duplicar estrofe, 2/4 linhas, Desfazer;
-    // carryMarks in songDraft.js), so no other slide's time moves.
+    // followLyrics in songDraft.js), so no other slide's time moves.
     const set = (patch) => {
-        if (patch && "lyrics" in patch) lyricsNow.current = patch.lyrics || "";
+        if (patch && "lyrics" in patch) {
+            const lyrics = patch.lyrics || "";
+            lyricsNow.current = lyrics;
+            setBase((b) => b && followLyrics(b, lyrics));
+        }
         setSong((s) => ({ ...s, ...patch }));
         setDirty(true);
     };

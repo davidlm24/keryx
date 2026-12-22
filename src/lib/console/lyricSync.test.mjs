@@ -250,6 +250,15 @@ test("remapMarks: a removed first line hands its time to the next one of its sli
     assert.deepEqual(times(text.replace("r1\n", ""), null), [10, null, 50]);
 });
 
+test("remapMarks: lines added and a line rewritten in one go: a stanza's first line stays one", () => {
+    const text = "p1\np2\n\nr1\nr2\n\nf1\nf2";
+    const marks = [10, null, 30, null, 50, null];
+    assert.deepEqual(remapMarks(text, "p1\np2\np3\np4\n\nCoro novo\nr2\n\nf1\nf2", marks), [10, null, null, null, 30, null, 50, null]);
+    assert.deepEqual(remapMarks(text, "p1\np2\n\nCoro\nnovo\nr2\n\nf1\nf2", marks), [10, null, 30, null, null, 50, null]);
+    // As many as before: in their order.
+    assert.deepEqual(remapMarks(text, "p1\nx2\n\nx3\nr2\n\nf1\nf2", marks), marks);
+});
+
 test("the Início: clampStart, followStarts from it, clampEnd after it (2026-11-28)", async () => {
     const { clampStart } = await import("./lyricSync.js");
     assert.equal(clampStart([8, 20], 4.567), 4.57, "to a hundredth");

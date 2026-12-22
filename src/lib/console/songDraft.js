@@ -3,13 +3,14 @@
 // with its Desfazer (SongEditor.jsx). Pure, tested (songDraft.test.mjs).
 // Console only.
 //
-// Everything is worked out from ONE baseline — the lyrics and the marks as
-// the song was opened — to the lyrics as they read now (audit 2026-12-22,
-// DEZ-304). It was from one keystroke to the next, so what a step dropped was
-// gone for good: a marked line deleted and typed again, or a stanza deleted
-// and brought back with Ctrl+Z, lost its time without a word.
-import { linesLimit, reflowLyrics, slidesFromLyrics } from "../songImport.js";
-import { remapMarks, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
+// The marks never leave ONE baseline, the lyrics and the marks as the song was
+// opened: what changes with each edit is which of its lines each line is now
+// (audit 2026-12-22, DEZ-304). They were handed from one keystroke to the
+// next, so what a step dropped was gone for good: a marked line deleted and
+// typed again, or a stanza deleted and brought back with Ctrl+Z, lost its
+// time without a word.
+import { linesLimit, reflowLyrics, slidesFromLyrics, sungLines } from "../songImport.js";
+import { remapMarks, placeMarks, sungKeys, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
 import { songBase, lineMarksOf, readsLyrics, rowsToLines, secondsOf } from "./songMarks.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
@@ -37,11 +38,34 @@ export function openMarks(song) {
     };
 }
 
+// The baseline after one more change of the lyrics (every keystroke): `now` =
+// { lyrics, from }, each line's own line in the baseline (null: a new one).
+// From the text just before, so a line rewritten stays itself whatever is
+// added around it later; and a line that was gone and is back, by its text
+// and in its order, is itself again.
+export function followLyrics(base, lyrics) {
+    const next = unCR(lyrics);
+    const own = () => sungLines(base.lyrics).map((_, i) => i);
+    const was = base.now || { lyrics: base.lyrics, from: own() };
+    if (was.lyrics === next) return base;
+    const from = remapMarks(was.lyrics, next, was.from);
+    const back = remapMarks(base.lyrics, next, own());
+    const keys = [sungKeys(base.lyrics), sungKeys(next)];
+    let last = -1; // the baseline's line taken last
+    from.forEach((i, j) => {
+        if (i !== null) { last = i; return; }
+        const b = back[j];
+        const after = from.slice(j).find((x) => x !== null) ?? Infinity;
+        if (b !== null && b > last && b < after && keys[0][b] === keys[1][j]) { from[j] = b; last = b; }
+    });
+    return { ...base, now: { lyrics: next, from } };
+}
+
 // The marks and the seconds for the lyrics as they read now.
 export function carryMarks(base, lyrics) {
     if (!base) return { starts: [], secs: [] };
-    const now = unCR(lyrics);
-    return { starts: remapMarks(base.lyrics, now, base.starts, base.firsts), secs: remapMarks(base.lyrics, now, base.secs, base.firsts) };
+    const { now } = followLyrics(base, lyrics);
+    return now ? { starts: placeMarks(now.from, base.starts, base.firsts), secs: placeMarks(now.from, base.secs, base.firsts) } : { starts: base.starts, secs: base.secs };
 }
 
 // A recovered draft's baseline (one written before there was any: its marks

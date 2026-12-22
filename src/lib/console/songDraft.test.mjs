@@ -1,7 +1,7 @@
 // node --test src/lib/console/songDraft.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openMarks, carryMarks, draftMarks, pickLines, undoPick, lostWords } from "./songDraft.js";
+import { openMarks, carryMarks, followLyrics, draftMarks, pickLines, undoPick, lostWords } from "./songDraft.js";
 import { startsFromLines } from "./lyricSync.js";
 import { slidesFromLyrics, songFromText } from "../songImport.js";
 import { marksPatch } from "./songMarks.js";
@@ -27,6 +27,25 @@ test("retyped, cut or undone in steps, a marked line keeps its time (DEZ-304)", 
     assert.deepEqual(times(base, THREE), [10, 30, 50], "nothing was lost on the way");
     // Only the first line removed: the slide keeps its time.
     assert.deepEqual(times(base, THREE.replace("r1\n", "")), [10, 30, 50]);
+});
+
+test("each change follows the one before: a line rewritten, then more of them elsewhere (DEZ-304)", () => {
+    // Every text a step of the typing, as the editor's set() hands them over.
+    const run = (...texts) => texts.reduce((b, t) => followLyrics(b, t), openMarks(marked));
+    const at = (b) => { const t = b.now?.lyrics ?? b.lyrics; return times(b, t); };
+    // The chorus's first line retyped, then two lines more in the first stanza.
+    const retyped = "p1\np2\n\nCoro novo\nr2\n\nf1\nf2";
+    assert.deepEqual(at(run(THREE.replace("r1\n", "\n"), retyped, retyped.replace("p2", "p2\np3"), retyped.replace("p2", "p2\np3\np4"))), [10, 30, 50]);
+    // Every line of the first stanza rewritten, then cut in two.
+    assert.deepEqual(at(run("x1\np2\n\nr1\nr2\n\nf1\nf2", "x1\nx2\n\nr1\nr2\n\nf1\nf2", "x1\n\nx2\n\nr1\nr2\n\nf1\nf2")), [10, null, 30, 50]);
+    // A stanza out, a word changed elsewhere, the stanza back at its place.
+    assert.deepEqual(at(run("p1\np2\n\nf1\nf2", "p1\np2 dois\n\nf1\nf2", THREE.replace("p2", "p2 dois"))), [10, 30, 50]);
+    // All of it cut, typed over and brought back.
+    assert.deepEqual(at(run("", "z", "", THREE)), [10, 30, 50]);
+    // A stanza out for good and a new line above: nobody takes its time.
+    assert.deepEqual(at(run("p1\np2\n\nf1\nf2", "p1\np2\np3\n\nf1\nf2")), [10, 50]);
+    // The lyrics as opened again: exactly the marks there were.
+    assert.deepEqual(carryMarks(run("", retyped, THREE), THREE).starts, marked.line_starts);
 });
 
 const FIVE = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2\n\ne1\ne2";
