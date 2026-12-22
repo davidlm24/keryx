@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch, songDraft } from "./songMarks.js";
+import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch, marksOver, marksRevision } from "./songMarks.js";
+import { songToEdit } from "./songDraft.js";
 import { remapMarks } from "./lyricSync.js";
-import { slidesToSave } from "./slideEdit.js";
+import { slidesToSave, editSlide } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
 
 const LYRICS = "[Verso]\nPrimeira linha\nSegunda linha\n\n[Refrão]\nEste é o refrão\nCantado por todos\n\nTerceira linha\nQuarta linha";
@@ -88,6 +89,67 @@ test("Por tempo keeps each slide's own seconds", () => {
     assert.equal(patch.slides[0].start, 1);
 });
 
+test("Por tempo: a part inserted or a split keeps each slide's own seconds with it (DEZ-166)", () => {
+    const timed = song({ follow_mode: "time", slides: saved().map((s, i) => (i === 2 ? { ...s, duration: 30 } : s)) });
+    const patch = marksPatch(timed, [null, null, null, null, null, null, null], { parts: [{ before: 2, label: "Ministração" }] });
+    assert.deepEqual(patch.slides.map((s) => s.duration), [undefined, undefined, undefined, 30]);
+    const one = "Linha um\nLinha dois\nLinha três\nLinha quatro";
+    const whole = song({ lyrics: one, follow_mode: "time", slides: [{ ...saved(one)[0], duration: 12 }] });
+    assert.deepEqual(marksPatch(whole, [1, null, 2, null], { split: 2 }).slides.map((s) => s.duration), [12, undefined]);
+});
+
+test("slides with rows the lyrics do not count: split on the page, each line keeps its time (DEZ-306)", () => {
+    const text = "// suave\na1\na2\na3\na4";
+    const s = { id: "s2", title: "Hino", lyrics: text, lines_per_slide: 0, slides: [{ text }] };
+    // Marked on the page by the slide's own five rows, in twos: // suave · a1 | a2 · a3 | a4.
+    const patch = marksPatch(s, [4, null, 9, null, 15], { split: 2 });
+    assert.deepEqual(patch.slides.map((x) => x.text), ["a1\na2", "a3\na4"]);
+    assert.deepEqual(patch.line_starts, [4, 9, null, 15]);
+    // A part's name saved as a row is no row of the page's any more: its time,
+    // made by the five rows before, is on the line after it already.
+    const named = { ...s, lyrics: text.replace("// suave", "[Estrofe 1]"), slides: [{ text: text.replace("// suave", "[Estrofe 1]") }], line_starts: [4, null, 9, null, 15] };
+    const page = syncInputFor(named);
+    assert.deepEqual([page.lines.map((l) => l.text), page.starts], [["a1", "a2", "a3", "a4"], [4, 9, null, 15]]);
+    const cut = marksPatch(named, page.starts, { split: 2 });
+    assert.deepEqual([cut.slides.map((x) => x.text), cut.line_starts], [["a1\na2", "a3\na4"], [4, 9, null, 15]]);
+});
+
+test("Gravar por cima: marks made on the lyrics as opened go to their lines in the lyrics as saved since (DEZ-305)", () => {
+    const four = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2";
+    const opened = song({ lyrics: four, slides: saved(four), line_starts: [1, null, 2, null, 3, null, 4, null] });
+    // A line added to the first stanza meanwhile ("Editar este slide…").
+    const fresh = { ...opened, ...editSlide(opened, 0, "a1\na2\na3").patch };
+    const marks = [10, null, 20, null, 30, null, 40, null];
+    const write = (from, to, m, x = null) => { const o = marksOver(from, to, m, x); return marksPatch(to, o.marks, o.extra, { byLine: o.byLine }); };
+    const starts = (p) => p.slides.map((s) => [s.text.split("\n")[0], s.start]);
+    assert.deepEqual(starts(write(opened, fresh, marks)), [["a1", 10], ["b1", 20], ["c1", 30], ["d1", 40]]);
+    // The same song: nothing is moved, whatever its rows.
+    assert.deepEqual(marksOver(opened, { ...opened, play_count: 3 }, marks, { split: 2 }), { marks, extra: { split: 2 }, byLine: false });
+    // With a part put before the second stanza here, and Por tempo's seconds.
+    const withPart = [10, null, null, 20, null, 30, null, 40, null];
+    const p = write(opened, fresh, withPart, { parts: [{ before: 2, label: "Ministração" }], follow_mode: "time", durations: [null, 60, null, 12, null] });
+    assert.deepEqual(starts(p), [["a1", 10], ["", undefined], ["b1", 20], ["c1", 30], ["d1", 40]]);
+    assert.deepEqual(p.slides.map((s) => s.duration), [undefined, 60, undefined, 12, undefined]);
+    assert.match(p.lyrics, /a3\n\n\[Ministração\]\n\nb1/);
+    // The line the part went before is gone there: before the next one still there.
+    const shorter = song({ lyrics: "a1\na2\n\nc1\nc2", slides: saved("a1\na2\n\nc1\nc2") });
+    assert.deepEqual(starts(write(opened, shorter, withPart, { parts: [{ before: 2, label: "Solo" }] })), [["a1", 10], ["", undefined], ["c1", 30]]);
+});
+
+test("Gravar por cima: slides with rows the lyrics do not count, rewritten by the editor since", () => {
+    const text = "[Estrofe 1]\na1\na2\n\n[Estrofe 2]\nb1\nb2";
+    const opened = song({ lyrics: text, slides: text.split("\n\n").map((t) => ({ text: t })) });
+    const fresh = song({ lyrics: text.replace("b2", "b dois"), slides: saved(text.replace("b2", "b dois")) });
+    const o = marksOver(opened, fresh, [5, null, null, 9, null, null]);
+    assert.deepEqual(marksPatch(fresh, o.marks, o.extra, { byLine: o.byLine }).slides.map((s) => s.start), [5, 9]);
+});
+
+test("what asks before writing the marks over a song: its letter, slides, marks, cut and advance, never its title or a play", () => {
+    const s = song({ line_starts: [1, null, 2, null, 3, null] });
+    for (const same of [{ play_count: 4, updated_date: "x" }, { title: "Outro" }, { chords: "G" }, { is_favorite: true }]) assert.equal(marksRevision({ ...s, ...same }), marksRevision(s));
+    for (const other of [{ lyrics: "x" }, { slides: [] }, { line_starts: [2] }, { lines_per_slide: 2 }, { end_at: "9" }, { follow_mode: "off" }, { audio_url: "y" }]) assert.notEqual(marksRevision({ ...s, ...other }), marksRevision(s), JSON.stringify(other));
+});
+
 test("line_starts keeps one entry per line of the slides saved", () => {
     assert.deepEqual(linesMarkedOf([1, 2, 3, 4, 5, 6, 7, 8], saved()), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(linesMarkedOf([], saved()), []);
@@ -127,7 +189,7 @@ test("a saved song whose lyrics count other lines now is read again, every mark 
         slides: [{ text: "[Intro] G  D", start: 2 }, { text: "[Primeira Parte]\na\nb\n[Solo]", start: 10 }, { text: "c", start: 30 }],
         line_starts: [2, null, 10, null, 20, 30],
     };
-    const { song, marks, resplit } = songDraft(old);
+    const { song, marks: { starts: marks }, resplit } = songToEdit(old);
     assert.equal(resplit, true);
     assert.deepEqual(marks, [10, null, 20, 30]);
     const input = syncInputFor(old);
@@ -136,17 +198,26 @@ test("a saved song whose lyrics count other lines now is read again, every mark 
     // A line written in the first stanza moves no other time.
     assert.deepEqual(remapMarks(song.lyrics, song.lyrics.replace("b\n", "b\nb2\n"), marks), [10, null, null, 20, 30]);
     // Marked by slide only (before the marks by line): the same.
-    assert.deepEqual(songDraft({ ...old, line_starts: [] }).marks, [10, null, null, 30]);
+    assert.deepEqual(songToEdit({ ...old, line_starts: [] }).marks.starts, [10, null, null, 30]);
     // The Intro's own time goes to the line after it when that has none.
-    assert.deepEqual(songDraft({ ...old, line_starts: [2, null, null, null, null, 30] }).marks, [2, null, null, 30]);
+    assert.deepEqual(songToEdit({ ...old, line_starts: [2, null, null, null, null, 30] }).marks.starts, [2, null, null, 30]);
+});
+
+// The old import lost the stanza above the first part's name (DEZ-087) and made
+// a slide of an empty part: as many rows as sung lines, not the same ones.
+test("slides that only count as many lines as the lyrics do not read them: each time goes to its words", () => {
+    const s = { id: "s", title: "Santo", lyrics: "a\n\n[Final]\nb\n\n[Ponte] (2x)\n\nc", slides: [{ text: "b", start: 10 }, { text: "[Ponte] (2x)", start: 20 }, { text: "c", start: 30 }], line_starts: [10, 20, 30] };
+    assert.equal(syncInputFor(s).canInsert, false);
+    const { marks, resplit } = songToEdit(s);
+    assert.deepEqual([resplit, marks.starts, marks.rows.starts, marks.lost], [false, [null, 10, 30], [10, 20, 30], 1]);
 });
 
 test("a saved song keeps its own slides when they read the lyrics, go by Por tempo or were made apart", () => {
     const one = { lyrics: "a\nb\n\nc", slides: [{ text: "a" }, { text: "b" }, { text: "c" }], line_starts: [1, 2, 3] };
-    assert.deepEqual([songBase(one), songDraft(one).resplit, songDraft(one).marks], [one.slides, false, [1, 2, 3]]);
+    assert.deepEqual([songBase(one), songToEdit(one).resplit, songToEdit(one).marks.starts], [one.slides, false, [1, 2, 3]]);
     const apart = { lyrics: "a\n\n[Intro] G  D\n\nb", slides: [{ text: "outra" }, { text: "letra" }] };
-    assert.deepEqual([songBase(apart), songDraft(apart).resplit], [apart.slides, false]);
+    assert.deepEqual([songBase(apart), songToEdit(apart).resplit], [apart.slides, false]);
     const timed = { follow_mode: "time", lyrics: "[Intro] G  D\n\na", slides: [{ text: "[Intro] G  D", duration: 12 }, { text: "a" }] };
-    assert.deepEqual([songDraft(timed).resplit, songBase(timed).map((s) => s.duration)], [false, [12, undefined]]);
-    assert.equal(songDraft({ lyrics: "a" }).resplit, true, "no slides saved: split now");
+    assert.deepEqual([songToEdit(timed).resplit, songBase(timed).map((s) => s.duration)], [false, [12, undefined]]);
+    assert.equal(songToEdit({ lyrics: "a" }).resplit, true, "no slides saved: split now");
 });

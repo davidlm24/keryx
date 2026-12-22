@@ -235,6 +235,30 @@ test("remapMarks: an edit to the lyrics moves no other slide's time (owner 2026-
     assert.deepEqual(back, [1, null, 3, null, 5, null]);
 });
 
+test("remapMarks: a removed first line hands its time to the next one of its slide (DEZ-304)", () => {
+    const text = "p1\np2\n\nr1\nr2\nr3\n\nf1\nf2";
+    const marks = [10, null, 30, null, null, 50, null];
+    const firsts = slideFirstLines(slidesFromLyrics(text));
+    const times = (lyrics, f = firsts) => startsFromLines(slidesFromLyrics(lyrics), remapMarks(text, lyrics, marks, f));
+    assert.deepEqual(times(text.replace("r1\n", "")), [10, 30, 50]);
+    assert.deepEqual(times(text.replace("r1\nr2\n", "")), [10, 30, 50], "two of them");
+    // The whole slide gone: its time goes with it, never to the next stanza.
+    assert.deepEqual(times("p1\np2\n\nf1\nf2"), [10, 50]);
+    // The next line's own time stays its own.
+    assert.deepEqual(remapMarks("a\nb", "b", [1, 4], [0]), [4]);
+    // Without the slides, a removed line takes its mark away, as before.
+    assert.deepEqual(times(text.replace("r1\n", ""), null), [10, null, 50]);
+});
+
+test("remapMarks: lines added and a line rewritten in one go: a stanza's first line stays one", () => {
+    const text = "p1\np2\n\nr1\nr2\n\nf1\nf2";
+    const marks = [10, null, 30, null, 50, null];
+    assert.deepEqual(remapMarks(text, "p1\np2\np3\np4\n\nCoro novo\nr2\n\nf1\nf2", marks), [10, null, null, null, 30, null, 50, null]);
+    assert.deepEqual(remapMarks(text, "p1\np2\n\nCoro\nnovo\nr2\n\nf1\nf2", marks), [10, null, 30, null, null, 50, null]);
+    // As many as before: in their order.
+    assert.deepEqual(remapMarks(text, "p1\nx2\n\nx3\nr2\n\nf1\nf2", marks), marks);
+});
+
 test("the Início: clampStart, followStarts from it, clampEnd after it (2026-11-28)", async () => {
     const { clampStart } = await import("./lyricSync.js");
     assert.equal(clampStart([8, 20], 4.567), 4.57, "to a hundredth");

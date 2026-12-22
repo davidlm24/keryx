@@ -82,7 +82,7 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -1707,7 +1707,9 @@ export default function Console() {
     // guard asks, then calls its onClose, winCloser above).
     const leaveVia = (key) => {
         const fn = winRefs.current.get(key)?.current;
-        if (fn) fn("detach");
+        // A page that answers and stays ends the request (nav.js staysPut).
+        const d = detaching.current;
+        if (fn) staysPut(d, key, fn("detach")).then((stays) => { if (stays && detaching.current === d) detaching.current = null; }).catch(() => {});
         else { const e = win.find((x) => x.key === key); if (e) winCloser(e)(false); }
     };
     const detachTop = () => {

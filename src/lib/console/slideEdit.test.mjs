@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { slideToEdit, editSlide, slidesToSave } from "./slideEdit.js";
+import { createRequire } from "node:module";
+import { slideToEdit, editSlide, editSlideOver, slidesToSave, REFUSED_WORDS } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
+import { saveSongOver, songRevision } from "./songRevision.js";
+
+const require = createRequire(import.meta.url);
 
 const LYRICS = "[Verso]\n[G]Primeira linha\nSegunda [D]linha\n\n[Refrão]\nEste é o refrão\nCantado por todos\n\n[Verso]\nTerceira linha\nQuarta linha\n\n[Refrão]\nEste é o refrão\nCantado por todos";
 const song = (extra = {}) => {
@@ -41,6 +45,37 @@ test("2 linhas: one chunk of a stanza is one slide", () => {
     assert.deepEqual(patch.slides.map((x) => x.text), ["Um\nDois", "Três\nQuatro e mais"]);
 });
 
+test("a stanza cut by the import, not in the text: the other slides stay as they are (DEZ-311)", () => {
+    // Imported with "2 linhas": the lyrics keep the stanza whole.
+    const lyrics = "[Verso]\nLinha A\nLinha B\nLinha C\nLinha D\n\nLinha E\nLinha F";
+    const s = song({ lyrics, lines_per_slide: 2, line_starts: [10, null, 20, null, 30, null] });
+    assert.equal(s.slides.length, 3);
+    const others = (slides, n) => slides.slice(-n).map(({ text, label, start }) => [text, label, start]);
+    const kept = [["Linha C\nLinha D", "Verso", 20], ["Linha E\nLinha F", "Verso", 30]];
+    // Two short lines joined, a line more, a line less.
+    const joined = editSlide(s, 0, "Linha A Linha B").patch;
+    assert.deepEqual(joined.slides.map((x) => x.text), ["Linha A Linha B", "Linha C\nLinha D", "Linha E\nLinha F"]);
+    assert.deepEqual(others(joined.slides, 2), kept);
+    assert.equal(joined.slides[0].start, 10);
+    assert.equal(joined.lyrics, "[Verso]\nLinha A Linha B\n\nLinha C\nLinha D\n\nLinha E\nLinha F", "only its own stanza is cut");
+    const more = editSlide(s, 0, "Linha A\nLinha A2\nLinha B").patch;
+    assert.deepEqual(more.slides.slice(0, 2).map((x) => x.text), ["Linha A\nLinha A2", "Linha B"]);
+    assert.deepEqual(others(more.slides, 2), kept);
+    const last = editSlide(s, 1, "Linha C").patch;
+    assert.deepEqual([last.slides[0].text, last.slides[0].start, last.slides[1].text, last.slides[1].start], ["Linha A\nLinha B", 10, "Linha C", 20]);
+    assert.deepEqual(others(last.slides, 1), kept.slice(1));
+    // The box opens on the same slides after it.
+    assert.equal(slideToEdit({ ...s, ...joined }, 1).text, "Linha C\nLinha D");
+});
+
+test("Por tempo: a slide cut in two keeps every slide's own seconds (DEZ-166)", () => {
+    const s = song({ follow_mode: "time" });
+    s.slides = s.slides.map((x, i) => (i === 0 ? { ...x, duration: 12 } : i === 3 ? { ...x, duration: 30 } : x));
+    const { patch } = editSlide(s, 0, "[G]Primeira linha\n\nSegunda [D]linha");
+    assert.equal(patch.slides.length, 5);
+    assert.deepEqual(patch.slides.map((x) => x.duration), [12, undefined, undefined, undefined, 30]);
+});
+
 test("the marks of the other slides stay on their lines", () => {
     const s = song({ line_starts: [1, 2, 10, 11, 20, 21, 30, 31] });
     // A line added to the chorus (slide 1): the verse after it keeps 20 and 21.
@@ -54,6 +89,38 @@ test("the marks of the other slides stay on their lines", () => {
     assert.deepEqual(r.patch.slides.map((x) => x.start), [1, 11, 21, 31]);
     // No marks: none are made.
     assert.deepEqual(editSlide(song(), 0, "Nova").patch.line_starts, []);
+});
+
+test("the song saved elsewhere while the box was open: both changes stay (DEZ-315)", async () => {
+    const { createStore } = require("../../../electron/db/store.cjs");
+    const store = createStore({ file: ":memory:", schema: require("../../../electron/db/schema.json"), log: () => {} });
+    const { id } = store.call("Song", "create", [{ title: "Hino", ...song({ line_starts: [1, null, 10, null, 20, null, 30, null] }) }]);
+    const read = async () => store.call("Song", "get", [id]);
+    const opened = await read();
+    const text = slideToEdit(opened, 1).text;
+    // What SlideEditPop does on Salvar.
+    const save = async (typed) => {
+        let res = null;
+        const saved = await saveSongOver({
+            opened: songRevision(opened), read, overwrite: () => true,
+            changes: (fresh) => { res = editSlideOver(fresh, 1, text, typed); return res.patch ? [{ entity: "Song", id, stamp: fresh.updated_date, patch: res.patch }] : null; },
+            write: async (rows) => rows && store.call("Media", "saveTimeline", [rows]),
+        });
+        return saved || res;
+    };
+    // Another stanza corrected, and its mark moved, meanwhile.
+    store.call("Song", "update", [id, { ...editSlide(opened, 2, "Terceira linha corrigida\nQuarta linha").patch, line_starts: [1, null, 10, null, 22, null, 30, null] }]);
+    await save("Este é o refrão\nCantado por todos nós");
+    const now = await read();
+    assert.match(now.lyrics, /Terceira linha corrigida/);
+    assert.match(now.lyrics, /Cantado por todos nós/);
+    assert.deepEqual(now.slides.map((s) => s.start), [1, 10, 22, 30]);
+    // This very slide changed there: nothing is written, the box says so.
+    const refused = await save("Outra coisa");
+    assert.equal(refused.refused, "changed");
+    assert.ok(REFUSED_WORDS.changed);
+    assert.equal((await read()).lyrics, now.lyrics);
+    store.close();
 });
 
 test("refusals: empty, a part with no lyrics, slides made apart from the lyrics", () => {

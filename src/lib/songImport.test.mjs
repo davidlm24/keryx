@@ -241,6 +241,28 @@ test("lrcMarks: each slide takes its first line's time, in order, a repeated cho
     assert.deepEqual(withTimings(song.slides, marks, 60).map((s) => [s.start, s.duration]), [[12, 8], [20, 20], [40, 10], [50, 10]]);
 });
 
+test("lrcMarks: a chorus the lyrics repeat once more than the recording stays unmarked, the rest keeps its times (DEZ-308)", async () => {
+    const { lrcMarks } = await import("./songImport.js");
+    const parts = {
+        V1: ["Primeira estrofe começa aqui", "com a segunda linha dela"], V2: ["Outra estrofe vem depois", "que também tem duas linhas"],
+        V3: ["A terceira estrofe chega", "e termina logo em seguida"], R: ["Este é o refrão do hino", "cantado por toda a igreja"], P: ["A ponte sobe devagar", "até o grande final"],
+    };
+    const recording = (order) => order.split(" ").flatMap((p, i) => parts[p].map((text, k) => ({ t: 20 * i + 10 * k + 10, text })));
+    const bySlide = (order) => order.split(" ").map((p) => ({ text: parts[p].join("\n") }));
+    const byLine = (order) => order.split(" ").flatMap((p) => parts[p].map((text) => ({ text })));
+    const cases = [
+        ["V1 V2 V3 R R P R", "V1 V2 V3 R P R", [10, 30, 50, 70, null, 90, 110]],
+        ["V1 R R V2 R P R", "V1 R V2 R P R", [10, 30, null, 50, 70, 90, 110]],
+        // The recording repeats more than the lyrics: the first of them, as before.
+        ["V1 R P R", "V1 R R P R", [10, 30, 70, 90]],
+    ];
+    for (const [song, rec, want] of cases) {
+        assert.deepEqual(lrcMarks(bySlide(song), recording(rec)), want, song);
+        // As Sincronizar asks: one entry per line.
+        assert.deepEqual(lrcMarks(byLine(song), recording(rec)), want.flatMap((v) => (v === null ? [null, null] : [v, v + 10])), `${song}, by line`);
+    }
+});
+
 test("reflowLyrics: 2/4 linhas rewrite the text as the slides read (back 2026-11-10)", () => {
     const lyrics = "[Verso]\num\ndois\ntrês\nquatro\ncinco\n\n[Refrão]\nseis\nsete";
     assert.equal(reflowLyrics(lyrics, 2), "[Verso]\num\ndois\n\ntrês\nquatro\n\ncinco\n\n[Refrão]\nseis\nsete");
