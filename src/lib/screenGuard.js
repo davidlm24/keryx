@@ -1,7 +1,9 @@
 // An unattended page whose drawing threw (ErrorBoundary.jsx): an output
 // window, a TV and the sound engine have nobody to press "Recarregar". The
 // boundary draws it again when what is on air changes, and this loads it
-// again by itself, after 1 s, then 2, 4, 8 and every 10 s. `report` says how
+// again by itself, after 1 s, then 2, 4, 8 and every 10 s, once the computer
+// answers (KERYX closed for a moment: a TV would stay on the browser's own
+// error page, with no script to leave it). `report` says how
 // many times in a row it failed, and 0 once it has been drawing for DRAWN_MS
 // (a page that throws loads fine first). The count is the window's: it
 // outlives the reload and rides the event stream of a screen on the network
@@ -24,6 +26,7 @@ export function createScreenGuard({ report, reload }) {
         try { sessionStorage.setItem(KEY, n); } catch { /* a private tab: always the first time */ }
         report(n);
     };
+    const load = () => fetch("/").then(() => again && reload(), () => { if (again) again = setTimeout(load, DRAWN_MS); });
     const stop = () => {
         clearTimeout(again);
         clearTimeout(drawn);
@@ -35,7 +38,7 @@ export function createScreenGuard({ report, reload }) {
             clearTimeout(drawn);
             const n = failedTimes() + 1;
             say(n);
-            again ??= setTimeout(reload, Math.min(500 * 2 ** n, 10000));
+            again ??= setTimeout(load, Math.min(500 * 2 ** n, 10000));
         },
         // It drew: well again if that lasts.
         ok() {
