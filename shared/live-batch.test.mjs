@@ -71,3 +71,21 @@ test("`ago`: an item put back with the others counts as put up that much before 
     assert.equal(applyBatch(applyOp, clip, under, T + 100).content.startedAt, clip.video.shownAt - 1);
     assert.equal(applyBatch(applyOp, start([]), under, T + 100).content.startedAt, T + 99);
 });
+
+test("`follow`: a song put back has its letra automática as it was, never what a page makes up (DEZ-008)", () => {
+    const slides = [{ text: "um", start: 0 }, { text: "dois", start: 20 }];
+    const show = (follow) => ({ op: "content.show", args: { title: "Hino", slides, follow } });
+    const put = (follow, was) => applyBatch(applyOp, start([]), [{ ...show(follow), follow: was }], T + 100).content.follow;
+    const url = "keryx-media://pb.mp3";
+    assert.deepEqual(put({ source: "audio", url }, { source: "audio", url, paused: true, offset: 0, clock: null, pausedIndex: 1 }), { source: "audio", url, paused: true, offset: 0, clock: null, pausedIndex: 1 });
+    const clock = { paused: false, position: 3, at: T };
+    assert.deepEqual(put({ source: "clock" }, { source: "clock", paused: false, offset: 2, clock, pausedIndex: null }), { source: "clock", paused: false, offset: 2, clock, pausedIndex: null });
+    // A send says nothing: afresh. Another source, or one the song no longer has: left alone.
+    assert.equal(put({ source: "clock" }, undefined).clock, null);
+    assert.equal(put({ source: "clock" }, { source: "time", paused: false, clock }).clock, null);
+    assert.equal(put(null, { source: "clock", paused: false, clock }), null);
+    // Out of shape: a clock that does not run waits for Iniciar.
+    assert.deepEqual(put({ source: "clock" }, { source: "clock", paused: false, offset: "x", clock: { position: NaN, at: T }, pausedIndex: {} }), { source: "clock", paused: true, offset: 0, clock: null, pausedIndex: null });
+    const on = start([["content.show", { title: "Hino", slides, follow: { source: "clock" } }]]);
+    assert.equal(applyBatch(applyOp, on, [{ op: "content.next", follow: { source: "clock", paused: false, clock } }], T + 100).content.follow.clock, null, "only what this change puts up");
+});

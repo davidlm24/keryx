@@ -207,7 +207,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const callOp = liveOp;
     // Several as ONE change (shared/live-batch.mjs): all of it or nothing, and
     // an Esc is wholly before or wholly after. ops: [{ op, args, optional? }]
-    // or [op, args, { ago, than? }?].
+    // or [op, args, { ago?, than?, follow? }?].
     const liveOps = useCallback((ops) => {
         const list = ops.map((it) => (Array.isArray(it) ? { op: it[0], args: it[1], ...it[2] } : it));
         return asked(BATCH, { ops: list.map((it) => ({ ...it, args: dressed(it.op, it.args || {}) })) });

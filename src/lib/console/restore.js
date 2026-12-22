@@ -25,7 +25,10 @@ export function restoreArgs(entry) {
 // Desfazer puts back what the screens showed, from the live state just
 // before: the main layers bottom-up (each show takes down the layers above
 // it, so the top one goes last), the video channel, the player's music and
-// Tela preta / Logo. Media and videos start again from the beginning; the
+// Tela preta / Logo. A timer or a cronômetro counts on as if it had never
+// left, and the letra automática is as it was (`follow`, live-batch.mjs):
+// paused, or its clock running with the band (audit DEZ-008). Media and
+// videos start again from the beginning; the
 // music (Esc stops it since Rodada G3, owner 2026-10-17) comes back at the
 // second it stopped — `endedAt`, the updatedAt of Esc's change —, paused if
 // it was, its volume rising over the pause fade (`fadeIn: true`, which
@@ -39,7 +42,7 @@ export function restoreArgs(entry) {
 // first still did (`ago`, live-batch.mjs): a clip sent over the verse covers it
 // as before, a song's own clip is still the song's, and a song put back under a
 // clip its Fim left there still came before it (`than`).
-// -> [[op, args, { ago, than? }?], ...], empty when nothing was on air.
+// -> [[op, args, { ago?, than?, follow? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 function musicBack(a, endedAt) {
     const pb = a.playback || {};
@@ -53,9 +56,10 @@ function inOrder(ops, before, kept) {
     const upAt = ([op]) => { const layer = op.split(".")[0]; return before[layer]?.[UP_AT[layer]]; };
     const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
     return ops.map((it) => {
-        if (it[0] === "content.show" && kept?.video?.shownAt > upAt(it)) return [...it, { ago: 1, than: "video" }];
+        const [op, args, more] = it;
+        if (op === "content.show" && kept?.video?.shownAt > upAt(it)) return [op, args, { ...more, ago: 1, than: "video" }];
         const ago = times.indexOf(upAt(it));
-        return ago > 0 ? [...it, { ago }] : it;
+        return ago > 0 ? [op, args, { ...more, ago }] : it;
     });
 }
 export function undoEndOps(before, endedAt, kept = null) {
@@ -69,7 +73,9 @@ export function undoEndOps(before, endedAt, kept = null) {
         op[1] = { ...op[1], ...under };
         // The song's own video starts again at its Início, not the file's 0.
         if (layer === "media" && op[0] === "media.show") op[1] = { ...op[1], ...startArgs(before.content?.starts, op[1].url) };
-        ops.push(layer === "media" ? asItWas(op, before.media) : op);
+        if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
+        const follow = layer === "content" ? before.content.follow : null;
+        ops.push(layer === "media" ? asItWas(op, before.media) : follow ? [...op, { follow }] : op);
     }
     const v = before.video;
     if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...startArgs(before.content?.starts, v.url), ...under }], v));

@@ -5,7 +5,7 @@
 // song's music and background under the old words, and two sends mixed.
 //
 // The holder of the document (electron/live.cjs, the console's practice copy)
-// takes `batch` { ops: [{ op, args, optional?, ago?, than? }] } through withBatch: every op
+// takes `batch` { ops: [{ op, args, optional?, ago?, than?, follow? }] } through withBatch: every op
 // by the same rules (applyOp: the lock, the padlock, the checks) and at the
 // same moment, so the fades the outputs draw belong to one change; one
 // refused = the state stays as it was, whole, unless the op is `optional`
@@ -30,6 +30,21 @@ function sooner(state, { op, ago, than }, now) {
     return { ...state, [layer]: { ...item, [UP_AT[layer]]: (state[than]?.[UP_AT[than]] || now) - ago } };
 }
 
+// The song `op` has just put up with its letra automática as it was when it
+// left (`follow`: content.follow, a Desfazer, restore.js): paused by the
+// operator, or its clock running on, as the band did. content.show starts one
+// afresh, which is right for a send. Only what the operator moves, checked,
+// and only of the same source.
+const num = Number.isFinite;
+function followed(state, { op, follow: was }, now) {
+    const c = state.content;
+    if (op !== "content.show" || !was || c?.startedAt !== now || !c.follow || c.follow.source !== was.source) return state;
+    const t = was.clock;
+    const clock = num(t?.position) && num(t.at) ? { paused: Boolean(t.paused), position: t.position, at: t.at } : null;
+    const paused = Boolean(was.paused) || (!c.follow.url && !clock);
+    return { ...state, content: { ...c, follow: { ...c.follow, paused, offset: num(was.offset) ? was.offset : 0, clock, pausedIndex: num(was.pausedIndex) ? was.pausedIndex : null } } };
+}
+
 const refused = (message) => Object.assign(new Error(message), { name: "LiveError", status: 400 });
 
 export function applyBatch(applyOp, state, ops, now = Date.now()) {
@@ -37,7 +52,7 @@ export function applyBatch(applyOp, state, ops, now = Date.now()) {
     let next = state;
     let fade = null;
     for (const it of ops) {
-        try { next = sooner(applyOp(next, it?.op, it?.args, now), it, now); } catch (err) { if (!it?.optional) throw err; }
+        try { next = sooner(followed(applyOp(next, it?.op, it?.args, now), it, now), it, now); } catch (err) { if (!it?.optional) throw err; }
         if (next !== state && next.fade?.at === now) fade = next.fade;
     }
     // A cut inside it does not cut what another op of the same change fades

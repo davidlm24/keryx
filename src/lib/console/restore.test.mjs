@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { applyOp, emptyState, followIndex, followPosition, toolTime } from "../../../shared/live-state.mjs";
 import { applyBatch } from "../../../shared/live-batch.mjs";
 import { restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
@@ -230,5 +230,59 @@ test("Desfazer of a song's Fim: under the clip that stayed on air, the song came
             assert.deepEqual([back.audio.shownAt, back.updatedAt, back.video.shownAt], [at + 2000, at + 2000, s.video.shownAt], "the music starts now");
             s = back;
         }
+    }
+});
+
+// What Esc took off, and the Desfazer that puts it back as the console sends
+// it: one change (liveOps), with what rides beside each op.
+const undone = (before, { esc = T + 420_000, at = esc + 5000, prefs = null, startOf } = {}) => {
+    const ended = applyOp(before, "clear", {}, esc);
+    const ops = undoEndOps(before, ended.updatedAt, null, startOf).map(([op, args, more]) => ({ op, args: withTransitions(op, args, prefs), ...more }));
+    return applyBatch(applyOp, ended, ops, at);
+};
+
+test("Desfazer: a timer has the time it had left, a cronômetro what it had counted (DEZ-008)", () => {
+    // 10 min, Esc at 7:00, Desfazer 5 s later: 2:55 left, not 10:00.
+    const timer = applyOp(emptyState(T), "tool.show", { mode: "timer", durationMs: 600_000, text: "O culto já começa" }, T);
+    let back = undone(timer);
+    assert.equal(toolTime(back.tool, T + 425_000), 175_000);
+    assert.deepEqual({ ...back.tool }, { ...timer.tool });
+    // One the operator gave time to keeps it; one that ran out stays at zero.
+    assert.equal(toolTime(undone(applyOp(timer, "tool.adjust", { deltaMs: 60_000 }, T + 5)).tool, T + 425_000), 235_000);
+    assert.equal(toolTime(undone(timer, { esc: T + 700_000 }).tool, T + 705_000), 0);
+    const watch = applyOp(emptyState(T), "tool.show", { mode: "stopwatch" }, T);
+    back = undone(watch);
+    assert.equal(toolTime(back.tool, T + 425_000), 425_000);
+    // Voltar ao anterior is a fresh start: the whole time again.
+    const [, args] = restoreArgs({ layer: "tool", data: timer.tool });
+    assert.deepEqual([args.durationMs, args.endsAt, args.startedAt], [600_000, undefined, undefined]);
+});
+
+test("Desfazer: the letra automática comes back as it was, paused or with its clock running (DEZ-008)", () => {
+    const slides = [{ text: "um", start: 10 }, { text: "dois", start: 20 }, { text: "três", start: 600 }];
+    const url = "keryx-media://pb.mp3";
+    // Following its playback, paused on slide 1 on purpose: it does not run again.
+    let s = applyOp(emptyState(T), "audio.show", { url }, T);
+    s = applyOp(s, "content.show", { kind: "lyrics", title: "Canto", slides, follow: { source: "audio", url } }, T);
+    s = applyOp(s, "content.goTo", { index: 0, auto: true }, T + 12_000);
+    const paused = applyOp(s, "content.follow", { action: "pause" }, T + 13_000);
+    let back = undone(paused);
+    assert.deepEqual(back.content.follow, paused.content.follow);
+    assert.equal(followIndex(back, T + 426_000), null, "the slide stays");
+    // Running, it goes on running.
+    assert.equal(undone(s).content.follow.paused, false);
+    // The live clock and Por tempo: the band played on, so did the clock.
+    for (const follow of [{ source: "clock" }, { source: "time", each: 10 }]) {
+        let on = applyOp(emptyState(T), "content.show", { kind: "lyrics", title: "Canto", slides, follow }, T);
+        const waiting = undone(on);
+        assert.deepEqual([waiting.content.follow.paused, waiting.content.follow.clock], [true, null], "not started: it still waits for Iniciar");
+        on = applyOp(on, "content.follow", { action: "start" }, T + 1000);
+        on = applyOp(on, "content.goTo", { index: 1, auto: true }, T + 30_000);
+        back = undone(on, { esc: T + 40_000 });
+        assert.deepEqual(back.content.follow, on.content.follow, follow.source);
+        assert.equal(followPosition(back, T + 45_000), 44, "where the band is now");
+        assert.equal(followIndex(back, T + 45_000), 1);
+        const held = applyOp(on, "content.follow", { action: "pause" }, T + 35_000);
+        assert.deepEqual(undone(held, { esc: T + 40_000 }).content.follow, held.content.follow);
     }
 });
