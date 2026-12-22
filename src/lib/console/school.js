@@ -47,8 +47,23 @@ export const blankVerse = (type) => ({ text: "", ref: "", notes: "", ...(type ==
 // The questions of a quiz; old rows kept one question in quiz_question.
 export function quizQuestions(m) {
     if (Array.isArray(m?.quiz_questions) && m.quiz_questions.length) return m.quiz_questions.filter((q) => q && String(q.question || "").trim());
-    if (m?.quiz_question) return [{ question: m.quiz_question, options: listOf(m.quiz_options), correct: m.quiz_correct ?? 0 }];
-    return [];
+    return oldQuestion(m);
+}
+const oldQuestion = (m) => (m?.quiz_question ? [{ question: m.quiz_question, options: listOf(m.quiz_options), correct: m.quiz_correct ?? 0 }] : []);
+
+// What the editor opens: every question as it was saved, the ones with no text
+// yet too (only the screens leave them out), and an old row's question moved
+// into the list, its own fields emptied — taken out there, it came back.
+export function materialDraft(m) {
+    const qs = listOf(m.quiz_questions).filter(Boolean);
+    return { ...blankMaterial(null), ...m, slides: listOf(m.slides), quiz_questions: qs.length ? qs : oldQuestion(m), quiz_question: "", quiz_options: [], quiz_correct: null };
+}
+// What saving says of the questions somebody started and gave no text.
+export function leftOutSay(m) {
+    const one = { quiz: "pergunta", truefalse: "afirmação" }[m.type];
+    const n = one ? listOf(m.quiz_questions).filter((q) => q && !trim(q.question) && [...listOf(q.options), q.explain, q.notes].some(trim)).length : 0;
+    if (!n) return "";
+    return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
 }
 const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
