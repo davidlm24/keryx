@@ -6,7 +6,7 @@ import { useStamp } from "./useConsole";
 import { songContent, songStart } from "@/lib/console/content";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { emptyState } from "@shared/live-state.mjs";
-import { exportBlock, videoLength, videoEnd, jobLine } from "@/lib/console/lyricVideo";
+import { exportBlock, videoLength, videoEnd, jobLine, savedSay } from "@/lib/console/lyricVideo";
 import { themeName } from "@/lib/console/themes";
 
 // "Exportar vídeo com a letra…" (owner 2026-11-11, mockup approved): the
@@ -73,7 +73,7 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
         } catch (err) { say?.(err?.message || "Não foi possível fazer o vídeo."); }
     };
     const cancel = () => (busy ? bridge.call("cancel", { id: job.id }) : onClose());
-    useEffect(() => { if (done) say?.(`Vídeo com a letra salvo: ${job.out}`); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (done) say?.(savedSay(job)); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
         <>
             <div className="scrim is-dim confirm-scrim" onClick={() => { if (!busy) onClose(); }} />
