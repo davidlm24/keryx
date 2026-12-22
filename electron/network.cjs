@@ -91,6 +91,10 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
     // from before keeps its doors; shown on only while a door is open.
     const phonesOn = () => config().phones?.enabled !== false && Boolean(remote().enabled || team().enabled);
     const savePhones = (enabled) => save({ phones: { enabled } });
+    // Opening goes on only from what is in force: a file read only during the
+    // save keeps its own values, and must not have a door opened by the rest
+    // of a press that was refused.
+    const openWhenNone = () => { if (config().phones?.enabled !== false && !remote().enabled && !team().enabled) each(openRemote, openTeam); };
     // The steps that close these doors' open connections (each).
     const shut = (...roles) => roles.map((role) => () => lan.dropRemotes(role));
     let lastError = "";
@@ -152,8 +156,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // The main switch: off signs every phone out and keeps each door's
             // choice and code; on opens both doors when neither was open.
             setPhones: async (_event, enabled) => {
-                const none = !remote().enabled && !team().enabled;
-                each(() => savePhones(Boolean(enabled)), ...(!enabled ? shut("control", "pulpit", "team") : none ? [openRemote, openTeam] : []));
+                each(() => savePhones(Boolean(enabled)), ...(enabled ? [openWhenNone] : shut("control", "pulpit", "team")));
                 logger.info(`[keryx-lan] KERYX no celular ${enabled ? "ligado" : "desligado"}`);
                 return info();
             },
@@ -161,7 +164,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // off, a new code, Desconectar todos (a new key) — each signs the
             // phones out but turning it on. On turns the main switch on too.
             setRemote: async (_event, enabled) => {
-                if (enabled) each(openRemote, () => savePhones(true));
+                if (enabled) each(openRemote, () => { if (remote().enabled) savePhones(true); });
                 else each(() => saveRemote({ enabled: false }), ...shut("control", "pulpit"));
                 logger.info(`[keryx-lan] controle remoto ${enabled ? "ligado" : "desligado"}`);
                 return info();
@@ -176,7 +179,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             // The Equipe (Rodada Q): the same four, on its own code and key;
             // changing one never signs the other's phones out.
             setTeam: async (_event, enabled) => {
-                if (enabled) each(openTeam, () => savePhones(true));
+                if (enabled) each(openTeam, () => { if (team().enabled) savePhones(true); });
                 else each(() => saveTeam({ enabled: false }), ...shut("team"));
                 logger.info(`[keryx-lan] equipe ${enabled ? "ligada" : "desligada"}`);
                 return info();

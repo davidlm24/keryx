@@ -254,3 +254,31 @@ test("the switches, with a disk that refuses them: what is in force is what they
     await assert.rejects(one.ops.setTeam(null, true), /EPERM/);
     assert.deepEqual(one.info().phones, { enabled: true });
 });
+
+test("opening a door while the settings file is only read now: its own values stay, and no other door opens (EXT-003)", async () => {
+    // As settings.cjs: the first save reads the file, whose values win, and says so.
+    const late = (file) => {
+        const saved = { network: { secret: "s" } };
+        let read = false;
+        const settings = {
+            get: (k, d) => saved[k] ?? d,
+            set: (k, v) => {
+                if (read) { saved[k] = v; return; }
+                read = true;
+                saved.network = file;
+                throw Object.assign(new Error("Os ajustes deste computador só foram lidos agora. Confira e tente de novo."), { status: 503 });
+            },
+        };
+        return { n: net({}, { settings }), saved };
+    };
+    const closed = () => ({ secret: "s", phones: { enabled: false }, remote: { enabled: false, code: "111111", secret: "r" }, team: { enabled: true, code: "222222", secret: "t" } });
+    let t = late(closed());
+    await assert.rejects(t.n.ops.setRemote(null, true), /só foram lidos agora/);
+    assert.deepEqual(t.saved.network, closed(), "the Equipe, left on under the main switch, does not open");
+    t = late({ ...closed(), remote: { ...closed().remote, enabled: true }, team: { ...closed().team, enabled: false } });
+    await assert.rejects(t.n.ops.setPhones(null, true), /só foram lidos agora/);
+    assert.equal(t.saved.network.team.enabled, false);
+    // The same press again does what it says.
+    await t.n.ops.setPhones(null, true);
+    assert.deepEqual([t.saved.network.phones.enabled, t.saved.network.remote.enabled, t.saved.network.team.enabled], [true, true, false]);
+});
