@@ -17,7 +17,7 @@ import { serviceFundo } from "@/lib/console/defaultFundo";
 import { lookFields, lookOf } from "@/lib/console/serviceLook";
 import { CONSOLE_KIND, consoleSetlistOf, consoleSetlistRow, copyItems } from "@/lib/console/consoleSetlist";
 import { AUTOPLAY_SAY, gapLabel } from "@/lib/console/autoplay";
-import { newServiceDefaults, defaultDuration } from "@/lib/console/serviceDefaults";
+import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { stageItem } from "@/lib/console/setlist";
 import { addSlot, addedAt } from "@/lib/console/setlistAdd";
 
@@ -123,7 +123,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
                     type = "VIDEO";
                     contentId = row.id;
                 }
-                await keryx.entities.ServiceItem.create({ serviceId: sid, type, title: stage.title, contentId, order: at + added.length, duration: stage.args?.duration || defaultDuration(type, getPrefs()), ...extra, ...(stage.extra || {}) });
+                await keryx.entities.ServiceItem.create({ serviceId: sid, type, title: stage.title, contentId, order: at + added.length, duration: itemDuration(type, stage.args?.duration || stage.duration, getPrefs()), ...extra, ...(stage.extra || {}) });
                 added.push(stage.title);
             }
             tell(addedAt(added, left, whereAt(at)));
@@ -164,7 +164,7 @@ export function useSetlistWrites({ say, serviceId, service, services, items, pic
 
     // extra: a pedido's who sings and note (pedidoItem, Rodada Q S13).
     const addSong = useCallback(async (song, extra = {}) => {
-        try { await insertRow({ type: "SONG", title: song.title, contentId: song.id, duration: song.duration || defaultDuration("SONG", getPrefs()), ...extra }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
+        try { await insertRow({ type: "SONG", title: song.title, contentId: song.id, duration: itemDuration("SONG", song.duration, getPrefs()), ...extra }); } catch (err) { say(err?.message || "Não foi possível adicionar."); }
     }, [insertRow, say]);
 
     // What the operator writes in the Chat or notes with Novo pedido (S12,

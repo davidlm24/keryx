@@ -26,9 +26,11 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // A song whose playback has versions (mediaTakes.js) carries the key of the
 // one that plays as `playKey`: the Palco gets that key and the chords in it
 // (contentInKey); its slides and marks are the same in every version.
+// `duration`: the song's own, for the Setlist item made of it (DEZ-430);
+// never in `args`, content.show does not know it.
 export function stageFromSong(song, ref = {}, themes = []) {
     const content = contentInKey(songContent(song, ref, themes), song.playKey);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
+    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, duration: Number(song.duration) || 0, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
 }
 
 export function stageFromPassage(passage, ref = {}) {
@@ -100,8 +102,9 @@ export function stageFromMedia(row, { toVideo = false, songs = [], themes = [], 
     const media = withTake(row, takeId);
     if (!toVideo && !media.missing && !media.syncing && ["video", "audio"].includes(media.type) && media.file_url) {
         const linked = syncedSongsForMedia(row, songs).map((song) => songForTake(song, row, takeId));
-        if (linked.length === 1) return stageFromSong(linked[0], { ...ref, mediaId: media.id }, themes);
-        if (linked.length > 1) return { kind: "media", id: `media:${media.id}`, title: media.title || "", meta: "Várias letras sincronizadas", slides: [], index: 0, op: "media.show", args: { id: media.id, kind: media.type, ref }, versions: linked.map((song) => stageFromSong(song, { ...ref, mediaId: media.id }, themes)), blocked: "Escolha a versão da letra para este arquivo." };
+        const lyric = (song) => { const s = stageFromSong(song, { ...ref, mediaId: media.id }, themes); return { ...s, duration: s.duration || media.duration || 0 }; };
+        if (linked.length === 1) return lyric(linked[0]);
+        if (linked.length > 1) return { kind: "media", id: `media:${media.id}`, title: media.title || "", meta: "Várias letras sincronizadas", slides: [], index: 0, op: "media.show", args: { id: media.id, kind: media.type, ref }, versions: linked.map(lyric), blocked: "Escolha a versão da letra para este arquivo." };
     }
     if (media.type === "pdf" && pagesOf(media).length) return presentationStage(media);
     const kind = media.type === "video" && media.file_url?.includes("youtu") ? "youtube" : media.type;
