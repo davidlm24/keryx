@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sendBlock, missingSay, soundLost, withoutLostSound } from "./sendBlock.js";
+import { sendBlock, missingSay, preparedSay, soundLost, withoutLostSound } from "./sendBlock.js";
 import { stageFromSong, stageFromMedia } from "./stage.js";
 import { songForTake } from "./mediaTakes.js";
 
@@ -32,4 +32,20 @@ test("what still waits: the sync's file, a version not here, a file of the Mídi
     assert.match(missingSay(file), /Localize o arquivo/);
     const fine = stageFromSong({ ...song, mediaMissing: false });
     assert.equal(withoutLostSound(fine), fine);
+});
+
+test("Por tempo follows no sound: with its playback gone the slides still advance", () => {
+    const timed = stageFromSong({ ...song, follow_mode: "time", slide_seconds: 8 });
+    const alone = withoutLostSound(timed);
+    assert.deepEqual(alone.args.follow, { source: "time", each: 8, length: 16 });
+    assert.equal(alone.playback, null);
+    assert.equal("ends" in alone.args, false);
+});
+
+test("what putting it in the Prévia says: coming, gone, or nothing", () => {
+    const stage = stageFromSong(song);
+    assert.match(preparedSay(stage, new Set([url])), /ainda está baixando da sincronização/, "a syncing playback is marked missing too");
+    assert.equal(preparedSay(stage, new Set()), missingSay(stage));
+    assert.equal(preparedSay(stageFromSong({ ...song, mediaMissing: false })), null);
+    assert.equal(preparedSay(null), null);
 });

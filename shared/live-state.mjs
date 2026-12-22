@@ -554,8 +554,8 @@ function soundTransition(value) {
     return { mode, ms: mode === "fade" ? Math.round(ranged(value.ms ?? 500, SOUND_FADE_MS, "Duração da transição")) : 0 };
 }
 
-// An exit op's `fade` (ms) as live.fade; none, 0 or false: a cut (null).
 const late = (content, of) => of && of !== content.startedAt;
+// An exit op's `fade` (ms) as live.fade; none, 0 or false: a cut (null).
 const exitFade = (value, now) => (value === undefined || value === null || value === false || value === 0 ? null : { ms: Math.round(ranged(value, EXIT_FADE_MS, "Transição")), at: now });
 
 // How loud a playback is at `now` against its volume (0-1): 1, or where its

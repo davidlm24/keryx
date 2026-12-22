@@ -67,11 +67,12 @@ export function createWanted() {
 
 // The same stage at the same slide asked for again while its send is still
 // running is that send (Enter pressed twice): one start of the playback, one
-// row in the Histórico; both hear how it went.
+// row in the Histórico; both hear how it went. Two Setlist items of one name
+// (a text, the same song in another version) are two sends.
 export function onePerStage() {
     const running = new Map();
     return (stage, send) => {
-        const key = `${stage?.op ?? ""} ${stage?.id ?? ""}#${stage?.index ?? 0}`;
+        const key = JSON.stringify([stage?.op, stage?.id, stage?.index ?? 0, stage?.takeId, stage?.args?.ref?.serviceItemId]);
         if (running.has(key)) return running.get(key);
         const going = send();
         running.set(key, going);

@@ -952,7 +952,9 @@ export default function Console() {
     const referenceStage = async (ref) => {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
-            const onAir = c.cur?.content?.kind === "bible" ? c.cur.content : null;
+            // What is on air by now: reading it may have taken seconds.
+            const air = c.inHand().live?.content;
+            const onAir = air?.kind === "bible" ? air : null;
             const look = lookDefaults(prefs).bible;
             const st = stageFromVerses({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, onAir, pair, look, fit: c.fitFor("bible", pair ? look.pair || "side" : null) });
             if (!st) c.say(`${formatReference(ref)} não existe na ${version}.`);

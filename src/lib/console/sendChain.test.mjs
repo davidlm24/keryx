@@ -108,6 +108,11 @@ test("Enter twice before the first send ends is one send (DEZ-413)", async () =>
     once({ id: "song:a", index: 1 }, go);
     once({ id: "song:b", index: 0 }, go);
     assert.equal(runs, 4, "another slide or another item is another send");
+    const text = (itemId) => ({ op: "content.show", id: "text:Oração", index: 0, args: { ref: { serviceItemId: itemId } } });
+    once(text("i1"), go);
+    once(text("i2"), go);
+    once({ id: "song:b", index: 0, takeId: "a" }, go);
+    assert.equal(runs, 7, "two items of the Setlist with one name, and the same song in another version");
     const fails = onePerStage();
     await assert.rejects(fails(stage, async () => { throw new Error("não"); }));
     assert.equal(await fails(stage, async () => "foi"), "foi", "a send that failed never blocks the next");

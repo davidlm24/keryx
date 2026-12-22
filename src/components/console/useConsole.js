@@ -25,7 +25,7 @@ import { useUser, usePrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
-import { LOCKED_SAY, PENDING_SKIP, missingSay, sendBlock, soundLost, withoutLostSound } from "@/lib/console/sendBlock";
+import { LOCKED_SAY, PENDING_SKIP, missingSay, preparedSay, sendBlock, soundLost, withoutLostSound } from "@/lib/console/sendBlock";
 
 // The console's own state around the live state. One console, always live:
 // every operation goes to the live state (shared/live-state.mjs).
@@ -394,8 +394,8 @@ export function useConsole() {
 
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        if (stage && pendingUrls(stage, pending, PENDING_SKIP).length) say(`${stage.title || "O arquivo"} ainda está baixando da sincronização · vai ao ar quando terminar.`);
-        else if (stage?.missing) say(missingSay(stage));
+        const said = preparedSay(stage, pending);
+        if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
         // it until the pages are ready (presentationPreviewStatus; Rodada H).
