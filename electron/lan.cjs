@@ -85,7 +85,7 @@ function screenLabels(store) {
 // any device on the Wi-Fi is a screen): the church's profile (User, one row,
 // by get) and these. lan.test.cjs holds the list to what the pages read.
 const READ_OPS = new Set(["list", "filter", "get"]);
-const SCREEN_ENTITIES = new Set(["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]);
+const SCREEN_ENTITIES = new Set(["OutputPref", "ScreenLayout", "ProjectionTheme", "BackgroundPref", "ServiceItem", "Media"]);
 const screenReads = (entity, op) => (entity === "User" ? op === "get" : SCREEN_ENTITIES.has(entity));
 
 // Whether a request's Host names this computer the way the church's network

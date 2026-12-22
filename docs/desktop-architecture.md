@@ -737,8 +737,8 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   Assets and media are served; nothing outside `dist/` and `media/`.
 - `/api/db` is read-only and answers only the rows the screens' pages draw
   from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,
-  ProjectionTheme, ServiceItem, Media, and the User row by `get`; a new one
-  goes there, `lan.test.cjs` checks it against the pages' code), needs an
+  ProjectionTheme, BackgroundPref, ServiceItem, Media, and the User row by
+  `get`; a new one goes there, `lan.test.cjs` checks it against the pages' code), needs an
   `X-Keryx` header (blocks cross-site form posts), and caps the body.
   `/api/events` is Server-Sent Events carrying those rows' changes only;
   `EventSource` reconnects by itself and the page refetches on reconnect (it

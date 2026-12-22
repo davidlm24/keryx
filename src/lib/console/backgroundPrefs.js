@@ -6,19 +6,13 @@
 // the item already has its own.
 
 import { OWN_IMAGES, OWN_VIDEOS, fold, cleanName, ownName, normalizeCategories } from "./categoryNames.js";
+import { bgSpec, sourceOf } from "./backgroundSpec.js";
+import { withPictureLook } from "./themeCore.js";
 
-export { OWN_IMAGES, OWN_VIDEOS, normalizeCategories };
+export { OWN_IMAGES, OWN_VIDEOS, normalizeCategories, sourceOf };
 export const CATEGORY_SUGGESTIONS = ["Adoração", "Natureza", "Abstrato", "Céu/Luz", "Cruz e igreja", "Sazonal", "Comunicação", "Outros"];
 export const DIM_PCT = [0, 90];
 export const BLUR_PX = [0, 20];
-
-// The key of a background in BackgroundPref.source: bundled:<id> for the ones
-// that ship with KERYX (whatever host serves them), else the URL itself.
-export function sourceOf(url) {
-    const s = String(url || "");
-    const bundled = /\/bundled\/backgrounds\/([0-9a-f-]+)\.webp(?:$|[?#])/.exec(s) || /^https:\/\/images\.unsplash\.com\/photo-([0-9a-f-]+)/.exec(s);
-    return bundled ? `bundled:${bundled[1]}` : s;
-}
 
 const clamp = (v, [lo, hi]) => {
     const n = Number(v);
@@ -219,6 +213,10 @@ export function bgInForce(bg, prefs) {
     const b = withBackgroundDefaults("background.set", bg, prefs) || {};
     return { dim: b.dim ?? (b.kind === "image" ? 0.45 : 0), blur: b.blur ?? 0, fit: b.fit || "cover", position: b.position || "center" };
 }
+
+// A screen's own theme as it draws it (useOutputPref.js reads the one row;
+// the console's stills of the screens have them all).
+export const themeOnScreen = (theme, prefs) => withPictureLook(theme, (prefs || []).find((p) => p?.source && p.source === sourceOf(bgSpec(theme)?.value)));
 
 // The arguments of an op that puts a background on the screens, with that
 // background's dim and blur filled in where the item has none of its own:

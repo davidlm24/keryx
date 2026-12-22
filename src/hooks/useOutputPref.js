@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { normalizePref, outputLook } from "@/lib/outputPrefs";
+import { bgSpec, sourceOf } from "@/lib/console/backgroundSpec";
+import { withPictureLook } from "@/lib/console/themeCore";
 import { RAIL_VIEWS } from "@/lib/network/views";
 import { liveRead } from "@/lib/liveRead";
+
+// The theme with its picture's settings (BackgroundPref), in one read: the
+// screen never shows the picture first and its Escurecer after.
+async function readTheme(id) {
+    const theme = await keryx.entities.ProjectionTheme.get(id);
+    const source = sourceOf(bgSpec(theme)?.value);
+    return withPictureLook(theme, source && (await keryx.entities.BackgroundPref.filter({ source }))[0]);
+}
 
 // This output's settings (OutputPref, src/lib/outputPrefs.js) and the theme
 // they pick, kept current: Configurações changes them while the output is on
@@ -22,8 +32,10 @@ export function useOutputPref(path) {
     const themeId = pref.themeId;
     useEffect(() => {
         if (!themeId) { setTheme(null); return undefined; }
-        return liveRead(() => keryx.entities.ProjectionTheme.get(themeId), setTheme,
-            (load) => keryx.entities.ProjectionTheme.subscribe((change) => { if (change?.data?.id === themeId) load(); }));
+        return liveRead(() => readTheme(themeId), setTheme, (load) => {
+            const offs = [keryx.entities.ProjectionTheme.subscribe((change) => { if (change?.data?.id === themeId) load(); }), keryx.entities.BackgroundPref.subscribe(load)];
+            return () => offs.forEach((off) => off());
+        });
     }, [themeId]);
 
     return { pref, theme };

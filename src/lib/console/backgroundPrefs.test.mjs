@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook,
+    sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook, themeOnScreen,
     CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
 } from "./backgroundPrefs.js";
 import { bundledBackgrounds, bundledBackgroundId } from "../backgrounds.js";
 import { bgSpec, bgFields } from "./backgroundSpec.js";
 import { themeBackgroundArgs, fundoSummary } from "./themes.js";
+import { normalizePref, prefState } from "../outputPrefs.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
 test("a bundled background has one key whatever serves it", () => {
@@ -200,6 +201,27 @@ test("a theme's Fundo in the Editor is what goes on air: its own choice, else th
     assert.equal(fundoSummary(theme({}), prefs), "Imagem", "Escurecer 0 % from the library");
     assert.equal(fundoSummary(theme({ dim: 0.3 }), prefs), "Imagem · escurecer 30 %");
     assert.equal(fundoSummary(bgFields({ kind: "image", value: "y.png" }), prefs), "Imagem · escurecer 45 %");
+});
+
+test("a screen with a theme of its own draws its picture as the Editor shows it and the Projeção wears it", () => {
+    const url = "http://127.0.0.1:7700/media/foto.jpg";
+    const prefs = [{ source: "outra.png", dim_pct: 80 }, { source: url, dim_pct: 0, blur_px: 6, fit: "contain", position: "top" }];
+    const pref = normalizePref({ screen_path: "/LyricProjection", theme_id: "t1" });
+    const live = applyOp(emptyState(1), "content.show", { title: "Hino", slides: ["um"] }, 1);
+    const screen = (theme, list = prefs) => prefState("/LyricProjection", live, pref, themeOnScreen(theme, list)).background;
+    const old = { id: "t1", name: "Azul", background_image: url, background_dim: 0.2 };
+    for (const theme of [...[{}, { dim: 0.3 }, { blur: 0, fit: "cover", position: "center" }].map((bg) => ({ id: "t1", name: "Azul", ...bgFields({ kind: "image", value: url, ...bg }) })), { id: "t1", name: "Azul", ...bgFields({ kind: "video", value: url }) }, old]) {
+        assert.deepEqual(screen(theme), withBackgroundDefaults("background.set", themeBackgroundArgs(theme), prefs), JSON.stringify(theme));
+    }
+    // Nothing set in the library, a colour, a generated one, no theme: as they were.
+    const plain = { id: "t1", name: "Azul", ...bgFields({ kind: "image", value: url }) };
+    assert.deepEqual(screen(plain, [{ source: url, category: "Natureza", dim_pct: null, blur_px: null, fit: "", position: "" }]), themeBackgroundArgs(plain));
+    for (const theme of [{ ...plain, ...bgFields({ kind: "color", value: "#112233" }) }, { id: "t1", name: "Sem fundo" }, null]) assert.equal(themeOnScreen(theme, prefs), theme);
+    // The outputs read that row by its key, on the KERYX computer and on a TV alike, and the console's stills go by the same rule.
+    const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(src("../../hooks/useOutputPref.js"), /withPictureLook\(/);
+    assert.match(src("../../components/console/settings/OutputPreview.jsx"), /themeOnScreen\(/);
+    assert.match(src("../../components/editor/ScreenEditor.jsx"), /themeOnScreen\(/);
 });
 
 test("a theme's Sem desfoque, Cobrir and Centro are choices: they win over the picture's (DEZ-434)", () => {
