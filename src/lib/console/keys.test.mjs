@@ -315,6 +315,25 @@ test("Bible quick jump: com Shift, Shift+B/L/C are the screen keys", () => {
     assert.equal(jump("l", nothing, {}, "off"), "l");
 });
 
+// UX-011: in the Bíblia L and C start a reference (Lucas, Colossenses), yet
+// its own Limpar button's tooltip said "C" and the list had no exception.
+test("a key is named only where it works: in the Bíblia, with the letters on, L and C type a reference", () => {
+    const bible = { bible: true };
+    for (const [action, k] of [["logo", "l"], ["clear", "c"]]) {
+        assert.equal(jump(k, nothing), k, `${k} starts a reference there`);
+        assert.equal(keyHint(action, "on", bible), null, action);
+        assert.equal(keyHint(action, "on"), k.toUpperCase(), `${action} in the culto`);
+        assert.equal(keyHint(action, "shift", bible), `Shift+${k.toUpperCase()}`, "com Shift it works there too");
+        assert.equal(keyHint(action, "off", bible), null);
+        const row = shortcutsFor("on").find((s) => s.action === action);
+        assert.match(row.label, /na Bíblia/, `${action}: the list says it`);
+        assert.doesNotMatch(shortcutsFor("shift").find((s) => s.action === action).label, /na Bíblia/);
+    }
+    assert.equal(keyHint("black", "on", bible), "B", "no book starts with B");
+    assert.equal(keyHint("search", "on", bible), "/");
+    assert.doesNotMatch(shortcutsFor("on").find((s) => s.action === "black").label, /Bíblia/);
+});
+
 test("the shortcut list and the keys never drift apart, for every choice of the letter keys", () => {
     const body = { tagName: "BODY", closest: () => null };
     for (const [letters] of LETTER_KEYS) {

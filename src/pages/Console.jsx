@@ -1676,8 +1676,8 @@ export default function Console() {
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
-            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
-            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
+            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters, { bible: env === "biblia" }), onSelect: () => c.toggleScreen("logo") },
+            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters, { bible: env === "biblia" }), onSelect: c.clearText },
             menuItem("encerrar", { onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
             { label: c.locked ? "Destravar telas" : "Travar telas", icon: c.locked ? "unlock" : "lock", onSelect: () => c.setLocked(!c.locked) },
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },

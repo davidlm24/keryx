@@ -24,8 +24,10 @@ export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat,
 const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
 
 // The key a menu or a tooltip names for an action under that choice, or
-// null when no key does it (Tela preta with the letters off).
-export function keyHint(action, letters = "on") {
+// null when no key does it (Tela preta with the letters off). bible: the
+// Bíblia is on screen, where L and C start a reference while the letters are
+// on (quickJumpKey), so there they are nobody's hint (UX-011).
+export function keyHint(action, letters = "on", { bible = false } = {}) {
     const mode = letterKeys(letters);
     // Keys that do not depend on the letter choice. send/end/undo are
     // liveAction's (keys.test.mjs pins them); delete/rename are the lists'
@@ -36,7 +38,7 @@ export function keyHint(action, letters = "on") {
     if (mode === "off") return null;
     if (action === "help") return "?";
     const k = Object.keys(LETTER).find((x) => LETTER[x] === action);
-    if (!k) return null;
+    if (!k || (bible && mode === "on" && k !== "b")) return null;
     return mode === "shift" ? `Shift+${k.toUpperCase()}` : k.toUpperCase();
 }
 
@@ -84,8 +86,8 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
     return [
         ...SHORTCUTS_HEAD.filter((s) => s.keys !== "Duplo clique" || doubleClick(dbl) === "send"),
         ...letter("B", airShortcut("black"), "black"),
-        ...letter("L", airShortcut("logo"), "logo"),
-        ...letter("C", airShortcut("clear"), "clear"),
+        ...letter("L", airShortcut("logo") + (shift ? "" : IN_BIBLE), "logo"),
+        ...letter("C", airShortcut("clear") + (shift ? "" : IN_BIBLE), "clear"),
         ...SHORTCUTS_MID.map((s) => (s.keys === "Esc" ? { ...s, label: ESC_LABEL[escKey(esc)] } : s)),
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }
@@ -96,6 +98,8 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
         { keys: "Ctrl+W", label: "Numa saída (projetor, palco…): fechar essa saída", action: null, probe: null },
     ];
 }
+// Where L and C are the reference's (quickJumpKey), the button does it.
+const IN_BIBLE = " (na Bíblia a letra começa uma referência: use o botão)";
 const SHORTCUTS_HEAD = [
     { keys: "Ctrl+Enter", label: "Enviar a Prévia ao ar (de qualquer lugar)", action: "send", probe: { key: "Enter", ctrlKey: true } },
     { keys: "Enter", label: "Enviar ao ar (depois de clicar numa música ou versículo)", action: "send", probe: { key: "Enter" } },
