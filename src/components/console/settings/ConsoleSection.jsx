@@ -11,10 +11,10 @@ import { machineSummary, shortcutsSummary } from "@/lib/console/cfgSummaries";
 // The console's zoom steps (electron/consoleZoom.cjs ZOOM_STEPS).
 const ZOOMS = [[0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.25, "125 %"], [1.5, "150 %"]].map(([z, l]) => [String(z), l]);
 
-// Console: the operator's screen and this computer. The density is the
-// church's (it rides backups); which modules show (the culto's tray), the
-// sizes and the arrangement are this computer's, and so are "Ao fechar" and
-// "Iniciar com o Windows" (settings.json, electron/closeGuard.cjs). The Ver
+// Console: the operator's screen and this computer. The density is this
+// computer's too, though a User field (it rides its backup and never the
+// sync: LOCAL_USER_FIELDS, syncScope.cjs), as are which modules show (the
+// culto's tray), the sizes, the arrangement, "Ao fechar" and "Iniciar com o Windows" (settings.json, electron/closeGuard.cjs). The Ver
 // menu keeps its quick toggles.
 export default function ConsoleSection({ c, layout, openPanels }) {
     const system = useBridge("system");

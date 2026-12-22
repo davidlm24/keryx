@@ -139,14 +139,6 @@ export function songSoundWhy(song, slides) {
     return syncedToMarks(song, slides) ? "marks" : null;
 }
 
-// The playback_mode the editor's switch writes: "" while the switch says
-// what the song would do by itself (so a song marked later follows its
-// marks), else "sound" or "video".
-export function soundModeValue(song, on, slides) {
-    const byItself = songSoundWhy({ ...song, playback_mode: "" }, slides) === "marks";
-    return on === byItself ? "" : on ? "sound" : "video";
-}
-
 // Where a song's media goes when it is sent: `video` (the video channel,
 // with the lyrics) or `playback` (the audio channel), and `playbackKind`
 // "video" when the playback is a video played for its sound.

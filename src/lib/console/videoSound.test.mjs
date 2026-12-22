@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizePref } from "../outputPrefs.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, soundModeValue, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays, underClipSay } from "./videoSound.js";
+import { playbackItems, songsForPlayback, playbackSummary, soundModeFor, songMedia, songSoundWhy, syncedToMarks, syncedSongsForMedia, soundStays, undoSoundStays, underClipSay } from "./videoSound.js";
 
 const T = 1_000_000;
 const VIDEO = "http://127.0.0.1:7700/media/louvor.mp4";
@@ -69,16 +69,6 @@ test("a song whose times are not a list has no marks and breaks nothing (DEZ-266
     }
     assert.match(playbackSummary({ ...song, slides: [null, { text: "a", start: 2 }] }), /· 1\/2 marcados$/);
     assert.equal(syncedToMarks({ ...song, line_starts: [null, 2] }), true);
-});
-
-test("the switch writes \"\" while it says what the song does by itself", () => {
-    const marked = { audio_url: VIDEO, slides: [{ text: "um", start: 4 }] };
-    const clip = { audio_url: VIDEO, slides: [{ text: "um" }] };
-    assert.equal(soundModeValue(marked, true), "");
-    assert.equal(soundModeValue(marked, false), "video");
-    assert.equal(soundModeValue(clip, true), "sound");
-    assert.equal(soundModeValue(clip, false), "");
-    assert.equal(soundModeValue({ ...marked, playback_mode: "video" }, true), "");
 });
 
 test("the playback of a video plays on the audio channel, off the screens", () => {

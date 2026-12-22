@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, Field, Seg, WinBar } from "./kx";
-import { PERIODS, periodStart, topSongs, playsByCategory, servicesInPeriod, ccliReport, ccliText, ccliCsv } from "@/lib/console/reports";
+import { PERIODS, periodStart, topSongs, playsByCategory, servicesInPeriod, ccliReport, ccliText, ccliCsv, emptySay } from "@/lib/console/reports";
 import { localDate } from "@/lib/console/serviceDefaults";
 
 const EMPTY = [];
@@ -39,9 +39,12 @@ export default function ReportsView({ c, onClose, escRef }) {
     const church = useChurch();
     const [period, setPeriod] = useState("90");
     const [q, setQ] = useState("");
-    const songs = useQuery({ queryKey: ["console", "reports", "songs"], queryFn: () => keryx.entities.Song.list("title") }).data ?? EMPTY;
-    const history = useQuery({ queryKey: ["console", "reports", "history"], queryFn: () => keryx.entities.SongHistory.list("-played_at", 5000) }).data ?? EMPTY;
-    const services = useQuery({ queryKey: ["console", "reports", "services"], queryFn: () => keryx.entities.Service.list("-date", 500) }).data ?? EMPTY;
+    const songsRead = useQuery({ queryKey: ["console", "reports", "songs"], queryFn: () => keryx.entities.Song.list("title") });
+    const historyRead = useQuery({ queryKey: ["console", "reports", "history"], queryFn: () => keryx.entities.SongHistory.list("-played_at", 5000) });
+    const songs = songsRead.data ?? EMPTY;
+    const history = historyRead.data ?? EMPTY;
+    const servicesRead = useQuery({ queryKey: ["console", "reports", "services"], queryFn: () => keryx.entities.Service.list("-date", 500) });
+    const services = servicesRead.data ?? EMPTY;
     const since = useMemo(() => periodStart(period), [period]);
     const top = useMemo(() => topSongs(history, since), [history, since]);
     const cats = useMemo(() => playsByCategory(history, songs, since), [history, songs, since]);
@@ -63,7 +66,8 @@ export default function ReportsView({ c, onClose, escRef }) {
         a.download = `keryx_ccli_${localDate(new Date())}.csv`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        c.say("Relatório CCLI salvo em CSV.");
+        // Where it goes is asked after this, and may be cancelled: made, not saved.
+        c.say(`CSV gerado: ${a.download}.`);
     };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
@@ -80,7 +84,7 @@ export default function ReportsView({ c, onClose, escRef }) {
                 {/* What the page shows, at its top (Rodada O, O7). */}
                 <div className="rp-top">
                     <Seg small value={period} onChange={setPeriod} options={PERIODS} label="Período" />
-                    <Field value={q} onChange={setQ} placeholder="Música, artista ou culto" style={{ flex: "0 1 240px", minWidth: 150 }} />
+                    <Field value={q} onChange={setQ} placeholder="Buscar música, artista ou culto" style={{ flex: "0 1 240px", minWidth: 150 }} />
                 </div>
                 {(history.length >= 5000 || services.length >= 500) && (
                     <p className="kx-meta">Histórico limitado aos registros mais recentes ({[history.length >= 5000 && "5.000 projeções", services.length >= 500 && "500 cultos"].filter(Boolean).join(" e ")}).</p>
@@ -88,26 +92,27 @@ export default function ReportsView({ c, onClose, escRef }) {
                 <div className="rp-grid">
                     <section className="rp-card rp-wide">
                         <div className="listhead"><span className="kx-section">Músicas mais projetadas <span className="kx-count">· {top.length}</span></span></div>
-                        <Bars rows={top.map((t) => ({ key: t.key, label: t.title, sub: [t.artist, t.last && `última ${when(t.last).slice(0, 8)}`].filter(Boolean).join(" · "), count: t.count }))} empty="Nenhuma música enviada ao ar neste período." />
+                        <Bars rows={top.map((t) => ({ key: t.key, label: t.title, sub: [t.artist, t.last && `última ${when(t.last).slice(0, 8)}`].filter(Boolean).join(" · "), count: t.count }))} empty={emptySay([historyRead], "Nenhuma música enviada ao ar neste período.")} />
                     </section>
                     <section className="rp-card">
                         <div className="listhead"><span className="kx-section">Por categoria</span></div>
-                        <Bars rows={cats.map((x) => ({ label: x.label, count: x.count }))} empty="Sem projeções neste período." />
+                        <Bars rows={cats.map((x) => ({ label: x.label, count: x.count }))} empty={emptySay([songsRead, historyRead], "Sem projeções neste período.")} />
                     </section>
                     <section className="rp-card">
                         <div className="listhead"><span className="kx-section">Cultos por mês <span className="kx-count">· {periodLabel}</span></span></div>
+                        {!servicesRead.data && <div className="rp-empty kx-meta">{emptySay([servicesRead], "")}</div>}
                         <div className="rp-cols">
-                            {months.map((m) => (
+                            {servicesRead.data && months.map((m) => (
                                 <div key={m.key} className="rp-col" title={`${m.label}: ${m.count}`}><span className="rp-col-n">{m.count}</span><span className="rp-col-t"><i style={{ height: `${(m.count / maxServices) * 100}%` }} /></span><span className="rp-col-l">{m.label}</span></div>
                             ))}
                         </div>
                     </section>
                     <section className="rp-card rp-wide">
                         <div className="listhead"><span className="kx-section">Relatório CCLI <span className="kx-count">· {ccli.length} {ccli.length === 1 ? "música" : "músicas"} com número CCLI · {periodLabel}</span></span><span style={{ flex: 1 }} />
-                            <Btn small disabled={!ccli.length} onClick={copy}><Icon name="save" />Copiar</Btn>
+                            <Btn small disabled={!ccli.length} onClick={copy}><Icon name="copy" />Copiar</Btn>
                             <Btn small disabled={!ccli.length} onClick={save}>Salvar CSV</Btn>
                         </div>
-                        {!ccli.length && <div className="rp-empty kx-meta">Nenhuma música com número CCLI foi projetada neste período. O número fica no editor de música.</div>}
+                        {!ccli.length && <div className="rp-empty kx-meta">{emptySay([songsRead, historyRead], "Nenhuma música com número CCLI foi projetada neste período. O número fica no editor de música.")}</div>}
                         {ccli.length > 0 && (
                             <table className="rp-table">
                                 <thead><tr><th>Música</th><th>Artista</th><th>CCLI</th><th className="n">Projeções</th></tr></thead>
@@ -117,7 +122,7 @@ export default function ReportsView({ c, onClose, escRef }) {
                     </section>
                     <section className="rp-card rp-wide">
                         <div className="listhead"><span className="kx-section">Histórico <span className="kx-count">· {recent.length}{plays.length > recent.length && !ql ? ` de ${plays.length}` : ""}{ql ? ` · "${q.trim()}"` : ""}</span></span></div>
-                        {!recent.length && <div className="rp-empty kx-meta">{ql ? `Nada com "${q}".` : "Nada enviado ao ar neste período."}</div>}
+                        {!recent.length && <div className="rp-empty kx-meta">{emptySay([historyRead], ql ? `Nada com "${q}".` : "Nada enviado ao ar neste período.")}</div>}
                         {recent.length > 0 && (
                             <table className="rp-table">
                                 <thead><tr><th>Quando</th><th>Música</th><th>Artista</th><th>Culto</th></tr></thead>

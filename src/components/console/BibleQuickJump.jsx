@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Icon from "./Icon";
 import { useOpenLayer } from "./useDialogFocus";
 import { readQuickRef, quickRefLabel, typeQuickRef } from "@/lib/console/quickRef";
@@ -63,6 +63,9 @@ export default function BibleQuickJump({ initial, onPick, onCancel }) {
             if (cand && !r.chapter) complete(cand.name);
         }
     };
+    // The books left by the letters, said as the search's options (DEZ-222).
+    const listId = useId();
+    const books = r.step === "livro" ? r.candidates : [];
     const verseText = r.verses ? r.verses : r.verseStart ? `${r.verseStart}${r.verseEnd && r.verseEnd !== r.verseStart ? `-${r.verseEnd}` : ""}` : "";
 
     return (
@@ -76,11 +79,12 @@ export default function BibleQuickJump({ initial, onPick, onCancel }) {
                 </div>
                 <div className="qj-input">
                     <Icon name="book" />
-                    <input ref={input} value={text} onChange={onChange} onKeyDown={onKey} aria-label="Referência" spellCheck={false} autoComplete="off" />
+                    <input ref={input} value={text} onChange={onChange} onKeyDown={onKey} aria-label="Referência" spellCheck={false} autoComplete="off"
+                        role="combobox" aria-expanded={books.length > 0} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={books[active] ? `${listId}-${active}` : undefined} />
                 </div>
-                <div className="qj-cands">
-                    {r.step === "livro" && r.candidates.map((b, i) => (
-                        <button type="button" key={b.name} className={`kx-t ${i === active ? "is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => complete(b.name)}>{b.name}</button>
+                <div className="qj-cands" id={listId} role={books.length ? "listbox" : undefined} aria-label={books.length ? "Livros" : undefined}>
+                    {books.map((b, i) => (
+                        <button type="button" key={b.name} id={`${listId}-${i}`} role="option" aria-selected={i === active} tabIndex={-1} className={`kx-t ${i === active ? "is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => complete(b.name)}>{b.name}</button>
                     ))}
                     {r.step !== "livro" && r.book && <span>{quickRefLabel(r)} · {r.book.chapters} capítulos{r.chapter ? ` · ${r.book.verses[r.chapter - 1]} versículos no ${r.chapter}` : ""}</span>}
                 </div>

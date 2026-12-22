@@ -258,7 +258,7 @@ function DetachedPage() {
         return undefined;
     };
 
-    // openEditor (Configurações › Temas, Telas e saídas, Editar tema…) lands
+    // openEditor (Configurações › Temas, Telas e saídas, Editar tema) lands
     // in this window, a level up — as it does in the console's.
     useEffect(() => setEditorHost(({ theme, screen, from }) => {
         const spec = theme ? { page: "theme", props: { id: theme } } : { page: "screen", props: { path: screen || "/Projection" } };

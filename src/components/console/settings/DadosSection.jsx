@@ -4,20 +4,13 @@ import { useBridge, usePoll, FormRow, Switch, formatBytes, formatWhen, desktopOn
 import { keryx } from "@/api/keryxClient";
 import { onAir, airForRestart } from "@/lib/console/updates";
 import { dataSummary, exportSaid, updatesSummary } from "@/lib/console/cfgSummaries";
+import { installQuestion, keepQuestion } from "@/lib/console/cfgQuestions";
+import { useConfirm } from "../ConfirmDialog";
 import { MENU_LABELS } from "@/lib/console/menuLabels";
 import { useReport, mailReport, DIAGNOSTIC_SAVED } from "../ReportDialog";
 import { queueSummary } from "@shared/support.mjs";
 
 const KEEPS = [["7", "7"], ["14", "14"], ["30", "30"], ["60", "60"]];
-
-// What restarts the KERYX (and so blanks every screen) asks twice while
-// something is on air.
-const RESTARTS = {
-    updateInstall: "Instalar e reiniciar fecha o KERYX e apaga as telas",
-    restoreBackup: "Restaurar reinicia o KERYX e apaga as telas",
-    chooseRestoreBackupFile: "Restaurar reinicia o KERYX e apaga as telas",
-    importAll: "Importar reinicia o KERYX e apaga as telas",
-};
 
 // Backup e atualizações: backups, moving everything to another computer, the
 // data folder, a diagnostics file for support, and updates
@@ -39,7 +32,7 @@ export default function DadosSection({ c }) {
         if (shown) openReport(shown);
     };
     const [busy, setBusy] = useState("");
-    const [confirm, setConfirm] = useState(null);
+    const confirmAsk = useConfirm();
     // The backups to restore from, listed on demand (Restaurar um backup…).
     const [restoreList, setRestoreList] = useState(null);
     const toggleRestore = async () => {
@@ -53,12 +46,9 @@ export default function DadosSection({ c }) {
 
     // busyKey: which button says "…ando" (one restore row, not all of them).
     const run = async (op, label, onDone, args, busyKey = op) => {
-        if (RESTARTS[op] && onAir(airForRestart(keryx.live, c.live)) && confirm !== busyKey) {
-            setConfirm(busyKey);
-            c.say(`Há algo no ar: ${RESTARTS[op]}. Clique de novo para continuar.`);
-            return;
-        }
-        setConfirm(null);
+        // A restart blanks every screen: with something on air this one asks
+        // here; Importar and Restaurar say it in the question main asks anyway.
+        if (op === "updateInstall" && onAir(airForRestart(keryx.live, c.live)) && !(await confirmAsk(installQuestion()))) return;
         setBusy(busyKey);
         try {
             const res = await system.call(op, args);
@@ -95,10 +85,9 @@ export default function DadosSection({ c }) {
                 </FormRow>
                 <FormRow k="Manter os últimos">
                     <Seg small label="Quantos backups manter" value={String(backup.keep)} options={KEEPS.some(([v]) => v === String(backup.keep)) ? KEEPS : [...KEEPS, [String(backup.keep), String(backup.keep)]]}
-                        onChange={(v) => {
+                        onChange={async (v) => {
                             const n = Number(v);
-                            if (n < backup.keep && backup.count > n && confirm !== `keep:${n}`) { setConfirm(`keep:${n}`); c.say(`Com ${n}, os backups mais antigos que ${n} dias são apagados no próximo backup. Escolha ${n} de novo para confirmar.`); return; }
-                            setConfirm(null);
+                            if (n < backup.keep && backup.count > n && !(await confirmAsk(keepQuestion(n)))) return;
                             run("backupSet", "Backup", () => `Ficam os últimos ${n} dias com backup.`, { keep: n });
                         }} />
                     <span className="kx-meta">dias com backup · o mais antigo sai quando chega um novo</span>
@@ -121,7 +110,7 @@ export default function DadosSection({ c }) {
                 {backup.fallback && <FormRow k=""><span className="kx-warn">A pasta escolhida não está disponível · usando a pasta padrão</span></FormRow>}
                 <FormRow k="Restaurar">
                     <Btn disabled={any} on={Boolean(restoreList)} onClick={toggleRestore}>{restoreList ? "Fechar a lista" : "Restaurar um backup…"}</Btn>
-                    <Btn disabled={any} kind={confirm === "chooseRestoreBackupFile" ? "air" : "outline"} onClick={() => run("chooseRestoreBackupFile", "Restaurar arquivo", () => "", undefined, "chooseRestoreBackupFile")}>{busy === "chooseRestoreBackupFile" ? "Preparando…" : confirm === "chooseRestoreBackupFile" ? "Restaurar mesmo" : "Restaurar de um arquivo…"}</Btn>
+                    <Btn disabled={any} kind="outline" onClick={() => run("chooseRestoreBackupFile", "Restaurar arquivo", () => "", undefined, "chooseRestoreBackupFile")}>{busy === "chooseRestoreBackupFile" ? "Preparando…" : "Restaurar de um arquivo…"}</Btn>
                     <span className="kx-meta">volta músicas, setlists, avisos e anotações a como estavam num dia · os dados de hoje ficam salvos à parte</span>
                 </FormRow>
                 {restoreList && (
@@ -132,7 +121,7 @@ export default function DadosSection({ c }) {
                                 <div key={b.name} className="cfg-restore-row">
                                     <span className="kx-content">{b.day.split("-").reverse().join("/")}</span>
                                     <span className="kx-meta">salvo {formatWhen(b.modified)} · {formatBytes(b.size)}{b.owner === "other" ? " · de outro computador" : ""}</span>
-                                    <Btn small kind={confirm === `restore:${b.name}` ? "air" : "outline"} disabled={any} onClick={() => run("restoreBackup", "Restaurar", () => "", { name: b.name }, `restore:${b.name}`)}>{busy === `restore:${b.name}` ? "Preparando…" : confirm === `restore:${b.name}` ? "Restaurar mesmo" : "Restaurar"}</Btn>
+                                    <Btn small kind="outline" disabled={any} onClick={() => run("restoreBackup", "Restaurar", () => "", { name: b.name }, `restore:${b.name}`)}>{busy === `restore:${b.name}` ? "Preparando…" : "Restaurar"}</Btn>
                                 </div>
                             ))}
                             {restoreList.backups.length > 0 && (
@@ -149,7 +138,7 @@ export default function DadosSection({ c }) {
             <div className="frm">
                 <FormRow k="Outro computador">
                     <Btn disabled={any} onClick={() => run("exportAll", "Exportar", (r) => exportSaid(r, formatBytes(r?.bytes)))}>{busy === "exportAll" ? "Exportando…" : "Exportar tudo…"}</Btn>
-                    <Btn kind={confirm === "importAll" ? "air" : ""} disabled={any} onClick={() => run("importAll", "Importar")}>{busy === "importAll" ? "Importando…" : confirm === "importAll" ? "Importar mesmo" : "Importar…"}</Btn>
+                    <Btn disabled={any} onClick={() => run("importAll", "Importar")}>{busy === "importAll" ? "Importando…" : "Importar…"}</Btn>
                     <span className="kx-meta">um zip com o banco e as mídias · ao importar, os dados atuais ficam salvos à parte</span>
                 </FormRow>
                 <FormRow k="Pasta de dados">
@@ -177,7 +166,7 @@ export default function DadosSection({ c }) {
                     <span className="kx-content">KERYX {info.version}</span>
                     {update.status !== "disabled" && <Btn disabled={any || update.status === "checking" || update.status === "downloading"} onClick={() => run("updateCheck", "Atualizações")}>Verificar atualização</Btn>}
                     {update.status === "available" && <Btn kind="outline" disabled={any} onClick={() => run("updateDownload", "Atualizações")}>Baixar a versão {update.version}</Btn>}
-                    {update.status === "downloaded" && <Btn kind={confirm === "updateInstall" ? "air" : "outline"} disabled={any} onClick={() => run("updateInstall", "Atualizações")}>{confirm === "updateInstall" ? "Reiniciar mesmo" : "Instalar e reiniciar"}</Btn>}
+                    {update.status === "downloaded" && <Btn kind="outline" disabled={any} onClick={() => run("updateInstall", "Atualizações")}>Instalar e reiniciar</Btn>}
                     <span className="kx-meta">{update.message || "instale fora do horário do culto: o KERYX fecha para atualizar"}</span>
                 </FormRow>
                 <FormRow k="Atualizar automaticamente">

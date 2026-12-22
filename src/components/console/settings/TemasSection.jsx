@@ -78,7 +78,7 @@ function KindThemes({ c, themes, setDefault }) {
 // one per kind (KindThemes), the themes as small screens, Tornar padrão and
 // Excluir. Editing happens in ONE place, the Editor de temas (a page of the
 // window, pushed over this one): a click on a theme, the context menu's
-// Editar and "Novo tema…" open it. Camadas adjusts what is on air and
+// Editar and "Novo tema" open it. Camadas adjusts what is on air and
 // captures a theme with "Salvar como novo"; the console's Temas card
 // applies them.
 export default function TemasSection({ c, onOpenScreen, escRef = null }) {
@@ -155,7 +155,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
     return (
         <>
             <KindThemes c={c} themes={themes} setDefault={setDefault} />
-            <CfgGroup id="temas.todos" k="Todos os temas" summary={themesSummary(themes)} actions={<>{themes.length > 1 && <SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />}<Btn small kind="brand" onClick={() => edit("new")}>Novo tema…</Btn></>}>
+            <CfgGroup id="temas.todos" k="Todos os temas" summary={themesSummary(themes)} actions={<>{themes.length > 1 && <SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />}<Btn small kind="brand" onClick={() => edit("new")}>Novo tema</Btn></>}>
                 <SelBar count={picked.length} total={themeIds.length} onAll={ms.all} onClear={ms.clear}>
                     <Btn small onClick={() => pinMany()} title="O painel Temas do console mostra até 9">{pinLabel(picked)}</Btn>
                     <Btn small onClick={() => removeMany()} title="Excluir os temas marcados · Delete">Excluir…</Btn>
@@ -172,7 +172,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
                         </button>
                     ))}
                 </div>
-                {!themes.length && <Empty icon="palette" title="Nenhum tema ainda">Use "Novo tema…": o tema se monta no Editor de temas.</Empty>}
+                {!themes.length && <Empty icon="palette" title="Nenhum tema ainda">Use "Novo tema": o tema se monta no Editor de temas.</Empty>}
             </CfgGroup>
             {/* The backgrounds live in the library (BackgroundLibrary, manage
                 mode); this is its door in Configurações — it was Aparência's
@@ -239,7 +239,7 @@ function ChurchFonts({ c, themes }) {
         } catch (err) { c.say(err?.message || "Não foi possível excluir a fonte."); }
     };
     return (
-        <CfgGroup id="temas.fontes" k="Fontes da igreja" summary={fontsSummary(families.length)} actions={<Btn small onClick={() => openEditor({ theme: "new", from: "Temas" })}>Trazer no Editor de temas…</Btn>}>
+        <CfgGroup id="temas.fontes" k="Fontes da igreja" summary={fontsSummary(families.length)} actions={<Btn small onClick={() => openEditor({ theme: "new", from: "Temas" })}>Trazer no Editor de temas</Btn>}>
             {families.map((f) => (
                 <div key={f.family} className="kx-row" role="listitem">
                     <span className="kx-glyph"><Icon name="text" /></span>
@@ -250,7 +250,7 @@ function ChurchFonts({ c, themes }) {
                     <Btn small onClick={() => remove(f)}>Excluir…</Btn>
                 </div>
             ))}
-            {!families.length && <div className="kx-row"><span className="kx-row-main"><span className="kx-row-meta">Nenhuma ainda. No Editor de temas, em Fonte › Trazer, escolha uma fonte do computador ou um arquivo .ttf/.otf: ela é copiada para a igreja, em todas as telas.</span></span></div>}
+            {!families.length && <div className="kx-row"><span className="kx-row-main"><span className="kx-row-meta">Nenhuma ainda. No Editor de temas, na barra de texto, em Fonte › Trazer, escolha uma fonte do computador ou um arquivo .ttf/.otf: ela é copiada para a igreja, em todas as telas.</span></span></div>}
         </CfgGroup>
     );
 }

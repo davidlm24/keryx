@@ -107,7 +107,7 @@ test("Salvar waits for the file being copied, and says when a video or an image 
     assert.equal(say({ ...d, type: "image" }), "Material salvo sem o arquivo: escolha a imagem antes de projetar.");
     assert.equal(say({ ...d, video_url: "keryx-media://v.mp4" }), "Material salvo · está na Prévia.");
     const gone = { id: "m", ...d, video_url: "keryx-media://v.mp4" };
-    assert.equal(savedSay(gone, stageFromMaterial(gone, [{ file_url: gone.video_url, missing: true }])), "Material salvo. Arquivo não encontrado: Paulo. Localize o arquivo antes de projetar.", "it has a file: the one that is gone");
+    assert.equal(savedSay(gone, stageFromMaterial(gone, [{ file_url: gone.video_url, missing: true }])), "Material salvo. Arquivo não encontrado: Paulo. Edite o material.", "it has a file: the one that is gone");
     assert.equal(say({ ...d, type: "quiz", quiz_questions: [{ question: "Quem?" }, { question: "", notes: "x" }] }), "Material salvo · está na Prévia · 1 pergunta sem texto fica de fora.");
     assert.match(say({ ...d, type: "truefalse", quiz_questions: [{ question: "a", explain: "x".repeat(501) }] }), /^Material salvo\. Afirmação: a explicação passa/);
 });

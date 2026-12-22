@@ -27,7 +27,7 @@ test("the table: pt-BR labels, mapped icons, a hint only where a key exists", ()
         assert.ok(ICON_NAMES.includes(m.icon), `${id}: icon ${m.icon} is not in icons.js`);
         // "…" ends a label only where the command asks for more before it acts
         // ("Editar este slide…" asks for the lines, in a box: no page opens).
-        if (/^(Nova música|Novo aviso|Novo culto|Planejar o culto|Editar(?! este slide))/.test(m.label)) assert.ok(!m.label.endsWith("…"), `${id}: opens a page, no "…"`);
+        if (/^(Nova música|Novo aviso|Novo culto|Novo tema|Planejar o culto|Editar(?! este slide))/.test(m.label)) assert.ok(!m.label.endsWith("…"), `${id}: opens a page, no "…"`);
         if (m.key) assert.ok(keyHint(m.key), `${id}: key ${m.key} names no key`);
     }
     // The owner's words (Rodada M mockup, "todas as trocas").
@@ -87,6 +87,9 @@ test("no menu spells a shared action its own way", () => {
         [/label: "Configurações › Temas…"/, "Configurações › Temas e fundos"],
         // These open a page or a panel: no "…" (it is for a command that asks first).
         [/label: "(Editar|Camadas|Bíblias instaladas|Qualquer outro culto|Ajustes das saídas|Editar tema|Editar a tela|Configurações › Temas e fundos)…"/, "the same label without …"],
+        // The same on a button, an option or in a sentence (UX-109).
+        [/(Novo tema|Editar tema|Editar a tela ociosa|Editar a música|Editar o (?:vídeo|áudio)|Trazer no Editor de temas)…/, "the same words without …"],
+        [/label: "(Novo tema|Editar tema)"/, "menuItem(\"novoTema\" | \"editarTema\")"],
         [/label: "Temas"[,\s]/, "Temas e fundos"],
         [/label: "Excluir…", icon: "(?!trash)/, "trash"],
         [/icon: "(?!trash)[a-z-]+", label: "Excluir…"/, "trash"],
@@ -111,4 +114,15 @@ test("an icon-only ⋯ opens a menu, never an action (Setlist's pencil)", () => 
     const rundown = files.find((f) => f.path === "components/console/Rundown.jsx").text;
     assert.ok(!/IconBtn name="more"/.test(rundown));
     assert.ok(/IconBtn name="edit" title="Editar no planejador"/.test(rundown));
+});
+
+// The Mídia renames in the list itself; every other door asks in a dialog
+// first, so its label ends in "…" (UX-111).
+test("Renomear… where a question opens, Renomear where the name is edited in place", () => {
+    const doors = files.filter((f) => /menuItem\("renomear"/.test(f.text));
+    assert.deepEqual(doors.map((f) => f.path), ["components/console/MediaView.jsx"]);
+    assert.match(doors[0].text, /menuItem\("renomear", \{ onSelect: \(\) => \{[^}]*setRenaming/);
+    assert.equal(labelOf("renomearPergunta"), "Renomear…");
+    assert.equal(menuItem("renomearPergunta").kbd, "F2");
+    assert.equal(menuItem("renomearPergunta", { kbd: undefined }).kbd, undefined, "a phone's row has no F2");
 });

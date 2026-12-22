@@ -241,7 +241,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
 function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
-    // The Mídia row of a video or audio item (Editar o vídeo…).
+    // The Mídia row of a video or audio item (Editar o vídeo).
     const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
@@ -674,7 +674,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => choose(r)}
                                     dragProps={{
                                         draggable: !r.blocked,
-                                        title: r.blocked || "Clique para pôr no fim, ou arraste para o lugar na setlist",
+                                        title: r.blocked || (replacingId ? "Clique para trocar por esta música" : "Clique para adicionar, ou arraste para o lugar na setlist"),
                                         onDragStart: (e) => {
                                             pickDrag.current = r.row;
                                             e.dataTransfer.effectAllowed = "copy";
@@ -683,7 +683,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         },
                                         onDragEnd: () => { pickDrag.current = null; },
                                     }} />)}
-                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Escola bíblica (menu KERYX)." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Biblioteca › Mídia."}</Empty>}
+                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Ferramentas › Escola bíblica." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Mídia."}</Empty>}
                             </div>
                         </div>
                     )}
@@ -763,8 +763,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             </div>
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
-                                                {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música…</Btn>}
-                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio…" : "Editar o vídeo…"}</Btn>}
+                                                {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música</Btn>}
+                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio" : "Editar o vídeo"}</Btn>}
                                                 <Btn small onClick={() => updateItem(it.id, { enabled: it.enabled === false })}>{it.enabled === false ? "Ativar" : "Desativar"}</Btn>
                                                 <Btn small onClick={() => duplicate(it)}>Duplicar</Btn>
                                                 <Btn small onClick={() => removeItem(it)}>Tirar da setlist…</Btn>

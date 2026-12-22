@@ -9,7 +9,7 @@
 // row with no theme_id. Pure: tested in serviceLook.test.mjs.
 import { cleanSpec } from "./backgroundSpec.js";
 import { serviceFundo } from "./defaultFundo.js";
-import { CONSOLE_KIND } from "./consoleSetlist.js";
+import { isConsoleSetlist, wallpaperWords } from "./consoleSetlist.js";
 
 const id = (v) => (typeof v === "string" ? v.trim() : "");
 
@@ -39,12 +39,13 @@ export const templateLookFields = (look) => {
     return rest;
 };
 
-// What is said once it was saved on `row`: which culto too when it is not the
-// one the library was opened on (`asked`): another computer changed it.
+// What is said once it was saved on `row`, the culto's or the shared Setlist's
+// (wallpaperWords): which culto too when it is not the one the library was
+// opened on (`asked`): another computer changed it.
 export function fundoSaid(row, asked, none) {
-    const culto = (s) => (s && s.service_type !== CONSOLE_KIND ? s.id : "");
-    if (culto(row) === culto(asked)) return none ? "O culto volta ao papel de parede da igreja." : "Papel de parede do culto salvo.";
-    const name = `“${culto(row) ? row.title || "Culto sem nome" : "Setlist"}”`;
+    const culto = (s) => (s && !isConsoleSetlist(s) ? s.id : "");
+    if (!culto(row) || culto(row) === culto(asked)) { const words = wallpaperWords(row); return none ? words.back : words.saved; }
+    const name = `“${row.title || "Culto sem nome"}”`;
     return none ? `${name} volta ao papel de parede da igreja.` : `Papel de parede de ${name} salvo.`;
 }
 

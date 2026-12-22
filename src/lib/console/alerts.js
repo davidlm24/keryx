@@ -41,7 +41,7 @@ export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () =
         out.push({
             id: "locked", state: "rh", role: "status", icon: "lock",
             title: "Travadas",
-            tip: "Telas travadas · nada novo vai às telas · prepare à vontade; Tela preta, Logo, Limpar e Esc continuam valendo.",
+            tip: "Telas travadas · nada novo vai às telas · prepare à vontade; Tela preta, Logo, Limpar e Encerrar continuam valendo.",
             main: { label: "Destravar", act: "unlock" },
             menu: null,
         });

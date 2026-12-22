@@ -116,7 +116,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                             {!done && !ready && yt && <>
                                                 <IconBtn name="prev" small title="Pôr o vídeo na prévia" aria-label={`Pôr ${yt.title} na prévia`} onClick={() => onPrepare(ytStage)} />
                                                 {onAddStage && <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${yt.title} à setlist`} onClick={() => onAddStage(makeStage())} />}
-                                                <IconBtn name="media" small title="Adicionar à Mídia" aria-label={`Guardar ${yt.title} na Mídia`} onClick={() => tools.saveLink(r)} />
+                                                <IconBtn name="media" small title="Adicionar à Mídia" aria-label={`Adicionar ${yt.title} à Mídia`} onClick={() => tools.saveLink(r)} />
                                             </>}
                                             {!quiet && !ask && !ready && !yt && r.song && <IconBtn name="search" small title="Procurar a letra na internet…" aria-label={`Procurar a letra de ${r.song} na internet`} onClick={() => onLyricsSearch(r.song)} />}
                                             {!quiet && <IconBtn name="check" small title="Marcar como atendido" aria-label={`Marcar o pedido de ${what} como atendido`} onClick={() => setDone(r, true)} />}
@@ -315,7 +315,7 @@ export function YouTubeCard({ r, onPrepare, onSave }) {
         <span className="ped-link">
             <span className="ped-acts">
                 <Btn small onClick={() => onPrepare(stageFromYouTube(r.link))} title="Pôr o vídeo na prévia"><Icon name="prev" />Pôr na prévia</Btn>
-                <Btn small onClick={() => onSave(r)} title="Guardar o vídeo na Mídia"><Icon name="media" />Adicionar à Mídia</Btn>
+                <Btn small onClick={() => onSave(r)} title="Adicionar o vídeo à Mídia"><Icon name="media" />Adicionar à Mídia</Btn>
             </span>
         </span>
     );

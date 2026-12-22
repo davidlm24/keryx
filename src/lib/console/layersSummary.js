@@ -7,7 +7,7 @@
 import { layerHidden, layerLocked } from "../../../shared/live-state.mjs";
 import { fundoNow } from "./defaultFundo.js";
 
-const FUNDO = { culto: "Fundo do culto", igreja: "Fundo da igreja", item: "Fundo do item" };
+const FUNDO = { culto: "Fundo do culto", setlist: "Fundo da Setlist", igreja: "Fundo da igreja", item: "Fundo do item" };
 
 export function layersSummary(live) {
     const now = fundoNow(live);

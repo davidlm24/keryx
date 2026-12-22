@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildMenus, flattenMenus, songInHand, nextMenu, MENU_IDS } from "./menuBar.js";
+import { FOLLOW_LABEL } from "./lyricSync.js";
 
 const find = (menus, id, label) => menus.find((m) => m.id === id).items.find((it) => it.label === label);
 
@@ -130,8 +132,15 @@ test("what is off when there is nothing to act on", () => {
     assert.equal(find(paused, "musica", "Letra automática").sub[1].label, "Retomar a letra automática");
     // Nothing to follow says why (owner 2026-11-10).
     assert.equal(find(menus, "musica", "Letra automática").sub[0].label, "Nenhuma música no ar");
-    const still = buildMenus({ songOnAir: true });
-    assert.deepEqual(find(still, "musica", "Letra automática").sub.map((x) => x.label), ["A música no ar não avança sozinha", "Editor de música › Avançar sozinha"]);
+    // … and opens the page that has the choice, on the song on air, never the Prévia's (DEZ-233).
+    const synced = [];
+    const still = find(buildMenus({ songOnAir: "b2", songId: "a1", act: { syncSong: (id) => synced.push(id) } }), "musica", "Letra automática").sub;
+    assert.deepEqual(still.map((x) => x.label), ["A música no ar não avança sozinha", `Sincronizar › ${FOLLOW_LABEL}`]);
+    still[1].onSelect();
+    assert.deepEqual(synced, ["b2"]);
+    const read = (f) => readFileSync(new URL(`../../components/console/${f}`, import.meta.url), "utf8");
+    assert.match(read("SyncView.jsx"), /<span>\{FOLLOW_LABEL\}<\/span><Seg small label="Avanço da letra"/, "the row is named from the same place");
+    for (const f of ["SongEditor.jsx", "MediaEditor.jsx"]) assert.match(read(f), /title: (song \? )?"Sincronizar"/, `${f}: the page's name`);
     const timed = buildMenus({ follow: { source: "time" } });
     assert.equal(find(timed, "musica", "Letra automática").sub[1].label, "Iniciar a letra por tempo");
     const clock = buildMenus({ follow: { source: "clock" } });
@@ -152,6 +161,9 @@ test("Ajuda: the update item, the help key and what only the desktop does", () =
     const desk = ajuda({ desktop: true, helpKey: "?", update: { status: "idle" } });
     assert.equal(at(desk, "Atalhos").kbd, "?");
     assert.equal(at(ajuda({ desktop: true }), "Atalhos").kbd, undefined, "letter keys off: no hint");
+    // The report goes over the internet; the e-mail is only the reserve (DEZ-236).
+    assert.match(at(web, "Relatar um problema…").title, /pela internet direto para o suporte/);
+    assert.doesNotMatch(at(web, "Relatar um problema…").title, /e-mail|Downloads/);
     assert.equal(at(desk, "Salvar diagnóstico…").disabled, false);
     assert.equal(at(desk, "Verificar atualização").disabled, false);
     assert.equal(at(ajuda({ desktop: true, update: { status: "disabled" } }), "Verificar atualização").disabled, true);

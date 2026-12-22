@@ -116,7 +116,7 @@ test("slides with rows the lyrics do not count: split on the page, each line kee
     assert.deepEqual([cut.slides.map((x) => x.text), cut.line_starts], [["a1\na2", "a3\na4"], [4, 9, null, 15]]);
 });
 
-test("Gravar por cima: marks made on the lyrics as opened go to their lines in the lyrics as saved since (DEZ-305)", () => {
+test("Salvar por cima: marks made on the lyrics as opened go to their lines in the lyrics as saved since (DEZ-305)", () => {
     const four = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2";
     const opened = song({ lyrics: four, slides: saved(four), line_starts: [1, null, 2, null, 3, null, 4, null] });
     // A line added to the first stanza meanwhile ("Editar este slide…").
@@ -138,7 +138,7 @@ test("Gravar por cima: marks made on the lyrics as opened go to their lines in t
     assert.deepEqual(starts(write(opened, shorter, withPart, { parts: [{ before: 2, label: "Solo" }] })), [["a1", 10], ["", undefined], ["c1", 30]]);
 });
 
-test("Gravar por cima: slides with rows the lyrics do not count, rewritten by the editor since", () => {
+test("Salvar por cima: slides with rows the lyrics do not count, rewritten by the editor since", () => {
     const text = "[Estrofe 1]\na1\na2\n\n[Estrofe 2]\nb1\nb2";
     const opened = song({ lyrics: text, slides: text.split("\n\n").map((t) => ({ text: t })) });
     const fresh = song({ lyrics: text.replace("b2", "b dois"), slides: saved(text.replace("b2", "b dois")) });

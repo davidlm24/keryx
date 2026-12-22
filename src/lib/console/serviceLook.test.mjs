@@ -54,8 +54,9 @@ test("the toast names the culto when another one became the active one while the
     const [a, b, shared] = [{ id: "a", title: "Culto da manhã" }, { id: "b", title: "" }, { id: "s", title: "Setlist", service_type: "console" }];
     assert.equal(fundoSaid(a, a, false), "Papel de parede do culto salvo.");
     assert.equal(fundoSaid(a, a, true), "O culto volta ao papel de parede da igreja.");
-    assert.equal(fundoSaid(shared, null, false), "Papel de parede do culto salvo.", "the shared Setlist made by this very pick");
+    assert.equal(fundoSaid(shared, null, false), "Papel de parede da Setlist salvo.", "the shared Setlist made by this very pick");
+    assert.equal(fundoSaid(shared, shared, true), "A Setlist volta ao papel de parede da igreja.");
     assert.equal(fundoSaid(a, b, false), "Papel de parede de “Culto da manhã” salvo.");
     assert.equal(fundoSaid(b, a, true), "“Culto sem nome” volta ao papel de parede da igreja.");
-    assert.equal(fundoSaid(shared, a, false), "Papel de parede de “Setlist” salvo.");
+    assert.equal(fundoSaid(shared, a, false), "Papel de parede da Setlist salvo.", "the culto ended meanwhile");
 });

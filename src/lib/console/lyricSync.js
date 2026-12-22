@@ -355,6 +355,8 @@ export function nextToMark(starts, i) {
 // `duration` its exception); "" = as before P7, by the marks when the song
 // has any. On air the follow is a source of content.follow (live-state.mjs)
 // and every slide carries the start the follow uses (`withFollowStarts`).
+// Its name on the page and in the menu that opens it (Música › Letra automática).
+export const FOLLOW_LABEL = "Avanço";
 export const FOLLOW_MODES = [["off", "Não"], ["marks", "Pelas marcas"], ["time", "Por tempo"]];
 export const SLIDE_SECONDS = 8;
 export const SLIDE_SECONDS_RANGE = [1, 120];
