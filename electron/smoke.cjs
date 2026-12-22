@@ -3987,6 +3987,7 @@ async function checkUpdates(webContents, { system, live, settings }) {
         // Under Tela preta, as every normal start: the only place it counts down.
         live.call("clear");
         live.call("screen.set", { mode: "black" });
+        await js("document.activeElement && document.activeElement.blur(); true"); // a field with the focus holds the count
         push({ status: "downloading", version: "9.9.9", percent: 40, transferred: 56e6, total: 140e6, bytesPerSecond: 2e6, notes: "• Nota da versão do smoke" });
         await js("document.querySelector('.markbtn').click(); true");
         result.menuItem = await waitFor(() => has(".kx-pop", "Atualizando…")) && await has(".kx-pop", "40%");
@@ -4008,7 +4009,7 @@ async function checkUpdates(webContents, { system, live, settings }) {
         await js("document.querySelector('.markbtn').click(); true");
         await waitFor(() => clickText(".kx-pop button, .kx-pop [role=menuitem]", "Atualizar agora"));
         live.call("content.show", { kind: "lyrics", title: "No ar", slides: [{ text: "Algo no ar" }] });
-        result.waitsOnAir = await waitFor(() => has(".dialog.upd", "Instalar mesmo assim")) && !(await has(".dialog.upd", "Reiniciando em"));
+        result.waitsOnAir = await waitFor(async () => (await has(".dialog.upd", "Instalar mesmo assim")) && !(await has(".dialog.upd", "Reiniciando em")));
         live.call("clear");
         live.call("screen.set", { mode: "black" });
         result.waitsAfter = await waitFor(() => has(".dialog.upd", "Instalar e reiniciar")) && (await sleep(1500), !(await has(".dialog.upd", "Reiniciando em")));

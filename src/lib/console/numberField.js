@@ -11,7 +11,12 @@ export function typedNumber(text, min = -Infinity, max = Infinity) {
     return t === "" || !Number.isFinite(n) ? null : Math.min(max, Math.max(min, n));
 }
 
-// What the field shows. typed: { text, of }, the text and the value it stands
-// for, until the field is left; a value that changed meanwhile by another hand
-// (a ready timer, the element dragged) shows instead.
+// What the field shows. typed: { text, of, before }, the text, the value it
+// stands for and the one there was when the typing began, until the field is
+// left; a value that changed meanwhile by another hand (a ready timer, the
+// element dragged) shows instead.
 export const fieldText = (typed, value) => (typed && typed.of === value ? typed.text : value);
+
+// The field is left. -> the number to put back, or null: 40 emptied one key at
+// a time was a 4 on the way, so an empty field goes back to the 40.
+export const leftNumber = (typed, value) => (typed && typed.of === value && typed.before !== value && typedNumber(typed.text) === null ? typed.before : null);

@@ -1113,7 +1113,7 @@ export default function Console() {
     // The same with the update's popup on screen, which is a popover and a
     // layer of its own: its countdown waits for what is over it (DEZ-403).
     const updBusy = () => Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || copyingNow().length || exporting())
-        || focusKind(document.activeElement) === "text";
+        || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).

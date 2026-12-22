@@ -4,7 +4,7 @@ import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { tabStep, tabStop } from "@/lib/console/tablist";
 import { SELECT_MANY, selectionCount } from "@/lib/console/multiSelect";
 import { unsaved } from "@/lib/console/unsaved";
-import { typedNumber, fieldText } from "@/lib/console/numberField";
+import { typedNumber, fieldText, leftNumber } from "@/lib/console/numberField";
 export { tabStop } from "@/lib/console/tablist";
 
 // The kx- components of docs/design-system/components/bundle.css as React
@@ -273,15 +273,16 @@ export function NumBox({ value, onChange, min, max, step = 1, unit = "", label, 
 
 // A plain number field (no − and +) that can be emptied to type another
 // number (src/lib/console/numberField.js, DEZ-435). onChange gets numbers
-// only, within [min, max], as they are typed.
+// only, within [min, max], as they are typed; left empty, the one it had.
 export function NumInput({ value, onChange, min, max, type = "number", ...rest }) {
     const [typed, setTyped] = useState(null);
     const onType = (e) => {
         const n = typedNumber(e.target.value, min, max);
-        setTyped({ text: e.target.value, of: n ?? value });
+        setTyped({ text: e.target.value, of: n ?? value, before: typed && typed.of === value ? typed.before : value });
         if (n !== null && n !== value) onChange(n);
     };
-    return <input type={type} min={min} max={max} value={fieldText(typed, value)} onChange={onType} onBlur={() => setTyped(null)} {...rest} />;
+    const onLeave = () => { const n = leftNumber(typed, value); setTyped(null); if (n !== null) onChange(n); };
+    return <input type={type} min={min} max={max} value={fieldText(typed, value)} onChange={onType} onBlur={onLeave} {...rest} />;
 }
 
 // The id of the visible label of the form row a control sits in
