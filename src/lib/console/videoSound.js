@@ -23,6 +23,7 @@ import { isVideoUrl } from "./content.js";
 import { followModeOf } from "./lyricSync.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
 import { filesOfMedia, defaultTake, takesOf } from "./mediaTakes.js";
+import { listOf } from "../rowShape.js";
 
 // What the song editor offers for its media: "switch" (a video file: the
 // switch "Só o som do vídeo"), "youtube" (a YouTube link never plays
@@ -39,7 +40,7 @@ export function soundModeFor(url) {
 const isMark = (v) => Number.isFinite(v);
 export function syncedToMarks(song, slides = song?.slides) {
     if (followModeOf(song, slides) !== "marks") return false;
-    return (slides || []).some((s) => isMark(s?.start)) || (song?.line_starts || []).some(isMark);
+    return listOf(slides).some((s) => isMark(s?.start)) || listOf(song?.line_starts).some(isMark);
 }
 
 // The file may be used by more than one song. Returning every match lets the
@@ -93,8 +94,8 @@ export function playbackSummary(song) {
     if (song.mediaMissing) return "Arquivo indisponível";
     const { video, playbackKind } = songMedia(song);
     const mode = video ? "Vídeo e letra" : playbackKind === "video" ? "Só o som" : "Áudio e letra";
-    const slides = song.slides || [];
-    const marks = slides.filter((slide) => isMark(slide.start)).length;
+    const slides = listOf(song.slides);
+    const marks = slides.filter((slide) => isMark(slide?.start)).length;
     const advance = followModeOf(song);
     const status = advance === "time" ? "Por tempo" : advance === "off" ? "Manual"
         : marks === slides.length && marks ? "Sincronizada" : `${marks}/${slides.length} marcados`;

@@ -22,6 +22,24 @@ test("a quiz question is one slide with its options as cards; the answer is reve
     assert.equal(activitySteps(live.content.slides[0]), 1);
 });
 
+test("a material or a class out of shape shows what it can and never breaks a list (DEZ-265)", () => {
+    for (const bad of ["texto", 5, true, { a: 1 }, [null, 3], null]) {
+        for (const type of ["slides", "text", "blanks", "memorize", "discussion", "quiz", "truefalse", "video"]) {
+            const m = { type, slides: bad, quiz_questions: bad, quiz_options: bad };
+            assert.deepEqual(materialStage(m), { slides: [], slideNotes: [] }, `${type} ${JSON.stringify(bad)}`);
+            assert.equal(typeof materialMeta(m), "string");
+        }
+        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: 0 });
+        assert.equal(materialSlides({ type: "quiz", quiz_question: "Velha?", quiz_options: bad })[0].text, "Velha?");
+        assert.equal(materialSlides({ type: "blanks", slides: [{ text: "um dois", blanks: bad }] })[0].activity, undefined);
+        assert.equal(textFromSlides(bad), "");
+        assert.deepEqual(slidesFromEdit(bad, "a"), [{ text: "a" }]);
+        assert.equal(presentCount({ students: bad }, "2026-12-20"), 0);
+        assert.equal(attendanceNote({ attendance: bad }, "2026-12-20"), "sem presença");
+    }
+    assert.deepEqual(toggleAttendance({ name: "A", attendance: "sim" }, "2026-12-20").attendance, ["2026-12-20"]);
+});
+
 test("quiz options: up to eight, empty ones left out, the right one followed", () => {
     assert.deepEqual(cleanOptions({ options: ["a", "", "c", "d"], correct: 2 }), { options: ["a", "c", "d"], correct: 1 });
     assert.deepEqual(cleanOptions({ options: ["a", "b", ""], correct: 2 }), { options: ["a", "b"], correct: 0 }, "the right one empty: the first");

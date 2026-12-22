@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseChords, songFromText, songsFromFile, songsFromJson, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
+import { parseChords, songFromText, songsFromFile, songsFromJson, cleanSongRow, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
 
 test("ChordPro: directives give title/artist, sections and no inline chords", () => {
     const raw = "{title: Algo Novo}\n{artist: Kemuel}\n{sov 1}\n[G]Vem me visitar [D]hoje aqui\n{eov}\n{soc}\nEspírito, [C]vem\n{eoc}";
@@ -33,6 +33,44 @@ test("JSON export of the songs page", () => {
     const rows = songsFromJson(JSON.stringify({ songs: [{ id: "x", title: "A", lyrics: "a", artist: "B" }, { title: "sem letra" }] }));
     assert.deepEqual(rows, [{ title: "A", lyrics: "a", artist: "B" }]);
     assert.throws(() => songsFromJson("{oops"), /JSON inválido/);
+});
+
+// DEZ-086: a JSON made by another program or by hand.
+test("a song whose slides or lyrics are not what they should be comes in readable, or stays out", () => {
+    const one = (extra) => songsFromJson(JSON.stringify([{ title: "Hino", lyrics: "Linha um\n\nLinha dois", ...extra }]));
+    const sung = (row) => songSlidesFor(row).slides.map((s) => s.text);
+    for (const slides of ["texto", [null], [3.5, null].slice(1), { a: 1 }, 5, true, [{ text: { a: 1 } }], [{}], [{ text: "" }]]) {
+        const [row] = one({ slides });
+        assert.equal("slides" in row, false, JSON.stringify(slides));
+        assert.equal(importRowSize(row), "");
+        assert.deepEqual(sung(row), ["Linha um", "Linha dois"]);
+    }
+    // Texts and numbers are slides; what has no text goes; a part with no lyrics stays.
+    assert.deepEqual(one({ slides: ["Linha um", "Linha dois"] })[0].slides, [{ text: "Linha um" }, { text: "Linha dois" }]);
+    assert.deepEqual(one({ slides: [{ text: "a", start: 3 }, { label: "x" }, { label: "Ministração" }, { text: 7 }] })[0].slides, [{ text: "a", start: 3 }, { label: "Ministração", text: "" }, { text: "7" }]);
+    assert.equal("line_starts" in one({ line_starts: "1,2" })[0], false);
+    assert.deepEqual(one({ line_starts: [1, null] })[0].line_starts, [1, null]);
+    // The lyrics as a list of stanzas; anything else is no lyrics.
+    assert.equal(one({ lyrics: ["a", "b"] })[0].lyrics, "a\n\nb");
+    for (const lyrics of [{ a: 1 }, [1, {}], 5, true]) assert.deepEqual(one({ lyrics }), []);
+    for (const title of [{ a: 1 }, ["x"]]) assert.deepEqual(one({ title }), []);
+    assert.equal("artist" in one({ artist: { nome: "B" } })[0], false);
+    assert.deepEqual(songsFromJson('[null, "x", 3, ["a"]]'), []);
+    assert.deepEqual(songsFromJson('{"songs": {"a": 1}}'), []);
+});
+
+test("cleanSongRow: a song with no lyrics keeps its slides and stays a song", () => {
+    const row = { title: "Só o playback", audio_url: "keryx-media://a.mp3" };
+    assert.deepEqual(cleanSongRow(row), row);
+    assert.deepEqual(cleanSongRow({ ...row, slides: [{ text: "" }] }).slides, [{ text: "" }]);
+    const synced = { title: "A", lyrics: "a\n\nb", slides: [{ text: "a", chorded: "[C]a", start: 1 }, { text: "b" }], line_starts: [1, 2] };
+    assert.deepEqual(cleanSongRow(synced), synced);
+});
+
+test("what is on screen never breaks on a row with slides out of shape", () => {
+    const song = { title: "A", lyrics: "[C]um\n\ndois" };
+    for (const slides of ["texto", [null], { a: 1 }, 5]) assert.deepEqual(songSlidesFor({ ...song, slides }).slides.map((s) => s.text), ["um", "dois"], JSON.stringify(slides));
+    for (const slides of ["texto", [null, { chorded: "x" }], { a: 1 }]) assert.doesNotThrow(() => importRowSize({ slides }));
 });
 
 test("Ao importar: long stanzas cut into slides of n lines; the lyrics stay whole", () => {

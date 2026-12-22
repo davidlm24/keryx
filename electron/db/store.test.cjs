@@ -632,3 +632,44 @@ test("timeline accepts automatic poster updates and rejects conflicting cuts", (
     assert.equal(saved.data.end_at, "12");
     assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
 });
+
+// A .keryx package, a JSON or another computer can bring anything in a list
+// column, and one row read the wrong way took the whole console down with no
+// way back (DEZ-086, 261, 265, 266, 152): what is read is always a list.
+test("a list column is read as a list whatever was written in it", () => {
+    const s = fresh();
+    const read = (entity, field, value) => { const row = s.call(entity, "create", [{ title: "A", name: "A", [field]: value }]); return s.call(entity, "get", [row.id])[field]; };
+    for (const [entity, field] of [["Song", "slides"], ["Song", "line_starts"], ["CommunicationVideo", "files"], ["BibleMaterial", "slides"], ["BibleMaterial", "quiz_questions"], ["BibleMaterial", "quiz_options"], ["Media", "takes"], ["Media", "pages"], ["BibleSchoolClass", "students"]]) {
+        for (const bad of ["texto", 5, true, { a: 1 }]) assert.equal(read(entity, field, bad), null, `${entity}.${field} ${JSON.stringify(bad)}`);
+        assert.deepEqual(read(entity, field, []), []);
+        assert.equal(read(entity, field, null), null);
+    }
+    // A list of objects holds objects only; a list of values is as written.
+    assert.deepEqual(read("Song", "slides", [null, "Linha um", { text: "a" }, 3, ["x"]]), [{ text: "a" }]);
+    assert.deepEqual(read("Media", "takes", [null, { id: "a", file_url: "x.mp3" }]), [{ id: "a", file_url: "x.mp3" }]);
+    assert.deepEqual(read("Song", "line_starts", [1.5, null, 3]), [1.5, null, 3]);
+    assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", "b"]), ["a", "b"]);
+    assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", { toString: 1 }, "c"]), ["a", null, "c"]);
+});
+
+test("inside a list each declared field is one value, or the list it should be", () => {
+    const s = fresh();
+    const song = s.call("Song", "create", [{ title: "A", slides: [{ text: { a: 1 }, label: ["x"], start: 2, extra: { ok: 1 } }, { text: "b", start: null }] }]);
+    assert.deepEqual(song.slides, [{ start: 2, extra: { ok: 1 } }, { text: "b", start: null }]);
+    const quiz = s.call("BibleMaterial", "create", [{ title: "Q", quiz_questions: [{ question: "Quem?", options: "Pedro" }, { question: "Onde?", options: ["a", "b"], correct: 1 }, { question: "O quê?", options: ["a", {}] }], slides: [{ text: "x", blanks: 3 }] }]);
+    assert.deepEqual(quiz.quiz_questions, [{ question: "Quem?" }, { question: "Onde?", options: ["a", "b"], correct: 1 }, { question: "O quê?", options: ["a", null] }]);
+    assert.deepEqual(quiz.slides, [{ text: "x" }]);
+    const turma = s.call("BibleSchoolClass", "create", [{ name: "T", students: [{ name: "Ana", attendance: "sim" }, { name: "Bia", attendance: ["2026-12-20"] }] }]);
+    assert.deepEqual(turma.students, [{ name: "Ana" }, { name: "Bia", attendance: ["2026-12-20"] }]);
+});
+
+test("a row that came by the sync, and the list and the events, read the same way", () => {
+    const s = fresh();
+    const events = [];
+    s.onChange((e) => events.push(e));
+    s.applyRemote([{ entity: "Song", id: "r1", op: "upsert", row: { id: "r1", title: "R", lyrics: "a", slides: "texto", line_starts: { 0: 1 } }, at: "2026-12-20T10:00:00.000Z", pc: "outro" }]);
+    const [row] = s.call("Song", "list", []);
+    assert.equal(row.slides, null);
+    assert.equal(row.line_starts, null);
+    assert.equal(events.at(-1).data.slides, null);
+});
