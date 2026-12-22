@@ -6,6 +6,7 @@ import { passageContent } from "./content.js";
 import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
+import { forSequence } from "./noticeList.js";
 import { materialStage, materialMeta, materialProblem } from "./school.js";
 import { materialFile } from "./materialFile.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
@@ -156,9 +157,10 @@ export function stageFromPiece(piece) {
 }
 
 // Every aviso one after the other ("Tocar todos"), on a loop: each for its
-// duration (a cronômetro without one stays until moved on).
-export function stageFromPieceList(list) {
-    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 } };
+// duration. One with none stays out (`left`: their names, noticeList.js).
+export function stageFromPieceList(all) {
+    const { list, left } = forSequence(all);
+    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 }, ...(left.length ? { left } : {}) };
 }
 
 // A timer's name, the same in its Setlist row (plannerAdd.js timerRow), in the

@@ -33,6 +33,7 @@ import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
 import { LOCKED_SAY, PENDING_SKIP, preparedSay, sendBlock } from "@/lib/console/sendBlock";
 import { withItsSound } from "@/lib/console/songBack";
+import { sequenceSay } from "@/lib/console/noticeList";
 import { noPlaybackSay } from "@/lib/console/songStage";
 
 // The console's own state around the live state. One console, always live:
@@ -518,7 +519,8 @@ export function useConsole() {
         const gone = videoLeftSay(left, stage, live);
         if (gone) say(gone, { label: "Desfazer", undo: true, run: () => undoVideo(live, shown) });
         // A song whose playback is not here went with its lyrics alone (songStage.js).
-        const told = noPlaybackSay(stage, { sent: true });
+        // An aviso that never ends stayed out of the sequence (noticeList.js).
+        const told = noPlaybackSay(stage, { sent: true }) || sequenceSay(stage);
         if (told) say(told);
         return true;
     }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoVideo, forgetAirUndo, restoreBehind, putPrev]);

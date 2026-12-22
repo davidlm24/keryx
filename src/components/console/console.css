@@ -267,6 +267,10 @@
 /* The Aviso rápido on air, in the pill (2026-11-09, A5 = A): an amber ring, a click takes it off. */
 .console .prog-pill .pp-alert { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: 999px; border: 1px solid var(--warn); color: var(--warn-fg); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
 .console .prog-pill .pp-alert:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+/* Avisos in sequence: "‹ 2/4 ›" after the title, only while one is on the screens (December 2026, mark 18 = A). */
+.console .prog-pill .pp-seq { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.console .prog-pill .pp-step[aria-disabled="true"] { color: var(--fg-3); cursor: not-allowed; }
+.console .prog-pill .pp-step[aria-disabled="true"]:is(:hover, :active) { background: transparent; }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
 .console .prog-pill .pp-more { display: inline-flex; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
@@ -3263,7 +3267,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .rund-cd > button { outline: 1px solid ButtonText; outline-offset: -1px; }
   /* The Prévia pill's Enviar ao ar is a button with words (Rodada N5). */
   .console .prev-pill .pv-send:not(:focus-visible) { outline: 1px solid ButtonText; outline-offset: -1px; }
-  .console .prev-pill .pv-send[aria-disabled="true"] { color: GrayText; outline-color: GrayText; }
+  .console :is(.prev-pill .pv-send, .prog-pill .pp-step)[aria-disabled="true"] { color: GrayText; outline-color: GrayText; }
   /* A row's copy or pages bar (Rodada H, HB). */
   .console .kx-row-progress::before { background: CanvasText; }
   .console .kx-row-progress > b { background: Highlight; }

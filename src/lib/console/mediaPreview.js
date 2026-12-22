@@ -3,7 +3,7 @@
 // would only reach it when picked again. These say when it is built again
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
-import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
+import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList } from "./stage.js";
 import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
@@ -102,7 +102,7 @@ export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlaybac
 // An aviso (CommunicationVideo) rides whole in its stage, so one corrected
 // in its editor went on air with the old text (DEZ-373). The Prévia with
 // `row` in its place: the aviso itself, still the Setlist's item it was; its
-// entry in Tocar todos; `draft`: a new one put there before it had a row
+// entry in Tocar todos (saved with no duration it leaves it: noticeList.js); `draft`: a new one put there before it had a row
 // (NoticeEditor.jsx). Any other Prévia: the same object.
 export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } = {}) {
     if (!prev || !row?.id) return prev;
@@ -112,7 +112,9 @@ export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } 
     }
     const list = prev.kind === "piece" ? prev.args?.playlist : null;
     if (!list?.some((p) => p.id === row.id)) return prev;
-    return { ...prev, args: { ...prev.args, playlist: list.map((p) => (p.id === row.id ? row : p)) } };
+    const { title, args, left } = stageFromPieceList(list.map((p) => (p.id === row.id ? row : p)));
+    if (!args.playlist.length) return prev;
+    return { ...prev, title, args: { ...prev.args, playlist: args.playlist }, ...(left ? { left: [...(prev.left || []), ...left] } : {}) };
 }
 
 // The same from the list, when another computer saved it: only a row newer
