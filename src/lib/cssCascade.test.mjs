@@ -233,14 +233,15 @@ test("a group's summary never takes room from its title", () => {
 });
 
 // DEZ-461: a long hint wraps its words beside the switch; it does not fall
-// under it. Only the row's last thing: with a button after it the hint keeps
-// its own width.
-test("the hint of a switch stays beside it in a settings row", () => {
-    for (const col of ["div.cfg", "div.nv-scroll.cfg"]) {
-        const row = inside(...CONSOLE, col, "div.frm", "div.frm-v");
+// under it — in Configurações and the Ajustes (frm-v) and in the editors' forms
+// (nv-inline: the Palco's elements, the aviso's bell off). Only the row's last
+// thing: with a button after it the hint keeps its own width.
+test("the hint of a switch stays beside it in a form's row", () => {
+    for (const path of [["div.cfg", "div.frm", "div.frm-v"], ["div.nv-scroll.cfg", "div.frm", "div.frm-v"], ["div.frm.nv-frm", "span.nv-inline"]]) {
+        const row = inside(...CONSOLE, ...path);
         assert.equal(won(row, "flex-wrap"), "wrap");
         const sw = elem("button.sw2.kx-switch", row);
-        assert.equal(won(elem("span.kx-meta:last-child", row, sw), "flex"), "1 1 0");
+        for (const words of ["span.kx-meta", "span.kx-warn"]) assert.equal(won(elem(`${words}:last-child`, row, sw), "flex"), "1 1 0", `${path.at(-1)} ${words}`);
         assert.equal(won(elem("span.kx-meta", row, sw), "flex"), undefined);
         assert.equal(won(elem("span.kx-meta:last-child", row, elem("div.kx-seg", row)), "flex"), undefined);
     }
