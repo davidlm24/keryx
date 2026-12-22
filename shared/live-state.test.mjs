@@ -1481,6 +1481,35 @@ test("ended: a medium that played out is marked, a medium taken off is not", () 
     assert.equal(applyOp(applyOp(one, "screens.lock", { locked: true }, T0), "audio.ended", { url: MUSIC.url }, T0 + 4).ended.layer, "audio");
 });
 
+// Several windows play the same item and each says when it ended: the first
+// report counts, one that arrives after the next item was sent is not its.
+test("ended: a late report, or a second one, never takes the next item off (FUNC-005)", () => {
+    const a = { ...CLIP, id: "a" };
+    const b = { ...CLIP, id: "b", url: "keryx-media://b.mp4" };
+    for (const [show, clear, layer] of [["media.show", "media.clear", "media"], ["video.show", "video.clear", "video"], ["audio.show", "audio.clear", "audio"]]) {
+        const first = run([[show, a, T0]]);
+        const report = { ended: true, shownAt: first[layer].shownAt };
+        assert.equal(applyOp(first, clear, report, T0 + 90)[layer], null, `${clear}: its own end`);
+        const next = applyOp(first, show, b, T0 + 100);
+        assert.equal(applyOp(next, clear, report, T0 + 120), next, `${clear}: the end of the one before`);
+        const again = applyOp(first, show, a, T0 + 100);
+        assert.equal(applyOp(again, clear, report, T0 + 120), again, `${clear}: the same file sent again`);
+        assert.equal(applyOp(next, clear, {}, T0 + 120)[layer], null, `${clear}: Parar names nothing`);
+        // The Fim marks the audio channel before clearing it.
+        if (layer === "audio") assert.equal(applyOp(again, "audio.ended", { url: a.url, shownAt: report.shownAt }, T0 + 120), again);
+    }
+    // A list of one starts again once, however many windows report its end.
+    for (const layer of ["media", "audio"]) {
+        const list = run([[`${layer}.playlist`, { items: [a, b] }, T0]]);
+        const report = { fromIndex: 0, shownAt: T0 };
+        assert.equal(applyOp(list, `${layer}.advance`, report, T0 + 9)[layer].id, "b");
+        const other = applyOp(list, `${layer}.playlist`, { items: [b, a] }, T0 + 5);
+        assert.equal(applyOp(other, `${layer}.advance`, report, T0 + 9), other, "another list went up meanwhile");
+    }
+    const one = applyOp(run([["media.playlist", { items: [a] }, T0]]), "media.advance", { fromIndex: 0, shownAt: T0 }, T0 + 90);
+    assert.equal(applyOp(one, "media.advance", { fromIndex: 0, shownAt: T0 }, T0 + 95), one);
+});
+
 // A YouTube link the player refused (owner 2026-10-27, Y4 = A): the output
 // takes it off and marks it; the console says why.
 test("refused: a YouTube link the player refused leaves and is marked, only that link", () => {

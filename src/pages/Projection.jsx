@@ -45,12 +45,11 @@ export default function Projection() {
     // network. Only the browser preview has no engine: its Projeção tab
     // plays the sound, as the projector did before.
     const audio = live?.audio || null;
-    const audioIndex = audio?.playlistIndex ?? 0;
     // A training window ("Simular numa janela") is silent too.
     const playsAudio = keryx.isPreview && !keryx.isNetworkScreen && !isTrainingWindow();
     const audioPlayer = audio && playsAudio ? (
         <div className="hidden" aria-hidden="true">
-            <LiveVideo item={audio} meter="audio" onEnded={() => { (audio.playlist ? projection.advanceAudio(audioIndex) : projection.audioEnded(audio.url)).catch(() => {}); }} />
+            <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
         </div>
     ) : null;
     // One sound at a time (Transições): what a new sound stopped on the audio

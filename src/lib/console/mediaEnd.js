@@ -130,14 +130,16 @@ export function createEndWatch() {
 // file's natural end), a single file leaves with its fade and `ended` (the
 // audio channel's clear has none, so `audio.ended` marks it first). The sound
 // falls over the whole fade marked (`soundFade`, up to 10 s as the song's
-// Fim; audit DEZ-433); the screens' own `fade` is at most 3 s.
+// Fim; audit DEZ-433); the screens' own `fade` is at most 3 s. Each names the
+// item it ends (`shownAt`), so one sent meanwhile is never the one that goes.
 export function endOps(e) {
     const soundFade = Math.round(e.end.fade * 1000);
     const fades = { fade: Math.min(EXIT_FADE_MS[1], soundFade), soundFade };
     const { layer, item } = e;
-    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, ...fades }]] : [["media.clear", { ...fades, ended: true }]];
-    if (layer === "video") return [["video.clear", { ...fades, ended: true }]];
-    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex, soundFade }]] : [["audio.ended", { url: item.url }], ["audio.clear", { soundFade }]];
+    const { shownAt } = item;
+    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, shownAt, ...fades }]] : [["media.clear", { ...fades, ended: true, shownAt }]];
+    if (layer === "video") return [["video.clear", { ...fades, ended: true, shownAt }]];
+    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex, shownAt, soundFade }]] : [["audio.ended", { url: item.url, shownAt }], ["audio.clear", { soundFade, shownAt }]];
 }
 
 // The file's length on the player's bar: its end, when it has one.

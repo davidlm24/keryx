@@ -37,7 +37,6 @@ export default function SoundEngine() {
 
     // The audio channel, and what a new sound stopped on it with a fade.
     const audio = plan.audio;
-    const audioIndex = audio?.playlistIndex ?? 0;
     const fading = leavingAudio(live, keryx.live.now());
     const lastUntil = Math.max(0, ...fading.map((e) => e.until));
     useEffect(() => {
@@ -52,12 +51,12 @@ export default function SoundEngine() {
                 takes the media layer's element in this commit before the
                 fading media below looks for it (LiveVideo, mediaPool.js). */}
             {audio && (
-                <LiveVideo item={audio} meter="audio" onEnded={() => { (audio.playlist ? projection.advanceAudio(audioIndex) : projection.audioEnded(audio.url)).catch(() => {}); }} />
+                <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
             )}
             {fading.map((e) => <LiveVideo key={`${e.at}:${e.item.url}`} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.video && (
                 <LiveVideo item={plan.video} meter="video" className="w-full h-full" watchStart
-                    onEnded={() => { projection.clearVideo({ ended: true }).catch(() => {}); }}
+                    onEnded={() => { projection.videoEnded(plan.video).catch(() => {}); }}
                     onRefused={(code) => { projection.clearVideo({ refused: code, url: plan.video.url }).catch(() => {}); }} />
             )}
             {leavingVideo && <LiveVideo key={vghost.key} item={leavingVideo} fadeOut={{ at: vghost.at, until: vghost.until }} className="w-full h-full" />}

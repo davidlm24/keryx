@@ -58,7 +58,7 @@ export default function VideoProjection() {
         <>
             <div className="ks-stage" style={box}>
                 {titled && video.title && <div className="net-vtitle">{video.title}</div>}
-                <LiveVideo item={video} muted meter="video" className={tall} onEnded={() => { if (keryx.isDesktop) projection.clearVideo({ ended: true }).catch(() => {}); }} onRefused={(code) => { if (keryx.isDesktop && !keryx.isNetworkScreen) projection.clearVideo({ refused: code, url: video.url }).catch(() => {}); }} />
+                <LiveVideo item={video} muted meter="video" className={tall} onEnded={() => { if (keryx.isDesktop) projection.videoEnded(video).catch(() => {}); }} onRefused={(code) => { if (keryx.isDesktop && !keryx.isNetworkScreen) projection.clearVideo({ refused: code, url: video.url }).catch(() => {}); }} />
                 <AlertLayer alert={alertOf(live, prefs.pref, "/VideoProjection")} />
             </div>
             {fading}

@@ -36,8 +36,9 @@ export default function LiveMediaView({ media, fadeOut = null, muted = false, wa
     const advance = () => {
         if (!keryx.isDesktop || fadeOut) return;
         const next = inPlaylist ? media.playlist[(index + 1) % media.playlist.length] : null;
-        const done = inPlaylist ? projection.advanceMedia(index, { fade: enterFade(prefs, mediaType(next?.kind), { ...next, playlist: media.playlist }) })
-            : projection.clearMedia({ fade: media.kind === "youtube" ? 0 : clearFade(prefs), ended: true });
+        const { shownAt } = media;
+        const done = inPlaylist ? projection.advanceMedia(index, { shownAt, fade: enterFade(prefs, mediaType(next?.kind), { ...next, playlist: media.playlist }) })
+            : projection.clearMedia({ fade: media.kind === "youtube" ? 0 : clearFade(prefs), ended: true, shownAt });
         done.catch((err) => console.error("[keryx] mídia:", err));
     };
     // A YouTube link the player refused (owner 2026-10-27, Y4 = A): it

@@ -6,7 +6,7 @@
 //
 // Outputs read the document with useLiveState(); they do not call this,
 // except to report that an item ended (media.advance, audio.ended, a clear
-// with `ended`).
+// with `ended`), naming it (`shownAt`): a late report ends nothing else.
 
 import { keryx } from "@/api/keryxClient";
 
@@ -36,9 +36,9 @@ export const projection = {
     // under whatever the screens show ({ url, title, kind: "audio" | "video" }).
     showAudio: op("audio.show"),
     showAudioPlaylist: (items, index = 0) => keryx.live.call("audio.playlist", { items, index }),
-    advanceAudio: (fromIndex) => keryx.live.call("audio.advance", { fromIndex }),
-    // A single file played out: only marked (live.ended, the Setlist automática).
-    audioEnded: (url) => keryx.live.call("audio.ended", { url }),
+    // The item on the audio channel played out: a list moves on, a single file
+    // is only marked (live.ended, the Setlist automática).
+    audioEnded: ({ url, shownAt, playlist, playlistIndex: fromIndex }) => (playlist ? keryx.live.call("audio.advance", { fromIndex, shownAt }) : keryx.live.call("audio.ended", { url, shownAt })),
     clearAudio: op("audio.clear"),
     // Anterior / Próximo in a media or audio list.
     playlistGoTo: (layer, index) => keryx.live.call("playlist.goTo", { layer, index }),
@@ -46,6 +46,7 @@ export const projection = {
     // The video channel (video screens, tablets): { kind, url, title }.
     showVideo: op("video.show"),
     clearVideo: op("video.clear"),
+    videoEnded: ({ shownAt }) => keryx.live.call("video.clear", { ended: true, shownAt }),
     // layer: "video" | "media" | "audio"
     transport: {
         play: (layer = "video") => keryx.live.call("transport", { layer, action: "play" }),
