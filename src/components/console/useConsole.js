@@ -445,7 +445,7 @@ export function useConsole() {
             // theme's) goes to the Fundo layer first, unless the padlock
             // holds it (backgroundSpec.js fundoOps).
             for (const [o, a] of fundoOps(op, args, live)) shown = await callOp(o, a);
-            if (ref.serviceItemId) await callOp("session.item", { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null }).catch(() => {});
+            if (ref.serviceItemId) await callOp("session.item", { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null, serviceId: ref.serviceId || null }).catch(() => {});
         } catch (err) {
             // callOp said why on the console; the sender hears it too.
             why?.({ status: err?.status || 409, code: err?.status === 423 ? "locked" : undefined, message: err?.message || "Não foi para o ar." });

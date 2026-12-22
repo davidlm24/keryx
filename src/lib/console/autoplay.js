@@ -18,8 +18,9 @@ export const END_ICON = { next: "arrow-right", loop: "refresh", stop: "stop" };
 export const END_TIP = { next: "Ao terminar: vai para o próximo", loop: "Ao terminar: repete", stop: "Ao terminar: para" };
 export const endChoice = (item) => (END_ACTIONS.includes(item?.end_action) ? item.end_action : "next");
 // What the item does now: its choice while the culto's switch is on, else
-// nothing ("stop": the Setlist waits for the operator, as always).
-export const endActionOf = (item, service) => (service?.autoplay ? endChoice(item) : "stop");
+// nothing ("stop": the Setlist waits for the operator, as always). One that
+// left the Setlist while on air (setlistPlace.js) has nothing to repeat.
+export const endActionOf = (item, service) => (!service?.autoplay ? "stop" : item?.gone && endChoice(item) === "loop" ? "next" : endChoice(item));
 
 // The pause before the next one goes on air (seconds): the culto's, else the church's.
 export const GAPS = [0, 3, 5, 10];
@@ -216,6 +217,17 @@ export function newOnAir(live, since, lists = {}) {
     const now = listsOn(live);
     return Number(live?.session?.itemAt) > since
         || Object.keys(START).some((k) => Number(live?.[k]?.[START[k]]) > since && !(now[k] && now[k] === lists[k]));
+}
+
+// A wait for the next item (`pending`), looked at again when the air or the
+// list changes: { keep } it goes on; { from } the next one left the Setlist,
+// so it is chosen again after the item that ended (DEZ-272; `kept`: the list
+// with that one in its place even if it left too, setlistPlace.js). Neither:
+// something new on air, the switch off, another culto: the wait is over.
+export function waitStep(pending, { live, on, items, kept = items }) {
+    if (!on || newOnAir(live, pending.since, pending.lists)) return { keep: false, from: null };
+    if (items.some((x) => x.id === pending.nextId)) return { keep: true, from: null };
+    return { keep: false, from: kept.find((x) => x.id === pending.fromId) || null };
 }
 
 // What the console says (pt-BR, the mockup's words).

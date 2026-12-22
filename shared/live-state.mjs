@@ -723,10 +723,11 @@ const OPS = {
     }),
     "session.end": (s) => (s.session ? { session: null } : null),
     // Where the service is in its rundown (ServiceItem id and position);
-    // starts a session when none is running.
-    "session.item": (s, { itemId, index }, now) => ({
+    // starts a session when none is running. `serviceId`: the culto it is of.
+    "session.item": (s, { itemId, index, serviceId }, now) => ({
         session: {
             ...(s.session || { id: globalThis.crypto.randomUUID(), serviceId: null, startedAt: now }),
+            ...(serviceId ? { serviceId: text(serviceId, "Culto", { max: 200 }) } : {}),
             itemId: text(itemId, "Item do culto", { max: 200 }) || null,
             itemIndex: index === undefined || index === null ? null : Math.trunc(count(index, "Posição no roteiro")),
             itemAt: now,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { reportedDuration } from "./meterStore";
-import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, listsOn, songOfItem, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, songOfItem, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
@@ -14,12 +14,15 @@ import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound
 // projector window closed and something to hear, it stops with an amber
 // note. Cancelled by Esc (escapeTarget "countdown"), the row's or the
 // toast's Cancelar, anything sent meanwhile, and the switch going off.
+// An item taken out of the list during its wait gives way to the one after
+// it, and the one on air is watched from its place also after it left
+// (`kept`: the list with it, useSetlistPlace.js; DEZ-272).
 // -> { pending: { kind: "count", nextId, until } | { kind: "paused", nextId, why } | null, cancel }
-export function useSetlistAutoplay({ c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
+export function useSetlistAutoplay({ c, service, items, kept = items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
     const [pending, setPending] = useState(null);
     const on = Boolean(service?.autoplay);
     const latest = useRef(null);
-    latest.current = { c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage, pending };
+    latest.current = { c, service, items, kept, songs, media, prefs, projectorOpen, buildStage, sendStage, pending };
     const songOf = (item) => songOfItem(item, latest.current.songs, latest.current.media);
 
     const cancel = useCallback(() => {
@@ -46,7 +49,7 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
         const check = shouldAdvance({ locked: Boolean(live?.locked), projectorOpen: d.projectorOpen, hasSound: hasSound(item, songOf(item)) || hasSound(next, songOf(next)) });
         if (check.ok) return true;
         d.c.say(AUTOPLAY_SAY[check.why]);
-        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, why: "projector", since: keryx.live.now(), lists: listsOn(live) });
+        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, fromId: item.id, why: "projector", since: keryx.live.now(), lists: listsOn(live) });
         return false;
     };
 
@@ -56,7 +59,7 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
         const action = endActionOf(item, d.service);
         if (action === "stop") return;
         if (action === "loop") { if (allowed(item, item)) go(item); return; }
-        const next = nextPlayable(d.items, item.id);
+        const next = nextPlayable(d.kept, item.id);
         if (!next) { d.c.say(AUTOPLAY_SAY.last); return; }
         if (!allowed(item, next)) return;
         const gap = gapOf(d.service, d.prefs);
@@ -72,7 +75,7 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
     // and a loop starts a new watch. It begins again when the switch goes on
     // or the list comes back; a countdown only rests it.
     const airItemId = c.cur?.session?.itemId || null;
-    const watching = on && Boolean(airItemId) && items.some((x) => x.id === airItemId);
+    const watching = on && Boolean(airItemId) && kept.some((x) => x.id === airItemId);
     const resting = Boolean(pending);
     const watch = useRef(null);
     const opened = useRef(Date.now());
@@ -82,7 +85,7 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
         const tick = () => {
             const d = latest.current;
             const live = keryx.live.current() || d.c.cur;
-            const item = live?.session ? d.items.find((x) => x.id === live.session.itemId) : null;
+            const item = live?.session ? d.kept.find((x) => x.id === live.session.itemId) : null;
             if (!item) return;
             const step = watchStep(watch.current, { live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item), fresh: Date.now() - opened.current < 2 * FRESH_MS });
             watch.current = step.watch;
@@ -102,7 +105,7 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
         const id = setTimeout(() => {
             const d = latest.current;
             const next = d.items.find((x) => x.id === pending.nextId);
-            const from = d.items.find((x) => x.id === pending.fromId) || next;
+            const from = d.kept.find((x) => x.id === pending.fromId) || next;
             setPending(null);
             if (next && allowed(from, next)) go(next);
         }, Math.max(0, pending.until - keryx.live.now()));
@@ -110,13 +113,16 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
     }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Something else went on air (a send by hand, the phone, another
-    // window), the switch went off, or the item left the Setlist: the wait ends.
+    // window) or the switch went off: the wait ends. The next item left the
+    // Setlist: the one after it, its pause from the start (none: it says so).
     useEffect(() => {
         if (!pending) return;
-        if (on && !newOnAir(c.cur, pending.since, pending.lists) && items.some((x) => x.id === pending.nextId)) return;
+        const step = waitStep(pending, { live: c.cur, on, items, kept });
+        if (step.keep) return;
         setPending(null);
         if (pending.said) c.unsay?.(pending.said);
-    }, [on, c.cur, items, pending]); // eslint-disable-line react-hooks/exhaustive-deps
+        if (step.from) ended(step.from);
+    }, [on, c.cur, items, kept, pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { pending, cancel };
 }

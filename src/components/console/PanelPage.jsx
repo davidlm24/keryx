@@ -33,6 +33,7 @@ import { useLibraryPicker } from "./library/libraryContext";
 import { useActiveService } from "./useActiveService";
 import { useRundown, useServiceMessages } from "./useConsoleData";
 import { useSetlistWrites } from "./useSetlistWrites";
+import { useSetlistPlace } from "./useSetlistPlace";
 import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
@@ -75,6 +76,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
     const airItemId = c.cur?.session?.itemId || null;
+    const kept = useSetlistPlace(serviceId, items, airItemId);
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
 
@@ -205,7 +207,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const goItem = async (item, index) => { try { h.sendNow(await buildStage(item, index)); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
         // Item anterior / Próximo item: on air as the console's footer does, its Prévia untouched.
         const stepSetlist = async (item) => { try { toConsole("stage.send", { stage: await buildStage(item, items.indexOf(item)), keepPrev: true }); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
-        const nb = neighbours(items, airItemId);
+        const nb = neighbours(kept, airItemId);
         const endsAlone = (it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null);
         const headMenu = (e) => openMenu(e, { title: "Setlist", items: setlistHeadItems({ view, service, services, active: activeSvc, items, saveToCulto: writes.saveToCulto, onPlan: () => openPlanner(view.active ? serviceId : null) }) });
         const addMenu = (e) => openMenu(e, { title: "Adicionar à setlist", items: setlistAddItems({ e, openMenu, askText, addRow: (row) => writes.addRowToSetlist(row, prevItemId), timerPresets: data.timerPresets, pieces: data.pieces || [], onNewNotice: () => openNotice("new", "setlist") }) });

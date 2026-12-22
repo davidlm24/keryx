@@ -182,6 +182,8 @@ test("sessions and the position in the rundown", () => {
     assert.equal(s.session.itemId, "it3");
     assert.equal(s.session.itemIndex, 2);
     assert.equal(s.session.itemAt, T0 + 1);
+    // The culto the item is of (DEZ-268): the session outlives the first one.
+    assert.equal(applyOp(s, "session.item", { itemId: "x1", index: 0, serviceId: "svc2" }, T0 + 2).session.serviceId, "svc2");
     s = applyOp(s, "session.end", {}, T0);
     assert.equal(s.session, null);
     assert.equal(applyOp(s, "session.end", {}, T0), s);

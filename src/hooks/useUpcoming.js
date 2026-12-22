@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
-import { playableItems } from "@/lib/console/setlist";
 import { nextItems } from "@/lib/network/views";
 
 // The service on air: the session's, else the service of the item on air (a
@@ -41,7 +40,7 @@ function useServiceItems(serviceId) {
 export function useUpcoming(live, count = 10) {
     const session = live?.session || null;
     const serviceId = useServiceId(session);
-    const items = playableItems(useServiceItems(serviceId));
+    const items = useServiceItems(serviceId);
     const upcoming = useMemo(() => nextItems(items, session, count), [items, session, count]);
-    return { upcoming, hasService: Boolean(serviceId), items };
+    return { upcoming, hasService: Boolean(serviceId) };
 }

@@ -30,9 +30,22 @@ test("nextItems: the items after the one on air, by id, else by position", () =>
     const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
     assert.deepEqual(nextItems(items, { itemId: "b" }).map((i) => i.id), ["c", "d"]);
     assert.deepEqual(nextItems(items, { itemIndex: 0 }, 2).map((i) => i.id), ["b", "c"]);
-    assert.deepEqual(nextItems(items, { itemId: "gone", itemIndex: 2 }).map((i) => i.id), ["d"]);
+    assert.deepEqual(nextItems(items, { itemId: "gone", itemIndex: 2 }).map((i) => i.id), ["c", "d"], "taken out: what followed it moved up to its index");
     assert.deepEqual(nextItems(items, { serviceId: "s" }).map((i) => i.id), ["a", "b", "c"]);
     assert.deepEqual(nextItems(items, null), []);
+});
+
+test("nextItems: from the whole Setlist, sections and disabled rows in it (DEZ-268)", () => {
+    // The console's index (itemIndex) counts the sections and leaves the disabled out.
+    const all = [{ id: "sec", type: "SECTION" }, { id: "a" }, { id: "off", enabled: false }, { id: "b" }, { id: "c" }, { id: "sec2", type: "SECTION" }, { id: "d" }];
+    const next = (items, session) => nextItems(items, session).map((i) => i.id);
+    assert.deepEqual(next(all, { itemId: "a", itemIndex: 1 }), ["b", "c", "d"]);
+    assert.deepEqual(next(all, null), []);
+    const b = { itemId: "b", itemIndex: 2 };
+    assert.deepEqual(next(all, b), ["c", "d"]);
+    assert.deepEqual(next(all.filter((i) => i.id !== "b"), b), ["c", "d"], "taken out");
+    assert.deepEqual(next(all.map((i) => (i.id === "b" ? { ...i, enabled: false } : i)), b), ["c", "d"], "disabled");
+    assert.deepEqual(next(all.filter((i) => i.id !== "d"), { itemId: "d", itemIndex: 5 }), [], "it was the last");
 });
 
 test("outputView: each output's view of a stage, for the Prévia rail", async () => {
