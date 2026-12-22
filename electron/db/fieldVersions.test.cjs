@@ -124,6 +124,8 @@ test("the still of a file that was swapped does not come back, and a deleted row
         assert.deepEqual([get(s, "Media", video.id).file_url, get(s, "Media", video.id).thumbnail_url], ["keryx-media://new.mp4", null]);
         assert.equal(s.call("Media", "filter", [{ id: gone.id }]).length, 0);
     }
+    // What fills it here finds no row: said as for any other write.
+    assert.throws(() => a.call("Media", "update", ["nunca", { thumbnail_url: "keryx-media://v.webp" }]), { status: 404 });
 });
 
 test("three computers end the same, whatever order the lines arrive in", () => {
@@ -190,6 +192,33 @@ test("back on an older KERYX: the newer columns stay whole here and never leave 
     assert.deepEqual(get(church, "Media", video.id).takes, TAKES, "and whole here once updated again");
     assert.equal(get(church, "Media", video.id).category, "Louvor");
     church.close();
+});
+
+test("a newer field changed elsewhere while this computer was back on an older KERYX is filled in by the update, never undone", () => {
+    // `editsAfter`: the row is edited here before the other's change arrives.
+    for (const editsAfter of [false, true]) {
+        const file = dbFile();
+        const home = fresh();
+        let church = createStore({ file, schema, ...quiet });
+        const video = home.call("Media", "create", [{ title: "Playback", type: "video", file_url: "keryx-media://g.mp4", takes: TAKES.slice(0, 1), take_id: "g" }]);
+        church.applyRemote(home.outbox());
+        church.close();
+        church = createStore({ file, schema: without("Media", "takes", "take_id"), ...quiet });
+        later();
+        home.call("Media", "update", [video.id, { takes: TAKES }]);
+        later();
+        if (editsAfter) church.call("Media", "update", [video.id, { category: "Louvor" }]);
+        assert.equal(church.applyRemote(home.outbox()).failed, 0, `edited here after: ${editsAfter}`);
+        home.applyRemote(church.outbox());
+        church.close();
+        church = createStore({ file, schema, ...quiet });
+        assert.deepEqual(get(church, "Media", video.id).takes, TAKES, `edited here after: ${editsAfter}`);
+        later();
+        church.call("Media", "update", [video.id, { title: "Playback 2" }]);
+        home.applyRemote(church.outbox());
+        assert.deepEqual(get(home, "Media", video.id).takes, TAKES, "and the next edit here takes no version off there");
+        church.close();
+    }
 });
 
 test("a JSON column an older KERYX sent as text is read as what it is", () => {

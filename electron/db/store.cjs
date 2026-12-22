@@ -392,6 +392,7 @@ function createStore({ file, schema, log = console.warn }) {
             return row;
         }
         const here = prepare(`SELECT updated_date FROM ${quote(def.table)} WHERE id = ?`).get(String(id));
+        if (!here) throw new StoreError("Registro não encontrado.", 404);
         const was = versionsHere(entity, String(id), here);
         const at = afterAll(was);
         const versions = written(entity, def, data, at, was);
@@ -839,7 +840,12 @@ function createStore({ file, schema, log = console.warn }) {
         // made here said anything of it (audit DEZ-417).
         const incoming = syncRow(entity, change.row);
         parkFields(entity, id, incoming, unknownFields(def, incoming), sent);
-        for (const [f, value] of Object.entries(incoming)) if (def.columns[f]) incoming[f] = healed(def.columns[f], value);
+        // Kept, not taken: the column, when this table has it (a newer KERYX was
+        // here), stays at the version of what it holds until it is filled in.
+        for (const [f, value] of Object.entries(incoming)) {
+            if (def.columns[f]) incoming[f] = healed(def.columns[f], value);
+            else delete incoming[f];
+        }
         if (!toIso(incoming.created_date)) delete incoming.created_date;
         const columns = [...Object.keys(def.columns), ...(strangers[entity] || [])].filter((f) => f !== "id" && f !== "updated_date");
         const { taken, versions, rowNewer } = mergeRow({ columns, old, mine, incoming, sent, apart: OWN_DATE_FIELDS[entity], file: READ_FROM[entity] });
