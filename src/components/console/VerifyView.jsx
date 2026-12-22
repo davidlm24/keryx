@@ -9,6 +9,7 @@ import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
 import { mediaLine, lookLine } from "@/lib/console/verifyMedia";
 import { setlistFiles, goneItems } from "@/lib/console/cultoFiles";
+import { familiesInUse } from "@/lib/console/fontUse";
 import { outputLine } from "@/lib/console/verifyOutputs";
 
 // Verificar: the readiness check before the service. Every line is a real
@@ -85,14 +86,13 @@ export default function VerifyView({ c, items, data, media: rows = data.media, l
         await document.fonts.ready.catch(() => {});
         const geist = (await document.fonts.load("12px Geist").catch(() => [])).length > 0;
         fonts.push(line("Geist", geist ? "Instalada com o KERYX · a mesma no console e em todas as telas" : "Não carregou: o console e as telas usam a do sistema, e as linhas podem quebrar diferente. Reinicie o KERYX; se continuar, reinstale.", geist ? "ok" : "warn", null, "text"));
-        // The church's fonts (Rodada HF1): a theme's family is a KERYX key
+        // The church's fonts (Rodada HF1): a theme's or an aviso's family is a KERYX key
         // (the device's font) or a family copied into the library (Media
         // rows of category font); one the church no longer has, or whose
         // file the sync has not brought, is said so.
-        const families = Array.from(new Set(data.themes.map((t) => t.font_family).filter(Boolean)));
-        for (const f of families) {
+        for (const { family: f, by } of familiesInUse(data)) {
             if (f === "sans") continue; // Geist, above
-            if (isFontKey(f)) { fonts.push(line(f, "Usada por um tema · fonte do aparelho: uma tela na rede sem ela usa outra e pode quebrar as linhas diferente", "info", null, "text")); continue; }
+            if (isFontKey(f)) { fonts.push(line(f, `Usada por ${by} · fonte do aparelho: uma tela na rede sem ela usa outra e pode quebrar as linhas diferente`, "info", null, "text")); continue; }
             const church = churchFonts.find((x) => x.family === f);
             if (!church) fonts.push(line(f, "Fonte da igreja não encontrada: as telas usam a Geist · copie-a de novo no Editor de temas", "warn", null, "text"));
             else if (church.syncing || church.missing) fonts.push(line(f, church.syncing ? "Arquivo da fonte ainda não chegou (Baixando…) · até lá as telas usam a Geist" : "Arquivo da fonte não encontrado na pasta de mídia · as telas usam a Geist; copie-a de novo no Editor de temas", church.syncing ? "warn" : "miss", null, "text"));

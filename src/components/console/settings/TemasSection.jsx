@@ -17,7 +17,8 @@ import { useLibraryPicker, ALL_KINDS } from "../library/libraryContext";
 import { usePrefs, updateUser } from "@/hooks/useUser";
 import { openEditor } from "@/lib/editorWindow";
 import { categoryList } from "@/lib/console/backgroundPrefs";
-import { fontStack, themesUsingFont } from "@/lib/fonts";
+import { fontStack } from "@/lib/fonts";
+import { fontInUseSay } from "@/lib/console/fontUse";
 import { useChurchFonts } from "../useConsoleData";
 import { useChurch } from "@/hooks/useChurch";
 import { TEMAS_SLOTS } from "../ThemeStrip";
@@ -223,15 +224,17 @@ function IdleScreen({ c, onOpenScreen }) {
 // Fontes da igreja (Rodada HF1): the families copied into the library from
 // the PC or a font file (Media rows of category font, one per face; the
 // Editor de temas' Fonte picker brings them in), each with its faces and
-// size. Excluir asks first and is refused while a theme names the family
-// (the themes are listed), so no theme is left pointing at nothing.
+// size. Excluir asks first and is refused while a theme or an aviso names
+// the family (each is listed), so none is left pointing at nothing.
 const bytesOf = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1e3))} KB` : "");
 function ChurchFonts({ c, themes }) {
     const { families } = useChurchFonts();
     const confirm = useConfirm();
     const remove = async (f) => {
-        const used = themesUsingFont(themes, f.family);
-        if (used.length) { c.say(`A fonte ${f.family} está em uso: ${used.map((t) => themeName(t)).join(", ")}. Troque a fonte desses temas antes de excluí-la.`); return; }
+        // The avisos read now: this page does not hold their list.
+        const pieces = await keryx.entities.CommunicationVideo.filter({ font_family: f.family }).catch(() => null);
+        const inUse = pieces ? fontInUseSay(f.family, { themes, pieces }) : "Não foi possível conferir os avisos que usam a fonte.";
+        if (inUse) { c.say(inUse); return; }
         if (!(await confirm(deleteQuestion("a fonte", f.family, "Os arquivos dela saem da pasta de mídia desta igreja, em todos os computadores.")))) return;
         try {
             for (const m of f.rows) await keryx.entities.Media.delete(m.id);
