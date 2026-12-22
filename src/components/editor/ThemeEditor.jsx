@@ -31,6 +31,8 @@ import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText,
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
+import { useRowFollow } from "../console/useRowFollow";
+import { saveRow, draftOver, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
 import { historyKey, hasOwnUndo } from "@/lib/editorHistory";
@@ -67,6 +69,8 @@ const BLANK = {
     background_image: "", background_fit: "", background_dim: "", background_blur: "",
 };
 const FIELDS = Object.keys(BLANK);
+// Saved together (rowSave.js): half of a background is another background.
+const GROUPS = [Object.keys(bgFields(null)), ["text_position", "text_nudge"]];
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const pick = (row) => { const out = { ...BLANK }; for (const k of FIELDS) if (row?.[k] != null) out[k] = row[k]; return { ...out, ...bgFields(bgSpec(row)) }; };
 
@@ -116,6 +120,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const [demo, setDemo] = useState({ n: 0, on: false });
     const showTransition = useCallback(() => setDemo((d) => ({ n: d.n + 1, on: true })), []);
     const loaded = useRef(false);
+    const rowRef = useRef(null); // the row as it was read
+    const adopt = (row) => { rowRef.current = row; const start = pick(row); setDraft(start); setSaved(start); resetHistory(start); };
     const screenRef = useRef(null);
     const drag = useRef(null);
     const dragFrame = useRef(0);
@@ -125,13 +131,16 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (isNew || loaded.current) return undefined;
         let alive = true;
         keryx.entities.ProjectionTheme.get(themeId)
-            .then((row) => { if (!alive) return; loaded.current = true; const start = pick(row); setDraft(start); setSaved(pick(row)); resetHistory(start); })
+            .then((row) => { if (!alive) return; loaded.current = true; adopt(row); })
             .catch((err) => { if (alive) setError(err?.message || "Tema não encontrado."); });
         return () => { alive = false; };
-    }, [themeId, isNew, resetHistory]);
+    }, [themeId, isNew, resetHistory]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const savedId = useRef(isNew ? "" : themeId);
     const dirty = useMemo(() => draft && !sameJson(draft, saved ?? { ...BLANK }), [draft, saved]);
+    const latest = useRef(draft);
+    latest.current = draft;
+    useRowFollow("ProjectionTheme", !dirty && !busy && !dragging ? rowRef.current : null, (row) => { if (sameJson(pick(row), saved)) rowRef.current = row; else adopt(row); });
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const bg = bgSpec(draft || {});
     const setBg = (patch) => set(bgFields(patch && bg ? { ...bg, ...patch } : patch));
@@ -152,12 +161,26 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (!bgSpec(data)) { say(NEEDS_BG); chooseBg(); return null; }
         setBusy(true);
         try {
-            const row = isNew && !saved ? await keryx.entities.ProjectionTheme.create(data) : await keryx.entities.ProjectionTheme.update(savedId.current, data);
+            const rows = keryx.entities.ProjectionTheme;
+            const ask = (q) => (askCtx ? askCtx(q) : (say(`${q.title}.`), false));
+            const row = isNew && !saved ? await rows.create(data) : await saveRow({
+                was: saved, draft, fields: pick, groups: GROUPS, finish: (d) => ({ ...d, name: (d.name || "").trim() }),
+                read: () => rows.get(savedId.current),
+                update: (patch) => rows.update(savedId.current, patch),
+                create: (all) => rows.create(all),
+                overwrite: () => ask(movedQuestion("O tema", themeName(saved))),
+                recreate: () => ask(goneQuestion("O tema", themeName(saved), "Os cultos que usavam o tema excluído continuam sem ele.")),
+            });
+            if (!row) { setBusy(false); return null; }
             savedId.current = row.id;
-            setSaved(pick(row));
+            rowRef.current = row;
+            loaded.current = true;
             const fresh = pick(row);
-            setDraft(fresh);
-            history.reset(fresh);
+            setSaved(fresh);
+            // What was changed while it was being saved stays, not saved yet.
+            const next = draftOver(draft, latest.current, fresh, GROUPS);
+            setDraft(next);
+            history.reset(next);
             say("Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
             onSaved?.(row);
             setBusy(false);

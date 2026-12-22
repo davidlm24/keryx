@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
-import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
@@ -16,6 +15,9 @@ import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
 import BgChip from "./library/BgChip";
 import { useConfirm } from "./ConfirmDialog";
+import { useRowFollow } from "./useRowFollow";
+import { useFileCopies } from "./useFileCopies";
+import { saveRow, changedFields, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { deleteSeveral } from "./bulkActions";
 
 const EMPTY = [];
@@ -43,29 +45,31 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const ask = useConfirm();
     const isNew = !materialId;
     const [draft, setDraft] = useState(() => (isNew ? blankMaterial(null) : null));
-    const orig = useRef(isNew ? JSON.stringify(blankMaterial(null)) : null);
+    // The draft as it is now, for what ends later (a copy, Salvar).
+    const draftRef = useRef(draft);
+    const change = (fn) => { draftRef.current = fn(draftRef.current); setDraft(draftRef.current); };
+    // What the draft started from: what differs is what was changed here.
+    const was = useRef(draft);
     // A new material seeded with the class it came from, once the classes load.
     useEffect(() => {
-        if (!isNew || !classId || draft?.class_id) return;
+        if (!isNew || !classId || draft?.class_id || changedFields(was.current, draft).length) return;
         const k = classes.find((x) => x.id === classId);
         if (!k) return;
-        const d = blankMaterial(k);
-        setDraft(d);
-        orig.current = JSON.stringify(d);
+        was.current = blankMaterial(k);
+        change(() => was.current);
     }, [classes, classId, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
     // An existing one: the row as the list has it (realtime keeps it fresh).
+    const adopt = (m) => { was.current = materialDraft(m); change(() => was.current); setSlidesText(null); };
     useEffect(() => {
         if (isNew || draft) return;
         const m = materials.find((x) => x.id === materialId);
-        if (!m) return;
-        const d = materialDraft(m);
-        setDraft(d);
-        orig.current = JSON.stringify(d);
-    }, [materials, materialId, isNew, draft]);
-    const dirty = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
+        if (m) adopt(m);
+    }, [materials, materialId, isNew, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+    const dirty = useMemo(() => Boolean(draft) && changedFields(was.current, draft).length > 0, [draft]);
+    const copies = useFileCopies(c.say);
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
-    useUnloadGuard(dirty);
-    const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
+    useUnloadGuard(dirty || copies.copying);
+    const set = (patch) => change((d) => ({ ...d, ...patch }));
     const [slidesText, setSlidesText] = useState(null);
     useEffect(() => { if (draft && slidesText === null) setSlidesText(textFromSlides(draft.slides)); }, [draft, slidesText]);
 
@@ -73,21 +77,40 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     // material twice before the page closed.
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
+    useRowFollow("BibleMaterial", draft?.id && !dirty && !busy ? draft : null, adopt);
+    // -> the row as saved, or null (the operator said no, or a file did not come).
+    const write = async () => {
+        if (!(await copies.settle("o material é salvo"))) return null;
+        const rows = keryx.entities.BibleMaterial;
+        const sent = draftRef.current;
+        const finish = ({ id: _i, created_date: _c, updated_date: _u, created_by_id: _b, ...row }) => {
+            const klass = classes.find((k) => k.id === row.class_id);
+            return { ...row, title: row.title.trim(), class_name: klass?.name || "", age_group: klass?.age_group || "all" };
+        };
+        if (!sent.id) return rows.create(finish(sent));
+        const name = was.current.title || "Material";
+        return saveRow({
+            was: was.current, draft: sent, fields: materialDraft, finish,
+            read: () => rows.get(sent.id),
+            update: (patch) => rows.update(sent.id, patch),
+            create: (all) => rows.create(all),
+            overwrite: () => ask(movedQuestion("O material", name)),
+            recreate: () => ask(goneQuestion("O material", name, "Na setlist ele não volta sozinho.")),
+        });
+    };
     const save = async () => {
         if (!draft.title.trim()) { c.say("Dê um título ao material."); return; }
         if (saving.current) return;
         saving.current = true;
         setBusy(true);
-        const { id, created_date: _c, updated_date: _u, created_by_id: _b, ...row } = draft;
-        const klass = classes.find((k) => k.id === row.class_id);
-        const data = { ...row, title: row.title.trim(), class_name: klass?.name || "", age_group: klass?.age_group || "all" };
         try {
-            const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
-            client.invalidateQueries({ queryKey: MATERIALS });
-            c.setPrev(stageFromMaterial(saved));
-            c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
-            orig.current = JSON.stringify(draft);
-            onClose();
+            const saved = await write();
+            if (saved) {
+                client.invalidateQueries({ queryKey: MATERIALS });
+                c.setPrev(stageFromMaterial(saved));
+                c.say(["Material salvo · está na Prévia", leftOutSay(saved)].filter(Boolean).join(" · ") + ".");
+                onClose();
+            }
         } catch (err) { c.say(err?.message || "Não foi possível."); }
         saving.current = false;
         setBusy(false);
@@ -100,8 +123,9 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         }
     };
     const leave = async (all = false) => {
-        if (dirty) {
-            const a = await ask(unsavedQuestion(`O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`));
+        if (dirty || copies.running()) {
+            const name = draft.title?.trim() || "Novo material";
+            const a = await ask(unsavedQuestion(copies.running() ? `Um arquivo do material "${name}" ainda está sendo copiado.` : `O material "${name}" tem mudanças não salvas.`));
             if (!a) return;
             // Salvar closes the page once it saved (and puts it in the Prévia).
             if (a === "save") { await save(); return; }
@@ -143,10 +167,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const vs = draft.slides || [];
     const setV = (i, patch) => set({ slides: vs.map((v, k) => (k === i ? { ...v, ...patch } : v)) });
     const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
-    const upload = async (file) => {
-        if (!file) return;
-        try { const { file_url } = await uploadFile(file); set(draft.type === "video" ? { video_url: file_url } : { image_url: file_url }); } catch (err) { c.say(err?.message || "Não foi possível copiar o arquivo."); }
-    };
+    const upload = (file) => copies.copy(file, (url) => set(draft.type === "video" ? { video_url: url } : { image_url: url }));
     // Switching to Slides or Texto shows the slides as they are now.
     const setType = (type) => {
         set({ type });

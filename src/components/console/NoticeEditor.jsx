@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { usePrefs } from "@/hooks/useUser";
 import { keryx } from "@/api/keryxClient";
-import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, useUnloadGuard } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
@@ -16,6 +15,8 @@ import { stageFromPiece } from "@/lib/console/stage";
 import { prevAfterNoticeSave, noticeOnAir } from "@/lib/console/mediaPreview";
 import { FontSelect } from "../editor/FontPicker";
 import { useConfirm } from "./ConfirmDialog";
+import { useRowFollow } from "./useRowFollow";
+import { useFileCopies } from "./useFileCopies";
 import { deleteSeveral } from "./bulkActions";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
@@ -59,31 +60,21 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     const fileRef = useRef(null);
     const fileKind = useRef(null);
 
-    const adopt = useRef(null);
-    adopt.current = (row) => { const d = noticeFields(row); setSaved(row); setWas(d); change(() => d); setDurText(formatDuration(d.duration) || "0:00"); };
+    const adopt = (row) => { const d = noticeFields(row); setSaved(row); setWas(d); change(() => d); setDurText(formatDuration(d.duration) || "0:00"); };
     useEffect(() => {
         if (isNew) return undefined;
         let alive = true;
         keryx.entities.CommunicationVideo.get(noticeId)
-            .then((row) => { if (alive) adopt.current(row); })
+            .then((row) => { if (alive) adopt(row); })
             .catch((err) => { if (alive) setError(err?.message || "Aviso não encontrado."); });
         return () => { alive = false; };
-    }, [noticeId, isNew]);
+    }, [noticeId, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const dirty = useMemo(() => Boolean(draft && was) && changedFields(was, draft).length > 0, [draft, was]);
-    // With nothing changed here the editor follows the row: another window or
-    // computer corrected it (DEZ-159). With changes, Salvar joins the two.
-    const clean = useRef(null);
-    clean.current = saved && !dirty && !busy ? saved : null;
-    useEffect(() => keryx.entities.CommunicationVideo.subscribe(({ type, id, data }) => {
-        const own = clean.current;
-        if (own && type === "update" && id === own.id && data && data.updated_date !== own.updated_date) adopt.current(data);
-    }), []);
-    // Files being copied: Salvar waits for them, leaving asks.
-    const copies = useRef(new Set());
-    const [copying, setCopying] = useState(0);
+    useRowFollow("CommunicationVideo", !dirty && !busy ? saved : null, adopt);
+    const copies = useFileCopies(c.say);
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
-    useUnloadGuard(dirty || copying > 0);
+    useUnloadGuard(dirty || copies.copying);
     const set = (patch) => change((d) => ({ ...d, ...patch }));
     // The Sequência's clips with no length of their own (an aviso saved until
     // 0.2.38 has 5 s for every file of the computer): read from the file, shown
@@ -109,10 +100,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     };
     // -> the row as saved, or null (the operator said no, or a file did not come).
     const write = async () => {
-        if (copies.current.size) {
-            c.say("Copiando o arquivo: o aviso é salvo quando terminar.");
-            if (!(await Promise.all(copies.current)).every(Boolean)) return null;
-        }
+        if (!(await copies.settle("o aviso é salvo"))) return null;
         const rows = keryx.entities.CommunicationVideo;
         const sent = draftRef.current;
         const row = !saved ? await rows.create(finish(sent)) : await saveRow({
@@ -164,22 +152,15 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     // Leaving with changes asks (Rodada C: the one guard, through the
     // Excluir question's own dialog; Esc answers "continuar").
     const leave = async (all = false) => {
-        if (dirty || copies.current.size) {
+        if (dirty || copies.running()) {
             const name = (draft.text || "").trim() || "Novo aviso";
-            const a = await ask(unsavedQuestion(copies.current.size ? `Um arquivo do aviso "${name}" ainda está sendo copiado.` : `O aviso "${name}" tem mudanças não salvas.`));
+            const a = await ask(unsavedQuestion(copies.running() ? `Um arquivo do aviso "${name}" ainda está sendo copiado.` : `O aviso "${name}" tem mudanças não salvas.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
         onClose(all);
     };
     const toPrev = () => { c.setPrev(stageFromPiece({ ...(saved || {}), ...finish(draft), id: saved?.id || "rascunho" })); c.say("Aviso na Prévia do console. Nada mudou nas telas."); };
 
-    const upload = (file, apply) => {
-        if (!file) return;
-        const copy = uploadFile(file).then(({ file_url }) => apply(file_url)).then(() => true, (err) => { c.say(err?.message || "Não foi possível copiar o arquivo."); return false; });
-        copies.current.add(copy);
-        setCopying((n) => n + 1);
-        copy.then(() => { copies.current.delete(copy); setCopying((n) => n - 1); });
-    };
     const addFile = (file) => change((d) => ({ ...d, files: [...(d.files || []), sequenceFile(file)] }));
     const fromComputer = (kind) => {
         fileKind.current = kind;
@@ -189,7 +170,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     };
     const fileChosen = (file) => {
         const kind = fileKind.current;
-        upload(file, async (url) => {
+        copies.copy(file, async (url) => {
             if (kind === "video") set({ background_video: url, files: [] });
             else if (kind === "audio") set({ background_audio: url });
             else {

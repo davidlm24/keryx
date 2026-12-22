@@ -1,7 +1,8 @@
 import React, { useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
-import { uploadFile } from "@/lib/mediaImport";
+import { useFileCopies } from "../console/useFileCopies";
+import { movedQuestion } from "@/lib/console/rowSave";
 import Icon from "../console/Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved } from "../console/kx";
 import { MenuButton } from "../console/Menu";
@@ -118,7 +119,11 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const renderer = PREF_OUTPUTS.includes(path);
     const isStream = path === "/StreamView";
 
-    const [draft, setDraft] = useState(null);
+    const [draft, setDraftState] = useState(null);
+    // The drawing as it is now, for what ends later (a copy, Salvar).
+    const latest = useRef(null);
+    const setDraft = useCallback((v) => { latest.current = typeof v === "function" ? v(latest.current) : v; setDraftState(latest.current); }, []);
+    const copies = useFileCopies(say);
     const [saved, setSaved] = useState(null);
     // Desfazer / Refazer over the drawing (audit C-33): a load, Salvar and
     // Voltar à página padrão empty it; another screen remounts the editor.
@@ -172,6 +177,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const drag = useRef(null);
     const dragFrame = useRef(0);
     const loaded = useRef(false);
+    // The design as the row had it: another window's is not replaced unasked.
+    const stored = useRef(null);
     useEffect(() => () => { if (dragFrame.current) cancelAnimationFrame(dragFrame.current); }, []);
 
     // The screen's design (its own, or the old layout_id's — designOf),
@@ -182,6 +189,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         keryx.entities.OutputPref.filter({ screen_path: path }).then(async (rows) => {
             if (!alive) return;
             const r = rows?.[0] || null;
+            stored.current = r?.design || null;
             const legacy = r && !r.design && r.layout_id ? await keryx.entities.ScreenLayout.list().catch(() => []) : [];
             const p = normalizePref(r);
             const { layout: base, own: mine } = screenDesign(path, p, legacy);
@@ -193,7 +201,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             setOwn(Boolean(base && mine));
         }).catch(() => { if (!alive) return; loaded.current = true; const seed = seedFor(path); setDraft(seed); setSaved(seed); resetHistory(seed); });
         return () => { alive = false; };
-    }, [path, isStream, resetHistory]);
+    }, [path, isStream, resetHistory, setDraft]);
 
     const dirty = useMemo(() => !sameJson(designFields(draft), designFields(saved)), [draft, saved]);
     // The Palco's and the Pastor's default drawing follows its switches
@@ -248,12 +256,17 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // old pointer migrates into the row the first time it is saved).
     const save = async () => {
         // Nothing changed: nothing written (opening the Editor never freezes a copy).
-        if (!draft || !dirty) return null;
+        if (!draft || (!dirty && !copies.running())) return null;
         setBusy(true);
         try {
-            const fields = { design: designRow(draft), layout_id: "" };
-            const next = row ? await keryx.entities.OutputPref.update(row.id, fields) : await keryx.entities.OutputPref.create({ screen_path: path, ...fields });
-            setSaved(normalizeLayout({ ...draft }));
+            if (!(await copies.settle("a tela é salva"))) { setBusy(false); return null; }
+            const drawn = latest.current;
+            const fields = { design: designRow(drawn), layout_id: "" };
+            const [had = null] = await keryx.entities.OutputPref.filter({ screen_path: path });
+            if (askCtx && !sameJson(had?.design || null, stored.current) && !(await askCtx(movedQuestion("O desenho", name)))) { setBusy(false); return null; }
+            const next = had ? await keryx.entities.OutputPref.update(had.id, fields) : await keryx.entities.OutputPref.create({ screen_path: path, ...fields });
+            stored.current = next.design || null;
+            setSaved(normalizeLayout({ ...drawn }));
             history.reset();
             setOwn(true);
             say(`${name} salva. A janela e as telas na rede já mudaram.`);
@@ -271,6 +284,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         setConfirm(null);
         try {
             if (row && own) await keryx.entities.OutputPref.update(row.id, { design: null, layout_id: "" });
+            stored.current = null;
             const seed = seedFor(path, pref);
             setDraft(seed); setSaved(seed); history.reset(seed); setSel(null); setOwn(false);
             say(`${name} voltou à página padrão.`);
@@ -285,8 +299,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
-        if (askCtx && dirty) {
-            const a = await askCtx(unsavedQuestion(`O desenho de ${name} tem mudanças não salvas.`));
+        if (askCtx && (dirty || copies.running())) {
+            const a = await askCtx(unsavedQuestion(copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
         onClose(all);
@@ -298,13 +312,14 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (askCtx && !(await askDiscard())) return;
         onSwitch?.(p);
     };
-    useUnsaved(dirty);
+    const held = dirty || copies.copying;
+    useUnsaved(held);
     useEffect(() => {
-        if (!dirty) return undefined;
+        if (!held) return undefined;
         const guard = (e) => { e.preventDefault(); e.returnValue = ""; };
         window.addEventListener("beforeunload", guard);
         return () => window.removeEventListener("beforeunload", guard);
-    }, [dirty]);
+    }, [held]);
 
     // ---- The canvas: pointer moves in % of the screen box ----
     const pct = (e) => {
@@ -560,10 +575,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         return () => cancelAnimationFrame(frame);
     }, [sel, tab, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const upload = async (file, apply) => {
-        if (!file) return;
-        try { const { file_url } = await uploadFile(file); apply(file_url); } catch (err) { say(err?.message || "Não foi possível copiar o arquivo."); }
-    };
     const pictures = media.filter((m) => (m.type === "image" || m.type === "gif") && !m.missing);
     const nameOf = (url) => media.find((m) => m.file_url === url)?.title || decodeURIComponent(String(url).split("/").pop() || "imagem");
 
@@ -666,8 +677,8 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             {screensMenu}
             <div className="col nv-l" style={colAjustes.style}>
                 <Panel caption={isStream ? "Ajustes" : tabs} actions={!isStream && !hosted && <span className="kx-count">{name}{dirty ? " · não salvo" : ""}</span>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
-                    <input ref={fileRef} type="file" hidden accept="image/*" onChange={(e) => { const el = selected; upload(e.target.files?.[0], (url) => { if (el) setProp(el.id, "url", url); setPickImage(false); }); e.target.value = ""; }} />
-                    <input ref={bgFileRef} type="file" hidden accept="image/*" onChange={(e) => { upload(e.target.files?.[0], (url) => { set({ background: { ...draft.background, image: url } }); setPickBgImage(false); }); e.target.value = ""; }} />
+                    <input ref={fileRef} type="file" hidden accept="image/*" onChange={(e) => { const el = selected; copies.copy(e.target.files?.[0], (url) => { if (el) setProp(el.id, "url", url); setPickImage(false); }); e.target.value = ""; }} />
+                    <input ref={bgFileRef} type="file" hidden accept="image/*" onChange={(e) => { copies.copy(e.target.files?.[0], (url) => { setDraft((d) => ({ ...d, background: { ...d.background, image: url } })); setPickBgImage(false); }); e.target.value = ""; }} />
                     {/* The text bar (Rodada P, P8-3 = A), fixed over the
                         column while an element that draws text is marked;
                         with several marked it dresses them all. */}
