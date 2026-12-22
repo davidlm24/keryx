@@ -81,6 +81,11 @@ test("no times marked: from the song's Início; none of it, from the top", () =>
     const bare = { ...plain, start_at: null };
     const top = send(gone, lastFromEnd(on, gone), T + 40_000, { songs: [bare] });
     assert.equal(top.audio.playback.position, 0);
+    // Marked, but passed by hand (Avanço: Não): the slide's second all the same.
+    const hand = { ...A, follow_mode: "off" };
+    const led = applyOp(send(emptyState(T), stageFromSong(hand), T, { songs: [hand] }), "content.goTo", { index: 2 }, T + 25_000);
+    const out = applyOp(led, "clear", {}, T + 30_000);
+    assert.deepEqual([led.content.follow, send(out, lastFromEnd(led, out), T + 40_000, { songs: [hand] }).audio.playback.position], [null, 40]);
     // Por tempo is the band's clock, never a second of the file.
     const band = { ...plain, follow_mode: "time", slide_seconds: 8 };
     const byTime = applyOp(send(emptyState(T), stageFromSong(band), T, { songs: [band] }), "content.goTo", { index: 1 }, T + 25_000);

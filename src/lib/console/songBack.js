@@ -45,6 +45,7 @@ export function soundBack(stage, live, now) {
     }
     const { follow, starts, intro, slides } = stage.args;
     const first = starts?.url === url ? Number(starts.at) || 0 : 0;
-    const mark = follow?.url === url && !(intro && !stage.index) ? Number(slides[stage.index]?.start) || 0 : 0;
+    // Passed by hand (Avanço: Não) its marks are still the file's; Por tempo's and the live clock's never.
+    const mark = (!follow || follow.url === url) && !(intro && !stage.index) ? Number(slides[stage.index]?.start) || 0 : 0;
     return { args: startArgs({ url, at: Math.max(first, mark) }, url) };
 }
