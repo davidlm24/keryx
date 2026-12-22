@@ -97,6 +97,15 @@ test("readItems keeps only arrays of rows with ids", () => {
     assert.equal("evil" in items, false);
 });
 
+test("readItems: the link of origin is a link of the internet, never a file of the package (DEZ-074)", () => {
+    const link = (source_url) => readItems({ media: [{ id: "m", title: "x", type: "video", file_url: "keryx-media://v.mp4", source_url }] }).media[0].source_url;
+    assert.equal(link("https://www.youtube.com/watch?v=abc"), "https://www.youtube.com/watch?v=abc");
+    assert.equal(link("keryx-media://pagina.html"), "");
+    assert.equal(link("http://127.0.0.1:7700/media/pagina.html"), "");
+    assert.equal(link({ a: 1 }), "");
+    assert.equal("source_url" in readItems({ media: [{ id: "m", title: "x" }] }).media[0], false);
+});
+
 // A package as opened: the rows of packageFor, the files the zip has.
 function opened({ drop = [] } = {}) {
     const { items, files } = packageFor({ kind: "songs", rows: songs, data: library(), mediaBase: BASE });

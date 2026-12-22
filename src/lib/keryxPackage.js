@@ -18,6 +18,7 @@
 // overwritten: a repeated row is skipped or reused, never replaced.
 
 import { songKey } from "../../shared/syncDuplicates.mjs";
+import { internetLink } from "./console/mediaInfo.js";
 import { codecOfRow, codecProblem, codecWhat, refusalSummary } from "./videoCodec.js";
 
 export const PACKAGE_FORMAT = "keryx-pacote";
@@ -237,6 +238,8 @@ export function readItems(raw, { max = 20000 } = {}) {
         const list = Array.isArray(raw?.[key]) ? raw[key] : [];
         out[key] = list.filter((r) => isPlain(r) && typeof r.id === "string" && r.id).slice(0, max);
     }
+    // "Abrir no YouTube" opens it: never a file of the package itself (DEZ-074).
+    out.media = out.media.map((m) => ("source_url" in m ? { ...m, source_url: internetLink(m.source_url) } : m));
     return out;
 }
 

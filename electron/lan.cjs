@@ -49,7 +49,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { MEDIA_PREFIX, BUNDLED_PREFIX, within, sendFile } = require("./server.cjs");
+const { MEDIA_PREFIX, BUNDLED_PREFIX, within, sendFile, mediaHeaders } = require("./server.cjs");
 const { deviceName, NAME_MAX } = require("./phoneDevices.cjs");
 
 // Pages that work from the live state and the database alone (no
@@ -749,7 +749,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 ? within(bundled, pathname.slice(BUNDLED_PREFIX.length - 1))
                 : within(media, pathname.slice(MEDIA_PREFIX.length - 1));
             if (!file) return res.writeHead(403).end();
-            return serveFile(req, res, file, { "Cache-Control": "public, max-age=31536000, immutable" });
+            return serveFile(req, res, file, { ...mediaHeaders(file), "Cache-Control": "public, max-age=31536000, immutable" });
         }
 
         if (path.extname(pathname)) {

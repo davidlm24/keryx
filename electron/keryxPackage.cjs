@@ -42,6 +42,10 @@ const FORMAT = "keryx-pacote";
 const VERSION = 1;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const ENTRY = /^(manifest\.json|items\.json|media\/|fonts\/|(media|fonts)\/[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+// Pages and scripts are never media: left out of what can be taken (the rest
+// of the package opens as always), so they never reach the media folder,
+// which is served on the app's own origin (DEZ-074, server.cjs mediaHeaders).
+const NOT_MEDIA = /\.(x?html?|xht|shtml|mht(ml)?|xml|xslt?|[cm]?js|css|json|wasm|map|webmanifest)\.*$/i;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_ITEMS_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 20000;
@@ -197,7 +201,7 @@ async function readPackage({ zipFile, maxEntries = MAX_ENTRIES, maxFile = MAX_FI
             if (size > maxFile) throw new PackageError(`O pacote tem um arquivo grande demais (${name.slice(name.indexOf("/") + 1, 60)}). Abra apenas pacotes do KERYX.`);
             total += size;
             if (total > maxTotal) throw new PackageError("O pacote é grande demais para ser do KERYX.");
-            sizes[name] = size;
+            if (!NOT_MEDIA.test(name)) sizes[name] = size;
         }
         return false;
     }, { maxEntries });

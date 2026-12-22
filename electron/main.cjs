@@ -40,6 +40,7 @@ const { installedVersions, installFromSource, SOURCES: BIBLE_SOURCES } = require
 const { createBibleSetup } = require("./bibleSetup.cjs");
 const { createConsoleZoom, zoomCommand } = require("./consoleZoom.cjs");
 const windowState = require("./windowState.cjs");
+const { isAppPage, opensOutside } = require("./appUrls.cjs");
 const { createSplash, splashEnabled } = require("./splash.cjs");
 const schema = require("./db/schema.json");
 
@@ -112,6 +113,7 @@ fs.mkdirSync(mediaDir, { recursive: true });
 
 let appUrl = "";
 let appOrigin = "";
+let mediaOrigin = ""; // the local server's: the pages' too, except under the dev server
 let mainWindow = null;
 let store = null;
 let outputs = null;
@@ -183,13 +185,11 @@ const webPreferences = {
     backgroundThrottling: false,
 };
 
-function isAppUrl(url) {
-    try {
-        return new URL(url).origin === appOrigin;
-    } catch {
-        return false;
-    }
-}
+// A page of the app, never a file of the media library, which shares its
+// origin (appUrls.cjs): what may open as a window, and whom the IPC trusts.
+const isAppUrl = (url) => isAppPage(url, appOrigin);
+// Anything else that is a link of the internet goes to the system's browser.
+const openOutside = (url) => { if (opensOutside(url, [appOrigin, mediaOrigin])) shell.openExternal(url); };
 
 // A renderer that dies or hangs reloads itself (ARCH-001): the live state is
 // held by the main process and pages ignore stale revisions, so a reload comes
@@ -276,14 +276,14 @@ function guardWindow(win) {
                 },
             };
         }
-        if (/^https?:/i.test(url)) shell.openExternal(url);
+        openOutside(url);
         return { action: "deny" };
     });
 
     webContents.on("will-navigate", (event, url) => {
         if (isAppUrl(url)) return;
         event.preventDefault();
-        if (/^https?:/i.test(url)) shell.openExternal(url);
+        openOutside(url);
     });
 
     // No free zoom in any window (audit C-91): pinch stays at 100 % (Electron's
@@ -588,6 +588,7 @@ app.whenReady().then(async () => {
 
     appUrl = DEV_URL || serverUrl;
     appOrigin = new URL(appUrl).origin;
+    mediaOrigin = new URL(serverUrl).origin;
 
     // The spellchecker reads Portuguese whatever the PC's language: on an
     // English Windows "palavrra" offered "palabra" and "palaver".
