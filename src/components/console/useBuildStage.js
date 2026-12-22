@@ -8,17 +8,17 @@ import { stageFromSong, stageFromPassage, stageFromMedia, stageFromPiece, stageF
 import { mediaOfFile, songForTake } from "@/lib/console/mediaTakes";
 import { goneSay } from "@/lib/console/cultoFiles";
 
-export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], media = [] }) {
+export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], media = [], materialMedia = media }) {
     return useCallback(async (item, index, { interactive = true } = {}) => {
         const ref = { serviceItemId: item.id, serviceItemIndex: index, serviceId };
         const type = String(item.type || "").toUpperCase();
-        if (["SONG", "AUDIO", "VIDEO"].includes(type) && (loaded?.songs === false || loaded?.media === false)) {
+        if (["SONG", "AUDIO", "VIDEO", "MATERIAL"].includes(type) && (loaded?.songs === false || loaded?.media === false)) {
             throw new Error("Aguarde a leitura das músicas e dos arquivos.");
         }
         if (type === "SECTION") throw new Error(`"${item.title}" é uma seção da setlist.`);
         // The row it points at; one deleted meanwhile is said by the item's name.
         const rowOf = (entity) => keryx.entities[entity].get(item.contentId).catch((err) => { throw err?.status === 404 ? new Error(goneSay(item)) : err; });
-        if (type === "MATERIAL") { const s = stageFromMaterial(await rowOf("BibleMaterial")); return { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...ref } } }; }
+        if (type === "MATERIAL") { const s = stageFromMaterial(await rowOf("BibleMaterial"), materialMedia); return { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...ref } } }; }
         if (type === "ANNOUNCEMENT" && item.contentId) { const s = stageFromPiece(await rowOf("CommunicationVideo")); return { ...s, args: { ...s.args, ref } }; }
         if (type === "SONG") {
             const song = songs.find((entry) => entry.id === item.contentId) || await rowOf("Song");
@@ -43,5 +43,5 @@ export function useBuildStage({ serviceId, themes, fitFor, loaded, songs = [], m
         if (type === "TIMER") { const s = stageFromTool("timer", { seconds: item.duration || 300 }); return { ...s, args: { ...s.args, ref } }; }
         const s = stageFromText(item.title || "Texto", item.notes || item.title || "", fitFor("text"));
         return { ...s, args: { ...s.args, ref } };
-    }, [serviceId, themes, fitFor, loaded?.songs, loaded?.media, songs, media]);
+    }, [serviceId, themes, fitFor, loaded?.songs, loaded?.media, songs, media, materialMedia]);
 }

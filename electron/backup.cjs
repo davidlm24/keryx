@@ -28,6 +28,9 @@ const dayOf = (name) => (/^keryx-(\d{4}-\d{2}-\d{2})/.exec(name) || ["", ""])[1]
 
 const pad = (n) => String(n).padStart(2, "0");
 const dayStamp = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+// "20261220-213015": the name of what is set aside (before-import-…). The
+// operator reads it, so it is the church's time too, never UTC (DEZ-327).
+const timeStamp = (date) => `${dayStamp(date).replaceAll("-", "")}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 
 function listBackups(dir) {
     let names;
@@ -219,4 +222,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, prepareBackup, isFull, dayOf, dayStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, prepareBackup, isFull, dayOf, dayStamp, timeStamp, mirrorMedia, mirrorStats };

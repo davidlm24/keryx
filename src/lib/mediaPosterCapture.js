@@ -74,6 +74,26 @@ export function capturePoster(url) {
     });
 }
 
+// An audio file's length in seconds, from an element that is never on the page.
+export function readLength(url) {
+    return new Promise((resolve, reject) => {
+        const audio = document.createElement("audio");
+        const finish = (fn, value) => {
+            clearTimeout(timer);
+            audio.onloadedmetadata = null;
+            audio.onerror = null;
+            audio.removeAttribute("src");
+            audio.load();
+            fn(value);
+        };
+        const timer = setTimeout(() => finish(reject, new Error("O áudio demorou demais para abrir.")), TIMEOUT_MS);
+        audio.onloadedmetadata = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? finish(resolve, audio.duration) : finish(reject, new Error("O áudio não diz a duração.")));
+        audio.onerror = () => finish(reject, new Error("Não foi possível abrir o áudio."));
+        audio.preload = "metadata";
+        audio.src = url;
+    });
+}
+
 // A picture made small (owner 2026-10-23): at most 480 px, as WebP (it keeps
 // a logo's transparency). Asked for in CORS mode, as the video above.
 // -> { blob, duration: 0 }
@@ -140,4 +160,9 @@ export function stillIsDark(url) {
         img.onerror = () => resolve(null);
         img.src = url;
     });
+}
+
+// An audio row's length, written once (needsLength). -> the updated row
+export async function saveLength(row) {
+    return keryx.entities.Media.update(row.id, { duration: Math.round(await readLength(row.file_url)) || 1 });
 }

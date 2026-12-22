@@ -4,6 +4,7 @@ import {
     packageFor, packageManifest, packageFileName, lyricsJson, readItems, openPlan, importSteps, rewriteRow,
     sameFileCandidates, storeForm, copyName, fileOf, filesOfRow, urlOf, formatBytes, MAX_PACKAGE_FILE,
 } from "@/lib/keryxPackage";
+import { localDate } from "@/lib/console/serviceDefaults";
 import { readVideoCodec, codecProblem, codecFields, VIDEO_NAME } from "@/lib/videoCodec";
 
 // The KERYX package, the page's side (src/lib/keryxPackage.js has the
@@ -64,7 +65,8 @@ export async function preparePackage(kind, rows) {
     return { pkg, bytes, missing, tooBig };
 }
 
-async function appVersion() {
+// The KERYX that writes a file (the .keryx package, the outputs' settings).
+export async function appVersion() {
     try {
         const res = await window.keryxDesktop?.system?.call("info");
         return res?.data?.version || "";
@@ -86,7 +88,7 @@ export function writeLyrics(songs) {
     const blob = new Blob([lyricsJson(songs)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = songs.length === 1 ? packageFileName("songs", songs).replace(/\.keryx$/, ".json") : `keryx_musicas_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = songs.length === 1 ? packageFileName("songs", songs).replace(/\.keryx$/, ".json") : `keryx_musicas_${localDate(new Date())}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

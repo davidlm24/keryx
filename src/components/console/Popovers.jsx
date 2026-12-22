@@ -521,7 +521,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
         return { key: `p${p.id}`, icon: "megaphone", title: p.title || p.text, meta: "Aviso", pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null };
     });
     const school = rank(data.materials || [], (m) => [m.title, m.subject, m.class_name]).map((m) => {
-        const st = () => stageFromMaterial(m);
+        const st = () => stageFromMaterial(m, data.materialMedia);
         return { key: `e${m.id}`, icon: materialIcon(m.type), title: m.title, meta: [m.subject, materialMeta(m)].filter(Boolean).join(" · "), pick: () => onPrepare(st()), send: onSend ? () => onSend(st()) : null, get add() { return toSetlist(st()); } };
     });
     const setlist = rank(items, (it) => [it.title]).map((it) => {

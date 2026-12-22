@@ -330,7 +330,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     }
 
     async function exportAll(event) {
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = backup.dayStamp(new Date());
         const { canceled, filePath } = await dialog.showSaveDialog(parentWindow(event), {
             title: "Exportar tudo do KERYX",
             defaultPath: `keryx-exportacao-${stamp}.zip`,
@@ -353,7 +353,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 
         // Validate and unpack first, so a bad file is reported before anything is decided.
         const staged = await archive.stageImport({ zipFile: filePaths[0], dataDir });
-        const exported = String(staged.manifest.exportedAt || "").slice(0, 10) || "data desconhecida";
+        const at = new Date(staged.manifest.exportedAt || "");
+        const exported = Number.isNaN(at.getTime()) ? "data desconhecida" : at.toLocaleDateString("pt-BR");
         const holds = `O arquivo tem ${plural(staged.media, "arquivo", "arquivos")} de mídia (exportado em ${exported}).\n\n`;
         const synced = await askSync(event, "import", "", holds);
         if (synced === false) {
@@ -505,7 +506,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     }
 
     async function diagnostics(event) {
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = backup.dayStamp(new Date());
         const { canceled, filePath } = await dialog.showSaveDialog(parentWindow(event), {
             title: "Salvar diagnóstico",
             defaultPath: `keryx-diagnostico-${stamp}.zip`,

@@ -41,3 +41,15 @@ test("leadStart: a little before the sound, or why not", () => {
     assert.ok(leadStart(LEAD_MIN - 0.01).why.includes("já começa"));
     assert.ok(leadStart(null).why);
 });
+
+test("canReadWave: what fits the console's memory, the file and its samples together (DEZ-204)", async () => {
+    const { canReadWave, MAX_SOUND_S } = await import("./waveform.js");
+    assert.equal(canReadWave({ duration: 240, size: 60e6 }), true, "a song's clip");
+    assert.equal(canReadWave({ duration: 300, size: 500e6 }), true, "a heavy one");
+    assert.equal(canReadWave({ duration: MAX_SOUND_S, size: 20e6 }), true);
+    assert.equal(canReadWave({ duration: MAX_SOUND_S + 1, size: 20e6 }), false, "a long MP3 is small and decodes to gigabytes");
+    assert.equal(canReadWave({ duration: 180, size: 1.5e9 }), false, "a short 4K clip fills the memory by itself");
+    assert.equal(canReadWave({ duration: 0, size: 60e6 }), true, "a length nobody knows");
+    assert.equal(canReadWave({ duration: 0, size: 600e6 }), false);
+    assert.equal(canReadWave({}), true, "nothing known: as before");
+});

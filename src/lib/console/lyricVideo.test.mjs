@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exportBlock, videoLength, jobLine } from "./lyricVideo.js";
+import { exportBlock, videoLength, jobLine, savedSay } from "./lyricVideo.js";
 
 const song = { title: "Hino", audio_url: "http://127.0.0.1:7700/media/p.mp3", duration: 210, slides: [{ text: "a", start: 10 }] };
 
@@ -57,4 +57,9 @@ test("frameState: the slides drop the intro flag the reducer stamped; bg follows
     assert.equal(bg.content.intro, true);
     assert.equal(bg.content.introMode, "title");
     assert.equal(currentSlide(bg.content), null, "the intro view: the renderer draws the title, not a slide");
+});
+
+test("savedSay: where the video is, and why it is not under the name chosen (DEZ-090)", () => {
+    assert.equal(savedSay({ out: "C:\\V\\Canto.mp4", beside: false }), "Vídeo com a letra salvo: C:\\V\\Canto.mp4");
+    assert.match(savedSay({ out: "C:\\V\\Canto (2).mp4", beside: true }), /aberto em outro programa.*Canto \(2\)\.mp4$/);
 });

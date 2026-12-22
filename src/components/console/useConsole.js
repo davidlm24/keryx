@@ -9,7 +9,7 @@ import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
-import { useBackgroundPrefs, useMediaRows, useThemes } from "./useConsoleData";
+import { useBackgroundPrefs, useMediaRows, useSongRows, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -25,7 +25,7 @@ import { withTransitions } from "@/lib/console/transitions";
 import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
-import { pagesProgressOf } from "@/hooks/usePagesBackfill";
+import { pagesProgressOf, wantPages } from "@/hooks/usePagesBackfill";
 import { useUser, usePrefs, getPrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
@@ -473,6 +473,7 @@ export function useConsole() {
         const live = keryx.live.current() || liveRef.current;
         const locked = Boolean(live?.locked);
         const block = sendBlock(stage, { locked, pending, progress: pagesProgressOf(stage?.args?.id) });
+        if (block?.code === "blocked") wantPages(`send ${stage.args?.id}`, [stage.args?.id]);
         if (block) return refused(block);
         // A slide of an item no longer on air (it goes from the Prévia by itself).
         if (stage.airSlide && stage.airAt && stage.airAt !== live?.content?.startedAt) return refused({ status: 409, message: "O item no ar mudou." });
@@ -539,12 +540,12 @@ export function useConsole() {
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
     // something on air is what the lock refuses. `kept`: what a song's Fim
     // left on air (undoEndOps).
-    const mediaRows = useRef(null);
-    mediaRows.current = useMediaRows();
+    const startRows = useRef([]);
+    startRows.current = [useMediaRows(), useSongRows()];
     const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoEndOps(before, endedAt, kept, startLookup(mediaRows.current)));
+            await liveOps(undoEndOps(before, endedAt, kept, startLookup(...startRows.current)));
             say(undoneSay(before, kept));
         } catch { /* liveOps said why */ }
     }, [locked, liveOps, say]);

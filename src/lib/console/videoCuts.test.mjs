@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snapToCut, snapWord, cutsInRange, cutsPlan, cutsBand, cutsCount, cutsWhy, SNAP } from "./videoCuts.js";
+import { snapToCut, snapWord, cutsInRange, cutsPlan, cutsBand, cutsCount, cutsWhy, SNAP, CROP_START, CROP_MIN, cropDrag, cropKey, cropWords } from "./videoCuts.js";
 
 const cut = (t, score = 0.01) => ({ t, score });
 
@@ -114,4 +114,53 @@ test("cutsCount and cutsWhy", () => {
     assert.match(cutsWhy({ ...ok, bridge: false }), /computador/);
     assert.match(cutsWhy({ ...ok, ffmpeg: false }), /ffmpeg/);
     assert.match(cutsWhy({ ...ok, failed: true }), /reproduzir/);
+});
+
+test("the band counts the cuts Usar os cortes will use: between the Início and the Fim (DEZ-124)", () => {
+    // Two title cards before the Início, then one cut per slide or fewer.
+    const read = [2, 5, ...Array.from({ length: 10 }, (_, i) => 12 + i * 8)].map((t) => ({ t, score: 0.5 }));
+    for (const range of [{ from: 10 }, { from: null, to: 60 }, { from: 10, to: 60 }, {}]) {
+        const here = cutsInRange(read, range);
+        for (const count of [6, 10, 12]) assert.equal(cutsBand(here.length, count, { read: read.length }).kind, cutsPlan(here, count).kind);
+    }
+    // None of them there: never "the picture does not change", and nothing to use.
+    const none = cutsBand(cutsInRange(read, { from: 200 }).length, 12, { read: read.length });
+    assert.equal(none.kind, "none");
+    assert.equal(none.title, "Nenhum corte entre o Início e o Fim");
+    assert.match(none.text, /^O vídeo tem 12 cortes, fora desse trecho\./);
+    assert.deepEqual([none.use, none.crop], ["", false]);
+    assert.match(cutsBand(0, 12, { read: 1, cropped: true }).text, /^O vídeo tem 1 corte na faixa do texto, fora desse trecho\./);
+    // None read at all: the words it had.
+    assert.equal(cutsBand(0, 12, { read: 0 }).title, "O vídeo não troca a imagem de repente");
+});
+
+const near = (a, b) => { for (const k of ["x", "y", "w", "h"]) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k}: ${a[k]} ≠ ${b[k]}`); };
+const inside = (c) => c.x >= 0 && c.y >= 0 && c.w >= CROP_MIN - 1e-9 && c.h >= CROP_MIN - 1e-9 && c.x + c.w <= 1 + 1e-9 && c.y + c.h <= 1 + 1e-9;
+
+test("cropDrag: the body moves it, a corner resizes it, never out of the picture", () => {
+    const from = { x: 0.2, y: 0.6, w: 0.5, h: 0.3 };
+    near(cropDrag(from, "move", 0.1, -0.1), { ...from, x: 0.3, y: 0.5 });
+    near(cropDrag(from, "move", 9, 9), { ...from, x: 0.5, y: 0.7 });
+    near(cropDrag(from, "se", 0.1, 0.05), { ...from, w: 0.6, h: 0.35 });
+    near(cropDrag(from, "nw", 0.1, 0.1), { x: 0.3, y: 0.7, w: 0.4, h: 0.2 });
+    for (const part of ["move", "nw", "ne", "sw", "se"]) for (const d of [-9, 9]) assert.ok(inside(cropDrag(from, part, d, d)), `${part} ${d}`);
+});
+
+test("cropKey: the arrows move the band, Alt + the arrows change its size (DEZ-221)", () => {
+    const at = { x: 0.2, y: 0.6, w: 0.5, h: 0.3 };
+    const key = (k, more = {}) => cropKey({ key: k, ...more }, at);
+    near(key("ArrowLeft"), { ...at, x: 0.19 });
+    near(key("ArrowRight", { shiftKey: true }), { ...at, x: 0.25 });
+    near(key("ArrowUp"), { ...at, y: 0.59 });
+    // The size, from the top left corner, which stays.
+    near(key("ArrowRight", { altKey: true }), { ...at, w: 0.51 });
+    near(key("ArrowLeft", { altKey: true, shiftKey: true }), { ...at, w: 0.45 });
+    near(key("ArrowDown", { altKey: true }), { ...at, h: 0.31 });
+    near(key("ArrowUp", { altKey: true }), { ...at, h: 0.29 });
+    // At the edges it stops, and never folds.
+    near(cropKey({ key: "ArrowRight", altKey: true }, { x: 0.5, y: 0, w: 0.5, h: 0.5 }), { x: 0.5, y: 0, w: 0.5, h: 0.5 });
+    near(cropKey({ key: "ArrowUp", altKey: true }, { x: 0, y: 0, w: 0.5, h: CROP_MIN }), { x: 0, y: 0, w: 0.5, h: CROP_MIN });
+    for (const other of [key("Enter"), key("a"), key("ArrowLeft", { ctrlKey: true })]) assert.equal(other, null);
+    assert.ok(inside(CROP_START));
+    assert.equal(cropWords(CROP_START), "10 % da esquerda, 58 % do alto, largura 80 %, altura 28 %");
 });

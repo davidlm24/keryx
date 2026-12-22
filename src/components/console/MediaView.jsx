@@ -2,7 +2,7 @@ import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import { editsInWindow, editorTitle, editSummary } from "@/lib/console/mediaEdit";
-import { tileUrl } from "@/lib/mediaPoster";
+import { needsLength, tileUrl } from "@/lib/mediaPoster";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field, Empty, WinBar, SelectManyBtn, RowMark } from "./kx";
@@ -10,11 +10,12 @@ import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
 import { usePackages } from "./packages";
-import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats, rememberMadeHere } from "@/lib/mediaImport";
+import { mediaLength } from "@/lib/mediaLength";
 import { useDropTarget } from "./FileDrop";
 import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
-import { codecFields } from "@/lib/videoCodec";
+import { locatedPatch, locatedSay } from "@/lib/console/mediaLocate";
 import { playsInSequence } from "@/lib/presentation";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
@@ -309,22 +310,13 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         try {
             // A video that may freeze is refused here too (uploadFile).
             const { file_url, codec } = await uploadFile(file);
-            // The old still and codec go with the old file: the console takes
-            // a new still, and the codec is the new file's (read now, else
-            // cleared for the backfill).
-            const patch = { file_url, thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...codecFields(codec) };
-            const linked = syncedSongsForMedia(m, songs);
-            if (!linked.length) await keryx.entities.Media.update(m.id, patch);
-            else {
-                // Read again after the copy (it may take minutes): a row written
-                // meanwhile (the star, a still, another computer) refused the new file.
-                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => keryx.entities.Song.get(song.id))]);
-                await keryx.entities.Media.saveTimeline([
-                    { entity: "Media", id: m.id, stamp: row.updated_date, patch },
-                    ...tied.filter((song) => song.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
-                ]);
-            }
-            c.say(`${m.title}: arquivo encontrado.`);
+            const duration = m.type === "video" || m.type === "audio" ? await mediaLength(file_url) : 0;
+            const patch = locatedPatch(m, { file_url, codec, duration });
+            // The songs, avisos, themes, cultos… that name the lost file follow it.
+            const { moved } = await keryx.entities.Media.relocate(m.id, patch, { from: m.file_url, to: file_url });
+            // Its pages are made again now, with something on air too, as those of a PDF sent here.
+            if (m.type === "pdf") rememberMadeHere(m.id);
+            c.say(locatedSay(m.title, moved));
         } catch (err) { fail(err); }
     };
     // A file's length, read once from the file itself when the row has none.
@@ -430,7 +422,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                                         {m.type === "video" && !isYouTube(m) && !m.missing && (m.thumbnail_url && m.duration > 0 && !m.posterSyncing
                                             ? <img src={m.thumbnail_url} alt="" loading="lazy" />
                                             : <video src={`${m.file_url}#t=1`} preload="metadata" muted onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />)}
-                                        {m.type === "audio" && !m.missing && <audio src={m.file_url} preload="metadata" onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />}
+                                        {needsLength(m) && <audio src={m.file_url} preload="metadata" onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />}
                                         {m.type === "pdf" && !m.missing && m.thumbnail_url && !m.posterSyncing && <img src={m.thumbnail_url} alt="" loading="lazy" />}
                                         {!hasPoster(m) && (
                                             <span className={`mv-th-t ${m.missing && !m.syncing ? "is-warn" : ""}`}>{m.syncing ? <><Icon name="download" size={22} />Baixando…</> : m.missing ? "Arquivo não encontrado" : <><Icon name={mediaIcon(m)} size={22} />{isYouTube(m) ? "YouTube" : KIND[m.type]}</>}</span>

@@ -6,7 +6,7 @@
 // Pure Node (no Electron), so it is unit tested.
 const fs = require("node:fs");
 const path = require("node:path");
-const { WORK } = require("./lyricVideo.cjs");
+const { WORK, HALF_NOTE, HALF } = require("./lyricVideo.cjs");
 
 // mediaImport.cjs's temporary name: ".<uuid>[.ext].partial". The sync's own
 // (".<file>.sync.partial") goes on from where it stopped: never touched.
@@ -17,13 +17,19 @@ const TEMP_AGE_MS = 24 * 3600 * 1000;
 
 const list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
 
+// The half video an export left beside the place the church chose, by the note
+// in its temp folder; only a name the export gives, never the church's own.
+function halfVideo(dir) {
+    try { const half = fs.readFileSync(path.join(dir, HALF_NOTE), "utf8"); return path.isAbsolute(half) && HALF.test(half) && fs.existsSync(half) ? [half] : []; } catch { return []; }
+}
+
 // -> how many things went.
 function cleanLeftovers({ dataDir, mediaDir, tmpDir, now = Date.now(), log = () => {} }) {
     const old = (dir) => { try { const st = fs.statSync(dir); return st.isDirectory() && now - st.mtimeMs > TEMP_AGE_MS; } catch { return false; } };
     const found = [
         ...list(mediaDir).filter(halfImport).map((n) => path.join(mediaDir, n)),
         ...[path.join(dataDir, "youtube", "dl"), path.join(dataDir, "gerar-anexos")].flatMap((dir) => list(dir).map((n) => path.join(dir, n))),
-        ...list(tmpDir).filter((n) => n.startsWith(WORK)).map((n) => path.join(tmpDir, n)).filter(old),
+        ...list(tmpDir).filter((n) => n.startsWith(WORK)).map((n) => path.join(tmpDir, n)).filter(old).flatMap((dir) => [...halfVideo(dir), dir]),
     ];
     let gone = 0;
     for (const file of found) {

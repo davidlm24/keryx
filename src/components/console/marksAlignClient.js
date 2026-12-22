@@ -4,40 +4,50 @@
 // SyncTimeline.jsx — whose cache keeps only the peaks, so the samples are
 // decoded here once more), then the harmony in a worker
 // (audioAlign.worker.js), so the page keeps playing. Console only.
-import { ALIGN_SR, mixDown } from "@/lib/console/audioAlign";
+import { ALIGN_SR, mixDown } from "../../lib/console/audioAlign.js";
+import { readSound } from "../../lib/console/soundFile.js";
 
-// The last two files decoded (the reference and the playback of a page).
+// The last two files decoded (the reference and the playback of a page),
+// until the page closes (forgetDecoded): a song's samples are 26 MB.
 const DECODED = new Map();
-export async function decodeMono(url) {
+export const forgetDecoded = () => DECODED.clear();
+async function decodeMono(url, { signal } = {}) {
     if (DECODED.has(url)) return DECODED.get(url);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buf = await res.arrayBuffer();
-    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const audio = await new Ctx(1, 1, ALIGN_SR).decodeAudioData(buf);
+    const audio = await readSound(url, ALIGN_SR, { signal });
     const mono = mixDown(Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i)));
     DECODED.set(url, mono);
     while (DECODED.size > 2) DECODED.delete(DECODED.keys().next().value);
     return mono;
 }
 
+const alignWorker = () => new Worker(new URL("../../lib/console/audioAlign.worker.js", import.meta.url), { type: "module" });
+
 // One run: the reference's marks carried to the playback.
 // -> { promise (audioAlign's mapMarks result), cancel }. A file that cannot
-// be read rejects with { unreadable: <its url> }.
-export function runAlign({ refUrl, playUrl, starts, onProgress }) {
+// be read rejects with { unreadable: <its url>, long: it is too long };
+// `cancel` stops whatever it is at, the download too (DEZ-128), and rejects
+// with { cancelled: true } unless the worker was already at it (then it
+// answers nothing). `decode` and `makeWorker` are for the test.
+export function runAlign({ refUrl, playUrl, starts, onProgress, decode = decodeMono, makeWorker = alignWorker }) {
     let worker = null;
-    let cancelled = false;
+    const stop = new AbortController();
+    const read = async (url) => {
+        try {
+            const mono = await decode(url, { signal: stop.signal });
+            if (!stop.signal.aborted) return mono;
+        } catch (err) {
+            if (!stop.signal.aborted) throw Object.assign(new Error("unreadable"), { unreadable: url, long: err?.long === true });
+        }
+        throw Object.assign(new Error("cancelled"), { cancelled: true });
+    };
     const promise = (async () => {
-        const read = async (url) => { try { return await decodeMono(url); } catch { throw Object.assign(new Error("unreadable"), { unreadable: url }); } };
         onProgress?.(0);
         const ref = await read(refUrl);
-        if (cancelled) throw Object.assign(new Error("cancelled"), { cancelled: true });
         onProgress?.(0.08);
         const play = await read(playUrl);
-        if (cancelled) throw Object.assign(new Error("cancelled"), { cancelled: true });
         onProgress?.(0.15);
         return new Promise((resolve, reject) => {
-            worker = new Worker(new URL("../../lib/console/audioAlign.worker.js", import.meta.url), { type: "module" });
+            worker = makeWorker();
             worker.onmessage = (e) => {
                 const m = e.data || {};
                 if (m.progress !== undefined) onProgress?.(0.15 + 0.85 * m.progress);
@@ -51,6 +61,6 @@ export function runAlign({ refUrl, playUrl, starts, onProgress }) {
             worker.postMessage({ ref: a, play: b, starts, sr: ALIGN_SR }, [a.buffer, b.buffer]);
         });
     })();
-    const cancel = () => { cancelled = true; worker?.terminate(); };
+    const cancel = () => { stop.abort(); worker?.terminate(); };
     return { promise, cancel };
 }

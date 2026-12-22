@@ -1,7 +1,7 @@
 // The drafts kept on this computer while an editor has unsaved changes
 // (useDraftRecovery.jsx: localStorage `keryx.draft.1.<id>.<window>` = { stamp,
 // data, at }): which one a page offers back when it opens. The stamp is the
-// revision of what was being edited (songRevision, mediaRevision), never a
+// revision of what was being edited (songRevision, timelineStamp), never a
 // row's updated_date: sending the song on air changes that, and the draft was
 // then never offered nor thrown away (audit 2026-12-22, DEZ-138). Pure,
 // tested (draftRecovery.test.mjs).
@@ -34,6 +34,25 @@ export function pickDraft(entries, { prefix, own, stamp, now, older = false }) {
     }
     return { offer, drop };
 }
+
+// The offer as a question on opening, for the editors with no band for it (the
+// aviso, the material, the theme, a screen's drawing: DEZ-361). `what` names it
+// ('O aviso "Conferência"'); `older`: what to say of a draft made on another
+// revision. It opens on Agora não (Descartar cannot be taken back), and Esc is
+// that too: the draft stays for the next time. Answers "save" (recuperar),
+// true (descartar) or false.
+export const draftQuestion = (what, offer, older = "") => ({
+    title: "Recuperar rascunho?",
+    text: `${what} tem um rascunho de ${new Date(offer.at).toLocaleString("pt-BR")} que não chegou a ser salvo.${offer.moved && older ? ` ${older}` : ""}`,
+    save: "Recuperar rascunho", ok: "Descartar rascunho", no: "Agora não",
+});
+
+// What a page's change does to its draft: written while there is something
+// unsaved, thrown away once there is not. `hold`: what is on the page now
+// waits for the operator's answer (Marcar os tempos, marks brought in and
+// still dashed), so the draft stays as it was before it — it was thrown away,
+// and a crash then lost everything done by hand (DEZ-127).
+export const draftStep = ({ dirty, hold = false }) => (hold ? "keep" : dirty ? "write" : "clear");
 
 // Keeping them: every key typed wrote the whole song to localStorage, on the
 // thread that draws the letter (audit 2026-12-22, PERF-017). The last one put

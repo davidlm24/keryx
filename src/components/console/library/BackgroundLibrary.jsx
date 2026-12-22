@@ -6,6 +6,7 @@ import { useMultiSelect } from "../useMultiSelect";
 import { useDialogFocus, useDialogStart } from "../useDialogFocus";
 import { pickedOf } from "@/lib/console/multiSelect";
 import { backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "@/lib/console/bulkDelete";
+import { backgroundUse, bringable, broughtBack } from "@/lib/console/backgroundUse";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import VideoStill from "@/components/screen/VideoStill";
 import CodecMark from "@/components/console/CodecMark";
@@ -108,26 +109,43 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const confirm = useConfirm();
     const what = (b) => (b.kind === "video" ? "o vídeo de fundo" : "a imagem de fundo");
     const gone = (b) => { if (sel?.value === b.url) setSel(null); };
+    // Who still shows a background, read from the store when it is asked: its
+    // settings stay, hidden, while something does (backgroundUse.js, DEZ-380).
+    const usesNow = async () => {
+        const all = (name) => keryx.entities[name].list().catch(() => null);
+        const [themeRows, services, templates, pieces, materials, user] = await Promise.all([all("ProjectionTheme"), all("Service"), all("ServiceTemplate"), all("CommunicationVideo"), all("BibleMaterial"), keryx.auth.me().catch(() => null)]);
+        return backgroundUse({ themes: themeRows, services, templates, pieces, materials, user, lives: [keryx.live.current(), keryx.live.real?.()] });
+    };
+    const HIDE = { hidden: true, favorite: false };
+    const prefsLeave = async ({ drop, hide }) => {
+        for (const id of drop) await keryx.entities.BackgroundPref.delete(id).catch(() => {});
+        for (const id of hide) await keryx.entities.BackgroundPref.update(id, HIDE).catch(() => {});
+    };
+    const untrack = async (b, uses) => {
+        if (!b.pref?.id) return;
+        await (uses.inUse(b.url) ? keryx.entities.BackgroundPref.update(b.pref.id, HIDE) : keryx.entities.BackgroundPref.delete(b.pref.id));
+    };
     const act = {
         exclude: async (b) => {
-            if (!(await confirm({ title: `Excluir ${what(b)}?`, text: `"${b.name}" vem com o KERYX e sai da biblioteca de vez. Para usar de novo, traga a imagem do computador.`, ok: "Excluir", danger: true }))) return;
+            const uses = (await usesNow()).say([b.url]);
+            if (!(await confirm({ title: `Excluir ${what(b)}?`, text: [`"${b.name}" vem com o KERYX e sai da biblioteca de vez. Para usar de novo, traga a imagem do computador.`, uses].filter(Boolean).join(" "), ok: "Excluir", danger: true }))) return;
             await save(b, { hidden: true, favorite: false }, "Fundo excluído.");
             gone(b);
         },
         delete: async (b) => {
-            if (!(await confirm(deleteQuestion(what(b), b.name)))) return;
+            if (!(await confirm(deleteQuestion(what(b), b.name, (await usesNow()).say([b.url]))))) return;
             try {
                 await keryx.entities.Media.delete(b.mediaId);
                 // Its settings go with it, unless another copy of the file is
                 // still a background: a Mídia picture with a BackgroundPref
                 // would come back here on its own.
-                if (b.pref?.id && !backgroundMedia.some((m) => m.id !== b.mediaId && m.file_url === b.url)) await keryx.entities.BackgroundPref.delete(b.pref.id);
+                await prefsLeave(prefsAfterDelete([b], backgroundMedia, (await usesNow()).inUse));
                 gone(b);
                 c.say("Fundo excluído.");
             } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
         },
         untrack: async (b) => {
-            try { if (b.pref?.id) await keryx.entities.BackgroundPref.delete(b.pref.id); gone(b); c.say(`"${b.name}" saiu dos fundos. Continua na Mídia.`); } catch (err) { c.say(err?.message || "Não foi possível tirar dos fundos."); }
+            try { await untrack(b, await usesNow()); gone(b); c.say(`"${b.name}" saiu dos fundos. Continua na Mídia.`); } catch (err) { c.say(err?.message || "Não foi possível tirar dos fundos."); }
         },
     };
     const ACTION = {
@@ -202,14 +220,16 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
 
     // Trazer da Mídia: the Mídia's images or videos of this tab not already
     // here; a click copies the row (the same file) into the backgrounds.
-    const ownUrls = new Set(list.map((b) => b.url));
-    const mediaOfTab = media.filter((m) => m.type === tab && m.file_url && !m.missing && !/youtu/.test(m.file_url) && !ownUrls.has(m.file_url));
+    const mediaOfTab = bringable(media, list, tab);
     const bring = async (m) => {
         // A video that may freeze stays out of the backgrounds (Rodada O, O11 = B).
         const bad = m.type === "video" && codecHint(codecOfRow(m));
         if (bad) { c.say(bad); return; }
         try {
             await keryx.entities.Media.create({ title: m.title || "Fundo", type: m.type, file_url: m.file_url, category: "background", duration: m.duration || 0 });
+            // Taken out before while something used it: its settings show again.
+            const was = broughtBack(list, m.file_url);
+            if (was) await save(was, { hidden: false });
             setView("grid");
             setSel({ kind: m.type, value: m.file_url });
             c.say(`"${m.title || "Arquivo"}" está nos fundos.`);
@@ -263,7 +283,8 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     // whose settings could not go is not said to have left.
     const removeMany = async (rows = picked) => {
         const plan = backgroundRemoval(rows);
-        const question = backgroundQuestion(plan);
+        const going = [...plan.exclude, ...plan.delete, ...plan.untrack];
+        const question = backgroundQuestion(plan, (await usesNow()).say(going.map((b) => b.url)));
         if (!question) return;
         if (!(await confirm(question))) return;
         const done = { exclude: 0, delete: 0, untrack: 0, failed: 0 };
@@ -275,13 +296,14 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                 if (ok) { done[kind]++; left.push(b); } else done.failed++;
             }
         };
+        const uses = await usesNow();
         // Through the library's own save (useSaveBackgroundPref): a single
         // action racing this one never makes a second BackgroundPref row.
         await each("exclude", plan.exclude, (b) => save(b, { hidden: true, favorite: false }));
         const deleted = [];
         await each("delete", plan.delete, async (b) => { await keryx.entities.Media.delete(b.mediaId); deleted.push(b); });
-        for (const id of prefsAfterDelete(deleted, backgroundMedia)) await keryx.entities.BackgroundPref.delete(id).catch(() => {});
-        await each("untrack", plan.untrack, (b) => (b.pref?.id ? keryx.entities.BackgroundPref.delete(b.pref.id) : true));
+        await prefsLeave(prefsAfterDelete(deleted, backgroundMedia, uses.inUse));
+        await each("untrack", plan.untrack, (b) => untrack(b, uses));
         if (sel && left.some((b) => b.url === sel.value)) setSel(null);
         ms.clear();
         c.say(backgroundSay(done));

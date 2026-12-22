@@ -1056,7 +1056,8 @@
             "key": "value",
             "vocal": "value",
             "file_url": "value",
-            "duration": "value"
+            "duration": "value",
+            "title": "value"
           }
         },
         "take_id": {

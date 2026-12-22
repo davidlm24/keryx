@@ -35,6 +35,8 @@ const clamp = (v, [lo, hi]) => {
 //   media  a Mídia picture set up as a background before the libraries were
 //          separate (it only has a BackgroundPref): Tirar dos fundos drops
 //          that row, the Mídia keeps the file
+// While a theme, a culto or the screens still show one of these two, its
+// BackgroundPref stays, hidden, for its look (backgroundUse.js).
 export const ORIGINS = ["keryx", "own", "media"];
 
 // Every background with its settings: bundled ({ id, url, category, name? })
@@ -84,7 +86,8 @@ export function visibleBackgrounds(list, { only, except } = {}) {
 // every background can leave the library, the factory ones included):
 //   "exclude"  a factory photo leaves the library for good (hidden)
 //   "delete"   the church's own file: its Media row is deleted
-//   "untrack"  a Mídia picture: Tirar dos fundos (its BackgroundPref goes)
+//   "untrack"  a Mídia picture: Tirar dos fundos (its BackgroundPref goes,
+//              or hides while something still shows it)
 // One already excluded (an old Oculto too) is never listed: nothing to offer.
 export function backgroundActions(b) {
     if (!b || b.hidden) return [];
@@ -93,9 +96,10 @@ export function backgroundActions(b) {
 
 // The categories in use, in a stable order: the church's list first (the
 // suggestions while it never edited one), then names in use that are not in
-// it, alphabetically, then its own images and videos.
+// it, alphabetically, then its own images and videos. One with only hidden
+// ones in it (taken out, their look kept: backgroundUse.js) is not in use.
 export function categoriesOf(list, stored = null) {
-    const used = new Set(list.map((b) => b.category));
+    const used = new Set(list.filter((b) => !b.hidden).map((b) => b.category));
     const lead = categoryList(stored);
     const extra = [...used].filter((c) => !lead.includes(c) && c !== OWN_IMAGES && c !== OWN_VIDEOS).sort((a, b) => a.localeCompare(b, "pt-BR"));
     return [...lead.filter((c) => used.has(c)), ...extra, ...(used.has(OWN_IMAGES) ? [OWN_IMAGES] : []), ...(used.has(OWN_VIDEOS) ? [OWN_VIDEOS] : [])];

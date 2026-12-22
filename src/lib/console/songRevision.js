@@ -8,6 +8,8 @@
 // (saveTimeline) stays, for the moment between the read and the write. Pure, tested (songRevision.test.mjs).
 // Console only.
 
+import { orGone } from "./rowSave.js";
+
 // Written as the song was played (another computer's older KERYX still does),
 // never by an editor.
 export const COUNTERS = ["play_count", "last_played_at"];
@@ -52,16 +54,20 @@ export function songWrite(draft, starred) {
 // "Gravar por cima"). The store still refuses a row written between that read
 // and the write (409: the song sent at this very second): once more, from the
 // read, and a yes is not asked twice. -> what `write` answers, or null when
-// the operator said no.
-export async function saveSongOver({ opened, read, changes, write, overwrite, rev = songRevision }) {
+// the operator said no (here, or in `changes`, which then answers null).
+// `recreate`: the song was deleted meanwhile (DEZ-442) — a yes goes on to
+// `changes(null)`, which makes it new.
+export async function saveSongOver({ opened, read, changes, write, overwrite, recreate = null, rev = songRevision }) {
     let agreed = false;
     const attempt = async () => {
-        const fresh = await read();
+        const fresh = recreate ? await orGone(read()) : await read();
+        if (!fresh && opened && recreate && !agreed && !(agreed = await recreate())) return null;
         if (fresh && !agreed && rev(fresh) !== opened) {
             if (!(await overwrite(fresh))) return null;
             agreed = true;
         }
-        return write(await changes(fresh));
+        const rows = await changes(fresh);
+        return rows && write(rows);
     };
     try { return await attempt(); } catch (err) {
         if (err?.status !== 409) throw err;
