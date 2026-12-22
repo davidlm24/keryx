@@ -1,7 +1,7 @@
 // The drafts kept on this computer while an editor has unsaved changes
 // (useDraftRecovery.jsx: localStorage `keryx.draft.1.<id>.<window>` = { stamp,
 // data, at }): which one a page offers back when it opens. The stamp is the
-// revision of what was being edited (songRevision, mediaRevision), never a
+// revision of what was being edited (songRevision, timelineStamp), never a
 // row's updated_date: sending the song on air changes that, and the draft was
 // then never offered nor thrown away (audit 2026-12-22, DEZ-138). Pure,
 // tested (draftRecovery.test.mjs).

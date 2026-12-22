@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { saveRow, orGone, changedFields, draftOver, clashes, draftStamp, movedQuestion, goneQuestion } from "./rowSave.js";
+import { saveRow, orGone, changedFields, draftOver, clashes, movedQuestion, goneQuestion } from "./rowSave.js";
 import { bgFields, bgSpec } from "./backgroundSpec.js";
 import { materialDraft } from "./school.js";
 
@@ -107,9 +107,6 @@ test("changedFields, draftOver and clashes: blanks are one value, a group goes t
     assert.deepEqual(draftOver({ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1, b: 9, id: 7 }), { a: 2, b: 9, id: 7 });
     assert.deepEqual(clashes({ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 1, b: 9 }), []);
     assert.deepEqual(clashes({ a: 1 }, { a: 2 }, { a: 3 }), ["a"]);
-    // The stamp of a draft: the fields, not the row's date.
-    assert.equal(draftStamp({ text: "a", updated_date: "1" }), draftStamp({ text: "a", updated_date: "2" }));
-    assert.notEqual(draftStamp({ text: "a" }), draftStamp({ text: "b" }));
 });
 
 test("the questions agree with what they name", () => {

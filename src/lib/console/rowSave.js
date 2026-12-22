@@ -6,7 +6,6 @@
 // row read again; the same field changed on both sides asks, and a row that is
 // gone can be saved as a new one. The song and the Mídia's file have their own
 // (songRevision.js, mediaEdit.js). Pure, tested (rowSave.test.mjs). Console only.
-import { songRevision } from "./songRevision.js";
 
 const blank = (v) => v === undefined || v === null || v === "";
 export const sameValue = (a, b) => (blank(a) && blank(b)) || JSON.stringify(a) === JSON.stringify(b);
@@ -14,10 +13,6 @@ export const sameValue = (a, b) => (blank(a) && blank(b)) || JSON.stringify(a) =
 // A row that was deleted reads as null; any other error is thrown (the store
 // answers a missing row with a 404, never with null: DEZ-424).
 export const orGone = (job) => Promise.resolve(job).catch((err) => { if (err?.status === 404) return null; throw err; });
-
-// What a draft is stamped with (draftRecovery.js): the editor's own fields,
-// never the row's date nor what other pages write on it.
-export const draftStamp = (fields) => songRevision(fields);
 
 // The fields of `now` that are not what `was` says. `groups`: fields that only
 // mean something together (a background's kind, value and dim) go together.

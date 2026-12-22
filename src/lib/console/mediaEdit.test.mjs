@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editsInWindow, cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, sharedCutChanges, editSummary, cutSummary } from "./mediaEdit.js";
+import { createRequire } from "node:module";
+import { editsInWindow, cutsHere, editorTitle, savedWord, linkedSong, cutFor, cutPatch, sharedCutChanges, editSummary, cutSummary, fileOver, fileQuestion, mediaChanges, timelineStamp } from "./mediaEdit.js";
+import { pickDraft, draftPrefix } from "./draftRecovery.js";
+
+const require = createRequire(import.meta.url);
+const { createStore } = require("../../../electron/db/store.cjs");
+const schema = require("../../../electron/db/schema.json");
 
 const clip = { id: "m1", type: "video", title: "Abertura", file_url: "http://x/media/abertura.mp4", duration: 238 };
 const songs = [
@@ -71,4 +77,93 @@ test("clearing a file cut clears the legacy values in every linked version witho
     assert.deepEqual(sharedCutChanges(versions, { start: null, end: null }), [
         { entity: "Song", id: "s", stamp: "saved", patch: { start_at: null, end_at: null } },
     ]);
+});
+
+// Editar vídeo over the real store: a file, the lyric linked and one more on it.
+const lyrics = "Um\n\nDois\n\nTrês";
+const slides = ["Um", "Dois", "Três"].map((text) => ({ text }));
+const page = () => {
+    const store = createStore({ file: ":memory:", schema, log: () => {} });
+    const call = (entity, op, ...args) => store.call(entity, op, args);
+    const row = call("Media", "create", { type: "video", title: "Clipe", category: "Louvor", file_url: "keryx-media://a.mp4", duration: 200 });
+    const song = call("Song", "create", { title: "Hino", lyrics, slides, audio_url: row.file_url });
+    const other = call("Song", "create", { title: "Hino (coro)", lyrics, slides, audio_url: row.file_url });
+    const asked = [];
+    const save = async ({ yes = true, fail = null, ...what } = {}) => {
+        const rows = await mediaChanges({
+            row, cut: {}, others: [other],
+            read: { media: async (id) => call("Media", "get", id), song: async (id) => { if (fail) throw fail; return call("Song", "get", id); } },
+            overwrite: async (file, clash) => { asked.push(clash); return yes; },
+            ...what,
+        });
+        return rows && call("Media", "saveTimeline", rows);
+    };
+    const linked = () => ({ opened: song, fresh: call("Song", "get", song.id) });
+    return { store, row, song, other, asked, save, linked, media: () => call("Media", "get", row.id), songNow: (id = song.id) => call("Song", "get", id), there: (patch) => call("Media", "update", row.id, patch), drop: (id) => call("Song", "delete", id) };
+};
+const marked = { cut: { start: 3, end: 180, endFade: 3, marksDirty: true }, marks: [4, 60, 120] };
+
+test("the file renamed on another computer: the cut and the marks are saved over it, nobody asked (DEZ-278)", async () => {
+    const it = page();
+    it.there({ title: "Clipe final", category: "Testemunho" });
+    assert.ok(await it.save({ ...marked, linked: it.linked() }));
+    assert.deepEqual([it.media().title, it.media().category, Number(it.media().start_at), Number(it.media().end_at)], ["Clipe final", "Testemunho", 3, 180]);
+    assert.deepEqual(it.songNow().slides.map((x) => x.start), [4, 60, 120]);
+    assert.equal(Number(it.songNow(it.other.id).end_at), 180, "the other lyric follows the file's cut");
+    assert.deepEqual(it.asked, []);
+});
+
+test("the same field changed on both sides asks; a no writes nothing", async () => {
+    const it = page();
+    it.there({ title: "Clipe final", end_at: 150 });
+    assert.equal(await it.save({ ...marked, linked: it.linked(), yes: false }), null);
+    assert.equal(Number(it.media().end_at), 150);
+    assert.ok(await it.save({ ...marked, linked: it.linked() }));
+    assert.deepEqual([it.media().title, Number(it.media().end_at)], ["Clipe final", 180]);
+    assert.deepEqual(it.asked, ["fields", "fields"]);
+    assert.equal(fileOver(it.row, { ...it.row, title: "B" }, { title: "C" }).clash, "fields");
+    assert.equal(fileOver(it.row, { ...it.row, title: "C" }, { title: "C" }).clash, "", "the same name on both sides");
+});
+
+test("a cut made elsewhere stays when only the name or the marks changed here", async () => {
+    const it = page();
+    it.there({ start_at: 7, end_at: 150 });
+    assert.ok(await it.save({ info: { title: "Clipe final" }, cut: { start: null, end: null, endFade: null, marksDirty: true }, marks: [8, 60, 120], linked: it.linked() }));
+    assert.deepEqual([it.media().title, Number(it.media().start_at), Number(it.media().end_at)], ["Clipe final", 7, 150]);
+    assert.deepEqual([Number(it.songNow().start_at), Number(it.songNow().end_at)], [7, 150], "the lyric follows the file's");
+    assert.deepEqual(it.asked, []);
+});
+
+test("another file in the row's place: the marks and the cut ask, a name does not", async () => {
+    const it = page();
+    it.there({ file_url: "keryx-media://b.mp4" });
+    assert.ok(await it.save({ info: { title: "Clipe final" } }));
+    assert.deepEqual([it.media().title, it.media().file_url, it.asked.length], ["Clipe final", "keryx-media://b.mp4", 0]);
+    assert.equal(await it.save({ ...marked, linked: it.linked(), yes: false }), null);
+    assert.deepEqual(it.asked, ["file"]);
+    assert.match(fileQuestion({ title: "Clipe" }, "file").text, /toca outro arquivo agora/);
+    assert.equal(fileQuestion({ title: "Clipe" }, "fields").title, "O arquivo mudou em outro lugar");
+});
+
+test("a song taken off the file and deleted meanwhile is left out; any other error stops the save (DEZ-424)", async () => {
+    const it = page();
+    it.drop(it.other.id);
+    assert.ok(await it.save({ ...marked, removed: [it.other.id], linked: it.linked() }));
+    assert.equal(Number(it.media().start_at), 3);
+    assert.deepEqual(it.songNow().slides.map((x) => x.start), [4, 60, 120]);
+    await assert.rejects(it.save({ ...marked, removed: [it.other.id], fail: new Error("disco cheio") }), /disco cheio/);
+    // Still there: it stops using the file.
+    const two = page();
+    assert.ok(await two.save({ removed: [two.other.id], others: [] }));
+    assert.equal(two.songNow(two.other.id).audio_url, "");
+});
+
+test("a timeline draft is offered back after Trocar…: the stamp is the file the page opened on (DEZ-139)", () => {
+    const { row } = page();
+    const opened = timelineStamp(row.file_url, "rev1");
+    const draft = [`${draftPrefix("timeline:media:1:2")}w1`, JSON.stringify({ stamp: opened, data: { media: "keryx-media://final.mp4" }, at: 1000 })];
+    const offer = (stamp) => pickDraft([draft], { prefix: draftPrefix("timeline:media:1:2"), own: "", stamp, now: 2000 }).offer;
+    assert.equal(offer(timelineStamp({ ...row, title: "Renomeado" }.file_url, "rev1"))?.data.media, "keryx-media://final.mp4");
+    assert.equal(offer(timelineStamp("keryx-media://final.mp4", "rev1")), null, "the file is another one now");
+    assert.equal(offer(timelineStamp(row.file_url, "rev2")), null, "the lyrics are other ones");
 });

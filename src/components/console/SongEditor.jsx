@@ -4,7 +4,8 @@ import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useLibrary } from "./useConsoleData";
 import SyncView from "./SyncView";
-import { cutFor, cutPatch, timelineFile, sharedCutChanges, mediaRevision } from "@/lib/console/mediaEdit";
+import { cutFor, cutPatch, timelineFile, sharedCutChanges, fileOver, fileQuestion, timelineStamp } from "@/lib/console/mediaEdit";
+import { orGone, goneQuestion } from "@/lib/console/rowSave";
 import { useExportVideo } from "./ExportVideoDialog";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Empty, WinBar, useUnloadGuard } from "./kx";
@@ -414,8 +415,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
     };
     const showCifra = cifraKept || Boolean((song?.chords || "").trim());
-    // `fileChanges`: the rows saved with it (Sincronizar's file and cut), made
-    // when the song is read again.
+    // `fileChanges`: the rows saved with it (Sincronizar's file and cut) and the
+    // cut as the song takes it, made when the song is read again; null = no.
     const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
         if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
@@ -443,7 +444,11 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                 opened: opened?.rev,
                 read: async () => (isNew ? null : keryx.entities.Song.get(songId)),
                 overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar o que está aqui por cima?`, ok: "Gravar por cima", danger: true }),
-                changes: async (fresh) => [...((await fileChanges?.()) || []), { entity: "Song", id: isNew ? null : songId, stamp: fresh?.updated_date, patch: songWrite(data, isNew ? undefined : opened?.starred) }],
+                recreate: isNew ? null : () => ask(goneQuestion("A música", data.title, "Na setlist ela não volta sozinha.")),
+                changes: async (fresh) => {
+                    const file = fileChanges ? await fileChanges() : { rows: [] };
+                    return file && [...file.rows, { entity: "Song", id: fresh ? songId : null, stamp: fresh?.updated_date, patch: songWrite({ ...data, ...file.patch }, fresh ? opened?.starred : undefined) }];
+                },
                 write: (rows) => keryx.entities.Media.saveTimeline(rows),
             });
             if (saved) {
@@ -516,6 +521,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         const input = syncProps({ title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics, media,
             duration: file?.duration || parseDuration(durationText) || song.duration, introMode: song.intro_mode });
         const cut = cutFor(file, song);
+        // The file as the timeline opened on it (opened from the editor or on
+        // it): what Salvar compares with the row read again.
+        pickedFile.current ??= file;
         // Leaving the timeline goes back to the editor, except when the page
         // goes with it — the ×, Destacar, a page that opened on it: the
         // question counted the editor's changes too, so their draft goes as
@@ -532,21 +540,29 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         const apply = async (marks, extra, nextCut, all) => {
             const url = extra.audio_url ?? media;
             const source = pickedFile.current?.file_url === url ? pickedFile.current : mediaOfFile(libMedia, url);
-            const filePatch = source && cutPatch(source, nextCut);
-            const patch = { ...marksPatch(draftSong, marks, extra, { total: source?.duration }), ...cutPatch(song, nextCut) };
-            // The other songs on the file are read again too: one just sent on
+            const patch = marksPatch(draftSong, marks, extra, { total: source?.duration });
+            // The file is read again (renamed elsewhere, it refused every
+            // Salvar: DEZ-278), and the other songs on it: one just sent on
             // air would refuse the whole save by its play count.
+            let agreed = false;
             const fileChanges = async () => {
-                if (!filePatch || !Object.keys(filePatch).length) return [];
-                const others = librarySongs.filter((s) => filesOfMedia(source).includes(s.audio_url) && s.id !== songId);
-                return [timelineFile(source, filePatch), ...sharedCutChanges(await Promise.all(others.map((s) => keryx.entities.Song.get(s.id))), nextCut)];
+                if (!source) return { rows: [], patch: cutPatch(song, nextCut) };
+                const now = await keryx.entities.Media.get(source.id);
+                const over = fileOver(source, now, {}, nextCut, { timed: true });
+                if (over.clash && !agreed && !(agreed = await ask(fileQuestion(now, over.clash)))) return null;
+                const cutToo = { patch: cutPatch(song, over.cut) };
+                if (!Object.keys(over.patch).length) return { ...cutToo, rows: [] };
+                const files = filesOfMedia(now);
+                const others = librarySongs.filter((s) => files.includes(s.audio_url) && s.id !== songId);
+                const read = (await Promise.all(others.map((s) => orGone(keryx.entities.Song.get(s.id))))).filter(Boolean);
+                return { ...cutToo, rows: [timelineFile(now, over.patch), ...sharedCutChanges(read, over.cut)] };
             };
             if (!(await save(patch, fileChanges))) return false;
             onClose(all);
             return true;
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
-            host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([opened?.rev, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
+            host={{ recoveryId: `timeline:song:${songId}`, stamp: timelineStamp(media, opened?.rev, song.lyrics, split, cut), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
             onApply={apply} onClose={leave} escRef={timelineEsc} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
