@@ -21,7 +21,7 @@ const directive = (raw, ...keys) => {
 };
 
 // The sections' directives as "[Name]" rows, a blank line where one ends. A
-// stanza after an {eoc} that names itself nothing is a [Verso]: a KERYX name
+// stanza after an {eoc} that names itself nothing is an [Estrofe]: a KERYX name
 // lasts until the next one.
 function chordProRows(text) {
     const out = [];
@@ -33,7 +33,7 @@ function chordProRows(text) {
             const key = m[1].toLowerCase();
             const val = (/^label\s*=\s*"(.*)"$/i.exec(m[2])?.[1] ?? m[2]).replace(/[[\]]/g, "").trim();
             if (/^(soc|start_of_chorus)$/.test(key)) section(val || "Refrão");
-            else if (/^(sov|start_of_verse)$/.test(key)) section(!val ? "Verso" : /^\d+$/.test(val) ? `Verso ${val}` : val);
+            else if (/^(sov|start_of_verse)$/.test(key)) section(!val ? "Estrofe" : /^\d+$/.test(val) ? `Estrofe ${val}` : val);
             else if (/^(eo[cv]|end_of_(chorus|verse))$/.test(key)) { out.push(""); ended = true; }
             else if (/^(c|comment)$/.test(key) && val && !isChordToken(val)) section(val);
             continue; // title, artist, key… are read by parseSongText
@@ -42,7 +42,7 @@ function chordProRows(text) {
         const named = partRow(line);
         const row = named ? line : line.replace(/\[([^\][]*)\]/g, (all, t) => (isChordToken(t) ? all : ""));
         if (row.trim() && ended) {
-            if (named) ended = false; else section("Verso");
+            if (named) ended = false; else section("Estrofe");
         }
         out.push(row);
     }
@@ -128,7 +128,7 @@ export function parseSongText(raw, { title = "", artist = "" } = {}) {
         // next; [Solo] is a part with no lyrics) unless the next row says it
         // again or it only had the bars of an intro.
         const played = (b.bars || b.rows.some(isChordLine)) && PLAYED.test(name) && (!label || !next || next.head);
-        const again = next?.head && letters(next.name) === letters(name);
+        const again = next?.head && letters(tidyName(next.name)) === letters(name);
         const keep = b.head && !played && !again;
         const rows = [...b.notes, ...(keep ? head : []), ...body.split("\n").filter(Boolean)];
         if (rows.length) out.push(rows.join("\n"));

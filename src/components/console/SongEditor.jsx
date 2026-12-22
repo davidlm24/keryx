@@ -647,7 +647,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         what is used less under Mais and the syntax behind the "?" (as in
                         Editar vídeo: never a fixed paragraph). */}
                     <div className="ed-tools">
-                        <Btn small kind="outline" onClick={() => addMarker("Verso")}>[Verso]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Estrofe")}>[Estrofe]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ponte")}>[Ponte]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
@@ -676,7 +676,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                             <div style={{ display: "flex", gap: "var(--space-1)", justifyContent: "flex-end" }}><Btn small onClick={() => setCifraOpen(false)}>Cancelar</Btn><Btn small disabled={!cifraText.trim()} onClick={importCifra} title="Monta só a letra; a cifra fica separada, para pôr na letra depois">Só a letra</Btn><Btn small kind="brand" disabled={!cifraText.trim()} onClick={importCifraInline} title="Os acordes entram na própria letra, entre colchetes, sobre as sílabas">Montar com cifra na letra</Btn></div>
                         </div>
                     )}
-                    <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Verso 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
+                    <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Estrofe 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
                 </Panel>
             </div>
             {narrow ? <div className="kx-gap" /> : colLetra.split}

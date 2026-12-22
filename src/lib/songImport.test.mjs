@@ -9,8 +9,8 @@ test("ChordPro: directives give title/artist and sections; the chords stay in th
     assert.equal(s.artist, "Kemuel");
     assert.deepEqual(s.slides.map((x) => x.text), ["Vem me visitar hoje aqui", "Espírito, vem"]);
     assert.equal(s.slides[1].is_chorus, true);
-    assert.equal(s.lyrics, "[Verso 1]\n[G]Vem me visitar [D]hoje aqui\n\n[Refrão]\nEspírito, [C]vem");
-    assert.deepEqual(s.slides.map((x) => [x.label, x.chorded]), [["Verso 1", "[G]Vem me visitar [D]hoje aqui"], ["Refrão", "Espírito, [C]vem"]]);
+    assert.equal(s.lyrics, "[Estrofe 1]\n[G]Vem me visitar [D]hoje aqui\n\n[Refrão]\nEspírito, [C]vem");
+    assert.deepEqual(s.slides.map((x) => [x.label, x.chorded]), [["Estrofe 1", "[G]Vem me visitar [D]hoje aqui"], ["Refrão", "Espírito, [C]vem"]]);
 });
 
 test("plain cifra: chord-only lines go, section markers split", () => {
@@ -18,7 +18,7 @@ test("plain cifra: chord-only lines go, section markers split", () => {
     assert.equal(isChordLine("Cristo é a rocha"), false);
     const raw = "Verso 1:\nG       D\nA alegria está no coração\n\nRefrão:\nC   G\nCristo é a Rocha\nDa minha salvação";
     const parts = parseChords(raw);
-    assert.deepEqual(parts.map((p) => p.section), ["Verso 1", "Refrão"]);
+    assert.deepEqual(parts.map((p) => p.section), ["Estrofe 1", "Refrão"]);
     assert.equal(parts[1].text, "Cristo é a Rocha\nDa minha salvação");
 });
 
@@ -34,6 +34,31 @@ test("JSON export of the songs page", () => {
     const rows = songsFromJson(JSON.stringify({ songs: [{ id: "x", title: "A", lyrics: "a", artist: "B" }, { title: "sem letra" }] }));
     assert.deepEqual(rows, [{ title: "A", lyrics: "a", artist: "B" }]);
     assert.throws(() => songsFromJson("{oops"), /JSON inválido/);
+});
+
+// Owner 2026-12-22, mark 29 = A: a stanza is an Estrofe, whatever file it came
+// from; a song saved with [Verso 1] is read and shown as it is.
+test("every importer names a stanza Estrofe; lyrics already saved keep their Verso", () => {
+    const holyrics = (...rows) => JSON.stringify([{ title: "Hino", lyrics: { paragraphs: rows.map(([text, description = ""], i) => ({ number: i + 1, text, description })) } }]);
+    const files = [
+        ["cifra.txt", "Verso 1:\nG       D\nlinha a\n\nRefrão:\ncanto a\n\nVERSO 2\nlinha b"],
+        ["letra.txt", "[Verso 1]\nlinha a\n\n[Refrão]\ncanto a\n\n[verso 2]\nlinha b"],
+        ["pro.cho", "{title: Hino}\n{sov 1}\nlinha a\n{eov}\n{soc}\ncanto a\n{eoc}\n{sov: Verso 2}\nlinha b\n{eov}"],
+        ["nomes.json", holyrics(["[Verso 1]\nlinha a"], ["[Refrão]\ncanto a"], ["[Verso 2]\nlinha b"])],
+        ["descricao.json", holyrics(["linha a", "Verso 1"], ["canto a", "Refrão"], ["linha b", "Verso 2"])],
+        ["openlp.xml", '<song xmlns="http://openlyrics.info/namespace/2009/song"><properties><titles><title>Hino</title></titles><verseOrder>v1 c1 v2</verseOrder></properties><lyrics><verse name="v1"><lines>linha a</lines></verse><verse name="c1"><lines>canto a</lines></verse><verse name="v2"><lines>linha b</lines></verse></lyrics></song>'],
+    ];
+    for (const [name, raw] of files) assert.deepEqual(songsFromFile(name, raw)[0].slides.map((s) => [s.label, s.text]), [["Estrofe 1", "linha a"], ["Refrão", "canto a"], ["Estrofe 2", "linha b"]], name);
+    // Written twice in a row it is one name; a longer name is the file's own.
+    assert.equal(songFromText("Verso 1\n[Verso 1]\nlinha a\n\n[Refrão]\nr").lyrics, "[Estrofe 1]\nlinha a\n\n[Refrão]\nr");
+    assert.equal(songFromText("[Verso final]\nlinha a").lyrics, "[Verso final]\nlinha a");
+    const saved = "[Verso 1]\nlinha a\n\n[Refrão]\ncanto a";
+    assert.deepEqual(songSlidesFor({ lyrics: saved }).slides.map((s) => s.label), ["Verso 1", "Refrão"]);
+    const [json] = songsFromJson(JSON.stringify({ songs: [{ title: "Hino", lyrics: saved }] }));
+    assert.equal(json.lyrics, saved, "KERYX's own export is not rewritten");
+    // The same song brought in again is still the one saved with its old names.
+    const { items } = importPlan([{ name: "letra.txt", ...readSongFile("Hino.txt", saved) }], [{ id: "1", title: "Hino", lyrics: saved }]);
+    assert.equal(items[0].status, "repeated");
 });
 
 // DEZ-086: a JSON made by another program or by hand.
