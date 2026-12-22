@@ -210,3 +210,25 @@ test("Desfazer keeps which layer went up first: a clip sent apart still covers t
         assert.ok(back.content.startedAt > T + 9900 && back.video.shownAt > T + 9900, "they went up now, a moment apart at most");
     }
 });
+
+// The other end that has a Desfazer: a song's Fim takes only the song, and the
+// clip sent over it ("Tocar junto") stays with the time it had.
+test("Desfazer of a song's Fim: under the clip that stayed on air, the song came first again", () => {
+    const url = "keryx-media://p.mp3";
+    const song = [["audio.show", { url }], ["content.show", { kind: "lyrics", title: "Hino", slides: ["um", "dois"], ends: { url, at: 60, fade: 3 } }]];
+    const clip = [["video.show", { kind: "youtube", url: "https://youtu.be/x" }]];
+    const send = (s, ops, at) => applyBatch(applyOp, s, ops.map(([op, args, more]) => ({ op, args, ...more })), at);
+    for (const [first, last, palco] of [[song, clip, "https://youtu.be/x"], [clip, song, null]]) {
+        let s = send(send(emptyState(T), first, T), last, T + 1000);
+        for (const at of [T + 60_000, T + 120_000]) {
+            const fim = applyOp(s, "clear", { ended: true, startedAt: s.content.startedAt, soundFade: 3000 }, at);
+            assert.equal(fim.content, null);
+            assert.equal(fim.video.shownAt, s.video.shownAt, "the clip is not the song's");
+            const back = send(fim, undoEndOps(s, fim.updatedAt, fim), at + 2000);
+            assert.equal(videoOnAir(back)?.url || null, palco);
+            assert.equal(coverOf(back), "Vídeo");
+            assert.deepEqual([back.audio.shownAt, back.updatedAt, back.video.shownAt], [at + 2000, at + 2000, s.video.shownAt], "the music starts now");
+            s = back;
+        }
+    }
+});

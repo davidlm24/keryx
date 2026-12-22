@@ -37,8 +37,9 @@ export function restoreArgs(entry) {
 // again, and the song goes back `under` it.
 // It is one change (liveOps), so everything goes up at one time; what went up
 // first still did (`ago`, live-batch.mjs): a clip sent over the verse covers it
-// as before, a song's own clip is still the song's.
-// -> [[op, args, { ago }?], ...], empty when nothing was on air.
+// as before, a song's own clip is still the song's, and a song put back under a
+// clip its Fim left there still came before it (`than`).
+// -> [[op, args, { ago, than? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 function musicBack(a, endedAt) {
     const pb = a.playback || {};
@@ -48,10 +49,14 @@ function musicBack(a, endedAt) {
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
 }
-function inOrder(ops, before) {
+function inOrder(ops, before, kept) {
     const upAt = ([op]) => { const layer = op.split(".")[0]; return before[layer]?.[UP_AT[layer]]; };
     const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
-    return ops.map((it) => { const ago = times.indexOf(upAt(it)); return ago > 0 ? [...it, { ago }] : it; });
+    return ops.map((it) => {
+        if (it[0] === "content.show" && kept?.video?.shownAt > upAt(it)) return [...it, { ago: 1, than: "video" }];
+        const ago = times.indexOf(upAt(it));
+        return ago > 0 ? [...it, { ago }] : it;
+    });
 }
 export function undoEndOps(before, endedAt, kept = null) {
     if (!before) return [];
@@ -78,5 +83,5 @@ export function undoEndOps(before, endedAt, kept = null) {
     if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(now)) {
         ops.unshift(before.background ? ["background.set", { ...before.background }] : ["background.clear", {}]);
     }
-    return inOrder(ops, before);
+    return inOrder(ops, before, kept);
 }
