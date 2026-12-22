@@ -25,7 +25,7 @@ import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowSta
 import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
 import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
-import { useOutputLooks } from "@/hooks/useOutputPref";
+import { useOutputLooks, useOutputPref } from "@/hooks/useOutputPref";
 import SimulateMenu from "./SimulateMenu";
 import { Switch } from "./settings/parts";
 import { useDialogFocus, useDialogStart } from "./useDialogFocus";
@@ -408,8 +408,9 @@ export function TabsMenu({ open, list, onToggle, onRestore, onClose, songLine = 
 // through the Prévia. Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
 // anchor's and never past the window; under the top bar without one.
 export function History({ open, setOpen, live, media, onPick, onBack, anchor = null }) {
+    const { pref: projPref } = useOutputPref("/Projection");
     if (open !== "hist") return null;
-    const back = airBack(live);
+    const back = airBack(live, projPref);
     const history = back ? back.rest : live?.history || [];
     const style = anchor
         ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 340 }

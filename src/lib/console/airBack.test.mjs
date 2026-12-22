@@ -4,6 +4,7 @@ import { airBack } from "./airBack.js";
 import { historyStage } from "./restore.js";
 import { stageOp } from "./stage.js";
 import { applyOp, emptyState, mainLayer } from "../../../shared/live-state.mjs";
+import { normalizePref } from "../outputPrefs.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -67,6 +68,36 @@ test("something still on air under what came over it is not sent again: what cov
     // Tela preta over all of it: on air means seen, as any send.
     const black = applyOp(two, "screen.set", { mode: "black" }, T0 + 30);
     assert.deepEqual([mainLayer(press(black)), press(black).screen], ["media", "show"]);
+});
+
+// A YouTube link sent by mistake over anything but a song: the first row said
+// the song under the picture, took the picture off and left the wrong clip up.
+test("a clip over a picture, an aviso or a timer: the clip leaves, and what it covered is there", () => {
+    const clip = (at) => ["video.show", { kind: "youtube", url: "https://youtu.be/x", title: "Link errado", transition: { mode: "fade", ms: 300 } }, at];
+    const over = {
+        "Foto do retiro": ["media.show", { kind: "image", url: "https://x/a.jpg", title: "Foto do retiro" }, T0 + 10],
+        Aviso: ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }, T0 + 10],
+        Timer: ["tool.show", { mode: "timer", durationMs: 60_000 }, T0 + 10],
+    };
+    for (const [label, show] of Object.entries(over)) {
+        const s = run([["content.show", song], show, clip(T0 + 20)]);
+        const back = airBack(s);
+        assert.deepEqual([back.label, back.where, back.ops], [label, "Vai direto ao ar", [["video.clear", {}]]]);
+        assert.deepEqual(back.rest.map((h) => h.title), ["Hino de exemplo"], "what was before it stays in the list");
+        const now = press(s);
+        assert.equal(now.video, null, label);
+        assert.equal(mainLayer(now), mainLayer(s), "what it covered never left");
+    }
+    // The clip's sound stopped the video that was playing: that is what the
+    // church saw just before, not the song under it.
+    const s = run([["content.show", song], ["media.show", VIDEO, T0 + 10], clip(T0 + 20)]);
+    assert.deepEqual([airBack(s).label, airBack(s).ops, airBack(s).rest.map((h) => h.title)], ["Testemunho", null, ["Hino de exemplo"]]);
+    // A clip only the Vídeo screens show: the song is on the Projeção, and what
+    // was there before it is the item to go back to.
+    const letters = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["lyrics", "bible"], top: {}, empty: "wall" } });
+    const apart = run([["content.show", { ...song, title: "Antes" }], ["content.show", song, T0 + 10], clip(T0 + 20)]);
+    assert.equal(airBack(apart).label, "Hino de exemplo · 1/3");
+    assert.deepEqual([airBack(apart, letters).label, airBack(apart, letters).ops], ["Antes · 1/3", null]);
 });
 
 test("a clip that came with its song covers nothing of it", () => {

@@ -11,16 +11,19 @@
 //     (historyStage), as any send.
 // The Bíblia's own line (bibleBack.js) skips the run of passages; here the
 // first row is the list's. Pure, tested (airBack.test.mjs). Console only.
-import { airedAt, slidesUnder } from "../../../shared/live-state.mjs";
+import { airedAt } from "../../../shared/live-state.mjs";
+import { prefState } from "../outputPrefs.js";
 import { videoUnder, backToVideo, backLabel } from "./bibleBack.js";
+import { captionParts } from "./caption.js";
 
 // Top to bottom, whatever Tela preta or the Logo cover (mainLayer reads them).
 const LAYERS = ["tool", "communication", "media", "content"];
 
 // -> { entry, label, where, ops, rest } or null. ops: what puts it back
 // ([[op, args], …]), null = send it (historyStage(entry)); rest: the history
-// under it, which goes through the Prévia as always.
-export function airBack(live) {
+// under it, which goes through the Prévia as always. `projPref`: the Projeção's
+// settings (a clip it does not receive is over nothing there).
+export function airBack(live, projPref) {
     const history = live?.history || [];
     const top = LAYERS.find((k) => live?.[k]);
     // Tela preta or the Logo leaves too, as with any send.
@@ -29,8 +32,14 @@ export function airBack(live) {
         entry, ops: ops && [...ops, ...seen], rest, label: backLabel(entry),
         where: entry.layer === "content" && entry.data.slides?.length > 1 ? "Vai direto ao ar, no slide em que estava" : "Vai direto ao ar",
     });
-    // The video channel is no main layer: the history never had what its clip covers.
-    if (top === "content" && slidesUnder(live) && airedAt(live.video) > airedAt(live.content)) return row({ layer: "content", title: live.content.title, data: live.content }, [["video.clear", {}]], history);
+    // The video channel is no main layer: the history never had what its clip
+    // covers, whatever it is, but the video its sound stopped (at that moment).
+    const clip = prefState("/Projection", live, projPref)?.video;
+    if (clip && !(top && airedAt(live[top]) >= airedAt(clip))) {
+        const stopped = history[0]?.layer === "media" && history[0].at === clip.shownAt;
+        if (top && !stopped) return row({ layer: top, title: captionParts({ [top]: live[top] }).title, data: live[top] }, [["video.clear", {}]], history);
+        if (stopped) return row(history[0], null, history.slice(1));
+    }
     const there = (h) => live[h.layer] && airedAt(live[h.layer]) === airedAt(h.data);
     const under = (top === "content" && videoUnder(live, live.content.startedAt)) || history.find((h) => !(h.layer === top && there(h)));
     if (!under) return null;
