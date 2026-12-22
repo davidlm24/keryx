@@ -59,7 +59,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { isSynced, SYNC_ENTITIES } = require("./db/syncScope.cjs");
+const { isSynced, SYNC_ENTITIES, READ_FROM } = require("./db/syncScope.cjs");
 const { dbProblem, diskIsFull, dbMessage } = require("./db/dbErrors.cjs");
 const { freeSpaceOf } = require("./mediaImport.cjs");
 const { keysFor, readPairing, writePairing, matches, pairingFile, removedOf, secretOf } = require("./syncPairing.cjs");
@@ -700,6 +700,27 @@ function createSyncEngine({
         return noted;
     }
 
+    // The files a row here names and the line that has just been applied to it
+    // did not: a file that came back brought the still read from it
+    // (fieldVersions.cjs). Owed from here, or still to come, like any other.
+    async function noteBrought(state, entries, held) {
+        let noted = false;
+        for (const { entity, id, row } of entries) {
+            if (!READ_FROM[entity]) continue;
+            const said = new Set(mediaRefs(row));
+            for (const name of mediaRefs(store.call(entity, "filter", [{ id }])[0])) {
+                if (said.has(name)) continue;
+                const size = await sizeOf(path.join(mediaDir, name));
+                if (size >= 0) held.push({ name, size });
+                else if (!state.missing.some((m) => m.name === name)) {
+                    noteMissing(state, name, null);
+                    noted = true;
+                }
+            }
+        }
+        return noted;
+    }
+
     async function applyBatch(shared, media, state, entries, totals) {
         if (!entries.length) return;
         let noted = false;
@@ -716,6 +737,7 @@ function createSyncEngine({
         } finally {
             applying = false;
         }
+        if (await noteBrought(state, entries, held)) filesChanged(true);
         // A file a row names, on this disk and not in media/: this computer
         // owed it and gave it up when no row here named it any more. Nobody
         // else may have it. After the rows, or the lane would let it go again.

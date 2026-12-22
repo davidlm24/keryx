@@ -162,6 +162,126 @@ test("three computers end the same, whatever order the lines arrive in", () => {
     }
 });
 
+// The wire: what a line is after Drive.
+const wire = (lines) => JSON.parse(JSON.stringify(lines));
+
+test("a file that comes back by an older copy's edit brings what was read from it, on every computer (EXT-005)", () => {
+    const [a, b, c] = [fresh(), fresh(), fresh()];
+    const video = a.call("Media", "create", [{ title: "V", type: "video", file_url: "keryx-media://old.mp4" }]);
+    const made = wire(a.outbox());
+    for (const s of [b, c]) s.applyRemote(made);
+    later();
+    // A makes the still, then the row takes another file; B, which saw neither, renames.
+    a.call("Media", "update", [video.id, { thumbnail_url: "keryx-media://old.webp", duration: 60 }]);
+    later();
+    a.call("Media", "update", [video.id, { file_url: "keryx-media://new.mp4", thumbnail_url: "", duration: 90 }]);
+    later();
+    b.call("Media", "update", [video.id, { title: "Nome" }]);
+    const [still, swap] = wire(a.outbox(made.at(-1).seq));
+    const rename = wire(b.outbox());
+    a.applyRemote(rename);
+    b.applyRemote([still, swap]);
+    c.applyRemote([swap, ...rename]);
+    c.applyRemote([still]);
+    const last = fresh(); // what a compaction leaves for one that joins later
+    last.applyRemote([swap, ...rename]);
+    for (const s of [a, b, c, last]) {
+        const row = get(s, "Media", video.id);
+        assert.deepEqual([row.title, row.file_url, row.thumbnail_url, row.duration], ["Nome", "keryx-media://old.mp4", "keryx-media://old.webp", 60]);
+    }
+    // And the file swapped again there: never the old one's still.
+    later();
+    c.call("Media", "update", [video.id, { file_url: "keryx-media://third.mp4", thumbnail_url: "" }]);
+    for (const s of [a, b, last]) {
+        s.applyRemote(wire(c.outbox()));
+        assert.deepEqual(get(s, "Media", video.id), get(c, "Media", video.id));
+    }
+});
+
+test("what is read from a file ends the same on every computer, whatever was swapped, deleted or renamed and in whatever order it arrives (EXT-005)", () => {
+    let seed = 11;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+    let n = 0;
+    const patch = () => {
+        n += 1;
+        return [
+            () => ({ title: `t${n}` }),
+            () => ({ category: `c${n}`, title: `t${n}` }),
+            () => ({ thumbnail_url: `keryx-media://s${n}.webp` }),
+            () => ({ video_codec: `h${n}`, video_bit_depth: n }),
+            () => ({ duration: n, pages: [{ url: `keryx-media://p${n}.webp`, w: n, h: n }] }),
+            () => ({ file_url: `keryx-media://f${rnd(3)}.mp4` }),
+            () => ({ file_url: `keryx-media://f${rnd(3)}.mp4`, thumbnail_url: "", video_codec: null }),
+            () => ({ thumbnail_url: "" }),
+        ][rnd(8)]();
+    };
+    for (let round = 0; round < 25; round += 1) {
+        const stores = [fresh(), fresh(), fresh()];
+        const { id } = stores[0].call("Media", "create", [{ title: "0", type: "video", file_url: "keryx-media://f0.mp4" }]);
+        const here = (s) => s.call("Media", "filter", [{ id }])[0] || null;
+        for (const s of stores.slice(1)) s.applyRemote(wire(stores[0].outbox()));
+        const waiting = new Map(stores.map((s) => [s, []]));
+        const marks = new Map(stores.map((s) => [s, s.outbox().at(-1)?.seq || 0]));
+        const all = wire(stores[0].outbox());
+        for (let step = 0; step < 16; step += 1) {
+            const s = stores[rnd(3)];
+            if (rnd(3) && here(s)) {
+                if (rnd(2)) later();
+                if (rnd(14)) s.call("Media", "update", [id, patch()]);
+                else s.call("Media", "delete", [id]);
+                const made = wire(s.outbox(marks.get(s)));
+                marks.set(s, s.outbox().at(-1).seq);
+                all.push(...made);
+                for (const o of stores) if (o !== s) waiting.get(o).push(...made);
+            } else {
+                const box = waiting.get(s);
+                if (box.length) s.applyRemote([box[rnd(box.length)]]); // some twice
+                if (box.length) s.applyRemote(box.splice(rnd(box.length), 1));
+            }
+        }
+        for (const s of stores) {
+            const box = waiting.get(s);
+            while (box.length) s.applyRemote(box.splice(rnd(box.length), 1));
+        }
+        // One that joins later: every line, backwards; or only the last of each computer (compaction).
+        const joined = fresh();
+        joined.applyRemote([...all].reverse());
+        const lasts = fresh();
+        lasts.applyRemote(stores.flatMap((s) => { const l = s.outbox().at(-1); return l ? wire([l]) : []; }));
+        const seen = [...stores, joined, lasts].map(here);
+        for (const [i, row] of seen.entries()) assert.deepEqual(row, seen[0], `round ${round}, computer ${i}`);
+        for (const s of [...stores, joined, lasts]) s.close();
+    }
+});
+
+test("an Atendido outlives a delete that a later edit undid, also where the delete arrived first (EXT-005)", () => {
+    const [a, b, c] = [fresh(), fresh(), fresh()];
+    const asked = a.call("ServiceMessage", "create", [{ kind: "request", text: "Hino", status: "open" }]);
+    const made = wire(a.outbox());
+    for (const s of [b, c]) s.applyRemote(made);
+    later();
+    a.call("ServiceMessage", "update", [asked.id, { status: "done" }]);
+    later();
+    a.call("ServiceMessage", "delete", [asked.id]);
+    later();
+    // C knew neither, and corrects the text.
+    c.call("ServiceMessage", "update", [asked.id, { text: "Hino 5" }]);
+    const [done, gone] = wire(a.outbox(made.at(-1).seq));
+    const edit = wire(c.outbox());
+    a.applyRemote(edit);
+    b.applyRemote([gone, ...edit, done]);
+    c.applyRemote([done, gone]);
+    const joined = fresh();
+    joined.applyRemote([gone, ...edit]);
+    for (const s of [a, b, c, joined]) assert.deepEqual([get(s, "ServiceMessage", asked.id).text, get(s, "ServiceMessage", asked.id).status], ["Hino 5", "done"]);
+    // Every computer has read a delete: what the row had goes with its mark.
+    c.call("ServiceMessage", "delete", [asked.id]);
+    c.pruneTombstones(new Date(Date.now() + 60_000));
+    const at = new Date(Date.now() + 60_000).toISOString();
+    c.applyRemote([{ ...edit[0], at, pc: "outro", versions: { ...edit[0].versions, row: [at, "outro"] } }]);
+    assert.equal(get(c, "ServiceMessage", asked.id).status, "open");
+});
+
 test("back on an older KERYX: the newer columns stay whole here and never leave damaged", () => {
     const file = dbFile();
     const home = fresh();
