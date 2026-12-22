@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Btn, IconBtn, Field } from "./kx";
+import { Btn, IconBtn, Field, NumInput } from "./kx";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { stageFromTool } from "@/lib/console/stage";
 import { clockOf } from "@/lib/console/notice";
@@ -137,7 +137,7 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
             </div>
             <div className="kx-tool-pick">
                 <span className="kx-meta">Minutos</span>
-                <input type="number" min="1" max="180" value={minutes} onChange={(e) => setMinutes(Math.max(1, Math.min(180, Number(e.target.value) || 1)))} aria-label="Minutos" className="qt-min" />
+                <NumInput min={1} max={180} value={minutes} onChange={setMinutes} aria-label="Minutos" className="qt-min" />
                 <IconBtn name="star" small disabled={!keepTimer.ok} title={keepTimer.ok ? "Salvar este tempo na lista" : keepTimer.why} onClick={keepTimerNow} />
                 <Btn onClick={() => { onPrepare(timerStage(minutes)); onPrepared?.(); }}>Pôr na prévia</Btn>
             </div>

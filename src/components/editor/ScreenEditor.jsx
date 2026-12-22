@@ -3,7 +3,7 @@ import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "../console/Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved } from "../console/kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved, NumInput } from "../console/kx";
 import { MenuButton } from "../console/Menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextBar from "./TextBar";
@@ -568,7 +568,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const nameOf = (url) => media.find((m) => m.file_url === url)?.title || decodeURIComponent(String(url).split("/").pop() || "imagem");
 
     const type = selected ? typeOf(selected.type) : null;
-    const num = (el, k, v, lo, hi) => { const n = Number(v); if (Number.isFinite(n)) setEl(el.id, { [k]: Math.min(hi, Math.max(lo, n)) }); };
     const cLike = { say, live: liveState };
     // The element the text bar shows: the one the form edits, else the first marked that draws text.
     const barEl = lookEls.find((e) => e.id === sel) || lookEls[0] || null;
@@ -818,14 +817,14 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <Switch on={Boolean(selected.locked)} onChange={(on) => setEl(selected.id, { locked: on })} label="Bloquear posição e tamanho" />
                                         <span className="k">Posição</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>X<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.x} onChange={(e) => num(selected, "x", e.target.value, 0, 100 - selected.w)} /></label>
-                                            <label>Y<input className="pl-input le-num" type="number" min={0} max={100} step={NUDGE.step} value={selected.y} onChange={(e) => num(selected, "y", e.target.value, 0, 100 - selected.h)} /></label>
+                                            <label>X<NumInput className="pl-input le-num" min={0} max={100 - selected.w} step={NUDGE.step} value={selected.x} onChange={(n) => setEl(selected.id, { x: n })} /></label>
+                                            <label>Y<NumInput className="pl-input le-num" min={0} max={100 - selected.h} step={NUDGE.step} value={selected.y} onChange={(n) => setEl(selected.id, { y: n })} /></label>
                                             <span className="kx-meta">% da tela</span>
                                         </span>
                                         <span className="k">Tamanho</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>L<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.w} onChange={(e) => num(selected, "w", e.target.value, 2, 100 - selected.x)} /></label>
-                                            <label>A<input className="pl-input le-num" type="number" min={2} max={100} step={NUDGE.step} value={selected.h} onChange={(e) => num(selected, "h", e.target.value, 2, 100 - selected.y)} /></label>
+                                            <label>L<NumInput className="pl-input le-num" min={2} max={100 - selected.x} step={NUDGE.step} value={selected.w} onChange={(n) => setEl(selected.id, { w: n })} /></label>
+                                            <label>A<NumInput className="pl-input le-num" min={2} max={100 - selected.y} step={NUDGE.step} value={selected.h} onChange={(n) => setEl(selected.id, { h: n })} /></label>
                                         </span>
                                         <span className="kx-section le-prop-heading">Visibilidade</span>
                                         <span className="k">Aparece</span>
@@ -887,7 +886,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
                                         <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
                                     </>}
-                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><input className="pl-input le-num" type="number" min={0} max={10} step={1} value={selected.props.count} onChange={(e) => setProp(selected.id, "count", Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
+                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><NumInput className="pl-input le-num" min={0} max={10} step={1} value={selected.props.count} onChange={(n) => setProp(selected.id, "count", Math.round(n))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
                                         {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
                                         {selected.type === "image" && <>
                                             <span className="k">Imagem</span>
