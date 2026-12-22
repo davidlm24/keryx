@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { dblSends } from "./dblSend";
+import { useDraft } from "./useDraft";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field } from "./kx";
@@ -32,11 +33,11 @@ function AlertSince({ since }) {
 // menu's popover (Ferramentas › Aviso rápido…). 200 characters, as the phone
 // and the mensagens prontas.
 export function QuickAlert({ c, data, autoFocus = false }) {
-    const [alertText, setAlertText] = useState("");
+    const [alertText, setAlertText, draft] = useDraft("alert");
     const showAlert = () => {
         const text = alertText.trim();
         if (!text) return;
-        c.callOp("alert.show", { message: text, type: "message" }).then(() => setAlertText("")).catch(() => {});
+        c.callOp("alert.show", { message: text, type: "message" }).then(() => draft.sent(alertText)).catch(() => {});
     };
     const presets = orderPresets(data.alertPresets);
     const kept = presetOf(alertText, presets);

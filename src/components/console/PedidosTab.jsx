@@ -5,6 +5,7 @@ import { statusBack, removeBack } from "@/lib/console/gerarBack";
 import Icon from "./Icon";
 import { Btn, IconBtn, Empty, Seg } from "./kx";
 import { useConfirm } from "./ConfirmDialog";
+import { useDraft } from "./useDraft";
 import { stageFromSong, stageFromYouTube, stageFromMedia } from "@/lib/console/stage";
 import { mediaIcon } from "@/lib/console/libraryRows";
 import { mediaFromYouTube } from "@/lib/mediaImport";
@@ -136,15 +137,22 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
 // under it while it has the focus (S15 = A): Letras · Vídeos · Áudios and
 // Buscar (empty, what O louvor says); images, PDFs, fonts and backgrounds
 // never show. Typing by hand still works: free text, no id.
-function NewPedido({ songs, media, onWrite, onDone }) {
-    const [singer, setSinger] = useState("");
-    const [song, setSong] = useState("");
-    const [pick, setPick] = useState(null); // { kind: song | media, id, icon }
+// Another tab closes the form; its fields wait for the next (+) (DEZ-366).
+const NO_PEDIDO = { singer: "", song: "", pick: null, note: "", link: "" };
+function NewPedido({ songs, media, onWrite, onDone: done }) {
+    const [draft, setDraft, kept] = useDraft("pedido", NO_PEDIDO);
+    const { singer, song, pick, note, link } = draft; // pick: { kind: song | media, id, icon }
+    const put = (patch) => setDraft((d) => ({ ...d, ...patch }));
+    const setSinger = (v) => put({ singer: v });
+    const setSong = (v) => put({ song: v });
+    const setPick = (v) => put({ pick: v });
+    const setNote = (v) => put({ note: v });
+    const setLink = (v) => put({ link: v });
+    // Anotado or Cancelar: nothing waits any more.
+    const onDone = (saved) => { kept.drop(); done(saved); };
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState("songs");
     const [find, setFind] = useState("");
-    const [note, setNote] = useState("");
-    const [link, setLink] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const first = useRef(null);

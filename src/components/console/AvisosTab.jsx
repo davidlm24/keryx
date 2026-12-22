@@ -3,6 +3,7 @@ import { dblSends } from "./dblSend";
 import Icon from "./Icon";
 import { Row, Btn, IconBtn, Field, Empty, SelBar, RowMark } from "./kx";
 import { QuickAlert } from "./QuickTools";
+import { useDraft } from "./useDraft";
 import { stageDragProps as dragProps } from "./dragGhost";
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
@@ -33,13 +34,13 @@ const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 // It works with the screens locked; Esc and Limpar leave it (its own Tirar).
 const CUE_MINUTES = [["", "Sem tempo"], ["2", "2 min"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"], ["30", "30 min"]];
 export function StageCueBox({ c, autoFocus = false }) {
-    const [text, setText] = useState("");
-    const [minutes, setMinutes] = useState("");
+    const [text, setText, draft] = useDraft("cue");
+    const [minutes, setMinutes, timeDraft] = useDraft("cueMinutes");
     const cue = c.cur?.stage;
     const send = () => {
         const t = text.trim();
         if (!t) return;
-        c.callOp("stage.set", { text: t, ...(minutes ? { minutes: Number(minutes) } : {}), flash: true }).then(() => setText("")).catch(() => {});
+        c.callOp("stage.set", { text: t, ...(minutes ? { minutes: Number(minutes) } : {}), flash: true }).then(() => { draft.sent(text); timeDraft.sent(minutes); }).catch(() => {});
     };
     return (
         <>
