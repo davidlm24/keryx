@@ -133,6 +133,7 @@ import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
+import { withFileState, playbackCameBack } from "@/lib/console/songStage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
@@ -667,17 +668,19 @@ export default function Console() {
         const at = items.findIndex((i) => i.id === ref.serviceItemId);
         const row = data.songs.find((s) => cPrev.id === `song:${s.id}`);
         Promise.resolve(at >= 0 ? buildStage(items[at], at, { interactive: false }) : row ? stageFromSong(row, ref, data.themes) : null).then((s) => {
-            if (!alive || s?.id !== cPrev.id || s.noPlayback) return;
+            if (!alive || !playbackCameBack(cPrev, s, data.songs, data.media)) return;
             cSetPrev(stageAt(s, cPrev.index));
             cSay(`O ${cPrev.noPlayback.word} de “${s.title}” chegou e está pronto na Prévia.`);
         }).catch(() => {});
         return () => { alive = false; };
-    }, [cPrev, cSetPrev, cSay, buildStage, items, data.songs, data.themes]);
+    }, [cPrev, cSetPrev, cSay, buildStage, items, data.songs, data.media, data.themes]);
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
     const songSaved = useCallback(async (row) => {
         if (!row?.id) return;
+        // Its playback may still not be here (songStage.js).
+        row = withFileState(row, data.songs, data.media);
         const prev = c.prev;
         if (prev?.id === `song:${row.id}`) {
             const s = stageFromSong(row, prev.args?.ref || {}, data.themes);
@@ -693,7 +696,7 @@ export default function Console() {
         // them (FUNC-001); in the introduction nothing moves.
         const index = on.intro ? undefined : slideOnAirAfterEdit(on.slides, on.index, s.args.slides);
         try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { /* callOp said why */ }
-    }, [c, data.themes]);
+    }, [c, data.themes, data.songs, data.media]);
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after

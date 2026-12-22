@@ -377,7 +377,7 @@ export function useConsole() {
         if (stage && pendingUrls(stage, pending, PENDING_SKIP).length) say(`${stage.title || "O arquivo"} ainda está baixando da sincronização · vai ao ar quando terminar.`);
         else if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
         // A song whose playback is not here goes with its lyrics alone (songStage.js).
-        else if (stage?.noPlayback) say(noPlaybackSay(stage));
+        else if (noPlaybackSay(stage, { was: prevRef.current })) say(noPlaybackSay(stage));
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
         // it until the pages are ready (presentationPreviewStatus; Rodada H).

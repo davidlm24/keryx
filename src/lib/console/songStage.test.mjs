@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { songStage, noPlaybackSay } from "./songStage.js";
+import { songStage, noPlaybackSay, withFileState, playbackCameBack } from "./songStage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { songsForPlayback, soundStays } from "./videoSound.js";
@@ -68,4 +68,35 @@ test("what the console says, before and after the send", () => {
     const coming = songStage({ ...song, audio_url: CLIP, playback_mode: "video", mediaMissing: true, mediaSyncing: true });
     assert.equal(noPlaybackSay(coming), "“Santo” vai ao ar sem o vídeo: o arquivo ainda está baixando da sincronização.");
     assert.equal(noPlaybackSay(songStage(song)), "");
+    // Walking the prepared song's slides (↑/↓, a click) says it once, not at each one.
+    assert.equal(noPlaybackSay({ ...gone, index: 1 }, { was: gone }), "");
+    assert.notEqual(noPlaybackSay(gone, { was: { ...gone, id: "song:outra" } }), "", "another song says its own");
+    assert.notEqual(noPlaybackSay(gone, { was: songStage(song) }), "", "it had its playback a moment ago");
+});
+
+test("a song edited while its playback is not here does not get it back by the edit", () => {
+    const media = [{ id: "m1", type: "audio", file_url: PLAY, missing: true, syncing: false }];
+    const songs = songsForPlayback([song], media);
+    const saved = { ...song, title: "Santo, Santo" }; // the store's row: nothing about the file
+    noUrl(songStage(withFileState(saved, songs, media)), PLAY);
+    // By a song with no Media row too, and by the version the song names.
+    noUrl(songStage(withFileState(saved, [{ id: "x", audio_url: PLAY, mediaMissing: true, mediaSyncing: true }], [])), PLAY);
+    const versions = [{ id: "m2", type: "audio", file_url: `${base}g.mp3`, take_id: "g", missing: false, takes: [{ id: "g", key: "G", file_url: `${base}g.mp3`, missing: false }, { id: "a", key: "A", file_url: PLAY, missing: true }] }];
+    noUrl(songStage(withFileState(saved, [], versions)), PLAY);
+    // Another file chosen in the editor, or one that is here, plays.
+    assert.equal(songStage(withFileState({ ...saved, audio_url: CLIP, playback_mode: "sound" }, songs, media)).playback, CLIP);
+    assert.equal(songStage(withFileState(saved, songs, [{ ...media[0], missing: false }])).playback, PLAY);
+    assert.deepEqual(withFileState({ id: "s2", title: "Sem" }, songs, media), { id: "s2", title: "Sem" });
+});
+
+test("the prepared song has its playback back only with a file seen here", () => {
+    const row = (over) => [{ id: "m1", type: "audio", file_url: PLAY, ...over }];
+    const was = songStage({ ...song, mediaMissing: true });
+    const back = (media, over = {}) => { const songs = songsForPlayback([{ ...song, ...over }], media); return playbackCameBack(was, songStage(songs[0]), songs, media); };
+    assert.equal(back(row({ missing: false })), true, "it arrived");
+    assert.equal(back(row({ missing: true, syncing: true })), false);
+    assert.equal(back(row({})), false, "KERYX opening: nobody looked at the file yet");
+    assert.equal(back(row({ missing: false }), { audio_url: "" }), false, "taken off the song: nothing arrived");
+    assert.equal(playbackCameBack(songStage(song), songStage(song), [], row({ missing: false })), false, "nothing was missing");
+    assert.equal(playbackCameBack(was, null, [], []), false);
 });

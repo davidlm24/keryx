@@ -10,7 +10,7 @@
 // there the file IS the item.
 import { songContent } from "./content.js";
 import { songMedia } from "./videoSound.js";
-import { contentInKey } from "./mediaTakes.js";
+import { contentInKey, mediaOfFile, takesOf } from "./mediaTakes.js";
 
 // Whether the song's file can play here: the row's state, as the lists have
 // it (songsForPlayback, songForTake). Not looked at yet counts as here.
@@ -23,10 +23,37 @@ export function songStage(row, ref = {}, themes = []) {
     return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(gone ? { noPlayback: gone } : {}) };
 }
 
+// What the lists know of a file: its Media row's (or that version's) state,
+// else a song's on it ({ missing, syncing }); null while nobody looked at it.
+export function fileKnown(url, songs = [], media = []) {
+    const m = mediaOfFile(media, url);
+    const f = m && (m.file_url === url ? m : takesOf(m).find((t) => t.file_url === url));
+    const s = f ? { mediaMissing: f.missing, mediaSyncing: f.syncing } : songs.find((x) => url && x.audio_url === url);
+    return s?.mediaMissing === undefined ? null : { missing: Boolean(s.mediaMissing), syncing: Boolean(s.mediaSyncing) };
+}
+
+// A song row just saved (raw, as the store answers) with what the lists know
+// of its file: an edit never gives the Prévia, or the air, back a file that
+// is not here.
+export function withFileState(row, songs, media) {
+    const k = row?.audio_url ? fileKnown(row.audio_url, songs, media) : null;
+    return k ? { ...row, mediaMissing: k.missing, mediaSyncing: k.syncing } : row;
+}
+
+// Whether `stage`, the prepared song built again, has its playback back: a
+// file seen on this computer — not one nobody looked at yet (KERYX opening),
+// nor a song that no longer has one.
+export function playbackCameBack(was, stage, songs, media) {
+    if (!was?.noPlayback || stage?.id !== was.id || stage.noPlayback) return false;
+    const url = stage.playback || stage.video;
+    return Boolean(url) && fileKnown(url, songs, media)?.missing === false;
+}
+
 // What the console says of such a stage, as it is prepared and once sent ("":
-// nothing is missing).
-export function noPlaybackSay(stage, { sent = false } = {}) {
-    if (!stage?.noPlayback) return "";
+// nothing is missing, or `was` — the Prévia before — is the same song and it
+// was said already: walking its slides says nothing).
+export function noPlaybackSay(stage, { sent = false, was = null } = {}) {
+    if (!stage?.noPlayback || (was?.noPlayback && was.id === stage.id)) return "";
     const { why, word } = stage.noPlayback;
     return `“${stage.title || "Sem título"}” ${sent ? "foi" : "vai"} ao ar sem o ${word}: ${why === "syncing" ? "o arquivo ainda está baixando da sincronização" : "o arquivo não está neste computador"}.`;
 }

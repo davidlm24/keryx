@@ -66,6 +66,10 @@ function useMediaFiles(rows) {
         queryFn: () => keryx.integrations.Core.FileInfo({ urls }),
         enabled: urls.length > 0,
         staleTime: 30_000,
+        // A file added or taken out asks for the whole list again: what is
+        // known of the others holds meanwhile (a playback that is gone read
+        // as here for a moment, and a papel de parede gone went back up).
+        placeholderData: (was) => was,
     }).data;
     return useMemo(() => rows.map((m) => {
         const i = info?.[m.file_url];

@@ -95,6 +95,8 @@ function useJanelaConsole() {
     const { toast, toastAction, say, holdToast } = useToast();
     const ops = useLiveOps(live, say, bgPrefs);
     const [prev, setPrevMirror] = useState(null);
+    const prevRef = useRef(prev);
+    prevRef.current = prev;
     // The item Esc took off, as the console keeps it (a detached Slides
     // shows it, "parou aqui"); its arrows move it there (last.move).
     const [last, setLast] = useState(null);
@@ -114,7 +116,7 @@ function useJanelaConsole() {
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
-        else if (stage?.noPlayback) say(noPlaybackSay(stage));
+        else if (noPlaybackSay(stage, { was: prevRef.current })) say(noPlaybackSay(stage));
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
