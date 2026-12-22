@@ -2,6 +2,8 @@ import React, { useCallback, useContext, useEffect, useImperativeHandle, useLayo
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { useFileCopies } from "../console/useFileCopies";
+import { useDraftQuestion } from "../console/useDraftRecovery";
+import { songRevision } from "@/lib/console/songRevision";
 import { movedQuestion } from "@/lib/console/rowSave";
 import Icon from "../console/Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved } from "../console/kx";
@@ -213,6 +215,11 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (sameJson(designFields(seed), designFields(saved))) return;
         setDraft(seed); setSaved(seed); resetHistory(seed);
     }, [switches]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Kept on this computer while it is being drawn (DEZ-361). The page's own
+    // drawing is made again at each opening: one stamp for it.
+    const kept = useMemo(() => ({ draft }), [draft]);
+    const stamp = useMemo(() => (own ? songRevision(designFields(saved)) : "page"), [own, saved]);
+    const forget = useDraftQuestion(draft && `screen:${path}`, stamp, dirty, kept, (d) => setDraft(d.draft), { ask: askCtx, active, what: `O desenho de ${name}`, older: "O desenho mudou depois." });
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const setEl = (id, patch) => setDraft((d) => ({ ...d, elements: d.elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) }));
     const setProp = (id, k, v) => setDraft((d) => ({ ...d, elements: d.elements.map((e) => (e.id === id ? { ...e, props: { ...e.props, [k]: v } } : e)) }));
@@ -266,6 +273,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             if (askCtx && !sameJson(had?.design || null, stored.current) && !(await askCtx(movedQuestion("O desenho", name)))) { setBusy(false); return null; }
             const next = had ? await keryx.entities.OutputPref.update(had.id, fields) : await keryx.entities.OutputPref.create({ screen_path: path, ...fields });
             stored.current = next.design || null;
+            forget();
             setSaved(normalizeLayout({ ...drawn }));
             history.reset();
             setOwn(true);
@@ -303,6 +311,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             const a = await askCtx(unsavedQuestion(copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
+        forget();
         onClose(all);
     };
     // The vertical menu: another screen, the dirty guard asking first.
@@ -310,6 +319,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (p === path) return;
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · escolha de novo para descartar."); return; }
         if (askCtx && !(await askDiscard())) return;
+        forget();
         onSwitch?.(p);
     };
     const held = dirty || copies.copying;

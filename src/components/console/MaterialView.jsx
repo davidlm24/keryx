@@ -17,6 +17,8 @@ import BgChip from "./library/BgChip";
 import { useConfirm } from "./ConfirmDialog";
 import { useRowFollow } from "./useRowFollow";
 import { useFileCopies } from "./useFileCopies";
+import { useDraftQuestion } from "./useDraftRecovery";
+import { songRevision } from "@/lib/console/songRevision";
 import { saveRow, changedFields, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { deleteSeveral } from "./bulkActions";
 
@@ -72,6 +74,15 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const set = (patch) => change((d) => ({ ...d, ...patch }));
     const [slidesText, setSlidesText] = useState(null);
     useEffect(() => { if (draft && slidesText === null) setSlidesText(textFromSlides(draft.slides)); }, [draft, slidesText]);
+    // Kept on this computer while it is being written (DEZ-361), the text of
+    // the slides as typed too.
+    const name = draft?.title?.trim() || "Novo material";
+    const kept = useMemo(() => ({ was: was.current, draft, slidesText }), [draft, slidesText]);
+    const forget = useDraftQuestion(draft && `material:${draft.id || "new"}`, draft?.id ? songRevision(was.current) : "new", dirty, kept, (d) => {
+        was.current = d.was;
+        change(() => d.draft);
+        setSlidesText(d.slidesText);
+    }, { ask, active, what: draft?.id ? `O material "${name}"` : "O novo material", older: "O material mudou depois." });
 
     // One save at a time: a held Ctrl+S or a double click created a new
     // material twice before the page closed.
@@ -88,14 +99,14 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             return { ...row, title: row.title.trim(), class_name: klass?.name || "", age_group: klass?.age_group || "all" };
         };
         if (!sent.id) return rows.create(finish(sent));
-        const name = was.current.title || "Material";
+        const title = was.current.title || "Material";
         return saveRow({
             was: was.current, draft: sent, fields: materialDraft, finish,
             read: () => rows.get(sent.id),
             update: (patch) => rows.update(sent.id, patch),
             create: (all) => rows.create(all),
-            overwrite: () => ask(movedQuestion("O material", name)),
-            recreate: () => ask(goneQuestion("O material", name, "Na setlist ele não volta sozinho.")),
+            overwrite: () => ask(movedQuestion("O material", title)),
+            recreate: () => ask(goneQuestion("O material", title, "Na setlist ele não volta sozinho.")),
         });
     };
     const save = async () => {
@@ -106,6 +117,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         try {
             const saved = await write();
             if (saved) {
+                forget();
                 client.invalidateQueries({ queryKey: MATERIALS });
                 c.setPrev(stageFromMaterial(saved));
                 c.say(["Material salvo · está na Prévia", leftOutSay(saved)].filter(Boolean).join(" · ") + ".");
@@ -118,18 +130,19 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const remove = async () => {
         const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "BibleMaterial", kind: "material", rows: [{ ...draft, id: draft.id || materialId }] });
         if (gone.length) {
+            forget();
             client.invalidateQueries({ queryKey: MATERIALS });
             onClose();
         }
     };
     const leave = async (all = false) => {
         if (dirty || copies.running()) {
-            const name = draft.title?.trim() || "Novo material";
             const a = await ask(unsavedQuestion(copies.running() ? `Um arquivo do material "${name}" ainda está sendo copiado.` : `O material "${name}" tem mudanças não salvas.`));
             if (!a) return;
             // Salvar closes the page once it saved (and puts it in the Prévia).
             if (a === "save") { await save(); return; }
         }
+        forget();
         onClose(all);
     };
 

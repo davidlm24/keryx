@@ -35,6 +35,18 @@ export function pickDraft(entries, { prefix, own, stamp, now, older = false }) {
     return { offer, drop };
 }
 
+// The offer as a question on opening, for the editors with no band for it (the
+// aviso, the material, the theme, a screen's drawing: DEZ-361). `what` names it
+// ('O aviso "Conferência"'); `older`: what to say of a draft made on another
+// revision. It opens on Agora não (Descartar cannot be taken back), and Esc is
+// that too: the draft stays for the next time. Answers "save" (recuperar),
+// true (descartar) or false.
+export const draftQuestion = (what, offer, older = "") => ({
+    title: "Recuperar rascunho?",
+    text: `${what} tem um rascunho de ${new Date(offer.at).toLocaleString("pt-BR")} que não chegou a ser salvo.${offer.moved && older ? ` ${older}` : ""}`,
+    save: "Recuperar rascunho", ok: "Descartar rascunho", no: "Agora não",
+});
+
 // Keeping them: every key typed wrote the whole song to localStorage, on the
 // thread that draws the letter (audit 2026-12-22, PERF-017). The last one put
 // is written WRITE_MS after the first change it holds, at once with flush

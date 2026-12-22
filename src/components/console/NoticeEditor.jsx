@@ -17,6 +17,8 @@ import { FontSelect } from "../editor/FontPicker";
 import { useConfirm } from "./ConfirmDialog";
 import { useRowFollow } from "./useRowFollow";
 import { useFileCopies } from "./useFileCopies";
+import { useDraftQuestion } from "./useDraftRecovery";
+import { songRevision } from "@/lib/console/songRevision";
 import { deleteSeveral } from "./bulkActions";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
@@ -76,6 +78,15 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty || copies.copying);
     const set = (patch) => change((d) => ({ ...d, ...patch }));
+    // Kept on this computer while it is being written (DEZ-361).
+    const name = (draft?.text || "").trim() || "Novo aviso";
+    const kept = useMemo(() => ({ was, draft }), [was, draft]);
+    const stamp = useMemo(() => (saved ? songRevision(was) : "new"), [saved, was]);
+    const forget = useDraftQuestion(draft && `notice:${saved?.id || "new"}`, stamp, dirty, kept, (d) => {
+        setWas(d.was);
+        change(() => d.draft);
+        setDurText(formatDuration(d.draft.duration) || "0:00");
+    }, { ask, active, what: saved ? `O aviso "${name}"` : "O novo aviso", older: "O aviso mudou depois." });
     // The Sequência's clips with no length of their own (an aviso saved until
     // 0.2.38 has 5 s for every file of the computer): read from the file, shown
     // in the preview and written with the next Salvar (DEZ-157).
@@ -134,6 +145,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
             const { prev, cur } = now.current;
             const next = prevAfterNoticeSave(prev, row, { draft: isNew, was: had });
             if (next !== prev) c.setPrev(next);
+            forget();
             c.say(noticeOnAir(cur, had || "rascunho") ? "Aviso salvo. Nas telas continua o anterior: envie de novo para trocar." : "Aviso salvo em Painel › Avisos.");
             onSaved?.(row);
             saving.current = false;
@@ -147,16 +159,16 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     const remove = async () => {
         // The draft has no id of its own: the row's is `saved`'s (HEUR-005).
         const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "CommunicationVideo", kind: "notice", rows: [{ ...draft, id: saved?.id || noticeId }] });
-        if (gone.length) onClose();
+        if (gone.length) { forget(); onClose(); }
     };
     // Leaving with changes asks (Rodada C: the one guard, through the
     // Excluir question's own dialog; Esc answers "continuar").
     const leave = async (all = false) => {
         if (dirty || copies.running()) {
-            const name = (draft.text || "").trim() || "Novo aviso";
             const a = await ask(unsavedQuestion(copies.running() ? `Um arquivo do aviso "${name}" ainda está sendo copiado.` : `O aviso "${name}" tem mudanças não salvas.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
+        forget();
         onClose(all);
     };
     const toPrev = () => { c.setPrev(stageFromPiece({ ...(saved || {}), ...finish(draft), id: saved?.id || "rascunho" })); c.say("Aviso na Prévia do console. Nada mudou nas telas."); };
