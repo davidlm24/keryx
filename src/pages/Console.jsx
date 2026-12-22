@@ -111,6 +111,7 @@ import { Menu, FirstSteps, Shortcuts, Outputs, History, EndDialog, Palette, Upda
 import TabsPanel, { TabsPlus } from "@/components/console/TabsPanel";
 import { usePedidos } from "@/components/console/usePedidos";
 import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
+import { useFileRefused } from "@/components/console/useFileRefused";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab, showTab } from "@/lib/console/panelTabs";
 import { useUpdates } from "@/components/console/useUpdates";
 import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
@@ -1316,6 +1317,8 @@ export default function Console() {
     };
     // A YouTube link the player refused on air (live.refused): say why, offer the download.
     useYouTubeRefused({ c, media: data.media, askText });
+    // A file that would not play on air: say why, open the Mídia on it.
+    useFileRefused({ c, media: data.media, openMedia });
     const playerDocked = !onScreen("player");
     const setDock = (next) => setLayout({ ...layout, dock: next });
     // Ver's and Configurações' module switches: the culto's tray on this

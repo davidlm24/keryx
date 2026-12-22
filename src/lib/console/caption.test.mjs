@@ -91,6 +91,11 @@ test("refusedNow: the pill says the YouTube refusal until anything else happens"
     assert.equal(refusedNow(applyOp(off, "screen.set", { mode: "black" }, 30)), null, "something else happened since");
     assert.equal(refusedNow(applyOp(on, "media.clear", {}, 20)), null, "Parar");
     assert.equal(refusedNow(null), null);
+    // A file that did not open (FUNC-003): not YouTube's doing.
+    const file = { kind: "video", url: "keryx-media://t.avi", title: "Testemunho" };
+    const gone = applyOp(applyOp(emptyState(1), "media.show", file, 10), "media.clear", { refused: 4, url: file.url }, 20);
+    assert.equal(refusedNow(gone), "O arquivo não abriu");
+    assert.deepEqual([pillState({ doc: gone }).state, pillState({ doc: gone }).word], ["warn", "Não abriu"]);
 });
 
 test("pillState: the Programa's pill says its state in a word (owner 2026-11-30, quadro 4 = B)", () => {

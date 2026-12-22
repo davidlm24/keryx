@@ -331,7 +331,7 @@ const PROBLEM = {
     never: (f) => ({ short: NEVER[f.codec].replace(/ \(.*/, ""), what: NEVER[f.codec], never: true }),
 };
 const words = (found) => { const p = codecProblem(found || {}); return p ? PROBLEM[p](found) : null; };
-const HANDBRAKE = "Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".";
+export const HANDBRAKE = "Converta para MP4 H.264 no HandBrake, predefinição \"Fast 1080p30\".";
 
 // The words for a video with a problem ("" for none), all of them here: the
 // mark in the lists ("HEVC · pode não tocar") and its tooltip, which has the
@@ -346,6 +346,8 @@ export function codecHint(found) {
     const w = words(found);
     return w ? `Este vídeo está em ${w.what} e ${w.never ? "o KERYX não toca esse formato" : "pode congelar nas telas"}. Converta para MP4 H.264 no HandBrake (gratuito), predefinição "Fast 1080p30", e envie de novo.` : "";
 }
+// What the file is, for a sentence that already names it ("HEVC (H.265)"; "" for none).
+export const codecWhat = (found) => words(found)?.what || "";
 // Why it is refused, inside a sentence that names the file ("" for none).
 export function codecWhy(found) {
     const w = words(found);

@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { watchErrors, AGAIN_MS } from "./videoErrors.js";
+
+// A <video> as far as an error goes: load() starts over, fail() is the player giving up.
+function fakeVideo() {
+    const el = new EventTarget();
+    el.error = null;
+    el.loads = 0;
+    el.load = () => { el.loads += 1; el.error = null; };
+    el.fail = (code = 4, message = "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed") => { el.error = { code, message }; el.dispatchEvent(new Event("error")); };
+    return el;
+}
+const watched = (el, at) => { const said = []; const stop = watchErrors(el, (code) => said.push(code), () => at.now); return { said, stop }; };
+
+test("a file that will not play is tried once more, then reported (FUNC-003)", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    const { said, stop } = watched(el, at);
+    el.fail();
+    assert.deepEqual([el.loads, said], [1, []], "the disk waking up, a sound device pulled out: loading again is enough");
+    at.now += 40;
+    el.fail();
+    assert.deepEqual([el.loads, said], [1, [4]], "again at once: it is the file");
+    stop();
+    el.fail();
+    assert.deepEqual(said, [4], "not this player's any more");
+});
+
+test("an error far from the last one gets its own second try", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    const { said } = watched(el, at);
+    el.fail(2);
+    at.now += AGAIN_MS + 1;
+    el.fail(3);
+    assert.deepEqual([el.loads, said], [2, []]);
+});
+
+test("the sound's way out failing never takes the picture off the screens", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    const { said } = watched(el, at);
+    el.fail(3, "AUDIO_RENDERER_ERROR: audio render error");
+    el.fail(3, "AUDIO_RENDERER_ERROR: audio render error");
+    assert.deepEqual([el.loads, said], [1, []]);
+});
+
+test("an element that comes from the pool already failed is loaded again, so the same item sent again says so again", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    el.error = { code: 4, message: "" };
+    const { said } = watched(el, at);
+    assert.equal(el.loads, 1);
+    el.fail(4, undefined);
+    el.fail(4, undefined);
+    assert.deepEqual(said, [4]);
+});
+
+// Every window plays the file and every one fails with it: only the window
+// that watches (watchStart: the sound engine, the preview's Projeção) reports.
+test("only the watching window reports, and all three sounds of the engine are watched", () => {
+    const read = (p) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", p), "utf8");
+    assert.match(read("components/projection/LiveVideo.jsx"), /watchErrors\(el, \(code\) => \{ if \(callbacks\.current\.watchStart\)/);
+    const engine = read("pages/SoundEngine.jsx");
+    for (const layer of ["audio", "video"]) assert.match(engine, new RegExp(`<LiveVideo item=\\{(plan\\.)?${layer}\\}[^>]*? watchStart`), layer);
+    assert.match(engine, /<LiveMediaView media=\{plan\.media\} watchStart/);
+    assert.match(read("pages/Projection.jsx"), /<LiveVideo item=\{audio\}[^>]*? watchStart/);
+});

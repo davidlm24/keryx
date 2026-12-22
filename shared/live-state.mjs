@@ -218,11 +218,11 @@ export function emptyState(now = Date.now()) {
         // single audio file played out. Esc, Limpar and Parar never set it,
         // so the console tells "it ended" from "someone took it off".
         ended: null,
-        // The last YouTube link the player refused (its owner does not let
-        // it play outside YouTube, or it is gone), as an output reported it
-        // when it took it off the screens: { layer, id, url, title, code, at }
-        // (`code` YouTube's error number). The console says so and offers
-        // to download it to the Mídia.
+        // The last item that would not play, as the window watching reported
+        // it when it took it off: { layer, kind, id, url, title, code, at }.
+        // A YouTube link its owner does not let play outside YouTube, or gone
+        // (`code` YouTube's error number; the console offers to download it),
+        // or a file the player cannot open, or gone (the <video>'s MediaError).
         refused: null,
     };
 }
@@ -508,13 +508,12 @@ function audioItem(value) {
 
 // The `ended` mark (emptyState) of an item that reached its end now.
 const endedMark = (layer, item, now) => ({ ended: { layer, id: item?.id || null, url: item?.url || null, at: now } });
-// The `refused` mark (emptyState): `code` as the player reported it.
-const refusedMark = (layer, item, code, now) => ({ refused: { layer, id: item?.id || null, url: item?.url || null, title: item?.title || "", code: Number.isInteger(code) ? code : 0, at: now } });
 // A report (an end, a refusal) names the item it is about, by its url or by
 // when it went up: one that arrives after the item changed (a late one,
 // another window's) changes nothing. The operator's own ops name none.
-const isAbout = (item, a) => (a.refused === undefined || item?.kind === "youtube") && ["url", "shownAt"].every((k) => a[k] === undefined || a[k] === item?.[k]);
-const refusedPatch = (layer, item, a, now) => (a.refused !== undefined ? refusedMark(layer, item, a.refused, now) : {});
+const isAbout = (item, a) => ["url", "shownAt"].every((k) => a[k] === undefined || a[k] === item?.[k]);
+// The `refused` mark (emptyState): `code` as the player reported it.
+const refusedPatch = (layer, item, { refused: code }, now) => (code === undefined ? {} : { refused: { layer, kind: item.kind, id: item.id || null, url: item.url, title: item.title, code: Number.isInteger(code) ? code : 0, at: now } });
 
 // A playback that starts now: from the top and playing, or (Desfazer of
 // Esc, Rodada G3) from `position`, paused or not, its volume rising from 0
@@ -961,9 +960,9 @@ const OPS = {
     },
     // Reported by the output when an item ends. Several outputs may report
     // the same end: only the first one (fromIndex still current) advances.
-    // A YouTube link the player refused (`refused`: its code, with `url`)
-    // is skipped the same way, and marked; once every item was refused in a
-    // row the list leaves, as one that ended (audit DEZ-016).
+    // One that would not play (`refused`: its code, with `url`) is skipped
+    // the same way, and marked; once every item was refused in a row the list
+    // leaves, as one that ended (audit DEZ-016).
     "media.advance": (s, a, now) => {
         const { fromIndex, fade } = a;
         const media = need(s.media, "em reprodução");
@@ -978,9 +977,9 @@ const OPS = {
     // Parar in the player: `fade` as Esc's (Ao tirar do ar, Rodada G3); a
     // single video that ends by itself is cleared by the projector with the
     // same fade (LiveMediaView, Rodada G4) and says so (`ended`: the
-    // Setlist automática's "it ended", never Parar's). A YouTube link the
-    // player refused leaves the same way, with `refused` (its code) and
-    // `url`: the screens show what is under it, never YouTube's error page.
+    // Setlist automática's "it ended", never Parar's). One that would not
+    // play leaves the same way, with `refused` (its code) and `url`: the
+    // screens show what is under it, never YouTube's error page nor a black.
     "media.clear": (s, a, now) => (s.media && isAbout(s.media, a) ? { ...remember(s, now, "media"), ...leave(s, ["media"], soundMs(a), now), media: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("media", s.media, now) : {}), ...refusedPatch("media", s.media, a, now) } : null),
 
     // The video channel: a clip full screen over whatever else is on air, on
@@ -1013,9 +1012,9 @@ const OPS = {
         const ms = soundMs(a);
         const i = audio.playlistIndex + 1;
         // The end of the list: it stops there (music does not wrap by itself).
-        if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, ms ? { at: now, ms, from: playbackGain(audio.playback, now), to: 0 } : null) }, ...endedMark("audio", audio, now) };
+        if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, ms ? { at: now, ms, from: playbackGain(audio.playback, now), to: 0 } : null) }, ...endedMark("audio", audio, now), ...refusedPatch("audio", audio, a, now) };
         const next = listItem(audio, i, now);
-        return { ...leaveTrack(s, "audio", next, ms, now), audio: next };
+        return { ...leaveTrack(s, "audio", next, ms, now), audio: next, ...refusedPatch("audio", audio, a, now) };
     },
     // A single audio file played out (the projector reports it; several
     // reports of the same end change nothing). It keeps its place, as
@@ -1027,7 +1026,7 @@ const OPS = {
         return endedMark("audio", audio, now);
     },
     // Parar: the music stops, fading out over `fade` ms (live.leaving).
-    "audio.clear": (s, a, now) => (s.audio && isAbout(s.audio, a) ? { audio: null, ...leave(s, ["audio"], soundMs(a, exitFade(a.fade, now)?.ms), now) } : null),
+    "audio.clear": (s, a, now) => (s.audio && isAbout(s.audio, a) ? { audio: null, ...leave(s, ["audio"], soundMs(a, exitFade(a.fade, now)?.ms), now), ...refusedPatch("audio", s.audio, a, now) } : null),
 
     // "Tirar o vídeo · o som continua" (the player, as in Holyrics): the
     // video on the projector leaves the screen and its sound carries on in
