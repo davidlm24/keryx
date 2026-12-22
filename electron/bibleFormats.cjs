@@ -109,18 +109,40 @@ function guessLanguage(verses) {
     return top > 20 ? best : null;
 }
 
-// The same verse twice (a bridge, a repeated line): the first one stays.
+// A verse as the files number it: "3", a bridge ("2-3", "2–3": two verses in
+// one text, kept under the first), a piece ("3a", OSIS's "3!a").
+// -> { v, part } or null.
+function verseNo(value) {
+    if (Number.isInteger(value)) return { v: value, part: "" };
+    const m = /^\s*(\d+)(?:!?([a-z]))?(?:\s*[-–—,]\s*\d+(?:!?[a-z])?)?\s*$/i.exec(String(value ?? ""));
+    return m ? { v: Number(m[1]), part: (m[2] || "").toLowerCase() } : null;
+}
+
+// raw: [{ b, c, v, text }], v as the file has it (verseNo). The same verse
+// twice (a line or a book repeated): the first one stays; its pieces in a row
+// ("3a", "3b") are one verse. -> { verses, unread }: how many of the 66 books'
+// verses had a number that could not be read.
 function verseList(raw) {
-    const seen = new Set(), out = [];
-    for (const v of raw) {
-        if (!Number.isInteger(v.b) || v.b < 1 || v.b > 66 || !Number.isInteger(v.c) || v.c < 1 || !Number.isInteger(v.v) || v.v < 1) continue;
-        const text = cleanVerse(v.text);
-        const k = `${v.b}.${v.c}.${v.v}`;
-        if (!text || seen.has(k)) continue;
+    const seen = new Set(), verses = [];
+    let unread = 0, lastKey = "", lastPart = "";
+    for (const r of raw) {
+        if (!Number.isInteger(r.b) || r.b < 1 || r.b > 66) continue;
+        const no = verseNo(r.v);
+        const text = cleanVerse(r.text);
+        if (!text) continue;
+        if (!no || !Number.isInteger(r.c)) { unread += 1; continue; }
+        if (r.c < 1 || no.v < 1) continue;
+        const k = `${r.b}.${r.c}.${no.v}`;
+        if (seen.has(k)) {
+            if (k === lastKey && no.part > (lastPart || "a")) { verses[verses.length - 1].text += ` ${text}`; lastPart = no.part; }
+            continue;
+        }
         seen.add(k);
-        out.push({ b: v.b, c: v.c, v: v.v, text });
+        lastKey = k;
+        lastPart = no.part;
+        verses.push({ b: r.b, c: r.c, v: no.v, text });
     }
-    return out;
+    return { verses, unread };
 }
 
 // -- the readers (text in, { format, verses, language?, title? } out) --------
@@ -133,12 +155,12 @@ function fromBookJson(data) {
     const raw = [];
     data.forEach((book, b) => book.chapters.forEach((ch, c) => ch.forEach((text, v) => raw.push({ b: b + 1, c: c + 1, v: v + 1, text }))));
     // Its shape is the whole Bible (66 books), however short a test copy is.
-    return { format: "JSON (thiagobodruk)", verses: verseList(raw), complete: true };
+    return { format: "JSON (thiagobodruk)", ...verseList(raw), complete: true };
 }
 const isBollsJson = (data) => Array.isArray(data) && data.length > 0 && data[0] && typeof data[0] === "object" && "book" in data[0] && "verse" in data[0];
 // bolls.life: [{ book, chapter, verse, text }].
 function fromBollsJson(data) {
-    return { format: "JSON (bolls.life)", verses: verseList(data.map((v) => ({ b: Number(v?.book), c: Number(v?.chapter), v: Number(v?.verse), text: typeof v?.text === "string" ? v.text : "" }))) };
+    return { format: "JSON (bolls.life)", ...verseList(data.map((v) => ({ b: Number(v?.book), c: Number(v?.chapter), v: v?.verse, text: typeof v?.text === "string" ? v.text : "" }))) };
 }
 function fromJson(text) {
     let data;
@@ -148,15 +170,16 @@ function fromJson(text) {
 
 // "GEN 1:1 No princípio…", one verse a line (eBible.org's _vpl.txt; a book
 // may be any code or name the table knows: "1 Samuel 3:4 …").
-const VPL_LINE = /^\s*(.+?)\s+(\d+):(\d+)\s+(.*)$/;
+const VPL_LINE = /^\s*(.+?)\s+(\d+):(\S+)\s+(.*)$/;
 function fromVpl(text) {
     const raw = [];
     for (const line of text.split(/\r?\n/)) {
         const m = line.match(VPL_LINE);
-        if (!m) continue;
-        raw.push({ b: bookOf(m[1]), c: Number(m[2]), v: Number(m[3]), text: m[4] });
+        // A line of a book with no reference to read counts as unread.
+        if (m) raw.push({ b: bookOf(m[1]), c: Number(m[2]), v: m[3], text: m[4] });
+        else raw.push({ b: bookOf(line.trim().split(/\s+/, 1)[0]), c: null, v: null, text: line });
     }
-    return { format: "Texto por versículo (VPL)", verses: verseList(raw) };
+    return { format: "Texto por versículo (VPL)", ...verseList(raw) };
 }
 const looksVpl = (text) => {
     const lines = text.split(/\r?\n/, 40).filter((l) => l.trim());
@@ -178,7 +201,7 @@ function fromOsis(text) {
     const close = (end) => { if (open) { raw.push({ ...open.ref, text: body.slice(open.start, end) }); open = null; } };
     const refOf = (id) => {
         const [book, c, v] = String(id || "").trim().split(/\s+/)[0].split(".");
-        return { b: bookOf(book), c: Number(c), v: Number(v) };
+        return { b: bookOf(book), c: Number(c), v };
     };
     while ((m = re.exec(body))) {
         if (m[0].startsWith("</")) { close(m.index); continue; }
@@ -190,7 +213,7 @@ function fromOsis(text) {
         open = { ref: refOf(id), start: m.index + m[0].length };
     }
     close(body.length);
-    return { format: "OSIS XML", verses: verseList(raw), language: languageName(lang), title: title ? cleanVerse(title) : null };
+    return { format: "OSIS XML", ...verseList(raw), language: languageName(lang), title: title ? cleanVerse(title) : null };
 }
 
 // Zefania: <BIBLEBOOK bnumber="1"><CHAPTER cnumber="1"><VERS vnumber="1">…
@@ -204,17 +227,17 @@ function fromZefania(text) {
         for (const cm of bm[2].matchAll(/<CHAPTER\b([^>]*)>([\s\S]*?)<\/CHAPTER\s*>/gi)) {
             const c = Number(attr(cm[1], "cnumber"));
             for (const vm of cm[2].matchAll(/<VERS\b([^>]*)>([\s\S]*?)<\/VERS\s*>/gi)) {
-                raw.push({ b, c, v: Number(attr(vm[1], "vnumber")), text: xmlNotes(vm[2]) });
+                raw.push({ b, c, v: attr(vm[1], "vnumber"), text: xmlNotes(vm[2]) });
             }
         }
     }
-    return { format: "Zefania XML", verses: verseList(raw), language: languageName(lang), title: title ? cleanVerse(title) : null };
+    return { format: "Zefania XML", ...verseList(raw), language: languageName(lang), title: title ? cleanVerse(title) : null };
 }
 
 // eBible.org's _vpl.xml: <v b="GEN" c="1" v="1">…</v>.
 function fromVerseFile(text) {
-    const raw = [...text.matchAll(/<v\b([^>]*)>([\s\S]*?)<\/v\s*>/g)].map((m) => ({ b: bookOf(attr(m[1], "b") || ""), c: Number(attr(m[1], "c")), v: Number(attr(m[1], "v")), text: m[2] }));
-    return { format: "Texto por versículo (VPL)", verses: verseList(raw) };
+    const raw = [...text.matchAll(/<v\b([^>]*)>([\s\S]*?)<\/v\s*>/g)].map((m) => ({ b: bookOf(attr(m[1], "b") || ""), c: Number(attr(m[1], "c")), v: attr(m[1], "v"), text: m[2] }));
+    return { format: "Texto por versículo (VPL)", ...verseList(raw) };
 }
 
 // USFM: \id GEN, \c 1, \v 1 …; footnotes (\f…\f*), cross references
@@ -238,16 +261,16 @@ function fromUsfm(text) {
             .join("\n");
         let c = 0, cur = null;
         const flush = (end) => { if (cur) { raw.push({ b, c: cur.c, v: cur.v, text: body.slice(cur.start, end).replace(/\\\+?[a-z]+\d*\*?/gi, " ") }); cur = null; } };
-        const re = /\\(c|v)\s+(\d+)(?:[-–]\d+)?[a-z]?/g;
+        const re = /\\(c|v)\s+(\d+[a-z]?(?:[-–]\d+[a-z]?)?)/g;
         let m;
         while ((m = re.exec(body))) {
             flush(m.index);
-            if (m[1] === "c") c = Number(m[2]);
-            else cur = { c, v: Number(m[2]), start: m.index + m[0].length };
+            if (m[1] === "c") c = verseNo(m[2]).v;
+            else cur = { c, v: m[2], start: m.index + m[0].length };
         }
         flush(body.length);
     }
-    return { format: "USFM", verses: verseList(raw) };
+    return { format: "USFM", ...verseList(raw) };
 }
 const looksUsfm = (text) => /^\\id\s+\S+/m.test(text) && /\\v\s+\d+/.test(text);
 
@@ -275,7 +298,7 @@ function fromMySword(bytes) {
         const pick = (...names) => { for (const n of names) { const k = Object.keys(details).find((x) => x.toLowerCase() === n); if (k && details[k]) return String(details[k]); } return null; };
         return {
             format: "MySword",
-            verses: verseList(rows.map((r) => ({ b: Number(r.b), c: Number(r.c), v: Number(r.v), text: mysword(r.text) }))),
+            ...verseList(rows.map((r) => ({ b: Number(r.b), c: Number(r.c), v: r.v, text: mysword(r.text) }))),
             language: languageName(pick("language")),
             title: pick("title", "description"),
             abbrev: pick("abbreviation"),

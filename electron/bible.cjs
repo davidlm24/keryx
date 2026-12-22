@@ -162,7 +162,8 @@ function assertVersion(version) {
 async function installVerses(store, version, parsed, { nt = Boolean(SOURCES[version]?.nt), edition = null } = {}) {
     if (!parsed.complete) assertComplete(parsed.verses, { nt });
     const verses = await writeEdition(store, version, toRows(version, parsed.verses), edition);
-    return { version, verses };
+    // Verses of the file whose number could not be read (bibleFormats.cjs): said, never silent.
+    return { version, verses, ...(parsed.unread ? { unread: parsed.unread } : {}) };
 }
 
 // Either source's JSON is taken, by its shape (a copy picked on disk may
@@ -325,7 +326,7 @@ function createOwnInstaller(store, { newToken = () => crypto.randomUUID() } = {}
             pending = null;
             try {
                 const result = await installVerses(store, s, parsed, { nt: false, edition: row });
-                return { version: s, verses: result.verses, name: title };
+                return { ...result, name: title };
             } catch (err) { pending ||= reading; throw err; }
         },
         // Excluir…: the edition's verses and its row (the church keeps its file).

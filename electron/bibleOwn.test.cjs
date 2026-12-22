@@ -124,6 +124,13 @@ test("an edition of the church's own: read, then installed only with the church'
     assert.equal(ownEditions(s).length, 0);
 });
 
+test("an own file with verses that could not be read says how many (DEZ-193)", async () => {
+    const own = createOwnInstaller(fresh(), { newToken: () => "t" });
+    await own.read(Buffer.from(`${fakeVpl()}\nGEN 90:x um\nEXO 90:? dois`), "x_vpl.txt");
+    const done = await own.install({ token: "t", sigla: "XX", name: "X", rights: true });
+    assert.deepEqual(done, { version: "XX", verses: 66 * 310, unread: 2, name: "X" });
+});
+
 test("an own file that is not a Bible, or too short, is refused before anything is asked", async () => {
     const own = createOwnInstaller(fresh());
     await assert.rejects(own.read(Buffer.from("%PDF-1.4"), "bkj.pdf"), /não PDF nem Word/);

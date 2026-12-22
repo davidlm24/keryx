@@ -26,6 +26,13 @@ export function editionMeta(v, verses) {
     return v.online ? "Pela internet · baixe para usar sem rede" : "Não instalada · baixe para usar";
 }
 
+// The toast after an install: what the bridge answered ({ version, verses,
+// unread? }, electron/bible.cjs).
+export function installedSay({ version, verses, unread = 0 }) {
+    const out = unread ? ` ${unread.toLocaleString("pt-BR")} ${unread === 1 ? "versículo do arquivo ficou de fora: não deu para ler o número dele" : "versículos do arquivo ficaram de fora: não deu para ler o número deles"}.` : "";
+    return `${version} instalada: ${count(verses)}.${out}`;
+}
+
 // editions: editionList(own rows); installed: { NVI: 31105, … }.
 // -> [{ ...group, rows: [{ edition, title, chip, nt, meta, verses }] }],
 // an empty group left out (the church's own until it has one).

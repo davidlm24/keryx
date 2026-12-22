@@ -11,7 +11,7 @@ import { usePrefs, updateUser } from "@/hooks/useUser";
 import { useSyncStatus } from "@/hooks/useSyncStatus";
 import { biblesMissingHere } from "@/lib/console/syncView";
 import { biblesSummary } from "@/lib/console/cfgSummaries";
-import { bibleGroups } from "@/lib/console/bibleRows";
+import { bibleGroups, installedSay } from "@/lib/console/bibleRows";
 import { useBibleEditions } from "../useBibleEditions";
 import { useConfirm } from "../ConfirmDialog";
 import OwnBibleDialog from "./OwnBibleDialog";
@@ -64,7 +64,7 @@ export default function BibliasSection({ c }) {
         try {
             const res = fromFile ? await bible.installFromFile(version) : await bible.install(version);
             if (res?.error) c.say(res.error.message);
-            else if (res?.data) c.say(`${version} instalada: ${res.data.verses.toLocaleString("pt-BR")} versículos.`);
+            else if (res?.data) c.say(installedSay(res.data));
         } catch (err) {
             c.say(err?.message || `Não foi possível instalar a ${version}.`);
         }
