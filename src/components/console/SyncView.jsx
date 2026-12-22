@@ -15,7 +15,7 @@ import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
 import { CfgGroup, CfgDisc } from "./settings/parts";
 import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
-import { FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
+import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
@@ -1206,7 +1206,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             {soundModeFor(media) === "switch" && <div className="ed-adv">
                                                 <span>No ar</span><Seg small label="Reprodução do vídeo" value={songSoundWhy(songOptions, markedSlides) ? "sound" : "video"} options={[["sound", "Só o som"], ["video", "Vídeo e letra"]]} onChange={(v) => setOptions((prev) => ({ ...prev, playback_mode: v }))} />
                                             </div>}
-                                            <div className="ed-adv"><span>Avanço</span><Seg small label="Avanço da letra" value={follow} options={FOLLOW_MODES} onChange={(v) => setOptions((prev) => ({ ...prev, follow_mode: v }))} /></div>
+                                            <div className="ed-adv"><span>{FOLLOW_LABEL}</span><Seg small label="Avanço da letra" value={follow} options={FOLLOW_MODES} onChange={(v) => setOptions((prev) => ({ ...prev, follow_mode: v }))} /></div>
                                             {follow === "time" && <>
                                                 <div className="ed-adv"><span>Cada slide</span><NumBox label="Segundos por slide" min={SLIDE_SECONDS_RANGE[0]} max={SLIDE_SECONDS_RANGE[1]} unit="s" value={each} onChange={(v) => setOptions((prev) => ({ ...prev, slide_seconds: v }))} /></div>
                                                 {slideOf.length > 0 && <div className="ed-adv">

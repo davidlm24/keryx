@@ -30,6 +30,7 @@
 import { hasUpdate } from "./updates.js";
 import { menuItem as mi } from "./menuLabels.js";
 import { gerarMenuItem } from "./gerarView.js";
+import { FOLLOW_LABEL } from "./lyricSync.js";
 
 const sep = { sep: true };
 const head = (text) => ({ head: text });
@@ -102,7 +103,8 @@ export function buildMenus(ctx) {
     // Letra automática (owner 2026-11-10: the items said neither what they
     // do nor what they follow): the first line names what the lyrics on air
     // follow, the action names itself; with nothing to follow it says why
-    // and where to change it.
+    // and opens the page that has the choice, on the song on air (`songOnAir`,
+    // its id: the Prévia may hold another one).
     const what = f?.source === "time" ? "a letra por tempo" : "a letra automática";
     const letra = f
         ? [
@@ -114,7 +116,7 @@ export function buildMenus(ctx) {
                     : { label: `Pausar ${what}`, icon: "pause", disabled: ctx.locked, title: "← → continuam valendo", onSelect: call("follow", "pause") },
         ]
         : ctx.songOnAir
-            ? [{ label: "A música no ar não avança sozinha", disabled: true }, { label: "Editor de música › Avançar sozinha", disabled: true }]
+            ? [{ label: "A música no ar não avança sozinha", disabled: true }, { label: `Sincronizar › ${FOLLOW_LABEL}`, icon: "synced", title: "Escolher se ela avança pelas marcas ou por tempo", onSelect: call("syncSong", ctx.songOnAir) }]
             : [{ label: "Nenhuma música no ar", disabled: true }];
     const musica = [
         mi("novaMusica", { onSelect: call("newSong") }),
@@ -190,7 +192,7 @@ export function buildMenus(ctx) {
         { label: "Verificar tudo", icon: "check", title: "Telas, mídias e Bíblias antes do culto", onSelect: call("verify") },
         { label: "Salvar diagnóstico…", icon: "save", disabled: !ctx.desktop, title: ctx.desktop ? "Um .zip com os registros recentes, para enviar a quem dá suporte · sem músicas, mídias nem senhas" : DESKTOP_ONLY, onSelect: call("diagnostics") },
         // Works in the preview too: there it shows the address and the text to copy.
-        mi("relatar", { title: "Conte o que aconteceu: o diagnóstico vai para Downloads e o e-mail ao suporte abre pronto", onSelect: call("report") }),
+        mi("relatar", { title: "Conte o que aconteceu: o relato vai pela internet direto para o suporte", onSelect: call("report") }),
         { label: "Abrir a pasta de dados", icon: "folder", disabled: !ctx.desktop, title: ctx.desktop ? "Onde ficam o banco, as mídias e os registros deste computador" : DESKTOP_ONLY, onSelect: call("dataDir") },
         sep,
         updateItem,
