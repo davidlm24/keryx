@@ -21,9 +21,7 @@ export const projection = {
     showBible: (args) => keryx.live.call("content.show", { ...args, kind: "bible" }),
     showText: (args) => keryx.live.call("content.show", { ...args, kind: "text" }),
     updateContent: op("content.update"),
-    goTo: (index) => keryx.live.call("content.goTo", { index }),
     next: () => keryx.live.call("content.next"),
-    prev: () => keryx.live.call("content.prev"),
     clearContent: op("content.clear"),
 
     // The main projector's media layer: { kind, url, title }, or a list.
@@ -74,11 +72,6 @@ export const projection = {
     // Encerrar: takes down content, media, video, tools and communication
     // ({ fade }: fading out, src/lib/console/transitions.js).
     clear: op("clear"),
-
-    startSession: (serviceId = null) => keryx.live.call("session.start", { serviceId }),
-    endSession: op("session.end"),
-    // Where the service is in its rundown (a ServiceItem id and its position).
-    setItem: (itemId, index = null) => keryx.live.call("session.item", { itemId, index }),
 };
 
 // "Voltar ao anterior": src/lib/console/restore.js (pure, tested).

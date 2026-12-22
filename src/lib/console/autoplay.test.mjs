@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import {
-    endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
+    endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay, itemSong,
 } from "./autoplay.js";
 
 const T0 = 1_000_000;
@@ -92,6 +92,22 @@ test("a song: its playback's end; without media, its duration while on air", () 
     assert.equal(itemEnded({ live: plain, item, song: {}, now: T0 + 240_000 }), true);
     assert.equal(itemEnded({ live: applyOp(plain, "clear", {}, T0 + 5), item, song: {}, now: T0 + 500_000 }), false, "after Esc it is only the last one sent");
     assert.equal(itemEnded({ live: plain, item: { ...item, duration: 0 }, song: {}, now: T0 + 10e6 }), false, "no duration, never");
+});
+
+test("a song on another version of its playback ends when THAT file does (DEZ-004)", () => {
+    const G = "keryx-media://g.mp3", A = "keryx-media://a.mp3";
+    const media = [{ id: "m1", type: "audio", file_url: G, take_id: "g", takes: [{ id: "g", key: "G", file_url: G }, { id: "a", key: "A", file_url: A }] }];
+    const songs = [{ id: "s1", audio_url: G }];
+    const item = { id: "i1", type: "SONG", contentId: "s1", take_id: "a" };
+    const live = { session: { itemId: "i1", itemAt: 1000 }, content: { ref: { songId: "s1" } }, ended: { url: A, at: 5000 } };
+    assert.equal(itemEnded({ live, item, now: 6000, song: itemSong(item, { songs, media, live }) }), true);
+    // The choice changed while it plays: on air it keeps what it started with.
+    const changed = { ...item, take_id: "" };
+    assert.equal(itemEnded({ live, item: changed, now: 6000, song: itemSong(changed, { songs, media, live }) }), true);
+    const other = { ...live, ended: { url: "keryx-media://outra.mp3", at: 5000 } };
+    assert.equal(itemEnded({ live: other, item, now: 6000, song: itemSong(item, { songs, media, live: other }) }), false);
+    assert.equal(itemSong({ ...item, take_id: "" }, { songs, media, live: null }), songs[0]);
+    assert.equal(itemSong({ type: "VIDEO", contentId: "m1" }, { songs, media }), null);
 });
 
 test("text, Bíblia and a timer: their duration; a picture list past its last picture", () => {

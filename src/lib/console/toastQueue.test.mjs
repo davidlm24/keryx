@@ -46,6 +46,9 @@ test("replace and dropToast: the Setlist automática's countdown answered anothe
     assert.equal(dropToast(count, "Próximo em 5 s: Abertura").cur, null);
     assert.equal(dropToast(count, "outro"), count);
     assert.equal(dropToast(emptyToasts, "x"), emptyToasts);
+    // "Buscando João 3:16…" still waiting behind Esc's Desfazer when it arrived.
+    const waiting = pushToast(pushToast(emptyToasts, { id: 1, text: "Projeção encerrada.", action: undo }), { id: 2, text: "Buscando João 3:16…" });
+    assert.deepEqual([dropToast(waiting, "Buscando João 3:16…").cur.id, dropToast(waiting, "Buscando João 3:16…").queue], [1, []]);
 });
 
 test("an important toast shows 6 s at least and is never swallowed by a plain one", () => {

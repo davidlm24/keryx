@@ -53,6 +53,8 @@ import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
 import { liveAction, escapeTarget, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { preparedSay } from "@/lib/console/sendBlock";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { usePrefs } from "@/hooks/useUser";
@@ -93,6 +95,7 @@ function useJanelaConsole() {
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastAction, say, holdToast } = useToast();
     const ops = useLiveOps(live, say, bgPrefs);
+    const pending = usePendingMedia();
     const [prev, setPrevMirror] = useState(null);
     // The item Esc took off, as the console keeps it (a detached Slides
     // shows it, "parou aqui"); its arrows move it there (last.move).
@@ -112,12 +115,13 @@ function useJanelaConsole() {
     }, []);
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
+        const said = preparedSay(stage, pending);
+        if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
         else say("Não foi possível pôr na Prévia do console.");
-    }, [say]);
+    }, [say, pending]);
     return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
 }
 

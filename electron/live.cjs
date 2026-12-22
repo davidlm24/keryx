@@ -15,7 +15,12 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const SAVE_DELAY_MS = 300;
 
 // ESM from CommonJS: loaded once at startup, before the first window opens.
-const loadLiveRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "live-state.mjs")).href);
+// With the console's `batch` (shared/live-batch.mjs): a send is one change.
+const shared = (name) => import(pathToFileURL(path.join(__dirname, "..", "shared", name)).href);
+async function loadLiveRules() {
+    const [rules, { withBatch }] = await Promise.all([shared("live-state.mjs"), shared("live-batch.mjs")]);
+    return { ...rules, applyOp: withBatch(rules.applyOp) };
+}
 
 function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, afterCrash = false }) {
     const listeners = new Set();

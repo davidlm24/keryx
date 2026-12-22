@@ -412,6 +412,9 @@ test("remote: args checked by type, unknown keys dropped, v passed on", () => {
     bad({ v: 2, action: "goto", args: { index: 2000 } });
     bad({ v: 2, action: "goto", args: { index: "3" } });
     assert.deepEqual(ok({ v: 2, action: "goto", args: { index: 3 } }).args, { index: 3 });
+    // The item the slide was tapped for (its startedAt), DEZ-412.
+    assert.deepEqual(ok({ v: 2, action: "goto", args: { index: 3, of: 1797000000000 } }).args, { index: 3, of: 1797000000000 });
+    assert.deepEqual(ok({ v: 2, action: "next", args: { of: 1797000000000 } }).args, { of: 1797000000000 });
     bad({ v: 2, action: "sendMedia", args: { kind: "song", id: "a b" } });
     assert.deepEqual(ok({ v: 2, action: "timerAdjust", args: { deltaMs: -60000 } }).args, { deltaMs: -60000 });
     bad({ v: 2, action: "timerAdjust", args: { deltaMs: -300000 } });

@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createAsks, createWanted, onePerStage, sendOps } from "./sendChain.js";
+import { stageFromSong, stageOp } from "./stage.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { applyBatch } from "../../../shared/live-batch.mjs";
+
+const T = 1_000_000;
+const song = (id, more = {}) => ({ id, title: `Hino ${id}`, lyrics: "Um\n\nDois", audio_url: `keryx-media://${id}.mp3`, ...more });
+const chain = (stage, live, sound = null) => {
+    const [op, args] = stageOp(stage);
+    return sendOps(stage, { op, args: { ...args, fundo: { kind: "color", value: "#112233" } }, live, sound });
+};
+const run = (live, ops, at) => applyBatch(applyOp, live, ops, at);
+
+test("a send is a whole list: the session, the sound, the Fundo, the lyrics, the Setlist's item (DEZ-408, 409, 410)", () => {
+    const stage = stageFromSong(song("a"), { serviceItemId: "i1", serviceItemIndex: 2, serviceId: "c1" });
+    const ops = chain(stage, emptyState(T));
+    assert.deepEqual(ops.map((x) => x.op), ["session.start", "audio.show", "background.set", "content.show", "session.item"]);
+    assert.equal(ops[4].optional, true, "a mark of the Setlist never holds the song back");
+    assert.equal(ops.filter((x) => x.optional).length, 1);
+    const s = run(emptyState(T), ops, T + 1);
+    assert.deepEqual([s.content.title, s.audio.url, s.session.itemId, s.session.serviceId], ["Hino a", "keryx-media://a.mp3", "i1", "c1"]);
+    // Running already, no Setlist item: neither is touched.
+    assert.deepEqual(chain(stageFromSong(song("b")), s).map((x) => x.op), ["audio.show", "background.set", "content.show"]);
+    // The Fundo's padlock is read from what is on air now.
+    assert.deepEqual(chain(stageFromSong(song("b")), { ...s, lockedLayers: ["background"] }).map((x) => x.op), ["audio.show", "content.show"]);
+});
+
+test("a text over a playing video, and a song with its clip", () => {
+    const live = run(emptyState(T), [{ op: "session.start", args: {} }, { op: "media.show", args: { kind: "video", url: "keryx-media://v.mp4", title: "Vídeo" } }], T);
+    const text = { kind: "text", id: "text:x", title: "x", slides: [{ text: "x" }], index: 0, op: "content.show", args: { kind: "text", title: "x", slides: [{ text: "x" }] } };
+    assert.deepEqual(sendOps(text, { op: "content.show", args: stageOp(text)[1], live, sound: "keryx-media://v.mp4" }).map((x) => x.op), ["media.toAudio", "content.show"]);
+    const clip = stageFromSong(song("c", { audio_url: "keryx-media://c.mp4", start_at: 4 }));
+    const [show] = chain(clip, live);
+    assert.equal(show.op, "video.show");
+    assert.equal(show.args.position, 4);
+});
+
+test("a send that waited for something does not go after an Esc, nor over a newer one", () => {
+    const asks = createAsks();
+    const slow = asks.ask();
+    assert.equal(asks.may(slow), true);
+    asks.heard("clear");
+    assert.equal(asks.may(slow), false, "Esc while its item was being read");
+    const again = asks.ask();
+    asks.heard("text.clear");
+    assert.equal(asks.may(again), false, "Limpar too");
+    const first = asks.ask();
+    const second = asks.ask();
+    asks.went(second);
+    assert.equal(asks.may(first), false, "the last one asked for wins");
+    assert.equal(asks.may(asks.ask()), true);
+    // The song before reached its Fim: the next item still goes.
+    const next = asks.ask();
+    asks.heard("clear", { ended: true });
+    asks.heard("alert.clear");
+    asks.heard("content.next");
+    assert.equal(asks.may(next), true);
+    assert.equal(asks.may(null), true);
+});
+
+test("Tela preta or the Logo asked for meanwhile stays over what arrives", () => {
+    const asks = createAsks();
+    const slow = asks.ask();
+    assert.equal(asks.cover(slow), null);
+    asks.heard("screen.set", { mode: "black" });
+    assert.equal(asks.may(slow), true, "it only covers: the item goes under it");
+    assert.equal(asks.cover(slow), "black");
+    assert.equal(asks.cover(asks.ask()), null, "asked for after it: the send shows, as always");
+    asks.heard("screen.set", { mode: "show" });
+    assert.equal(asks.cover(slow), null);
+});
+
+test("a chapter that took seconds only does what is still wanted (DEZ-021)", () => {
+    const air = (startedAt) => ({ content: { startedAt } });
+    const wanted = createWanted();
+    const song = { id: "song:a" };
+    // Asked for the Prévia, nothing happened meanwhile.
+    const one = wanted({ prev: null, live: air(1) });
+    assert.equal(one.stands({ prev: null, live: air(2) }, "prev"), true, "what went on air meanwhile does not matter to the Prévia");
+    // The next song prepared while it was read.
+    assert.equal(one.stands({ prev: song, live: air(1) }, "prev"), false);
+    // Two asked, the first one arrives last.
+    const two = wanted({ prev: song, live: air(1) });
+    assert.equal(two.stands({ prev: song, live: air(1) }, "prev"), true);
+    assert.equal(one.stands({ prev: null, live: air(1) }, "prev"), false);
+    // Asked for the screens: something else went there, or an Esc, whoever pressed it.
+    const sent = wanted({ prev: song, live: air(1) });
+    assert.equal(sent.stands({ prev: null, live: air(1) }, "air"), true);
+    assert.equal(sent.stands({ prev: song, live: air(9) }, "air"), false);
+    assert.equal(sent.stands({ prev: song, live: { content: null } }, "air"), false);
+});
+
+test("Enter twice before the first send ends is one send (DEZ-413)", async () => {
+    const once = onePerStage();
+    let runs = 0;
+    let done;
+    const go = () => { runs += 1; return new Promise((r) => { done = r; }); };
+    const stage = { id: "song:a", index: 0 };
+    const a = once(stage, go);
+    const b = once({ id: "song:a", index: 0 }, go);
+    assert.equal(runs, 1);
+    done(true);
+    assert.deepEqual(await Promise.all([a, b]), [true, true], "both hear how it went");
+    once(stage, go);
+    assert.equal(runs, 2, "after it, the same one goes again");
+    once({ id: "song:a", index: 1 }, go);
+    once({ id: "song:b", index: 0 }, go);
+    assert.equal(runs, 4, "another slide or another item is another send");
+    const text = (itemId) => ({ op: "content.show", id: "text:Oração", index: 0, args: { ref: { serviceItemId: itemId } } });
+    once(text("i1"), go);
+    once(text("i2"), go);
+    once({ id: "song:b", index: 0, takeId: "a" }, go);
+    assert.equal(runs, 7, "two items of the Setlist with one name, and the same song in another version");
+    const fails = onePerStage();
+    await assert.rejects(fails(stage, async () => { throw new Error("não"); }));
+    assert.equal(await fails(stage, async () => "foi"), "foi", "a send that failed never blocks the next");
+});

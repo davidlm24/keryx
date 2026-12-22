@@ -59,11 +59,14 @@ export function dropAirUndo(state) {
     return queue.length === s.queue.length ? s : { cur: s.cur, queue };
 }
 
-// The one showing goes now, if it says `text` (the Setlist automática's
-// countdown, overtaken by a send); anything else stays.
+// The one that says `text` goes now, showing or still waiting in line (the
+// Setlist automática's countdown, overtaken by a send; a search that
+// arrived); anything else stays.
 export function dropToast(state, text) {
     const s = state || emptyToasts;
-    return s.cur && s.cur.text === text ? nextToast(s) : s;
+    if (s.cur && s.cur.text === text) return nextToast(s);
+    const queue = s.queue.filter((t) => t.text !== text);
+    return queue.length === s.queue.length ? s : { cur: s.cur, queue };
 }
 
 // The one showing is done (its time is up, or its action ran): the next

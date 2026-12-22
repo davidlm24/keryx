@@ -21,7 +21,7 @@ import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
-import { sendBlock } from "@/lib/console/sendBlock";
+import { sendBlock, soundLost } from "@/lib/console/sendBlock";
 
 // What the Prévia would look like on air: the stage applied with the live
 // state's own rules to a copy of the current look (background, logo,
@@ -226,7 +226,8 @@ export default function CenterPanel({ c, logoUrl, projectorDown, onDropStage, on
 // "Usar o tema". While it cannot go the button stays (aria-disabled, so its
 // tooltip still says why) and does nothing. On a narrow Prévia only the
 // glyph remains (console.css, prev-screen). A double click on it is not the
-// screen's: one send, never two.
+// screen's: one send, never two (the item behind a "slide no ar" comes back
+// between the two clicks: the second is no order to send it, DEZ-407).
 function PreviaPill({ prev, block, onSend }) {
     const letters = usePrefs().letter_keys;
     const key = keyHint("send", letters);
@@ -236,7 +237,7 @@ function PreviaPill({ prev, block, onSend }) {
     return (
         <div className={`prog-pill kx-pill prev-pill is-${tone}`} role="group" aria-label="Prévia" onDoubleClick={(e) => e.stopPropagation()}>
             <i className="pp-dot kx-pill-dot" aria-hidden="true" />
-            <button type="button" className="kx-btn kx-t pv-send" aria-label={label} aria-disabled={block ? true : undefined} title={why} onClick={() => { if (!block) onSend?.(); }}>
+            <button type="button" className="kx-btn kx-t pv-send" aria-label={label} aria-disabled={block ? true : undefined} title={why} onClick={(e) => { if (!block && e.detail < 2) onSend?.(); }}>
                 <Icon name="play" /><span className="pv-send-l">{label}</span>
             </button>
         </div>
@@ -324,7 +325,7 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
                     ? <div className="kx-screen-hatch kx-pdf-wait"><div>{blockedMessage}<small>{prev.title}</small>{pagesProgress?.error?.retryable && <button type="button" onClick={() => retryPages(prev.args?.id)}>Tentar de novo</button>}</div></div>
                     : prev && pendingUrls(prev, pending, { skip: ["poster", "thumbnail_url"] }).length > 0
                     ? <div className="kx-screen-hatch"><div>Baixando…<small>{prev.title} · da sincronização</small></div></div>
-                    : prev?.missing && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
+                    : prev?.missing && !soundLost(prev) && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
             </Monitor>
             {!notesInTab && <TeacherNotes prev={prev} cur={cur} />}
         </Panel>

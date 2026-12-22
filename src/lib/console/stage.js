@@ -2,16 +2,16 @@
 // passage, a media file, a communication piece, a tool) as the live-state
 // operation that would put it on air, plus what the console needs to show it
 // (title, slides, a start index). Pure: no I/O, no React.
-import { songContent, passageContent } from "@/lib/console/content";
-import { songMedia, syncedSongsForMedia } from "@/lib/console/videoSound";
-import { noticeLabel } from "@/lib/console/notice";
-import { materialStage, materialMeta } from "@/lib/console/school";
-import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "@/lib/console/bibleVerses";
-import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "@/lib/presentation";
+import { songContent, passageContent } from "./content.js";
+import { songMedia, syncedSongsForMedia } from "./videoSound.js";
+import { noticeLabel } from "./notice.js";
+import { materialStage, materialMeta } from "./school.js";
+import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, verseNear } from "./bibleVerses.js";
+import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "../presentation.js";
 import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
 import { START_FADE_MS } from "./songEnd.js";
-import { contentInKey, songForTake, withTake } from "./mediaTakes.js";
+import { contentInKey, songForTake, takesOf, withTake } from "./mediaTakes.js";
 
 // A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
 // its show op starts there with a short fade in, as a song's (songEnd.js
@@ -26,9 +26,11 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // A song whose playback has versions (mediaTakes.js) carries the key of the
 // one that plays as `playKey`: the Palco gets that key and the chords in it
 // (contentInKey); its slides and marks are the same in every version.
+// `stamp`: when that row was saved (mediaPreview.js: a list still catching up
+// with a song saved here never puts the older lyric back).
 export function stageFromSong(song, ref = {}, themes = []) {
     const content = contentInKey(songContent(song, ref, themes), song.playKey);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.mediaMissing ? { missing: true } : {}) };
+    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.take ? { takeId: song.take } : {}), ...(song.updated_date ? { stamp: song.updated_date } : {}), ...(song.mediaMissing ? { missing: true } : {}) };
 }
 
 export function stageFromPassage(passage, ref = {}) {
@@ -95,9 +97,11 @@ export function stageFromText(title, text, fit = null) {
 // Prévia but cannot go on air (`blocked` says why).
 // `takeId`: the version of the row a Setlist item picked (ServiceItem.take_id,
 // mediaTakes.js; none = its default): that take's file plays, under the row's
-// one lyric, cut and name.
+// one lyric, cut and name; the stage keeps it, so the Prévia built again
+// (mediaPreview.js) never swaps it for the default.
 export function stageFromMedia(row, { toVideo = false, songs = [], themes = [], ref = {}, takeId = "" } = {}) {
     const media = withTake(row, takeId);
+    const picked = takeId && takesOf(row).some((t) => t.id === takeId) ? { takeId } : {};
     if (!toVideo && !media.missing && !media.syncing && ["video", "audio"].includes(media.type) && media.file_url) {
         const linked = syncedSongsForMedia(row, songs).map((song) => songForTake(song, row, takeId));
         if (linked.length === 1) return stageFromSong(linked[0], { ...ref, mediaId: media.id }, themes);
@@ -106,9 +110,9 @@ export function stageFromMedia(row, { toVideo = false, songs = [], themes = [], 
     if (media.type === "pdf" && pagesOf(media).length) return presentationStage(media);
     const kind = media.type === "video" && media.file_url?.includes("youtu") ? "youtube" : media.type;
     const item = { kind, url: media.file_url, title: media.title || "", duration: media.duration || undefined, id: media.id, poster: media.thumbnail_url || undefined, ...fromStart(media) };
-    if (kind === "audio") return { kind: "audio", id: `media:${media.id}`, title: media.title || "", meta: "Áudio", slides: [], index: 0, op: "audio.show", args: item, missing: Boolean(media.missing) };
+    if (kind === "audio") return { kind: "audio", id: `media:${media.id}`, title: media.title || "", meta: "Áudio", slides: [], index: 0, op: "audio.show", args: item, ...picked, missing: Boolean(media.missing) };
     const blocked = presentationBlock(media);
-    return { kind: toVideo ? "video" : "media", id: `media:${media.id}`, title: media.title || "", meta: KIND_LABEL[kind] || media.type, slides: [], index: 0, op: toVideo ? "video.show" : "media.show", args: item, missing: Boolean(media.missing), ...(blocked ? { blocked } : {}) };
+    return { kind: toVideo ? "video" : "media", id: `media:${media.id}`, title: media.title || "", meta: KIND_LABEL[kind] || media.type, slides: [], index: 0, op: toVideo ? "video.show" : "media.show", args: item, ...picked, missing: Boolean(media.missing), ...(blocked ? { blocked } : {}) };
 }
 
 // "Tocar como fundo musical" (owner 2026-12-01): a video or an audio file of
@@ -209,7 +213,7 @@ export function stageAirSlide(content, index, id) {
 // The operation that puts a stage on air, starting at its chosen slide.
 export function stageOp(stage) {
     if (!stage) return null;
-    if (stage.op === "content.goTo") return ["content.goTo", { index: stage.index }];
+    if (stage.op === "content.goTo") return ["content.goTo", { index: stage.index, ...(stage.airAt ? { of: stage.airAt } : {}) }];
     const args = stage.slides.length ? { ...stage.args, index: stage.index } : stage.args;
     return [stage.op, args];
 }

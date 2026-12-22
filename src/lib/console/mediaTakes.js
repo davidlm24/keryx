@@ -117,11 +117,12 @@ export function contentInKey(content, playKey) {
 
 // The song as a take plays it: that take's file as its playback (so the
 // follow, the Início and the Fim all name the file that plays) and its key.
+// `take`: the version asked for by name (the stage keeps it: stage.takeId).
 export function songForTake(song, m, takeId = "") {
     const t = m ? takeFor(m, takeId) : null;
     if (!song || !t) return song;
     return {
-        ...song, audio_url: t.file_url, playKey: t.key,
+        ...song, audio_url: t.file_url, playKey: t.key, ...(takeId && t.id === takeId ? { take: t.id } : {}),
         ...(t.missing !== undefined || t.syncing !== undefined ? { mediaMissing: Boolean(t.missing), mediaSyncing: Boolean(t.syncing) } : {}),
     };
 }

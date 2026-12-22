@@ -165,7 +165,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // C fase c): "Novo material" and Editar push it, "← Escola bíblica"
     // comes back here, and its unsaved guard asks there.
     const prepare = (m) => c.setPrev(stageFromMaterial(m));
-    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } c.setPrev(st); onSend(st); };
+    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
     // nothing to guard here, it just leaves. Every other key is the
@@ -198,7 +198,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         : prev?.lesson && prev.slides?.length > 1 ? { air: false, title: prev.title, slides: prev.slides, index: prev.index, type: materials.find((m) => `material:${m.id}` === prev.id)?.type } : null;
     const listName = { quiz: "Perguntas", truefalse: "Afirmações", blanks: "Frases", memorize: "Versículos", discussion: "Perguntas" }[list?.type] || "Slides";
     const pickSlide = (i) => (list.air ? c.goTo(i) : c.setPrev(stageAt(prev, i)));
-    const sendSlide = (i) => { if (list.air) { c.goTo(i); return; } const st = stageAt(prev, i); c.setPrev(st); onSend(st); };
+    const sendSlide = (i) => { if (list.air) { c.goTo(i); return; } onSend(stageAt(prev, i)); };
 
     return (
         <>
