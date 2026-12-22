@@ -98,7 +98,7 @@ test("right-click menus and the small pops give the focus back to what opened th
         assert.ok(src.includes("useFocusReturn(Boolean(ctxMenu))"), host);
         // Before the popovers' own: an item that opens one hands it the row,
         // not the menu item that is gone.
-        const pops = src.indexOf("useFocusReturn(Boolean(open))");
+        const pops = src.indexOf("useFocusReturn(Boolean(open)");
         assert.ok(pops < 0 || src.indexOf("useFocusReturn(Boolean(ctxMenu))") < pops, `${host}: order`);
     }
     for (const pop of ["components/console/ColorPop.jsx", "components/editor/TextBar.jsx"]) assert.ok(read(pop).includes("useFocusReturn(open)"), pop);

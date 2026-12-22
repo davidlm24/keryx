@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readiness, opensByItself, OPEN_BEFORE_MS } from "./readiness.js";
 
 const outputs = [
@@ -68,6 +69,15 @@ test("it waits while the operator is busy, and opens at the next look", () => {
     const at = { startAt, now: startAt - 20 * 60 * 1000, problems: 2, shown: false };
     assert.equal(opensByItself({ ...at, busy: true }), false, "typing, or something open");
     assert.equal(opensByItself({ ...at, now: at.now + 30_000, busy: false }), true, "the next look, still unshown");
+});
+
+// Opened by itself it is only beside: the console's Esc gives back a focus it
+// never took (the row focused with Tab lost it), and "/" typed over it is the
+// search's at once, before React draws it.
+test("opened by itself it touches neither the focus nor what is typed next", () => {
+    const src = readFileSync(new URL("../../pages/Console.jsx", import.meta.url), "utf8");
+    assert.ok(src.includes("useFocusReturn(Boolean(open) && !readyByItself)"));
+    assert.ok(src.includes('popover: isOpen && !(readyByItself && isOpen === "pronto")'));
 });
 
 test("a legacy playback without a media row uses its disk check and offers to relink missing files", () => {

@@ -439,9 +439,14 @@ export default function Console() {
     const openReports = useCallback(() => { setOpen(null); setWin(openStack({ page: "reports" })); }, []);
     const [plannerFocus, setPlannerFocus] = useState(null);
     const [open, setOpen] = useState(null);
+    // Pronto para o culto opened by itself (below), until it closes.
+    const [readyAuto, setReadyAuto] = useState(false);
+    useEffect(() => { if (open !== "pronto") setReadyAuto(false); }, [open]);
+    const readyByItself = readyAuto && open === "pronto";
     // A popover or menu opened from the keyboard gives the focus back to
     // what opened it; opened with the mouse, to nothing (Menu.jsx; C-14).
-    useFocusReturn(Boolean(open));
+    // One that opened by itself never had it, so it touches none.
+    useFocusReturn(Boolean(open) && !readyByItself);
     // "Selecionar vários" in the Biblioteca (its button is the header's; the
     // selection itself is Library.jsx's, useMultiSelect).
     const [libPicking, setLibPicking] = useState(false);
@@ -999,10 +1004,6 @@ export default function Console() {
     // B, L or C reached the screens. "/" writes it here before React does.
     const openRef = useRef(open);
     openRef.current = open;
-    // Pronto para o culto opened by itself (below), until it closes.
-    const [readyAuto, setReadyAuto] = useState(false);
-    useEffect(() => { if (open !== "pronto") setReadyAuto(false); }, [open]);
-    const readyByItself = readyAuto && open === "pronto";
     // What the operator has in hands, read when it would open: typing, or
     // anything open over the console.
     const busyNow = useRef(null);
@@ -1032,7 +1033,7 @@ export default function Console() {
             // a page drew itself is in layerStore.js.
             // Pronto para o culto, opened by itself, is only beside: Esc closes
             // it, the other keys go on as if it were not there (DEZ-212).
-            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !readyByItself, dialog: openLayers.any() || asking };
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !(readyByItself && isOpen === "pronto"), dialog: openLayers.any() || asking };
             // Rows marked and the focus nowhere (a click never leaves it on
             // one): Delete and Ctrl+A are that list's (selectionStore.js).
             if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
