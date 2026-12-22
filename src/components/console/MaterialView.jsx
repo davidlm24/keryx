@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks, typedBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, materialSaveBlock, savedSay, blankMaterial, seedMaterial, turmaFields, blankQuestion, blankVerse, moveItem, remapBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -39,6 +39,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
     const fileRef = useRef(null);
     const typing = useRef(null);
+    const seen = useRef([]);
     const turmas = useQuery({ queryKey: CLASSES, queryFn: () => keryx.entities.BibleSchoolClass.list("name") }).data;
     const classes = turmas ?? EMPTY;
     const materials = useQuery({ queryKey: MATERIALS, queryFn: () => keryx.entities.BibleMaterial.list("-created_date") }).data ?? EMPTY;
@@ -67,6 +68,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     // "Do computador…" while the file is copied: it counts as unsaved, and
     // Salvar waits for it (materialSaveBlock).
     const [copying, setCopying] = useState(false);
+    const [reading, setReading] = useState([]);
     const edited = useMemo(() => draft && JSON.stringify(draft) !== orig.current, [draft]);
     const dirty = Boolean(edited || copying);
     // What a save reads: the question of leaving may wait while the copy ends.
@@ -172,24 +174,37 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (type === "slides" || type === "text") setSlidesText(textFromSlides(draft.slides));
     };
     // The text from the slides' blocks: each picture stays with its slide
-    // (slidesFromEdit matches the text, not the position).
-    const editSlides = (text) => { setSlidesText(text); set({ slides: slidesFromEdit(draft.slides, text) }); };
+    // (slidesFromEdit matches the text, not the position), and one that left
+    // with its text comes back with it (picturesBack) until × takes it out.
+    const editSlides = (text) => {
+        seen.current = picturesSeen(seen.current, draft.slides);
+        setSlidesText(text);
+        set({ slides: picturesBack(slidesFromEdit(draft.slides, text), seen.current) });
+    };
     const pictures = vs.filter((s) => s && (String(s.text || "").trim() || s.image_url)).map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.image_url);
-    const dropPicture = (s) => set({ slides: String(s.text || "").trim() ? vs.map((x) => (x === s ? { ...x, image_url: "" } : x)) : vs.filter((x) => x !== s) });
-    // A verse's text from the Bíblia (the edition chosen there), by its reference.
+    const dropPicture = (s) => {
+        seen.current = seen.current.filter((p) => p.image !== s.image_url);
+        set({ slides: String(s.text || "").trim() ? vs.map((x) => (x === s ? { ...x, image_url: "" } : x)) : vs.filter((x) => x !== s) });
+    };
+    // A verse's text from the Bíblia (the edition chosen there), by its
+    // reference; read on the internet it takes a second or two, and by then
+    // the list may be another (patchVerse).
     const fromBible = async (i) => {
-        const r = referenceFrom(vs[i]?.ref);
+        const was = vs[i];
+        const r = referenceFrom(was?.ref);
         if (!r) { c.say("Escreva a referência primeiro, como João 3:16."); return; }
+        setReading((refs) => [...refs, was.ref]);
         try {
             const got = await readChapter(bibleVersionWanted(), r.book, r.chapter);
             const nums = referenceNums(r);
             const verses = nums.length ? got.verses.filter((v) => nums.includes(v.number)) : got.verses;
             if (!verses.length) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const text = verses.map((v) => v.text).join(" ");
-            setV(i, { text, ref: formatReference(r), ...(draft.type === "blanks" ? { blanks: remapBlanks(vs[i].text, text, vs[i].blanks) } : {}) });
+            setDraft((d) => ({ ...d, slides: patchVerse(d.slides, was, (v) => ({ text, ref: formatReference(r), ...(d.type === "blanks" ? { blanks: remapBlanks(v.text, text, v.blanks) } : {}) })) }));
             const note = editionNote({ wanted: bibleVersionWanted(), ...got });
             if (note) c.say(note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar o versículo."); }
+        setReading((refs) => refs.filter((ref) => ref !== was.ref));
     };
     // Moving, taking out: the same small tools on every list.
     const tools = (listKey, list, i, what) => (
@@ -331,7 +346,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
                                                     <div className="sv-q-sub">
                                                         <span className="nv-inline" style={{ flexWrap: "nowrap" }}>
                                                             <Field icon={null} value={v.ref || ""} onChange={(x) => setV(i, { ref: x })} placeholder={draft.type === "discussion" ? "Texto base (opcional) · ex.: Efésios 2:8" : "Referência · ex.: João 3:16"} style={{ flex: 1 }} />
-                                                            {draft.type !== "discussion" && <IconBtn name="book" small title="Trazer o texto da Bíblia, pela referência" onClick={() => fromBible(i)} />}
+                                                            {draft.type !== "discussion" && <IconBtn name="book" small title="Trazer o texto da Bíblia, pela referência" disabled={reading.includes(v.ref)} onClick={() => fromBible(i)} />}
                                                         </span>
                                                         <Field icon={null} value={v.notes || ""} onChange={(x) => setV(i, { notes: x })} placeholder="Nota do professor · só no console e no palco" inputProps={{ spellCheck: true }} />
                                                     </div>

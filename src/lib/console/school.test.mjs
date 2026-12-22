@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, turmaOf, materialsOf, turmaFields, materialSaveBlock, savedSay, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, editedBlanks, typedBlanks, patchVerse, picturesSeen, picturesBack, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { stageFromMaterial, stageOp } from "./stage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState, activitySteps, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
@@ -245,6 +245,41 @@ test("editing the slides' text keeps each picture with its slide", () => {
     // "Dois" gone: the picture after it follows "Um".
     assert.deepEqual(slidesFromEdit(old, "Um\n\nTrês").map((s) => s.image_url || s.text), ["1.png", "so.png", "3.png"]);
     assert.deepEqual(slidesFromEdit([], "A\n\nB"), [{ text: "A" }, { text: "B" }]);
+});
+
+// DEZ-347: the picture went with the block at the first key, and nothing in the editor brings one back.
+test("a slide's text cut and pasted, or cut and undone, finds its picture again", () => {
+    const open = [{ text: "Davi", image_url: "1.png" }, { text: "Golias", image_url: "2.png" }, { text: "Saul" }];
+    const edit = (steps, slides = open, pool = []) => {
+        for (const text of steps) { pool = picturesSeen(pool, slides); slides = picturesBack(slidesFromEdit(slides, text), pool); }
+        return slides.map((s) => (s.image_url ? `${s.text}:${s.image_url}` : s.text));
+    };
+    const cut = "Golias\n\nSaul";
+    assert.deepEqual(edit([cut]), ["Golias:2.png", "Saul"]);
+    assert.deepEqual(edit([cut, `${cut}\n\nDavi`]), ["Golias:2.png", "Saul", "Davi:1.png"], "pasted at the end");
+    assert.deepEqual(edit([cut, "Davi\n\nGolias\n\nSaul"]), ["Davi:1.png", "Golias:2.png", "Saul"], "undone");
+    assert.deepEqual(edit([cut, "Outro\n\nGolias\n\nSaul"]), ["Outro", "Golias:2.png", "Saul"], "a new text in its place gets nothing");
+    assert.deepEqual(edit(["Davi rei\n\nGolias\n\nSaul", cut, `${cut}\n\nDavi rei`]), ["Golias:2.png", "Saul", "Davi rei:1.png"], "as it was when it was cut");
+    assert.deepEqual(edit(["Davi\nGolias\n\nSaul", "Davi\n\nGolias\n\nSaul"]), ["Davi:1.png", "Golias:2.png", "Saul"], "joined and parted again");
+    assert.deepEqual(edit(["Davi\n\nGolias\n\nSaul\n\nDavi"]), ["Davi:1.png", "Golias:2.png", "Saul", "Davi"], "a copy does not take it twice");
+    // Wiped letter by letter, then another text that starts the same.
+    assert.deepEqual(edit(["Dav", "Da", "D", "", "D", "De", "Dep"].map((w) => [w, "Golias", "Saul"].filter(Boolean).join("\n\n"))), ["Dep", "Golias:2.png", "Saul"]);
+});
+
+// DEZ-333: the text of a verse arrives a second or two after it was asked for.
+test("a verse's text from the Bíblia goes to that verse, whatever changed while it was read", () => {
+    const a = { text: "", ref: "João 3:16" };
+    const b = { text: "", ref: "Salmos 23:1" };
+    const put = (text) => () => ({ text });
+    const both = patchVerse(patchVerse([a, b], a, put("Porque Deus")), b, put("O Senhor"));
+    assert.deepEqual(both.map((v) => v.text), ["Porque Deus", "O Senhor"], "two in a row");
+    const typed = { ...a, notes: "ler juntos" };
+    assert.deepEqual(patchVerse([b, typed], a, put("Porque Deus")), [b, { ...typed, text: "Porque Deus" }], "moved, and a note typed meanwhile");
+    assert.deepEqual(patchVerse([b], a, put("x")), [b], "taken out: nothing");
+    assert.deepEqual(patchVerse([{ ...a, ref: "João 3:17" }], a, put("x")), [{ text: "", ref: "João 3:17" }], "another reference now: not its text");
+    // The blanks of the verse as it is now.
+    const now = { text: "Deus amou", ref: "João 3:16", blanks: [1] };
+    assert.deepEqual(patchVerse([now], a, (v) => ({ blanks: remapBlanks(v.text, "Porque Deus amou", v.blanks) }))[0].blanks, [2]);
 });
 
 test("attendance by day", () => {

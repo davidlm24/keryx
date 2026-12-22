@@ -291,6 +291,16 @@ export function remapBlanks(before, after, blanks) {
     return [...new Set(out)].sort((x, y) => x - y);
 }
 
+// The verse something was read for (its text, from the Bíblia), changed in the
+// list as it is now: the same one, or the one with its reference when it was
+// edited meanwhile. Taken out, or with another reference: nothing (DEZ-333).
+export function patchVerse(slides, was, change) {
+    const list = listOf(slides);
+    const same = list.indexOf(was);
+    const at = same >= 0 ? same : list.findIndex((v) => v?.ref && v.ref === was.ref);
+    return at < 0 ? list : list.map((v, i) => (i === at ? { ...v, ...change(v) } : v));
+}
+
 // An item of a list one place up (d -1) or down (d 1).
 export function moveItem(list, i, d) {
     const j = i + d;
@@ -344,6 +354,31 @@ export function slidesFromEdit(old, text) {
         if (was) out.push(...(after.get(match[j]) || []));
     });
     return out;
+}
+
+// The pictures of the slides since the editor opened, [{ text, image }]: a
+// block cut to be pasted elsewhere, or cut by mistake, took its picture for
+// good, and the editor cannot bring one back (DEZ-347). A piece of a text
+// already here is that text being typed or wiped, not a slide of its own.
+export function picturesSeen(pool, slides) {
+    let out = pool;
+    for (const s of listOf(slides)) {
+        const text = trim(s?.text);
+        if (!text || !s.image_url || out.some((p) => p.image === s.image_url && p.text.includes(text))) continue;
+        out = [...out.filter((p) => p.image !== s.image_url || !text.includes(p.text)), { text, image: s.image_url }];
+    }
+    return out;
+}
+// The slides after an edit, each text back with the picture it had, unless
+// that picture is on a slide already.
+export function picturesBack(slides, pool) {
+    const on = new Set(slides.map((s) => s.image_url).filter(Boolean));
+    return slides.map((s) => {
+        const image = !s.image_url && pool.find((p) => p.text === s.text && !on.has(p.image))?.image;
+        if (!image) return s;
+        on.add(image);
+        return { ...s, image_url: image };
+    });
 }
 
 // -- Attendance ---------------------------------------------------------------
