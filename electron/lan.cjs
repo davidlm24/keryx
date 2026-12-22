@@ -231,6 +231,10 @@ function remoteReply(answer) {
     return { status: 200, body: { data: { message: message(answer.message, ""), ...(answer.data !== undefined ? { result: answer.data } : {}) } } };
 }
 
+// How long ago, never the time of day: Windows correcting the PC's clock in
+// the middle of a service is no reason to refuse a phone (DEZ-321).
+const steadyNow = () => performance.now();
+
 // Phones that tap too fast (a pocket, a stuck finger, a loop): a token
 // bucket per address (burst 10, 8 a second) and at most 4 commands waiting
 // on the console per address, 8 in all. Pure but for the clock (tested).
@@ -239,7 +243,7 @@ const RATE = { burst: 10, perSecond: 8, perIp: 4, total: 8 };
 // own per address on top: 3 in a row, then one every 2 s.
 const MESSAGE_RATE = { burst: 3, perSecond: 0.5 };
 const MESSAGE_ACTIONS = new Set(["chat.send", "request.send"]);
-function createRemoteGate(now = () => Date.now()) {
+function createRemoteGate(now = steadyNow) {
     const buckets = new Map(); // ip -> { tokens, at }
     const messages = new Map(); // ip -> { tokens, at }
     const waiting = new Map(); // ip -> count
@@ -250,7 +254,7 @@ function createRemoteGate(now = () => Date.now()) {
         take(ip) {
             const t = now();
             const b = buckets.get(ip) || { tokens: RATE.burst, at: t };
-            b.tokens = Math.min(RATE.burst, b.tokens + ((t - b.at) / 1000) * RATE.perSecond);
+            b.tokens = Math.min(RATE.burst, b.tokens + (Math.max(0, t - b.at) / 1000) * RATE.perSecond);
             b.at = t;
             buckets.set(ip, b);
             if (buckets.size > 256) for (const [k, x] of buckets) if (t - x.at > 60000) buckets.delete(k);
@@ -277,7 +281,7 @@ function createRemoteGate(now = () => Date.now()) {
             if (!MESSAGE_ACTIONS.has(action)) return { ok: true };
             const t = now();
             const b = messages.get(ip) || { tokens: MESSAGE_RATE.burst, at: t };
-            b.tokens = Math.min(MESSAGE_RATE.burst, b.tokens + ((t - b.at) / 1000) * MESSAGE_RATE.perSecond);
+            b.tokens = Math.min(MESSAGE_RATE.burst, b.tokens + (Math.max(0, t - b.at) / 1000) * MESSAGE_RATE.perSecond);
             b.at = t;
             messages.set(ip, b);
             if (messages.size > 256) for (const [k, x] of messages) if (t - x.at > 60000) messages.delete(k);
@@ -440,7 +444,7 @@ function readBody(req, limit = MAX_BODY) {
 // devices: the phones paired by QR (phoneDevices.cjs createDevices), or null.
 // `screens`: the network screens by their own id (screenDevices.cjs): their
 // names and the page the operator chose for each (R1–R3, 2026-11-15).
-function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS }) {
+function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, now = steadyNow }) {
     // NETWORK_SCREENS with the operator's names on them (NetworkHome, Rede).
     const screensOf = () => { const names = screenLabels(store); return NETWORK_SCREENS.map((sc) => ({ ...sc, label: names[sc.path] || sc.label })); };
     const dist = path.resolve(distDir);
@@ -449,7 +453,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const clients = new Set();
     const sending = new Map(); // ip -> files on their way out
     const attempts = new Map(); // ip -> { count, until }
-    const gate = createRemoteGate();
+    const gate = createRemoteGate(now);
     let server = null;
     let keepalive = null;
     let unsubscribe = null;
@@ -503,11 +507,11 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const remoteOnly = (req) => !isAuthed(req) && Boolean(roleOf(req));
 
     // Wrong codes (the PIN's and the remote's): five, then a minute out.
-    const tooMany = (key) => (attempts.get(key)?.until || 0) > Date.now();
+    const tooMany = (key) => (attempts.get(key)?.until || 0) > now();
     const missed = (key) => {
         const state = attempts.get(key) || { count: 0, until: 0 };
         state.count += 1;
-        if (state.count >= MAX_ATTEMPTS) { state.count = 0; state.until = Date.now() + LOCKOUT_MS; }
+        if (state.count >= MAX_ATTEMPTS) { state.count = 0; state.until = now() + LOCKOUT_MS; }
         attempts.set(key, state);
     };
 
@@ -634,8 +638,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (req.method === "GET") return html(res, 200, pinPage(next, ""));
         if (req.method !== "POST") return res.writeHead(405).end();
 
-        const state = attempts.get(ip) || { count: 0, until: 0 };
-        if (state.until > Date.now()) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde um minuto."));
+        if (tooMany(ip)) return html(res, 429, pinPage(next, "Muitas tentativas. Aguarde um minuto."));
 
         const form = new URLSearchParams(await readBody(req, 2048));
         const config = getConfig();
@@ -644,12 +647,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             const cookie = config.pin ? { "Set-Cookie": `${COOKIE}=${authToken(config)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax` } : {};
             return res.writeHead(303, { Location: safeNext(form.get("next")), ...cookie }).end();
         }
-        state.count += 1;
-        if (state.count >= MAX_ATTEMPTS) {
-            state.count = 0;
-            state.until = Date.now() + LOCKOUT_MS;
-        }
-        attempts.set(ip, state);
+        missed(ip);
         return html(res, 401, pinPage(next, "PIN incorreto."));
     }
 

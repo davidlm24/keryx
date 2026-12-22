@@ -11,7 +11,7 @@ const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createDevices } = require("./phoneDevices.cjs");
 
-async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false } = {}) {
+async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, now } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lan-"));
     const dist = path.join(root, "dist");
     fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
@@ -32,7 +32,7 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
     const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
-    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs });
+    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, now });
     return { lan, store, live, cfg, devices, media };
 }
 
@@ -988,6 +988,46 @@ test("parear: a code typed later wins over the pairing, which stays underneath",
     // The team's code changed: back to the pairing, no scan.
     f.cfg.team = { ...f.cfg.team, code: "864201", secret: "x" };
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
+});
+
+// DEZ-321: Windows correcting the PC's clock in the middle of the service
+// refused every tap of the phone, Encerrar and Tela preta included, for as
+// long as the correction.
+test("the PC's clock set back never refuses a phone nor stretches a lockout", async (t) => {
+    let now = 500000;
+    const gate = createRemoteGate(() => now);
+    assert.equal(gate.take("a").ok, true);
+    assert.equal(gate.message("a", "chat.send").ok, true);
+    now -= 120000;
+    const again = gate.take("a");
+    assert.equal(again.ok, true);
+    again.done();
+    assert.equal(gate.message("a", "chat.send").ok, true);
+    // And the gate does not follow the PC's clock at all.
+    const wall = Date.now;
+    t.after(() => { Date.now = wall; });
+    const own = createRemoteGate();
+    own.take("a").done();
+    Date.now = () => wall() - 120000;
+    assert.equal(own.take("a").ok, true);
+    Date.now = wall;
+
+    let tick = 0;
+    const f = await started(REMOTE, { now: () => tick });
+    t.after(() => f.lan.stop());
+    const sign = async () => (await fetch(`${f.base}/lan/remote-code`, form("code=000000"))).status;
+    const pin = async () => (await fetch(`${f.base}/lan/pin`, form("pin=0000"))).status;
+    f.cfg.pin = "4321";
+    for (const ask of [sign, pin]) {
+        for (let i = 0; i < 5; i += 1) assert.equal(await ask(), 401);
+        assert.equal(await ask(), 429);
+        Date.now = () => wall() + 120000;
+        assert.equal(await ask(), 429, "the PC's clock says nothing here");
+        Date.now = wall;
+        tick += 61000;
+        assert.equal(await ask(), 401, "a minute later, again");
+        tick += 61000;
+    }
 });
 
 // DEZ-063: a phone paired by QR never had a code, so the way back from the
