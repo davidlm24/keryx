@@ -28,7 +28,8 @@ export function explainLook({ page, live, pref, rule, themes = [], themeInUse = 
         : state?.background
             ? "o Fundo no ar (Camadas › Fundo)"
             : "nenhum: a Tela ociosa";
-    const size = content?.style?.font_size
+    // The screen's own theme is the whole look: a size it leaves empty is G.
+    const size = content && (own || content.style?.font_size)
         ? `${sizeLabel(content.style.font_size)}, do tema${scale !== 100 ? ` · × ${scale}% nesta tela` : ""}`
         : scale !== 100 ? `escala de ${scale}% nesta tela` : "o do tema";
     const idle = live?.defaultBackground

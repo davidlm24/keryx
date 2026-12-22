@@ -26,7 +26,7 @@ test("a screen with a theme of its own says so, with its scale and margins", () 
     const r = row(explainLook({ page: "/LyricProjection", live: song, pref, rule: ruleOf(pref, "/LyricProjection"), themes }));
     assert.equal(r.Tema, "Culto de domingo · o tema desta tela");
     assert.equal(r.Fundo, "o do tema Culto de domingo");
-    assert.match(r["Tamanho do texto"], /× 125% nesta tela/);
+    assert.equal(r["Tamanho do texto"], "G, do tema · × 125% nesta tela", "a theme with no size of its own is the factory G, never the size on air");
     assert.equal(r.Margens, "5% em cada borda, nesta tela");
     assert.equal(r.Cantos, "retos");
     const round = normalizePref({ screen_path: "/LyricProjection", options: { corner_radius: 8 } });
