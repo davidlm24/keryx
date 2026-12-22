@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { emptyState, applyOp } from "../../../shared/live-state.mjs";
 import {
     pulpitView,
@@ -578,4 +579,14 @@ test("pulpitView: the slide on air, the next, and why the arrows are off", () =>
     assert.match(pulpitView({ locked: true, content }).banner.text, /travadas/);
     assert.match(pulpitView({ content }, { stale: true }).banner.text, /Sem sinal/);
     assert.equal(pulpitView({ content }, { unknown: true }).banner.tone, "amber");
+});
+
+// DEZ-219: index.html is the phone's document too (WCAG 1.4.4).
+test("a phone or a tablet may enlarge the page with two fingers", () => {
+    const view = readFileSync(new URL("../../../index.html", import.meta.url), "utf8").match(/<meta name="viewport" content="([^"]*)"/)[1];
+    assert.doesNotMatch(view, /user-scalable\s*=\s*(no|0)/);
+    const max = view.match(/maximum-scale\s*=\s*([\d.]+)/);
+    assert.ok(!max || Number(max[1]) >= 2, view);
+    assert.match(view, /width=device-width/);
+    assert.match(view, /viewport-fit=cover/, "the phone's bars follow the safe areas");
 });
