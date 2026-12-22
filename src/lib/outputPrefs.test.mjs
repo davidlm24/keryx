@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, outputsNotShowing, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
+import { EXTRA_KEYS, FACTORY_LOOK } from "./console/themes.js";
 
 const live = {
     screen: "show",
@@ -68,6 +69,9 @@ test("a screen's own theme is its whole look: nothing of the theme on air shows 
     assert.deepEqual(prefState("/LyricProjection", on, pref, plain).content.style, { ...kept, ...look });
     assert.deepEqual(prefState("/LyricProjection", on, pref, { ...plain, transition: "slide", transition_ms: 350, text_align: "right" }).content.style, { ...kept, ...look, transition: "slide", transition_ms: 350, text_align: "right" });
     assert.deepEqual(on.content.style, { ...dressed, ...kept }, "the live state is not touched");
+    // Every key a theme dresses an item with (themes.js) is one an own theme answers for: a new one goes in both.
+    const keys = [...Object.keys(FACTORY_LOOK), ...EXTRA_KEYS];
+    assert.deepEqual(Object.keys(themeLook(Object.fromEntries(keys.map((k) => [k, "x"])))).sort(), keys.sort());
 });
 
 test("the main Projeção has no theme of its own: an old theme_id on its row is never read", () => {
