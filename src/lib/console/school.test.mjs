@@ -262,6 +262,10 @@ test("a slide's text cut and pasted, or cut and undone, finds its picture again"
     assert.deepEqual(edit(["Davi rei\n\nGolias\n\nSaul", cut, `${cut}\n\nDavi rei`]), ["Golias:2.png", "Saul", "Davi rei:1.png"], "as it was when it was cut");
     assert.deepEqual(edit(["Davi\nGolias\n\nSaul", "Davi\n\nGolias\n\nSaul"]), ["Davi:1.png", "Golias:2.png", "Saul"], "joined and parted again");
     assert.deepEqual(edit(["Davi\n\nGolias\n\nSaul\n\nDavi"]), ["Davi:1.png", "Golias:2.png", "Saul", "Davi"], "a copy does not take it twice");
+    // An old lesson with one picture on two slides: each keeps its own.
+    const same = [{ text: "Davi", image_url: "1.png" }, { text: "Golias", image_url: "1.png" }, { text: "Saul" }];
+    assert.deepEqual(edit([cut, `${cut}\n\nDavi`], same), ["Golias:1.png", "Saul", "Davi:1.png"]);
+    assert.deepEqual(edit(["Davi\n\nGolias\n\nSaul\n\nDavi"], same), ["Davi:1.png", "Golias:1.png", "Saul", "Davi"], "on both already: a copy gets none");
     // Wiped letter by letter, then another text that starts the same.
     assert.deepEqual(edit(["Dav", "Da", "D", "", "D", "De", "Dep"].map((w) => [w, "Golias", "Saul"].filter(Boolean).join("\n\n"))), ["Dep", "Golias:2.png", "Saul"]);
 });

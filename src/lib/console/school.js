@@ -356,27 +356,31 @@ export function slidesFromEdit(old, text) {
     return out;
 }
 
-// The pictures of the slides since the editor opened, [{ text, image }]: a
+// The pictures of the slides since the editor opened, [{ text, image, n }]
+// (n: on how many slides at once, an old lesson repeats one): a
 // block cut to be pasted elsewhere, or cut by mistake, took its picture for
 // good, and the editor cannot bring one back (DEZ-347). A piece of a text
 // already here is that text being typed or wiped, not a slide of its own.
 export function picturesSeen(pool, slides) {
     let out = pool;
-    for (const s of listOf(slides)) {
-        const text = trim(s?.text);
-        if (!text || !s.image_url || out.some((p) => p.image === s.image_url && p.text.includes(text))) continue;
-        out = [...out.filter((p) => p.image !== s.image_url || !text.includes(p.text)), { text, image: s.image_url }];
+    const list = listOf(slides).filter((s) => s?.image_url);
+    for (const { text: words, image_url: image } of list) {
+        const text = trim(words);
+        const had = out.filter((p) => p.image === image);
+        if (!text || had.some((p) => p.text.includes(text))) continue;
+        const n = Math.max(list.filter((s) => s.image_url === image).length, ...had.map((p) => p.n));
+        out = [...out.filter((p) => p.image !== image || !text.includes(p.text)), { text, image, n }];
     }
     return out;
 }
 // The slides after an edit, each text back with the picture it had, unless
-// that picture is on a slide already.
+// that picture is already on as many slides as it was.
 export function picturesBack(slides, pool) {
-    const on = new Set(slides.map((s) => s.image_url).filter(Boolean));
+    const on = slides.map((s) => s.image_url);
     return slides.map((s) => {
-        const image = !s.image_url && pool.find((p) => p.text === s.text && !on.has(p.image))?.image;
+        const image = !s.image_url && pool.find((p) => p.text === s.text && on.filter((x) => x === p.image).length < p.n)?.image;
         if (!image) return s;
-        on.add(image);
+        on.push(image);
         return { ...s, image_url: image };
     });
 }
