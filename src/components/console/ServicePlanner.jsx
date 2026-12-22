@@ -43,7 +43,7 @@ import { useServices } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
-import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow } from "@/lib/console/plannerAdd";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow, fileLine } from "@/lib/console/plannerAdd";
 import { shownField, leaveField, settleField, settleFields, serviceForm } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
@@ -379,6 +379,12 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (!id) return add(row);
         return run(keryx.entities.ServiceItem.update(id, songReplacement(row)), `${row.title} substituída no mesmo lugar.`);
     };
+    // A row of the list, clicked or taken with Enter: one that cannot go on air
+    // says why (plannerAdd.js fileLine).
+    const choose = (r) => {
+        if (r.blocked) { c.say(r.blocked); return null; }
+        return chooseAddRow(r.row);
+    };
     const replaceSong = (it) => { setAdding("SONG"); setReplacingId(it.id); setPick(""); };
 
     // The Bible button: a reference ("Jo 3:16-21", "jo 3 16") becomes a
@@ -520,7 +526,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                 ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).flatMap((m) => {
                     const songs = syncedSongsForMedia(m, data.songs);
                     if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: itemDuration("SONG", song.duration || m.duration, getPrefs()) } }));
-                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
+                    const { note, blocked } = fileLine(m);
+                    return [{ key: m.id, blocked, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: [typeLabel(MEDIA_TYPE[m.type]), note].filter(Boolean).join(" · "), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
                 })
                 : [];
     // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
@@ -649,7 +656,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
                             </div>
                             <div className="pl-pad">
-                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) chooseAddRow(pickList[0].row); else submitFree(); } }} />
+                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) choose(pickList[0]); else submitFree(); } }} />
                                 {busy === "bible" && <span className="kx-meta">Buscando a passagem…</span>}
                                 {songMatches.length > 30 && <span className="kx-meta">Mais de 30 músicas · escreva mais do nome para achar a sua.</span>}
                             </div>
@@ -657,10 +664,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 {/* Novo aviso (2026-11-09): the editor of avisos, the new one added to this culto when saved. */}
                                 {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { closeAdder(); onNewNotice(serviceId); }} />}
                                 {adding === "SONG" && !replacingId && onNewSong && <Row icon="plus" title="Nova música" meta="abre o editor; salva, entra neste culto" onClick={() => { closeAdder(); onNewSong(serviceId); }} />}
-                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
+                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => choose(r)}
                                     dragProps={{
-                                        draggable: true,
-                                        title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
+                                        draggable: !r.blocked,
+                                        title: r.blocked || "Clique para pôr no fim, ou arraste para o lugar na setlist",
                                         onDragStart: (e) => {
                                             pickDrag.current = r.row;
                                             e.dataTransfer.effectAllowed = "copy";

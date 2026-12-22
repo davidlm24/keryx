@@ -2,6 +2,7 @@ import { referenceFrom } from "./quickRef.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { searchText } from "../searchText.js";
 import { formatDuration } from "../songImport.js";
+import { isPowerPoint, presentationMeta, PPTX_HINT } from "../presentation.js";
 
 // Planejar o culto's quick add and where a new item lands (owner 2026-11-30,
 // the audit's cards "adicionar rápido" and "depois do selecionado" = Trazer).
@@ -35,6 +36,18 @@ export async function insertItem(store, list, row, at) {
         if (it.order !== order) await store.update(it.id, { order });
     }
     return created;
+}
+
+// A file of the Mídia in the Adicionar list: { note, blocked } — what its line
+// says beside the kind, and why it cannot be an item (null = it can). Every
+// other door already refused a PowerPoint and a file that is gone; here they
+// went in and never went on air (audit DEZ-167). One still coming from another
+// computer goes in: a culto is planned days ahead.
+export function fileLine(m) {
+    if (isPowerPoint(m)) return { note: presentationMeta(m), blocked: PPTX_HINT };
+    if (m.syncing) return { note: "Baixando…", blocked: null };
+    if (m.missing) return { note: "Arquivo não encontrado", blocked: `Arquivo não encontrado: ${m.title}. Localize o arquivo na Mídia antes de pôr na setlist.` };
+    return { note: "", blocked: null };
 }
 
 // The songs whose title is exactly what was typed (no case, no accents).

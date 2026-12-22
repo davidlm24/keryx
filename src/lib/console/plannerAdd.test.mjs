@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow } from "./plannerAdd.js";
+import { readFileSync } from "node:fs";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow, fileLine } from "./plannerAdd.js";
+import { PPTX_HINT } from "../presentation.js";
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -106,4 +108,20 @@ test("the Timer form reads what the quick field reads, and a number alone as min
     for (const text of ["10 min", "5:30", "2,5 min"]) assert.equal(quickAddKind(text, songs).seconds, form(text), text);
     assert.deepEqual(timerRow(600), { type: "TIMER", title: "Timer 10 min", duration: 600 });
     assert.deepEqual(timerRow(330), { type: "TIMER", title: "Timer 5:30", duration: 330 });
+});
+
+test("a PowerPoint or a file that is gone is listed with why, and never becomes an item (DEZ-167)", () => {
+    const pptx = fileLine({ type: "powerpoint", title: "Estudo", file_url: "keryx-media://a.pptx" });
+    assert.deepEqual(pptx, { note: "Salve como PDF", blocked: PPTX_HINT });
+    const gone = fileLine({ type: "video", title: "Clipe", missing: true });
+    assert.equal(gone.note, "Arquivo não encontrado");
+    assert.match(gone.blocked, /^Arquivo não encontrado: Clipe\./);
+    assert.deepEqual(fileLine({ type: "video", title: "Clipe", missing: true, syncing: true }), { note: "Baixando…", blocked: null }, "on its way: a culto is planned days ahead");
+    assert.deepEqual(fileLine({ type: "pdf", title: "Estudo" }), { note: "", blocked: null });
+    // The click, Enter and the drag of the list all ask it.
+    const planner = readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
+    assert.match(planner, /if \(r\.blocked\) \{ c\.say\(r\.blocked\); return null; \}/);
+    assert.match(planner, /if \(pickList\[0\]\) choose\(pickList\[0\]\); else submitFree\(\);/);
+    assert.match(planner, /draggable: !r\.blocked/);
+    assert.doesNotMatch(planner, /chooseAddRow\((?:r|pickList\[0\])\.row\)\}/);
 });
