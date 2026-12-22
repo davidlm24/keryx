@@ -13,6 +13,11 @@ const ACTIVE = ["available", "downloading", "downloaded", "error"];
 import { isOnAir } from "../../../shared/live-state.mjs";
 export const onAir = isOnAir;
 
+// The document a restart (an update, Restaurar, Importar) is judged by: the
+// church's screens, never the practice copy a console in the modo treino
+// shows as its own (DEZ-179). `client` = keryx.live, `shown` = the page's.
+export const airForRestart = (client, shown) => client?.real?.() || shown || null;
+
 // An update the operator can act on: found, coming down, ready, or failed after being found.
 export const hasUpdate = (u) => Boolean(u && u.version && ACTIVE.includes(u.status));
 
@@ -22,8 +27,9 @@ export function shouldOpenOnLaunch({ update, sinceMountMs, dismissed }) {
     return Boolean(update && update.auto && !dismissed && sinceMountMs <= LAUNCH_WINDOW_MS && ["available", "downloading", "downloaded"].includes(update.status));
 }
 
-// Install from the popup at once only when the download is done and nothing is on air.
-export const canInstallNow = ({ update, live }) => Boolean(update && update.status === "downloaded" && !onAir(live));
+// Install from the popup at once only when the download is done and nothing
+// is on air; never by itself in the modo treino (its button still does).
+export const canInstallNow = ({ update, live, training = false }) => Boolean(update && update.status === "downloaded" && !training && !onAir(live));
 
 const mb = (bytes) => (bytes / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: bytes < 1e7 ? 1 : 0 });
 

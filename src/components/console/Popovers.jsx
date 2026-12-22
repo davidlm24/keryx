@@ -706,11 +706,12 @@ export function WhatsNew({ open, setOpen, range, onSeen }) {
     );
 }
 
-export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
+// `live`: the church's screens (useRealAir), whatever the console practises.
+export function UpdateDialog({ open, setOpen, update, live, training = false, call, onDismiss }) {
     const [count, setCount] = useState(null);
     const [stopped, setStopped] = useState(false);
     const [installing, setInstalling] = useState(false);
-    const ready = canInstallNow({ update, live });
+    const ready = canInstallNow({ update, live, training });
     const visible = open === "update" && Boolean(update);
     useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); } }, [visible]);
     useEffect(() => {

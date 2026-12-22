@@ -18,11 +18,11 @@ import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
-import { givenTo } from "@/lib/console/training";
+import { givenTo, owedSettings } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
-import { useUser, usePrefs } from "@/hooks/useUser";
+import { useUser, usePrefs, getPrefs } from "@/hooks/useUser";
 import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
@@ -532,9 +532,12 @@ export function useConsole() {
     // reaches the screens or the phones; leaving drops it. Only in this
     // window, only in memory: a reload ends it too. Desfazer of what was on
     // the other side never crosses over.
+    // The church's settings as the training found them (owedSettings).
+    const trainingFrom = useRef(null);
     const startTraining = useCallback(() => {
         if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return false; }
         forgetAirUndo();
+        trainingFrom.current = getPrefs();
         setTraining(true);
         say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
         return true;
@@ -544,7 +547,8 @@ export function useConsole() {
         forgetAirUndo();
         setTraining(false);
         say("Treino encerrado: nada dele ficou nas telas.");
-    }, [say, forgetAirUndo]);
+        for (const [op, args] of owedSettings(trainingFrom.current, getPrefs())) liveOp(op, args).catch(() => {});
+    }, [say, forgetAirUndo, liveOp]);
 
     // Travar telas / Destravar (Saídas, the banner).
     const setLocked = useCallback((on) => {

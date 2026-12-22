@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TRAINING_SAY, givenTo } from "./training.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { prefsOf } from "../prefs/schema.js";
+import { TRAINING_SAY, givenTo, owedSettings } from "./training.js";
 
 test("a detached window refuses in the phones' words", () => {
     assert.match(TRAINING_SAY, /modo treino/);
@@ -47,4 +49,20 @@ test("nothing chosen while training: leaving sends nothing; one chosen and undon
     // A second training starts from the church's again, not from the last practice.
     g.run("a", true);
     assert.equal(g.sent.length, 3);
+});
+
+test("the church's logo and Tela ociosa saved while training are owed to its screens (DEZ-179)", () => {
+    const before = prefsOf({ logo_corner: "top-left", logo_size: "small" });
+    assert.deepEqual(owedSettings(before, before), []);
+    assert.deepEqual(owedSettings(before, prefsOf({ logo_corner: "top-right", logo_size: "small" })), [["logo.set", { corner: "top-right" }]], "only what changed: Camadas' own corner stays");
+    // As Configurações › Igreja sends them: a size drops the free width, the
+    // default opacity and margin are none.
+    assert.deepEqual(owedSettings(prefsOf({ logo_width: 12, logo_opacity: 0.4, logo_margin: 6 }), prefsOf({ logo_size: "large" })), [["logo.set", { size: "large", width: null, opacity: null, margin: null }]]);
+    assert.deepEqual(owedSettings(before, prefsOf({ logo_corner: "top-left", logo_size: "small", idle_mode: "black" })), [["idle.set", { mode: "black" }]]);
+    assert.deepEqual(owedSettings(null, before), [], "nothing known of before");
+    // Main takes every one of them.
+    let doc = emptyState(0);
+    for (const [op, args] of owedSettings(prefsOf({}), prefsOf({ logo_corner: "top-left", logo_size: "large", logo_width: 20, logo_opacity: 0.7, logo_margin: 6, idle_mode: "black" }))) doc = applyOp(doc, op, args, 1);
+    assert.deepEqual(doc.logo, { visible: doc.logo.visible, corner: "top-left", size: "large", width: 20, opacity: 0.7, margin: 6 });
+    assert.equal(doc.idle, "black");
 });
