@@ -1754,7 +1754,7 @@ export default function Console() {
             // console ends the air, as its own Esc does; its Desfazer, or the
             // window's (air.undo), puts it back.
             case "air.end": Promise.resolve(c.end()).then((undo) => relaySend("console", "console.ended", { undo: Boolean(undo) })); break;
-            case "air.undo": if (c.toastAction?.undo) c.toastAction.run(); else c.say("Nada para desfazer."); break;
+            case "air.undo": if (!c.undoAir()) c.say("Nada para desfazer."); break;
             case "last.move": c.moveLast(m.d); break;
             case "pages.retry": retryPages(m.id); break;
             default: break;

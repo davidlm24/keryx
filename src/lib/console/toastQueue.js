@@ -59,6 +59,28 @@ export function dropAirUndo(state) {
     return queue.length === s.queue.length ? s : { cur: s.cur, queue };
 }
 
+// The same way back for whoever asks from elsewhere: the phone's "Desfazer 8"
+// and a panel in a window of its own. The toast showing may be another
+// Desfazer by then (an output's Recebe took its place), so what the last
+// Encerrar can put back is kept here (DEZ-068), for its toast's time and a
+// little more (the phone counts from the answer, over the Wi-Fi).
+//   run() -> whether there was one to run
+const AIR_UNDO_MS = toastMs("", true) + 2000;
+export function createAirUndo(now = Date.now) {
+    let last = null;
+    return {
+        keep: (run) => { last = { run, at: now() }; },
+        forget: () => { last = null; },
+        run() {
+            const it = last;
+            last = null;
+            if (!it || now() - it.at > AIR_UNDO_MS) return false;
+            it.run();
+            return true;
+        },
+    };
+}
+
 // The one showing goes now, if it says `text` (the Setlist automática's
 // countdown, overtaken by a send); anything else stays.
 export function dropToast(state, text) {

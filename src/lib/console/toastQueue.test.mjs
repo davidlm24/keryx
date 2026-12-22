@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -97,4 +97,30 @@ test("something new on air ends Esc's Desfazer, never another one (FUNC-010)", a
     const r = pushToast(emptyToasts, rule);
     assert.equal(dropAirUndo(r), r, "a rule's Desfazer is not about the air: it stays");
     assert.equal(dropAirUndo(emptyToasts), emptyToasts);
+});
+
+test("the way back of Encerrar is kept apart from the toast: the phone's Desfazer never runs another one (DEZ-068)", () => {
+    let now = 0;
+    const ran = [];
+    const back = createAirUndo(() => now);
+    assert.equal(back.run(), false, "nothing was ended");
+    // The phone ends the projection; its toast has Desfazer.
+    const end = () => ran.push("air");
+    back.keep(end);
+    let s = pushToast(emptyToasts, { id: 1, text: "Celular: projeção encerrada.", action: { label: "Desfazer", undo: true, air: true, run: end } });
+    // The operator changes what an output receives: that Desfazer takes the toast.
+    s = pushToast(s, { id: 2, text: "Letras recebe só avisos.", action: { label: "Desfazer", undo: true, run: () => ran.push("rule") } });
+    assert.equal(s.cur.action.air, undefined);
+    now = 7900;
+    assert.equal(back.run(), true);
+    assert.deepEqual(ran, ["air"], "the projection comes back, the output's rule stays");
+    assert.equal(back.run(), false, "once");
+    // Something new went on air, or its time is over (and the Wi-Fi's).
+    back.keep(end);
+    back.forget();
+    assert.equal(back.run(), false);
+    back.keep(end);
+    now += 8000 + 2001;
+    assert.equal(back.run(), false);
+    assert.deepEqual(ran, ["air"]);
 });

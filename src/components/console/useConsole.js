@@ -6,7 +6,7 @@ import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
 import { undoEndOps } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale } from "@/lib/console/lastOnAir";
-import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
+import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
@@ -264,7 +264,12 @@ export function useConsole() {
         return () => window.removeEventListener("storage", on);
     }, []);
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
-    const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo } = useToast();
+    const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
+    // What the last Encerrar can put back (the phone and a panel in its own
+    // window ask for it by undoAir; the toast's Desfazer is the same).
+    const [airUndo] = useState(() => createAirUndo());
+    const forgetAirUndo = useCallback(() => { airUndo.forget(); dropAirToast(); }, [airUndo, dropAirToast]);
+    const undoAir = useCallback(() => { const ran = airUndo.run(); if (ran) dropAirToast(); return ran; }, [airUndo, dropAirToast]);
     const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs);
 
     // Esc takes the song off the screens, not out of the Slides column
@@ -491,11 +496,14 @@ export function useConsole() {
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
         const undo = undoEndOps(before, endedAt).length > 0;
-        if (undo) say(message, { label: "Desfazer", undo: true, air: true, run: () => undoEnd(before, endedAt) });
-        else say(message);
+        if (undo) {
+            const run = () => { airUndo.forget(); undoEnd(before, endedAt); };
+            airUndo.keep(run);
+            say(message, { label: "Desfazer", undo: true, air: true, run });
+        } else say(message);
         // Whether Desfazer can put it back (the controle remoto says so).
         return undo;
-    }, [live, callOp, say, undoEnd, keepLast]);
+    }, [live, callOp, say, undoEnd, keepLast, airUndo]);
 
     // The song's Fim (owner 2026-11-12): while its media plays, the console
     // ends it when it CROSSES the mark (seen before it, then at or past it),
@@ -550,5 +558,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

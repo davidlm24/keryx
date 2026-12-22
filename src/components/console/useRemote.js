@@ -37,8 +37,8 @@ export function useRemote({ c, data, service, items, rows, prefs, playerPick, se
         // How far each PDF's pages are: the phone says "Preparando páginas 3/12".
         progressOf: pagesProgressOf,
         callOp: c.callOp, liveOp: c.liveOp, clearText: c.clearText, say: c.say, end: c.end,
-        // Desfazer as the console's Ctrl+Z: the toast's own, when it has one.
-        undo: () => { const a = c.toastAction; if (!a?.undo) return false; a.run(); return true; },
+        // Desfazer of the last Encerrar, whatever the console's toast says now.
+        undo: c.undoAir,
         sendStage, buildStage,
         // A 2ª versão that comes late is left out: it may not hold the passage.
         referenceVerses: (ref, version) => referenceVerses(ref, version, { pairMs: 2500 }),
