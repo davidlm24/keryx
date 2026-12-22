@@ -21,6 +21,8 @@ const SETTINGS_KEY = "backup";
 let supportModule = null;
 const loadSupport = () => (supportModule ||= import(pathToFileURL(path.join(__dirname, "..", "shared", "support.mjs")).href));
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const notCopied = (n) => plural(n, "arquivo não copiado", "arquivos não copiados");
 // "2026-11-02" -> "02/11/2026".
 const brDay = (day) => day.split("-").reverse().join("/");
 
@@ -184,10 +186,10 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         // Room kept for the database: three more copies, 512 MB at least.
         const reserve = Math.max(512 * 1024 ** 2, 3 * databaseSize());
         mediaJob = backup.mirrorMedia({ mediaDir, dir, reserve }).then((r) => {
-            media = { running: false, last: { at: new Date().toISOString(), copied: r.copied, bytes: r.bytes }, error: r.failed.length ? `${r.failed.length} arquivo(s) não copiado(s)` : "" };
+            media = { running: false, last: { at: new Date().toISOString(), copied: r.copied, bytes: r.bytes }, error: r.failed.length ? notCopied(r.failed.length) : "" };
             logger.info(`[keryx-backup] mídia (${reason}): ${r.copied} de ${r.files} copiados, ${r.bytes} bytes, em ${dir}`);
             for (const fail of r.failed.slice(0, 5)) logger.warn(`[keryx-backup] mídia: ${fail.name}: ${fail.error}`);
-            if (r.failed.length) notify({ key: "backup-media", kind: "warn", title: "Algumas mídias não foram para o backup", body: `${r.failed.length} arquivo(s) não copiado(s) para ${dir}. Veja se o pen drive ou o disco tem espaço.`, action: "settings:backup" });
+            if (r.failed.length) notify({ key: "backup-media", kind: "warn", title: "Algumas mídias não foram para o backup", body: `${notCopied(r.failed.length)} para ${dir}. Veja se o pen drive ou o disco tem espaço.`, action: "settings:backup" });
         }, (err) => {
             media = { running: false, last: media.last, error: err.message };
             notify({ key: "backup-media", kind: "warn", title: "As mídias não foram para o backup", body: err.message, action: "settings:backup" });
@@ -324,7 +326,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         // Validate and unpack first, so a bad file is reported before anything is decided.
         const staged = await archive.stageImport({ zipFile: filePaths[0], dataDir });
         const exported = String(staged.manifest.exportedAt || "").slice(0, 10) || "data desconhecida";
-        const synced = await askSync(event, "import", "", `O arquivo tem ${staged.media} arquivo(s) de mídia (exportado em ${exported}).\n\n`);
+        const holds = `O arquivo tem ${plural(staged.media, "arquivo", "arquivos")} de mídia (exportado em ${exported}).\n\n`;
+        const synced = await askSync(event, "import", "", holds);
         if (synced === false) {
             archive.discardPendingImport(dataDir);
             return { cancelled: true };
@@ -333,7 +336,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             type: "warning",
             title: "Importar dados",
             message: "Importar substitui todos os dados atuais pelos do arquivo.",
-            detail: `O arquivo tem ${staged.media} arquivo(s) de mídia (exportado em ${String(staged.manifest.exportedAt || "").slice(0, 10) || "data desconhecida"}).\n\n` +
+            detail: holds +
                 "Os dados de hoje não são apagados: ficam salvos numa pasta “before-import-…” dentro da pasta de dados. " +
                 "O KERYX vai reiniciar agora.",
             buttons: ["Importar e reiniciar", "Cancelar"],
@@ -370,8 +373,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // file's date, and the question says so.
     async function restoreBackupFile(event, file, day, mirrorDir = null, named = true) {
         const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
+        const comesBack = plural(staged.fromBackup, "arquivo de mídia apagado desde então volta da cópia no backup.", "arquivos de mídia apagados desde então voltam da cópia no backup.");
         const unsure = named ? "" : "O nome do arquivo não diz o dia do backup: esta é a data do arquivo.\n\n";
-        const synced = await askSync(event, "restore", day, unsure + (staged.fromBackup ? `${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.\n\n` : ""));
+        const synced = await askSync(event, "restore", day, unsure + (staged.fromBackup ? `${comesBack}\n\n` : ""));
         if (synced === false) {
             archive.discardPendingImport(dataDir);
             return { cancelled: true };
@@ -381,7 +385,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             title: "Restaurar backup",
             message: `Restaurar o backup de ${day} substitui os dados atuais.`,
             detail: `${unsure}Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
-                (staged.fromBackup ? ` ${staged.fromBackup} arquivo(s) de mídia apagados desde então voltam da cópia no backup.` : "") +
+                (staged.fromBackup ? ` ${comesBack}` : "") +
                 "\n\nOs dados de hoje não são apagados: ficam numa pasta “before-import-…” dentro da pasta de dados. O KERYX vai reiniciar agora.",
             buttons: ["Restaurar e reiniciar", "Cancelar"],
             defaultId: 1,

@@ -276,6 +276,30 @@ test("a chosen folder with no room at all: today's copy goes to the default one,
     assert.deepEqual(notes.map((n) => [n.key, n.body]), [["backup-failed", "Não há espaço no disco. Confira a pasta de backup e o espaço disponível."]]);
 });
 
+test("what the operator reads counts in Portuguese, never 'arquivo(s)' (DEZ-245)", async () => {
+    const source = fs.readFileSync(path.join(__dirname, "system.cjs"), "utf8");
+    assert.doesNotMatch(source, /\b(arquivo|copiado|registro|mídia|apagado)\(s\)/);
+    // The media copy with one file that will not go, then the restore's question.
+    const notes = [];
+    const rig = restoreRig({ answer: 1, extra: { notifications: { add: (n) => notes.push(n), remove() {} } } });
+    const mediaDir = path.join(rig.dataDir, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "a.mp4"), "a");
+    fs.mkdirSync(path.join(rig.usb, "media", "a.mp4", "ocupado"), { recursive: true });
+    const { file } = rig.system.backupNow("manual");
+    await rig.system.backupMedia("teste"); // the one running
+    assert.equal(notes.find((n) => n.key === "backup-media").body, `1 arquivo não copiado para ${rig.usb}. Veja se o pen drive ou o disco tem espaço.`);
+    fs.rmSync(path.join(rig.usb, "media"), { recursive: true });
+    fs.mkdirSync(path.join(rig.usb, "media"));
+    for (const n of ["b.mp4", "c.mp4"]) {
+        fs.writeFileSync(path.join(rig.usb, "media", n), "volta");
+        await rig.system.ops.restoreBackup(null, { name: path.basename(file) });
+    }
+    assert.match(rig.prompts[0].detail, / 1 arquivo de mídia apagado desde então volta da cópia no backup\./);
+    assert.match(rig.prompts[1].detail, / 2 arquivos de mídia apagados desde então voltam da cópia no backup\./);
+    rig.store.close();
+});
+
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
     const bodies = [];
     const failing = (message) => {
