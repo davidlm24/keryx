@@ -421,8 +421,9 @@ function createOutputManager({
         }
         // Every open output again: one named on a monitor sends an output on
         // "Automático" that was there to the next free one (autoScreens).
-        if (win && !win.isDestroyed() && next.removed) win.close();
-        else reapplyAll();
+        const closing = next.removed && win && !win.isDestroyed();
+        if (next.removed) close(key);
+        if (!closing) reapplyAll();
         return list();
     }
 
@@ -484,9 +485,14 @@ function createOutputManager({
         return opened;
     }
 
+    // A failure ends with its window (Esquecer, DEZ-283). A crashed page may
+    // never answer a close: its window is destroyed.
     function close(key) {
         const win = windows.get(key);
-        if (win && !win.isDestroyed()) win.close();
+        failures.delete(key);
+        if (!win || win.isDestroyed()) return;
+        if (win.webContents.isCrashed?.()) win.destroy();
+        else win.close();
     }
 
     function markFailed(key, reason = "") {

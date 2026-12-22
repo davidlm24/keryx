@@ -466,6 +466,38 @@ test("a renderer that exhausted recovery is failed until the operator opens a fr
     assert.equal(row(outputs, "/Projection").failure, null);
 });
 
+test("closing a failed output ends the failure too, its dead window gone (DEZ-283)", () => {
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true)] });
+    outputs.open("/LyricProjection");
+    outputs.markFailed("/LyricProjection", "crashed");
+    // A crashed page answers no close: only destroy takes its window away.
+    const dead = opened[0].win;
+    dead.webContents.isCrashed = () => true;
+    dead.close = () => {};
+    outputs.close("/LyricProjection");
+    assert.deepEqual([row(outputs, "/LyricProjection").open, row(outputs, "/LyricProjection").failure], [false, null]);
+    assert.equal(dead.destroyed, true);
+    // Its window already closed by hand: the failure still goes.
+    outputs.open("/LyricProjection");
+    outputs.markFailed("/LyricProjection", "crashed");
+    opened[1].win.close();
+    outputs.close("/LyricProjection");
+    assert.equal(row(outputs, "/LyricProjection").failure, null);
+    // Taken out of the lists and added again, it does not come back failed.
+    outputs.open("/LyricProjection");
+    outputs.markFailed("/LyricProjection", "render");
+    outputs.setAssignment("/LyricProjection", { removed: true });
+    outputs.setAssignment("/LyricProjection", { removed: false });
+    assert.deepEqual([row(outputs, "/LyricProjection").open, row(outputs, "/LyricProjection").failure], [false, null]);
+    // Nor when its dead window was closed by hand before.
+    outputs.open("/LyricProjection");
+    outputs.markFailed("/LyricProjection", "crashed");
+    opened[3].win.close();
+    outputs.setAssignment("/LyricProjection", { removed: true });
+    outputs.setAssignment("/LyricProjection", { removed: false });
+    assert.equal(row(outputs, "/LyricProjection").failure, null);
+});
+
 test("a page that throws marks only its own output, until it draws again (DEZ-263)", (t) => {
     let now = 1000;
     t.mock.method(Date, "now", () => now);

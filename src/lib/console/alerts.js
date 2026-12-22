@@ -7,14 +7,17 @@
 // and the filled main action; the old explanation is the title's tooltip
 // (`tip`) and the rest of the actions its right click (`menu`). A new `id`
 // pulses its ring again. The actions are names the console wires
-// (Console.jsx): black, logo, outs, reopen, forget, unlock.
+// (Console.jsx): black, logo, outs, reopen, forget, close, unlock.
 export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () => "—", locked = false } = {}) {
     const out = [];
+    const more = banner?.more ? ` · e mais ${banner.more}` : "";
     if (banner?.kind === "reconnecting") {
+        // Only the Projeção's tries are counted (Console.jsx).
+        const projector = banner.row.key === "/Projection";
         out.push({
             id: `rec:${banner.row.id}`, state: "warn", role: "alert", icon: "warn",
-            title: `${banner.row.name} · reconectando (${tries})`,
-            tip: `ATENÇÃO · ${banner.row.key === "/Projection" ? `última conexão boa às ${hhmm(lastOkAt)} · ` : ""}o monitor escolhido não está ligado`,
+            title: `${banner.row.name} · reconectando${projector ? ` (${tries})` : ""}${more}`,
+            tip: `ATENÇÃO · ${projector ? `última conexão boa às ${hhmm(lastOkAt)} · ` : ""}o monitor escolhido não está ligado`,
             main: { label: "Ver saídas", act: "outs" },
             menu: [{ label: "Tela preta", act: "black" }, { label: "Mostrar logo", act: "logo" }],
         });
@@ -22,12 +25,15 @@ export function alertCards({ banner = null, tries = 0, lastOkAt = 0, hhmm = () =
         const reopen = banner.kind === "closed" || banner.kind === "failed";
         out.push({
             id: `out:${banner.row.id}:${banner.row.droppedAt || 0}`, state: "warn", role: "alert", icon: "warn",
-            title: `${banner.title}${banner.more ? ` · e mais ${banner.more}` : ""}`,
+            title: `${banner.title}${more}`,
             tip: banner.sub,
             main: reopen ? { label: "Reabrir", act: "reopen" } : { label: "Ver saídas", act: "outs" },
             menu: [
                 reopen ? { label: "Ver saídas", act: "outs" } : null,
-                { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
+                // One that stopped answering is forgotten by closing its dead window (DEZ-283).
+                banner.kind === "failed"
+                    ? { label: "Esquecer", act: "close", title: "Fechar esta saída e não avisar mais sobre ela" }
+                    : { label: "Esquecer", act: "forget", title: "Não avisar mais sobre esta saída nesta sessão" },
             ].filter(Boolean),
         });
     }

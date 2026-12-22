@@ -120,9 +120,11 @@ import { layersSummary } from "@/lib/console/layersSummary";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
-import { outputsLeavingAir, ruleWithKind } from "@/lib/outputPrefs";
+import { ruleWithKind } from "@/lib/outputPrefs";
+import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
+import { useLayoutRows } from "@/hooks/useLayout";
 import { EditBanner } from "@/components/console/Arrange";
 import DockView, { useDockDrag, DockTray, DockPresetsBar, ZONE_LABEL } from "@/components/console/Dock";
 import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presetsFor, nameProblem } from "@/lib/console/dockPresets";
@@ -869,7 +871,19 @@ export default function Console() {
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
     const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
-    const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving }), [outputs, monitors, seen, c.locked, airWords, tries, leaving]);
+    const layoutRows = useLayoutRows();
+    const screens = useMemo(() => pagesOfAir(realAir, outputRules.rows, layoutRows), [realAir, outputRules.rows, layoutRows]);
+    const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving, screens }), [outputs, monitors, seen, c.locked, airWords, tries, leaving, screens]);
+    // The open screens whose rule leaves the Aviso rápido out (DEZ-298): said
+    // when one goes on air, from wherever it was sent (once: alertTeller), and
+    // on its chip.
+    const alertLeft = useMemo(() => alertLeftWords(outputsLeavingAlert(realAir, outputRules.rows, health.rows)), [realAir, outputRules.rows, health.rows]);
+    const [tellAlert] = useState(alertTeller);
+    const alertAt = realAir?.alert?.since || 0;
+    useEffect(() => {
+        const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - alertAt) : "";
+        if (text) c.say(text);
+    }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
         const r = e.currentTarget.getBoundingClientRect();
@@ -1057,7 +1071,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: () => tellAlert.phone(alertLeft) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1607,7 +1621,7 @@ export default function Console() {
     // Camadas' Fundo pencil (Rodada B 2026-10-14); with Camadas in the tray
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
-        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir}
+        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
     );
     const livePanel = (
@@ -1621,7 +1635,7 @@ export default function Console() {
     // The Prévia: its screen, then the teacher notes (unless the Notas tab
     // is on screen). Enter, a double click or its menu send it.
     const previaPanel = (
-        <PreviaPanel c={c} logoUrl={logoUrl} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
+        <PreviaPanel c={c} logoUrl={logoUrl} items={kept} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
             onSend={() => sendStage()} onDropStage={dropStage}
             onShowKind={(page, kind) => outputRules.setRule(page, (r) => ruleWithKind(r, kind))}
             onPrevMenu={(e) => openMenu(e, { title: "Prévia", items: [
@@ -1956,6 +1970,7 @@ export default function Console() {
                     else if (act === "outs") setOpen("outs");
                     else if (act === "reopen" && health.banner) openOutput(health.banner.row.key);
                     else if (act === "forget" && health.banner) forgetOutput(health.banner.row.id);
+                    else if (act === "close" && health.banner) closeOutput(health.banner.row.key);
                     else if (act === "unlock") c.setLocked(false);
                 }} />
             {/* O modo treino (quadro 1 = C): a mode, in the flow like Editar painéis. */}
