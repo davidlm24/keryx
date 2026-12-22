@@ -973,6 +973,13 @@ export function applyTrayFlags(dock, flags = {}, ids = [], opts) {
     return d;
 }
 
+// The splitters ask for the default at every render: the last one built stays.
+let lastDefault = { key: null, tree: null };
+const defaultTree = (opts) => {
+    const key = JSON.stringify(opts);
+    if (lastDefault.key !== key) lastDefault = { key, tree: defaultDock(opts).tree };
+    return lastDefault.tree;
+};
 // A fixed child's size in the default console, for a splitter's "restore":
 // the slot there that holds the same modules; null when there is none.
 export function defaultSize(dock, path, index, opts) {
@@ -988,7 +995,7 @@ export function defaultSize(dock, path, index, opts) {
         }
         return null;
     };
-    return find(defaultDock({ ...opts, env: dockEnv(dock) }).tree);
+    return find(defaultTree({ ...opts, env: dockEnv(dock) }));
 }
 
 // Every module's place on screen, for "Mover para…" and the tray:

@@ -581,9 +581,9 @@ export function Split({ horizontal, size, onSize, onReset, sign = 1, clamp, labe
             aria-valuemax={max}
             aria-valuetext={valueText}
             aria-label={name || (horizontal ? "Altura do painel" : "Largura do painel")}
-            aria-description="Setas ajustam, Enter restaura"
+            aria-description={onReset ? "Setas ajustam, Enter restaura" : "Setas ajustam"}
             tabIndex={0}
-            title="Arraste para redimensionar · duplo clique restaura"
+            title={onReset ? "Arraste para redimensionar · duplo clique restaura" : "Arraste para redimensionar"}
             onFocus={onPick}
             onMouseDown={(e) => { onPick?.(); if (e.target.closest?.(".kx-split-pct")) return; e.preventDefault(); drag.current = { x: e.clientX, y: e.clientY, size }; document.documentElement.dataset.resizing = ""; document.body.style.cursor = horizontal ? "row-resize" : "col-resize"; }}
             onDoubleClick={(e) => { if (!e.target.closest?.(".kx-split-pct")) onReset?.(); }}

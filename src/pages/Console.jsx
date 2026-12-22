@@ -1436,7 +1436,7 @@ export default function Console() {
     const presets = presetsFor(allPresets, env);
     const preset = presetOf(presets, layout[presetKey]);
     // Changed: from its preset, or (Padrão) from the environment's own.
-    const padraoDock = useMemo(() => defaultDock(dockOpts), [mainSize.w, mainSize.h]); // eslint-disable-line react-hooks/exhaustive-deps
+    const padraoDock = useMemo(() => defaultDock(dockOpts), [mainSize.w, mainSize.h, tier, layout.onairSpan]); // eslint-disable-line react-hooks/exhaustive-deps
     const biblePadrao = useMemo(() => defaultDock({ env: "biblia" }), []);
     const presetDirty = presetChanged(preset || { dock: env === "biblia" ? biblePadrao : padraoDock }, envDock);
     // The environment on screen back to its own (Padrão, Restaurar posições):
@@ -1478,7 +1478,7 @@ export default function Console() {
         if (isPinned(id)) {
             openMenu(e, { title: `${name} · fica sempre embaixo`, items: [pathOf(d.tree, id)
                 ? { label: "Tirar para a bandeja", icon: "x", onSelect: () => setEnvDock(hideModule(d, id)) }
-                : { label: "Voltar para a faixa embaixo", icon: "undo", onSelect: () => setEnvDock(returnModule(d, id)) }] });
+                : { label: "Voltar para a faixa embaixo", icon: "undo", onSelect: () => setEnvDock(returnModule(d, id, dockOpts)) }] });
             return;
         }
         const others = leaves(d.tree).filter((m) => m !== id && !isPinned(m));
@@ -2053,7 +2053,7 @@ export default function Console() {
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
-                {env === "culto" && <DockView frame={dockFrame} dock={dock} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
+                {env === "culto" && <DockView frame={dockFrame} dock={dock} dockOpts={dockOpts} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
                     onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} />}
             </main>
 

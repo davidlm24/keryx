@@ -342,7 +342,9 @@ export function DockPresetsBar({ preset, changed, onSave, onSaveAs, onDelete, pr
 // Rodada P4-2).
 // `shown`/`onShown`: the tab in front of each group the window's size joined,
 // kept by the host when it asks which panels are on screen (panelFront.js).
-export default function DockView({ frame, dock, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null }) {
+// `dockOpts`: the window the default is built for (dock.js fromArrangement),
+// what a splitter's "restaura" goes back to; the Bíblia's needs none.
+export default function DockView({ frame, dock, dockOpts, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null }) {
     // The tab in front of a group made of a split that does not fit (it is
     // not in the dock: a bigger screen splits it again).
     const [ownShown, setOwnShown] = useState({});
@@ -508,12 +510,14 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
             const total = f.dir === "row" ? f.w : f.h;
             const resizeAll = (v) => { const px = pct ? snapPct(v, total) : v; return at.reduce((d, j) => resizeChild(d, f.path, j, px), base()); };
             const share = total > 0 ? Math.round((size / total) * 100) : null;
+            // null: an arrangement of the operator's, nothing to go back to.
+            const own = defaultSize(dock, f.path, index, dockOpts);
             out.push(
                 <Split key={`s${i}`} horizontal={f.dir === "col"} size={size} sign={sign} onPick={pick(f)}
                     name={`${f.dir === "row" ? "Largura" : "Altura"} · ${allNames(f.children[owner].frame).join(", ")}`}
                     value={share ?? undefined} min={share !== null ? 0 : undefined} max={share !== null ? 100 : undefined} valueText={share !== null ? `${share}%` : undefined}
                     onSize={(v) => onDock(resizeAll(v))}
-                    onReset={() => { const d = defaultSize(dock, f.path, index); if (d !== null) onDock(resizeAll(d)); }}
+                    onReset={own === null ? null : () => onDock(resizeAll(own))}
                     clamp={(v) => Math.round(v)}
                     label={editing && share !== null ? `${share}%` : null}
                     onPercent={(n) => { if (Number.isFinite(n) && total > 0) onDock(resizeAll(Math.round((Math.max(1, Math.min(99, n)) / 100) * total))); }} />,
