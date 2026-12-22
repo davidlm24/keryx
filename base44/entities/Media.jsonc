@@ -54,8 +54,8 @@
     },
     "video_codec": {
       "type": "string",
-      "enum": ["avc1", "hvc1", "hev1", "av01", "vp09", "webm", "other"],
-      "description": "O codec de um vídeo, lido dos bytes do arquivo (src/lib/videoCodec.js): avc1 = H.264, hvc1/hev1 = H.265 (HEVC), av01 = AV1, vp09 = VP9; vazio = ainda não lido"
+      "enum": ["avc1", "hvc1", "hev1", "av01", "vp08", "vp09", "avi", "wmv", "mpeg", "flv", "mp4v", "mpeg2", "h263", "prores", "mjpeg", "dv", "dnxhd", "webm", "other"],
+      "description": "O codec de um vídeo, lido dos bytes do arquivo (src/lib/videoCodec.js): avc1 = H.264, hvc1/hev1 = H.265 (HEVC), av01 = AV1, vp08/vp09 = VP8/VP9; avi, wmv, mpeg, flv, mp4v, mpeg2, h263, prores, mjpeg, dv, dnxhd = não toca; webm = Matroska que não deu para ler; vazio = ainda não lido"
     },
     "video_bit_depth": {
       "type": "number",

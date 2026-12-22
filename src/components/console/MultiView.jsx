@@ -9,7 +9,7 @@ import { clipOver } from "@/lib/clipOver";
 import { useScreenDesign } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { useLiveNow } from "@/hooks/useLiveState";
-import { SCREEN_PAGES, nextItems } from "@/lib/network/views";
+import { SCREEN_PAGES, nextItems, hasItems } from "@/lib/network/views";
 import { tileStatus, motionTile, MV_COUNTS } from "@/lib/console/multiview";
 import "@/components/screen/output-prefs.css";
 
@@ -34,7 +34,7 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     const upcoming = useMemo(() => (layout ? nextItems(items, live?.session || null, 10) : []), [layout, items, live?.session]);
     let body;
     // A clip covers the screen's own drawing whole, as its page does (TabletVideoReceiver).
-    if (layout && (own || (doc && !clipOver(doc).box))) body = <LayoutRenderer layout={layout} live={live} screenState={own ? undefined : doc} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={items.length > 0} church={church} scale={own ? pref.scale : 1} embed motion={motion} />;
+    if (layout && (own || (doc && !clipOver(doc).box))) body = <LayoutRenderer layout={layout} live={live} screenState={own ? undefined : doc} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} scale={own ? pref.scale : 1} embed motion={motion} />;
     else if (doc) body = <ScreenRenderer state={doc} now={now} logoUrl={logoUrl} preview motion={motion} />;
     else body = <div className="kx-screen-empty">Nada no ar nesta saída</div>;
     return (

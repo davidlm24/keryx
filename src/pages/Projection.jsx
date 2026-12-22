@@ -50,7 +50,7 @@ export default function Projection() {
     const playsAudio = keryx.isPreview && !keryx.isNetworkScreen && !isTrainingWindow();
     const audioPlayer = audio && playsAudio ? (
         <div className="hidden" aria-hidden="true">
-            <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
+            <LiveVideo item={audio} meter="audio" watchStart onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} onRefused={(code) => projection.refuse("audio", audio, code)} />
         </div>
     ) : null;
     // One sound at a time (Transições): what a new sound stopped on the audio

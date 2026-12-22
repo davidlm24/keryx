@@ -1,7 +1,7 @@
 import { keryx } from "@/api/keryxClient";
 import { PPTX_HINT } from "@/lib/presentation";
 import { FONTS_IN_EDITOR_HINT, FONT_EXTENSIONS } from "@/lib/fonts";
-import { readVideoCodec, fileReader, codecFields, codecRefusal, refusalSummary } from "@/lib/videoCodec";
+import { readVideoCodec, fileReader, codecFields, codecRefusal, refusalSummary, VIDEO_NAME } from "@/lib/videoCodec";
 import { youtubeRow, repeatedFiles, repeatQuestion, skippedSay } from "@/lib/mediaRepeats";
 
 // The Media type of a picked file, by MIME type and extension.
@@ -115,16 +115,16 @@ let batches = 0;
 async function readCodec(file) {
     try { return await readVideoCodec(fileReader(file), file.size); } catch { return null; }
 }
-const VIDEO_NAME = /.(mp4|m4v|mov|webm|mkv)$/i;
 
 // THE door for a file the operator picks into the media folder (Rodada O,
 // O11 = B): the Mídia, the background library, the song and aviso editors,
 // an Escola material, a screen's design, Localizar… and the church's logo
 // all copy through here (uploadFile.test.mjs fails on a Core.UploadFile
 // call anywhere else but the stills KERYX makes itself and the fonts). A
-// video that may freeze on the screens is refused before it is copied: the
-// error's message is codecRefusal's words, and `refused` and `codec` ride
-// on it. -> { file_url, codec } (codec: what was read, null for no video)
+// video that may freeze on the screens, or that the player never opens (an
+// AVI, a WMV… FUNC-003), is refused before it is copied: the error's message
+// is codecRefusal's words, and `refused` and `codec` ride on it.
+// -> { file_url, codec } (codec: what was read, null for no video)
 export async function uploadFile(file) {
     const codec = mediaTypeOf(file) === "video" || VIDEO_NAME.test(String(file?.name || "")) ? await readCodec(file) : null;
     const refusal = codecRefusal(file?.name || "arquivo", codec);
@@ -136,8 +136,8 @@ export async function uploadFile(file) {
 // A PowerPoint file is not copied (Rodada F3, "Só PDF"): it comes back in
 // `refused`, and the caller says how to save it as PDF (PPTX_HINT). Nor is a
 // video that may freeze on the screens (HEVC, H.264 at 10 bits or not 4:2:0;
-// Rodada O, O11 = B): refused with codecRefusal's words (HandBrake). A PDF's
-// pages are made after, by the console (usePagesBackfill).
+// Rodada O, O11 = B) or never plays: refused with codecRefusal's words
+// (HandBrake). A PDF's pages are made after, by the console (usePagesBackfill).
 export async function importMediaFiles(files, { title = "", description = "", category = "other", onProgress } = {}) {
     const list = Array.from(files || []);
     const created = [];

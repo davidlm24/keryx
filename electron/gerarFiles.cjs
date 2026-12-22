@@ -67,11 +67,11 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         const c = cfg();
         if (!c.device) return;
         const kept = next.length > MAX_QUEUE ? [...next.filter((e) => e.old), ...next.filter((e) => !e.old)].slice(-MAX_QUEUE) : next;
-        settings.set(KEY, { ...c, files: kept });
+        settings.keep(KEY, { ...c, files: kept }); // never throws: the queue goes on from memory (EXT-002)
     };
     // The attachments already dealt with: brought here, or given up on.
     const seen = () => (Array.isArray(cfg().filesSeen) ? cfg().filesSeen : []);
-    const dealt = (id) => { if (cfg().device) settings.set(KEY, { ...cfg(), filesSeen: [...seen().filter((x) => x !== id), id].slice(-SEEN) }); };
+    const dealt = (id) => { if (cfg().device) settings.keep(KEY, { ...cfg(), filesSeen: [...seen().filter((x) => x !== id), id].slice(-SEEN) }); };
     // What the Mídia takes and was not dealt with yet.
     const wanted = (a) => Boolean(a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !seen().includes(a.id));
     const update = (requestId, fn) => save(list().map((e) => (e.requestId === requestId ? fn(e) : e)));
@@ -149,7 +149,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
             if (stops(err)) throw err;
             log(`[gerar] anexos de antes: ${err.message}`);
         }
-        if (cfg().device) settings.set(KEY, { ...cfg(), filesAgain: true });
+        if (cfg().device) settings.keep(KEY, { ...cfg(), filesAgain: true });
     }
 
     // The attachments made lately on a request THIS computer brought (its link

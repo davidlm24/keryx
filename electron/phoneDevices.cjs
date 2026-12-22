@@ -150,7 +150,7 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
                 // An invite: spent here, gone from the list (one phone).
                 const v = inviteOf(key);
                 if (!v) return null;
-                keepInvites(invites().filter((x) => x.hash !== v.hash));
+                try { keepInvites(invites().filter((x) => x.hash !== v.hash)); } catch (err) { if (inviteOf(key)) throw err; }
                 t = { role: v.role, expires: v.expires, deviceId: null, invite: true };
             }
             if (t.deviceId || t.expires <= now()) return null;
@@ -160,7 +160,12 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             const at = clock.seen(id, "", known.map((d) => d.lastSeen));
             const device = { id, role: t.role, name: cleanName(name) || deviceName(agent), hash: hashOf(secret), createdAt: at, lastSeen: at, agent: String(agent).slice(0, 120) };
             const rows = [device, ...known].slice(0, MAX_DEVICES);
-            write(rows);
+            // Refused by the disk but in memory (settings.cjs): the phone gets
+            // its key all the same (EXT-003).
+            try { write(rows); } catch (err) {
+                if (!read().some((d) => d.id === id)) throw err;
+                log(`[keryx-lan] o celular conectado agora não foi guardado: ${err.message}`);
+            }
             t.deviceId = id;
             // A spent ticket is kept until it would have expired, for the
             // dialog's "conectado", then forgotten.

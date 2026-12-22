@@ -30,7 +30,7 @@ Severities are the ones reviewed in `08-backlog.md`; a pass report may rate a fi
 |----|------|-----|--------|-------|----------|--------|
 | FUNC-001 | 3 | P1 | S | An edit made on air that changes the slide count shows the wrong slide | shared/live-state.mjs:797; src/pages/Console.jsx:598 | Fixed (PR #484) |
 | FUNC-002 | 3 | P1 | S | YouTube offline (or one failed script load) is black and silent until the window reloads | src/utils/youtube.js:42 | Fixed (PR #484) |
-| FUNC-003 | 3 | P1 | M | Undecodable videos pass the import door; a video that fails on air has no error path | src/lib/mediaImport.js:128; src/components/projection/LiveVideo.jsx:215 | Open (second wave, media-import) |
+| FUNC-003 | 3 | P1 | M | Undecodable videos pass the import door; a video that fails on air has no error path | src/lib/mediaImport.js:128; src/components/projection/LiveVideo.jsx:215 | Fixed (#552) |
 | FUNC-004 | 3 | P2 | M | Picture and sound play in two elements; lip sync never corrected on local windows (measure first) | shared/live-state.mjs:1368; LiveVideo.jsx:169 | Open (left out of 0.2.39: see 11) |
 | FUNC-005 | 3 | P2 | S | "This video ended" carries no identity: the first window to finish takes it off every screen | src/components/projection/LiveMediaView.jsx:38; SoundEngine.jsx:60 | Fixed (#547) |
 | FUNC-006 | 3 | P3 | S | Esc during Tela preta/Logo lights the wallpaper; with nothing else on air there is no Desfazer | shared/live-state.mjs:1192; src/lib/console/restore.js:54 | Closed: Esc stays as it is, with Desfazer (2026-12-22, 21 A) |
@@ -47,7 +47,7 @@ Severities are the ones reviewed in `08-backlog.md`; a pass report may rate a fi
 | FUNC-106 | 3 | P3 | S | Fields with no reader or no writer (Service.templateId, ServiceTemplate.isDefault, BibleNote.highlight_color) | ServicePlanner.jsx:368; CultoSection.jsx:137 | Open (left out of 0.2.39: see 11) |
 | FUNC-107 | 3 | P3 | S | Unused exports from retired features (deviceStyles pairing helpers, network/views) | src/lib/deviceStyles.js:82 | Open (left out of 0.2.39: see 11) |
 | FUNC-108 | 3 | P3 | M | Verification still owed on real hardware (OBS transparency, ARA fallback, two-PC Drive, phones) | docs/checklist-pc-igreja.md:20 | Open (left out of 0.2.39: see 11) |
-| PERF-001 | 4 | P1 | M | Biblioteca rebuilds every song's slides and every row on each console render | src/components/console/Library.jsx:334; useConsole.js:223 | Open (second wave, console-perf) |
+| PERF-001 | 4 | P1 | M | Biblioteca rebuilds every song's slides and every row on each console render | src/components/console/Library.jsx:334; useConsole.js:223 | Fixed (#552) |
 | PERF-002 | 4 | P2 | S | Biblioteca search strips and lowercases all lyrics per keystroke | src/components/console/Library.jsx:192 | Open (second wave, console-perf) |
 | PERF-003 | 4 | P2 | M | A song sent on air refetches the whole Song table in every window | src/pages/Console.jsx:633; useConsoleData.js:26 | Fixed (#546) |
 | PERF-004 | 4 | P2 | M | Whole live document (8 history items) to every window and phone per change | electron/live.cjs:55; data-ipc.cjs:328; lan.cjs:770 | Partly fixed (#547): outputs and phones get the live state without its history; sending only what changed was never built |
@@ -319,7 +319,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-232 | 11 | P2 | S | The song-timing page is called 'Sincronizar' again, while the release notes and the page's own name say 'Marcar os tempos' | src/lib/console/menuBar.js:133 | Open (marked 2026-12-22, for 0.2.40) |
 | DEZ-233 | 11 | P2 | S | The only guidance when the lyrics do not advance names a control that does not exist | src/lib/console/menuBar.js:117 | Open (second wave, copy) |
 | DEZ-234 | 11 | P2 | S | Messages send the operator to Configurações pages that moved or were renamed | electron/lan.cjs:393 | Fixed (#546) |
-| DEZ-235 | 11 | P1 | S | 'Nenhum culto escolhido' and other texts still describe the Setlist from before the shared one | src/components/screen/LayoutRenderer.jsx:250 | Open (second wave, copy) |
+| DEZ-235 | 11 | P1 | S | 'Nenhum culto escolhido' and other texts still describe the Setlist from before the shared one | src/components/screen/LayoutRenderer.jsx:250 | Fixed (#552) |
 | DEZ-236 | 11 | P3 | S | Relatar um problema…: the tooltip describes the old e-mail flow | src/lib/console/menuBar.js:193 | Open (second wave, copy) |
 | DEZ-237 | 11 | P3 | S | Small pointers to buttons, tabs and menus that have another name | src/components/console/ServicePlanner.jsx:647 | Open (second wave, copy) |
 | DEZ-238 | 11 | P3 | S | KERYX no celular describes what the Equipe and the Controle no longer do | src/components/console/settings/PhonesBlock.jsx:42 | Open (second wave, copy) |

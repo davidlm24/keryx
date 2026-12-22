@@ -144,9 +144,7 @@ function createSettings(file, log = () => {}, { waits = WAITS, readWaits = READ_
         // set for what the program keeps by itself (a window's place, the
         // version last opened): a disk that refuses it never stops the caller.
         keep(key, value) {
-            data[key] = value;
-            dirty = true;
-            quietly();
+            try { this.set(key, value); } catch { /* logged, and tried again; or the file held another value, which wins */ }
         },
         // On the way out: one more try at what is waiting, never throws.
         flush() {

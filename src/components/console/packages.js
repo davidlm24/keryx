@@ -4,7 +4,7 @@ import {
     packageFor, packageManifest, packageFileName, lyricsJson, readItems, openPlan, importSteps, rewriteRow,
     sameFileCandidates, storeForm, copyName, fileOf, filesOfRow, urlOf, formatBytes, MAX_PACKAGE_FILE,
 } from "@/lib/keryxPackage";
-import { readVideoCodec, codecProblem, codecFields } from "@/lib/videoCodec";
+import { readVideoCodec, codecProblem, codecFields, VIDEO_NAME } from "@/lib/videoCodec";
 
 // The KERYX package, the page's side (src/lib/keryxPackage.js has the
 // rules; electron/keryxPackage.cjs the zip): "Exportar…" in the selection
@@ -33,8 +33,6 @@ async function bridge(fn) {
 }
 const closeOpen = (id) => bridge((p) => p.close(id)).catch(() => null);
 
-// A video by its name (mediaImport.js reads the same ones).
-const VIDEO_NAME = /\.(mp4|m4v|mov|webm|mkv)$/i;
 const all = (name) => keryx.entities[name].list().then((r) => r || []).catch(() => []);
 
 // The library a package is built from: every theme, Media row (backgrounds

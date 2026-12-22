@@ -1194,6 +1194,18 @@ test("Escola bíblica: a question under a video, a timer or an aviso is not walk
         assert.equal(applyOp(plain, "content.next", {}, T0 + 1).content.index, 1, layer);
         assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1, layer);
     }
+    // A clip of the video channel (a YouTube link always goes there) draws
+    // over the text too, sent before the question or after it (EXT-004).
+    const clip = ["video.show", { kind: "youtube", url: "https://youtu.be/x" }];
+    for (const covered of [run([content, clip]), run([clip, content])]) {
+        assert.equal(mainLayer(covered), "content");
+        for (const op of ["content.next", "content.prev", "content.reveal"]) {
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under a clip`);
+        }
+        assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1);
+        assert.equal(revealStep(applyOp(applyOp(covered, "video.clear", {}, T0 + 1), "content.next", {}, T0 + 2).content), 1, "walked again once it is gone");
+    }
+    assert.equal(applyOp(run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], clip]), "content.next", {}, T0 + 1).content.index, 1, "a song moves under it as always");
     // Tela preta and Logo only cover: the operator prepares behind them.
     const black = run([content, ["screen.set", { mode: "black" }]]);
     assert.equal(revealStep(applyOp(black, "content.next", {}, T0 + 1).content), 1);
@@ -1643,10 +1655,9 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     const out = applyOp(media, "media.clear", { refused: 150, url: yt.url }, T0 + 40);
     assert.equal(out.media, null);
     assert.equal(out.fade, null, "a cut");
-    assert.deepEqual(out.refused, { layer: "media", id: "y1", url: yt.url, title: "Clipe", code: 150, at: T0 + 40 });
+    assert.deepEqual(out.refused, { layer: "media", kind: "youtube", id: "y1", url: yt.url, title: "Clipe", code: 150, at: T0 + 40 });
     assert.equal(out.ended, null, "refused is not ended (the Setlist automática does not move on)");
     assert.equal(applyOp(media, "media.clear", { refused: 150, url: "https://youtu.be/zzzzzzzzzzz" }, T0 + 40), media, "a late report about another link");
-    assert.equal(applyOp(run([["media.show", { ...CLIP, id: "m1" }, T0]]), "media.clear", { refused: 150, url: CLIP.url }, T0 + 1).media.id, "m1", "only a YouTube link is refused");
     assert.equal(applyOp(media, "media.clear", {}, T0 + 40).refused, null, "Parar marks nothing");
     // The video channel, and a list skips the refused link.
     assert.equal(applyOp(run([["video.show", yt, T0]]), "video.clear", { refused: 101, url: yt.url }, T0 + 2).refused.layer, "video");
@@ -1655,6 +1666,49 @@ test("refused: a YouTube link the player refused leaves and is marked, only that
     assert.deepEqual([next.media.id, next.refused.id, next.refused.code], ["b", "y1", 150]);
     // It works locked: it only takes something off.
     assert.equal(applyOp(applyOp(media, "screens.lock", { locked: true }, T0), "media.clear", { refused: 150, url: yt.url }, T0 + 5).refused.id, "y1");
+});
+
+// A file the player cannot open, or gone from the folder (FUNC-003): it stood
+// on air as a black screen, and the Setlist automática waited for its end.
+test("refused: a file that does not play leaves its layer, marked as a file (FUNC-003)", () => {
+    const wmv = { kind: "video", url: "keryx-media://t.wmv", title: "Testemunho", id: "m1" };
+    const mp3 = { kind: "audio", url: "keryx-media://s.mp3", title: "Fundo", id: "a1" };
+    for (const [layer, item] of [["media", wmv], ["video", wmv], ["audio", mp3]]) {
+        const on = run([["content.show", song, T0], [`${layer}.show`, item, T0 + 1]]);
+        const report = { refused: 4, url: item.url, shownAt: T0 + 1 };
+        const off = applyOp(applyOp(on, "screens.lock", { locked: true }, T0 + 2), `${layer}.clear`, report, T0 + 9);
+        assert.deepEqual([off[layer], off.leaving, off.ended], [null, [], null], "a cut, and it did not end");
+        assert.equal(off.content.title, on.content.title, "the text under it is still there");
+        assert.deepEqual(off.refused, { layer, kind: item.kind, id: item.id, url: item.url, title: item.title, code: 4, at: T0 + 9 });
+        const again = applyOp(on, `${layer}.show`, item, T0 + 5);
+        assert.equal(applyOp(again, `${layer}.clear`, report, T0 + 9), again, "a late report of the send before");
+    }
+    // A list goes on to the next one; one of audios stops at its end.
+    const tracks = run([["audio.playlist", { items: [mp3, { ...mp3, url: "keryx-media://b.mp3", id: "a2" }] }, T0]]);
+    const next = applyOp(tracks, "audio.advance", { fromIndex: 0, refused: 4, url: mp3.url, shownAt: T0 }, T0 + 3);
+    assert.deepEqual([next.audio.id, next.refused.id, next.ended], ["a2", "a1", null]);
+    const end = applyOp(next, "audio.advance", { fromIndex: 1, refused: 4, url: "keryx-media://b.mp3", shownAt: T0 + 3 }, T0 + 6);
+    assert.deepEqual([end.audio.playback.paused, end.ended.id, end.refused.id], [true, "a2", "a2"]);
+});
+
+// KERYX opens with the list paused, the screens black, and the file it stopped
+// on is gone: the next one sounded in the church with nobody pressing Tocar.
+test("a paused list goes on paused: past a file that does not play, and past a picture", () => {
+    const reopened = (s) => restoreState(JSON.parse(JSON.stringify(s)), T0 + 50);
+    for (const [layer, kind] of [["audio", "audio"], ["media", "video"]]) {
+        const items = ["a", "b", "c"].map((id) => ({ kind, url: `keryx-media://${id}`, id }));
+        const back = reopened(run([[`${layer}.playlist`, { items }, T0]]));
+        const refuse = (s) => applyOp(s, `${layer}.advance`, { fromIndex: s[layer].playlistIndex, refused: 4, url: s[layer].url, shownAt: s[layer].shownAt }, T0 + 70);
+        const play = (s) => applyOp(s, "transport", { layer, action: "play" }, T0 + 60);
+        const next = refuse(back);
+        assert.deepEqual([next[layer].id, next[layer].playback.paused, next.refused.id], ["b", true, "a"], layer);
+        assert.equal(play(next)[layer].playback.paused, false, "Tocar plays it");
+        assert.equal(refuse(play(back))[layer].playback.paused, false, "one that was playing goes on playing");
+        assert.equal(applyOp(back, "playlist.goTo", { layer, index: 2 }, T0 + 60)[layer].playback.paused, false, "Próximo plays the one asked for");
+    }
+    const pictures = reopened(run([["media.playlist", { items: [{ kind: "image", url: "keryx-media://p.jpg" }, CLIP] }, T0]]));
+    const clip = applyOp(pictures, "media.advance", { fromIndex: 0 }, T0 + 9000);
+    assert.deepEqual([clip.media.url, clip.media.playback.paused], [CLIP.url, true], "a picture's time runs out all the same");
 });
 
 test("refused: a list nothing of which plays leaves the screens instead of going round (DEZ-016)", () => {

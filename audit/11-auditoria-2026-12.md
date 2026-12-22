@@ -107,3 +107,5 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - **As regras novas** ficaram em `docs/invariants.md`, conferidas uma a uma no código, e o `CLAUDE.md` foi corrigido onde a auditoria o deixou errado.
 - **As marcas do dono:** 35 pontos do mockup, todas A, menos 22 B (uma música com marcas toca o vídeo só com o som, como hoje) e 26 B (cada computador com a sua versão da Bíblia). Depois, 36 A e 37 A, sobre os alertas com onda; a 36 já entrou (#550).
 - **Duas versões (ponto 1 A):** a 0.2.39 leva os graves e os vizinhos; a segunda leva de correções e as marcas vão na 0.2.40.
+
+**Os graves que faltavam (#552):** o vídeo que não abre (FUNC-003), os Próximos do Pastor e do Palco (DEZ-235), a Biblioteca com muitas músicas (PERF-001), e três que os revisores da primeira leva acharam fora do registro: a capa diferente em dois computadores (EXT-005), a resposta ao GERAR e as portas do celular com o disco recusando gravar (EXT-002, EXT-003). Entraram junto o Desfazer durante o fade do Fim (EXT-001, 004 e 006).

@@ -204,3 +204,23 @@ test("an invite link (N9): 24 hours, one phone, kept as a hash so it outlives a 
     assert.equal(again.peek(many[0]), null);
     assert.ok(again.peek(many.at(-1)));
 });
+
+test("Conectar on the phone, with a disk that refuses the save: it gets its key all the same, and an invite is still for one phone (EXT-003)", () => {
+    const kept = { rows: [], invites: [] };
+    let refuse = "";
+    // As settings.cjs: in memory all the same ("disk"), or not kept at all (the file only read now).
+    const save = (k) => (v) => { if (refuse !== "unread") kept[k] = v; if (refuse) throw new Error("EPERM: operation not permitted, rename"); };
+    const d = createDevices({ load: () => kept.rows, save: save("rows"), loadInvites: () => kept.invites, saveInvites: save("invites"), log: () => {} });
+    const inv = d.ticket("team", { invite: true }).ticket;
+    const second = d.ticket("team", { invite: true }).ticket;
+    const qr = d.ticket("control").ticket;
+    refuse = "disk";
+    const phone = d.redeem(qr, { name: "Celular do João" });
+    assert.equal(d.check(phone.cookie).name, "Celular do João");
+    assert.equal(d.status(qr).state, "done");
+    assert.equal(d.redeem(inv, {}).device.role, "team");
+    assert.equal(d.redeem(inv, {}), null, "one phone");
+    refuse = "unread";
+    assert.throws(() => d.redeem(second, {}), /EPERM/, "the invite would still be good for another");
+    assert.throws(() => d.redeem(d.ticket("control").ticket, {}), /EPERM/, "a key nobody kept is worth nothing");
+});

@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { soundPlan, mediaSoundOf, heard, heardSince, BELL_MS } from "./soundPlan.js";
-import { screenExitMs, videoExitMs } from "./exitFade.js";
+import { soundPlan, mediaSoundOf, stillFading, heard, heardSince, BELL_MS } from "./soundPlan.js";
+import { screenExitMs, videoExitMs, ghostStart, ghostTrack } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
+import { applyBatch } from "../../shared/live-batch.mjs";
+import { undoEndOps } from "./console/restore.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -97,4 +99,41 @@ test("an activity's discussion time rings once as it runs out", () => {
     assert.equal(soundPlan(s, end - 1).bell, null);
     assert.equal(soundPlan(s, end).bell, end);
     assert.equal(soundPlan(s, end + BELL_MS + 1).bell, null);
+});
+
+// EXT-001: a song's Fim fades its clip out for up to 10 s, and a Desfazer
+// inside that fade played the file again under the copy still going down.
+test("the same file playing again takes the place of the copy still fading out, and that one never comes back", () => {
+    const { url } = video;
+    const song = (show) => run([[show, video], ["content.show", { title: "Canto", slides: ["um"], ends: { url, at: 60, fade: 10 } }]]);
+    for (const [show, layer, ms, item] of [["video.show", "video", videoExitMs, (v) => v.video], ["media.show", "media", screenExitMs, mediaSoundOf]]) {
+        // (The media layer is the main one: over the lyrics.)
+        const on = layer === "media" ? applyOp(song("audio.show"), show, video, T0) : song(show);
+        // As the engine does with each change: the ghost, then what still sounds.
+        let track = ghostStart(heard(on), on.rev);
+        let gone = [];
+        const hear = (live, at) => {
+            track = ghostTrack(track, heard(live), live.rev, ms, at);
+            const left = track.ghost && track.ghost.until > at ? item(track.ghost.from) : null;
+            const plan = soundPlan(live, at);
+            const still = stillFading(left ? [{ key: track.ghost.key, item: left, until: track.ghost.until }] : [], plan, gone);
+            gone = still.gone;
+            return [plan[layer]?.url || null, still.fading.map((e) => e.item.url)];
+        };
+        const fim = applyOp(on, "clear", { ended: true, soundFade: 10_000 }, T0 + 60_000);
+        assert.deepEqual(hear(fim, T0 + 60_000), [null, [url]], `${layer}: it goes on its own fade`);
+        const back = applyBatch(applyOp, fim, undoEndOps(on, fim.updatedAt, fim).map(([op, args]) => ({ op, args })), T0 + 62_000);
+        assert.deepEqual(hear(back, T0 + 62_000), [url, []], `${layer}: one player, one sound`);
+        // An Esc that cuts, still inside that fade: silence.
+        assert.deepEqual(hear(applyOp(back, "clear", {}, T0 + 64_000), T0 + 64_000), [null, []], `${layer}: the old copy stays given up`);
+    }
+});
+
+test("another file playing leaves what fades out alone; the same one on any channel does not", () => {
+    const fading = [{ key: "a", item: video }, { key: "b", item: { url: "keryx-media://outro.mp3" } }];
+    const plan = (over) => ({ media: null, video: null, audio: null, ...over });
+    assert.deepEqual(stillFading(fading, plan()), { fading, gone: [] });
+    assert.deepEqual(stillFading(fading, plan({ audio: { url: "keryx-media://novo.mp3" } })), { fading, gone: [] });
+    for (const layer of ["media", "video", "audio"]) assert.deepEqual(stillFading(fading, plan({ [layer]: video })), { fading: [fading[1]], gone: ["a"] }, layer);
+    assert.deepEqual(stillFading([fading[1]], plan(), ["a"]).gone, [], "one that is over is forgotten");
 });

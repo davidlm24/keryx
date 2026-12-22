@@ -11,7 +11,7 @@ import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { AGE_GROUPS, ageLabel, materialIcon, materialMeta, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { AGE_GROUPS, ageLabel, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -181,10 +181,10 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const madeAt = useMemo(() => Date.now(), [prev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pdoc = useMemo(() => previewDoc(prev, cur, madeAt, stamp), [prev, cur, madeAt, stamp]);
     const airId = liveStageId(cur);
-    const stateOf = (m) => (airId === `material:${m.id}` || airId === `media:${m.id}` ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    const stateOf = (m) => (!cur?.video && (airId === `material:${m.id}` || airId === `media:${m.id}`) ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
     // Under a video, a timer or an aviso the question is not what the class
     // sees: nothing here says it is on air, nor walks it (DEZ-331).
-    const onScreens = cur?.content && !cur.tool && !cur.communication && !cur.media ? cur.content : null;
+    const onScreens = seenContent(cur);
     // Revelar: the activity of the slide on air, a step at a time.
     const airSlide = onScreens ? currentSlide(onScreens) : null;
     const reveal = revealAction(airSlide?.activity, revealStep(cur?.content), activitySteps(airSlide));

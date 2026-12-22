@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { isConsoleSetlist, cultosOf, consoleSetlistOf, consoleSetlistRow, visibleService, mergePlan, mergedOrders, copyItems, setlistTitle, clearsActive } from "./consoleSetlist.js";
 
 const shared = (id, created) => ({ id, title: "Setlist", service_type: "console", created_date: created });
@@ -73,4 +76,15 @@ test("ending or deleting a culto only clears the church's pointer while it still
     assert.equal(clearsActive("manha", ""), false, "already back on the Setlist");
     assert.equal(clearsActive("", ""), false);
     assert.equal(clearsActive(undefined, undefined), false);
+});
+
+// There is always a list since 29/10: the active culto's, else the shared
+// one. No screen, phone or menu asks for a culto to be chosen, and there is
+// no list of the day (DEZ-235).
+test("no text on screen is of the Setlist from before the shared one", () => {
+    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    const old = /Nenhum culto escolhido|[Ee]scolha um culto|setlist do dia|ao escolher o culto/;
+    const said = fs.readdirSync(src, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
+        .flatMap((f) => fs.readFileSync(path.join(src, f), "utf8").split("\n").filter((l) => old.test(l)).map((l) => `${f}: ${l.trim().slice(0, 120)}`));
+    assert.deepEqual(said, []);
 });

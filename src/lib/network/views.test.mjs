@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mainLayer, applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { lyricView, standbyView, noticeView, nextItems, previewSession, RAIL_VIEWS } from "./views.js";
+import { lyricView, standbyView, noticeView, nextItems, listedService, hasItems, previewSession, RAIL_VIEWS } from "./views.js";
 import { screenExitMs } from "../exitFade.js";
 
 const song = { title: "Hino", slides: [{ text: "a" }], index: 0 };
@@ -32,7 +32,8 @@ test("nextItems: the items after the one on air, by id, else by position", () =>
     assert.deepEqual(nextItems(items, { itemIndex: 0 }, 2).map((i) => i.id), ["b", "c"]);
     assert.deepEqual(nextItems(items, { itemId: "gone", itemIndex: 2 }).map((i) => i.id), ["c", "d"], "taken out: what followed it moved up to its index");
     assert.deepEqual(nextItems(items, { serviceId: "s" }).map((i) => i.id), ["a", "b", "c"]);
-    assert.deepEqual(nextItems(items, null), []);
+    assert.deepEqual(nextItems(items, null).map((i) => i.id), ["a", "b", "c"], "nothing sent yet: from the first");
+    assert.deepEqual(nextItems(null, null), [], "not read yet");
 });
 
 test("nextItems: from the whole Setlist, sections and disabled rows in it (DEZ-268)", () => {
@@ -40,7 +41,7 @@ test("nextItems: from the whole Setlist, sections and disabled rows in it (DEZ-2
     const all = [{ id: "sec", type: "SECTION" }, { id: "a" }, { id: "off", enabled: false }, { id: "b" }, { id: "c" }, { id: "sec2", type: "SECTION" }, { id: "d" }];
     const next = (items, session) => nextItems(items, session).map((i) => i.id);
     assert.deepEqual(next(all, { itemId: "a", itemIndex: 1 }), ["b", "c", "d"]);
-    assert.deepEqual(next(all, null), []);
+    assert.deepEqual(next(all, null), ["a", "b", "c"]);
     const b = { itemId: "b", itemIndex: 2 };
     assert.deepEqual(next(all, b), ["c", "d"]);
     assert.deepEqual(next(all.filter((i) => i.id !== "b"), b), ["c", "d"], "taken out");
@@ -48,6 +49,39 @@ test("nextItems: from the whole Setlist, sections and disabled rows in it (DEZ-2
     assert.deepEqual(next(all.filter((i) => i.id !== "d"), { itemId: "d", itemIndex: 5 }), [], "it was the last");
     // KERYX opened again (restoreState keeps no position): from the first, as the console.
     assert.deepEqual(next(all.filter((i) => i.id !== "b"), { itemId: "b", itemIndex: null }), ["a", "c", "d"]);
+});
+
+// The Pastor and the Palco list the Setlist the consoles show (DEZ-235): they
+// followed only the session, which begins with the first item sent.
+test("the church's active culto is the one listed, before its first item and over another culto's session", () => {
+    const morning = [{ id: "a1", serviceId: "A" }, { id: "a2", serviceId: "A" }, { id: "a3", serviceId: "A" }];
+    const evening = [{ id: "sec", serviceId: "B", type: "SECTION" }, { id: "b1", serviceId: "B" }, { id: "b2", serviceId: "B" }];
+    const next = (items, session) => nextItems(items, session).map((i) => i.id);
+    // KERYX just opened, the culto activated, nothing sent.
+    assert.equal(listedService("B", null), "B");
+    assert.deepEqual(next(evening, null), ["b1", "b2"]);
+    // The morning's third item was the last sent; the evening's culto is activated.
+    const session = { serviceId: "A", itemId: "a3", itemIndex: 2 };
+    assert.equal(listedService("B", session, "A"), "B");
+    assert.deepEqual(next(evening, session), ["b1", "b2"], "from its first, not from the other culto's position");
+    // Its first item sent: what follows it. Taken out of the list: its place.
+    assert.deepEqual(next(evening, { serviceId: "B", itemId: "b1", itemIndex: 1 }), ["b2"]);
+    assert.deepEqual(next(morning.filter((i) => i.id !== "a2"), { serviceId: "A", itemId: "a2", itemIndex: 1 }), ["a3"]);
+    // No culto active (the shared Setlist): the last item's list, else the session's, else unknown.
+    assert.equal(listedService("", session, "lista"), "lista");
+    assert.equal(listedService("", { serviceId: "lista" }), "lista");
+    assert.equal(listedService("", null), null);
+});
+
+test("hasItems: whether the Setlist listed has anything to send, null with none to list yet, undefined while it is being read", () => {
+    assert.equal(hasItems(null, listedService("", null)), null);
+    // The culto is known and its items did not come yet (a tablet just opened
+    // mid-service, a slow Wi-Fi), or the live state itself did not.
+    assert.equal(hasItems(null, listedService("B", null)), undefined);
+    assert.equal(hasItems(null, undefined), undefined);
+    assert.equal(hasItems([]), false);
+    assert.equal(hasItems([{ id: "s", type: "SECTION" }, { id: "x", enabled: false }]), false);
+    assert.equal(hasItems([{ id: "a" }]), true);
 });
 
 test("outputView: each output's view of a stage, for the Prévia rail", async () => {

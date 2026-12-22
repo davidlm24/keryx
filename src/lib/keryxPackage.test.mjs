@@ -260,6 +260,9 @@ test("openPlan: a video whose row says HEVC (or H.264 at 10 bits) is refused as 
     // Never taken, and the song comes without it.
     const steps = importSteps(plan, { skip: true, items: pkg.items });
     assert.ok(!steps.takes.includes("media/a1.mp3"));
+    // One the player never opens says so (FUNC-003).
+    m2.video_codec = "wmv";
+    assert.equal(openPlan(pkg, {}, { mediaBase: BASE }).items.find((x) => x.key === "media:m2").reason, "recusado: o KERYX não toca vídeo em WMV. Converta no HandBrake (\"Fast 1080p30\")");
     assert.equal(rewriteRow(steps.create.songs.find((x) => x.row.id === "s1").row, {}).audio_url, "");
     Object.assign(m2, { video_codec: "avc1", video_bit_depth: 8 });
     assert.equal(openPlan(pkg, {}, { mediaBase: BASE }).items.find((x) => x.key === "media:m2").status, "ok");

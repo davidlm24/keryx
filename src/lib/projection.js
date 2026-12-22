@@ -6,7 +6,8 @@
 //
 // Outputs read the document with useLiveState(); they do not call this,
 // except to report that an item ended (media.advance, audio.ended, a clear
-// with `ended`), naming it (`shownAt`): a late report ends nothing else.
+// with `ended`) or would not play (refuse), naming it (`shownAt`): a late
+// report ends nothing else.
 
 import { keryx } from "@/api/keryxClient";
 
@@ -34,8 +35,12 @@ export const projection = {
     audioEnded: ({ url, shownAt, playlist, playlistIndex: fromIndex }) => (playlist ? keryx.live.call("audio.advance", { fromIndex, shownAt }) : keryx.live.call("audio.ended", { url, shownAt })),
 
     // The video channel (video screens, tablets).
-    clearVideo: op("video.clear"),
     videoEnded: ({ shownAt }) => keryx.live.call("video.clear", { ended: true, shownAt }),
+
+    // What will not play on a layer (a YouTube link the player refused, a
+    // file it cannot open) leaves it, marked (live.refused); a list skips it.
+    refuse: (layer, { url, shownAt, playlist, playlistIndex: fromIndex }, refused) => keryx.live.call(`${layer}.${playlist ? "advance" : "clear"}`, { fromIndex, refused, url, shownAt })
+        .catch((err) => console.error("[keryx] mídia:", err)),
 
     advanceCommunication: (fromIndex, { fade } = {}) => keryx.live.call("communication.advance", { fromIndex, ...(fade ? { fade } : {}) }),
 
@@ -43,8 +48,5 @@ export const projection = {
     // ({ fade }: fading out, src/lib/console/transitions.js).
     clear: op("clear"),
 };
-
-// "Voltar ao anterior": src/lib/console/restore.js (pure, tested).
-export { restoreArgs } from "@/lib/console/restore";
 
 export default projection;
