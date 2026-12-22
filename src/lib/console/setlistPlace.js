@@ -21,9 +21,12 @@ export function rememberPlace(mem, { serviceId, items, airItemId }) {
 // The list with the item on air back in its place (`gone`, disabled) when it
 // left it: after the nearest one that stood before it, unless what followed
 // it now comes first. The list as it is when the item is there, was never
-// seen in this culto's list, or nothing that stood around it is left.
-export function withPlace(items, mem, { serviceId, airItemId }) {
-    if (!airItemId || mem?.serviceId !== serviceId || mem?.item?.id !== airItemId || !mem.before || !mem.after || items.some((i) => i.id === airItemId)) return items;
+// seen in this culto's list, or nothing that stood around it is left; and
+// when it was sent before KERYX was closed (`itemAt` null: restoreState): last
+// week's last song, tidied out of the Setlist since, is not on air, so the
+// culto starts at the first item.
+export function withPlace(items, mem, { serviceId, airItemId, itemAt }) {
+    if (!airItemId || itemAt === null || mem?.serviceId !== serviceId || mem?.item?.id !== airItemId || !mem.before || !mem.after || items.some((i) => i.id === airItemId)) return items;
     const at = (id) => items.findIndex((i) => i.id === id);
     const before = at([...mem.before].reverse().find((id) => at(id) >= 0));
     const after = at(mem.after.find((id) => at(id) >= 0));

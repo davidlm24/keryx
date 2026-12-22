@@ -46,6 +46,8 @@ test("nextItems: from the whole Setlist, sections and disabled rows in it (DEZ-2
     assert.deepEqual(next(all.filter((i) => i.id !== "b"), b), ["c", "d"], "taken out");
     assert.deepEqual(next(all.map((i) => (i.id === "b" ? { ...i, enabled: false } : i)), b), ["c", "d"], "disabled");
     assert.deepEqual(next(all.filter((i) => i.id !== "d"), { itemId: "d", itemIndex: 5 }), [], "it was the last");
+    // KERYX opened again (restoreState keeps no position): from the first, as the console.
+    assert.deepEqual(next(all.filter((i) => i.id !== "b"), { itemId: "b", itemIndex: null }), ["a", "c", "d"]);
 });
 
 test("outputView: each output's view of a stage, for the Prévia rail", async () => {

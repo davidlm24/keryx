@@ -33,6 +33,11 @@ test("the item on air that left the Setlist keeps its place (DEZ-268)", () => {
     assert.deepEqual(around(without("b"), { serviceId: "svc", airItemId: null }), [null, "a"]);
     assert.deepEqual(around([{ id: "q", type: "SONG" }]), [null, "q"], "a list with nothing of the old one");
     assert.deepEqual(withPlace([], mem, on), []);
+    // Sent before KERYX was closed (restoreState: itemAt null) and tidied out
+    // since: nothing is on air, the culto starts at its first item.
+    assert.deepEqual(around(without("b"), { ...on, itemAt: null }), [null, "a"]);
+    assert.deepEqual(around(items, { ...on, itemAt: null }), ["a", "c"], "still in the list: from it, as always");
+    assert.deepEqual(around(without("b"), { ...on, itemAt: 1000 }), ["a", "c"], "sent since, or kept through a crash");
 });
 
 test("the place is remembered while the item is there, and only then", () => {

@@ -76,7 +76,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
     const airItemId = c.cur?.session?.itemId || null;
-    const kept = useSetlistPlace(serviceId, items, airItemId);
+    const kept = useSetlistPlace(serviceId, items, c.cur?.session);
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
 

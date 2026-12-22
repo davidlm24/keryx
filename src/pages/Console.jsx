@@ -640,7 +640,7 @@ export default function Console() {
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
     // Item anterior / Próximo item: around the item on air, also once it left
     // the list (kept: useSetlistPlace.js, DEZ-268).
-    const kept = useSetlistPlace(serviceId, items, airItemId);
+    const kept = useSetlistPlace(serviceId, items, c.cur?.session);
     const stepNb = useMemo(() => neighbours(kept, airItemId), [kept, airItemId]);
     // Sections (Pré-culto, Culto…) are headers and disabled items are
     // skipped: never prepared, never next (the phone's "Próximo" too).
