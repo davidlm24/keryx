@@ -367,3 +367,12 @@ test("a PC with the clock off: the console gets the difference, and the first re
     assert.ok(g.calls.find((c) => c.path.startsWith("event_live_messages?")).path.includes("created_at=gt.2026-11-23T17%3A57%3A00.000Z"));
     assert.equal(settings.data.gerar.msgCursor, "2026-11-23T17:58:00Z", "the cursor keeps the GERAR's own time");
 });
+
+test("Desconectar while the chat was being handed over: the cursor is not written back", async () => {
+    const g = fakeGerar({ messages: [msg("a", "19:01:00")] });
+    const settings = memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" });
+    const cons = { deliver: async () => { settings.data.gerar = null; return { results: [] }; } };
+    const { inbox } = make(g, cons, settings);
+    await inbox.pass();
+    assert.equal(settings.data.gerar, null);
+});

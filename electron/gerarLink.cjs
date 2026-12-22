@@ -25,6 +25,8 @@
 //     needs: { reason, at } | null, noticed }
 
 const KEY = "gerar";
+// What a new code finds as it was (Desconectar keeps nothing).
+const KEEP = ["outbox", "msgCursor", "files", "filesAgain"];
 const BELL = "gerar";
 const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}-?[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}$/;
 // The heartbeat (touch_keryx_device keeps last_seen_at for the GERAR's admin).
@@ -78,9 +80,18 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         settings.set(KEY, Object.keys(next).length ? next : null);
     };
 
+    // A session with no computer (left behind by an answer that came after
+    // Desconectar, before `gen`) is no session: it kept asking the GERAR.
+    if (read().refresh && !read().device) settings.set(KEY, null);
+
     let state = read().refresh ? (read().needs ? "needs" : "offline") : "off";
     let access = null; // { token, until }
     let refreshing = null;
+    // Which session this is: Desconectar and a new code start another one, and
+    // an answer of the one before never writes over it (as googleAuth's gen).
+    let gen = 0;
+    const another = () => { gen += 1; access = null; refreshing = null; };
+    const stale = () => fail("A sessão do GERAR mudou.", 409, "offline");
     let timer = null;
     let tries = 0;
     let lastError = "";
@@ -102,6 +113,8 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     let pendingOf = () => 0;
     // Said right before Desconectar forgets the session (gerarOutbox.leaving).
     let leaving = () => {};
+    // Buscar agora: the pedidos and the chat too (gerarInbox.pass).
+    let catchUp = () => null;
 
     // Only a status that really changed is told: a listener that answers a
     // status by asking for another (main's flush -> changed) must never loop
@@ -194,8 +207,11 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     async function token() {
         if (access && access.until - EARLY_MS > now()) return access.token;
         if (refreshing) return refreshing;
-        refreshing = (async () => {
+        const mine = gen;
+        const run = (async () => {
             const c = read();
+            // Desconectar came first: whoever still asks just stops.
+            if (!c.device) throw fail("Este computador não está conectado ao GERAR.", 409, "needs");
             const refresh = c.refresh ? protect.open(c.refresh) : null;
             if (!refresh) { needs("session"); throw fail("Sem sessão do GERAR neste computador.", 401, "needs"); }
             let res;
@@ -208,6 +224,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             } catch {
                 throw fail("O GERAR não respondeu.", 503, "offline");
             }
+            if (mine !== gen) throw stale();
             if (res.status === 200 && res.body && res.body.access_token && res.body.refresh_token) {
                 write({ refresh: protect.seal(res.body.refresh_token) });
                 const until = tokenExpiry(res.body.access_token) || now() + (Number(res.body.expires_in) || 3600) * 1000;
@@ -217,10 +234,11 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             if (refusedRefresh(res.status, res.body)) { needs("session"); throw fail("O GERAR recusou a sessão deste computador.", 401, "needs"); }
             throw fail("O GERAR não respondeu.", res.status >= 500 ? 503 : res.status || 503, "offline");
         })();
+        refreshing = run;
         try {
-            return await refreshing;
+            return await run;
         } finally {
-            refreshing = null;
+            if (refreshing === run) refreshing = null;
         }
     }
 
@@ -229,6 +247,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     // header. A 401 with an expired JWT renews once. A refusal carries the
     // Postgres code as `pg` (42501, 23505, 40001…).
     async function rest(method, path, { body, prefer } = {}, retried = false) {
+        const mine = gen;
         const bearer = await token();
         let res;
         try {
@@ -241,6 +260,8 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             throw fail("O GERAR não respondeu.", 503, "offline");
         }
         if (res.status >= 200 && res.status < 300) return res.body;
+        // A refusal of the session before says nothing of this one.
+        if (mine !== gen) throw stale();
         const code = String((res.body && res.body.code) || "");
         if (res.status === 401 && !retried && /PGRST30[13]|jwt/i.test(`${code} ${res.body && res.body.message}`)) {
             access = null;
@@ -254,8 +275,10 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
 
     // touch_keryx_device: the sign of life, and THE test of revocation.
     async function touch() {
+        const mine = gen;
         try {
             const seen = await rpc("touch_keryx_device", {});
+            if (mine !== gen) return false;
             tries = 0;
             write({ lastSeen: typeof seen === "string" ? seen : new Date(now()).toISOString() });
             setState("on");
@@ -263,6 +286,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             schedule(TOUCH_MS);
             return true;
         } catch (err) {
+            if (mine !== gen) return false;
             if (err.code === "needs") return false;
             if (err.pg === "42501") { needs("revoked"); return false; }
             if (err.code === "offline" || err.status >= 500) { unreachable(err); return false; }
@@ -289,6 +313,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             if (!protect.safe()) throw fail("Este computador não protege a sessão do GERAR (sem a proteção do Windows).", 409, "unsafe");
             stopTimer();
             setState("connecting");
+            const mine = gen;
             let res;
             try {
                 res = await request(config.linkUrl, {
@@ -297,17 +322,22 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
                     body: JSON.stringify({ code: normalized }),
                 });
             } catch {
-                restoreAfterFailedLink();
+                if (mine === gen) restoreAfterFailedLink();
                 throw fail("Sem internet agora. O código continua valendo até vencer.", 503, "offline");
             }
+            // Desconectar came first: nothing connects behind the operator's back.
+            if (mine !== gen) throw fail("A conexão foi cancelada.", 409, "canceled");
             const b = res.body || {};
             if (res.status === 200 && b.ok && b.refresh_token && b.access_token && b.device_id) {
+                another();
                 access = { token: b.access_token, until: tokenExpiry(b.access_token) || now() + 3600 * 1000 };
                 const at = new Date(now()).toISOString();
-                const kept = read().outbox;
+                const old = read();
                 settings.set(KEY, {
-                    // A new code keeps what waits to go back (gerarOutbox.cjs).
-                    ...(Array.isArray(kept) && kept.length ? { outbox: kept } : {}),
+                    // A new code keeps what waits to go back (gerarOutbox.cjs),
+                    // where the chat was read up to (what was said meanwhile
+                    // still comes) and the files on their way (gerarFiles.cjs).
+                    ...Object.fromEntries(KEEP.filter((k) => old.device && old[k] !== undefined).map((k) => [k, old[k]])),
                     device: { id: String(b.device_id), name: String(b.device_name || "") },
                     refresh: protect.seal(b.refresh_token),
                     receive: true, // D5 = A: on when connecting
@@ -330,7 +360,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         forget() {
             try { leaving(); } catch (err) { log(`[gerar] saindo: ${err.message}`); }
             stopTimer();
-            access = null;
+            another();
             settings.set(KEY, null);
             if (dismiss) dismiss(BELL);
             setState("off");
@@ -346,6 +376,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         async check() {
             tries = 0;
             await beat();
+            if (state === "on") Promise.resolve(catchUp()).catch((err) => log(`[gerar] buscar agora: ${err.message}`));
             return status();
         },
     };
@@ -367,6 +398,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         // read means this device was disconnected there).
         refused: (reason = "revoked") => needs(reason),
         setPending(fn) { pendingOf = typeof fn === "function" ? fn : () => 0; },
+        setCatchUp(fn) { catchUp = typeof fn === "function" ? fn : () => null; },
         setLeaving(fn) { leaving = typeof fn === "function" ? fn : () => {}; },
         // The outbox changed: the pages see the count.
         changed: () => told(),

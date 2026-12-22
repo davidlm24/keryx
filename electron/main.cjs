@@ -974,6 +974,7 @@ app.whenReady().then(async () => {
         realtime: gerarSettingsConfig.configured ? supabaseRealtime({ config: gerarSettingsConfig, link: gerar, createClient: require("@supabase/supabase-js").createClient }) : null,
         log: (m) => logger.warn(m),
     });
+    gerar.setCatchUp(() => (gerarInbox.running() ? gerarInbox.pass() : null));
     // What goes back to the GERAR (electron/gerarOutbox.cjs): Atendido,
     // Desfazer, Excluir and the operator's reply, queued until they can go.
     gerarOutbox = createGerarOutbox({ link: gerar, settings, store, log: (m) => logger.warn(m) });

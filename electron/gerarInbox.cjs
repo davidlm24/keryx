@@ -74,7 +74,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
     const cursor = () => cfg().msgCursor || connectedAt();
     const setCursor = (at) => {
         const c = cfg();
-        if (!at || (c.msgCursor && c.msgCursor >= at)) return;
+        if (!at || !c.device || (c.msgCursor && c.msgCursor >= at)) return;
         settings.set("gerar", { ...c, msgCursor: at });
     };
     const wanted = () => {
