@@ -241,6 +241,10 @@ test("the console and a detached window read one list of what is open (DEZ-399)"
         assert.ok(src.includes("escapeTarget({ ...over"), `${page}: Esc reads it`);
         assert.ok(/liveKeyPasses\(action, (over|\{ \.\.\.over)/.test(src), `${page}: the live keys read it`);
         assert.ok(!src.includes('["black", "logo"].includes(action)'), `${page}: no second list of what passes`);
+        // The version question (a native <dialog>) lets Tela preta and Logo
+        // through wherever the focus is, and keeps the rest (DEZ-404).
+        assert.ok(!src.includes('closest?.("dialog[open]")'), `${page}: no key is dropped by where the focus is`);
+        assert.ok(/asking && !liveKeyPasses\(/.test(src), `${page}: the native question passes the emergency keys`);
         // A click inside Editar este slide… leaves its focus there (DEZ-018).
         assert.ok(/KEEPS_FOCUS = "[^"]*\.sedit/.test(src), `${page}: .sedit`);
     }

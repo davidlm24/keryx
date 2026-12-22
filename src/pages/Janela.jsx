@@ -270,6 +270,9 @@ function DetachedPage() {
     keysRef.current = (e) => {
         const action = liveAction(e, letters);
         if (!action) return;
+        // The native version question keeps its keys; only the emergency ones pass (DEZ-404).
+        const asking = document.querySelector("dialog[open]");
+        if (asking && !liveKeyPasses(action, { dialog: asking })) return;
         const keyAt = performance.now();
         if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
         if (action === "next" || action === "prev") heldStepAt.current = keyAt;
@@ -301,7 +304,7 @@ function DetachedPage() {
         else if (action === "undo" && c.toastAction?.undo) { e.preventDefault(); c.toastAction.run(); }
     };
     useEffect(() => {
-        const onKey = (e) => { if (!e.target.closest?.("dialog[open]")) keysRef.current(e); };
+        const onKey = (e) => keysRef.current(e);
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);

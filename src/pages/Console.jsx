@@ -1019,14 +1019,18 @@ export default function Console() {
     // environment a letter or digit opens the quick jump.
     useEffect(() => {
         const onKey = (e) => {
-            if (e.target.closest?.("dialog[open]")) return;
+            // "Escolher letra sincronizada" (chooseSongVersion.js) is a native
+            // dialog with keys of its own, wherever the focus is: Tela preta
+            // and Logo still pass, as over every question (DEZ-404).
+            const asking = document.querySelector("dialog[open]");
+            if (asking && !liveKeyPasses(liveAction(e, letters), { dialog: asking })) return;
             const isOpen = openRef.current;
             // What is open over the console: one list for the quick jump, Esc
             // and the live keys below (keys.js, DEZ-399). A dialog a panel or
             // a page drew itself is in layerStore.js.
             // Pronto para o culto, opened by itself, is only beside: Esc closes
             // it, the other keys go on as if it were not there (DEZ-212).
-            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !readyByItself, dialog: openLayers.any() };
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !readyByItself, dialog: openLayers.any() || asking };
             // Never over a menu, a question or a dialog: the letter belongs to it.
             if (env === "biblia" && quick === null && !winOpen && !overConsole(over)) {
                 const ch = quickJumpKey(e, letters);
