@@ -562,7 +562,7 @@ function TeamSetlist({ state, service, onAsk, active }) {
     useScrollToAir(list, airId && `[data-id="${CSS.escape(airId)}"]`, airId, active && !open);
     if (open) return <SongView song={open} back="Setlist" onBack={() => setOpen(null)} onAsk={onAsk} />;
     if (!state) return <div className="rm-main"><p className="rm-empty">Lendo a setlist…</p></div>;
-    if (!rows.length) return <div className="rm-main"><p className="rm-empty">{service ? `${service}: nenhum item na setlist.` : "Nenhum culto escolhido no console."}</p></div>;
+    if (!rows.length) return <div className="rm-main"><p className="rm-empty">A Setlist está vazia.</p></div>;
     return (
         <div className="rm-main is-split">
             <div className="rm-scroll" ref={list}>

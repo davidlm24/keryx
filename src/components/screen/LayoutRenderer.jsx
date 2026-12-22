@@ -12,7 +12,7 @@ import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, noItemsText, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -45,7 +45,7 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 // `motion`: an embedded drawing plays its Projeção element (a video Fundo, a
 // moving generator, the transitions) only when asked — the Multiview's
 // moving tile; every other preview is a still frame (owner 2026-11-09).
-export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService = false, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
+export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
     const ownNow = useLiveNow(1000, givenNow === undefined && layoutTicks(layout, live, stage));
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
@@ -248,7 +248,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
             );
         case "next_items": {
             const items = elementItems(el, ctx);
-            if (!items.length) return <p className="kl-empty">{ctx.hasService ? "Fim da setlist." : "Nenhum culto escolhido no console."}</p>;
+            if (!items.length) return <p className="kl-empty">{noItemsText(ctx)}</p>;
             return (
                 <div className="kl-list">
                     {items.map((it, i) => (

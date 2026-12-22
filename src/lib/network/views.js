@@ -28,14 +28,26 @@ export const standbyView = (live) => (live
     ? { ...live, screen: live.screen === "black" ? "black" : "show", content: null, media: null, communication: null, tool: null, overlays: [] }
     : live);
 
+// The Setlist the Pastor and the Palco list: the one the consoles show, the
+// church's active culto (User.active_service_id), before its first item too
+// (DEZ-235). With none active it is the shared one, which a network screen
+// cannot look up: the last item sent's (`fromItem`), else the session's.
+export const listedService = (active, session, fromItem) => active || fromItem || session?.serviceId || null;
+
+// Whether that Setlist has anything to send: null with none to list yet
+// (listedService's null), undefined while it is being read.
+export const hasItems = (items, serviceId) => (items ? playableItems(items).length > 0 : serviceId === null ? null : undefined);
+
 // The pastor's "next" in the service: the playable items after the one on
 // air (the session's item, else its position `itemIndex`), at most `count`.
 // `items`: the whole Setlist; the index counts its sections, not its disabled
 // rows, and an item taken out left its index to the one after it (DEZ-268).
+// From the first with nothing sent, or a place in another culto's list.
 export function nextItems(items, session, count = 3) {
-    if (!session || !Array.isArray(items)) return [];
-    const { itemId, itemIndex: n } = session;
+    if (!items) return [];
+    const { itemId, itemIndex, serviceId } = session || {};
     const at = itemId ? items.findIndex((i) => i.id === itemId) : -1;
+    const n = serviceId && (items[0]?.serviceId || serviceId) !== serviceId ? null : itemIndex;
     return playableItems(at >= 0 ? items.slice(at + 1) : items.filter((i) => i.enabled !== false).slice(Number.isInteger(n) ? n + (itemId ? 0 : 1) : 0)).slice(0, count);
 }
 

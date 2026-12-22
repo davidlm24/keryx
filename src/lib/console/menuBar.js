@@ -91,7 +91,7 @@ export function buildMenus(ctx) {
         ctx.training
             ? { label: "Sair do treino", icon: "x", title: "O console volta a mudar as telas; nada do treino fica no ar", onSelect: call("training", false) }
             : { label: "Treinar o culto", icon: "play", title: "Use o console à vontade: as telas da igreja e os celulares não recebem nada", onSelect: call("training", true) },
-        { label: "Exportar a setlist em PDF", icon: "download", disabled: !ctx.serviceId || !ctx.itemsCount, title: ctx.serviceId ? undefined : "Escolha um culto primeiro", onSelect: call("exportPdf") },
+        { label: "Exportar a setlist em PDF", icon: "download", disabled: !ctx.serviceId || !ctx.itemsCount, title: ctx.itemsCount ? undefined : "A Setlist está vazia", onSelect: call("exportPdf") },
         // The culto's team (owner 2026-11-09, Equipe = A): its tab in the
         // Painel, a gold dot while something came that was not seen there.
         sep,

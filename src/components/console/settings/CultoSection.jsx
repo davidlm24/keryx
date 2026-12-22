@@ -79,7 +79,7 @@ export default function CultoSection({ c }) {
                     <input type="time" className="cfg-inline" style={{ maxWidth: 120 }} value={prefs.service_start_time} aria-label="Horário padrão do culto"
                         onChange={(e) => { if (e.target.value) save({ service_start_time: e.target.value }); }} onBlur={(e) => { if (e.target.value) c.say(`Horário padrão: ${e.target.value}.`); }} />
                     {prefs.service_start_time && <Btn small onClick={() => save({ service_start_time: null }, "Sem horário padrão: cada culto recebe o seu.")}>Sem horário</Btn>}
-                    <span className="kx-meta">o Novo culto e a setlist do dia já vêm com ele; sem horário, nada é inventado</span>
+                    <span className="kx-meta">o Novo culto já vem com ele; sem horário, nada é inventado</span>
                 </FormRow>
                 <FormRow k="Duração padrão">
                     <span className="kx-meta">Música</span>

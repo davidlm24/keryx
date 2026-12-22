@@ -118,6 +118,10 @@ test("what is off when there is nothing to act on", () => {
     const menus = buildMenus({});
     assert.equal(find(menus, "musica", "Sincronizar música").disabled, true);
     assert.equal(find(menus, "culto", "Exportar a setlist em PDF").disabled, true);
+    // The shared Setlist exports too: what stops it is having no items (DEZ-235).
+    for (const ctx of [{}, { serviceId: "s1", itemsCount: 0 }]) assert.equal(find(buildMenus(ctx), "culto", "Exportar a setlist em PDF").title, "A Setlist está vazia");
+    const some = find(buildMenus({ serviceId: "s1", itemsCount: 2 }), "culto", "Exportar a setlist em PDF");
+    assert.deepEqual([some.disabled, some.title], [false, undefined]);
     assert.equal(find(menus, "midia", "Tocar o player").disabled, true);
     assert.equal(find(menus, "musica", "Letra automática").sub[0].disabled, true);
     const playing = buildMenus({ follow: { source: "audio", paused: false } });
