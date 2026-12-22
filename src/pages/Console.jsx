@@ -24,7 +24,7 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
-import { givenTo } from "@/lib/console/training";
+import { givenTo, LOST_TRAINING } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -621,6 +621,18 @@ export default function Console() {
         const live = keryx.live.current() || c.live;
         if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
     }, [liveReady, padraoKey, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    // This page opened again in the middle of a training (a crash, a reload):
+    // the air is the church's again, the practised item still in the Prévia.
+    // It asks as soon as the air is read, and no key sends before the answer
+    // (onKey below); leaving the training empties the Prévia (DEZ-358).
+    useEffect(() => {
+        if (!liveReady || !c.lostTraining) return;
+        askConfirm(LOST_TRAINING).then((leave) => {
+            if (!leave && c.startTraining()) return;
+            c.stopTraining();
+            c.setPrev(null);
+        });
+    }, [liveReady, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -1018,6 +1030,9 @@ export default function Console() {
     useEffect(() => {
         const onKey = (e) => {
             if (e.target.closest?.("dialog[open]")) return;
+            // A training lost to a reload: only its question answers (Esc here,
+            // Enter and Tab its own buttons), Tela preta and Logo included.
+            if (c.lostTraining && !(e.key === "Escape" && confirmReq)) return;
             const isOpen = openRef.current;
             // Never over a menu, a question or a dialog: the letter belongs to it.
             const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
@@ -1753,7 +1768,7 @@ export default function Console() {
             // What a training window itself changes (its screen keys, a video's
             // end, an aviso's advance): the practice copy only, never main's.
             case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
-            case "console.hello": relaySend("console", "console.training", { on: c.training }); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
+            case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
@@ -1775,8 +1790,10 @@ export default function Console() {
     const tellPrev = (stage) => { if (!relaySend("console", "console.prev", { stage: stage || null })) relaySend("console", "console.prev", { stage: null }); };
     useEffect(() => { tellPrev(c.prev); }, [c.prev]);
     // O modo treino (DEZ-171): the detached windows, which show the real air,
-    // stop changing it; said when this page opens too, so a reload lets go.
-    useEffect(() => { relaySend("console", "console.training", { on: c.training }); }, [c.training]);
+    // stop changing it; said when this page opens too, so a reload lets go
+    // (once its question about the lost training is answered).
+    const tellTraining = () => { relaySend("console", "console.training", { on: c.training || Boolean(c.lostTraining) }); };
+    useEffect(() => { tellTraining(); }, [c.training, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     // The Autoplay's countdown, to a Setlist in a window of its own; the item
     // Esc took off, to a Slides there; the modules placed, to Camadas and
     // the Slides there (the themes, the No ar · Prévia tabs).

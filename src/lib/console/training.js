@@ -34,3 +34,28 @@ export function owedSettings(before, now) {
     if (now.idle_mode !== before.idle_mode && (now.idle_mode === "logo" || now.idle_mode === "black")) ops.push(["idle.set", { mode: now.idle_mode }]);
     return ops;
 }
+// Only what owedSettings reads, small enough to keep for a reload.
+export const settingsMark = (prefs) => Object.fromEntries([...Object.keys(LOGO), "idle_mode"].map((k) => [k, prefs?.[k] ?? null]));
+
+// The training is in memory only, so a console that opens again (a crash, a
+// reload) is back on the church's screens with the practised item still in
+// the Prévia (DEZ-358). `flag`: the settingsMark startTraining left in
+// sessionStorage, gone with Sair do treino. -> null, or { from } when a
+// training was lost: the console asks before any key sends.
+export function trainingAfterReload({ flag, training }) {
+    if (training || !flag) return null;
+    try {
+        const from = JSON.parse(flag);
+        return { from: from && typeof from === "object" ? from : null };
+    } catch { return { from: null }; }
+}
+
+// That question (useConfirm): Enter and Esc go back to the training, the
+// answer that sends nothing.
+export const LOST_TRAINING = {
+    title: "Voltar ao treino?",
+    text: "O console reiniciou e o treino acabou. O que você enviar agora vai às telas da igreja.",
+    ok: "Sair do treino",
+    no: "Voltar ao treino",
+    danger: true,
+};

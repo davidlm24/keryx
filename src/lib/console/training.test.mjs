@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { prefsOf } from "../prefs/schema.js";
-import { TRAINING_SAY, givenTo, owedSettings } from "./training.js";
+import { focusesCancel } from "./confirm.js";
+import { TRAINING_SAY, givenTo, owedSettings, settingsMark, trainingAfterReload, LOST_TRAINING } from "./training.js";
 
 test("a detached window refuses in the phones' words", () => {
     assert.match(TRAINING_SAY, /modo treino/);
@@ -65,4 +66,22 @@ test("the church's logo and Tela ociosa saved while training are owed to its scr
     for (const [op, args] of owedSettings(prefsOf({}), prefsOf({ logo_corner: "top-left", logo_size: "large", logo_width: 20, logo_opacity: 0.7, logo_margin: 6, idle_mode: "black" }))) doc = applyOp(doc, op, args, 1);
     assert.deepEqual(doc.logo, { visible: doc.logo.visible, corner: "top-left", size: "large", width: 20, opacity: 0.7, margin: 6 });
     assert.equal(doc.idle, "black");
+});
+
+test("a console that opened again in the middle of a training knows it (DEZ-358)", () => {
+    const flag = JSON.stringify(settingsMark(prefsOf({ logo_corner: "top-left" })));
+    assert.equal(trainingAfterReload({ flag: null, training: false }), null, "no training, or one left with Sair do treino");
+    assert.equal(trainingAfterReload({ flag, training: true }), null, "still training");
+    const lost = trainingAfterReload({ flag, training: false });
+    assert.ok(lost);
+    // What is still owed to the church's screens survives the reload.
+    assert.deepEqual(owedSettings(lost.from, prefsOf({ logo_corner: "top-right" })), [["logo.set", { corner: "top-right" }]]);
+    assert.deepEqual(owedSettings(lost.from, prefsOf({ logo_corner: "top-left" })), []);
+    assert.deepEqual(trainingAfterReload({ flag: "{", training: false }), { from: null }, "an unreadable mark is still a training");
+});
+
+test("the question after it: Enter and Esc go back to the training, where nothing reaches a screen", () => {
+    assert.equal(focusesCancel(LOST_TRAINING), true);
+    assert.equal(LOST_TRAINING.no, "Voltar ao treino");
+    assert.match(LOST_TRAINING.text, /telas da igreja/);
 });
