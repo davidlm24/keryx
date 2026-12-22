@@ -569,7 +569,7 @@
 /* While the keys walk the list (Dock.jsx sets data-keying until the pointer
    moves), the row that scrolls under a resting pointer shows no hover: a grey
    row one step from the next slide's would read as a second "next" (POL-09). */
-html[data-keying] .console .kx-slide:hover:not(.is-prev, .is-air, .is-next) { background: none; box-shadow: inset 0 -1px 0 var(--line); }
+html[data-keying] .console .kx-slide:hover:not(.is-prev, .is-air, .is-next, .is-stopped) { background: none; box-shadow: inset 0 -1px 0 var(--line); }
 .console .fg-tile:active .fg-img { filter: brightness(.85); }
 /* The keyboard's ring on a gold wash is light (Rodada DS1, d4_foco): gold on gold vanished. */
 .kx.console :is(.kx-slide, .onair-card, .kx-verse, .sv-qrow, .sync .sync-row, .sync .sync-mk).is-air:not(.is-prev):focus-visible { outline-color: var(--fg-1); }

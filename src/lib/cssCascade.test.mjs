@@ -210,3 +210,16 @@ test("the Mensagem ao palco's Tirar is neutral and readable, at rest and under t
         assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${state || "rest"}: ${((hi + 0.05) / (lo + 0.05)).toFixed(2)}:1`);
     }
 });
+
+// DEZ-398: while the keys walk the list the hover is taken off the slide under
+// a resting pointer; the slide's own state is never part of it.
+test("the slide's state ring survives a resting pointer while the keys walk", () => {
+    const states = [...new Set([...jsx("SlidesPanel").matchAll(/"(is-(?:prev|next|stopped))"/g)].map((m) => m[1]))];
+    assert.deepEqual([...states].sort(), ["is-next", "is-prev", "is-stopped"]);
+    for (const cls of [...states, "is-air"]) {
+        const rest = won(inside(...CONSOLE, `button.kx-slide.${cls}`), "box-shadow");
+        const keyed = won(inside("html[data-keying]", "div.kx.console", `button.kx-slide.${cls}:hover`), "box-shadow");
+        assert.match(rest, /^var\(--(live|prev|next)-ring\)$/, cls);
+        assert.equal(keyed, rest, cls);
+    }
+});
