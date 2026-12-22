@@ -26,7 +26,8 @@ import { referenceFrom } from "@/lib/console/quickRef";
 import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
-import { parseDuration, formatDuration } from "@/lib/songImport";
+import { formatDuration } from "@/lib/songImport";
+import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { exportServiceToPdf } from "@/utils/servicePdfExport";
 import BgChip from "./library/BgChip";
 import { CfgGroup, Switch } from "./settings/parts";
@@ -724,7 +725,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         <div className="pl-detail">
                                             <div className="frm pl-frm">
                                                 <span className="k">Título</span><ItemField className="pl-input" value={it.title || ""} aria-label="Título" onSave={(text) => { const v = text.trim(); return v && v !== it.title ? updateItem(it.id, { title: v }) : null; }} />
-                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const s = parseDuration(text); return s !== null && s !== it.duration ? updateItem(it.id, { duration: s }) : null; }} />
+                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const d = durationEdit(text, it.duration); if (d.bad) c.say(DURATION_HINT); return !d.bad && d.value !== (it.duration || null) ? updateItem(it.id, { duration: d.value }) : null; }} />
                                                 {/* Who sings (ServiceItem.requested_by; a pedido brings it, Rodada Q S13, and the Setlist's right click sets it, 2026-11-10): editable, "" = none. */}
                                                 <span className="k">Quem canta</span><ItemField className="pl-input" value={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onSave={(text) => { const v = singerOf({ requested_by: text }); return v !== (it.requested_by || "") ? updateItem(it.id, { requested_by: v }) : null; }} />
                                                 {vers && <>

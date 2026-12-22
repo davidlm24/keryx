@@ -15,6 +15,7 @@ import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines } from "@/lib/songImport";
+import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
 import { songToEdit, draftToEdit, openMarks, carryMarks, followLyrics, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
 import { hasInlineChords, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
@@ -419,13 +420,16 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
         if (!song.lyrics.trim()) { c.say("A letra está vazia."); return false; }
+        const length = durationEdit(durationText, song.duration);
+        if (length.bad) { c.say(DURATION_HINT); return false; }
         if (saving.current) return false;
         saving.current = true;
         setBusy("save");
         const data = {
             ...song,
             title: song.title.trim(),
-            duration: parseDuration(durationText) ?? song.duration ?? null,
+            // Emptied: its video's or playback's own length, else none.
+            duration: length.value ?? (mediaOfFile(libMedia, song.audio_url)?.duration || null),
             bpm: song.bpm ? Number(song.bpm) || null : null,
             lines_per_slide: Number(split),
             // Each slide keeps its chorded twin (the lyrics' [G] chords) for
@@ -452,6 +456,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                 const row = saved[saved.length - 1].data;
                 setOpened({ rev: songRevision(row), starred: Boolean(row.is_favorite) });
                 setSong((previous) => ({ ...previous, ...row }));
+                setDurationText(formatDuration(row.duration));
                 recovery.clear();
                 setDirty(false);
                 c.say(isNew ? `${data.title} criada.` : "Música salva.");
@@ -462,7 +467,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         saving.current = false;
         setBusy("");
         return ok;
-    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear, opened, ask]);
+    }, [song, slides, lineStarts, durationText, songId, split, c, onSaved, recovery.clear, opened, ask, libMedia]);
 
     const remove = async () => {
         // The same question as the Biblioteca's: it says which Setlists use
