@@ -70,7 +70,7 @@ function fakeBlocker() {
 
 // monitors may change while the manager runs: plug and unplug them, then
 // say so as Electron's screen does (screen.emit).
-function manager({ monitors, settings = {}, consoleBounds = undefined, operatorWindow }) {
+function manager({ monitors, settings = {}, consoleBounds = undefined, operatorWindow, onChange }) {
     const opened = [];
     const store = { ...settings };
     const handlers = {};
@@ -91,6 +91,7 @@ function manager({ monitors, settings = {}, consoleBounds = undefined, operatorW
         BrowserWindow: { getFocusedWindow: () => null },
         powerSaveBlocker: blocker,
         operatorWindow,
+        onChange,
         ...(consoleBounds ? { consoleBounds } : {}),
     });
     return { outputs, opened, screen, blocker };
@@ -541,4 +542,17 @@ test("switching a fullscreen output to a manual window restores a movable frame"
     assert.notEqual(opened[1].options.frame, false);
     assert.equal(opened[1].win.parent, parent);
     assert.equal(outputs.list().outputs.find((o) => o.key === "/Projection").open, true);
+});
+
+// DEZ-036: running.json learned of it up to 15 s later.
+test("the manager says at once that an output opened or closed, once each", () => {
+    const seen = [];
+    const { outputs, opened } = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], onChange: () => seen.push(outputs.trackedWindows().map((w) => w.key).join()) });
+    outputs.open("/Projection");
+    outputs.open("/StageView");
+    assert.deepEqual(seen, ["/Projection", "/Projection,/StageView"]);
+    outputs.open("/Projection"); // brought forward
+    assert.equal(seen.length, 2);
+    opened[0].win.close();
+    assert.deepEqual(seen.slice(2), ["/StageView"]);
 });

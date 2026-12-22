@@ -34,6 +34,7 @@ function createReloadLimiter({ max = 3, windowMs = 60000, now = Date.now } = {})
 // (CI), require("electron") tries to download it and fails when GitHub does.
 function createOutputManager({
     screen, settings, getOrigin, openWindow = null, operatorWindow = () => null, consoleBounds = () => null, log = console.warn,
+    onChange = () => {}, // an output opened or closed (runMarker.cjs)
     BrowserWindow: Win = require("electron").BrowserWindow, powerSaveBlocker: blocker = require("electron").powerSaveBlocker,
 }) {
     const windows = new Map(); // output key -> BrowserWindow
@@ -265,8 +266,10 @@ function createOutputManager({
         // Forget it as soon as it starts closing, so opening the output again
         // right away makes a new window instead of focusing the closing one.
         const forget = () => {
-            if (windows.get(key) === win) windows.delete(key);
+            const mine = windows.get(key) === win;
+            if (mine) windows.delete(key);
             keepAwake();
+            if (mine) onChange();
         };
         win.on("close", forget);
         win.on("closed", forget);
@@ -329,6 +332,7 @@ function createOutputManager({
             syncPointer(win);
         });
         setPointer(win, placement.mode !== "window");
+        onChange();
         // An output has no title bar to close it by: Ctrl+W, or Fechar in Settings.
         webContents.on("before-input-event", (event, input) => {
             if (input.type === "keyDown" && input.control && !input.shift && !input.alt && input.key.toLowerCase() === "w") {

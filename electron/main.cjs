@@ -662,6 +662,7 @@ app.whenReady().then(async () => {
         // Before the console exists (the outputs open first, 2026-11-30): the
         // monitor it will open on, so an output never goes full screen there.
         consoleBounds: () => consolePlacement(settings).bounds,
+        onChange: () => { if (runMarker) runMarker.touch(); },
         log: (m) => console.warn(m),
     });
 
@@ -1049,6 +1050,7 @@ app.whenReady().then(async () => {
     // (it waited for the console's ready-to-show). They are placed by the
     // monitor the console will open on (consoleBounds above).
     outputs.openAtLaunch(crash && crash.lit ? crash.outputs : []);
+    runMarker.settled();
     // The opening backup, then what may write to the store by itself (the
     // Bíblias downloading, the sync below), so the backup is still taken
     // before anything of this session changes the data.

@@ -72,3 +72,26 @@ test("the watchdog brings KERYX back at most 3 times in 5 minutes", () => {
     // Restarts older than the window are dropped when counted again.
     assert.deepEqual(recoveryPlan(m([now - RESTART_WINDOW_MS - 1, now - MIN]), now).restarts, [now - MIN, now]);
 });
+
+// DEZ-036: a second crash while KERYX was coming back found a marker with no
+// outputs, and opened only the ones of Abrir ao iniciar.
+test("coming back from a crash, the marker keeps the outputs to reopen until they had their chance to open", () => {
+    const file = tempFile();
+    const died = createRunMarker({ file, now: () => 10 * MIN, log: () => {}, ...noTimer });
+    died.start(() => ["/Projection", "/StageView"]);
+    // The watchdog brought it back; nothing is open yet.
+    let open = [];
+    const back = createRunMarker({ file, now: () => 11 * MIN, log: () => {}, ...noTimer });
+    back.touch();
+    assert.deepEqual(readMarker(file).outputs, ["/Projection", "/StageView"], "nothing to say before it starts");
+    back.start(() => open);
+    assert.deepEqual(readMarker(file).outputs, ["/Projection", "/StageView"]);
+    assert.deepEqual(createRunMarker({ file, now: () => 11 * MIN + 1000, log: () => {}, ...noTimer }).plan.outputs, ["/Projection", "/StageView"], "it died again");
+    // Reopened: from here on, what is open is what counts.
+    open = ["/Projection"];
+    back.settled();
+    assert.deepEqual(readMarker(file).outputs, ["/Projection"]);
+    open = [];
+    back.touch();
+    assert.deepEqual(readMarker(file).outputs, []);
+});
