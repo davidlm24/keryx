@@ -8,6 +8,7 @@
 import { livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
+import { mediaOfFile, songForTake } from "./mediaTakes.js";
 
 // What an item does when it ends, with the switch on. "" (and the old
 // autoAdvance: true) = "next".
@@ -54,6 +55,16 @@ export function endsByItself(item, song = null) {
     if (t === "VIDEO" || t === "AUDIO") return true;
     if (t === "SONG" && (song?.audio_url || hasMarks(song))) return true;
     return Number(item?.duration) > 0;
+}
+
+// The song of a Setlist item with the file it goes on air with: the version
+// of the playback the item picked (take_id; useBuildStage.js), else the
+// default's (DEZ-005: the default's file never ends another version). null
+// for any other item.
+export function songOfItem(item, songs, media) {
+    const song = TYPE(item) === "SONG" ? (songs || []).find((s) => s.id === item.contentId) || null : null;
+    const row = song && item.take_id ? mediaOfFile(media, song.audio_url) : null;
+    return row ? songForTake(song, row, item.take_id) : song;
 }
 
 // The layer playing the item's own file: [layer, item] or null. A media
@@ -155,7 +166,7 @@ export function watchStep(watch, { live, item, now, reported = null, song = null
     // Covered by something else, what was sent is not sent again when it is back.
     const sent = Math.max(sentAt(live, item, song), same ? watch.sent : 0);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, sent, duration, seen: now, from: watch?.from, done: Boolean(watch?.done) };
+    const w = { id: item.id, itemAt, sent, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state: the training left. Never back past what was seen.
@@ -167,7 +178,7 @@ export function watchStep(watch, { live, item, now, reported = null, song = null
     if (end === null) return { watch: w, act: false, late: false };
     if (end < w.from) return { watch: w, act: false, late: armed && itemOnAir(live, [item]) };
     w.done = true;
-    return { watch: w, act: !newOnAir(live, end), late: false };
+    return { watch: w, act: !newOnAir(live, end, watch?.lists || w.lists), late: false };
 }
 
 // The next item that can go on air after `currentId`: sections are headers,
@@ -189,12 +200,22 @@ export function shouldAdvance({ locked = false, projectorOpen = true, hasSound: 
     return { ok: true, why: null };
 }
 
+// The lists playing ("Tocar todos"), by layer: their next track, picture or
+// aviso is not something sent (DEZ-013).
+export function listsOn(live) {
+    const out = {};
+    for (const k of ["media", "audio", "communication"]) if (live?.[k]?.playlist) out[k] = JSON.stringify(live[k].playlist.map((x) => x.url || x.id));
+    return out;
+}
 // Whether something new went on air after `since` (the live clock): a send
 // by hand, from the phone or another window — a wait for the next item gives
-// way to it. What leaves (the ended video's layer cleared) is not new.
-export function newOnAir(live, since) {
-    const starts = [live?.session?.itemAt, live?.content?.startedAt, live?.media?.shownAt, live?.video?.shownAt, live?.audio?.shownAt, live?.tool?.startedAt, live?.communication?.startedAt];
-    return starts.some((t) => Number(t) > since);
+// way to it. What leaves (the ended video's layer cleared) is not new, nor
+// is a list of `lists` (listsOn, taken then) that goes on by itself.
+const START = { content: "startedAt", media: "shownAt", video: "shownAt", audio: "shownAt", tool: "startedAt", communication: "startedAt" };
+export function newOnAir(live, since, lists = {}) {
+    const now = listsOn(live);
+    return Number(live?.session?.itemAt) > since
+        || Object.keys(START).some((k) => Number(live?.[k]?.[START[k]]) > since && !(now[k] && now[k] === lists[k]));
 }
 
 // What the console says (pt-BR, the mockup's words).

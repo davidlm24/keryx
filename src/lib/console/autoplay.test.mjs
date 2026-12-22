@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS,
+    watchStep, FRESH_MS, songOfItem, listsOn,
 } from "./autoplay.js";
 
 const T0 = 1_000_000;
@@ -288,4 +288,48 @@ test("sent again from the Biblioteca or the search, a song counts from there (DE
     const loop = run([["communication.show", { item: { id: "c1", title: "Retiro" } }, T0], onAir("n1"), ["communication.show", { playlist: [{ id: "c1", title: "Retiro" }, { id: "c2", title: "Culto" }] }, T0 + 5 * MIN]]);
     assert.equal(itemEnded({ live: loop, item: aviso, now: T0 + 5 * MIN + 300 }), false);
     assert.equal(itemEnded({ live: loop, item: aviso, now: T0 + 7 * MIN }), false);
+});
+
+test("the item's own version of the playback ends it, not the default's file (DEZ-005)", () => {
+    const G = "keryx-media://g.mp4", A = "keryx-media://a.mp4";
+    const media = [{ id: "m1", type: "video", title: "Playback", file_url: G, take_id: "t1", takes: [{ id: "t1", key: "G", file_url: G, duration: 200 }, { id: "t2", key: "A", file_url: A, duration: 100 }] }];
+    const songs = [{ id: "s1", title: "Canção", audio_url: G }, { id: "s2", title: "Outra" }];
+    const item = { id: "i1", type: "SONG", contentId: "s1", take_id: "t2", duration: 240 };
+    assert.equal(songOfItem(item, songs, media).audio_url, A);
+    assert.equal(songOfItem({ ...item, take_id: "" }, songs, media).audio_url, G, "none picked: the default");
+    assert.equal(songOfItem({ ...item, take_id: "gone" }, songs, media).audio_url, G);
+    assert.equal(songOfItem({ ...item, contentId: "s2" }, songs, media).title, "Outra");
+    assert.equal(songOfItem({ type: "VIDEO", contentId: "s1" }, songs, media), null);
+    assert.equal(songOfItem({ ...item, contentId: "nope" }, songs, media), null);
+    const lyrics = ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ends: { url: A, at: 80, fade: 3 }, ref: { songId: "s1", serviceItemId: "i1" } }, T0];
+    const live = run([["audio.show", { url: A, kind: "video", duration: 100 }, T0], lyrics, onAir("i1")]);
+    const song = songOfItem(item, songs, media);
+    const did = (at) => watched((now) => ({ live: at(now), item }), T0, T0 + 3 * MIN, { song }).did;
+    assert.deepEqual(did(() => live), [["act", 100_000 - TICK]], "played to its length");
+    const fim = applyOp(live, "clear", { ended: true, soundFade: 3000 }, T0 + 80_000);
+    assert.deepEqual(did((now) => (now < T0 + 80_000 ? live : fim)), [["act", 80_000]], "at the song's Fim");
+    const out = applyOp(live, "audio.ended", { url: A }, T0 + 90_000);
+    assert.deepEqual(did((now) => (now < T0 + 90_000 ? live : out)), [["act", 90_000]], "as the sound engine reports it");
+});
+
+test("the next track of a list playing under it does not cancel the countdown (DEZ-013)", () => {
+    const list = { items: [{ url: "keryx-media://1.mp3", kind: "audio" }, { url: "keryx-media://2.mp3", kind: "audio" }, { url: "keryx-media://3.mp3", kind: "audio" }] };
+    const pic = { id: "p1", type: "IMAGE", contentId: "m9", duration: 60 };
+    const live = run([["audio.playlist", list, T0], ["media.show", { kind: "image", url: "keryx-media://f.jpg", id: "m9" }, T0], onAir("p1")]);
+    const since = T0 + MIN;
+    const next = applyOp(live, "audio.advance", { fromIndex: 0 }, since + 2000);
+    assert.equal(newOnAir(next, since, listsOn(live)), false);
+    // Put on by hand: another list, one track alone, a list where there was none.
+    assert.equal(newOnAir(applyOp(live, "audio.playlist", { items: list.items.slice(1) }, since + 2000), since, listsOn(live)), true);
+    assert.equal(newOnAir(applyOp(live, "audio.show", { url: "keryx-media://1.mp3" }, since + 2000), since, listsOn(live)), true);
+    assert.equal(newOnAir(applyOp(emptyState(T0), "audio.playlist", list, since + 2000), since, listsOn(emptyState(T0))), true);
+    // "Tocar todos" of pictures (under a song's sound) and of avisos, the same.
+    const pics = run([["media.playlist", { items: [{ kind: "image", url: "keryx-media://a.jpg", id: "a" }, { kind: "image", url: "keryx-media://b.jpg", id: "b" }] }, T0]]);
+    assert.equal(newOnAir(applyOp(pics, "media.advance", { fromIndex: 0 }, since + 1), since, listsOn(pics)), false);
+    const avisos = run([["communication.show", { playlist: [{ id: "c1", title: "Um" }, { id: "c2", title: "Dois" }] }, T0]]);
+    assert.equal(newOnAir(applyOp(avisos, "communication.advance", { fromIndex: 0 }, since + 1), since, listsOn(avisos)), false);
+    assert.equal(newOnAir(applyOp(avisos, "communication.show", { item: { id: "c1", title: "Um" } }, since + 1), since, listsOn(avisos)), true);
+    // A track that turns between the end and the look at it takes nothing away either.
+    const turned = applyOp(live, "audio.advance", { fromIndex: 0 }, T0 + MIN + 100);
+    assert.deepEqual(watched((now) => ({ live: now < T0 + MIN + 100 ? live : turned, item: pic }), T0 + 200, T0 + 2 * MIN).did.map(([w]) => w), ["act"]);
 });

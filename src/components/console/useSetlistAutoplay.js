@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { reportedDuration } from "./meterStore";
-import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, newOnAir, listsOn, songOfItem, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
@@ -15,12 +15,12 @@ import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound
 // note. Cancelled by Esc (escapeTarget "countdown"), the row's or the
 // toast's Cancelar, anything sent meanwhile, and the switch going off.
 // -> { pending: { kind: "count", nextId, until } | { kind: "paused", nextId, why } | null, cancel }
-export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorOpen, buildStage, sendStage }) {
+export function useSetlistAutoplay({ c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
     const [pending, setPending] = useState(null);
     const on = Boolean(service?.autoplay);
     const latest = useRef(null);
-    latest.current = { c, service, items, songs, prefs, projectorOpen, buildStage, sendStage, pending };
-    const songOf = (item) => (String(item?.type || "").toUpperCase() === "SONG" ? (latest.current.songs || []).find((s) => s.id === item.contentId) || null : null);
+    latest.current = { c, service, items, songs, media, prefs, projectorOpen, buildStage, sendStage, pending };
+    const songOf = (item) => songOfItem(item, latest.current.songs, latest.current.media);
 
     const cancel = useCallback(() => {
         if (!latest.current.pending) return;
@@ -46,7 +46,7 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
         const check = shouldAdvance({ locked: Boolean(live?.locked), projectorOpen: d.projectorOpen, hasSound: hasSound(item, songOf(item)) || hasSound(next, songOf(next)) });
         if (check.ok) return true;
         d.c.say(AUTOPLAY_SAY[check.why]);
-        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, why: "projector", since: keryx.live.now() });
+        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, why: "projector", since: keryx.live.now(), lists: listsOn(live) });
         return false;
     };
 
@@ -63,7 +63,7 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
         if (!gap) { go(next); return; }
         const said = countdownSay(next.title || "o próximo item", gap);
         const now = keryx.live.now();
-        setPending({ kind: "count", nextId: next.id, fromId: item.id, until: now + gap * 1000, since: now, said });
+        setPending({ kind: "count", nextId: next.id, fromId: item.id, until: now + gap * 1000, since: now, lists: listsOn(keryx.live.current() || d.c.cur), said });
         d.c.say(said, { label: "Cancelar", run: () => cancel() }, { ms: gap * 1000 });
     }, [go, cancel]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -113,7 +113,7 @@ export function useSetlistAutoplay({ c, service, items, songs, prefs, projectorO
     // window), the switch went off, or the item left the Setlist: the wait ends.
     useEffect(() => {
         if (!pending) return;
-        if (on && !newOnAir(c.cur, pending.since) && items.some((x) => x.id === pending.nextId)) return;
+        if (on && !newOnAir(c.cur, pending.since, pending.lists) && items.some((x) => x.id === pending.nextId)) return;
         setPending(null);
         if (pending.said) c.unsay?.(pending.said);
     }, [on, c.cur, items, pending]); // eslint-disable-line react-hooks/exhaustive-deps
