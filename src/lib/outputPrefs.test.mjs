@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
+import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, designProps, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
 import { EXTRA_KEYS, FACTORY_LOOK } from "./console/themes.js";
 import { outputsNotShowing } from "./console/airScreens.js";
 
@@ -443,6 +443,33 @@ test("the rule: a song's playback track follows the screens that receive text, n
     assert.equal(prefState("/VideoProjection", songLive, normalizePref({})).track, undefined, "Vídeo never played a song's track");
     assert.equal(prefState("/CommunicationProjection", songLive, normalizePref({})).track, undefined);
     assert.ok(prefState("/VideoProjection", songLive, normalizePref({ content_rule: { kinds: ["video", "bible"] } })).track, "with a text kind in its list it does");
+});
+
+test("what goes over a screen's own drawing: the same on its page and in the console's previews (DEZ-299)", async () => {
+    const alert = { message: "Carro prata", type: "message", startedAt: 1 };
+    const stage = { text: "5 minutos", at: 1 };
+    const on = { ...live, alert, stage };
+    const none = normalizePref({});
+    // The Palco: the message always, the Aviso rápido while a song is on air, in its look.
+    assert.deepEqual(designProps("/StageView", on, none), { alert: alertOf(on, none, "/StageView"), stage });
+    assert.deepEqual(designProps("/StageView", { ...on, content: null }, none), { alert: null, stage });
+    assert.deepEqual(designProps("/StageView", live, none), { alert: null, stage: null });
+    // The Pastor: the message alone; its monitor draws the aviso itself (alert left undefined).
+    assert.deepEqual(designProps("/PastorView", on, none), { stage });
+    // A public output's drawing: its own view's aviso, never the musicians' message.
+    const letras = normalizePref({ screen_path: "/LyricProjection" });
+    assert.deepEqual(designProps("/LyricProjection", on, letras, prefState("/LyricProjection", on, letras)), { alert });
+    const noAlert = normalizePref({ content_rule: { kinds: ["lyrics"], top: { alert: false, logo: true } } });
+    assert.deepEqual(designProps("/Projection", on, noAlert, prefState("/Projection", on, noAlert)), { alert: null });
+    // A Palco an old Conteúdo turned into a renderer view is drawn as one.
+    assert.deepEqual(designProps("/StageView", on, none, on), { alert });
+    // Every place that draws a screen's own drawing takes them from here.
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["../pages/StageView.jsx", "../pages/PastorView.jsx", "../components/screen/OutputScreen.jsx", "../components/console/MultiView.jsx", "../components/console/settings/OutputPreview.jsx"]) {
+        const src = readFileSync(new URL(f, import.meta.url), "utf8");
+        const drawn = src.match(/<LayoutRenderer\b.*?\/>/gs) || [];
+        assert.ok(drawn.length && drawn.every((d) => d.includes("{...designProps(")), f);
+    }
 });
 
 test("the rule's doors: a shortcut, one kind more, what leaves the air (owner 2026-10-27)", async () => {

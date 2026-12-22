@@ -7,6 +7,7 @@ import { useScreenDesign } from "@/hooks/useLayout";
 import { useUpcoming } from "@/hooks/useUpcoming";
 import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
+import { designProps } from "@/lib/outputPrefs";
 
 // The pastor's screen (a tablet on the pulpit, landscape like the others):
 // one drawing (owner 2026-11-12, P = A): its own design, else the factory
@@ -22,5 +23,5 @@ export default function PastorView() {
     const { pref, theme } = useOutputPref("/PastorView");
     const { layout } = useScreenDesign("/PastorView", pref);
     if (pref.content) return <OutputScreen page="/PastorView" live={live} prefs={{ pref, theme }} now={nowMs} logoUrl={church.logo} audio={false} />;
-    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} {...designProps("/PastorView", live, pref)} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }

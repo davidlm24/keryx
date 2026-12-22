@@ -423,6 +423,15 @@ export function alertOf(live, pref, page) {
     const look = alertOptions(pref, page, live.alert.look);
     return isDefaultAlert(look) ? live.alert : { ...live.alert, look };
 }
+// What goes over a screen's own drawing (LayoutRenderer): the Palco's Aviso
+// rápido while a song is on air and the Mensagem ao palco, the Pastor's
+// message alone (its monitor draws the aviso), a public output's own aviso
+// (`doc`, its prefState). The pages and the console's previews alike.
+export function designProps(page, live, pref, doc = null) {
+    if (doc || PREF_OUTPUTS.includes(page)) return { alert: doc?.alert ?? null };
+    const stage = live?.stage || null;
+    return page === "/PastorView" ? { stage } : { alert: live?.content ? alertOf(live, pref, page) : null, stage };
+}
 
 // The page view an output draws: its own, unless an old Conteúdo choice (a
 // Palco or Pastor turned into a renderer view; no UI picks one any more) says

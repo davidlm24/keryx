@@ -8,7 +8,7 @@ import { useScreenDesign } from "@/hooks/useLayout";
 import { useUpcoming } from "@/hooks/useUpcoming";
 import { useChurch } from "@/hooks/useChurch";
 import { keryx } from "@/api/keryxClient";
-import { alertOf } from "@/lib/outputPrefs";
+import { designProps } from "@/lib/outputPrefs";
 
 // The stage monitor: one drawing (owner 2026-11-12, "Editor de telas ·
 // Palco"): its own design, else the factory Palco dressed by this output's
@@ -34,9 +34,8 @@ export default function StageView() {
     }, []);
 
     if (pref.content) return <OutputScreen page="/StageView" live={live} prefs={{ pref, theme }} now={nowMs} logoUrl={church.logo} audio={false} />;
-    // The Aviso rápido while a song is on air, in the Palco's own look
-    // (Rodada E3: the same bar as every screen), docked beside the Próximo
-    // bar (LayoutRenderer, alertDock).
-    const alert = live?.content ? alertOf(live, pref, "/StageView") : null;
-    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} alert={alert} stage={live?.stage || null} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
+    // designProps: the Aviso rápido while a song is on air, in the Palco's own
+    // look (Rodada E3: the same bar as every screen), docked beside the Próximo
+    // bar (LayoutRenderer, alertDock), and the Mensagem ao palco.
+    return <LayoutRenderer layout={layout} live={live} screenState={instantLyricsState(live)} {...designProps("/StageView", live, pref)} nowMs={nowMs} logoUrl={church.logo} upcoming={upcoming} hasService={hasService} church={church} scale={pref.scale} />;
 }
