@@ -13,6 +13,7 @@
 // outputs know nothing of it (the outputs' bundle stays as it was); the
 // watcher is useMediaEnds.
 import { livePosition, EXIT_FADE_MS } from "../../../shared/live-state.mjs";
+import { listOf } from "../rowShape.js";
 import { filesOfMedia } from "./mediaTakes.js";
 import { songEnd, songStart } from "./content.js";
 import { crossedAway } from "./songEnd.js";
@@ -188,7 +189,7 @@ export function startLookup(rows, songs = []) {
         for (const url of urls) files.set(url, urls);
     }
     for (const s of songs || []) {
-        if (s?.audio_url) for (const url of files.get(s.audio_url) || [s.audio_url]) bySong.set(`${url}|${s.title || ""}`, songStart(s)?.at || 0);
+        if (s?.audio_url) for (const url of files.get(s.audio_url) || [s.audio_url]) bySong.set(`${url}|${s.title || ""}`, songStart(s, listOf(s.slides))?.at || 0);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return 0;

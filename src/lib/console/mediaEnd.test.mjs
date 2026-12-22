@@ -204,6 +204,8 @@ test("a song's playback starts where the song says, its lyrics on the screens or
     assert.equal(startOf({ url: "u-la", title: "Hino" }), 20, "another version of the file");
     assert.equal(startOf({ url: clip.file_url, title: "Outro" }), 0, "a song with none: never the file's");
     assert.equal(startOf({ id: "m1", url: clip.file_url, title: "Hino" }), 3, "the file itself, from the Mídia");
+    // A row whose slides are not a list never takes the player down.
+    assert.equal(startLookup(rows, [{ title: "Hino", audio_url: "u", start_at: "20", follow_mode: "marks", slides: {} }])({ url: "u", title: "Hino" }), 20);
 });
 
 test("the Mídia's line and the patch Aplicar gives back", () => {
