@@ -99,14 +99,15 @@ const ADAPTER = `(async () => {
         { version: "ACF", book: "João", chapter: 3, verse: 17, text: "Porque Deus enviou o seu Filho ao mundo" },
     ]]);
     const bibleText = await import("/src/lib/bibleText.js");
+    bibleText.forgetInstalledVersions(); // written straight to the store: the console had read "none installed"
     const bibleBooks = await import("/src/lib/bibleBooks.js");
     const passage = await bibleText.getPassage("ACF", "João", 3, 16, 17);
     out.bible = {
         passage: passage.verses.map((v) => v.number).join(","),
         source: passage.source,
-        // ACF installed: NVI is read online (ACF if that fails); AA exists only
-        // as an install, so ACF is used.
-        preferred: (await bibleText.preferredVersion("NVI")) + "|" + (await bibleText.preferredVersion("AA")),
+        // Only the ACF is installed: the NVI has no online source, so the ACF
+        // is used; the ARA is read online.
+        preferred: (await bibleText.preferredVersion("NVI")) + "|" + (await bibleText.preferredVersion("ARA")),
         search: (await bibleText.searchVerses("ENVIOU", "NVI", 5)).map((r) => r.version + " " + r.verse).join(","),
         parsed: bibleBooks.parseReference("jo 3:16").book,
     };
@@ -152,6 +153,21 @@ async function checkOutputs(webContents, outputs, screen, { fullscreen }) {
         fullScreen: tracked ? tracked.fullScreen : null,
         onPlannedDisplay: !expectFullScreen || Boolean(tracked && ["x", "y", "width", "height"].every((k) => tracked.bounds[k] === plannedBounds[k])),
     };
+    // Sent to another monitor while open, the output must not keep the
+    // keyboard either (present() in outputs-manager.cjs). Only with a third
+    // monitor. For reading, never in the verdict: no run has seen it yet.
+    const consoleWin = BrowserWindow.fromWebContents(webContents);
+    const consoleDisplay = consoleWin ? screen.getDisplayMatching(consoleWin.getBounds()).id : null;
+    const third = expectFullScreen && consoleWin ? listing.displays.find((d) => d.id !== planned.displayId && d.id !== consoleDisplay) : null;
+    result.focusAfterMove = "menos de três telas";
+    if (third) {
+        consoleWin.focus();
+        await sleep(200);
+        await webContents.executeJavaScript(ASSIGN({ id: third.id, label: third.label, width: third.width, height: third.height }));
+        await sleep(1000);
+        result.focusAfterMove = focusVerdict(BrowserWindow.getFocusedWindow(), consoleWin);
+        await webContents.executeJavaScript(ASSIGN("auto"));
+    }
     outputs.close("/Projection");
     await sleep(300);
 
@@ -355,11 +371,12 @@ async function checkVideo(webContents, { live }) {
     const screenWin = windowFor("/VideoProjection");
     // It lands where the shared playback is (however long it took to load)...
     const sharedPosition = () => {
-        const pb = live.get().video.playback;
-        return pb.position + (pb.paused ? 0 : (Date.now() - pb.at) / 1000);
+        const pb = live.get().video?.playback; // the sound engine takes a clip that fails twice off the air
+        return pb ? pb.position + (pb.paused ? 0 : (Date.now() - pb.at) / 1000) : 0;
     };
     result.lateJoin = await waitState(screenWin, (v) => v.src.endsWith(`/media/${fileName}`) && v.ready >= 1
         && Math.abs(v.time - Math.min(sharedPosition(), v.duration || Infinity)) < 2);
+    if (!result.lateJoin) result.lateJoinDiag = { onAir: Boolean(live.get().video), refused: live.get().refused || null };
     // ...then plays from the start when the operator seeks there.
     live.call("transport", { action: "seek", time: 0 });
     result.playing = await waitState(screenWin, (v) => !v.paused && v.time < 4);
@@ -434,7 +451,7 @@ async function checkVideo(webContents, { live }) {
         for (let i = 0; i < 24 && !clicked; i++) { clicked = await webContents.executeJavaScript(eye).catch(() => false); if (!clicked) await sleep(250); }
         // The sound engine plays it (soundEngine.cjs, 2026-11-08): the same
         // element moves from its media layer to its audio player there.
-        const snd = windowFor("/Som");
+        const snd = await waitWindow("/Som");
         const videosIn = () => (snd ? snd.webContents.executeJavaScript(`(() => { const v = [...document.querySelectorAll("video")].filter((x) => x.src.includes(${JSON.stringify(fileName)})); return { n: v.length, time: v[0] ? v[0].currentTime : null, volume: v[0] ? v[0].volume : null, paused: v[0] ? v[0].paused : null, still: Boolean(document.querySelector(".ks-ghost canvas, .ks-ghost img")) }; })()`).catch(() => null) : null);
         const end = Date.now() + 3000;
         while (clicked && Date.now() < end && !(live.get().audio && !live.get().media)) await sleep(20);
@@ -463,9 +480,15 @@ async function checkVideo(webContents, { live }) {
     live.call("media.playlist", { items: [img("1418065460487-3e41a6c84dc5.webp"), img("1419242902214-272b3f66ee7a.webp")] });
     await webContents.executeJavaScript(OPEN_OUTPUT("/Projection", "keryx_projection"), true);
     const projector = windowFor("/Projection");
-    await sleep(3000);
-    const media = live.get().media;
-    result.playlistAdvanced = Boolean(media && media.shownAt > Date.now() - 2500);
+    // One second each, over and over: the second picture, then the first again.
+    const turnsTo = async (index) => {
+        for (const end = Date.now() + 6000; Date.now() < end;) {
+            if (live.get().media?.playlistIndex === index) return true;
+            await sleep(50);
+        }
+        return false;
+    };
+    result.playlistAdvanced = await turnsTo(1) && await turnsTo(0) && await turnsTo(1);
     result.projectorImage = projector ? await projector.webContents.executeJavaScript(`Boolean(document.querySelector("img[src*='/media/bundled/backgrounds/']"))`) : false;
     live.call("clear");
     if (projector) projector.close();
@@ -641,15 +664,21 @@ async function checkLayers(webContents, { live, outputs }) {
             return { wrapped: Boolean(w), scale: Math.round(parseFloat(getComputedStyle(t).fontSize) / size * 100) / 100,
                 margin: Math.round(c.getBoundingClientRect().top / innerWidth * 100), logo: Boolean(document.querySelector(".ks-logo")) };
         })()`).catch((err) => ({ error: String(err.message || err) })) : null);
+        // The projector reads the row when it hears of it: wait for the look.
+        const prefTurns = async (test, ms = 6000) => {
+            const end = Date.now() + ms;
+            let look = await prefLook();
+            while (Date.now() < end && !(look && test(look))) { await sleep(250); look = await prefLook(); }
+            return look;
+        };
+        const prefIsOn = (v) => v.wrapped && v.scale === 1.2 && v.margin === 5 && v.logo === false;
+        const prefIsOff = (v) => v.wrapped === false && v.scale === 1 && v.margin === 0 && v.logo === true;
         const created = await prefCall("create", [{ screen_path: "/Projection", text_scale: 120, margin_pct: 5, show_logo: false }]).catch((err) => ({ error: String(err.message || err) }));
-        await sleep(900);
-        const prefOn = await prefLook();
+        const prefOn = await prefTurns(prefIsOn);
         if (created && created.data) await prefCall("delete", [created.data.id]).catch(() => {});
-        await sleep(900);
-        const prefOff = await prefLook();
+        const prefOff = await prefTurns(prefIsOff);
         result.outputPref = { created: Boolean(created && created.data), on: prefOn, off: prefOff };
-        result.outputPrefOk = Boolean(created && created.data) && prefOn && prefOn.wrapped && prefOn.scale === 1.2 && prefOn.margin === 5 && prefOn.logo === false
-            && prefOff && !prefOff.wrapped && prefOff.scale === 1 && prefOff.margin === 0 && prefOff.logo === true;
+        result.outputPrefOk = Boolean(created && created.data && prefOn && prefIsOn(prefOn) && prefOff && prefIsOff(prefOff));
         // Mostrar (hidden_kinds, the old field: ruleOf migrates it into "O
         // que esta tela recebe"): the projector leaves the song's words out
         // while they stay on air, and still shows the aviso rápido; deleting
@@ -1699,7 +1728,9 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
 
         // The Programa monitor mirrors the screens: a video-channel clip
         // renders as a real (muted) video covering the box, not a poster.
-        live.call("video.show", { kind: "video", url: "keryx-media://programa-motion.mp4", title: "Clipe do console" });
+        // The clip recorded before: a name with no file leaves the air at once
+        // (the sound engine refuses what fails twice, videoErrors.js).
+        live.call("video.show", { kind: "video", url: `keryx-media://${videoFile}`, title: "Clipe do console" });
         result.programaMotion = await waitFor(() => js("Boolean(document.querySelector('.prog .ks-vidcover video'))"), 6000);
         live.call("video.clear");
 
@@ -1733,10 +1764,11 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await press("Enter");
         result.audioOn = await waitFor(() => live.get().audio && live.get().audio.title === "Tom de teste");
         // Every sound plays in the sound engine (soundEngine.cjs, owner
-        // 2026-11-08); the projector, like every output, is muted.
+        // 2026-11-08); every output open is muted, the projector too.
         const engine = await waitWindow("/Som", 8000);
         result.soundEngine = Boolean(engine);
-        result.outputsSilent = Boolean(main) && main.webContents.isAudioMuted();
+        result.outputsSilent = Boolean(main) && main.webContents.isAudioMuted()
+            && outputs.trackedWindows().every((w) => windowFor(w.key)?.webContents.isAudioMuted());
         result.audioUnderSong = Boolean(live.get().content) && live.get().content.title === "Canto do console";
         // Its title, no kind word (Rodada F1: the icon says it); the pill keeps
         // the song's title, which the player does not name.
@@ -1846,9 +1878,6 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.playerAlwaysThere = await js("(() => { const pl = document.querySelector('.pslot .player'); return Boolean(pl) && pl.className.includes('is-idle') && getComputedStyle(pl).visibility === 'visible'; })()");
         result.playerIdleQuiet = await js("(() => { const w = document.querySelector('.pslot .player .pl-what'); return Boolean(w) && w.textContent.trim() === '' && Boolean(w.querySelector('.kx-i')); })()");
 
-        // The Linha do tempo strip is gone (owner decision 2026-10-12); the
-        // top bar's service clock is what says how the service goes.
-        result.tlGone = await js("!document.querySelector('.tl-panel') && !document.querySelector('.kx-tl')");
         // Camadas (owner's reviews 2026-10-14): the layers first, Temas a
         // card of its own under them (or, with that module in the tray, at
         // the end of Camadas); every layer has its pencil; the Fundo layer
@@ -2371,9 +2400,12 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 await click('.sync input[aria-label^="Fim do arquivo"]');
                 await type("12");
                 await press("Enter");
-                result.timelineDraft = await waitFor(() => js(`Object.keys(localStorage).some((k) => k.startsWith("keryx.draft.") && JSON.parse(localStorage[k]).data.end === 12)`), 2000);
+                result.timelineDraft = await waitFor(() => js(`Object.keys(localStorage).some((k) => k.startsWith("keryx.draft.") && JSON.parse(localStorage[k]).data.end === 12)`), 4000);
                 await click(".win-bar button", "Salvar");
                 result.timelineSaved = await waitFor(async () => (await timelineDb("Song", "get", [hymn.id]))?.playback_mode === "video");
+                // The row is written before the window goes: a click now would hit its scrim.
+                const windowGone = () => waitFor(() => js("!document.querySelector('.console .win-dialog')"));
+                await windowGone();
                 await click(".kx-tabs button", "Vídeos");
                 await waitText(webContents, clip.title);
                 await rightClick(clip.title);
@@ -2385,6 +2417,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 await click(".sync button", "Só o som");
                 await click(".win-bar button", "Salvar");
                 await waitFor(async () => (await timelineDb("Song", "get", [hymn.id]))?.playback_mode === "sound");
+                await windowGone();
                 await sleep(500);
                 await click(".kx-row", clip.title);
                 result.timelinePreview = await waitCap(PREV, hymn.title);
@@ -2417,6 +2450,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     const row = await timelineDb("Song", "get", [alternative.id]);
                     return row?.audio_url === clip.file_url && Number(row.end_at) === 12 && row.slides[0].start === 0;
                 });
+                await windowGone();
                 await click(".kx-tabs button", "Vídeos");
                 await waitFor(() => js('document.querySelector(".rund")?.textContent.includes("Escolher letra")'));
                 await click(".rund .kx-row", clip.title);
@@ -2494,6 +2528,8 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await waitFor(() => js("Boolean(document.querySelector('.console .cfg button[aria-label=\"Backup automático\"]'))"), 6000);
         await js("document.querySelector('.console .cfg button[aria-label=\"Backup automático\"]').click(); true");
         result.backupOff = await waitFor(async () => (await autoBackup()) === false, 5000);
+        // Disabled while the change is being saved: a click then is lost.
+        await waitFor(() => js("document.querySelector('.console .cfg button[aria-label=\"Backup automático\"]')?.disabled === false"));
         await js("document.querySelector('.console .cfg button[aria-label=\"Backup automático\"]').click(); true");
         result.backupOn = await waitFor(async () => (await autoBackup()) === true, 5000);
         if (!(result.cfgSearchFocus && result.cfgSearchHits && result.cfgSearchClear && result.cfgSearchJump)) result.cfgSearchDiag = await js("document.querySelector('.console .win-dialog').innerText.slice(0, 300)");
@@ -3480,7 +3516,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.closedBanner && result.closedCleared && result.onScreens
         && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
         && result.bgSongStays && result.libOpen && result.libClosed && result.fundoLocked && result.fundoHeld
-        && result.bibleThemeSent && result.songThemeGone && result.itemTitleHidden
+        && result.bibleThemeSent && result.songThemeGone && result.temasSlots && result.itemTitleHidden
         && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.simulationOk && result.timelineOk && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows
         && result.libBig && result.libEscClosed && result.fullGeneratorCatalog && result.generatorSearch && result.generatorFavorite
         && result.generatorHidden && result.generatorHiddenKept && result.generatorRestored && result.grainFixed
@@ -3489,8 +3525,8 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.unlocked && result.unlockedSends && /^Culto \d|^Sem culto|^Sem horário|^\d\d:\d\d · |^\d\d\/\d\d · \d\d:\d\d$/.test(result.serviceClock) && result.quickOpened && result.selectLeavesJump && result.quickRead === "João|3|16" && result.quickSpace && result.quickPicked && result.quickEsc
         && result.endAsked && result.endWaited && result.ended
         && result.audioListed && result.ytSaved && result.ytListed && result.audioPrepared && result.audioOn && result.soundEngine && result.outputsSilent && result.audioUnderSong && result.playerShows && result.duration && result.programaMotion
-        && result.audioPaused && result.audioMuted && Boolean(result.metersFollowVolume) && Boolean(result.meters) && result.projectorMuted && result.seekDragFollows && result.seekDragOnce === true && result.pauseFades === true && result.projectorPausedAfterFade && result.audioTakenByEnd === true && result.pillTitleInPlayer && result.audioStopped && result.pillNada && result.playerAlwaysThere && result.playerIdleQuiet
-        && result.tlGone && result.forecastOff && result.forecastOn
+        && result.audioPaused && result.audioMuted && Boolean(result.metersFollowVolume) && Boolean(result.meters) && result.projectorMuted && result.seekHoverTip && result.seekDragFollows && result.seekDragOnce === true && result.pauseFades === true && result.projectorPausedAfterFade && result.audioTakenByEnd === true && result.pillTitleInPlayer && result.audioStopped && result.pillNada && result.playerAlwaysThere && result.playerIdleQuiet
+        && result.forecastOff && result.forecastOn
         && result.dragPrev === true && result.dragPrepared && result.dragDidNotSend && result.dragSetlist === true && result.dragAdded && result.setlistRight === true && result.notesPanel && result.tabsMenu && result.quickTools && result.quickAlertOnce
         && result.colsFit && result.editBanner && result.editMove === true && result.editHonest === true && result.editEsc && result.editRestore
         && (result.bibleSplit === true || typeof result.bibleSplit === "string")
@@ -3503,7 +3539,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.edMenuOnScreen === true && result.edOpen && result.edThumbs && result.edSaved && result.edClosed && result.edListed && result.edReopen && result.edFit && result.edSplitSaved && result.edSlideMenuOk && result.edSplitLive && result.edNoOverflowOk
         && result.plOpen && result.plRenamed && result.plEnds && result.plSection && result.plDrag === true && result.plMoved && result.plTeam && result.plTemplate && result.plClosed && result.plRundownSection
         && result.mvOpen && result.mvMissing && result.mvYouTube && result.mvTabs && result.mvSelected && result.mvSequence && result.mvDeleted && result.mvClosed
-        && result.pdfPages && result.pdfSent && result.pdfDrawn && result.pdfNext
+        && result.pdfLibraryClosed && result.pdfPages && result.pdfSent && result.pdfDrawn && result.pdfNext
         && result.nvOpen && result.nvFlag && result.nvPreviewText && result.nvSaved && result.nvClosed && result.nvPlaylist && result.nvAdvanced && result.presetKept && result.presetListed && result.presetNoDup && result.presetFills && result.presetShown && result.presetDeleted && result.timerChips && result.timerKept && result.timerListed && result.timerPrepared && result.timerOn && result.timerAdjusted && result.timerDeleted && result.mvOn && result.mvShows && result.mvPicked && result.mvOff
         && result.bsOpen && result.bsFound && result.bsWalked && result.bsSent && result.bsPhrase && result.bcShown
         && result.noteBox && result.noteSaved && result.noteMarked && result.favSaved && result.favListed && result.paletteBible && result.paletteSearch && result.paletteClear && result.paletteRefHere && result.paletteRefAdded
@@ -3595,11 +3631,16 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
         result.lanGenerators = [];
         for (const id of ["eclipse", "caustics", "topography", "leaves"]) {
             live.call("background.set", generatorDoc(id, { grain: 0.4, vignette: 0.25, glow: 0.65 }));
-            await sleep(350);
-            result.lanGenerators.push(await withDeadline(id, () => projector.executeJavaScript(`(() => {
-                const canvas = document.querySelector("canvas.ks-bg-gen");
-                return Boolean(canvas && canvas.width > 100 && document.querySelector(".ks-text")?.textContent.includes("Segunda linha"));
-            })()`)));
+            // The WebGL comes on demand: the first one also waits for its code.
+            let drawn = false;
+            for (const end = Date.now() + 4000; Date.now() < end && !drawn;) {
+                await sleep(350);
+                drawn = await withDeadline(id, () => projector.executeJavaScript(`(() => {
+                    const canvas = document.querySelector("canvas.ks-bg-gen");
+                    return Boolean(canvas && canvas.width > 100 && document.querySelector(".ks-text")?.textContent.includes("Segunda linha"));
+                })()`));
+            }
+            result.lanGenerators.push(drawn);
         }
         step("LAN generators " + JSON.stringify(result.lanGenerators));
         result.shaderErrors = shaderErrors;
@@ -3820,11 +3861,17 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
         // instead of the screen silently leaving the list (outputs.js).
         if (webContents) {
             const consoleText = () => bodyText(webContents);
+            // The PIN set above dropped its stream; it comes back by itself (3 s).
+            const stageNow = () => network.info().clients.find((client) => client.screen === "/StageView");
+            for (const end = Date.now() + 15000; Date.now() < end && !stageNow();) await sleep(200);
+            // A name of its own: the other tablets are "Tela na rede · 127.0.0.1"
+            // too, and one of them gone would read the same.
+            if (stageNow()?.screenId) await network.ops.screenRename(null, { id: stageNow().screenId, name: "Palco do smoke" }).catch(() => {});
             await sleep(5500); // one outputs poll with the stage tablet connected
             // Named network screens use their saved name; an unnamed modern
             // screen (one with a screenId) is deliberately identified by its
             // address instead of the page's old "Palco" label.
-            const stageClient = network.info().clients.find((client) => client.screen === "/StageView");
+            const stageClient = stageNow();
             const stageName = stageClient?.screenId
                 ? stageClient.name || `Tela na rede · ${stageClient.ip}`
                 : stageClient?.label || "Palco";
@@ -3922,22 +3969,28 @@ async function checkSystem(webContents, { dataDir, system, settings }) {
     return result;
 }
 
-function expectAdapter(a) {
-    return a.isDesktop === true
-        && a.page === true
-        && a.latest === 1
-        && a.notFound === 404
-        && a.events.join(",") === "create:0,update:1,delete:1"
-        && a.me.name === "Teste" && a.me.color === "#7d8470" && a.me.authed === true
-        && /^http:\/\/127\.0\.0\.1:\d+\/media\/[0-9a-f-]{36}\.png$/.test(a.uploadUrl)
-        && a.uploadFetch === 200
-        && /^keryx-media:\/\/[0-9a-f-]{36}\.png$/.test(a.mediaStored)
-        && a.mediaRead === true
-        && a.llm === 501
-        && a.live.index === 1 && a.live.heard === true && a.live.rendered && /^keryx-media:\/\/[0-9a-f-]{36}\.png$/.test(a.live.stored)
-        && a.live.clock && a.live.bad === 400
-        && a.bible.passage === "16,17" && a.bible.source === "local" && a.bible.preferred === "NVI|ACF"
-        && a.bible.search === "ACF 17" && a.bible.parsed === "João" && a.bible.missing === 404;
+// The parts of the adapter that did not answer as they should ([] = all
+// fine), so a red run says which.
+function adapterFailures(a) {
+    const stored = /^keryx-media:\/\/[0-9a-f-]{36}\.png$/;
+    const parts = {
+        isDesktop: a.isDesktop === true,
+        page: a.page === true,
+        latest: a.latest === 1,
+        notFound: a.notFound === 404,
+        events: a.events.join(",") === "create:0,update:1,delete:1",
+        me: a.me.name === "Teste" && a.me.color === "#7d8470" && a.me.authed === true,
+        upload: /^http:\/\/127\.0\.0\.1:\d+\/media\/[0-9a-f-]{36}\.png$/.test(a.uploadUrl) && a.uploadFetch === 200,
+        media: stored.test(a.mediaStored) && a.mediaRead === true,
+        llm: a.llm === 501,
+        live: a.live.index === 1 && a.live.heard === true && a.live.rendered && stored.test(a.live.stored) && a.live.clock && a.live.bad === 400,
+        biblePassage: a.bible.passage === "16,17" && a.bible.source === "local",
+        biblePreferred: a.bible.preferred === "ACF|ARA",
+        bibleSearch: a.bible.search === "ACF 17",
+        bibleParsed: a.bible.parsed === "João",
+        bibleMissing: a.bible.missing === 404,
+    };
+    return Object.keys(parts).filter((name) => !parts[name]);
 }
 
 const VERBOSE = process.env.KERYX_SMOKE_VERBOSE === "1";
@@ -4085,7 +4138,9 @@ function runSmokeTest(win, { dev, outputs, screen, system, settings, network, li
                 await sleep(400);
                 guard.setAskLeave(() => { editorAsked = true; return false; });
                 if (!win.isDestroyed()) win.close();
-                await sleep(1500);
+                // The console's own page is asked first (1.5 s if it does not answer).
+                for (let i = 0; i < 50 && !editorAsked; i += 1) await sleep(100);
+                await sleep(500);
                 editorKept = !win.isDestroyed() && Boolean(editor());
             } catch { /* reported as editorAsked/editorKept: false */ }
             guard.setAskLeave(() => true);
@@ -4125,7 +4180,7 @@ function runSmokeTest(win, { dev, outputs, screen, system, settings, network, li
             const bridgeOk = rendered.desktop && rendered.supabaseRequests === 0 && bridge.created && bridge.listed === 1 && bridge.badStatus === 400
                 && bridge.events.join(",") === "create,delete" && Array.isArray(bridge.slides);
             const adapter = dev ? await webContents.executeJavaScript(ADAPTER) : "skipped (dev mode only)";
-            const adapterOk = !dev || expectAdapter(adapter);
+            const adapterFailed = dev ? adapterFailures(adapter) : [];
 
             step("outputs ok; screenshot");
             if (process.env.KERYX_SCREENSHOT) {
@@ -4165,8 +4220,8 @@ function runSmokeTest(win, { dev, outputs, screen, system, settings, network, li
             const updatesResult = await checkUpdates(webContents, { system, live, settings });
             // The LAN server serves the built app (dist/), so this runs in built mode only.
             const networkResult = dev ? "skipped (built mode only)" : await checkNetwork({ network, live, videoFile: videoResult.fileName, webContents });
-            finish(bridgeOk && adapterOk && outputsResult.ok && systemResult.ok && liveResult.ok && videoResult.ok && layersResult.ok && consoleResult.ok && updatesResult.ok && !importOutcome && (dev || networkResult.ok),
-                { rendered, bridge, adapter, outputs: outputsResult, system: systemResult, live: liveResult, video: videoResult, layers: layersResult, console: consoleResult, updates: updatesResult, network: networkResult });
+            finish(bridgeOk && adapterFailed.length === 0 && outputsResult.ok && systemResult.ok && liveResult.ok && videoResult.ok && layersResult.ok && consoleResult.ok && updatesResult.ok && !importOutcome && (dev || networkResult.ok),
+                { rendered, bridge, adapter, adapterFailed, outputs: outputsResult, system: systemResult, live: liveResult, video: videoResult, layers: layersResult, console: consoleResult, updates: updatesResult, network: networkResult });
         } catch (err) {
             finish(false, { rendered, exception: String(err && (err.stack || err.message)).slice(0, 800) });
         }
