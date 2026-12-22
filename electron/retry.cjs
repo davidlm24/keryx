@@ -6,9 +6,17 @@
 const BUSY = new Set(["EPERM", "EBUSY", "EACCES"]);
 const isBusy = (err) => Boolean(err && BUSY.has(err.code));
 
-const cell = new Int32Array(new SharedArrayBuffer(4));
-// Holds this thread for `ms`: only for the few short waits below.
-const pause = (ms) => { Atomics.wait(cell, 0, 0, ms); };
+// Holds this thread for `ms`: only for the few short waits below. A process
+// that may not sleep this way counts the time instead: the error to report is
+// the file's, never this one's.
+const pause = (ms) => {
+    try {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    } catch {
+        const until = Date.now() + ms;
+        while (Date.now() < until);
+    }
+};
 
 // fn() -> its value, called again after each of `waits` (ms) while the file is
 // held; any other error, or the last one, is thrown.

@@ -120,11 +120,23 @@ function createSettings(file, log = () => {}, { waits = WAITS, readWaits = READ_
 
     return {
         get(key, fallback) {
-            return key in data ? data[key] : fallback;
+            return data[key] === undefined ? fallback : data[key];
         },
         // Throws when it did not reach the disk; the value is kept, and saved
         // as soon as the disk takes it.
         set(key, value) {
+            const seen = blind ? JSON.stringify(data[key]) : null;
+            const wasBlind = blind;
+            data[key] = value;
+            dirty = true;
+            save();
+            // The file opened only inside this save, and what it holds won
+            // over the value: put back when it is what the caller had seen,
+            // else said, for a change made over other values would undo them.
+            if (!wasBlind || JSON.stringify(data[key]) === JSON.stringify(value)) return;
+            if (JSON.stringify(data[key]) !== seen) {
+                throw Object.assign(new Error("Os ajustes deste computador só foram lidos agora. Confira e tente de novo."), { status: 503 });
+            }
             data[key] = value;
             dirty = true;
             save();

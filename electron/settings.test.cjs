@@ -38,6 +38,11 @@ test("what is set is read back, now and after a restart; a missing file is a fir
     assert.equal(again.recovered(), null);
     assert.deepEqual(logs, []);
     assert.equal(fs.existsSync(`${file}.tmp`), false);
+    // Cleared: the default again, as before the first time.
+    s.set("machine", undefined);
+    assert.deepEqual(s.get("machine", {}), {});
+    s.set("machine", null);
+    assert.equal(s.get("machine", {}), null, "null is a value");
 });
 
 test("a rename refused for a moment (the antivirus reading the file) is tried again at once (DEZ-040)", (t) => {
@@ -145,6 +150,29 @@ test("a file that cannot be read is never written over: what it holds wins once 
     await sleep(60);
     assert.deepEqual(s.get("outputs"), { "/StageView": {} });
     assert.deepEqual(onDisk(file), { outputs: { "/StageView": {} }, lastVersion: "0.2.38", network: { pin: "1234" } });
+});
+
+// The change was made over the defaults, or the copy, not over the file.
+test("a file that opens only inside a change: the change goes in when it was made over what the file holds, else it is refused, never dropped in silence", (t) => {
+    const file = tempFile();
+    fs.writeFileSync(file, JSON.stringify({ outputs: { "/StageView": {} }, zoom: 1.1 }));
+    fs.writeFileSync(`${file}.bak`, JSON.stringify({ outputs: {}, zoom: 1.1 }));
+    let held = true;
+    failing(t, "readFileSync", "EBUSY", () => held);
+    const slow = { ...quick, retryMs: [60_000] };
+    const outputs = createSettings(file, () => {}, slow);
+    const zoom = createSettings(file, () => {}, slow);
+    const fresh = createSettings(file, () => {}, slow);
+    held = false;
+    assert.throws(() => outputs.set("outputs", { "/Projection": {} }), /tente de novo/);
+    assert.deepEqual(outputs.get("outputs"), { "/StageView": {} }, "what is there is what the operator sees next");
+    assert.deepEqual(onDisk(file).outputs, { "/StageView": {} });
+    outputs.set("outputs", { "/StageView": {}, "/Projection": {} });
+    assert.deepEqual(onDisk(file).outputs, { "/StageView": {}, "/Projection": {} });
+    zoom.set("zoom", 1.25);
+    assert.equal(onDisk(file).zoom, 1.25, "the copy said the same as the file");
+    fresh.set("lastVersion", "0.2.39");
+    assert.equal(onDisk(file).lastVersion, "0.2.39", "the file had nothing under it");
 });
 
 test("the bell says what happened to the settings, once there is something to say", () => {

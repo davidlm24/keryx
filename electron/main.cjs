@@ -527,6 +527,7 @@ function createMainWindow(settings) {
     // not a crash, so neither the watchdog nor the next start brings anything back.
     mainWindow.on("session-end", () => {
         if (live) live.flush();
+        if (appSettings) appSettings.flush();
         if (runMarker) runMarker.clear();
     });
     mainWindow.loadURL(appUrl + START_PATH).catch((err) => {
