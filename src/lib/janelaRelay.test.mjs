@@ -118,6 +118,27 @@ test("a dock panel in a window of its own (Painéis em janela): its messages, ea
     assert.equal(checkMessage({ type: "panel.close", module: "lib" }, "janela"), null);
 });
 
+test("a panel called back while a page is open there: its window says it asks, or that it stays (DEZ-175)", () => {
+    assert.deepEqual(checkMessage({ type: "panel.keep", module: "abas", asking: true }, "janela"), { type: "panel.keep", module: "abas", asking: true });
+    assert.ok(checkMessage({ type: "panel.keep", module: "abas" }, "janela"));
+    assert.equal(checkMessage({ type: "panel.keep", module: "programa" }, "janela"), null);
+    assert.equal(checkMessage({ type: "panel.keep", module: "abas", asking: "yes" }, "janela"), null);
+    assert.equal(checkMessage({ type: "panel.keep", module: "abas" }, "console"), null, "only the window knows");
+});
+
+test("a send the console refused is answered to the window that asked (DEZ-182)", () => {
+    assert.deepEqual(checkMessage({ type: "stage.send", stage, by: "w1" }, "janela"), { type: "stage.send", stage, by: "w1" });
+    assert.ok(checkMessage({ type: "stage.send", stage, keepPrev: true, by: "w1" }, "janela"));
+    assert.ok(checkMessage({ type: "prev.send", by: "w1" }, "janela"));
+    assert.ok(checkMessage({ type: "prev.send" }, "janela"), "a page from before the answer existed");
+    assert.equal(checkMessage({ type: "prev.send", by: 7 }, "janela"), null);
+    assert.equal(checkMessage({ type: "stage.send", stage, by: "" }, "janela"), null);
+    assert.ok(checkMessage({ type: "console.refused", to: "w1", message: "Telas travadas." }, "console"));
+    assert.equal(checkMessage({ type: "console.refused", message: "Telas travadas." }, "console"), null, "to one window, never to all");
+    assert.equal(checkMessage({ type: "console.refused", to: "w1", message: "" }, "console"), null);
+    assert.equal(checkMessage({ type: "console.refused", to: "w1", message: "Telas travadas." }, "janela"), null);
+});
+
 test("Camadas, Temas and the Slides in a window, and Esc there (Painéis em janela, PR 2)", () => {
     assert.ok(checkMessage({ type: "panel.closed", module: "camadas" }, "janela"));
     assert.ok(checkMessage({ type: "layout.patch", patch: { temasThumb: "large", temasNames: false } }, "janela"));

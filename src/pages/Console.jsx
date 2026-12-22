@@ -13,7 +13,7 @@ import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from 
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
 import { camadasAddItems } from "@/components/console/camadasMenu";
-import { canDetach, isDetached, detachedList, detachModule, attachModule, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
+import { canDetach, isDetached, detachedList, detachModule, attachModule, panelTitle, panelQuery, panelWindowName, PANEL_WINDOW_FEATURES } from "@/lib/console/detach";
 import "@ds/tokens.css";
 import "@ds/components/bundle.css";
 import "@/components/console/console.css";
@@ -1868,14 +1868,26 @@ export default function Console() {
     // in the Prévia or on air runs here, through the console's own Prévia,
     // sendStage (the history, the log) and songSaved; read through a ref,
     // the latest state. They hear what the Prévia holds now.
+    // What a detached window sends: refused, the reason is said here and in
+    // that window, where the hand is (console.refused, DEZ-182).
+    const refuseTo = (by, message) => { if (by) relaySend("console", "console.refused", { to: by, message }); };
+    const sendFor = async (by, stage, opts) => {
+        let why = null;
+        if (!stage) why = { message: "Nada na prévia." };
+        else if (await sendStage(stage, { ...opts, why: (b) => { why = b; } })) return;
+        if (!why?.message) return;
+        c.say(why.message);
+        refuseTo(by, why.message);
+    };
     const relayRun = (m) => {
         // A training lost to a reload: its question first (onKey does the same).
+        if (relayHeld(m.type, c.lostTraining)) refuseTo(m.by, "O console pergunta se volta ao treino: responda lá primeiro.");
         if (relayHeld(m.type, c.lostTraining)) return;
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
-            case "stage.send": sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
-            case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
+            case "stage.send": sendFor(m.by, m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
+            case "prev.send": sendFor(m.by, c.prev); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
             case "setlist.media": {
@@ -1897,6 +1909,14 @@ export default function Console() {
             case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
+            // A page there has changes not saved: its window comes forward to
+            // ask, and the panel stays in it when the answer is Continuar.
+            case "panel.keep":
+                if (m.asking) { if (window.keryxDesktop?.janela) openPanelWindow(m.module); break; }
+                openedPanels.current.add(m.module);
+                if (!isDetached(layout, m.module)) setLayout(detachModule(layout, m.module));
+                c.say(`${panelTitle(m.module)} continua na janela: a página aberta lá tem mudanças não salvas.`);
+                break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
             case "autoplay.cancel": autoplay.cancel(); break;
             // Esc in a panel's window with nothing open there (D4 = A): this

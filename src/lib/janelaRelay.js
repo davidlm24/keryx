@@ -42,10 +42,14 @@ export const JANELA_MESSAGES = {
     // Enviar ao ar: the stage goes to the Prévia and on air (sendStage).
     // On air, the console's Prévia left as it is (only the item it holds
     // leaves it when that is the one sent). keepPrev: a detached Setlist's
-    // Item anterior / Próximo item, as the console's footer.
-    "stage.send": { from: "janela", ok: (m) => isStage(m.stage) && (m.keepPrev === undefined || typeof m.keepPrev === "boolean") },
+    // Item anterior / Próximo item, as the console's footer. by: the window
+    // that asks, which hears why when the console refuses (console.refused).
+    "stage.send": { from: "janela", ok: (m) => isStage(m.stage) && (m.keepPrev === undefined || typeof m.keepPrev === "boolean") && (m.by === undefined || isId(m.by)) },
     // Enter in a detached Escola bíblica: what the console's Prévia holds goes on air.
-    "prev.send": { from: "janela", ok: () => true },
+    "prev.send": { from: "janela", ok: (m) => m.by === undefined || isId(m.by) },
+    // Why it did not go (telas travadas, a file still coming…), to the window
+    // that asked: the console's own toast is on another monitor (DEZ-182).
+    "console.refused": { from: "console", ok: (m) => isId(m.to) && typeof m.message === "string" && m.message.length > 0 },
     // ↑ / ↓ there: the Prévia's selection walks the slides (as the console's keys).
     "prev.step": { from: "janela", ok: (m) => m.d === 1 || m.d === -1 },
     // A song saved in a detached Editor de música (songSaved: the Prévia and
@@ -94,6 +98,10 @@ export const JANELA_MESSAGES = {
     // The module went back to the console (Ver, Restaurar, Voltar ao
     // console): its window closes.
     "panel.close": { from: "console", ok: (m) => isModule(m.module) },
+    // Its window has a page open over the panel with changes not saved: it
+    // asks there first (asking: the console brings it forward), and on
+    // "Continuar" the panel stays in that window (DEZ-175).
+    "panel.keep": { from: "janela", ok: (m) => isModule(m.module) && (m.asking === undefined || typeof m.asking === "boolean") },
     // The modules the console has placed (its dock, a window of their own
     // included): a detached Camadas shows the themes when Temas is in the
     // tray, a detached Slides its No ar · Prévia tabs when No ar is.
