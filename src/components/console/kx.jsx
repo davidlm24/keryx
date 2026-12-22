@@ -154,6 +154,9 @@ export function WinBar({ title, sub, tabs, tools, actions, detach }) {
             {tabs && <WinTabs {...tabs} />}
             {tools && <span className="win-tools kx-win-tools">{tools}</span>}
             <span className="win-gap kx-win-gap" />
+            {/* The console is in modo treino: this window still shows the real
+                screens (owner 2026-12-22, mark 33 = A; Janela.jsx). */}
+            {w.training && <b className="train-tag kx-warn" title={w.training}>TREINO</b>}
             {actions}
             {onDetach && <IconBtn name="external" title="Destacar em janela: esta página numa janela própria, para usar vendo outra tela" onClick={onDetach} />}
             {!w.systemFrame && <IconBtn name="x" title="Fechar · Esc" onClick={w.onCloseAll} />}

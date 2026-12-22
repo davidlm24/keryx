@@ -19,6 +19,15 @@ export function songInfoSummary(song, step = 0) {
     return [...(who.length ? who : ["sem artista nem tom"]), String(song?.musician_notes || "").trim() ? "com notas" : "", size].filter(Boolean).join(" · ");
 }
 
+// Song editor › Slides, "Marcas" (owner 2026-12-22, mark 33 = A): how many
+// slides of a song that goes on by its marks have no time of their own (they
+// come in at an estimate). `starts`: each slide's marked time or null;
+// `advance`: followModeOf. "" when there is nothing to say.
+export function unmarkedSay(starts = [], advance = "off") {
+    const n = advance === "marks" ? starts.filter((t) => !Number.isFinite(t)).length : 0;
+    return n ? `${plural(n, "slide", "slides")} sem tempo marcado` : "";
+}
+
 // Notice editor › Texto na tela: size · font · effect as the editor names them.
 // `sizes`/`effects` are the editor's [value, label] option lists.
 export function noticeTextSummary(draft, sizes = [], effects = []) {

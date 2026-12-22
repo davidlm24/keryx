@@ -27,7 +27,8 @@ import { menuItem } from "@/lib/console/menuLabels";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { usePrefs } from "@/hooks/useUser";
 import { END_ACTIONS, END_LABEL, END_ICON, END_TIP, endChoice, NO_DURATION, gapOf, gapLabel, pauseWord, GAPS } from "@/lib/console/autoplay";
-import { isYouTubeRow, linkNote } from "@/lib/youtubeLinks";
+import { isYouTubeRow } from "@/lib/youtubeLinks";
+import { itemWarn } from "@/lib/console/cultoFiles";
 import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { editsInWindow } from "@/lib/console/mediaEdit";
 
@@ -298,7 +299,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const versions = syncedSongsForMedia(linked, songs);
                 const song = it.type === "SONG" ? songs.find((s) => s.id === it.contentId) : versions.length === 1 ? versions[0] : null;
                 const summary = versions.length > 1 ? "Escolher letra" : playbackSummary(song);
-                const ytWarn = linkNote(linked) ? "não toca pelo YouTube · Baixar para a Mídia" : "";
+                const warn = itemWarn(it, linked);
                 // The versions of its playback (V3 = A): the tag only off the default, the choice in its menu.
                 const vers = itemTakes(it, { songs, media });
                 return (
@@ -307,8 +308,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                         className={chip ? "has-cd" : ""}
                         icon={typeIcon(it.type)}
                         title={it.title || typeLabel(it.type)}
-                        meta={ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ")}
-                        metaClass={ytWarn ? "kx-warn" : ""}
+                        meta={warn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ")}
+                        metaClass={warn ? "kx-warn" : ""}
                         state={`${state} ${ms.has(it.id) ? "is-marked" : ""}`}
                         lead={ms.picking ? <RowMark /> : null}
                         onClick={(e) => { if (!ms.click(it.id, e)) onPrepare(it, i); }}

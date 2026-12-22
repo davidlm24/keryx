@@ -36,11 +36,13 @@ export const ORIGINS = ["keryx", "own", "media"];
 // Every background with its settings: bundled ({ id, url, category, name? })
 // then the church's images and videos ({ id, url, title, origin? }), each
 // { source, url, name, category, dim (0-0.9 or null), blur (px or null),
-// hidden (excluído), favorite, pref, origin, mediaId }.
+// hidden (excluído), favorite, pref, origin, mediaId }, and `missing: true`
+// when its file is gone (owner 2026-12-22, mark 33: it stays in the library,
+// saying so, with Localizar… — it left without a word, DEZ-371).
 export function backgroundList({ bundled = [], images = [], videos = [], prefs = [] }) {
     const bySource = new Map(prefs.filter((p) => p?.source).map((p) => [p.source, p]));
     // `thumb`: the small copy a tile draws (owner 2026-10-23), else the file.
-    const entry = (source, url, name, category, kind, origin, mediaId = null, thumb = null) => {
+    const entry = (source, url, name, category, kind, origin, mediaId = null, thumb = null, missing = false) => {
         const pref = bySource.get(source) || null;
         const dim = clamp(pref?.dim_pct, DIM_PCT);
         return {
@@ -51,15 +53,16 @@ export function backgroundList({ bundled = [], images = [], videos = [], prefs =
             blur: clamp(pref?.blur_px, BLUR_PX),
             hidden: Boolean(pref?.hidden),
             favorite: Boolean(pref?.favorite),
+            ...(missing ? { missing: true } : {}),
         };
     };
     const all = [
         ...bundled.map((b, i) => entry(`bundled:${b.id}`, b.url, b.name || `Fundo ${i + 1}`, b.category || "Outros", "image", "keryx", null, b.thumb)),
-        ...images.map((m) => entry(sourceOf(m.url), m.url, m.title || "Imagem", OWN_IMAGES, "image", m.origin || "own", m.id ?? null, m.thumb)),
+        ...images.map((m) => entry(sourceOf(m.url), m.url, m.title || "Imagem", OWN_IMAGES, "image", m.origin || "own", m.id ?? null, m.thumb, m.missing)),
         // The church's own clips (local files): the Fundo layer plays them
         // looping and muted; never the idle screen or an item's own
         // background, which only take pictures.
-        ...videos.map((m) => entry(sourceOf(m.url), m.url, m.title || "Vídeo", OWN_VIDEOS, "video", m.origin || "own", m.id ?? null)),
+        ...videos.map((m) => entry(sourceOf(m.url), m.url, m.title || "Vídeo", OWN_VIDEOS, "video", m.origin || "own", m.id ?? null, null, m.missing)),
     ];
     // One entry per source: a Mídia image that is a bundled file (added from
     // the factory list, or by its Unsplash URL) or listed twice is the same
@@ -90,7 +93,8 @@ export function backgroundActions(b) {
 
 // The whole right click: Usar first, but not in the library opened to manage
 // (Fundos), where nothing waits for the answer: it closed and applied nothing.
-export const tileActions = (b, { manage = false } = {}) => [...(manage ? [] : ["use"]), ...backgroundActions(b)];
+// One whose file is gone is found again (Localizar…) before it is used.
+export const tileActions = (b, { manage = false } = {}) => [...(b?.missing ? ["locate"] : manage ? [] : ["use"]), ...backgroundActions(b)];
 
 // One change to a background's settings: its BackgroundPref row is created
 // the first time (once, even when two changes race: `creating` keeps the

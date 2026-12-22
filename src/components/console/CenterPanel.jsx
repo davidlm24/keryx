@@ -26,6 +26,7 @@ import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
 import { teacherNotes } from "@/lib/console/school";
 import { sendBlock } from "@/lib/console/sendBlock";
+import { noPlaybackLine, noPlaybackSay } from "@/lib/console/songStage";
 
 export { captionParts, previewDoc };
 
@@ -294,8 +295,9 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}
                 {prev && (
                     <div className="prev-foot">
-                        {notShowing.length > 0 && (
+                        {(notShowing.length > 0 || prev.noPlayback) && (
                             <div className="kx-prev-warn" role="status">
+                                {prev.noPlayback && <span className="kx-prev-warn-l"><Icon name="warn" size={12} /><span className="kx-prev-warn-t kx-warn" title={noPlaybackSay(prev)}>{noPlaybackLine(prev)}</span></span>}
                                 {notShowing.map((o) => (
                                     <span key={o.page} className="kx-prev-warn-l">
                                         <Icon name="warn" size={12} />

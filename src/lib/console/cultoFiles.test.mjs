@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote, markLost, lostBetween, askedWhile, comingFiles } from "./cultoFiles.js";
+import { isLocalMedia, fileState, blockWord, setlistFiles, goneItems, goneSay, goneNote, itemWarn, markLost, lostBetween, askedWhile, comingFiles } from "./cultoFiles.js";
 import { neighbours } from "./setlist.js";
 import { nextPlayable } from "./autoplay.js";
 
@@ -67,6 +67,10 @@ test("a Setlist item whose content was deleted, judged only by a list that was r
     assert.deepEqual(goneItems(items, { ...lists, read: { ...read, pieces: false, materials: false } }).map((it) => it.title), ["Jardim", "Vinheta"]);
     assert.deepEqual(goneItems(items, lists), [], "nothing read yet: no false alarm while KERYX opens");
     assert.equal(goneSay(items[1]), "“Jardim” não existe mais no KERYX: troque ou tire o item da setlist.");
+    // The Setlist's row says it in its second line too (mark 33).
+    assert.equal(itemWarn(markLost(items, { ...lists, read })[1], null), "Não existe mais no KERYX");
+    assert.equal(itemWarn(items[0], null), "");
+    assert.equal(itemWarn(items[4], { type: "video", file_url: "https://youtu.be/dQw4w9WgXcQ", youtube_state: "blocked" }), "não toca pelo YouTube · Baixar para a Mídia");
     assert.equal(goneNote([]), "");
     assert.equal(goneNote([items[1]]), " “Jardim” não existe mais no KERYX: troque ou tire o item.");
     assert.equal(goneNote([items[1], items[2]]), " “Jardim” e “Retiro” não existem mais no KERYX: troque ou tire os itens.");

@@ -10,12 +10,11 @@ import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
 import { usePackages } from "./packages";
-import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepeats, rememberMadeHere } from "@/lib/mediaImport";
-import { mediaLength } from "@/lib/mediaLength";
+import { importMediaFiles, importSummary, mediaFromYouTube, pickRepeats } from "@/lib/mediaImport";
 import { useDropTarget } from "./FileDrop";
 import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
-import { locatedPatch, locatedSay } from "@/lib/console/mediaLocate";
+import { locateFile } from "./locateFile";
 import { playsInSequence } from "@/lib/presentation";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
@@ -309,17 +308,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
         if (!m || !file) return;
         // A row with versions: the file missing is its default's (MediaTakes.jsx).
         if (takesOf(m).length) { await takeActs.locate(m, defaultTake(m).id, file); return; }
-        try {
-            // A video that may freeze is refused here too (uploadFile).
-            const { file_url, codec } = await uploadFile(file);
-            const duration = m.type === "video" || m.type === "audio" ? await mediaLength(file_url) : 0;
-            const patch = locatedPatch(m, { file_url, codec, duration });
-            // The songs, avisos, themes, cultos… that name the lost file follow it.
-            const { moved } = await keryx.entities.Media.relocate(m.id, patch, { from: m.file_url, to: file_url });
-            // Its pages are made again now, with something on air too, as those of a PDF sent here.
-            if (m.type === "pdf") rememberMadeHere(m.id);
-            c.say(locatedSay(m.title, moved));
-        } catch (err) { fail(err); }
+        try { await locateFile(m, file, c.say); } catch (err) { fail(err); }
     };
     // A file's length, read once from the file itself when the row has none.
     const learn = (m, seconds) => { if (!m.duration && Number.isFinite(seconds) && seconds > 0) keryx.entities.Media.update(m.id, { duration: Math.round(seconds) }).catch(() => {}); };

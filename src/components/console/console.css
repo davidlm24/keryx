@@ -782,7 +782,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* One tighter line (A4 = A, 2026-11-14): 32 px with 24 px controls, the hint only in the title's tooltip, Divisão a menu; it still wraps only when it must. */
 /* O modo treino (quadro 1 = C): one line, as the edit banner. */
 .console .train-banner { min-height: 32px; gap: var(--space-2); }
-.console .train-banner .train-tag { letter-spacing: 0.06em; }
+.console .train-tag { flex: none; letter-spacing: 0.06em; }
 .console .arr-banner { height: auto; min-height: 32px; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding-block: 2px; }
 /* J3 = A (2026-12-08): what does not fit wraps inside the body; Restaurar and
    Concluir stay at the right end of the first line. */

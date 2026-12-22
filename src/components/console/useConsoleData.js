@@ -207,9 +207,10 @@ export function useBackgrounds() {
         return [...lib.backgroundMedia.map((m) => [m, "own"]), ...lib.media.filter((m) => set.has(sourceOf(m.file_url))).map((m) => [m, "media"])];
     }, [lib.backgroundMedia, lib.media, prefs]);
     return useMemo(() => {
-        // A file the sync is still bringing stays listed (the tile says Baixando…).
-        const of = (type) => media.filter(([m]) => m.type === type && m.file_url && (!m.missing || m.syncing) && !(type === "video" && /youtu/.test(m.file_url)))
-            .map(([m, origin]) => ({ id: m.id, url: m.file_url, title: m.title, origin, thumb: m.type === "image" ? tileUrl(m) : null }));
+        // A file the sync is still bringing stays listed (the tile says Baixando…),
+        // and one that is gone too (Arquivo não encontrado, with Localizar…).
+        const of = (type) => media.filter(([m]) => m.type === type && m.file_url && !(type === "video" && /youtu/.test(m.file_url)))
+            .map(([m, origin]) => ({ id: m.id, url: m.file_url, title: m.title, origin, thumb: m.type === "image" ? tileUrl(m) : null, missing: Boolean(m.missing && !m.syncing) }));
         return backgroundList({ bundled: BUNDLED, images: of("image"), videos: of("video"), prefs });
     }, [media, prefs]);
 }
