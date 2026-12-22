@@ -4,9 +4,9 @@ import { Btn, IconBtn } from "./kx";
 import Icon from "./Icon";
 import { useDialogFocus } from "./useDialogFocus";
 import { useBibleEditions } from "./useBibleEditions";
-import { usePrefs, updateUser } from "@/hooks/useUser";
+import { usePrefs, getUser, updateUser } from "@/hooks/useUser";
 import { editionCredit } from "@/lib/bibleEditions";
-import { setupRows, chosenWords, defaultAfterSetup } from "@/lib/console/bibleSetup";
+import { setupRows, chosenWords, versionAfterSetup } from "@/lib/console/bibleSetup";
 
 // Bíblias neste computador (owner 2026-10-27, "as mais usadas, instaladas
 // sozinhas"; the owner's pick C): the first time KERYX opens on a computer
@@ -28,7 +28,7 @@ export default function BibleSetupDialog({ open, first = false, setup, say, onCl
     const [busy, setBusy] = useState(false);
     const boxRef = useRef(null);
     useDialogFocus(boxRef, open);
-    const rows = useMemo(() => setupRows(editions, setup?.state), [editions, setup?.state]);
+    const rows = useMemo(() => setupRows(editions, setup?.state, prefs.bible_version), [editions, setup?.state, prefs.bible_version]);
     // The ticks start as the rows say each time it opens.
     useEffect(() => {
         if (!open) return;
@@ -59,9 +59,9 @@ export default function BibleSetupDialog({ open, first = false, setup, say, onCl
         try {
             const chosen = rows.filter((r) => ticked.has(r.id)).map((r) => r.id);
             const st = await setup.choose(chosen);
-            // The version in use follows the answer when the church left it out.
-            const def = defaultAfterSetup(prefs.bible_version, chosen, st?.installed || {});
-            if (def) updateUser({ bible_version: def }).catch(() => {});
+            // This computer's version follows the answer while the church has none.
+            const patch = versionAfterSetup(getUser(), prefs.bible_version, chosen, st?.installed || {});
+            if (patch) updateUser(patch).catch(() => {});
             say?.(chosenWords(n, typeof navigator === "undefined" || navigator.onLine !== false));
             onClose();
         } catch (err) {

@@ -469,6 +469,34 @@ test("meta: this database's own bookkeeping, JSON values, the computer's id not 
     assert.equal(s.outbox().length, 0, "nothing in the outbox");
 });
 
+test("the Bible question answered on a new computer never changes the church's version (DEZ-054)", async () => {
+    const { versionAfterSetup } = await import("../../src/lib/console/bibleSetup.js");
+    const { prefsOf } = await import("../../src/lib/prefs/schema.js");
+    const me = (s) => s.call("User", "get", [PROFILE_ID]);
+    const answer = (s) => { const u = me(s); const patch = versionAfterSetup(u, prefsOf(u).bible_version, ["ARA", "ARC"]); if (patch) s.call("User", "update", [PROFILE_ID, patch]); };
+    const church = fresh();
+    church.call("User", "update", [PROFILE_ID, { bible_version: "NAA", church_name: "Igreja" }]);
+    // Answered before the join (it knows no version of the church's yet)…
+    const before = fresh();
+    answer(before);
+    assert.equal(prefsOf(me(before)).bible_version, "ARA");
+    before.snapshot();
+    church.applyRemote(before.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    // …and the church's wins there once it comes.
+    church.snapshot();
+    before.applyRemote(church.outbox());
+    assert.equal(prefsOf(me(before)).bible_version, "NAA");
+    // Answered after the join.
+    const after = fresh();
+    after.applyRemote(church.outbox());
+    after.setRecording(true);
+    answer(after);
+    church.applyRemote(after.outbox());
+    assert.equal(me(church).bible_version, "NAA");
+    assert.equal(prefsOf(me(after)).bible_version, "NAA");
+});
+
 test("snapshot: joining sends everything here, merging with what the others have", async () => {
     const a = fresh();
     const b = fresh();

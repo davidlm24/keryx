@@ -2042,6 +2042,9 @@
         "bible_version": {
           "type": "text"
         },
+        "bible_version_here": {
+          "type": "text"
+        },
         "bible_book_names": {
           "type": "text"
         },

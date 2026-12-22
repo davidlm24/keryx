@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup } from "./bibleSetup.js";
+import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup, versionAfterSetup } from "./bibleSetup.js";
 import { BIBLE_VERSIONS } from "../bibleBooks.js";
 import { editionList } from "../bibleEditions.js";
 
@@ -68,6 +68,23 @@ test("the line in Bíblias instaladas: downloading, waiting, given up, or nothin
     assert.deepEqual(setupLine({ ...base, done: ["NVI", "ARA", "ARC"], pending: ["NTLH"] }, false), { text: "Sem internet: NTLH baixa quando houver", tone: "info", retry: false });
     assert.deepEqual(setupLine({ ...base, done: ["NVI", "ARA", "ARC"], pending: [], failed: { NTLH: "HTTP 500" }, finished: true }), { text: "A NTLH não baixou: HTTP 500", tone: "warn", retry: true });
     assert.equal(setupLine({ ...base, done: DEFAULT_BIBLES, pending: [], finished: true }), null);
+});
+
+test("the church's version is ticked and on top, whatever the most used are", () => {
+    const rows = setupRows(BIBLE_VERSIONS, none, "NAA");
+    assert.deepEqual(rows.slice(0, 5).map((r) => [r.id, r.ticked]), [["NAA", true], ["NVI", true], ["ARA", true], ["ARC", true], ["NTLH", true]]);
+    assert.deepEqual(setupRows(BIBLE_VERSIONS, none, "NVI").map((r) => r.id), setupRows(BIBLE_VERSIONS, none).map((r) => r.id));
+    // An earlier answer without it stands; one of the church's own has no row.
+    assert.equal(setupRows(BIBLE_VERSIONS, { ...none, wanted: ["ARA"], pending: ["ARA"] }, "NAA").find((r) => r.id === "NAA").ticked, false);
+    assert.equal(setupRows(BIBLE_VERSIONS, none, "BKJ").length, BIBLE_VERSIONS.length);
+});
+
+test("the answer never changes the church's version: only this computer's, while the church has none", () => {
+    assert.equal(versionAfterSetup({ bible_version: "NAA" }, "NAA", ["NVI", "ARA"]), null);
+    assert.equal(versionAfterSetup({ bible_version: "NVI" }, "NVI", ["ARA"]), null);
+    assert.deepEqual(versionAfterSetup({ bible_version: null }, "NVI", ["ARA", "ARC"]), { bible_version_here: "ARA" });
+    assert.deepEqual(versionAfterSetup(null, "NVI", ["ARA"]), { bible_version_here: "ARA" });
+    assert.equal(versionAfterSetup({ bible_version: "" }, "NVI", ["NVI", "ARA"]), null);
 });
 
 test("the version in use after the answer", () => {

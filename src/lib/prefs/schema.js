@@ -118,6 +118,8 @@ export const PREF_FIELDS = {
 export function prefsOf(user) {
     const out = {};
     for (const [key, field] of Object.entries(PREF_FIELDS)) out[key] = field.normalize(user?.[key]);
+    // This computer's, while the church has none (bibleSetup.js).
+    if (!user?.bible_version) out.bible_version = PREF_FIELDS.bible_version.normalize(user?.bible_version_here);
     return out;
 }
 
