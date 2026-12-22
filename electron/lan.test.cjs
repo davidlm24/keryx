@@ -914,6 +914,71 @@ test("screens by their own id: the console sends one to a page, and it goes back
     await new Promise((r) => setTimeout(r, 100));
 });
 
+// DEZ-293: a PC with two TVs opens two windows of one browser, which share
+// the id kept in localStorage; each says its own &win= too.
+test("two windows of one browser: no page of the other's, each its own row; a TV turned on again is still sent back", async (t) => {
+    const { createScreens } = require("./screenDevices.cjs");
+    const f = await fixture();
+    const box = { saved: {} };
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: ["/Projection", "/StageView", "/LyricProjection"] });
+    const lan = createLanServer({ distDir: os.tmpdir(), mediaDir: os.tmpdir(), bundledDir: null, store: f.store, live: f.live, getConfig: () => f.cfg, screens, heartbeatMs: 30, sharedMs: 300 });
+    const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
+    t.after(() => { lan.stop(); f.lan.stop(); });
+    const ID = "pcdosalao0001";
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const open = async (screen, win, more = "") => {
+        const c = new AbortController();
+        const res = await fetch(`http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${ID}&win=${win}${more}`, { signal: c.signal });
+        await wait(20);
+        return { res, close: async () => { c.abort(); await wait(40); } };
+    };
+    const nav = (s) => s.includes("event: nav");
+    const [A, B, C] = ["janelaaaaaaa1", "janelabbbbbb2", "janelacccccc3"];
+
+    // One screen: the page picked is kept, and the same window reconnecting
+    // while its old stream is still open is still one screen.
+    let a = await open("/StageView", A, "&picked=1");
+    assert.equal(screens.get(ID).page, "/StageView");
+    const twice = await open("/Projection", A);
+    assert.match(await framesUntil(twice.res, nav), /"path":"\/StageView"/);
+    await twice.close();
+
+    // The TV turned on again before its dead stream was noticed: sent back
+    // to its page as soon as that one goes.
+    const rebooted = await open("/", B);
+    assert.doesNotMatch(await framesUntil(rebooted.res, nav, 100), /event: nav/);
+    await a.close();
+    await rebooted.close();
+    a = await open("/StageView", A);
+    const again = await open("/", B);
+    const told = framesUntil(again.res, nav, 1000);
+    await a.close();
+    assert.match(await told, /"path":"\/StageView"/);
+    await again.close();
+
+    // Two that stay: the second is never sent to the first's page.
+    a = await open("/StageView", A);
+    let b = await open("/LyricProjection", C, "&picked=1");
+    assert.equal(screens.get(ID).page, "/StageView", "nor is its page kept for both");
+    assert.doesNotMatch(await framesUntil(b.res, nav, 500), /event: nav/);
+    const rows = () => lan.clients().map((c) => [c.screen, c.screenId, c.sharedId]).sort();
+    assert.deepEqual(rows(), [["/LyricProjection", undefined, ID], ["/StageView", undefined, ID]], "each by its address and page");
+    assert.equal(screens.get(ID).page, "", "the page kept is nobody's");
+    assert.equal(lan.navigate(ID, "/Projection"), 0, "one order never moves both");
+    assert.equal(screens.get(ID).page, "");
+    // The browser reopened: whichever window comes first stays where it is.
+    await a.close();
+    await b.close();
+    b = await open("/LyricProjection", "janeladddddd4", "&picked=1");
+    a = await open("/StageView", "janelaeeeeee5");
+    assert.doesNotMatch(await framesUntil(b.res, nav, 100), /event: nav/);
+    assert.doesNotMatch(await framesUntil(a.res, nav, 100), /event: nav/);
+    assert.equal(screens.get(ID).page, "");
+    assert.equal(rows().length, 2);
+    await a.close();
+    await b.close();
+});
+
 // O Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired from the
 // Controle's card, no code; it runs only state and the slides of the item on
 // air, under the Controle's door.

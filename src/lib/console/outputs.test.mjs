@@ -344,3 +344,20 @@ test("network screens by their own id: changing the page keeps the row; its name
     const row = outputHealth({ outputs: [], seen, air: null }).rows.find((r) => r.screenId === "tvdopalco0001");
     assert.equal(row.name, "Tela na rede · 192.168.0.12");
 });
+
+// DEZ-293: two windows of one PC's browser, found to share one id.
+test("two windows on one PC: a row each, no false drop when they part, and the one that goes away is reported", () => {
+    const pc = (screen, more) => ({ ip: "192.168.0.30", screen, label: screen.slice(1), since: "a", ...more });
+    const id = "pcdosalao0001";
+    // At first, one row: they say the same id.
+    let seen = remember({}, { clients: [pc("/LyricProjection", { screenId: id, name: "TV do salão" })] }, at(19, 0));
+    const both = [pc("/LyricProjection", { sharedId: id }), pc("/StageView", { sharedId: id })];
+    seen = remember(seen, { clients: both }, at(19, 1));
+    seen = remember(seen, { clients: both }, at(19, 2));
+    assert.deepEqual(Object.keys(seen).sort(), both.map(netId).sort());
+    assert.equal(outputHealth({ outputs: [], seen }).rows.length, 2);
+    seen = remember(seen, { clients: [both[1]] }, at(19, 3));
+    seen = remember(seen, { clients: [both[1]] }, at(19, 3) + DROP_GRACE_MS);
+    assert.equal(seen[netId(both[0])].droppedAt, at(19, 3));
+    assert.equal(seen[netId(both[1])].droppedAt, null);
+});
