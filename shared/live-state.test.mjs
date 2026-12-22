@@ -915,6 +915,55 @@ test("the song's end: Fim fades its sound out and marks it ended (2026-11-12)", 
     assert.equal(applyOp(locked, "clear", { ended: true, soundFade: 3000 }, T0 + S).content, null);
 });
 
+// The song ends alone (audit DEZ-001): an aviso, a timer or a picture over it,
+// Tela preta and the Logo are the operator's, and the congregation is reading
+// them when the Fim comes.
+test("the song's Fim takes only the song: what covers it, Tela preta and Logo stay (DEZ-001)", () => {
+    const wall = ["background.default", { background: { kind: "color", value: "#112233" } }];
+    const own = ["background.set", { kind: "color", value: "#445566" }];
+    const show = ["content.show", { title: "Canção", slides: [{ text: "um", start: 2 }], ends: { url: "/a.mp3", at: 200, fade: 4 }, follow: { source: "audio", url: "/a.mp3" } }];
+    const song = [wall, own, ["audio.show", { url: "/a.mp3" }], show];
+    const fim = (s) => applyOp(s, "clear", { fade: 300, ended: true, soundFade: 4000 }, T0 + 200 * S);
+    const over = (...ops) => { const s = run([...song, ...ops]); return [s, fim(s)]; };
+    const songGone = (end) => {
+        assert.deepEqual([end.content, end.audio], [null, null], "the song and its sound go");
+        assert.deepEqual([end.leaving[0].layer, end.leaving[0].until - end.leaving[0].at], ["audio", 4000]);
+        assert.equal(end.ended.url, "/a.mp3");
+    };
+    // An aviso: it stays, and the papel de parede waits under it.
+    const [aviso, afterAviso] = over(["communication.show", { item: { type: "text", text: "Culto às 19h" } }]);
+    songGone(afterAviso);
+    assert.equal(afterAviso.communication, aviso.communication);
+    assert.equal(afterAviso.background.value, "#112233");
+    assert.equal(afterAviso.history, aviso.history, "the song went into the history when the aviso covered it");
+    // A timer goes on counting, over the Fundo it was sent with.
+    const [timer, afterTimer] = over(["background.set", { kind: "color", value: "#778899" }], ["tool.show", { mode: "timer", durationMs: 300000 }]);
+    songGone(afterTimer);
+    assert.equal(afterTimer.tool, timer.tool);
+    assert.equal(afterTimer.background.value, "#778899");
+    // A picture, and a clip of its own on the video channel.
+    const [pic, afterPic] = over(["media.show", { kind: "image", url: "/foto.png" }], ["video.show", { kind: "video", url: "/outro.mp4", transition: { mode: "mix" } }]);
+    songGone(afterPic);
+    assert.deepEqual([afterPic.media, afterPic.video], [pic.media, pic.video]);
+    // Tela preta and the Logo hold; the song goes from under them.
+    for (const mode of ["black", "logo"]) {
+        const [, end] = over(["screen.set", { mode }]);
+        songGone(end);
+        assert.equal(end.screen, mode);
+        assert.equal(end.background.value, "#112233");
+        assert.equal(end.history[0].layer, "content");
+    }
+    // The song's own media on the projector goes with it.
+    const [, clip] = over(["media.show", { kind: "video", url: "/a.mp3", transition: { mode: "cut" } }]);
+    assert.deepEqual([clip.media, clip.content, clip.ended.layer], [null, null, "media"]);
+    // A late Fim, with something else in the song's place, ends nothing.
+    const [later] = over(["content.show", { kind: "bible", title: "João 3", slides: [{ text: "16" }] }]);
+    assert.equal(fim(later), later);
+    // Esc is as it was: everything goes.
+    const esc = applyOp(run([...song, ["communication.show", { item: { text: "Aviso" } }], ["screen.set", { mode: "black" }]]), "clear", { fade: 300 }, T0 + S);
+    assert.deepEqual([esc.communication, esc.content, esc.audio, esc.screen], [null, null, null, "show"]);
+});
+
 test("a playback or video: moving the slide seeks the media, the marks never move (2026-11-10)", () => {
     let s = run([["content.show", { ...timed, follow: { source: "audio", url: "/a.mp3" } }], ["audio.show", { url: "/a.mp3" }]]);
     // At 12 s the operator jumps to "três" (30 s): the playback goes to 30 s.

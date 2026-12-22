@@ -463,13 +463,14 @@ export function useConsole() {
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
-    // something on air is what the lock refuses.
-    const undoEnd = useCallback(async (before, endedAt) => {
+    // something on air is what the lock refuses. `kept`: what a song's Fim
+    // left on air (undoEndOps).
+    const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            for (const [op, args] of undoEndOps(before, endedAt)) await liveOp(op, args);
+            for (const [op, args] of undoEndOps(before, endedAt, kept)) await liveOp(op, args);
             // A fundo musical never stopped: only what left came back.
-            say(before?.audio && !before.audio.bed ? "Projeção e música de volta." : "Projeção de volta.");
+            say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
         } catch { /* liveOp said why */ }
     }, [locked, liveOp, say]);
 
@@ -485,13 +486,16 @@ export function useConsole() {
         const before = liveRef.current || live;
         let after;
         try { after = await callOp("clear", ended ? endArgs(before) : undefined); } catch (err) { if (by) throw err; return; }
+        // A Fim that arrived late (something else is on air already) ended nothing.
+        if (ended && after?.content) return;
         keepLast(before, after);
         // A fundo musical plays on through Esc (owner 2026-12-01): the toast says so.
         const what = before?.audio?.bed ? "projeção encerrada; o fundo musical continua." : before?.audio ? "projeção encerrada e música parada." : "projeção encerrada.";
         const message = ended ? END_SAY : by ? `${by}: ${what}` : what[0].toUpperCase() + what.slice(1);
         const endedAt = after?.updatedAt;
-        const undo = undoEndOps(before, endedAt).length > 0;
-        if (undo) say(message, { label: "Desfazer", undo: true, air: true, run: () => undoEnd(before, endedAt) });
+        const kept = ended ? after : null;
+        const undo = undoEndOps(before, endedAt, kept).length > 0;
+        if (undo) say(message, { label: "Desfazer", undo: true, air: true, run: () => undoEnd(before, endedAt, kept) });
         else say(message);
         // Whether Desfazer can put it back (the controle remoto says so).
         return undo;

@@ -74,6 +74,31 @@ test("an aviso or a tool over the song comes back over it", () => {
     assert.equal(back.content.title, "Canto");
 });
 
+// The song's Fim leaves on air what is not the song's (audit DEZ-001): its
+// Desfazer puts back the song alone, under what covers it.
+test("Desfazer of a song's Fim: the song comes back under the aviso, the timer or Tela preta", () => {
+    const url = "keryx-media://pb.mp3";
+    const synced = (s) => applyOp(applyOp(s, "audio.show", { url }, T), "content.show", { kind: "lyrics", title: "Canto", slides: [{ text: "um", start: 0 }], ends: { url, at: 60, fade: 3 }, follow: { source: "audio", url } }, T);
+    const covers = [["communication.show", { item: { text: "Culto às 19h" } }], ["tool.show", { mode: "timer", durationMs: 300000 }], ["media.show", { kind: "image", url: "keryx-media://a.png" }], ["screen.set", { mode: "black" }], ["screen.set", { mode: "logo" }]];
+    for (const [op, args] of covers) {
+        let before = applyOp(emptyState(T), "background.default", { background: { kind: "color", value: "#112233" } }, T);
+        before = applyOp(synced(applyOp(before, "background.set", { kind: "color", value: "#445566" }, T)), op, args, T + 1);
+        const ended = applyOp(before, "clear", { ended: true, fade: 300, soundFade: 3000 }, T + 60_000);
+        const ops = undoEndOps(before, ended.updatedAt, ended);
+        const back = run(ended, ops, T + 62_000);
+        assert.deepEqual([back.content.title, back.audio.url, back.audio.playback.position], ["Canto", url, 60], op);
+        // What covered it was never touched: the timer keeps its count.
+        assert.deepEqual([back.communication, back.tool, back.media, back.screen], [before.communication, before.tool, before.media, before.screen], op);
+        assert.equal(back.background.value, "#445566", "over the Fundo it had");
+    }
+    // Another music on air through the Fim is not started again.
+    const other = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "keryx-media://v.mp4" }, T), "content.show", { title: "Canto", slides: [{ text: "um" }], ends: { url: "keryx-media://v.mp4", at: 60, fade: 3 } }, T);
+    const mixed = applyOp(other, "audio.show", { url, transition: { mode: "mix" } }, T + 1);
+    const gone = applyOp(mixed, "clear", { ended: true, soundFade: 3000 }, T + 60_000);
+    assert.equal(gone.audio, mixed.audio);
+    assert.deepEqual(undoEndOps(mixed, gone.updatedAt, gone).map(([op]) => op), ["content.show", "video.show"]);
+});
+
 test("nothing was on air: nothing to undo (not even Tela preta)", () => {
     assert.deepEqual(undoEndOps(null), []);
     assert.deepEqual(undoEndOps(applyOp(emptyState(T), "screen.set", { mode: "black" }, T)), []);

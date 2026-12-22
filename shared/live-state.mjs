@@ -636,6 +636,9 @@ function startAudio(s, audio, a, now) {
 // Putting something on the main projector reveals the screen and takes down
 // the layers that would hide it.
 const reveal = (above) => ({ screen: "show", ...Object.fromEntries(above.map((k) => [k, null])) });
+// The same for the shows a Desfazer puts back `under` what stayed on air at
+// a song's Fim: nothing above them is touched.
+const cover = (s, a, now, above) => (a.under ? {} : { ...remember(s, now), ...reveal(above) });
 
 // The topmost main layer regardless of the screen mode.
 const topLayer = (s) => MAIN_LAYERS.find((k) => s[k]) || null;
@@ -765,8 +768,7 @@ const OPS = {
         const follow = followOf(a.follow, items);
         const index = clampIndex(a.index, items.length);
         return {
-            ...remember(s, now),
-            ...reveal(["tool", "communication", "media"]),
+            ...cover(s, a, now, ["tool", "communication", "media"]),
             ...without(s, "content"),
             content: {
                 kind: oneOf(a.kind ?? "lyrics", CONTENT_KINDS, "Tipo de conteúdo"),
@@ -908,14 +910,14 @@ const OPS = {
     // playing gives way to this one; `volume` / `muted`: how it starts.
     "media.show": (s, a, now) => {
         const media = { ...mediaItem(a), playlist: null, playlistIndex: 0, shownAt: now, playback: playbackFor(a, now) };
-        return { ...remember(s, now), ...reveal(["tool", "communication"]), ...hush(s, "media", media, a.transition, now), media, fade: exitFade(a.fade, now) };
+        return { ...cover(s, a, now, ["tool", "communication"]), ...hush(s, "media", media, a.transition, now), media, fade: exitFade(a.fade, now) };
     },
     "media.playlist": (s, a, now) => {
         const items = list(a.items, "Lista de mídias").map(mediaItem);
         if (items.length === 0) throw new LiveError("A lista de mídias está vazia.");
         const i = clampIndex(a.index, items.length);
         const media = { ...items[i], playlist: items, playlistIndex: i, shownAt: now, playback: playbackFor(a, now) };
-        return { ...remember(s, now), ...reveal(["tool", "communication"]), ...hush(s, "media", media, a.transition, now), media, fade: exitFade(a.fade, now) };
+        return { ...cover(s, a, now, ["tool", "communication"]), ...hush(s, "media", media, a.transition, now), media, fade: exitFade(a.fade, now) };
     },
     // Reported by the output when an item ends. Several outputs may report
     // the same end: only the first one (fromIndex still current) advances.
@@ -1200,21 +1202,28 @@ const OPS = {
     // played on before). `fade`: what goes fades out, the music with it.
     // `ended` (the song reached its Fim, owner 2026-11-12): an end, not Parar —
     // the layer playing the song's media is marked ended (live.ended, which
-    // the Setlist's Autoplay reads) and its sound fades `soundFade` ms.
+    // the Setlist's Autoplay reads) and its sound fades `soundFade` ms. Only
+    // the song goes: an aviso, a timer or a picture over it, Tela preta, the
+    // Logo and any other sound are the operator's (audit DEZ-001); with no
+    // song to end (something was sent meanwhile) nothing changes.
     "clear": (s, a, now) => {
-        const fundo = s.defaultBackground && !layerLocked(s, "background") ? { background: { ...s.defaultBackground }, ...without(s, "background") } : {};
-        const fade = exitFade(a.fade, now);
-        const sound = a.soundFade == null ? fade?.ms : ranged(a.soundFade, [0, 1e4], "Fim");
+        const url = a.ended && (s.content?.ends?.url || s.content?.follow?.url);
+        if (a.ended && !url) return null;
         // A fundo musical (owner 2026-12-01: the verses went with Esc and the
         // music with them) plays on; Parar or a new sound stops it.
-        const bed = s.audio?.bed ? s.audio : null;
-        const url = a.ended && (s.content?.ends?.url || s.content?.follow?.url);
-        const layer = url && ["audio", "video", "media"].find((k) => s[k]?.url === url && !(k === "audio" && bed));
+        const goes = (k) => s[k] && !s[k].bed && (!url || s[k].url === url);
+        const off = SOUND_LAYERS.filter(goes);
+        const covered = url && (s.tool || s.communication || (s.media && !goes("media")));
+        // (A tool may stand on a Fundo of its own.)
+        const fundo = !(url && s.tool) && s.defaultBackground && !layerLocked(s, "background") ? { background: { ...s.defaultBackground }, ...without(s, "background") } : {};
+        const fade = exitFade(a.fade, now);
+        const sound = a.soundFade == null ? fade?.ms : ranged(a.soundFade, [0, 1e4], "Fim");
         // The song's own fade (soundFade, the Fim) takes the video channel and
         // the media layer too when one of them plays it (owner 2026-11-14: a
         // song played from a video cut or took Tirar's fade instead).
-        const going = (a.soundFade == null ? ["audio"] : ["audio", "video", "media"]).filter((k) => !(k === "audio" && bed));
-        return { ...remember(s, now), ...without(s, "content"), ...fundo, ...leave(s, going, sound, now), ...(layer ? endedMark(layer, s[layer], now) : {}), screen: "show", content: null, media: null, video: null, audio: bed, tool: null, communication: null, fade };
+        const going = off.filter((k) => k === "audio" || a.soundFade != null);
+        const layer = url && off.at(-1);
+        return { ...(covered ? {} : remember(s, now)), ...without(s, "content"), ...fundo, ...leave(s, going, sound, now), ...(layer ? endedMark(layer, s[layer], now) : {}), ...(url ? {} : reveal(["tool", "communication"])), ...Object.fromEntries(off.map((k) => [k, null])), content: null, fade };
     },
 };
 
