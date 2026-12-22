@@ -303,10 +303,13 @@ const pctOf = (n) => `${Math.round(n)} %`;
 const BOX_NAMES = { band: "Faixa", block: "Bloco" };
 const POS_NAMES = { top: "Alto", bottom: "Baixo" };
 
+// How solid the box is: 0 is a choice (no box drawn), nothing chosen the
+// renderer's own.
+export const boxOpacity = (t) => (t?.text_box_opacity === "" || t?.text_box_opacity == null ? 0.55 : Number(t.text_box_opacity));
 export function boxSummary(t) {
     const kind = BOX_NAMES[t?.text_box];
     if (!kind) return "Sem caixa";
-    return `${kind} · ${pctOf((Number(t.text_box_opacity) || 0.55) * 100)}`;
+    return `${kind} · ${pctOf(boxOpacity(t) * 100)}`;
 }
 
 // Where the box sits (the alignment is the text bar's).

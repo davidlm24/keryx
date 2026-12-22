@@ -27,7 +27,7 @@ export const ELEMENT_HINTS = {
     chords: "o bloco de cifra da música, transponível",
     notes: "as notas da música para a banda",
     monitor: "o que o projetor mostra, em miniatura",
-    progress: "um ponto por slide, o do ar em vermelho",
+    progress: "um ponto por slide, o do ar em verde; com tempo marcado, cada slide vira um segmento que enche",
     logo: "o logo de Configurações › Igreja",
     text: "um texto seu, sempre o mesmo",
     image: "uma imagem da Mídia",

@@ -22,7 +22,7 @@ import { useLibraryPicker, ALL_KINDS } from "../console/library/libraryContext";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import Icon from "../console/Icon";
 import { IconBtn } from "../console/kx";
-import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxSummary, placeSummary, fundoSummary, transitionSummary } from "@/lib/console/themes";
+import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxOpacity, boxSummary, placeSummary, fundoSummary, transitionSummary } from "@/lib/console/themes";
 import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
@@ -31,6 +31,8 @@ import { themeBoxRect, rectToTheme, resizeWidth, placeText, snapGuides, boxReado
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { bgInForce, withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
+import { themeScreens, themeSavedSay, saveThemeTip } from "@/lib/console/lookExplain";
+import { useOutputPrefRows } from "@/hooks/useOutputPref";
 import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
 import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
@@ -146,6 +148,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // themeHasBackground): Salvar waits for one, an old theme without one
     // included; Ctrl+S without one opens the library.
     const pickLibrary = useLibraryPicker();
+    // A screen with this theme as its own changes when it is saved (DEZ-115).
+    const prefRows = useOutputPrefRows();
     const NEEDS_BG = "Escolha um fundo da biblioteca para salvar o tema.";
     const chooseBg = async () => {
         const r = await pickLibrary({ accept: ALL_KINDS, value: bg, title: "Fundo do tema" });
@@ -165,7 +169,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
             const fresh = pick(row);
             setDraft(fresh);
             history.reset(fresh);
-            say("Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
+            say(themeSavedSay(themeScreens(row.id, prefRows)));
             onSaved?.(row);
             setBusy(false);
             return row;
@@ -454,7 +458,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             <div className="frm nv-frm">
                             <span className="k">Caixa do texto</span>
                             <span className="nv-inline">
-                                <Seg small label="Caixa do texto" value={draft.text_box || ""} options={BOXES} onChange={(v) => set({ text_box: v, ...(v ? { text_box_color: draft.text_box_color || "#000000", text_box_opacity: draft.text_box_opacity || 0.55 } : { text_box_color: "", text_box_opacity: "" }) })} />
+                                <Seg small label="Caixa do texto" value={draft.text_box || ""} options={BOXES} onChange={(v) => set({ text_box: v, ...(v ? { text_box_color: draft.text_box_color || "#000000", text_box_opacity: boxOpacity(draft) } : { text_box_color: "", text_box_opacity: "" }) })} />
                                 {draft.text_box && <input type="color" className="ed-color" value={draft.text_box_color || "#000000"} onChange={(e) => set({ text_box_color: e.target.value })} aria-label="Cor da caixa" title="Cor da caixa" />}
                             </span>
                             {/* The box's opacity was fixed at 55% with no
@@ -463,8 +467,8 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                             {draft.text_box && <>
                                 <span className="k">Opacidade da caixa</span>
                                 <span className="nv-inline">
-                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round((Number(draft.text_box_opacity) || 0.55) * 100)} onChange={(e) => set({ text_box_opacity: Number(e.target.value) / 100 })} aria-label="Opacidade da caixa" />
-                                    <span className="kx-meta">{Math.round((Number(draft.text_box_opacity) || 0.55) * 100)}%</span>
+                                    <input type="range" className="le-range" min={0} max={90} step={1} value={Math.round(boxOpacity(draft) * 100)} onChange={(e) => set({ text_box_opacity: Number(e.target.value) / 100 })} aria-label="Opacidade da caixa" />
+                                    <span className="kx-meta">{Math.round(boxOpacity(draft) * 100)}%</span>
                                 </span>
                             </>}
                             </div>
@@ -546,7 +550,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                         <div className="nv-foot">
                             {!bg && <span className="kx-meta is-warn nv-hint" style={{ marginRight: "auto" }}><Icon name="warn" size={12} />{NEEDS_BG}</span>}
                             <Btn onClick={() => leave()}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
-                            <Btn kind="brand" disabled={busy || !bg} onClick={save} title={bg ? "Ctrl+S" : NEEDS_BG}>Salvar tema</Btn>
+                            <Btn kind="brand" disabled={busy || !bg} onClick={save} title={bg ? saveThemeTip(themeScreens(savedId.current, prefRows)) : NEEDS_BG}>Salvar tema</Btn>
                         </div>
                     )}
                 </Panel>
@@ -621,7 +625,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                 actions={<>
                     <UndoRedo history={history} />
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={busy || !bg} onClick={save} title={bg ? "Ctrl+S" : NEEDS_BG}>Salvar tema</Btn>
+                    <Btn small kind="brand" disabled={busy || !bg} onClick={save} title={bg ? saveThemeTip(themeScreens(savedId.current, prefRows)) : NEEDS_BG}>Salvar tema</Btn>
                 </>}
                 detach={onDetach} />
             <div className="win-body is-ed">{body}</div>

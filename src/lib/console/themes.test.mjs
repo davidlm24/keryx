@@ -300,6 +300,10 @@ test("the Editor de temas' group summaries are one pt-BR line each", async () =>
     assert.equal(m.placeSummary({ overflow: "split" }), "Meio · 100 % · divide", "Quando não cabe › Dividir");
     assert.equal(m.placeSummary({ text_box: "band", text_max_width: 60 }), "Meio · 100 %");
     assert.equal(m.fundoSummary({}), "Falta escolher");
+    // 0 % is a choice, not "nothing chosen" (DEZ-117).
+    assert.equal(m.boxSummary({ text_box: "block", text_box_opacity: 0 }), "Bloco · 0 %");
+    assert.equal(m.boxSummary({ text_box: "band", text_box_opacity: "" }), "Faixa · 55 %");
+    assert.deepEqual([0, "", null, undefined, "0.3"].map((v) => m.boxOpacity({ text_box_opacity: v })), [0, 0.55, 0.55, 0.55, 0.3]);
     assert.equal(m.transitionSummary({}), "Padrão · Esmaecer 400 ms");
     assert.equal(m.transitionSummary({ transition: "slide", transition_ms: 500 }), "Deslizar · 500 ms");
     assert.equal(m.transitionSummary({ transition: "cut" }), "Corte");

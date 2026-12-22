@@ -21,6 +21,7 @@ test("every element type has its hint in the editor's module, none left in the o
     for (const t of ELEMENT_TYPES) {
         assert.ok(ELEMENT_HINTS[t.id], `hint for ${t.id}`);
         assert.equal(t.hint, undefined, `${t.id}: the hint lives in layoutEditor.js`);
+        assert.ok(!/vermelh/.test(ELEMENT_HINTS[t.id]), `${t.id}: green is ao vivo, red only alerts and Encerrar (DEZ-118)`);
     }
 });
 
