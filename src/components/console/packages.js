@@ -64,7 +64,8 @@ export async function preparePackage(kind, rows) {
     return { pkg, bytes, missing, tooBig };
 }
 
-async function appVersion() {
+// The KERYX that writes a file (the .keryx package, the outputs' settings).
+export async function appVersion() {
     try {
         const res = await window.keryxDesktop?.system?.call("info");
         return res?.data?.version || "";
