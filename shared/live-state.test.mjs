@@ -118,6 +118,14 @@ test("video transport: one shared position every screen can compute", () => {
     assert.throws(() => applyOp(emptyState(), "transport", { action: "play", layer: "media" }, T0), (e) => e.status === 409);
 });
 
+test("a clip sent under Tela preta or the Logo takes the cover off, as every show does (DEZ-096)", () => {
+    for (const mode of ["black", "logo"]) {
+        const s = run([["screen.set", { mode }, T0], ["video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ" }, T0 + 1]]);
+        assert.equal(s.screen, "show", mode);
+        assert.ok(s.video);
+    }
+});
+
 test("fullscreen request and shownAt: a new item is told apart from a pause", () => {
     let s = run([["video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ" }, T0]]);
     assert.equal(s.video.shownAt, T0);

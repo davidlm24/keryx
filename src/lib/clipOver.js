@@ -1,0 +1,31 @@
+// The clip of the video channel, drawn full screen over an output's own
+// screen (TabletVideoReceiver: Projeção, Letras, Vídeo). Everything is read
+// from the page's view of the live state (prefState), so a clip obeys what
+// the screen receives, the Tela preta and the Logo as anything else on air.
+// Pure (tested).
+
+// Under the Tela preta or the Logo of this screen.
+export const covered = (state) => state?.screen === "black" || state?.screen === "logo";
+
+// How the clip stands over the page: 1 (seen) or 0, its black box and its
+// picture apart. Under the Tela preta the box stays, black; under the Logo
+// (where this screen shows it) or left out by the rule both go. The clip is
+// never unmounted for it: it plays on, unseen, and comes back at its second.
+export const clipOver = (state) => ({
+    box: state?.video && state.screen !== "logo" ? 1 : 0,
+    clip: state?.video && !covered(state) ? 1 : 0,
+});
+
+// The clip fading out over the page (`ghost`: useExitGhost), gone at once when
+// the console covers the screen. The rule's own black or Logo (Sem item da
+// lista) is no cover: it is what the clip fades out over.
+export const clipLeaving = (state, live, ghost) => (covered(state) && covered(live) ? null : ghost?.from?.video || null);
+
+// The Aviso rápido over the clip (`clip`: the one playing or fading out), in
+// this screen's look; none while the screen is covered, as on the renderer.
+// One already up when the clip came in does not make its entrance again.
+export function clipAlert(state, clip) {
+    const alert = state?.alert;
+    if (!alert || !clip || covered(state)) return null;
+    return alert.since > clip.shownAt ? alert : { ...alert, look: { ...alert.look, entrance: "none" } };
+}

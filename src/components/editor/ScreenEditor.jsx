@@ -10,7 +10,8 @@ import TextBar from "./TextBar";
 import { Switch } from "../console/settings/parts";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import OutputAjustes from "../console/settings/ajustes/OutputAjustes";
-import { mainLayer, emptyState } from "@shared/live-state.mjs";
+import { emptyState } from "@shared/live-state.mjs";
+import { onAirDoc } from "@/lib/console/caption";
 import {
     ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, WHEN, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
     normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, snapRect, resizeRect, moveRect, FACTORY_LAYOUTS, seedLayoutId,
@@ -484,7 +485,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [toolAt, setToolAt] = useState(() => keryx.live.now());
     const toolDoc = useMemo(() => ({ ...sampleTimer(toolAt), session: sampleDoc.idle.session }), [toolAt, sampleDoc]);
     const pickSource = (v) => { if (v === "tool") setToolAt(keryx.live.now()); setSource(v); };
-    const liveOn = liveState && mainLayer(liveState) !== "none" ? liveState : null;
+    const liveOn = onAirDoc(liveState);
     const shown = source === "tool" ? toolDoc : source === "idle" ? sampleDoc.idle : source === "video" ? sampleDoc.video : source === "pdf" ? sampleDoc.pdf : source === "sample" || !liveOn ? sampleDoc.sample : { ...liveOn, session: liveOn.session || sampleDoc.sample.session };
     // A screen that shows only avisos (Comunicação) gets an example aviso
     // when none is on air, as Telas e saídas' still does: a song would

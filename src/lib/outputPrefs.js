@@ -506,6 +506,10 @@ export function prefState(page, live, pref, theme = null) {
     pref = pref || normalizePref(null);
     let state = applyRule(live, ruleOf(pref, page));
     if (!state) return state;
+    // A clip on the video channel covers Letras while it plays, by the page's
+    // default (its list has no videos); only what covers the console's screens
+    // (Tela preta, Logo) goes over it, never the rule's Sem item da lista.
+    if (live.video && page === "/LyricProjection") state = { ...state, video: live.video, screen: live.screen };
     // The Aviso rápido in this output's look (none set: the bar as always).
     if (state.alert) {
         const look = alertOptions(pref, page, state.alert.look);

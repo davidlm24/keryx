@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import TabletVideoReceiver from "@/components/projection/TabletVideoReceiver";
 import LiveVideo from "@/components/projection/LiveVideo";
 import OutputScreen from "@/components/screen/OutputScreen";
+import { useOutputPref } from "@/hooks/useOutputPref";
 import { keryx } from "@/api/keryxClient";
 import { isTrainingWindow } from "@/api/trainingWindow";
 import { projection } from "@/lib/projection";
@@ -18,6 +19,7 @@ export default function Projection() {
     const live = useLiveState();
     const now = useLiveNow(1000);
     const logo = useChurchLogo();
+    const prefs = useOutputPref("/Projection");
 
     // A network screen (tablet, TV) fills itself. On the desktop the main
     // process decides: full screen on an external monitor, a window on a
@@ -71,8 +73,8 @@ export default function Projection() {
                     <LiveVideo item={e.item} fadeOut={{ at: e.at, until: e.until }} />
                 </div>
             ))}
-            <TabletVideoReceiver muted={!playsAudio} />
-            <OutputScreen page="/Projection" live={live} now={now} logoUrl={logo} audio={playsAudio} />
+            <TabletVideoReceiver page="/Projection" live={live} pref={prefs.pref} muted={!playsAudio} />
+            <OutputScreen page="/Projection" live={live} prefs={prefs} now={now} logoUrl={logo} audio={playsAudio} />
         </>
     );
 }

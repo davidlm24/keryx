@@ -48,16 +48,17 @@ export function undoEndOps(before, endedAt, kept = null) {
     if (!before) return [];
     const ops = [];
     const back = (layer) => before[layer] && !kept?.[layer];
+    const under = kept ? { under: true } : {};
     for (const layer of ["content", "media", "communication", "tool"]) {
         if (!back(layer)) continue;
         const op = restoreArgs({ layer, data: before[layer] });
-        if (kept) op[1] = { ...op[1], under: true };
+        op[1] = { ...op[1], ...under };
         // The song's own video starts again at its Início, not the file's 0.
         if (layer === "media" && op[0] === "media.show") op[1] = { ...op[1], ...startArgs(before.content?.starts, op[1].url) };
         ops.push(layer === "media" ? asItWas(op, before.media) : op);
     }
     const v = before.video;
-    if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, ...startArgs(before.content?.starts, v.url) }], v));
+    if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...startArgs(before.content?.starts, v.url), ...under }], v));
     // A fundo musical never stopped (Esc leaves it): putting it back would restart it.
     if (back("audio") && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
     if (ops.length && !kept && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);

@@ -12,19 +12,15 @@ import { keryx } from "@/api/keryxClient";
 
 const op = (name) => (args) => keryx.live.call(name, args);
 
+// Only what is called: this file is in every output's JavaScript. The
+// console's other operations go straight to keryx.live.call (useLiveOps).
 export const projection = {
-    // Lyrics, a Bible passage or free text on the slide layer.
+    // Lyrics on the slide layer.
     // { title, artist, slides: [{ text, duration?, is_chorus? }], index?,
     //   style: { font_size, font_family, text_effect, text_color, text_color_2, background_image },
     //   stage: { song_key, bpm, chords, musician_notes }, ref: { songId, serviceItemId, reference } }
     showLyrics: (args) => keryx.live.call("content.show", { ...args, kind: "lyrics" }),
-    showBible: (args) => keryx.live.call("content.show", { ...args, kind: "bible" }),
-    showText: (args) => keryx.live.call("content.show", { ...args, kind: "text" }),
-    updateContent: op("content.update"),
-    goTo: (index) => keryx.live.call("content.goTo", { index }),
     next: () => keryx.live.call("content.next"),
-    prev: () => keryx.live.call("content.prev"),
-    clearContent: op("content.clear"),
 
     // The main projector's media layer: { kind, url, title }, or a list.
     showMedia: op("media.show"),
@@ -41,29 +37,13 @@ export const projection = {
     clearVideo: op("video.clear"),
     videoEnded: ({ shownAt }) => keryx.live.call("video.clear", { ended: true, shownAt }),
 
-    // Clock, stopwatch, timer ({ durationMs }) or free text, over the content.
-    showTool: (mode, args = {}) => keryx.live.call("tool.show", { ...args, mode }),
-    clearTool: op("tool.clear"),
-
-    showCommunication: (item) => keryx.live.call("communication.show", { item }),
-    showCommunicationPlaylist: (playlist, index = 0) => keryx.live.call("communication.show", { playlist, index }),
     advanceCommunication: (fromIndex, { fade } = {}) => keryx.live.call("communication.advance", { fromIndex, ...(fade ? { fade } : {}) }),
-    clearCommunication: op("communication.clear"),
 
-
-    alert: (message, type = "alert") => keryx.live.call("alert.show", { message, type }),
-    clearAlert: op("alert.clear"),
-
-    // "show" | "black" | "logo"; `fade` (ms): it comes and goes with the exit fade.
-    setScreen: (mode, { fade } = {}) => keryx.live.call("screen.set", { mode, fade }),
     // Encerrar: takes down content, media, video, tools and communication
     // ({ fade }: fading out, src/lib/console/transitions.js).
     clear: op("clear"),
 
     startSession: (serviceId = null) => keryx.live.call("session.start", { serviceId }),
-    endSession: op("session.end"),
-    // Where the service is in its rundown (a ServiceItem id and its position).
-    setItem: (itemId, index = null) => keryx.live.call("session.item", { itemId, index }),
 };
 
 // "Voltar ao anterior": src/lib/console/restore.js (pure, tested).

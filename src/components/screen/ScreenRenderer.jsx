@@ -36,7 +36,8 @@ import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLoo
 // frame. `preview` keeps media from playing (a poster instead) and
 // audio silent. `motion` is the console's Programa monitor: still a muted
 // preview, but videos (the media layer and the video channel) really play,
-// in step with the screens, so the monitor mirrors the projector.
+// in step with the screens, so the monitor mirrors the projector; every
+// other preview draws the clip's poster over the rest, as the clip is there.
 //
 // Transições (owner 2026-10-16, Rodada F2): what leaves the screen fades
 // out over what is under it — Esc and Limpar, Tela preta and Logo coming
@@ -126,8 +127,8 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
             {state.logo?.visible && logoUrl && layer !== "media" && !isPresentation(state, layer) && (
                 <div className="ks-z" style={{ zIndex: z("logo") }}><img className={`ks-logo ks-${state.logo.size} ks-${state.logo.corner}`} style={logoLook(state.logo)} src={logoUrl} alt="" /></div>
             )}
-            {preview && motion && state.video && !(ghost && under?.video?.shownAt === state.video.shownAt && !covered) && (
-                <div className="ks-vidcover"><LiveVideo item={state.video} muted className="ks-vidcover-v" /></div>
+            {preview && state.video && !(ghost && under?.video?.shownAt === state.video.shownAt && !covered) && (
+                <div className="ks-vidcover"><MediaPoster media={state.video} motion={motion} /></div>
             )}
             <Overlays overlays={state.overlays} z={z("overlays")} />
             {(!ghost || covered) && <AlertBar alert={ghost && state.alert ? { ...state.alert, look: { ...(state.alert.look || {}), entrance: "none" } } : state.alert} />}

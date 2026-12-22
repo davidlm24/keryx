@@ -3,7 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { playbackPlan, playbackGain, fadeGain } from "@shared/live-state.mjs";
 import { createPool } from "@/lib/mediaPool";
 import { applySink } from "@/lib/soundSink";
-import { getYouTubeId, loadYouTubeApi, YT_UNREACHABLE } from "@/utils/youtube";
+import { getYouTubeId, youTubeApi, YT_UNREACHABLE } from "@/utils/youtube";
 import { usePrefs } from "@/hooks/useUser";
 import { clipRate, tapGate } from "@/lib/network/screenStage";
 
@@ -77,7 +77,7 @@ function videoStill(el, poster) {
  * Plays one live media item (a file or a YouTube link) in step with the live
  * state: position, pause and volume come from item.playback, so every screen
  * plays the same second and one that opens late joins where the others are.
- * Nobody controls it from here; the operator does (the live state's `transport`).
+ * Nobody controls it from here; the operator does (the op "transport").
  *
  * item: live.video, live.media or live.audio ({ kind, url, title, playback, shownAt, fullscreenAt })
  * meter: the live layer this element plays ("media" | "video" | "audio") when
@@ -311,7 +311,8 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
         host.style.height = "100%";
         ytBoxRef.current?.appendChild(host);
         setYtPlaying(false);
-        loadYouTubeApi().then((YT) => {
+        // Sent paused on purpose (KERYX opens again): it waits, not refused.
+        youTubeApi(() => callbacks.current.watchStart && !playbackRef.current?.paused, () => cancelled).then((YT) => {
             if (cancelled) return;
             if (callbacks.current.watchStart) startTimer = setTimeout(() => refuse(YT_UNREACHABLE), YT_START_MS);
             ytRef.current = new YT.Player(host, {
@@ -339,9 +340,10 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
                 },
             });
         }).catch(() => {
-            // Offline, or YouTube's script never came: the item leaves as a
-            // refused link does, and the console says why (FUNC-002).
-            refuse(YT_UNREACHABLE);
+            // Offline, or YouTube's script never came, in the window that
+            // watches the start: the item leaves as a refused link does, and
+            // the console says why (FUNC-002).
+            if (callbacks.current.watchStart) refuse(YT_UNREACHABLE);
         });
         return () => {
             cancelled = true;

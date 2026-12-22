@@ -12,6 +12,7 @@
 // in the ghost it would come back cold (a black iframe, loading).
 // Pure (tested): ScreenRenderer, the video channel players (ghostTrack).
 import { mainLayer } from "../../shared/live-state.mjs";
+import { covered } from "./clipOver.js";
 
 // This change's own exit fade, in ms (0: none, or an older change's).
 export const changeFade = (next) => (next?.fade && next.fade.at === next.updatedAt ? next.fade.ms || 0 : 0);
@@ -51,10 +52,11 @@ export function screenExitMs(prev, next) {
 
 // The video channel (the clip over the projector, the Vídeo screen): how long
 // the clip drawn before fades out — stopped or replaced by a new one, or
-// taken off by Esc. A YouTube clip cuts.
+// taken off by Esc. A YouTube clip cuts, and one the Tela preta or the Logo
+// covered was not on the screen: nothing of it fades.
 export function videoExitMs(prev, next) {
     const old = prev?.video;
-    if (!old || !next) return 0;
+    if (!old || !next || covered(prev)) return 0;
     if (next.video && next.video.shownAt === old.shownAt) return 0;
     if (old.kind === "youtube") return 0;
     return Math.max(leavingMs(next, "video", old), changeFade(next));
@@ -77,11 +79,13 @@ export const ghostStart = (view, rev) => ({ rev, prev: view, base: view, since: 
 // `now`. `msOf(before, after)` says how long `before` fades out over
 // `after` (screenExitMs, videoExitMs). A change that fades nothing leaves a
 // ghost running; inside a burst the ghost is from the screen before the
-// burst, its start kept so it never jumps.
-export function ghostTrack(track, view, rev, msOf, now, enabled = true) {
+// burst, its start kept so it never jumps. `drawn`: the view on the screen
+// until this change, when it changed without one (what the output receives,
+// its settings): what fades out is what was there.
+export function ghostTrack(track, view, rev, msOf, now, enabled = true, drawn = track.prev) {
     if (rev === track.rev) return track;
     const burst = now - track.since < GHOST_BURST_MS;
-    const base = burst ? track.base : track.prev;
+    const base = burst ? track.base : drawn;
     const ms = enabled ? msOf(base, view) : 0;
     let ghost = track.ghost;
     if (ms > 0) {

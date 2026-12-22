@@ -54,6 +54,14 @@ test("exit fade: a video a new sound stopped fades out on the projector and on t
     assert.equal(videoExitMs(clip, applyOp(clip, "transport", { layer: "video", action: "pause" }, T0 + 5)), 0, "the same clip");
 });
 
+test("exit fade: a clip under the Tela preta or the Logo was not on the screen: nothing of it fades (DEZ-096)", () => {
+    for (const mode of ["black", "logo"]) {
+        const under = run([["video.show", CLIP], ["screen.set", { mode }]]);
+        assert.equal(videoExitMs(under, applyOp(under, "clear", { fade: 300 }, T0 + 5)), 0, mode);
+        assert.equal(videoExitMs(under, applyOp(under, "video.clear", { fade: 300 }, T0 + 5)), 0, mode);
+    }
+});
+
 test("exit fade: the eye — Tirar o vídeo fades the picture out, Mostrar o vídeo fades it in, the end of a video too", () => {
     const media = run([["content.show", song], ["media.show", CLIP]]);
     const off = applyOp(media, "media.toAudio", { fade: 300 }, T0 + 5);
@@ -190,4 +198,28 @@ test("ghostTrack: a burst of changes fades once, from the screen before it", () 
     // Out of a burst, the Fundo alone does not borrow an old base.
     const slow = ghostTrack(ghostTrack(ghostStart(a, a.rev), bg, bg.rev, screenExitMs, 5000), text, text.rev, screenExitMs, 5000 + GHOST_BURST_MS);
     assert.equal(slow.ghost.from, bg);
+});
+
+test("ghostTrack: what the screen receives changed between two changes — the ghost is what it drew last (DEZ-105)", () => {
+    // A song on air; the operator takes Letras off this screen (the same rev,
+    // another view), then Esc: the words left the screen long ago.
+    const on = run([["content.show", song]]);
+    const left = { ...on, content: null };
+    const esc = applyOp(on, "clear", { fade: 300 }, T0 + 5000);
+    const t = ghostStart(on, on.rev);
+    assert.equal(ghostTrack(t, left, on.rev, screenExitMs, 3000, true, left), t, "the same rev: nothing of it renders again");
+    assert.equal(ghostTrack(t, esc, esc.rev, screenExitMs, 5000, true, left).ghost, null, "no flash of the words");
+    assert.equal(ghostTrack(t, esc, esc.rev, screenExitMs, 5000, true, on).ghost.from, on, "still there: they fade");
+    // Received again meanwhile: the ghost is the words, not the empty screen.
+    assert.equal(ghostTrack(ghostStart(left, on.rev), esc, esc.rev, screenExitMs, 5000, true, on).ghost.from, on);
+});
+
+test("ghostTrack: a rule changed inside a burst leaves its base and the running ghost alone", () => {
+    const a = run([["content.show", song]]);
+    const b = applyOp(a, "content.show", { ...song, title: "B", fade: 500 }, T0 + 1000);
+    const t = ghostTrack(ghostStart(a, a.rev), b, b.rev, screenExitMs, 5000);
+    const place = applyOp(b, "session.item", { itemId: "x" }, T0 + 1040);
+    const t2 = ghostTrack(t, place, place.rev, screenExitMs, 5040, true, { ...b, content: null });
+    assert.equal(t2.ghost, t.ghost);
+    assert.equal(t2.base, a);
 });

@@ -8,6 +8,7 @@ import { undoEndOps } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale } from "@/lib/console/lastOnAir";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
+import { stillOf } from "@/lib/videoFiles";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
@@ -16,7 +17,7 @@ import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed, startArgs } from "@/lib/console/songEnd";
-import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
+import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
 import { playedOut } from "@/lib/console/player";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -216,7 +217,7 @@ export function useLiveOps(live, say, bgPrefs) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText, projPref };
 }
 
 export function useConsole() {
@@ -266,7 +267,7 @@ export function useConsole() {
     }, []);
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo } = useToast();
-    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs);
+    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -438,7 +439,8 @@ export function useConsole() {
         try {
             if (!live?.session) await projection.startSession(ref.serviceId || null);
             if (sound) await callOp("media.toAudio", {});
-            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, ...startArgs(stage.args?.starts, stage.video) });
+            // Its still (Media.thumbnail_url) rides along, for the previews.
+            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(stage.args?.starts, stage.video) });
             // A song's playback: the audio channel, with the player (Rodada
             // D4); a video there when the song plays only its sound.
             if (stage.playback) await callOp("audio.show", { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(stage.args?.starts, stage.playback) });
@@ -458,8 +460,10 @@ export function useConsole() {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
         }
+        const under = underClipSay(op, stage, shown, projPref);
+        if (under) say(under);
         return true;
-    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind]);
+    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, projPref]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
