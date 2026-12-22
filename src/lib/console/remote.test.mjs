@@ -124,6 +124,10 @@ test("the phone's Bíblia args: a reference typed any way, or the picker's", () 
     assert.equal(refFromArgs({ book: "João", chapter: 22 }), null);
     assert.equal(refFromArgs({ book: "João", chapter: 3, verseStart: 40 }), null);
     assert.equal(refFromArgs({ book: "João", chapter: 3, verseStart: 5, verseEnd: 2 }), null);
+    // A list typed on the phone: only its verses (FUNC-007).
+    assert.deepEqual(refFromArgs({ book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" }), { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" });
+    assert.equal(refFromArgs({ book: "Romanos", chapter: 8, verseStart: 28, verses: "28,99" }), null);
+    assert.equal(refFromArgs({ book: "Romanos", chapter: 8, verseStart: 28, verses: "x" }), null);
 });
 
 test("the library, a page at a time: accents folded, lyrics without chords, backgrounds never", () => {

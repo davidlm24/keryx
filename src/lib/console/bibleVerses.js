@@ -75,7 +75,8 @@ function runs(verses, how, limit) {
 }
 const slideOf = (run, second) => {
     const p = pairOf(run.map((v) => v.number), second);
-    return { ...numbered(run), label: run.length > 1 ? `v. ${run[0].number}–${run[run.length - 1].number}` : `v. ${run[0].number}`, ...(p ? { pair: p } : {}) };
+    // "v. 16–18"; verses picked apart keep the gap: "v. 28,38–39".
+    return { ...numbered(run), label: `v. ${rangeLabel(run.map((v) => v.number)).replace(/-/g, "–")}`, ...(p ? { pair: p } : {}) };
 };
 // A run -> its slides: one, or (split) the pieces of one too long, each
 // labelled "(1/2)".

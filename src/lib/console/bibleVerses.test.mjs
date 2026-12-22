@@ -14,6 +14,7 @@ test("ranges read as the reference does", () => {
 
 test("verses group per slide: by count, or by length", () => {
     assert.deepEqual(groupVerses(verses.slice(0, 3), "2").map((s) => s.label), ["v. 1–2", "v. 3"]);
+    assert.deepEqual(groupVerses([1, 3, 4].map((n) => ({ number: n, text: "x" })), "3").map((s) => s.label), ["v. 1,3–4"], "verses picked apart keep the gap");
     assert.equal(groupVerses(verses, "1").length, 5);
     const long = [{ number: 1, text: "a".repeat(200) }, { number: 2, text: "b".repeat(50) }];
     assert.equal(groupVerses(long, "auto").length, 2);

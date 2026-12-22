@@ -193,12 +193,18 @@ export const normalizeRef = (text) => String(text ?? "")
 // Filipenses.
 export const bookWithChapter = (text) => findBook(text) || (fold(text) === "fil" ? findBook("fl") : null);
 
-// Verses of a chapter as runs, [[16, 18], [20, 20]], in order and trimmed to
-// its last one -> { verseStart, verseEnd, verses } ("16-18,20", only for a
-// list: a single run is its start and end).
+// Verses of a chapter as runs, [[16, 18], [20, 20]], in order, trimmed to its
+// last one and joined where they touch ("16,17" is 16-17) ->
+// { verseStart, verseEnd, verses } ("16-18,20", only for a list: a single run
+// is its start and end).
 export function verseSpan(runs, max) {
-    const list = runs.map(([a, b]) => [a, Math.max(a, Math.min(b, max))]).sort((x, y) => x[0] - y[0]);
-    const span = { verseStart: list[0][0], verseEnd: Math.max(...list.map((r) => r[1])) };
+    const list = [];
+    for (const [a, b] of [...runs].sort((x, y) => x[0] - y[0])) {
+        const last = list[list.length - 1];
+        const end = Math.max(a, Math.min(b, max));
+        if (last && a <= last[1] + 1) last[1] = Math.max(last[1], end); else list.push([a, end]);
+    }
+    const span = { verseStart: list[0][0], verseEnd: list[list.length - 1][1] };
     return list.length > 1 ? { ...span, verses: list.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",") } : span;
 }
 

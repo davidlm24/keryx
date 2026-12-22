@@ -181,10 +181,11 @@
         "chapter": { "type": "int", "min": 1, "max": 150, "required": true },
         "verseStart": { "type": "int", "min": 1, "max": 176 },
         "verseEnd": { "type": "int", "min": 1, "max": 176 },
+        "verses": { "type": "str", "max": 40 },
         "version": { "type": "str", "max": 12 }
       },
       "oneOf": [["ref"], ["book", "chapter", "verseStart", "verseEnd"]],
-      "$comment": "A chapter alone sends the whole chapter, from verse 1."
+      "$comment": "A chapter alone sends the whole chapter, from verse 1. verses: a list typed on the phone (\"28,38-39\", inside verseStart-verseEnd): only those go."
     },
     "player": {
       "kind": "S",
@@ -299,6 +300,7 @@
         "chapter": { "type": "int", "min": 1, "max": 150, "required": true },
         "verseStart": { "type": "int", "min": 1, "max": 176, "required": true },
         "verseEnd": { "type": "int", "min": 1, "max": 176 },
+        "verses": { "type": "str", "max": 40 },
         "version": { "type": "str", "max": 12 }
       },
       "oneOf": [["kind", "id"], ["book", "chapter", "verseStart", "verseEnd", "version"]],

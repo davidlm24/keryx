@@ -106,7 +106,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 {ref?.chapter && (
                     <div className="rm-pttl">
                         <b>{book ? `${book.name} ${ref.chapter}` : label}</b>
-                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${ref.verseStart}–${ref.verseEnd}`} · ${sendVersion}` : air ? `No ar · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
+                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${(ref.verses || `${ref.verseStart}-${ref.verseEnd}`).replace(/-/g, "–")}`} · ${sendVersion}` : air ? `No ar · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
                     </div>
                 )}
                 {ref?.chapter && finding && !found && <p className="rm-hint">Buscando no computador…</p>}
@@ -150,7 +150,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                                 {plan && (added === `${label}|${version}`
                                     ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
                                     : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={found ? !found.ok : false} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}
-                                {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef((r) => ({ ...r, verseStart: null, verseEnd: null }))} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
+                                {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef(clearBibleSelection)} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
                             </div>
                 </SendBar>
             )}

@@ -186,6 +186,9 @@ test("a verse of a one-chapter book, and a list of verses (FUNC-007)", () => {
     // The way a favourite of verses picked apart is saved.
     assert.deepEqual(parseReference(formatReference(list)), list);
     assert.equal(formatReference(parseReference("Jo 3:18, 16")), "João 3:16,18");
+    // Verses that touch are one range, the title every door gives it.
+    assert.deepEqual(parseReference("Jo 3:16,17"), ref("João", 3, 16, 17));
+    assert.equal(formatReference(parseReference("Jo 3:16-18,17-20,20")), "João 3:16-20");
     assert.equal(parseReference("Jo 3:16,99"), null);
     assert.equal(parseReference("Jo 3:16,"), null);
     assert.equal(parseReference("Jo 3:16-4:2"), null, "two chapters");
