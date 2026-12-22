@@ -43,7 +43,13 @@ test("the culto's fields: settled keep the object when nothing changed", () => {
 
 test("Salvar does nothing, and says so, on a tab with no culto (DEZ-458)", () => {
     assert.match(planner, /const save = \(\) => \{\s*if \(!showsPlan\) return;/, "Ctrl+S too: no \"Culto salvo.\" there");
-    assert.match(planner, /<Btn small kind="brand" disabled=\{!showsPlan\} onClick=\{save\} title=\{showsPlan \? "Salvar · Ctrl\+S" : "/);
+    assert.match(planner, /<Btn small kind="outline" disabled=\{!showsPlan\} onClick=\{save\} title=\{showsPlan \? "Salvar · Ctrl\+S · tudo é salvo ao mudar" : "/);
+});
+
+test("Salvar is quiet beside its words, and who serves is the Escala (owner 2026-12-22, mark 19 = A)", () => {
+    assert.match(planner, /\{showsPlan && <span className="kx-meta pl-saves">Tudo é salvo ao mudar<\/span>\}<Btn small kind="outline"/);
+    assert.match(planner, /<Panel title=\{<>Escala /);
+    assert.doesNotMatch(planner, /da equipe|a equipe|>Equipe/, "the Equipe is the phones' (Rodada Q)");
 });
 
 test("Salvar never says \"Culto salvo.\" over the reason a field was just refused (DEZ-162)", () => {

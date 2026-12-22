@@ -81,8 +81,8 @@ export default function CultoSection({ c }) {
                     <span className="kx-meta">quando o item entra na setlist sem duração própria</span>
                 </FormRow>
                 <FormRow k="Previsão do culto">
-                    <Switch on={forecast} onChange={(on) => save({ show_forecast: on }, on ? "Previsão do fim e atraso ligados." : "Previsão desligada.")} label="Mostrar a previsão do fim do culto e o atraso" />
-                    <span className="kx-meta">"termina ~" e o atraso na barra do topo</span>
+                    <Switch on={forecast} onChange={(on) => save({ show_forecast: on }, on ? "Previsão ligada: a hora de cada item, o fim do culto e o atraso." : "Previsão desligada.")} label="Mostrar a previsão do fim do culto e o atraso" />
+                    <span className="kx-meta">a hora de cada item (no PDF também), o fim do culto e o atraso; só em cultos com horário</span>
                 </FormRow>
                 {/* Setlist automática (Rodada N2): the church's pause; a culto may
                     keep its own (Planejar o culto, Service.autoplay_gap). */}

@@ -1883,6 +1883,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .tabrow-close .kx-tc:is(:hover, .is-on, :focus-within) .kx-tc-x { opacity: 1; }
 .console .tabrow-close .kx-tc-x:hover { background: var(--bg-3); color: var(--fg-1); }
 .console .tabrow-close .kx-tc.is-on .kx-tc-x:hover { background: var(--bg-2); }
+/* "Tudo é salvo ao mudar" beside the bar's Salvar (owner 2026-12-22, mark 19 = A): one line, gives way before the tabs. */
+.console .win-bar > .pl-saves { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console .pl-newtab { max-width: 520px; margin-inline: auto; width: 100%; }
 .console .pl-newtab-list { flex: 1; min-height: 0; overflow: auto; }
 .console .pl-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
