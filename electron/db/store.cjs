@@ -382,6 +382,8 @@ function createStore({ file, schema, log = console.warn }) {
     // Every date of the row counts, a column's too: an older KERYX compares
     // the lines' dates alone.
     const afterAll = (v) => dateAfter([v.row, ...Object.values(v.fields)]);
+    // The date of the line that carries a row as it is: the latest of them.
+    const latest = (v) => Object.values(v.fields).reduce((max, x) => (x.at > max ? x.at : max), v.row.at);
 
     // An edit made here: the write, its version and its line for the others.
     function edit(entity, def, id, data) {
@@ -722,7 +724,7 @@ function createStore({ file, schema, log = console.warn }) {
                 for (const raw of prepare(`SELECT * FROM ${quote(def.table)} ORDER BY rowid`).all()) {
                     const row = decodeRow(def, raw);
                     let v = versionsHere(entity, String(row.id), row);
-                    let at = Object.values(v.fields).reduce((max, x) => (x.at > max ? x.at : max), v.row.at) || now;
+                    let at = latest(v) || now;
                     if (bump) {
                         at = afterAll(v);
                         v = advance(v, { at, pc: pcId }, Object.keys(def.columns), apartOf(entity));
@@ -739,6 +741,58 @@ function createStore({ file, schema, log = console.warn }) {
             }
             return n;
         });
+    }
+
+    // What the database this one replaced (`file`: before-import-<time>/, after
+    // a backup restored for every computer) holds and this one does not: every
+    // row of the church's content made after the backup, taken as it was — its
+    // own date and versions, the columns' too, so a newer edit from another
+    // computer still wins — and sent. A row deleted here after that date stays
+    // deleted. The profile is the backup's. -> how many came.
+    function adoptFrom(file) {
+        const from = new DatabaseSync(file, { readOnly: true });
+        try {
+            const tables = new Set(from.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
+            const kept = tables.has(VERSIONS) ? from.prepare(`SELECT id, at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND (id = ? OR (id > ? AND id < ?))`) : null;
+            const events = transaction(() => {
+                const made = [];
+                for (const entity of SYNC_ENTITIES) {
+                    const def = schema.entities[entity];
+                    if (!def || entity === "User" || !tables.has(def.table)) continue;
+                    const here = new Set(prepare(`SELECT id FROM ${quote(def.table)}`).all().map((r) => r.id));
+                    const had = new Set(from.prepare(`PRAGMA table_info(${quote(def.table)})`).all().map((c) => c.name));
+                    // Columns only one of the two databases has: nobody said them.
+                    const unsaid = [...Object.keys(def.columns).filter((f) => !had.has(f)), ...strangers[entity]];
+                    for (const { id } of from.prepare(`SELECT id FROM ${quote(def.table)}`).all()) {
+                        if (here.has(id)) continue;
+                        const row = pick(decodeRow(def, from.prepare(`SELECT * FROM ${quote(def.table)} WHERE id = ?`).get(id)), Object.keys(def.columns));
+                        // versionsHere, as that database has them.
+                        const v = { row: { at: toIso(row.updated_date) || new Date().toISOString(), pc: pcId }, fields: {} };
+                        for (const x of kept?.all(entity, id, `${id}.`, `${id}/`) || []) {
+                            const field = x.id.slice(id.length + 1);
+                            if (def.columns[field]) v.fields[field] = { at: x.at, pc: x.pc };
+                            else if (!field && x.at >= v.row.at) v.row = { at: x.at, pc: x.pc };
+                        }
+                        for (const f of unsaid) v.fields[f] = NEVER;
+                        const deleted = prepare(`SELECT deleted_at FROM ${quote(TOMBSTONES)} WHERE entity = ? AND id = ?`).get(entity, id);
+                        if (deleted && deleted.deleted_at >= v.row.at) continue;
+                        const back = insert(entity, def, row, { keepSystem: true, replace: true });
+                        setVersions(entity, id, v);
+                        if (recording) {
+                            const at = latest(v);
+                            prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc, versions) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+                                .run(entity, id, "upsert", JSON.stringify(outgoing(entity, def, back)), at, pcId, outgoingVersions(def, v, { at, pc: pcId }));
+                        }
+                        made.push(event(entity, "create", back));
+                    }
+                }
+                return made;
+            });
+            emit(events);
+            return events.length;
+        } finally {
+            from.close();
+        }
     }
 
     function snapshotProfile(def, put, bump, now) {
@@ -782,6 +836,22 @@ function createStore({ file, schema, log = console.warn }) {
         }
         prepare(`INSERT OR REPLACE INTO ${quote(PARKED)} (entity, id, kind, op, row, at, pc) VALUES (?, ?, ?, ?, ?, ?, ?)`)
             .run(entity, id, kind, op, row == null ? null : JSON.stringify(row), at, pc);
+    }
+
+    // What is parked and still has something to give after an update: the
+    // changes of unknown entities, and the fields of rows that are here (one
+    // entry per row, whatever fields of it wait).
+    function parkedRows() {
+        const rows = new Map();
+        for (const p of prepare(`SELECT entity, id, kind, row FROM ${quote(PARKED)} WHERE row IS NOT NULL`).all()) {
+            const def = schema.entities[p.entity];
+            if (p.kind !== "row" && !(def && prepare(`SELECT 1 FROM ${quote(def.table)} WHERE id = ?`).get(p.id))) continue;
+            const key = JSON.stringify([p.entity, p.id]);
+            try {
+                rows.set(key, { ...rows.get(key), ...JSON.parse(p.row) });
+            } catch { /* unreadable: replayParked drops it */ }
+        }
+        return [...rows.values()];
     }
 
     // The fields of a remote row this version's table does not have.
@@ -1002,8 +1072,10 @@ function createStore({ file, schema, log = console.warn }) {
         outbox,
         pruneOutbox,
         snapshot,
+        adoptFrom,
         applyRemote,
         replayParked,
+        parkedRows,
         parkedCount: () => Number(prepare(`SELECT COUNT(*) AS n FROM ${quote(PARKED)}`).get().n),
         // The changes still waiting to go (Sincronização's "7 mudanças esperando").
         outboxCount: () => Number(prepare(`SELECT COUNT(*) AS n FROM ${quote(OUTBOX)}`).get().n),

@@ -29,6 +29,7 @@ const closeGuard = require("./closeGuard.cjs");
 const { createLyrics } = require("./lyrics.cjs");
 const { createYouTube } = require("./youtube.cjs");
 const { importMedia } = require("./mediaImport.cjs");
+const { createDiskWatch } = require("./diskSpace.cjs");
 const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const { createGerarLink } = require("./gerarLink.cjs");
 const { createGerarInbox, supabaseRealtime } = require("./gerarInbox.cjs");
@@ -554,7 +555,7 @@ app.whenReady().then(async () => {
     // (below), so a start that stops half-way still does it at the next one.
     if (importOutcome?.sync) {
         try {
-            settings.set("syncAfterImport", { mode: importOutcome.sync, swapped: true });
+            settings.set("syncAfterImport", { mode: importOutcome.sync, kind: importOutcome.kind, archived: importOutcome.archived, swapped: true });
         } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* it stays in memory */ }
     }
     if (splashEnabled()) {
@@ -702,6 +703,12 @@ app.whenReady().then(async () => {
     if (!SMOKE) {
         system.reports.start().catch((err) => logger.warn(`[keryx-relato] ${err.message}`));
         powerMonitor.on("resume", () => { system.reports.flush().catch(() => {}); });
+    }
+    // The disk almost full: the bell, while there is room to act (electron/diskSpace.cjs).
+    if (!SMOKE) {
+        const disk = createDiskWatch({ dir: dataDir, notify: (n) => notifications.add(n), dismiss: (key) => notifications.remove((n) => n.key === key) });
+        store.onChange((e) => { if (e.entity === "Media" && e.type === "create") disk.poke(); });
+        disk.start().catch((err) => logger.warn(`[keryx-disco] ${err.message}`));
     }
     // Bíblias neste computador (owner 2026-10-27, electron/bibleSetup.cjs):
     // the editions ticked at the first opening download in the background,
@@ -1056,7 +1063,7 @@ app.whenReady().then(async () => {
         try {
             settings.set("syncAfterImport", null);
         } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* a full disk never keeps KERYX from opening */ }
-        if (afterImport.swapped) sync.afterImport(afterImport.mode);
+        if (afterImport.swapped) sync.afterImport(afterImport.mode, { archived: afterImport.archived, kind: afterImport.kind });
     }
     // The windows hear which media files rows name that have not come down
     // yet ("Baixando…", and the console refuses to send them): asked once,

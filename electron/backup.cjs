@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { Worker } = require("node:worker_threads");
-const { dbProblem } = require("./db/dbErrors.cjs");
+const { diskIsFull: isFull } = require("./db/dbErrors.cjs");
 
 const KEEP = 14;
 // How many daily backups the church keeps (Configurações › Backup): 3 to 90.
@@ -150,9 +150,6 @@ async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout 
         clearTimeout(timer);
     }
 }
-
-// A full disk, as Windows says it and as SQLite does (VACUUM INTO).
-const isFull = (err) => err?.code === "ENOSPC" || dbProblem(err) === "full";
 
 // Unknown (a share that does not say) reads as room enough.
 function freeSpaceOf(dir) {

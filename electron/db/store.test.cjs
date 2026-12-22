@@ -1,7 +1,10 @@
 // node --test electron/db/store.test.cjs   (npm test)
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { createStore, PROFILE_ID } = require("./store.cjs");
 const { buildSchema } = require("./build-schema.cjs");
 const schema = require("./schema.json");
@@ -343,6 +346,31 @@ test("applyRemote: takes newer changes, emits events, never echoes them", () => 
     assert.throws(() => b.applyRemote("x"), { status: 400 });
 });
 
+test("applyRemote: a change that fails half-way leaves nothing of itself, and the next ones apply", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-half-"));
+    const file = path.join(dir, "keryx.db");
+    const s = createStore({ file, schema, log: () => {} });
+    const [edited, deleted] = s.call("Song", "bulkCreate", [[{ title: "Como estava" }, { title: "Fica" }]]);
+    // The row is written before its version: this makes the second write fail.
+    const other = new DatabaseSync(file);
+    other.exec(`CREATE TRIGGER quebra BEFORE INSERT ON _version WHEN NEW.id IN ('${edited.id}', '${deleted.id}') BEGIN SELECT RAISE(ABORT, 'quebrou'); END`);
+    const at = new Date(Date.now() + 1000).toISOString();
+    const pc = "outro";
+    const changes = [
+        { entity: "Song", id: edited.id, op: "upsert", row: { id: edited.id, title: "Pela metade" }, at, pc },
+        { entity: "Song", id: deleted.id, op: "delete", at, pc },
+        { entity: "Song", id: "nova", op: "upsert", row: { id: "nova", title: "Depois delas" }, at, pc },
+    ];
+    assert.deepEqual(s.applyRemote(changes), { applied: 1, skipped: 0, failed: 2 });
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Como estava", "Depois delas", "Fica"]);
+    assert.equal(s.tombstones().length, 0);
+    other.exec("DROP TRIGGER quebra");
+    other.close();
+    assert.deepEqual(s.applyRemote(changes), { applied: 2, skipped: 1, failed: 0 }, "and they apply when nothing is in the way");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("applyRemote: a tie on the date goes to the computer with the greater id", () => {
     const s = fresh();
     const song = s.call("Song", "create", [{ title: "here" }]);
@@ -524,6 +552,72 @@ test("snapshot with bump: the rows here win everywhere (a backup restored for ev
     b.applyRemote(a.outbox());
     assert.equal(b.call("Song", "get", ["s"]).title, "Do backup");
     assert.equal(a.snapshot(), a.outbox().length, "a second snapshot replaces the first");
+});
+
+test("adoptFrom: only the rows the replaced database had and this one lacks, as they were", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema, log: () => {} });
+    const old = before.call("Song", "create", [{ title: "Editada hoje" }]);
+    const late = before.call("Song", "create", [{ title: "Criada hoje" }]);
+    const removed = before.call("Song", "create", [{ title: "Apagada no backup" }]);
+    before.call("User", "update", ["local", { church_name: "Nome de hoje" }]);
+    before.close();
+    await tick();
+
+    const s = fresh();
+    s.importRows("Song", [{ ...old, title: "Do backup" }, removed]);
+    s.call("Song", "delete", [removed.id]);
+    s.pruneOutbox(Number.MAX_SAFE_INTEGER);
+    assert.equal(s.adoptFrom(file), 1);
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Criada hoje", "Do backup"]);
+    assert.equal(s.call("Song", "get", [late.id]).updated_date, late.updated_date, "its own date, so a newer edit elsewhere still wins");
+    assert.notEqual(s.call("User", "get", ["local"]).church_name, "Nome de hoje", "the profile is the backup's");
+    assert.deepEqual(s.outbox().map((c) => [c.id, c.op, c.at]), [[late.id, "upsert", late.updated_date]]);
+    assert.equal(s.adoptFrom(file), 0, "once");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("adoptFrom: each column keeps the version it had there, and the windows hear of the rows", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema: olderSchema({ withoutField: ["Media", "takes"] }), log: () => {} });
+    const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+    const [made, between] = [at(30), at(20)];
+    before.applyRemote([{ entity: "Media", id: "m1", op: "upsert", row: { id: "m1", title: "VID_2026", type: "video", file_url: "keryx-media://a.mp4", created_date: made }, at: made, pc: "other" }]);
+    before.call("Media", "update", ["m1", { thumbnail_url: "keryx-media://still.webp" }]);
+    const still = before.outbox().at(-1);
+    before.close();
+
+    const s = fresh();
+    const heard = [];
+    s.onChange((e) => heard.push([e.entity, e.type, e.id, e.data.title]));
+    assert.equal(s.adoptFrom(file), 1);
+    assert.deepEqual(heard, [["Media", "create", "m1", "VID_2026"]]);
+    assert.equal(s.call("Media", "get", ["m1"]).updated_date, made, "the still is no edit of the row");
+    const [line] = s.outbox();
+    assert.equal(line.at, still.at, "an older KERYX compares the line's date alone");
+    assert.deepEqual([line.versions.row, line.versions.fields.thumbnail_url, line.versions.fields.takes, line.versions.fields.title], [[made, "other"], [still.at, still.pc], ["", ""], undefined]);
+    // What was edited elsewhere between the two still wins over the row, not over the still.
+    s.applyRemote([{ entity: "Media", id: "m1", op: "upsert", row: { id: "m1", title: "Testemunho da Ana", type: "video", file_url: "keryx-media://a.mp4", thumbnail_url: null, takes: [{ id: "t" }] }, at: between, pc: "third" }]);
+    const row = s.call("Media", "get", ["m1"]);
+    assert.deepEqual([row.title, row.thumbnail_url, row.takes], ["Testemunho da Ana", "keryx-media://still.webp", [{ id: "t" }]]);
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("parkedRows: one entry per row, whatever fields of it wait, and none for a row that is not here", () => {
+    const { take_id, requested_by, ...columns } = schema.entities.ServiceItem.columns;
+    assert.ok(take_id && requested_by);
+    const s = createStore({ file: ":memory:", schema: { entities: { ...schema.entities, ServiceItem: { ...schema.entities.ServiceItem, columns } } }, log: () => {} });
+    const at = new Date().toISOString();
+    const item = (id) => ({ entity: "ServiceItem", id, op: "upsert", row: { id, title: "Hino", take_id: "a", requested_by: "Ana" }, at, pc: "newer" });
+    s.applyRemote([item("i1"), item("i2"), { entity: "Novidade", id: "n1", op: "upsert", row: { id: "n1", file_url: "keryx-media://n.mp4" }, at, pc: "newer" }]);
+    s.call("ServiceItem", "delete", ["i2"]);
+    assert.equal(s.parkedCount(), 5);
+    assert.deepEqual(s.parkedRows(), [{ requested_by: "Ana", take_id: "a" }, { id: "n1", file_url: "keryx-media://n.mp4" }]);
+    s.close();
 });
 
 test("recording: while this computer does not sync nothing goes to the outbox; versions are kept", async () => {

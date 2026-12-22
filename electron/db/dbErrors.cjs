@@ -8,6 +8,9 @@ const KINDS = { 8: "readonly", 10: "io", 13: "full" };
 // -> "full" | "readonly" | "io", or null (not the disk's doing).
 const dbProblem = (err) => (err && err.code === "ERR_SQLITE_ERROR" ? KINDS[err.errcode & 0xff] || null : null);
 
+// This computer's disk has nothing left: Windows says so, or SQLite does.
+const diskIsFull = (err) => err?.code === "ENOSPC" || dbProblem(err) === "full";
+
 // -> { message, status } for the window that asked.
 function dbMessage(err) {
     const kind = dbProblem(err);
@@ -16,4 +19,4 @@ function dbMessage(err) {
     return { message: `Erro na base de dados local: ${err && err.message}`, status: 500 };
 }
 
-module.exports = { dbProblem, dbMessage };
+module.exports = { dbProblem, diskIsFull, dbMessage };

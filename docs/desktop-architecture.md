@@ -981,10 +981,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    growth shows it was not still arriving; an entry naming another computer
    than its folder is ignored; a computer's folder deleted stops nothing,
    and this computer's own deleted folder starts at the next file number
-   (never reused, so no other cursor points into a new file). Media comes
-   in before its row is applied when it is there whole (the size the line
-   says); else the row goes in anyway and the file is retried every pass,
-   across restarts. The database keeps `keryx-media://` urls. No folder =
+   (never reused, so no other cursor points into a new file). Media came
+   in before its row when it was there whole; since 2026-12-22 the row goes
+   in first and the file comes in its own lane (item 13), retried every
+   pass, across restarts. The database keeps `keryx-media://` urls. No folder =
    off; a folder that is not there (Drive not running, a drive not
    mounted) = status `offline`, nothing created, the outbox kept. The main
    process runs a pass every 30 s and 3 s after a local change to a
@@ -1147,8 +1147,16 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      the main process can ring the bell): the same title and lyrics once
      case, accents, punctuation, chords and spacing are set aside. The
      section lists them; **Juntar em uma** keeps the newest copy, points
-     every setlist item, template item and history row at it and deletes
-     the others (`mergePlan`, after `useConfirm`); **Manter as duas**
+     every setlist item, template item, history row and pedido at it and
+     deletes the others (`mergePlan`, after `useConfirm`). The copy that
+     stays takes first what only the others had (`patch`, 2026-12-22,
+     DEZ-039): the lyrics with their chords, slides and marks as one block,
+     the playback with its Início, Fim and modes as another — both from the
+     same copy when it has marks, which belong to its file and its lines
+     (marks with no file take the playback another copy has) —,
+     the empty single fields, the old play counters added up; what two copies have
+     differently and only one keeps (`lost`) is said in the question
+     (`mergeText`). **Manter as duas**
      keeps them on every computer (`User.song_duplicates_kept`, a church
      field of pairs "a|b"). On a computer that syncs the Biblioteca says
      "parece repetida" in the row, and its menu has "Ver as repetidas…".
@@ -1165,11 +1173,18 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      computadores") — after the restart the restored database goes out as
      edits made now (`store.snapshot({ bump: true })` through
      `syncControl.afterImport("all")`), so its rows win on every computer
-     while what was made after stays; or **"Só este computador"** — it goes
-     back and leaves the sync (`afterImport("leave")`). The answer goes in
-     the swap's `confirmed.json` and is carried out only when the swap
-     really happened (settings.json `syncAfterImport` holds it from the
-     swap until the sync is up). Without sync nothing changes.
+     while what was made after stays (since 2026-12-22, DEZ-053, here too:
+     `store.adoptFrom` brings it from `before-import-<time>/keryx.db`, sent
+     or not, each column at the version it had there (item 12), and
+     `stateAfterRestore` keeps this computer's numbers on Drive, which the
+     older database did not know, so its own later objects were removed as
+     unfinished; an own object that is whole is never removed now); or
+     **"Só este computador"** — it goes back and leaves the sync
+     (`afterImport("leave")`). The answer goes in the swap's
+     `confirmed.json` and is carried out only when the swap really happened:
+     settings.json `syncAfterImport` holds it, with the folder the old data
+     went to and whether it was a backup or an import, from the swap until
+     the sync is up. Without sync nothing changes.
    - **The same PDF converted once** (`pagesWait` in `presentation.js`,
      tested; `usePagesBackfill`): the computer a PDF was sent on makes its
      pages at once (`madeHere` in `mediaImport.js`); every other one waits
@@ -1183,7 +1198,13 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      sender on an older version, which does not know a column, never
      erases it (a sender that knows a column always sends it, empty or
      not). Without this, an older computer would lose a newer one's values
-     and its next edit would erase them everywhere.
+     and its next edit would erase them everywhere. While something is
+     parked and another connected computer runs a newer version, the
+     status says `newer` ({ version, mine, kept }) and the bell once per
+     version (`sync-newer`; DEZ-419, 2026-12-22) — not for a new field
+     that comes empty, which every row edited there carries. A media file
+     named only by what is parked comes down too (`store.parkedRows`):
+     after the update nothing would ask for it.
    What only the real thing can confirm (docs/checklist-pc-igreja.md, item
    8): two PCs on Google Drive para computador, the first join of the
    church PC copying every media file into Drive while it projects, a code
@@ -1299,7 +1320,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      `putWhole` updates the oldest file of the name and removes the others,
      `putIfAbsent` is `firstWins`. Media goes up with the **resumable**
      protocol in 8 MB chunks, each given the time its size takes at 16 KB/s (a cut asks Drive what it has and goes on,
-     while the session lives in this run; an expired one starts over) and
+     while the session lives: in this run, and for a file of more than one
+     chunk in the next ones too — settings.json `syncUploads`, the address
+     sealed, six days at most, only Drive's own host, gone with the account;
+     an expired one starts over) and
      comes down by `Range` into the engine's `.partial`, tied by an `.id`
      file to the Drive file it came from. 429, 5xx and Drive's rate-limit
      403s are tried again (Retry-After, else 1, 2, 4… s, at most 32, five
@@ -1500,6 +1524,40 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
       as before: the whole row at the line's date.
     - A row's play counters are not written any more: what went on air is
       SongHistory's.
+13. **The text first, the files in their own lanes (audit of 2026-12-22,
+    DEZ-050 and DEZ-051):** before, the outbox waited for every file its rows
+    named, a row that came in waited for its file, and one pass runs at a
+    time: a video the account had no room for (or a slow one) stopped every
+    text in both directions.
+    - **Out**: the line says the size of each file, and what is not in
+      `media/` yet waits in `sync.state.uploads` (`[{ name, size }]`), saved
+      before the outbox is pruned. **In**: a file that is not here is noted in
+      `missing` and the windows are told (`onFiles`) before the row is applied,
+      so it says "Baixando…". What the screens draw without asking (the
+      profile's pictures, the church's fonts, up to 8 MB) still travels before
+      its row; a papel de parede or a Tela ociosa still coming keeps the one
+      before on the screens until its file is here (Console.jsx,
+      useConsole.js).
+    - **Two lanes** beside the passes (`sendFiles`, `bringFiles`), one file at
+      a time each, the smallest first, started after every pass: a file that
+      fails waits for the next pass and never holds another; one no row names
+      any more is given up. A pass that comes while a video is on its way
+      runs; a file both want is downloaded once. `pass({ files: false })` answers when the text is done (the
+      buttons); without it, when the files are too (the tests).
+    - **A write Drive refuses never stops the reading**: `writeOut`,
+      `writeComputer` and `publish` keep the first error for the end of the
+      pass (state "error", the outbox kept). A full account ("quota") stops
+      only the lane that sends, asked again after 10 minutes or by Sincronizar
+      agora; the status says `full` and `unsentMedia`, the bell once
+      (`sync-full`), and the cloud stays amber until a file as big as the
+      one refused goes up (a small one that still fits says nothing of it).
+    - **This computer's disk** (DEZ-437): a file is begun only when its bytes
+      fit with 1 GB to spare (`DISK_RESERVE`, `freeSpaceOf`; what a cut left
+      counts), `download`'s `room()` asks again every 64 MB, and one that does
+      not fit gives back what it had (a full disk is "ENOSPC", never a cut to
+      go on from). The smaller ones still come, it is asked again every pass,
+      the status says `noRoom` ({ files, need, free, lacks }) and the bell once
+      (`sync-disk`).
 
 ## 9. Project layout after the change
 

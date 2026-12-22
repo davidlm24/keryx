@@ -24,6 +24,8 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { pendingUrls } from "@/lib/pendingMedia";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -601,18 +603,21 @@ export default function Console() {
     // The papel de parede with its own look from the library (dim, blur, fit,
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
-    // used to bring it back at the renderer's 45 % fallback).
+    // used to bring it back at the renderer's 45 % fallback). One the sync is
+    // still bringing waits for its file, the one before staying meanwhile: a
+    // screen that asked for it too early would not ask again.
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
     const padraoKey = JSON.stringify(fundoPadrao);
+    const padraoComing = pendingUrls(fundoPadrao, usePendingMedia()).length > 0;
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
+        if (!liveReady || padraoComing || padraoSent.current === padraoKey) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const live = c.live;
         if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, padraoComing]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
