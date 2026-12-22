@@ -13,7 +13,7 @@ import { downloadToMedia } from "@/hooks/useYouTubeJobs";
 import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCategories";
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
-import { syncInputFor, marksPatch } from "@/lib/console/songMarks";
+import { syncInputFor, marksPatch, marksOver, marksRevision } from "@/lib/console/songMarks";
 import TakesList from "./MediaTakes";
 import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
 import { songRevision, saveSongOver } from "@/lib/console/songRevision";
@@ -117,7 +117,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     // The page's input for the lyric linked, as it was when it was linked
     // (or read again): the song changing elsewhere never moves a draft.
     const input = useMemo(
-        () => (song ? { props: syncInputFor(song, { duration: row.duration || null, media: row.file_url }), rev: songRevision(song) } : null),
+        () => (song ? { props: syncInputFor(song, { duration: row.duration || null, media: row.file_url }), song, seen: songRevision(song), rev: marksRevision(song) } : null),
         [linkId, rev, Boolean(song)], // eslint-disable-line react-hooks/exhaustive-deps
     );
     // The row as the Mídia has it now, and every file of it: a lyric on any of
@@ -145,7 +145,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     // changed: the page (and the media playing in it) stays as it is.
     const songRev = useMemo(() => songRevision(song), [song]);
     useEffect(() => {
-        if (!input || songRev === input.rev || pageNow().dirty || hostDirty) return;
+        if (!input || songRev === input.seen || pageNow().dirty || hostDirty) return;
         const { adopted: _a, ...cut } = cutFor(row, song);
         setCut0(cut);
         setRev((r) => r + 1);
@@ -211,8 +211,11 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
                 if (fresh) {
                     // The page's extra says what changed there; the cut goes as it IS now.
                     const { start_at: _s, end_at: _e, end_fade: _f, audio_url: _u, ...own } = extra || {};
+                    // The marks are by the lines of the lyrics the page opened:
+                    // over lyrics saved since, each goes to its line there.
+                    const over = marksOver(input.song, fresh, marks, own);
                     const patch = {
-                        ...(cut.marksDirty ? marksPatch(fresh, marks, own, { total: row.duration || null }) : {}),
+                        ...(cut.marksDirty ? marksPatch(fresh, over.marks, over.extra, { total: row.duration || null, byLine: over.byLine }) : {}),
                         ...cutPatch(fresh, cut),
                         ...(!files.includes(fresh.audio_url) ? { audio_url: row.file_url } : {}),
                     };
@@ -228,6 +231,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
             };
             const saved = await saveSongOver({
                 opened: input?.rev,
+                rev: marksRevision,
                 read: async () => (song ? keryx.entities.Song.get(song.id) : null),
                 overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Gravar as marcas daqui por cima?`, ok: "Gravar por cima", danger: true }),
                 changes: changesOver,

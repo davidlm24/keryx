@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch } from "./songMarks.js";
-import { slidesToSave } from "./slideEdit.js";
+import { songBase, lineMarksOf, linesMarkedOf, syncProps, syncInputFor, marksPatch, marksOver, marksRevision } from "./songMarks.js";
+import { slidesToSave, editSlide } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
 
 const LYRICS = "[Verso]\nPrimeira linha\nSegunda linha\n\n[Refrão]\nEste é o refrão\nCantado por todos\n\nTerceira linha\nQuarta linha";
@@ -103,6 +103,42 @@ test("slides with rows the lyrics do not count: split on the page, each line kee
     const patch = marksPatch(s, [4, null, 9, null, 15], { split: 2 });
     assert.deepEqual(patch.slides.map((x) => x.text), ["a1\na2", "a3\na4"]);
     assert.deepEqual(patch.line_starts, [4, 9, null, 15]);
+});
+
+test("Gravar por cima: marks made on the lyrics as opened go to their lines in the lyrics as saved since (DEZ-305)", () => {
+    const four = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2";
+    const opened = song({ lyrics: four, slides: saved(four), line_starts: [1, null, 2, null, 3, null, 4, null] });
+    // A line added to the first stanza meanwhile ("Editar este slide…").
+    const fresh = { ...opened, ...editSlide(opened, 0, "a1\na2\na3").patch };
+    const marks = [10, null, 20, null, 30, null, 40, null];
+    const write = (from, to, m, x = null) => { const o = marksOver(from, to, m, x); return marksPatch(to, o.marks, o.extra, { byLine: o.byLine }); };
+    const starts = (p) => p.slides.map((s) => [s.text.split("\n")[0], s.start]);
+    assert.deepEqual(starts(write(opened, fresh, marks)), [["a1", 10], ["b1", 20], ["c1", 30], ["d1", 40]]);
+    // The same song: nothing is moved, whatever its rows.
+    assert.deepEqual(marksOver(opened, { ...opened, play_count: 3 }, marks, { split: 2 }), { marks, extra: { split: 2 }, byLine: false });
+    // With a part put before the second stanza here, and Por tempo's seconds.
+    const withPart = [10, null, null, 20, null, 30, null, 40, null];
+    const p = write(opened, fresh, withPart, { parts: [{ before: 2, label: "Ministração" }], follow_mode: "time", durations: [null, 60, null, 12, null] });
+    assert.deepEqual(starts(p), [["a1", 10], ["", undefined], ["b1", 20], ["c1", 30], ["d1", 40]]);
+    assert.deepEqual(p.slides.map((s) => s.duration), [undefined, 60, undefined, 12, undefined]);
+    assert.match(p.lyrics, /a3\n\n\[Ministração\]\n\nb1/);
+    // The line the part went before is gone there: before the next one still there.
+    const shorter = song({ lyrics: "a1\na2\n\nc1\nc2", slides: saved("a1\na2\n\nc1\nc2") });
+    assert.deepEqual(starts(write(opened, shorter, withPart, { parts: [{ before: 2, label: "Solo" }] })), [["a1", 10], ["", undefined], ["c1", 30]]);
+});
+
+test("Gravar por cima: slides with rows the lyrics do not count, rewritten by the editor since", () => {
+    const text = "[Estrofe 1]\na1\na2\n\n[Estrofe 2]\nb1\nb2";
+    const opened = song({ lyrics: text, slides: text.split("\n\n").map((t) => ({ text: t })) });
+    const fresh = song({ lyrics: text.replace("b2", "b dois"), slides: saved(text.replace("b2", "b dois")) });
+    const o = marksOver(opened, fresh, [5, null, null, 9, null, null]);
+    assert.deepEqual(marksPatch(fresh, o.marks, o.extra, { byLine: o.byLine }).slides.map((s) => s.start), [5, 9]);
+});
+
+test("what asks before writing the marks over a song: its letter, slides, marks, cut and advance, never its title or a play", () => {
+    const s = song({ line_starts: [1, null, 2, null, 3, null] });
+    for (const same of [{ play_count: 4, updated_date: "x" }, { title: "Outro" }, { chords: "G" }, { is_favorite: true }]) assert.equal(marksRevision({ ...s, ...same }), marksRevision(s));
+    for (const other of [{ lyrics: "x" }, { slides: [] }, { line_starts: [2] }, { lines_per_slide: 2 }, { end_at: "9" }, { follow_mode: "off" }, { audio_url: "y" }]) assert.notEqual(marksRevision({ ...s, ...other }), marksRevision(s), JSON.stringify(other));
 });
 
 test("line_starts keeps one entry per line of the slides saved", () => {

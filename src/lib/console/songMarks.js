@@ -7,6 +7,7 @@ import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } fr
 import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, remapMarks } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 import { stripLine, stripNote } from "../chords.js";
+import { songRevision } from "./songRevision.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -115,13 +116,9 @@ export function secondsAfter(song, saved, base, lyrics) {
 // song's own and go to it as they come.
 const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode", "follow_mode", "slide_seconds"];
 
-// The Song patch for the marks the page gives back: `lineStarts` one per
-// sung line (of the lyrics with `extra.parts` already in), `extra` as the
-// page's Aplicar builds it (parts inserted, a split of one-slide lyrics, the
-// Início, the Fim and its fade, the introduction, the file). Both slides[].start
-// and line_starts are written: the screens read the slides.
-export function marksPatch(song, lineStarts, extra = null, { total = null } = {}) {
-    const x = extra || {};
+// The song as the page leaves it: its lyrics with the parts and the split
+// (`x`) in, and the slides they make — the saved ones when nothing changed.
+function shape(song, x, remake = false) {
     const before = unCR(song?.lyrics);
     const linesWas = linesLimit(song?.lines_per_slide);
     let lyrics = before;
@@ -129,9 +126,21 @@ export function marksPatch(song, lineStarts, extra = null, { total = null } = {}
     if (x.parts?.length) lyrics = insertParts(lyrics, x.parts);
     if (x.split > 0) { lines = linesLimit(x.split); lyrics = reflowLyrics(lyrics, lines); }
     const saved = songBase(song);
-    const rebuilt = lyrics !== before || lines !== linesWas;
-    const base = rebuilt ? slidesFromLyrics(lyrics, { lines, chorded: true }) : saved;
-    const apart = rebuilt && !readsLyrics(saved, before);
+    const rebuilt = lyrics !== before || lines !== linesWas || (remake && !readsLyrics(saved, before));
+    return { before, linesWas, saved, lyrics, lines, rebuilt, base: rebuilt ? slidesFromLyrics(lyrics, { lines, chorded: true }) : saved };
+}
+
+// The Song patch for the marks the page gives back: `lineStarts` one per
+// sung line (of the lyrics with `extra.parts` already in), `extra` as the
+// page's Aplicar builds it (parts inserted, a split of one-slide lyrics, the
+// Início, the Fim and its fade, the introduction, the file). Both slides[].start
+// and line_starts are written: the screens read the slides.
+// `byLine`: they are by the sung lines whatever rows the saved slides have
+// (marksOver), so slides that do not read the lyrics are made again.
+export function marksPatch(song, lineStarts, extra = null, { total = null, byLine = false } = {}) {
+    const x = extra || {};
+    const { before, linesWas, saved, lyrics, lines, base, rebuilt } = shape(song, x, byLine);
+    const apart = !byLine && rebuilt && !readsLyrics(saved, before);
     const marks = fitMarks(apart ? rowsToLines(saved, before, lineStarts) : lineStarts, lineCount(base));
     // Por tempo: each slide's own duration stays with its first line.
     const followMode = x.follow_mode ?? song?.follow_mode;
@@ -143,3 +152,36 @@ export function marksPatch(song, lineStarts, extra = null, { total = null } = {}
     for (const k of OWN) if (k in x && x[k] !== undefined) patch[k] = x[k];
     return patch;
 }
+
+// Editar vídeo › "Gravar por cima" (audit 2026-12-22, DEZ-305): the marks
+// were made on the lyrics as the page opened them (`opened`), and the song
+// was saved elsewhere since (`fresh`: a line added with "Editar este
+// slide…", another computer). By position every slide after that line took
+// the next one's time; here each mark, inserted part and slide's own seconds
+// goes to its line in the lyrics as they are now. -> what marksPatch takes.
+export function marksOver(opened, fresh, marks, extra = null) {
+    const x = extra || {};
+    const texts = (song) => JSON.stringify([unCR(song?.lyrics), linesLimit(song?.lines_per_slide), songBase(song).map((s) => s.text)]);
+    if (texts(opened) === texts(fresh)) return { marks, extra: x, byLine: false };
+    const was = shape(opened, x);
+    const reads = readsLyrics(was.saved, was.before);
+    const lined = (slides, lyrics, byRow) => (reads ? byRow : rowsToLines(slides, lyrics, byRow));
+    // Where each line of the opened lyrics is now; a part goes before the
+    // line it was put before, else before the next one still there.
+    const came = remapMarks(was.before, unCR(fresh?.lyrics), sungLines(was.before).map((_, i) => i));
+    const place = (before) => { const j = came.findIndex((i) => i !== null && i >= before); return j < 0 ? came.length : j; };
+    const mine = { ...x, ...(x.parts ? { parts: x.parts.map((p) => ({ ...p, before: place(p.before) })) } : {}) };
+    const now = shape(fresh, mine, true);
+    const firsts = reads || was.rebuilt ? slideFirstLines(was.base) : null;
+    const carry = (byLine) => remapMarks(was.lyrics, now.lyrics, byLine, firsts);
+    if (Array.isArray(x.durations)) {
+        const byRow = linesFromStarts(was.base, x.durations);
+        mine.durations = startsFromLines(now.base, carry(was.rebuilt ? byRow : lined(was.base, was.lyrics, byRow)));
+    }
+    return { marks: carry(lined(was.saved, was.before, marks)), extra: mine, byLine: true };
+}
+
+// The fields Editar vídeo writes on a song: only these changed elsewhere are
+// worth a question (songRevision.js; a title or a play is not).
+const MARKS_FIELDS = ["lyrics", "slides", "line_starts", "lines_per_slide", ...OWN];
+export const marksRevision = (song) => (song ? songRevision(Object.fromEntries(MARKS_FIELDS.map((k) => [k, song[k]]))) : "");
