@@ -5,11 +5,15 @@
 // (restore.test.mjs).
 import { livePosition } from "../../../shared/live-state.mjs";
 import { UP_AT } from "../../../shared/live-batch.mjs";
-import { startArgs } from "./songEnd.js";
+import { startArgs, startFrom } from "./songEnd.js";
+import { startLookup } from "./mediaEnd.js";
+import { stageFromHistory } from "./stage.js";
 
 // The op and args that put a history entry (live.history[i], see
-// shared/live-state.mjs) back on the projector.
-export function restoreArgs(entry) {
+// shared/live-state.mjs) back on the projector. `startOf`: where a Mídia file
+// starts (startLookup): the live item does not say it, and without it a cut
+// video showed the part the operator had cut off (audit DEZ-014).
+export function restoreArgs(entry, startOf = null) {
     const d = entry.data;
     // The song's Fim, its Início and how it begins ride along (owner
     // 2026-11-12/28): a song put back keeps its marks. So does what the
@@ -17,11 +21,16 @@ export function restoreArgs(entry) {
     // `intro`: whether it was still in its beginning; past it, it does not
     // begin again (audit DEZ-431; "blank" is not kept on the live item).
     if (entry.layer === "content") return ["content.show", { kind: d.kind, ref: d.ref, title: d.title, artist: d.artist, slides: d.slides, index: d.index, style: d.style, stage: d.stage, audio: d.audio, follow: d.follow, ends: d.ends, starts: d.starts, introMode: d.intro ? d.introMode || "blank" : d.introMode, intro: Boolean(d.intro), revealed: d.revealed }];
-    if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster }];
+    if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster, ...startArgs({ url: d.url, at: startOf?.(d) }, d.url) }];
     if (entry.layer === "communication") return d.playlist ? ["communication.show", { playlist: d.playlist, index: d.playlistIndex }] : ["communication.show", { item: d.item }];
     if (entry.layer === "tool") return ["tool.show", { mode: d.mode, text: d.text, style: d.style, durationMs: d.mode === "timer" ? Math.max(1, d.endsAt - d.startedAt) : undefined }];
     throw new Error(`Entrada de histórico desconhecida: ${entry.layer}`);
 }
+
+// A history entry as a stage, for every list that offers what was on air
+// (Voltar ao anterior, Recentes, Esteve no ar, the Bíblia's Voltar). `media`:
+// the Mídia's rows, for a file's own Início.
+export const historyStage = (entry, media) => stageFromHistory(entry, restoreArgs, (item) => startLookup(media)(item));
 
 // Esc ends the projection at once (owner's decision 2026-10-10; with the
 // exit fade of Transições since Rodada F2); its toast's
@@ -30,12 +39,13 @@ export function restoreArgs(entry) {
 // it, so the top one goes last), the video channel, the player's music and
 // Tela preta / Logo. A timer or a cronômetro counts on as if it had never
 // left, and the letra automática is as it was (`follow`, live-batch.mjs):
-// paused, or its clock running with the band (audit DEZ-008). Media and
-// videos start again from the beginning; the
-// music (Esc stops it since Rodada G3, owner 2026-10-17) comes back at the
-// second it stopped — `endedAt`, the updatedAt of Esc's change —, paused if
-// it was, its volume rising over the pause fade (`fadeIn: true`, which
-// withTransitions turns into Ao pausar o som's ms), a list at its item. A
+// paused, or its clock running with the band (audit DEZ-008). A video (audit
+// FUNC-008) and the music (Esc stops it since Rodada G3, owner 2026-10-17)
+// come back at the second they stopped — `endedAt`, the updatedAt of Esc's
+// change —, paused if they were, the volume rising over the pause fade
+// (`fadeIn: true`, which withTransitions turns into Ao pausar o som's ms), a
+// list at its item. A video past its length starts over, at its Início (the
+// song's, or the file's own: `startOf`, as restoreArgs). A
 // sound put back never stops another (Transições, one sound at a time:
 // `mix`) and comes back at the volume it had. `kept`: the state a song's Fim
 // left, which takes only the song (audit DEZ-001): what is still on air there
@@ -47,10 +57,15 @@ export function restoreArgs(entry) {
 // clip its Fim left there still came before it (`than`).
 // -> [[op, args, { ago?, than?, follow? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
+const whereItWas = ({ playback }, endedAt) => ({ position: livePosition(playback, endedAt ?? playback?.at) || 0, paused: Boolean(playback?.paused), fadeIn: true });
+// `from`: its Início. A picture has no second to go on from.
+function goesOn(item, endedAt, from) {
+    if (item.kind !== "video" && item.kind !== "audio" && item.kind !== "youtube") return {};
+    const was = whereItWas(item, endedAt);
+    return { ...was, position: item.duration > 0 && was.position >= item.duration ? from : Math.max(from, was.position) };
+}
 function musicBack(a, endedAt) {
-    const pb = a.playback || {};
-    const paused = Boolean(pb.paused);
-    const start = { position: paused ? pb.position || 0 : livePosition(pb, endedAt ?? pb.at), paused, fadeIn: true };
+    const start = whereItWas(a, endedAt);
     const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster });
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
@@ -65,8 +80,9 @@ function inOrder(ops, before, kept) {
         return ago > 0 ? [op, args, { ...more, ago }] : it;
     });
 }
-export function undoEndOps(before, endedAt, kept = null) {
+export function undoEndOps(before, endedAt, kept = null, startOf = null) {
     if (!before) return [];
+    const from = (item) => startFrom(before, item) || startOf?.(item) || 0;
     const ops = [];
     const back = (layer) => before[layer] && !kept?.[layer];
     const under = kept ? { under: true } : {};
@@ -74,14 +90,14 @@ export function undoEndOps(before, endedAt, kept = null) {
         if (!back(layer)) continue;
         const op = restoreArgs({ layer, data: before[layer] });
         op[1] = { ...op[1], ...under };
-        // The song's own video starts again at its Início, not the file's 0.
-        if (layer === "media" && op[0] === "media.show") op[1] = { ...op[1], ...startArgs(before.content?.starts, op[1].url) };
+        // A list starts each item at 0 ("Tocar todos" has no Início).
+        if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
         if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
         const follow = layer === "content" ? before.content.follow : null;
         ops.push(layer === "media" ? asItWas(op, before.media) : follow ? [...op, { follow }] : op);
     }
     const v = before.video;
-    if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...startArgs(before.content?.starts, v.url), ...under }], v));
+    if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...goesOn(v, endedAt, from(v)), ...under }], v));
     // A fundo musical never stopped (Esc leaves it): putting it back would restart it.
     if (back("audio") && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
     if (ops.length && !kept && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);

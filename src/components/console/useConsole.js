@@ -9,7 +9,7 @@ import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
-import { useBackgroundPrefs, useThemes } from "./useConsoleData";
+import { useBackgroundPrefs, useMediaRows, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -19,6 +19,7 @@ import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
 import { playedOut } from "@/lib/console/player";
+import { startLookup } from "@/lib/console/mediaEnd";
 import { withTransitions } from "@/lib/console/transitions";
 import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -535,10 +536,12 @@ export function useConsole() {
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
     // something on air is what the lock refuses. `kept`: what a song's Fim
     // left on air (undoEndOps).
+    const mediaRows = useRef(null);
+    mediaRows.current = useMediaRows();
     const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoEndOps(before, endedAt, kept));
+            await liveOps(undoEndOps(before, endedAt, kept, startLookup(mediaRows.current)));
             // A fundo musical never stopped: only what left came back.
             say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
         } catch { /* liveOps said why */ }

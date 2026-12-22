@@ -12,8 +12,8 @@ import { Btn, MenuItem, Empty, Seg } from "./kx";
 import { MenuList, useFocusFirst, usePlaced } from "./Menu";
 import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
 import { PANEL_TABS, TABS_MENU_TITLE, tabsMenu } from "@/lib/console/panelTabs";
-import { restoreArgs } from "@/lib/console/restore";
-import { stageFromHistory, stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
+import { historyStage } from "@/lib/console/restore";
+import { stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { readQuickRef, referenceFrom } from "@/lib/console/quickRef";
@@ -404,7 +404,7 @@ export function TabsMenu({ open, list, onToggle, onRestore, onClose, songLine = 
 // "Esteve no ar": the live state's history, back through the Prévia.
 // Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
 // anchor's and never past the window; under the top bar without one.
-export function History({ open, setOpen, history, onPick, anchor = null }) {
+export function History({ open, setOpen, history, media, onPick, anchor = null }) {
     if (open !== "hist") return null;
     const style = anchor
         ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 300 }
@@ -416,7 +416,7 @@ export function History({ open, setOpen, history, onPick, anchor = null }) {
             ...history.map((h) => ({
                 label: `${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`,
                 kbd: new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
-                onSelect: () => { onPick(stageFromHistory(h, restoreArgs)); setOpen(null); },
+                onSelect: () => { onPick(historyStage(h, media)); setOpen(null); },
             })),
         ]} />
     );
@@ -568,7 +568,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
     let view;
     if (!typed && scope === "all") {
         const recent = recentEntries(history).map((h) => {
-            const st = stageFromHistory(h, restoreArgs);
+            const st = historyStage(h, data.media);
             return { key: `h${h.at}`, icon: KIND_ICON[st.kind] || HISTORY_ICON[h.layer] || "history", title: h.title, meta: KIND_WORD[st.kind] || LAYER_WORD[h.layer] || "Esteve no ar", right: agoWords(h.at), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
         });
         const next = nextEntries(items, airItemId, undefined, nextItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));

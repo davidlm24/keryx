@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyOp, emptyState, followIndex, followPosition, toolTime } from "../../../shared/live-state.mjs";
 import { applyBatch } from "../../../shared/live-batch.mjs";
-import { restoreArgs, undoEndOps } from "./restore.js";
+import { historyStage, restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
 import { stageFromHistory, stageOp } from "./stage.js";
 import { withManualIntro } from "./content.js";
 import { discussionTime } from "../activity.js";
+import { startLookup } from "./mediaEnd.js";
 import { movedUnder } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
@@ -163,13 +165,12 @@ test("a song put back keeps its Início; its own video starts there again (2026-
     assert.deepEqual(args.starts, starts);
     const video = undoEndOps(on).find(([op]) => op === "video.show");
     assert.equal(video[1].position, 4, "the video channel comes back at the Início");
-    assert.equal(video[1].fadeIn, 150);
     // A video of the projector's media layer too.
     const m = { ...applyOp(emptyState(T), "media.show", { kind: "video", url: starts.url }, T), content: { kind: "lyrics", starts, slides: [{ text: "um" }], index: 0 } };
     assert.equal(undoEndOps(m).find(([op]) => op === "media.show")[1].position, 4);
-    // Another video: from its start.
+    // Another video: its own second, never the song's Início.
     const other = applyOp(emptyState(T), "video.show", { kind: "video", url: "keryx-media://outro.mp4" }, T);
-    assert.equal(undoEndOps({ ...other, content: { kind: "lyrics", starts, slides: [], index: 0 } }).find(([op]) => op === "video.show")[1].position, undefined);
+    assert.equal(undoEndOps({ ...other, content: { kind: "lyrics", starts, slides: [], index: 0 } }).find(([op]) => op === "video.show")[1].position, 0);
 });
 
 // O fundo musical (owner 2026-12-01): Esc leaves it playing, so its Desfazer
@@ -345,4 +346,79 @@ test("Desfazer and Voltar: the song's beginning is where it was, shown or passed
     assert.equal(undone(on, { esc: T + 3000 }).content.intro, true);
     on = applyOp(on, "content.goTo", { index: 0, auto: true }, T + 8000);
     assert.equal(undone(on, { esc: T + 12_000 }).content.intro, undefined);
+});
+
+// FUNC-008: a 20 min testimony hit by an accidental Esc began again from 0:00.
+test("Desfazer: a video goes on from the second Esc stopped it, on the projector and on the video channel", () => {
+    const prefs = { pause_fade_ms: 200, enter_transition: "fade", enter_transition_ms: 500 };
+    const clip = { kind: "video", url: "keryx-media://v.mp4", title: "Testemunho", id: "m1", volume: 0.6 };
+    for (const [op, layer] of [["media.show", "media"], ["video.show", "video"]]) {
+        const on = applyOp(emptyState(T), op, clip, T);
+        // Esc at 7:00, Desfazer 5 s later: at 7:00, its volume rising again.
+        const back = undone(on, { prefs })[layer];
+        assert.deepEqual(back.playback, { paused: false, position: 420, at: T + 425_000, volume: 0.6, ramp: { at: T + 425_000, ms: 200, from: 0, to: 1 } }, op);
+        const paused = applyOp(on, "transport", { layer, action: "pause" }, T + 30_000);
+        const held = undone(paused, { prefs })[layer].playback;
+        assert.deepEqual([held.paused, held.position, held.ramp], [true, 30, undefined], `${op} paused`);
+        // At or past its own length there is nothing left to go on with.
+        assert.equal(undone(applyOp(emptyState(T), op, { ...clip, duration: 400 }, T))[layer].playback.position, 0, `${op} over`);
+        // YouTube the same; a picture has no second.
+        assert.equal(undone(applyOp(emptyState(T), op, { kind: "youtube", url: "https://youtu.be/x" }, T))[layer].playback.position, 420);
+        const [args] = undoEndOps(applyOp(emptyState(T), op, { kind: "image", url: "keryx-media://a.png" }, T), T + 9000).map(([, a]) => a);
+        assert.deepEqual([args.position, args.paused, args.fadeIn], [undefined, undefined, undefined], "a picture");
+    }
+    // A song with a clip of its own: the picture and the words come back together.
+    const slides = [{ text: "um", start: 0 }, { text: "dois", start: 300 }, { text: "três", start: 500 }];
+    let song = applyOp(emptyState(T), "video.show", clip, T);
+    song = applyOp(song, "content.show", { kind: "lyrics", title: "Canto", slides, follow: { source: "video", url: clip.url } }, T);
+    song = applyOp(song, "content.goTo", { index: 1, auto: true }, T + 300_000);
+    const back = undone(song);
+    assert.equal(followPosition(back, T + 426_000), 421);
+    assert.equal(followIndex(back, T + 426_000), back.content.index);
+});
+
+test("Desfazer: \"Tocar todos\" goes on at its item, at the second it was", () => {
+    const list = ["a", "b", "c"].map((n) => ({ kind: "video", url: `keryx-media://${n}.mp4` }));
+    const on = applyOp(applyOp(emptyState(T), "media.playlist", { items: list }, T), "media.advance", { fromIndex: 0 }, T + 60_000);
+    const back = undone(on, { esc: T + 100_000 }).media;
+    assert.deepEqual([back.url, back.playlistIndex, back.playlist.length, back.playback.position], ["keryx-media://b.mp4", 1, 3, 40]);
+    const pictures = applyOp(emptyState(T), "media.playlist", { items: list.map((m) => ({ ...m, kind: "image" })), index: 2 }, T);
+    const [[, args]] = undoEndOps(pictures, T + 9000);
+    assert.deepEqual([args.index, args.position], [2, undefined], "a picture starts its time again");
+});
+
+// DEZ-014: the Início of a Mídia file rode only on the send that put it on air.
+test("a cut video never comes back from before its Início: Voltar ao anterior, and a Desfazer that starts it over", () => {
+    const startOf = startLookup([{ id: "m1", type: "video", file_url: "keryx-media://v.mp4", start_at: "12" }, { id: "m2", type: "video", file_url: "keryx-media://w.mp4" }]);
+    const show = (more = {}) => ({ kind: "video", url: "keryx-media://v.mp4", title: "Testemunho", id: "m1", position: 12, fadeIn: 150, ...more });
+    const on = applyOp(emptyState(T), "media.show", show(), T);
+    const verse = applyOp(on, "content.show", { kind: "bible", title: "João 3", slides: ["16"] }, T + 60_000);
+    const [op, args] = stageOp(stageFromHistory(verse.history[0], restoreArgs, startOf));
+    assert.deepEqual([op, args.position, args.fadeIn], ["media.show", 12, 150]);
+    assert.equal(applyOp(verse, op, args, T + 90_000).media.playback.position, 12);
+    // One with no cut has no position, nor has a list ("Tocar todos" begins each at 0).
+    const other = applyOp(emptyState(T), "media.show", { kind: "video", url: "keryx-media://w.mp4", id: "m2" }, T);
+    assert.equal(restoreArgs({ layer: "media", data: other.media }, startOf)[1].position, undefined);
+    const list = applyOp(emptyState(T), "media.playlist", { items: [show()] }, T);
+    assert.equal(restoreArgs({ layer: "media", data: list.media }, startOf)[1].position, undefined);
+    // Desfazer goes on where it was; past the file's length, from the Início.
+    for (const [show_, layer] of [["media.show", "media"], ["video.show", "video"]]) {
+        assert.equal(undone(applyOp(emptyState(T), show_, show(), T), { startOf })[layer].playback.position, 432);
+        assert.equal(undone(applyOp(emptyState(T), show_, show({ duration: 400 }), T), { startOf })[layer].playback.position, 12);
+        // A song's Início wins for the song's own file.
+        const song = applyOp(applyOp(emptyState(T), show_, show({ duration: 400 }), T), "content.show", { title: "Canto", slides: ["um"], under: true, starts: { url: "keryx-media://v.mp4", at: 20 } }, T);
+        assert.equal(undone(song, { startOf })[layer].playback.position, 20);
+    }
+});
+
+test("every list of what was on air goes back through historyStage, with the Mídia's rows (DEZ-014)", () => {
+    const rows = [{ id: "m1", type: "video", file_url: "keryx-media://v.mp4", start_at: "12" }];
+    const on = applyOp(emptyState(T), "media.show", { kind: "video", url: "keryx-media://v.mp4", title: "Testemunho", id: "m1", position: 12 }, T);
+    const [entry] = applyOp(on, "media.clear", {}, T + 1).history;
+    assert.deepEqual([historyStage(entry, rows).args.position, historyStage(entry, []).args.position, historyStage(entry).args.position], [12, undefined, undefined]);
+    for (const file of ["Popovers.jsx", "TabsPanel.jsx", "BibleEnv.jsx"]) {
+        const text = readFileSync(new URL(`../../components/console/${file}`, import.meta.url), "utf8");
+        assert.match(text, /historyStage\((h|back), (data\.)?media\)/, file);
+        assert.doesNotMatch(text, /stageFromHistory/, file);
+    }
 });

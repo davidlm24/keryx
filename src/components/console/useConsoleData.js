@@ -102,6 +102,9 @@ export function useCultoLooks({ items, service, user, ids, themeId, library }) {
 
 // The projection themes (the same list and cache as useLibrary's).
 export const useThemes = () => useList("ProjectionTheme", ["name"]).data;
+// The Mídia's rows as they are stored (the same list and cache too): where a
+// file starts, for a Desfazer (useConsole.js).
+export const useMediaRows = () => useList("Media", ["-created_date"]).data;
 // The service templates (their look: papel de parede and theme, serviceLook.js).
 export const useServiceTemplates = () => useList("ServiceTemplate", ["name"]).data;
 // The cultos (the same list and cache as useRundown's), and whether the list

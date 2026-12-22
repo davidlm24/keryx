@@ -189,9 +189,10 @@ export function stageFromMaterial(m) {
     return { kind: "text", lesson: true, id: `material:${m.id}`, title: m.title || "", meta, slides: args.slides, index: 0, op: "content.show", args, notes, slideNotes };
 }
 
-// A history entry (live.history[i]) back as a stage, for "Voltar ao anterior".
-export function stageFromHistory(entry, restoreArgs) {
-    const [op, args] = restoreArgs(entry);
+// A history entry (live.history[i]) back as a stage, for "Voltar ao anterior"
+// (restore.js historyStage, what the lists call).
+export function stageFromHistory(entry, restoreArgs, startOf) {
+    const [op, args] = restoreArgs(entry, startOf);
     const slides = entry.layer === "content" ? entry.data.slides : [];
     const kind = entry.layer === "content" ? entry.data.kind : entry.layer === "communication" ? "piece" : entry.layer;
     return { kind, id: `history:${entry.at}`, title: entry.title, meta: "Esteve no ar", slides, index: entry.layer === "content" ? entry.data.index : 0, op, args };
