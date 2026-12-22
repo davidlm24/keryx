@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn } from "./kx";
-import { cutsBand, cutsCount, cutsWhy } from "@/lib/console/videoCuts";
+import { cropDrag, cropKey, cropWords, cutsBand, cutsCount, cutsWhy } from "@/lib/console/videoCuts";
 
 // "Achar os cortes da letra" in Marcar os tempos (owner 2026-12-16, mockup
 // "Marcas sem IA", quadro D; D1 = C, D2 = B): only for a video of the
@@ -110,7 +110,7 @@ export function CutsNotes({ vc, found = 0, count, offer, onUse, onDismiss, cropp
             <div className="sync-note is-ask" role="status">
                 <span className="sync-note-t">
                     <b>Marque a faixa do texto</b>
-                    <span>Arraste o retângulo e os cantos até cobrir onde a letra aparece. Os cortes são lidos de novo só ali.</span>
+                    <span>Arraste o retângulo e os cantos até cobrir onde a letra aparece. Os cortes são lidos de novo só ali. No teclado, as setas movem e Alt + setas mudam o tamanho.</span>
                 </span>
                 <Btn small kind="brand" onClick={onCropRead}>Ler os cortes nesta faixa</Btn>
                 <Btn small onClick={onCropCancel}>Cancelar</Btn>
@@ -132,11 +132,8 @@ export function CutsNotes({ vc, found = 0, count, offer, onUse, onDismiss, cropp
 
 // The band of the text (D1 = C): a rectangle over the picture of the video
 // (its content box, letterbox left out), moved by its body and resized by its
-// corners; fractions of the frame, the lower third at first.
-export const CROP_START = { x: 0.1, y: 0.58, w: 0.8, h: 0.28 };
-const MIN = 0.06;
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
-
+// corners, or by the arrows; the maths is videoCuts.js's (CROP_START, cropDrag,
+// cropKey).
 export function CropBox({ videoRef, value, onChange }) {
     const [box, setBox] = useState(null); // the picture's box inside the stage, px
     const drag = useRef(null);
@@ -169,33 +166,20 @@ export function CropBox({ videoRef, value, onChange }) {
     const move = (e) => {
         const d = drag.current;
         if (!d) return;
-        const dx = (e.clientX - d.x) / box.width, dy = (e.clientY - d.y) / box.height;
-        const f = d.from;
-        let { x, y, w, h } = f;
-        if (d.part === "move") { x = clamp01(Math.min(1 - w, f.x + dx)); y = clamp01(Math.min(1 - h, f.y + dy)); }
-        else {
-            const right = f.x + f.w, bottom = f.y + f.h;
-            if (d.part.includes("w")) { x = clamp01(Math.min(right - MIN, f.x + dx)); w = right - x; }
-            if (d.part.includes("e")) { w = Math.max(MIN, Math.min(1 - f.x, f.w + dx)); }
-            if (d.part.includes("n")) { y = clamp01(Math.min(bottom - MIN, f.y + dy)); h = bottom - y; }
-            if (d.part.includes("s")) { h = Math.max(MIN, Math.min(1 - f.y, f.h + dy)); }
-        }
-        onChange({ x, y, w, h });
+        onChange(cropDrag(d.from, d.part, (e.clientX - d.x) / box.width, (e.clientY - d.y) / box.height));
     };
     const up = () => { drag.current = null; };
-    // The keyboard: arrows move it 1 % (Shift 5 %).
     const key = (e) => {
-        const step = e.shiftKey ? 0.05 : 0.01;
-        const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-        if (!d) return;
+        const next = cropKey(e, value);
+        if (!next) return;
         e.preventDefault();
         e.stopPropagation();
-        onChange({ ...value, x: clamp01(Math.min(1 - value.w, value.x + d[0])), y: clamp01(Math.min(1 - value.h, value.y + d[1])) });
+        onChange(next);
     };
     const pct = (v) => `${v * 100}%`;
     return (
         <div className="sync-crop-area" style={{ left: box.left, top: box.top, width: box.width, height: box.height }}>
-            <div className="sync-crop" role="group" tabIndex={0} aria-label="Faixa do texto · setas movem, Shift 5 %" onKeyDown={key}
+            <div className="sync-crop" role="group" tabIndex={0} aria-label="Faixa do texto · setas movem, Alt + setas mudam o tamanho, Shift 5 %" aria-description={cropWords(value)} onKeyDown={key}
                 style={{ left: pct(value.x), top: pct(value.y), width: pct(value.w), height: pct(value.h) }}
                 onPointerDown={down("move")} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
                 <span className="sync-crop-l">Faixa do texto</span>

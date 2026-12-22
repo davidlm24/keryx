@@ -20,8 +20,9 @@ import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, fitMarks, spliceMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
-import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./VideoCuts";
-import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
+import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
+import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
+import { syncKey } from "@/lib/console/syncKeys";
 import AlignDialog from "./AlignDialog";
 import { runAlign } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, marksOwner, swapMarks, swapEntry, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
@@ -684,30 +685,25 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             requestAnimationFrame(() => saveButton.current?.());
             return;
         }
-        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName) || e.target?.isContentEditable) return;
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
-        // Ctrl+Z undoes too (Backspace stays), as everywhere in KERYX.
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.stopPropagation(); undoLast(); return; }
-        // Alt + Espaço while recording marks exactly where it is (no snap to a cut).
-        if (e.ctrlKey || e.metaKey || (e.altKey && !(e.key === " " && rec !== null))) return;
-        // The Fim's and the Início's flags, focused, nudge themselves with ← → (onEndKey, onStartKey).
-        if (e.target?.closest?.(".sync-mk.is-end, .sync-mk.is-start, .sync-ov") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
-        const k = e.key;
-        let done = true;
-        if (k === " ") {
-            if (rec !== null) markNext(e.altKey);
+        // What the control that has the focus answers itself stays its own
+        // (syncKeys.js: a Seg's and a flag's arrows, a button's Espaço).
+        const k = syncKey(e, { recording: rec !== null, marking: rec !== null || endRec || Boolean(sug && playing) });
+        if (!k) return;
+        if (k === "space" || k === "exact") {
+            if (rec !== null) markNext(k === "exact");
             // After the last slide: play, then Espaço where the song is over.
             else if (endRec) { if (playing) { changeEnd(now()); pause(); } else play(); }
             else if (sug && playing) anchorAt(now());
             else if (playing) pause(); else play();
         }
-        else if (k === "Backspace") undoLast();
-        else if (k === "ArrowLeft") seek(now() - SEEK_SECONDS);
-        else if (k === "ArrowRight") seek(now() + SEEK_SECONDS);
-        else if (k === "[") toSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);
-        else if (k === "]") toSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]);
-        else done = false;
-        if (done) { e.preventDefault(); e.stopPropagation(); }
+        else if (k === "undo") undoLast(); // Ctrl+Z too, as everywhere in KERYX
+        else if (k === "back") seek(now() - SEEK_SECONDS);
+        else if (k === "forward") seek(now() + SEEK_SECONDS);
+        else if (k === "slower") toSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(speed) - 1)]);
+        else if (k === "faster") toSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)]);
+        else return;
+        e.preventDefault(); e.stopPropagation();
     };
     useEffect(() => {
         const onKey = (e) => keysRef.current(e);

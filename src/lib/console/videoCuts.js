@@ -184,3 +184,38 @@ export function cutsWhy({ video, youtube = false, mediaOnly = false, slides = 0,
     if (!ffmpeg) return "Este KERYX não trouxe o ffmpeg: os cortes não podem ser lidos aqui";
     return "";
 }
+
+// The band of the text (D1 = C), fractions of the frame: the lower third at
+// first, never folded under CROP_MIN and never out of the picture.
+export const CROP_START = { x: 0.1, y: 0.58, w: 0.8, h: 0.28 };
+export const CROP_MIN = 0.06;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+// The band dragged by dx, dy from where it was held: its body ("move") or a
+// corner (nw | ne | sw | se), the opposite one staying.
+export function cropDrag(from, part, dx, dy) {
+    let { x, y, w, h } = from;
+    if (part === "move") return { x: clamp01(Math.min(1 - w, x + dx)), y: clamp01(Math.min(1 - h, y + dy)), w, h };
+    const right = x + w, bottom = y + h;
+    if (part.includes("w")) { x = clamp01(Math.min(right - CROP_MIN, x + dx)); w = right - x; }
+    if (part.includes("e")) w = Math.max(CROP_MIN, Math.min(1 - x, w + dx));
+    if (part.includes("n")) { y = clamp01(Math.min(bottom - CROP_MIN, y + dy)); h = bottom - y; }
+    if (part.includes("s")) h = Math.max(CROP_MIN, Math.min(1 - y, h + dy));
+    return { x, y, w, h };
+}
+
+// The same from the keyboard: the arrows move it 1 % (Shift 5 %), Alt + the
+// arrows change its width and height from the top left corner (DEZ-221). null = not
+// one of its keys.
+export function cropKey(e, value) {
+    if (e.ctrlKey || e.metaKey) return null;
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    return d ? cropDrag(value, e.altKey ? "se" : "move", d[0], d[1]) : null;
+}
+
+// Where it is, for a screen reader: "10 % da esquerda, 58 % do alto, …".
+export const cropWords = ({ x, y, w, h }) => {
+    const pct = (v) => `${Math.round(v * 100)} %`;
+    return `${pct(x)} da esquerda, ${pct(y)} do alto, largura ${pct(w)}, altura ${pct(h)}`;
+};
