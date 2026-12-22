@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { songRow, mmss, SONG_BADGES, mediaIcon, copyingRows, COPYING_SAY, QUEUED_SAY } from "./libraryRows.js";
 
 test("one glyph per kind of media, everywhere it is listed", () => {
@@ -69,4 +70,17 @@ test("a file being copied is a row of its own until its Media row arrives", () =
     assert.deepEqual(copyingRows(done, [{ id: "m9" }]).map((r) => r.key), ["1:0", "1:1"], "copied, its row not listed yet: still there");
     assert.deepEqual(copyingRows(done, [{ id: "m1" }]).map((r) => r.key), ["1:1"], "the real row takes its place");
     assert.deepEqual(copyingRows(), []);
+});
+
+// A thousand songs were drawn again, each with its slides, at every slide, volume
+// step or toast. The rows are memoised, and one prop made afresh at each
+// render (a function, an object, a glyph) would undo it with nothing to see.
+test("the Biblioteca's rows are drawn again only for what they show (PERF-001)", () => {
+    const source = fs.readFileSync(new URL("../../components/console/Library.jsx", import.meta.url), "utf8");
+    for (const name of ["SongRow", "MediaRow"]) {
+        assert.match(source, new RegExp(`const ${name} = React\\.memo\\(function ${name}\\(`));
+        const uses = [...source.matchAll(new RegExp(`<${name} ([\\s\\S]*?) />`, "g"))].map((m) => m[1]);
+        assert.equal(uses.length, 1, name);
+        assert.doesNotMatch(uses[0], /=>|=\{[[{<]|\bdata=|\bc=/, `${name}: a prop that is new at every render`);
+    }
 });
