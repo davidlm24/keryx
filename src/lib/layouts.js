@@ -10,7 +10,7 @@
 // w, h), each with a rule for when it shows, a text look (size in cqmin,
 // font, weight, colour, alignment) and the options of its type. Pure (no
 // React, tested in layouts.test.mjs): the renderer and the editor only draw.
-import { toolTime, slideProgress, mainLayer, livePosition } from "../../shared/live-state.mjs";
+import { toolTime, slideProgress, mainLayer, livePosition, airedAt } from "../../shared/live-state.mjs";
 import { captionParts, airFor } from "./console/caption.js";
 
 export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["publico", "Público"], ["outro", "Outros"]];
@@ -395,7 +395,7 @@ export function videoOnAir(live) {
     if (main === "media") return isVideo(live.media) ? live.media : null;
     const v = live?.video;
     if (!isVideo(v) || (main !== "none" && main !== "content")) return null;
-    if (main === "content" && !((v.shownAt || 0) > (live.content.startedAt || 0))) return null;
+    if (main === "content" && !(airedAt(v) > airedAt(live.content))) return null;
     return v;
 }
 
@@ -440,7 +440,7 @@ function baseContext({ live, now, upcoming, hasService, church }) {
         current: !content ? null : intro ? { text: "", label: "Introdução", intro: true } : slides[index] || null,
         next: !content ? null : intro ? slides[index] || null : slides[index + 1] || null,
         slideNote: content?.stage?.slide_notes?.[index] || "",
-        elapsed: content?.startedAt ? Math.max(0, Math.floor((now - content.startedAt) / 1000)) : 0,
+        elapsed: content?.startedAt ? Math.max(0, Math.floor((now - airedAt(content)) / 1000)) : 0,
         running: session?.startedAt ? Math.max(0, Math.floor((now - session.startedAt) / 1000)) : null,
         tool,
         caption: captionParts(live),

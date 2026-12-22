@@ -53,7 +53,7 @@ function unavailableBackend() {
 
 const networkBridge = !isDesktop && isNetworkScreen ? createNetworkBridge() : null;
 const backend = isDesktop
-    ? createDesktopBackend(desktopBridge)
+    ? createDesktopBackend(desktopBridge, () => performance.now())
     : networkBridge
         ? createDesktopBackend(networkBridge)
         : unavailableBackend();

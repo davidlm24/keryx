@@ -106,7 +106,7 @@ export function isOnAir(live) {
 // The music has played out: only the audio channel keeps its item after the
 // end (a single file on a clock that runs on, a list paused at its last), so
 // only there does live.ended say it. Played again, its playback is newer.
-const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
+export const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
 
 // verse_numbers and ref_line: how a Bible passage shows its verse numbers
 // and its reference (Configurações › Bíblia e músicas, src/lib/bibleDisplay.js).
@@ -1158,7 +1158,7 @@ const OPS = {
         const c = need(s.communication, "em exibição");
         if (!c.playlist || Number(fromIndex) !== c.playlistIndex) return null;
         const i = (c.playlistIndex + 1) % c.playlist.length;
-        return { communication: { ...c, item: c.playlist[i], playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
+        return { communication: { item: c.playlist[i], playlist: c.playlist, playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
     },
     "communication.clear": (s, a, now) => (s.communication ? { ...remember(s, now, "communication"), communication: null, fade: exitFade(a.fade, now) } : null),
     // Limpar texto (C): the timer, the aviso and the text go in ONE change, so
@@ -1371,6 +1371,10 @@ export function mainLayer(state) {
     for (const key of ["tool", "communication", "media", "content"]) if (state[key]) return key;
     return "none";
 }
+
+// When a layer went on air, on the clock as it is now: the computer's may have
+// been put right since (`moved`, electron/liveClock.cjs).
+export const airedAt = (l) => (l?.startedAt ?? l?.shownAt ?? 0) + (l?.moved || 0);
 
 // Seconds into the media at time `now`.
 export function livePosition(playback, now) {

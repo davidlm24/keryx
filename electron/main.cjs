@@ -25,6 +25,7 @@ const { createNetwork } = require("./network.cjs");
 const { createNetworkAwake } = require("./networkAwake.cjs");
 const { remoteReads, relayRole } = require("./lan.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
+const { watchSleep, SLEPT_NOTE } = require("./liveClock.cjs");
 const { createRunMarker } = require("./runMarker.cjs");
 const { startWatchdog } = require("./watchdog.cjs");
 const closeGuard = require("./closeGuard.cjs");
@@ -774,7 +775,7 @@ app.whenReady().then(async () => {
     if (splash) await splash.step("live");
     try {
         liveRules = await loadLiveRules();
-        live = createLive({ file: path.join(dataDir, "live.json"), rules: liveRules, log: (m) => logger.warn(m), afterCrash: Boolean(crash && crash.lit) });
+        live = createLive({ file: path.join(dataDir, "live.json"), rules: liveRules, steady: () => performance.now(), log: (m) => logger.warn(m), afterCrash: Boolean(crash && crash.lit) });
         // A live state starting empty takes the church's logo look and idle
         // screen (Configurações › Igreja and Aparência, liveSeed.cjs).
         if (live.fresh) {
@@ -791,6 +792,12 @@ app.whenReady().then(async () => {
     if (crash && crash.lit) {
         notify({ key: "keryx-crashed", kind: "warn", title: "O KERYX fechou sozinho e abriu de novo", body: "As telas voltaram como estavam. O som e os vídeos estão pausados: dê play no player para continuar." });
     }
+    // This computer asleep, or its clock put right, with something on air
+    // (electron/liveClock.cjs). The note comes back unread each time.
+    watchSleep({
+        live, powerMonitor, now: Date.now, steady: () => performance.now(),
+        onHeld: () => { notifications.remove((n) => n.key === SLEPT_NOTE.key); notify(SLEPT_NOTE); },
+    });
     // If main itself dies, the watchdog opens KERYX again (electron/watchdog.cjs).
     // Only the installed app: in desktop:dev Ctrl+C would bring it back, and
     // smoke runs manage their own windows.

@@ -35,7 +35,7 @@ function lazyTrainingBridge() {
     return { get: () => b.then((x) => x.get()), call: (op, args) => b.then((x) => x.call(op, args)), onChange: (l) => { b.then((x) => x.onChange(l)); } };
 }
 
-export function createDesktopBackend(bridge) {
+export function createDesktopBackend(bridge, clock) {
     const mediaBase = bridge.mediaBaseUrl;
     const toStore = (v) => mapStrings(v, (s) => (s.startsWith(mediaBase) ? MEDIA_SCHEME + s.slice(mediaBase.length) : s));
     const fromStore = (v) => mapStrings(v, (s) => (s.startsWith(MEDIA_SCHEME) ? mediaBase + s.slice(MEDIA_SCHEME.length) : s));
@@ -175,7 +175,7 @@ export function createDesktopBackend(bridge) {
     // database, so each window and network screen gets URLs it can load.
     // A training window (?treino=1, "Simular numa janela") reads the
     // console's practice copy instead of main's document (trainingLive.js).
-    const live = createLiveClient(isTrainingWindow() ? lazyTrainingBridge() : bridge.live, { toStore, fromStore });
+    const live = createLiveClient(isTrainingWindow() ? lazyTrainingBridge() : bridge.live, { toStore, fromStore, clock });
 
     // Media files the sync has not brought yet (src/lib/pendingMedia.js);
     // none on a network screen, which has no sync of its own.

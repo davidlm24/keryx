@@ -7,6 +7,7 @@ import {
     findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
 import { upgradeDesign, DESIGN_V } from "./layouts.js";
+import { shift } from "../../electron/liveClock.cjs";
 
 const T0 = Date.UTC(2026, 9, 12, 19, 30, 0);
 
@@ -111,6 +112,15 @@ test("findLayout and layoutChoices", () => {
     assert.equal(findLayout("r2", rows).name, "Zeta");
     assert.equal(findLayout("gone", rows), null);
     assert.deepEqual(layoutChoices(rows).map((c) => c.id), ["", "factory:palco", "factory:pastor", "factory:projecao", "factory:tela", "r1", "r2"]);
+});
+
+test("the computer's clock put right: how long the item is up, and a clip sent after it (DEZ-317)", () => {
+    // 65 s in, the clock goes back 10 min; the live state's times with it.
+    const back = shift(song(), -600_000);
+    const now = T0 + 65_000 - 600_000;
+    assert.equal(layoutContext({ live: back, now }).elapsed, 65);
+    const clip = applyOp(back, "video.show", { kind: "youtube", url: "https://youtu.be/abc", title: "Clipe" }, now);
+    assert.equal(videoOnAir(clip)?.title, "Clipe", "it covers the song that went up before it");
 });
 
 test("layoutContext reads the live state", () => {

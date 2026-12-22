@@ -5,7 +5,7 @@
 // watcher is useSetlistAutoplay.js, the switch Service.autoplay, each item's
 // choice ServiceItem.end_action, the pause Service.autoplay_gap (else the
 // church's User.autoplay_gap).
-import { livePosition } from "../../../shared/live-state.mjs";
+import { airedAt, livePosition } from "../../../shared/live-state.mjs";
 import { isSection, itemOnAir } from "./setlist.js";
 import { clockLength, clockFollow } from "./player.js";
 import { mediaOfFile, songForTake, takesOf } from "./mediaTakes.js";
@@ -123,7 +123,7 @@ const shownBy = (live, item) => (!itemOnAir(live, [item]) ? null : TYPE(item) ==
 // writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
 // it is not a send. 0 = not known (restoreState).
 function sentAt(live, item, song) {
-    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? Number(l.startedAt ?? l.shownAt) || 0 : 0));
+    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? airedAt(l) || 0 : 0));
     return Math.max(Number(live.session.itemAt) || 0, ...starts);
 }
 // When something playing passed `length` seconds (the live clock, ms), or
@@ -193,7 +193,17 @@ export const itemEnded = (o) => endedAt(o) !== null;
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
 export const AWAY_MS = 120_000;
-export function watchStep(watch, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
+// What the console noted on the live clock (a watch, a wait), after the
+// computer's clock was put right: the live state's times moved with it
+// (electron/liveClock.cjs, `clockMoved` in all), and so do these.
+export function onClock(noted, live) {
+    const ms = (live?.clockMoved || 0) - (noted?.clockMoved || 0);
+    if (!noted || !ms) return noted;
+    const moved = ["itemAt", "sent", "from", "seen", "since", "until"].filter((k) => Number.isFinite(noted[k])).map((k) => [k, noted[k] + ms]);
+    return { ...noted, ...Object.fromEntries(moved), clockMoved: live.clockMoved };
+}
+export function watchStep(before, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
+    const watch = onClock(before, live);
     const itemAt = live.session.itemAt || null;
     const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
     // Covered by something else, what was sent is not sent again when it is back.
@@ -201,7 +211,7 @@ export function watchStep(watch, { live, item, now, reported = null, song = null
     const gone = same && sent === watch.sent ? watch.gone : playbackGone(song);
     song = songAsSent(song, gone);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
+    const w = { id: item.id, itemAt, training, sent, gone, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done), clockMoved: live.clockMoved || 0 };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
     // Sent (again), or another live state (the training). Never back past what was seen.
@@ -248,11 +258,11 @@ export function listsOn(live) {
 // by hand, from the phone or another window — a wait for the next item gives
 // way to it. What leaves (the ended video's layer cleared) is not new, nor
 // is a list of `lists` (listsOn, taken then) that goes on by itself.
-const START = { content: "startedAt", media: "shownAt", video: "shownAt", audio: "shownAt", tool: "startedAt", communication: "startedAt" };
+const LAYERS = ["content", "media", "video", "audio", "tool", "communication"];
 export function newOnAir(live, since, lists = {}) {
     const now = listsOn(live);
     return Number(live?.session?.itemAt) > since
-        || Object.keys(START).some((k) => Number(live?.[k]?.[START[k]]) > since && !(now[k] && now[k] === lists[k]));
+        || LAYERS.some((k) => airedAt(live?.[k]) > since && !(now[k] && now[k] === lists[k]));
 }
 
 // A wait for the next item (`pending`), looked at again when the air or the
@@ -261,10 +271,15 @@ export function newOnAir(live, since, lists = {}) {
 // with that one in its place even if it left too, setlistPlace.js). Neither:
 // something new on air, the switch off, another culto: the wait is over.
 export function waitStep(pending, { live, on, items, kept = items }) {
-    if (!on || newOnAir(live, pending.since, pending.lists)) return { keep: false, from: null };
+    if (!on || newOnAir(live, onClock(pending, live).since, pending.lists)) return { keep: false, from: null };
     if (items.some((x) => x.id === pending.nextId)) return { keep: true, from: null };
     return { keep: false, from: kept.find((x) => x.id === pending.fromId) || null };
 }
+
+// The pause ran out with nobody awake (the lid was closed on it): the next
+// one never goes on air by itself hours later.
+export const WAIT_LATE_MS = 5000;
+export const waitOver = (pending, live, now) => now - onClock(pending, live).until > WAIT_LATE_MS;
 
 // What the console says (pt-BR, the mockup's words).
 export const AUTOPLAY_SAY = {

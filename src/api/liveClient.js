@@ -26,6 +26,12 @@
 // hold(message) (DEZ-171): a detached window of the console (/Janela) reads
 // main's document, so while the console trains its ops are refused here, as
 // the phones' are; hold(null) lets go.
+//
+// `clock`: what now() counts on between two documents. On the KERYX computer
+// one that only counts (performance.now, client.js): its own clock put right
+// during the service moves nothing here before main's document says so
+// (electron/liveClock.cjs). A screen on the network keeps Date.now, which its
+// heartbeat compares (network.js): a phone's performance.now stops asleep.
 
 import { ClientError } from "./errors.js";
 
@@ -36,7 +42,7 @@ const same = (v) => v;
 // until the next change on air — which, with a song on screen, may never come.
 const FIRST_READ_RETRY_MS = [250, 500, 1000, 2000, 4000, 8000];
 
-export function createLiveClient(bridge, { toStore = same, fromStore = same, retryDelays = FIRST_READ_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms) } = {}) {
+export function createLiveClient(bridge, { toStore = same, fromStore = same, retryDelays = FIRST_READ_RETRY_MS, schedule = (fn, ms) => setTimeout(fn, ms), clock = () => Date.now() } = {}) {
     let current = null;
     let offset = 0;
     let started = false;
@@ -62,7 +68,7 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
         const { serverNow, ...doc } = raw;
         // Even from the document it already has: a TV's own clock may have
         // been put right since (network.js reads it again when it moved).
-        if (typeof serverNow === "number") offset = serverNow - Date.now();
+        if (typeof serverNow === "number") offset = serverNow - clock();
         if (!newer) return current;
         current = fromStore(doc);
         // In training the real document is kept, never shown.
@@ -154,7 +160,7 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
             if (training) {
                 let next;
                 try {
-                    next = training.apply(training.raw, op, toStore(args), Date.now() + offset);
+                    next = training.apply(training.raw, op, toStore(args), clock() + offset);
                 } catch (err) {
                     throw new ClientError(err?.message || "Falha na projeção.", err?.status || 400, err);
                 }
@@ -167,6 +173,6 @@ export function createLiveClient(bridge, { toStore = same, fromStore = same, ret
             return callReal(op, args);
         },
         // "Now" on the clock the document's times use (timers, video position).
-        now: () => Date.now() + offset,
+        now: () => clock() + offset,
     };
 }

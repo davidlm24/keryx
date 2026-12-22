@@ -17,6 +17,7 @@ import { BATCH, withBatch } from "@shared/live-batch.mjs";
 import { movedUnder } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
+import { awakeLook } from "@/lib/console/awake";
 import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
 import { playedOut } from "@/lib/console/player";
 import { withTransitions } from "@/lib/console/transitions";
@@ -373,7 +374,9 @@ export function useConsole() {
     useEffect(() => {
         if (!following) return undefined;
         let asked = null;
+        const awake = awakeLook();
         const tick = () => {
+            if (!awake()) return;
             const cur = liveRef.current;
             const i = followIndex(cur, keryx.live.now());
             // -1: the introduction (only the background until the first mark).
@@ -591,8 +594,9 @@ export function useConsole() {
         if (!fim) return undefined;
         let done = false;
         let armed = !opened.current && endMissed(liveRef.current, keryx.live.now());
+        const awake = awakeLook();
         const tick = () => {
-            if (done) return;
+            if (done || !awake()) return;
             const at = keryx.live.now();
             if (endBefore(liveRef.current, at)) { armed = true; return; }
             if (!armed || !endDue(liveRef.current, at)) return;

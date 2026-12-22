@@ -1,10 +1,11 @@
 // The player on top of the Programa: which live layer it controls and what
 // its buttons do (levels live in src/components/console/meterStore.js). Plain JS,
-// no imports, so node --test can check it.
+// so node --test can check it.
 //
 // Three layers play sound: "video" (the video screens), "media" (a video or
 // YouTube link on the main projector) and "audio" (music or a playback track
 // on the KERYX computer, under whatever the screens show).
+import { airedAt } from "../../../shared/live-state.mjs";
 
 export const PLAYER_LAYERS = ["video", "media", "audio"];
 export const LAYER_LABEL = { video: "Telas de vídeo", media: "Projetor", audio: "Áudio" };
@@ -26,7 +27,7 @@ export function playerLayers(doc) {
 export function playerLayer(doc, picked = null) {
     const layers = playerLayers(doc);
     if (picked && layers.includes(picked)) return picked;
-    return layers.sort((a, b) => (doc[b].shownAt || 0) - (doc[a].shownAt || 0))[0] || null;
+    return layers.sort((a, b) => airedAt(doc[b]) - airedAt(doc[a]))[0] || null;
 }
 
 // The item on a layer has played out (live.ended). Only the music stays on its

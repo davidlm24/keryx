@@ -1,0 +1,241 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { EventEmitter } = require("node:events");
+const { pathToFileURL } = require("node:url");
+const { createLive, loadLiveRules } = require("./live.cjs");
+const { watchSleep, steadyWatch, SLEPT_NOTE } = require("./liveClock.cjs");
+
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 11, 20, 22, 0, 0);
+const src = (name) => import(pathToFileURL(path.join(__dirname, "..", "src", "lib", name)).href);
+const FILE = "keryx-media://musica.mp3";
+
+// The PC: its clock on the wall, and the one that only counts (on Windows it
+// counts through the sleep too).
+function computer() {
+    const pc = { wall: T0, steady: 1000 };
+    pc.pass = (ms) => { pc.wall += ms; pc.steady += ms; };
+    return pc;
+}
+
+// A song of 200 s on its playback, 60 s in: marks, a Fim at 190 s, item "a"
+// of the Setlist. `mode` "clock": the band, on the live clock.
+async function onAir(pc, { mode = "media" } = {}) {
+    const rules = await loadLiveRules();
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-clock-")), "live.json");
+    const live = createLive({ file, rules, now: () => pc.wall, steady: () => pc.steady, log: () => {} });
+    live.call("session.item", { itemId: "a", index: 0 });
+    if (mode === "media") live.call("audio.show", { kind: "audio", url: FILE, title: "Hino", duration: 200 });
+    live.call("content.show", {
+        title: "Hino", slides: [{ text: "um", start: 10 }, { text: "dois", start: 50 }, { text: "três", start: 100 }],
+        ...(mode === "media" ? { follow: { source: "audio", url: FILE }, ends: { url: FILE, at: 190, fade: 3 } } : { follow: { source: "clock" } }),
+    });
+    if (mode === "clock") live.call("content.follow", { action: "start" });
+    pc.pass(MIN);
+    live.settle();
+    return { live, rules };
+}
+
+const near = (value, want, what) => assert.ok(Math.abs(value - want) < 0.6, `${what}: ${value} ≠ ${want}`);
+
+// Where the song is for everybody: its second, its slide, its Fim, the
+// Setlist, and what an output asks of an element playing at that second.
+async function reads({ live, rules }, seconds) {
+    const { endDue } = await src("console/songEnd.js");
+    const { itemEnded, newOnAir } = await src("console/autoplay.js");
+    const { serverNow: now, ...doc } = live.get();
+    near(rules.livePosition(doc.audio.playback, now), seconds, "position");
+    assert.equal(endDue(doc, now), false, "the Fim was not reached");
+    assert.equal(itemEnded({ live: doc, item: { id: "a", contentType: "SONG", contentId: "s" }, song: { id: "s", audio_url: FILE }, now }), false, "the item did not end");
+    assert.equal(newOnAir(doc, now), false, "nothing new went on air");
+    const plan = rules.playbackPlan({ currentTime: seconds, paused: false, ended: false, duration: 200 }, doc.audio.playback, now);
+    assert.equal(plan.seek, undefined, "the element stays where it is");
+    return { doc, now };
+}
+
+test("the PC's clock put right with a song on air: it plays on at the same second (DEZ-316, DEZ-317)", async () => {
+    for (const jump of [10 * MIN, 5 * MIN, -10_000, -2 * MIN, -10 * MIN, 21 * 24 * 60 * MIN]) {
+        const pc = computer();
+        const on = await onAir(pc);
+        const before = on.live.get();
+        const heard = [];
+        on.live.onChange((s) => heard.push(s));
+        pc.wall += jump;
+        pc.pass(1000);
+        on.live.settle();
+        const { doc, now } = await reads(on, 61);
+        assert.equal(on.rules.followIndex(doc, now), 1, "the same slide");
+        assert.equal(heard.length, 1, "the windows hear it once, with the new time");
+        assert.equal(heard[0].serverNow, pc.wall);
+        // What says WHICH item it is never moves: no ghost, no entrance again.
+        assert.deepEqual([doc.content.startedAt, doc.audio.shownAt], [before.content.startedAt, before.audio.shownAt]);
+        assert.equal(doc.session.startedAt - before.session.startedAt, jump, "Culto há counts on");
+        pc.pass(30_000);
+        on.live.settle();
+        await reads(on, 91);
+        assert.equal(heard.length, 1, "nothing more to say");
+    }
+});
+
+test("a change that comes before the clock is looked at counts from the clock put right", async () => {
+    const pc = computer();
+    const on = await onAir(pc);
+    pc.wall -= 10 * MIN;
+    on.live.call("transport", { layer: "audio", action: "pause" });
+    near(on.live.get().audio.playback.position, 60, "paused at its second");
+});
+
+test("the time a tool, an aviso and the palco's message have left stays the same", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    live.call("stage.set", { text: "Repete", minutes: 3 });
+    live.call("tool.show", { mode: "timer", durationMs: 5 * MIN });
+    pc.pass(MIN);
+    pc.wall -= 10 * MIN;
+    live.settle();
+    let doc = live.get();
+    near(rules.toolTime(doc.tool, doc.serverNow) / 1000, 240, "the timer");
+    near((doc.stage.until - doc.serverNow) / 1000, 120, "the palco's countdown");
+    assert.equal(doc.tool.endsAt - doc.tool.startedAt, 5 * MIN, "still a 5 min timer");
+    live.call("communication.show", { item: { type: "countdown", duration: 300, text: "Já" } });
+    const at = live.get().communication.startedAt;
+    pc.pass(MIN);
+    pc.wall += 3 * MIN;
+    live.settle();
+    doc = live.get();
+    assert.equal(doc.communication.startedAt, at, "the same aviso: its chime does not ring again");
+    near((doc.serverNow - rules.airedAt(doc.communication)) / 1000, 60, "its count goes on");
+});
+
+test("the two clocks a little apart, or read far apart, move nothing", async () => {
+    const pc = computer();
+    const { live } = await onAir(pc);
+    const { rev } = live.get();
+    pc.wall += 400;
+    live.settle();
+    assert.equal(live.get().rev, rev, "under half a second");
+    // Read while the PC was busy: the wall clock only looks late.
+    let reads_ = 0;
+    const busy = steadyWatch({ now: () => T0 + 3000, steady: () => (reads_++ ? 3000 : 0) });
+    assert.equal(busy.jump(), 0);
+});
+
+// The PC goes to sleep and wakes: with the event, and with only its timers
+// noticing (a suspend that never arrived).
+async function asleep({ told, hours = 2, mode }) {
+    const pc = computer();
+    const on = await onAir(pc, { mode });
+    const power = new EventEmitter();
+    const notes = [];
+    let look = null;
+    const stop = watchSleep({ live: on.live, powerMonitor: power, now: () => pc.wall, steady: () => pc.steady, onHeld: () => notes.push(1), every: (fn) => { look = fn; return () => {}; } });
+    look();
+    if (told) power.emit("suspend");
+    pc.pass(hours * 60 * MIN);
+    if (!told) look();
+    power.emit("resume");
+    return { ...on, pc, notes, look, power, stop };
+}
+
+test("the PC slept with a song on air: it waits, paused, where it was (DEZ-316)", async () => {
+    for (const told of [true, false]) {
+        const s = await asleep({ told });
+        const { doc, now } = await (async () => {
+            const { serverNow, ...d } = s.live.get();
+            return { doc: d, now: serverNow };
+        })();
+        near(s.rules.livePosition(doc.audio.playback, now), 60, "position");
+        assert.equal(doc.audio.playback.paused, true, "as after a restart: the operator plays it on");
+        assert.equal(s.rules.followIndex(doc, now), 1, "the same slide");
+        const { endDue } = await src("console/songEnd.js");
+        assert.equal(endDue(doc, now), false);
+        assert.deepEqual(s.notes, [1], "the bell says it once");
+        assert.equal(now, s.pc.wall);
+        // Played on, it is an ordinary song again.
+        s.live.call("transport", { layer: "audio", action: "play" });
+        s.pc.pass(5000);
+        s.look();
+        await reads(s, 65);
+        s.stop();
+    }
+});
+
+test("the band's live clock waits too; nothing playing = nothing said", async () => {
+    const s = await asleep({ told: true, mode: "clock" });
+    const { serverNow: now, content } = s.live.get();
+    assert.equal(content.follow.clock.paused, true);
+    near(s.rules.livePosition(content.follow.clock, now), 60, "the clock");
+    assert.equal(content.follow.paused, true, "Retomar is in the player");
+    assert.deepEqual(s.notes, [1]);
+    s.power.emit("suspend");
+    s.pc.pass(60 * MIN);
+    s.power.emit("resume");
+    assert.deepEqual(s.notes, [1], "asleep again with all of it paused: nothing new to say");
+});
+
+test("a KERYX busy for a while is not a PC asleep: the music never stops for it", async () => {
+    const pc = computer();
+    const on = await onAir(pc);
+    const power = new EventEmitter();
+    let look = null;
+    watchSleep({ live: on.live, powerMonitor: power, now: () => pc.wall, steady: () => pc.steady, onHeld: () => assert.fail("held"), every: (fn) => { look = fn; return () => {}; } });
+    pc.pass(20_000);
+    look();
+    await reads(on, 80);
+    assert.equal(on.live.get().audio.playback.paused, false);
+    // Long after, the PC says it woke (the display came back): that gap is not its sleep.
+    pc.pass(1000);
+    look();
+    for (let i = 0; i < 20; i++) { pc.pass(1000); look(); }
+    power.emit("resume");
+    assert.equal(on.live.get().audio.playback.paused, false);
+});
+
+test("a wake that is never said does not leave the clock unwatched", async () => {
+    const pc = computer();
+    const on = await onAir(pc);
+    const power = new EventEmitter();
+    const notes = [];
+    let look = null;
+    watchSleep({ live: on.live, powerMonitor: power, now: () => pc.wall, steady: () => pc.steady, onHeld: () => notes.push(1), every: (fn) => { look = fn; return () => {}; } });
+    power.emit("suspend");
+    for (let i = 0; i < 40; i++) { pc.pass(1000); look(); }
+    assert.deepEqual(notes, [1]);
+    on.live.call("transport", { layer: "audio", action: "play" });
+    pc.wall += 10 * MIN;
+    pc.pass(1000);
+    look();
+    await reads(on, 61);
+});
+
+test("asleep: what holds is the sound and the video, never a picture, a paused file or music already over; locked too", async () => {
+    const pc = computer();
+    const { live, rules } = await onAir(pc);
+    live.call("transport", { layer: "audio", action: "pause" });
+    const paused = live.get();
+    assert.equal(live.hold(), false, "nothing plays");
+    assert.equal(live.get().rev, paused.rev);
+    live.call("media.show", { kind: "image", url: "keryx-media://foto.jpg" });
+    assert.equal(live.hold(), false);
+    live.call("video.show", { kind: "video", url: "keryx-media://v.mp4" });
+    live.call("transport", { layer: "video", action: "volume", volume: 0.4 });
+    live.call("screens.lock", { locked: true });
+    pc.pass(9000);
+    assert.equal(live.hold(), true, "with the screens locked");
+    const { video } = live.get();
+    assert.deepEqual([video.playback.paused, video.playback.position, video.playback.volume], [true, 9, 0.4]);
+    live.call("clear");
+    live.call("screens.lock", { locked: false });
+    live.call("audio.show", { kind: "audio", url: FILE });
+    live.call("audio.ended", { url: FILE });
+    assert.equal(rules.isOnAir(live.get()), false);
+    assert.equal(live.hold(), false, "it had played out");
+});
+
+test("the words on the bell", () => {
+    assert.equal(SLEPT_NOTE.kind, "warn");
+    assert.match(SLEPT_NOTE.body, /dê play no player/);
+});
