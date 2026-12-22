@@ -12,8 +12,10 @@
 // url ends where the song says. Pure and console only: the live state and the
 // outputs know nothing of it (the outputs' bundle stays as it was); the
 // watcher is useMediaEnds.
-import { livePosition } from "../../../shared/live-state.mjs";
+import { livePosition, EXIT_FADE_MS } from "../../../shared/live-state.mjs";
 import { filesOfMedia } from "./mediaTakes.js";
+import { songEnd } from "./content.js";
+import { crossedAway } from "./songEnd.js";
 
 export const DEFAULT_END_FADE = 3;
 export const MAX_END_FADE = 10;
@@ -34,26 +36,40 @@ export function rowEnd(row) {
 }
 
 // A lookup from a live item to its row's end: by the Media id the item
-// carries, else by its url.
-export function endLookup(rows) {
+// carries, else by its url. null = the file plays to its end; undefined = no
+// row knows it (deleted from the Mídia: createEndWatch keeps the last one).
+// A song's playback (it carries no id) takes the song's own first, by the file
+// and the song's title: its Fim still holds, at the same second, once its text
+// left the screens (Limpar, a verse sent over it; audit DEZ-385).
+export function endLookup(rows, songs = []) {
     const byId = new Map();
     const byUrl = new Map();
+    const bySong = new Map();
+    const files = new Map();
     for (const r of rows || []) {
         const end = rowEnd(r);
-        if (!end) continue;
         if (r.id) byId.set(String(r.id), end);
         // Every file of the row: its versions share its one Fim (mediaTakes.js).
-        for (const url of filesOfMedia(r)) byUrl.set(url, end);
+        const urls = filesOfMedia(r);
+        for (const url of urls) {
+            if (end || !byUrl.has(url)) byUrl.set(url, end);
+            files.set(url, urls);
+        }
+    }
+    for (const s of songs || []) {
+        if (s?.audio_url) for (const url of files.get(s.audio_url) || [s.audio_url]) bySong.set(`${url}|${s.title || ""}`, songEnd(s));
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return null;
-        return (item.id && byId.get(String(item.id))) || (item.url && byUrl.get(item.url)) || null;
+        const own = item.id ? byId.get(String(item.id)) : bySong.get(`${item.url}|${item.title || ""}`);
+        return own || (byUrl.get(item.url) ?? own);
     };
 }
 
 // Every layer playing a file with an end, as { layer, item, end, key }; the
-// key changes with each new item (a list advancing included), so each one
-// ends once. A song's own Fim on the same url leaves the file's alone.
+// key changes with each new item (a list advancing included) and with its
+// end, so each one ends once. `endOf` also gets the item's own part of the
+// key. A song's own Fim on the same url leaves the file's alone.
 export function layerEnds(live, endOf) {
     const out = [];
     if (!live || !endOf) return out;
@@ -61,9 +77,10 @@ export function layerEnds(live, endOf) {
         const item = live[layer];
         if (!item?.url || !item.playback) continue;
         if (live.content?.ends?.url && live.content.ends.url === item.url) continue;
-        const end = endOf(item);
+        const id = `${layer}:${item.url}:${item.shownAt || 0}`;
+        const end = endOf(item, id);
         if (!end) continue;
-        out.push({ layer, item, end, key: `${layer}:${item.url}:${item.shownAt || 0}` });
+        out.push({ layer, item, end, key: `${id}:${end.at}` });
     }
     return out;
 }
@@ -75,15 +92,53 @@ export const beforeEnd = (e, now) => livePosition(e.item.playback, now) < e.end.
 // At or past its end now, playing.
 export const pastEnd = (e, now) => !e.item.playback.paused && livePosition(e.item.playback, now) >= e.end.at;
 
+// The watcher: called with the live state, the lookup and the clock, it says
+// which file ends now (an entry of layerEnds, once per item and end), or null.
+// Only one that was seen before its end and CROSSES it: an end changed while
+// the file plays starts again (audit DEZ-273: moved behind the playhead it
+// took the video off the screens). A row that disappears keeps the end it
+// had; an end taken off lets the file play on. Its first look (the page has
+// just opened) also takes an end crossed while no console was there.
+export function createEndWatch() {
+    let first = true;
+    let known = new Map();
+    let armed = new Set();
+    let done = new Set();
+    return (live, endOf, now) => {
+        // Rebuilt each time from what is on air, so they stay small.
+        const seen = new Map();
+        const ends = layerEnds(live, (item, id) => {
+            const row = endOf(item);
+            const end = row === undefined ? known.get(id) : row;
+            if (end) seen.set(id, end);
+            return end;
+        });
+        known = seen;
+        const keys = new Set(ends.map((e) => e.key));
+        armed = new Set([...armed].filter((k) => keys.has(k)));
+        done = new Set([...done].filter((k) => keys.has(k)));
+        for (const e of ends) if (beforeEnd(e, now) || (first && crossedAway(e.item.playback, e.end.at, now))) armed.add(e.key);
+        if (live) first = false;
+        const due = ends.find((e) => !done.has(e.key) && armed.has(e.key) && pastEnd(e, now)) || null;
+        if (due) done.add(due.key);
+        return due;
+    };
+}
+
 // The ops that end it, in order: a list goes on to its next item (as at the
 // file's natural end), a single file leaves with its fade and `ended` (the
-// audio channel's clear has none, so `audio.ended` marks it first).
+// audio channel's clear has none, so `audio.ended` marks it first). The sound
+// falls over the whole fade marked (`soundFade`, up to 10 s as the song's
+// Fim; audit DEZ-433); the screens' own `fade` is at most 3 s. Each names the
+// item it ends (`shownAt`), so one sent meanwhile is never the one that goes.
 export function endOps(e) {
-    const fade = Math.round(e.end.fade * 1000);
+    const soundFade = Math.round(e.end.fade * 1000);
+    const fades = { fade: Math.min(EXIT_FADE_MS[1], soundFade), soundFade };
     const { layer, item } = e;
-    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, fade }]] : [["media.clear", { fade, ended: true }]];
-    if (layer === "video") return [["video.clear", { fade, ended: true }]];
-    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex }]] : [["audio.ended", { url: item.url }], ["audio.clear", { fade }]];
+    const { shownAt } = item;
+    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, shownAt, ...fades }]] : [["media.clear", { ...fades, ended: true, shownAt }]];
+    if (layer === "video") return [["video.clear", { ...fades, ended: true, shownAt }]];
+    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex, shownAt, soundFade }]] : [["audio.ended", { url: item.url, shownAt }], ["audio.clear", { soundFade, shownAt }]];
 }
 
 // The file's length on the player's bar: its end, when it has one.

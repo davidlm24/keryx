@@ -77,7 +77,7 @@ function videoStill(el, poster) {
  * Plays one live media item (a file or a YouTube link) in step with the live
  * state: position, pause and volume come from item.playback, so every screen
  * plays the same second and one that opens late joins where the others are.
- * Nobody controls it from here; the operator does (projection.transport).
+ * Nobody controls it from here; the operator does (the live state's `transport`).
  *
  * item: live.video, live.media or live.audio ({ kind, url, title, playback, shownAt, fullscreenAt })
  * meter: the live layer this element plays ("media" | "video" | "audio") when

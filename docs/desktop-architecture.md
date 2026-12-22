@@ -192,7 +192,7 @@ screens read `GET /api/live` and `event: live` on `/api/events`, never write.
 In the pages: `keryx.live` (`src/api/liveClient.js`), `useLiveState()` /
 `useLiveNow()` (`src/hooks/useLiveState.js`), and the operator API
 `src/lib/projection.js` (`showLyrics`, `goTo`, `next`, `showMedia`,
-`transport.*`, `showTool`, `alert`, `setScreen`, `clear`, …). The web build
+`showTool`, `alert`, `setScreen`, `clear`, …). The web build
 runs the same rules in the browser (`backends/localLive.js`, localStorage +
 `storage` events: the operator tab and its own windows; no remote screens).
 

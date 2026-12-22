@@ -108,6 +108,10 @@ test("the player card, volume in steps, Letra automática and the timer", () => 
     assert.equal(p.paused, false);
     assert.equal(p.volume, 100);
     assert.deepEqual(p.swap, { disabled: false, title: "Tirar o vídeo · o som continua", sound: false });
+    // Music that played out stays on its channel: the button is Tocar (DEZ-391).
+    const over = applyOp(applyOp(emptyState(T), "audio.show", { url: "http://x/a.mp3" }, T), "audio.ended", { url: "http://x/a.mp3" }, T + 9000);
+    assert.equal(playerInfo(over, T + 20_000).paused, true);
+    assert.equal(playerInfo(applyOp(over, "transport", { layer: "audio", action: "play", time: 0 }, T + 21_000), T + 22_000).paused, false);
     assert.equal(volumeStep(60, 10), 70);
     assert.equal(volumeStep(95, 10), 100);
     assert.equal(volumeStep(4, -10), 0);

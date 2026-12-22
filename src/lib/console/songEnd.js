@@ -39,6 +39,18 @@ export function endBefore(live, now) {
     return livePosition(live[layer].playback, now) < ends.at;
 }
 
+// A mark at `at` that a playback crossed by itself, read off its own anchor:
+// it started (or was last put) before the mark and is past it now, playing.
+// For a console that has just opened: the mark may have gone by while no
+// page was looking (audit DEZ-356), and the part the church cut plays on.
+export const crossedAway = (playback, at, now) => Boolean(playback && !playback.paused && playback.position < at && livePosition(playback, now) >= at);
+export const endMissed = (live, now) => crossedAway(live?.[endLayer(live)]?.playback, live?.content?.ends?.at, now);
+
+// What the watcher follows: this song and this Fim. A Fim moved while the
+// song plays is another one, crossed only from before it (audit DEZ-273: moved
+// behind the playhead, it ended the song at once). null = no Fim.
+export const endKey = (live) => (live?.content?.ends ? `${live.content.startedAt}:${live.content.ends.at}` : null);
+
 // The song's length on the player's bar (owner 2026-11-12: "o player deve
 // respeitar essa marcação como final da música"): the Fim's mark when
 // `item` is the song's media, else null. The bar reaches its end where the
@@ -58,8 +70,9 @@ export function endGain(t, end, fade = 3) {
     return f > 0 ? fadeGain(1 - (t - end) / f) : 0;
 }
 
-// The clear that ends it: the sound's own fade (ms).
-export const endArgs = (live) => ({ ended: true, soundFade: Math.round((live?.content?.ends?.fade ?? 3) * 1000) });
+// The clear that ends it: the sound's own fade (ms), and which song it is
+// about (`startedAt`), so one sent meanwhile is never the one that goes.
+export const endArgs = (live) => ({ ended: true, startedAt: live?.content?.startedAt, soundFade: Math.round((live?.content?.ends?.fade ?? 3) * 1000) });
 
 export const END_SAY = "A música terminou no fim marcado.";
 
