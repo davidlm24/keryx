@@ -31,6 +31,7 @@ import { chooseDestination } from "@/lib/console/placement";
 import { useConsole } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
+import { useRealAir } from "@/components/console/useRealAir";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
@@ -211,12 +212,14 @@ export default function Console() {
     useEffect(() => { if (heardAir.current !== airSaid) { heardAir.current = airSaid; announce(airSaid); } }, [airSaid, announce]);
     const heardLock = useRef(c.locked);
     useEffect(() => { if (heardLock.current !== c.locked) { heardLock.current = c.locked; announce(c.locked ? "Telas travadas" : "Telas destravadas"); } }, [c.locked, announce]);
-    // A generated background following the sound: the console feeds the level.
-    useAudioFeed(c.live);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
-    useMediaEnds(c, data.media);
+    // The church's own air: c.live outside the modo treino; in it main's
+    // document, which goes on moving meanwhile (useRealAir, DEZ-010).
+    const realAir = useRealAir(c, useMediaEnds(c, data.media));
+    // A generated background following the sound: the console feeds the level.
+    useAudioFeed(c.live, realAir);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
