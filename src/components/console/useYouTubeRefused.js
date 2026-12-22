@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { keryx } from "@/api/keryxClient";
 import { downloadToMedia, markYouTubeState } from "@/hooks/useYouTubeJobs";
 import { refusedWords, stateOfCode } from "@/lib/youtubeLinks";
 import { mediaFromYouTube } from "@/lib/mediaImport";
 import { isFileRefusal } from "@/lib/console/caption";
+import { refusalKey, refusalNews } from "@/lib/console/fileRefused";
 
 // An output took a YouTube link off the screens because the player refused
 // it (live.refused, owner 2026-10-27, Y4 = A): the console says why, with
@@ -16,15 +16,13 @@ import { isFileRefusal } from "@/lib/console/caption";
 // owner's S11). Console only, never /Janela.
 export function useYouTubeRefused({ c, media, askText }) {
     const refused = c.cur?.refused || null;
-    // A refusal from before the console opened (a reload, KERYX reopened) is
-    // old news: only the ones after it count. The live state may arrive
-    // after the first render, so the mark is the clock, not the first value.
-    const seen = useRef(keryx.live.now());
+    // A refusal from before the console opened (a reload) is old news.
+    const news = useRef(null);
+    news.current ||= refusalNews();
     const mediaRef = useRef(media);
     mediaRef.current = media;
     useEffect(() => {
-        if (!refused || isFileRefusal(refused) || !(refused.at > seen.current)) return;
-        seen.current = refused.at;
+        if (!news.current(c.cur) || isFileRefusal(refused)) return;
         const state = stateOfCode(refused.code);
         const row = (mediaRef.current || []).find((m) => m.file_url === refused.url) || null;
         if (state !== "offline") markYouTubeState(row, state);
@@ -36,5 +34,5 @@ export function useYouTubeRefused({ c, media, askText }) {
         };
         const canDownload = Boolean(refused.url) && state !== "missing";
         c.say(refusedWords(refused), canDownload ? { label: "Baixar para a Mídia", run: download } : null, { ms: 12000 });
-    }, [refused?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [refusalKey(c.cur)]); // eslint-disable-line react-hooks/exhaustive-deps
 }
