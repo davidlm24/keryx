@@ -6,6 +6,7 @@ const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const { createYouTube, youtubeNote, youtubeId, oembedState, downloadArgs, parseLine, lineSplitter, track, progressOf, errorMessage, downloadedFields } = require("./youtube.cjs");
 const { importMedia } = require("./mediaImport.cjs");
+const { createStore, StoreError } = require("./db/store.cjs");
 
 test("youtubeId: every link form, nothing else", () => {
     for (const url of [
@@ -106,7 +107,9 @@ function setup(t, { files = true } = {}) {
     const store = {
         call(entity, op, args) {
             assert.equal(entity, "Media");
-            if (op === "get") return rows.get(args[0]) || null;
+            // As the real one: a row that is gone is a 404, never null.
+            if (op === "get" && !rows.has(args[0])) throw new StoreError("Registro não encontrado.", 404);
+            if (op === "get") return rows.get(args[0]);
             if (op === "update") { rows.set(args[0], { ...rows.get(args[0]), ...args[1] }); return rows.get(args[0]); }
             throw new Error(op);
         },
@@ -185,6 +188,54 @@ test("download: yt-dlp fails -> failed with the reason, the row untouched", asyn
     await until(events, "failed");
     assert.match(events.at(-1).message, /privado/);
     assert.equal(env.rows.get("m1").file_url, "https://youtu.be/aBcDeFgHiJk");
+});
+
+// The engine over the real store, with something happening at one of its
+// moments: "download" (yt-dlp still running) or "copy" (the file just copied).
+async function ended(t, { at, act, quiet = false }) {
+    const env = setup(t);
+    const store = createStore({ file: ":memory:", schema: require("./db/schema.json") });
+    t.after(() => store.close());
+    const { id } = store.call("Media", "create", [{ title: "Vídeo do YouTube", type: "video", file_url: "https://youtu.be/aBcDeFgHiJk" }]);
+    const events = [];
+    const notes = [];
+    const killed = [];
+    let yt = null;
+    const run = () => act({ yt, store, id });
+    const spawn = fakeSpawn([], { lines: ["INFO 11|312|Louvor", "KX 11 11 NA", "FILE $FILE"] });
+    yt = createYouTube({
+        ...env, store: quiet ? { call: store.call } : store, emit: (e) => events.push(e), notify: (n) => notes.push(n), execFile: execOk([]), kill: (c) => killed.push(c),
+        spawn: (...a) => { const child = spawn(...a); if (at === "download") queueMicrotask(run); return child; },
+        importMedia: async (...a) => { const out = await importMedia(...a); if (at === "copy") run(); return out; },
+    });
+    yt.ops.download({ id, url: "https://youtu.be/aBcDeFgHiJk" });
+    for (let i = 0; i < 400 && !events.some((e) => ["done", "failed", "canceled"].includes(e.phase)); i++) await new Promise((r) => setTimeout(r, 5));
+    const row = store.call("Media", "filter", [{ id }])[0] || null;
+    return { last: events.at(-1), row, notes, killed, files: fs.readdirSync(env.mediaDir) };
+}
+
+// DEZ-093: Cancelar was offered while the file was being saved, and did nothing.
+test("Cancelar while the file is being saved: the link stays a link, and no file is left", async (t) => {
+    const r = await ended(t, { at: "copy", act: ({ yt, id }) => assert.deepEqual(yt.ops.cancel({ id }), { canceled: true }) });
+    assert.equal(r.last.phase, "canceled");
+    assert.equal(r.row.file_url, "https://youtu.be/aBcDeFgHiJk");
+    assert.deepEqual([r.files, r.notes], [[], []]);
+});
+
+// DEZ-425: the store never answers null for a row that is gone.
+test("the row deleted while it downloads: the download stops, no file left, no alarm", async (t) => {
+    for (const at of ["download", "copy"]) {
+        const r = await ended(t, { at, act: ({ store, id }) => store.call("Media", "delete", [id]) });
+        assert.equal(r.last.phase, "canceled", at);
+        assert.deepEqual([r.row, r.files, r.notes], [null, [], []], at);
+        assert.equal(r.killed.length, at === "download" ? 1 : 0, at);
+    }
+    // Gone without a word (a store that did not say): the reason, and still no file.
+    for (const at of ["download", "copy"]) {
+        const r = await ended(t, { at, quiet: true, act: ({ store, id }) => store.call("Media", "delete", [id]) });
+        assert.deepEqual([r.last.phase, r.last.message], ["failed", "A mídia foi excluída enquanto baixava."], at);
+        assert.deepEqual(r.files, [], at);
+    }
 });
 
 test("download: without the tools it says so; cancel while waiting", async (t) => {

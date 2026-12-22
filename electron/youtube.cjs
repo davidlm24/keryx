@@ -310,6 +310,19 @@ function createYouTube({
         };
     }
 
+    // The job's Media row, or null when it was deleted: the store answers one
+    // that is gone with a 404, never with null.
+    const rowOf = (job) => {
+        try {
+            return store.call("Media", "get", [job.id]);
+        } catch (err) {
+            if (err && err.status === 404) return null;
+            throw err;
+        }
+    };
+    // Deleted here or on another computer: its download stops.
+    const offChange = store.onChange?.((e) => { if (e.entity === "Media" && e.type === "delete" && jobs.has(e.id)) cancel({ id: e.id }); });
+
     const publicJob = (j) => ({ id: j.id, url: j.url, phase: j.phase, bytes: j.bytes, total: j.total, message: j.message || "" });
     const tell = (j) => emit(publicJob(j));
 
@@ -344,7 +357,7 @@ function createYouTube({
         tell(job);
         // Done or failed: the bell says so too, by the row's title.
         let title = "";
-        try { title = store.call("Media", "get", [job.id])?.title || ""; } catch { /* the title only */ }
+        try { title = rowOf(job)?.title || ""; } catch { /* the title only */ }
         const note = youtubeNote(job, title);
         if (note) notify(note);
         // A finished job stays listed a moment for windows that look later.
@@ -420,19 +433,28 @@ function createYouTube({
                 resolve({ code, stderr, file, meta });
             });
         });
+        job.child = null;
         if (job.canceled) return ["canceled"];
         if (result.code !== 0 || !result.file) {
             log(`[keryx-youtube] ${job.url}: exit ${result.code} ${result.stderr.slice(-800)}`);
             return ["failed", errorMessage(result.stderr)];
         }
+        const gone = ["failed", "A mídia foi excluída enquanto baixava."];
+        if (!rowOf(job)) return gone;
         job.phase = "saving";
         tell(job);
         const imported = await importMedia({ mediaDir, sourcePath: result.file, name: result.file }, { log });
         if (imported.error) return ["failed", imported.error.message];
         const { fileName } = imported.data;
-        const size = (await fsp.stat(path.join(mediaDir, fileName))).size;
-        const row = store.call("Media", "get", [job.id]);
-        if (!row) return ["failed", "A mídia foi excluída enquanto baixava; o arquivo ficou na pasta de mídia."];
+        const saved = path.join(mediaDir, fileName);
+        const size = (await fsp.stat(saved)).size;
+        // Canceled, or its row deleted, while a long video was copied: the
+        // copy goes too, for no row names it. Nothing waits from here on.
+        const row = job.canceled ? null : rowOf(job);
+        if (!row) {
+            await fsp.rm(saved, { force: true }).catch(() => {});
+            return job.canceled ? ["canceled"] : gone;
+        }
         store.call("Media", "update", [job.id, downloadedFields(row, { fileName, url: job.url, info: result.meta })]);
         job.bytes = size;
         job.total = size;
@@ -449,6 +471,7 @@ function createYouTube({
             list: () => [...jobs.values()].map(publicJob),
         },
         stop() {
+            offChange?.();
             for (const job of jobs.values()) {
                 job.canceled = true;
                 if (job.child) kill(job.child);
