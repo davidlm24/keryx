@@ -41,6 +41,12 @@ export function boxHolds({ scrollH, clientH, scrollW, clientW, fontPx }) {
     const slack = Math.max(1, (Number(fontPx) || 0) * 0.2);
     return scrollH <= clientH + slack && scrollW <= clientW + 1;
 }
+
+// The size on the screen of the boxes a fit was measured in. An observer calls
+// back once as soon as it starts to watch: with the size of the last measure,
+// a slide was laid out all over again (PERF-005).
+export const boxSizes = (...els) => els.map((el) => (el ? `${el.clientWidth}x${el.clientHeight}` : "")).join(" ");
+
 export function fitSearch(fits, min = HEIGHT_MIN, steps = 8) {
     if (fits(1)) return 1;
     let lo = min, hi = 1;

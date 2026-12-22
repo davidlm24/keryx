@@ -102,7 +102,7 @@ test("clampShift: the nudge moves the text, never out of the safe area", () => {
     assert.equal(clampShift("x", 100, 300, 50, 400), 0);
 });
 
-import { boxHolds, lineRoom } from "../screenFit.js";
+import { boxHolds, boxSizes, lineRoom } from "../screenFit.js";
 
 test("boxHolds: the glyphs standing past their lines are not overflow; a line more is (owner 2026-11-12)", () => {
     // Measured on the Palco at 1024 x 768: one line at 92 px overflowed its box by 5 px with room to spare.
@@ -114,6 +114,15 @@ test("boxHolds: the glyphs standing past their lines are not overflow; a line mo
     assert.equal(boxHolds({ scrollH: 100, clientH: 100, scrollW: 905, clientW: 900, fontPx: 92 }), false);
     // A tiny font (a Multiview tile) keeps the 1 px floor.
     assert.equal(boxHolds({ scrollH: 12, clientH: 10, scrollW: 50, clientW: 50, fontPx: 4 }), false);
+});
+
+test("boxSizes: a slide is measured again only when its box or its text changed size (PERF-005)", () => {
+    const box = { clientWidth: 1920, clientHeight: 1080 }, text = { clientWidth: 900, clientHeight: 130 };
+    const measured = boxSizes(box, text);
+    assert.equal(boxSizes({ ...box }, { ...text }), measured);
+    assert.notEqual(boxSizes({ ...box, clientHeight: 1000 }, text), measured, "the output's Margens, a resize");
+    assert.notEqual(boxSizes(box, { ...text, clientHeight: 156 }), measured, "the output's Escala");
+    assert.equal(boxSizes(box, null), "1920x1080 ", "a slide with no words");
 });
 
 test("lineRoom: a line has the same room with the theme's Faixa as without a box (DEZ-112)", () => {

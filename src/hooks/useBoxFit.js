@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { fitSearch, boxHolds, LINE_MIN } from "@/lib/screenFit";
+import { fitSearch, boxHolds, boxSizes, LINE_MIN } from "@/lib/screenFit";
 
 // A text box whose content always fits it whole (the Palco's lyrics and a
 // design's "Letra atual", owner 2026-11-12: a long slide was cut at the
@@ -29,16 +29,17 @@ export function useBoxFit(ref, key, on = true, oneLine = false) {
             set(fitSearch(fits));
         };
         measure();
-        let frame = 0, alive = true;
+        let frame = 0, alive = true, seen = boxSizes(el.parentElement);
         const later = () => { if (!alive) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(later) : null;
+        const resized = () => { const now = boxSizes(el.parentElement); if (now !== seen) { seen = now; later(); } };
+        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
         if (ro && el.parentElement) ro.observe(el.parentElement);
         const fonts = typeof document !== "undefined" ? document.fonts : null;
         fonts?.addEventListener?.("loadingdone", later);
         // A font that finished before this listener (the page loading Geist
         // while the first slide is drawn) never says loadingdone: measure
         // again once every font is in, as the projection does.
-        fonts?.ready?.then(later);
+        if (fonts?.status === "loading") fonts.ready.then(later);
         return () => {
             alive = false;
             cancelAnimationFrame(frame);
@@ -82,9 +83,10 @@ export function useContentFit(ref, key, on = true) {
         };
         const measure = () => set(fitSearch(fits));
         measure();
-        let frame = 0;
+        let frame = 0, seen = boxSizes(el);
         const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(later) : null;
+        const resized = () => { const now = boxSizes(el); if (now !== seen) { seen = now; later(); } };
+        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
         ro?.observe(el);
         const fonts = typeof document !== "undefined" ? document.fonts : null;
         fonts?.addEventListener?.("loadingdone", later);
