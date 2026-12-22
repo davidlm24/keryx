@@ -354,11 +354,14 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
                 // The code is spent: refused by the disk, the session is in
                 // memory and this computer is connected all the same; the
                 // operator hears the error after it. Settings read only now
-                // (settings.cjs) do not have it: written over what they hold.
+                // (settings.cjs) do not have it: written over what they hold,
+                // and "tente de novo" is never said of a code already spent.
                 let refused = null;
                 try { settings.set(KEY, session()); } catch (err) {
                     refused = err;
-                    if (read().refresh !== refresh) settings.keep(KEY, session());
+                    if (read().refresh !== refresh) {
+                        try { settings.set(KEY, session()); refused = null; } catch (again) { refused = again; }
+                    }
                 }
                 tries = 0;
                 if (dismiss) dismiss(BELL);

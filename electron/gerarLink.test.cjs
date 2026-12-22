@@ -516,6 +516,21 @@ test("the code is spent once the GERAR takes it: a disk that refuses the session
     assert.equal(t.timers.next().ms, TOUCH_MS);
 });
 
+test("the settings file read only as the code is taken: connected over what it held, with nothing to try again (EXT-002)", async () => {
+    const t = make({ link: [LINKED()] });
+    // As settings.cjs: the first save reads the file, whose values win, and says so.
+    const { set } = t.settings;
+    t.settings.set = (k) => {
+        t.settings.set = set;
+        t.settings.data[k] = { device: { id: "old", name: "PC antigo" }, refresh: "old", needs: "revoked", msgCursor: "2026-11-18T18:00:00Z" };
+        throw Object.assign(new Error("Os ajustes deste computador só foram lidos agora. Confira e tente de novo."), { status: 503 });
+    };
+    const s = await t.link.ops.link({ code: "K7M-4QX" });
+    assert.deepEqual([s.state, s.device.name], ["on", "PC do som"]);
+    assert.equal(t.settings.data.gerar.msgCursor, "2026-11-18T18:00:00Z", "where the chat was read up to stays");
+    assert.equal(t.settings.data.gerar.needs, undefined);
+});
+
 test("Desconectar and Receber, with a disk that refuses them: done here, then the error (EXT-002)", async () => {
     const t = make({ link: [LINKED()] });
     await t.link.ops.link({ code: "K7M-4QX" });
