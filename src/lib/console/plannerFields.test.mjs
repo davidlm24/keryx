@@ -41,6 +41,11 @@ test("the culto's fields: settled keep the object when nothing changed", () => {
     assert.equal(serviceForm({ title: "Culto" }, {}, "2026-12-22").date, "2026-12-22");
 });
 
+test("Salvar does nothing, and says so, on a tab with no culto (DEZ-458)", () => {
+    assert.match(planner, /const save = \(\) => \{ if \(!showsPlan\) return;/, "Ctrl+S too: no \"Culto salvo.\" there");
+    assert.match(planner, /<Btn small kind="brand" disabled=\{!showsPlan\} onClick=\{save\} title=\{showsPlan \? "Salvar · Ctrl\+S" : "/);
+});
+
 test("Planejar o culto keeps no copy of the culto or of an item's notes", () => {
     assert.doesNotMatch(planner, /setForm\(/, "the copy made when the culto was opened wrote old values back");
     assert.doesNotMatch(planner, /defaultValue=/, "a field of an item that does not follow its row");
