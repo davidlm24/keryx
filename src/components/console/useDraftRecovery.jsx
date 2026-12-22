@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn } from "./kx";
+import { draftPrefix, pickDraft } from "@/lib/console/draftRecovery";
 
 // A local checkpoint is never committed automatically. Keep each window's
-// writes separate and only recover against the same saved revision.
-export function useDraftRecovery(id, stamp, dirty, snapshot, restore) {
-    const prefix = id && `keryx.draft.1.${encodeURIComponent(id)}.`;
+// writes separate and only recover against the same saved revision (which
+// draft is offered: draftRecovery.js). `older`: the words for one made on
+// another revision, for a page that can take it (its Salvar asks first).
+export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = "" } = {}) {
+    const prefix = id && draftPrefix(id);
     const [owner] = useState(() => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`);
     const [offer, setOffer] = useState(null);
     const current = useRef(null);
@@ -13,15 +16,13 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore) {
         if (!prefix) return;
         let latest = null;
         try {
-            for (const name of Object.keys(localStorage)) {
-                if (!name.startsWith(prefix) || name === key) continue;
-                const value = JSON.parse(localStorage.getItem(name));
-                if (!value?.data || value.stamp !== stamp || value.at <= (latest?.at || 0)) continue;
-                latest = { ...value, name };
-            }
+            const entries = Object.keys(localStorage).map((name) => [name, localStorage.getItem(name)]);
+            const { offer: found, drop } = pickDraft(entries, { prefix, own: key, stamp, now: Date.now(), older: Boolean(older) });
+            latest = found;
+            for (const name of drop) localStorage.removeItem(name);
         } catch { /* Local storage may be unavailable. */ }
         setOffer(latest);
-    }, [prefix, stamp, key]);
+    }, [prefix, stamp, key, older]);
     const clear = useCallback(() => {
         try { if (key) localStorage.removeItem(key); } catch { /* best effort */ }
         current.current = null;
@@ -37,16 +38,16 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore) {
         } catch { /* Saving to the library remains available. */ }
     }, [key, stamp, dirty, snapshot, clear]);
     const resolve = (take) => {
-        if (take && restore(offer.data) === false) return;
+        if (take && restore(offer.data, offer) === false) return;
         try {
             // Another window may still be editing this draft.
             if (JSON.parse(localStorage.getItem(offer.name))?.at === offer.at) localStorage.removeItem(offer.name);
         } catch { /* best effort */ }
         setOffer(null);
     };
-    const banner = offer && offer.stamp === stamp && offer.name.startsWith(prefix) && (
+    const banner = offer && (older || offer.stamp === stamp) && offer.name.startsWith(prefix) && (
         <div className="draft-recovery" role="status">
-            <span className="kx-meta">Rascunho local de {new Date(offer.at).toLocaleString("pt-BR")}</span>
+            <span className="kx-meta">Rascunho local de {new Date(offer.at).toLocaleString("pt-BR")}{offer.stamp === stamp ? "" : ` · ${older}`}</span>
             <Btn small kind="outline" disabled={dirty} onClick={() => resolve(true)}>Recuperar rascunho</Btn>
             <Btn small onClick={() => resolve(false)}>Descartar rascunho</Btn>
         </div>

@@ -89,8 +89,11 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const [opened, setOpened] = useState(null);
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
-    const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, song?.updated_date, dirty,
-        { song, split, lineStarts, secs, durationText, resplit, cifraKept }, (d) => {
+    const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, opened?.rev, dirty,
+        { opened, song, split, lineStarts, secs, durationText, resplit, cifraKept }, (d, { stamp }) => {
+            // The revision it was made on stays: when the song changed since,
+            // Salvar asks before writing over it.
+            setOpened((now) => d.opened || (now && { ...now, rev: stamp }));
             setSong(d.song);
             setSplit(d.split);
             setLineStarts(d.lineStarts);
@@ -99,7 +102,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             setResplit(d.resplit);
             setCifraKept(d.cifraKept);
             setDirty(true);
-        });
+        }, { older: "a música mudou depois" });
     const ask = useConfirm();
     const bodyRef = useRef(null);
     const [narrow, setNarrow] = useState(false);
@@ -483,7 +486,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             return true;
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
-            host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([song.updated_date, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
+            host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([opened?.rev, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
             onApply={apply} onClose={leave} escRef={escRef} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
