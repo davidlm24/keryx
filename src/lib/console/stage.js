@@ -26,9 +26,11 @@ const KIND_LABEL = { lyrics: "Música", bible: "Bíblia", text: "Texto", present
 // A song whose playback has versions (mediaTakes.js) carries the key of the
 // one that plays as `playKey`: the Palco gets that key and the chords in it
 // (contentInKey); its slides and marks are the same in every version.
+// `stamp`: when that row was saved (mediaPreview.js: a list still catching up
+// with a song saved here never puts the older lyric back).
 export function stageFromSong(song, ref = {}, themes = []) {
     const content = contentInKey(songContent(song, ref, themes), song.playKey);
-    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.take ? { takeId: song.take } : {}), ...(song.mediaMissing ? { missing: true } : {}) };
+    return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, ...songMedia(song), ...(song.take ? { takeId: song.take } : {}), ...(song.updated_date ? { stamp: song.updated_date } : {}), ...(song.mediaMissing ? { missing: true } : {}) };
 }
 
 export function stageFromPassage(passage, ref = {}) {

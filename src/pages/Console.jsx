@@ -7,7 +7,8 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
-import { refreshedPreview, songSavedOnAir, songSavedPreview } from "@/lib/console/mediaPreview";
+import { refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
+import { mediaOfFile } from "@/lib/console/mediaTakes";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
@@ -661,21 +662,26 @@ export default function Console() {
     // slides at once (the split chosen there, everywhere), each where it was.
     const songSaved = useCallback(async (row) => {
         if (!row?.id) return;
-        const prev = c.prev;
+        // Its file's cut, saved with it (withCutOf); then what is in hand and
+        // on air by now.
+        const held = mediaOfFile(data.media, row.audio_url);
+        const media = withCutOf(data.media, held && await keryx.entities.Media.get(held.id).catch(() => null));
+        const { prev, live } = c.inHand();
         // Each with the version of the playback it plays (mediaPreview.js).
-        if (prev?.id === `song:${row.id}` && !prev.airSlide) c.setPrev(songSavedPreview(prev, row, { media: data.media, themes: data.themes }));
-        const on = c.cur?.content;
+        if (prev?.id === `song:${row.id}` && !prev.airSlide) c.setPrev(songSavedPreview(prev, row, { media, themes: data.themes }));
+        const on = live?.content;
         if (on?.kind !== "lyrics" || on.ref?.songId !== row.id) return;
-        if (c.locked) { c.say("Telas travadas · a música no ar muda quando for enviada de novo."); return; }
-        const s = songSavedOnAir(c.cur, row, { media: data.media, themes: data.themes });
+        if (live.locked) { c.say("Telas travadas · a música no ar muda quando for enviada de novo."); return; }
+        const s = songSavedOnAir(live, row, { media, themes: data.themes });
         // Its Fim too (owner 2026-11-12): marked, moved or taken off while the
         // song is on air, the watcher (songEnd.js) follows at once.
         // The slide on screen stays the same words, wherever the edit moved
         // them (FUNC-001); in the introduction nothing moves.
         const index = on.intro ? undefined : slideOnAirAfterEdit(on.slides, on.index, s.args.slides);
         try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { return; /* callOp said why */ }
-        // A slide of it waiting in the Prévia stays on the same words too.
-        if (prev?.airSlide && prev.id === `song:${row.id}`) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
+        // A slide of it waiting in the Prévia stays on the same words too
+        // (never over an item prepared meanwhile).
+        if (prev?.airSlide && prev.id === `song:${row.id}` && c.inHand().prev === prev) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
     }, [c, data.media, data.themes]);
 
     // After a click prepares or sends, the focus leaves what the mouse

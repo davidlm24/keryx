@@ -7,6 +7,7 @@ import { stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
+import { withoutLostSound } from "./sendBlock.js";
 import { presentationBlock } from "../presentation.js";
 
 // A prepared media row is live data: once sync has delivered its file (or a
@@ -40,8 +41,9 @@ function mediaAgain(prev, { songs, media, themes }) {
     const stage = prev.args.ref ? { ...built, args: { ...built.args, ref: { ...(built.args.ref || {}), ...prev.args.ref } } } : built;
     if (waiting) return { stage, ready: true, lyric: false };
     // Ready already: only what it plays and its name. The still and the
-    // length are the backfills' (a rebuild for each would never end).
-    if (stage.op !== prev.op || ["url", "position", "title"].every((k) => (stage.args[k] ?? null) === (prev.args[k] ?? null))) return null;
+    // length are the backfills' (a rebuild for each would never end). One
+    // with several lyrics now would open its question by itself: left alone.
+    if (stage.versions || stage.op !== prev.op || ["url", "position", "title"].every((k) => (stage.args[k] ?? null) === (prev.args[k] ?? null))) return null;
     return { stage, ready: false, lyric: false };
 }
 
@@ -53,7 +55,8 @@ const atSameWords = (prev, stage) => ({ ...stage, index: slideOnAirAfterEdit(pre
 function songAgain(prev, { songs, media, themes }) {
     const song = songs.find((x) => prev.id === SONG + x.id);
     // `stopped`: the item Esc took off, kept as it was on air (lastOnAir.js).
-    if (!song || prev.stopped !== undefined) return null;
+    // A list still catching up with a song saved here has the older one.
+    if (!song || prev.stopped !== undefined || String(song.updated_date || "") < String(prev.stamp || "")) return null;
     const file = prev.takeId ? mediaOfFile(media, song.audio_url) : null;
     if (prev.takeId && !holds(file, prev.takeId)) return null;
     const stage = stageFromSong(file ? songForTake(song, file, prev.takeId) : song, prev.args?.ref || {}, themes);
@@ -92,6 +95,12 @@ function pieceAgain(prev, pieces) {
 // Is that aviso on the screens (alone, or in the sequence playing)?
 export const noticeOnAir = (live, id) => Boolean(live?.communication && [live.communication.item, ...(live.communication.playlist || [])].some((p) => p?.id === id));
 
+// Editar vídeo and Marcar os tempos save the cut on the file and on the song
+// at once, and the lists are read again a moment later: with the old cut still
+// in them, a Fim moved while the song was on air went back to where it was.
+// `row`: the file as the store has it now (null: the list as it is).
+export const withCutOf = (media, row) => (row ? media.map((m) => (m.id === row.id ? { ...m, start_at: row.start_at, end_at: row.end_at, end_fade: row.end_fade } : m)) : media);
+
 // A song just saved here (`row` as the store has it: it names one file of its
 // Mídia row). It plays the version asked for while the row still holds it,
 // else the default, with the file's cut and key (songsForPlayback) — never
@@ -115,5 +124,6 @@ export function songSavedOnAir(live, row, { media = [], themes = [] } = {}) {
     const c = live.content;
     const urls = [c.follow?.url, c.ends?.url, c.starts?.url, live.audio?.url, live.video?.url, live.media?.url].filter(Boolean);
     const take = (file) => { const takes = takesOf(file); return urls.map((u) => takes.find((t) => t.file_url === u)?.id).find(Boolean) || ""; };
-    return savedStage(row, { media, themes, ref: c.ref, take });
+    // Sent without its lost playback, it stays by hand (sendBlock.js).
+    return withoutLostSound(savedStage(row, { media, themes, ref: c.ref, take }));
 }

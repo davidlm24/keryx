@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mediaPreviewReady, refreshedPreview, songSavedPreview, songSavedOnAir, prevAfterNoticeSave, noticeOnAir } from "./mediaPreview.js";
+import { mediaPreviewReady, refreshedPreview, songSavedPreview, songSavedOnAir, withCutOf, prevAfterNoticeSave, noticeOnAir } from "./mediaPreview.js";
 import { stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList, stageAt } from "./stage.js";
 import { songsForPlayback } from "./videoSound.js";
 import { songForTake } from "./mediaTakes.js";
@@ -134,6 +134,40 @@ test("a song saved follows the file it plays when the default or the playback ch
     const changed = { ...lyric, audio_url: other.file_url };
     assert.equal(songSavedOnAir(live, changed, { media: [file, other], themes: [] }).args.follow.url, other.file_url);
     assert.equal(songSavedPreview({ ...prepared, takeId: "a" }, changed, { media: [file, other], themes: [] }).playback, other.file_url);
+});
+
+test("a Fim moved or taken off while the song is on air follows at once, before the lists are read again (owner 2026-11-12)", () => {
+    // Editar vídeo saved the cut on the file and on the song; the list still has the old file.
+    const old = { ...file, start_at: 3, end_at: 200, end_fade: 3 };
+    const live = { content: { kind: "lyrics", ref: { songId: "s1" }, follow: { url: G.file_url }, ends: { url: G.file_url, at: 200, fade: 3 } }, audio: { url: G.file_url } };
+    const moved = withCutOf([old], { ...file, start_at: 3, end_at: 150, end_fade: 5, missing: undefined, takes: [] });
+    assert.deepEqual(songSavedOnAir(live, { ...lyric, end_at: 150, end_fade: 5 }, { media: moved, themes: [] }).args.ends, { url: G.file_url, at: 150, fade: 5 });
+    assert.equal(moved[0].takes.length, 2, "only the cut: the versions and what is on disk stay as the list had them");
+    const off = withCutOf([old], { ...file, start_at: 3, end_at: null, end_fade: null });
+    assert.equal(songSavedOnAir(live, { ...lyric, end_at: null, end_fade: null }, { media: off, themes: [] }).args.ends, undefined);
+    assert.deepEqual(withCutOf([old], null), [old], "a file that could not be read: as the list says");
+});
+
+test("a list still catching up never puts the older lyric back over a song saved here", () => {
+    const at = (updated_date, more = {}) => ({ ...lyric, updated_date, ...more });
+    const saved = songSavedPreview(stageFromSong(data([at("2026-12-20T10:00:00.000Z")]).songs[0]), at("2026-12-20T11:00:00.000Z", { lyrics: "Santo, santo\n\nDigno é o Cordeiro", slides: [lyric.slides[0], { text: "Digno é o Cordeiro", start: 40 }] }), { media: [file], themes: [] });
+    assert.equal(refreshedPreview(saved, data([at("2026-12-20T10:00:00.000Z")])), null);
+    assert.equal(refreshedPreview(saved, data([at("2026-12-20T12:00:00.000Z")])).lyric, true, "saved after it, elsewhere: it comes");
+    // A Prévia kept from before the stamp follows as it did.
+    assert.equal(refreshedPreview({ ...saved, stamp: undefined }, data([at("2026-12-20T10:00:00.000Z")])).lyric, true);
+});
+
+test("a file in the Prévia that got several lyrics never opens the question by itself", () => {
+    const clip = { id: "v2", type: "video", title: "Clipe", file_url: "keryx-media://clipe.mp4", missing: false };
+    const two = [{ ...lyric, audio_url: clip.file_url }, { ...lyric, id: "s2", audio_url: clip.file_url }];
+    assert.equal(refreshedPreview(stageFromMedia(clip), data(two, [clip])), null);
+});
+
+test("a song on air without its lost playback stays by hand when its lyric is saved", () => {
+    const gone = { ...file, missing: true, takes: [{ ...G, missing: true }, A] };
+    const live = { content: { kind: "lyrics", ref: { songId: "s1" } } };
+    const s = songSavedOnAir(live, lyric, { media: [gone], themes: [] });
+    for (const k of ["follow", "ends", "starts"]) assert.equal(s.args[k], undefined, k);
 });
 
 const aviso = (id, text, at = "2026-12-20T10:00:00.000Z") => ({ id, type: "announcement", title: text, text, duration: 30, updated_date: at });
