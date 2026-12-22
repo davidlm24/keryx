@@ -6,7 +6,7 @@ import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, AWAY_MS, itemSong, listsOn, songAsSent,
+    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent,
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
 
@@ -148,6 +148,23 @@ test("an item that picked another version ends with that file, or by its duratio
     assert.equal(itemEnded({ live, item, song: songForTake(song, row, item.take_id), now: T0 + 200_100 }), true);
     const gone = { ...row, takes: [row.takes[0], { ...row.takes[1], missing: true }] };
     assert.equal(itemEnded({ live: run([lyrics, onAir("i1")]), item, song: songForTake(song, gone, item.take_id), now: T0 + 240_000 }), true);
+});
+
+test("the menu's Sem duração goes by the item's own version, in the console and in a detached Setlist alike", () => {
+    const G = "keryx-media://g.mp3", A = "keryx-media://a.mp3";
+    const rows = (gGone, aGone) => [{ id: "m1", type: "audio", file_url: G, missing: gGone, take_id: "g", takes: [{ id: "g", key: "G", file_url: G, missing: gGone }, { id: "a", key: "A", file_url: A, missing: aGone }] }];
+    const songs = (gone) => [{ id: "s1", audio_url: G, mediaMissing: gone }];
+    const item = { id: "i1", type: "SONG", contentId: "s1", take_id: "a", duration: 0 };
+    assert.equal(itemEndsAlone(item, { songs: songs(false), media: rows(false, true) }), false, "its version is not here: it goes with the lyrics alone and never ends");
+    assert.equal(itemEndsAlone(item, { songs: songs(true), media: rows(true, false) }), true, "its version is here, the default is not");
+    assert.equal(itemEndsAlone({ ...item, take_id: "" }, { songs: songs(false), media: rows(false, true) }), true);
+    assert.equal(itemEndsAlone({ type: "VIDEO", contentId: "v" }, {}), true);
+    assert.equal(itemEndsAlone({ type: "TEXT", duration: 0 }, {}), false);
+    for (const host of ["../../pages/Console.jsx", "../../components/console/PanelPage.jsx"]) {
+        const text = readFileSync(new URL(host, import.meta.url), "utf8");
+        assert.match(text, /itemEndsAlone\(/, host);
+        assert.doesNotMatch(text, /endsByItself/, `${host} judges it on its own`);
+    }
 });
 
 test("text, Bíblia and a timer: their duration; a picture list past its last picture", () => {

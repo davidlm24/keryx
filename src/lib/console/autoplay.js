@@ -85,6 +85,10 @@ export function itemSong(item, { songs = [], media = [], live = null } = {}) {
     return take ? songForTake(song, file, take) : song;
 }
 
+// endsByItself by the version the item picked: the Setlist menu's "Sem
+// duração", in the console and in a detached Setlist (one rule for both).
+export const itemEndsAlone = (item, lists) => endsByItself(item, itemSong(item, lists));
+
 // The layer playing the item's own file: [layer, item] or null. A media
 // item by its Media id; a song by its playback or clip (the follow's url).
 function itemMedia(live, item, song) {

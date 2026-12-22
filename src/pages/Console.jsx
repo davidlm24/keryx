@@ -63,7 +63,7 @@ import { alertCards } from "@/lib/console/alerts";
 import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
-import { endsByItself, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { itemEndsAlone, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
 import { useExportVideo } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
@@ -833,7 +833,7 @@ export default function Console() {
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
     const autoplay = useSetlistAutoplay({ c, service, items, kept, ready: data.loaded.songs && data.loaded.media, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
-    const endsAlone = useCallback((it) => endsByItself(it, itemSong(it, { songs: data.songs, media: data.media })), [data.songs, data.media]);
+    const endsAlone = useCallback((it) => itemEndsAlone(it, { songs: data.songs, media: data.media }), [data.songs, data.media]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
     // Setlist, Painel or Biblioteca in a window of its own).
