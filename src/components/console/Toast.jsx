@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { noticeParts } from "@/lib/console/toastQueue";
 
 // The console's toast (useToast in useConsole.js), in the console and in a
@@ -19,11 +19,16 @@ import { noticeParts } from "@/lib/console/toastQueue";
 // it lasts — only its Ver is a button, so a click meant for the search opens
 // nothing else, and the search under it keeps its focus and its key —; the
 // others float here. Each place draws what is its own (`mine`) and plays the
-// exit of what left it.
+// exit of what left it. In the bar only a hand that moves holds its time: the
+// pointer rests on the search after a click there, and a notice that came
+// under it would keep the search covered. A place it left (a window opened
+// over the bar) lets go of the time it held: its element goes with no mouse
+// leaving it and no blur.
 const EXIT_MS = 180;
 
 export default function Toast({ c, mine = true, bar = false }) {
-    const hold = c.holdToast || (() => {});
+    const holding = useRef(false);
+    const hold = (on) => { holding.current = on; c.holdToast?.(on); };
     const act = c.toastAction;
     const toast = mine ? c.toast : null;
     // The last toast shown, kept for the exit after `toast` turns null.
@@ -31,6 +36,7 @@ export default function Toast({ c, mine = true, bar = false }) {
     const [leaving, setLeaving] = useState(false);
     useEffect(() => {
         if (toast) { setLast({ id: c.toastId, text: toast, important: c.toastImportant, act }); setLeaving(false); return undefined; }
+        if (holding.current) hold(false);
         setLeaving(true);
         const t = setTimeout(() => setLast(null), EXIT_MS);
         return () => clearTimeout(t);
@@ -40,7 +46,7 @@ export default function Toast({ c, mine = true, bar = false }) {
     const a = shown.act;
     const gone = !toast && leaving;
     const waves = shown.important && toast && c.toastWave > 0;
-    const held = { onMouseEnter: () => hold(true), onMouseLeave: () => hold(false), onFocus: () => hold(true), onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold(false); } };
+    const held = { [bar ? "onMouseMove" : "onMouseEnter"]: () => hold(true), onMouseLeave: () => hold(false), onFocus: () => hold(true), onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold(false); } };
     if (bar) {
         const [head, tail] = noticeParts(shown.text);
         return (

@@ -48,6 +48,11 @@ test("only its Ver is a button: a click meant for the search opens nothing else"
     const notice = toast.slice(toast.indexOf('className={`tb-notice'), toast.indexOf('className={`toast kx-toast'));
     assert.equal((notice.match(/onClick=/g) || []).length, 1);
     assert.match(notice, /title=\{shown\.text\}/, "the whole name in the tooltip");
+    // The pointer that rests on the search is not a hand on the notice: only
+    // a move holds its time, else the search never came back.
+    assert.match(toast, /\[bar \? "onMouseMove" : "onMouseEnter"\]: \(\) => hold\(true\)/);
+    // The place it left (a window over the bar) lets go of the time it held.
+    assert.match(toast, /if \(holding\.current\) hold\(false\);\s*setLeaving\(true\);/);
     // The search stays there under it, with its focus and its key.
     assert.match(read("src/components/console/TopBar.jsx"), /tb-search"[\s\S]*?<\/button>\s*\{notice\}/);
 });

@@ -31,8 +31,9 @@ export const replaysWave = (playedAt, now) => !playedAt || now - playedAt >= WAV
 // (THE window, a question, the background library), so its Ver can be reached.
 export const toastPlace = (toast, barFree) => (toast?.important && barFree ? "bar" : "float");
 // In the bar the louvor gives way first, with its "…"; where to look (the
-// Painel in the tray, usePedidos) after it.  -> [head, tail]
-export const noticeParts = (text) => { const at = String(text).lastIndexOf(" · veja em "); return at > 0 ? [text.slice(0, at), text.slice(at)] : [text, ""]; };
+// Painel in the tray, usePedidos) after it. One line: a name typed with a line
+// break in it is not two.  -> [head, tail]
+export const noticeParts = (text) => { const t = String(text).replace(/\s+/g, " "); const at = t.lastIndexOf(" · veja em "); return at > 0 ? [t.slice(0, at), t.slice(at)] : [t, ""]; };
 // Plain toasts waiting behind an action: the last few, the oldest dropped.
 export const TOAST_QUEUE = 3;
 

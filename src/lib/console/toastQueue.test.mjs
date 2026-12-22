@@ -228,6 +228,8 @@ test("a pedido or a chat message shows in the bar; every other toast, and any wh
 test("in the bar a long name gives way before where to look", () => {
     assert.deepEqual(noticeParts("Pedido de Ana: Romper"), ["Pedido de Ana: Romper", ""]);
     assert.deepEqual(noticeParts("Pedido de Ana: Canção · Manhã · veja em Ver › Painel"), ["Pedido de Ana: Canção · Manhã", " · veja em Ver › Painel"]);
+    // A name with a line break or a run of spaces in it is still one line.
+    assert.deepEqual(noticeParts("Pedido de Ana: Romper\n\n  de novo · veja em Ver › Painel"), ["Pedido de Ana: Romper de novo", " · veja em Ver › Painel"]);
     // The words usePedidos says with the Painel in the tray.
     assert.match(readFileSync(new URL("../../components/console/usePedidos.js", import.meta.url), "utf8"), /` · veja em Ver › Painel`|\} · veja em Ver › Painel`/);
 });
