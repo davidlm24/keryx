@@ -70,7 +70,7 @@ function computer(name, opts = {}) {
         mediaDir,
         settings,
         protect: opts.protect || fakeProtection(),
-        describe: () => ({ name, version: opts.version || "0.2.22" }),
+        describe: (what) => ({ name, version: opts.version || "0.2.22", ...(what?.bibles && opts.bibles ? { bibles: opts.bibles() } : {}) }),
         notify: (n) => bell.push(n),
         dismiss: (key) => bell.push({ dismissed: key }),
         log: () => {},
@@ -747,4 +747,27 @@ test("a readmit Drive failed, retried: a Desconectar made before the sign-in is 
     const { st, removed } = await readmitRace(t, { againAfter: false });
     assert.deepEqual(removed, []);
     assert.equal(st.engine.state, "ok");
+});
+
+// PERF-015: the cloud in the top bar asks the status every 4 s, sync or no
+// sync, and an edition is 31k rows of the database.
+test("the status never counts the Bíblias of this computer; only a pass does, for the others", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let counted = 0;
+    const a = computer("IGREJA-SOM", { srv, bibles: () => { counted += 1; return ["NVI", "ACF"]; } });
+    const b = computer("NOTEBOOK", { srv });
+    t.after(() => { a.close(); b.close(); });
+    assert.equal((await a.call("status")).name, "IGREJA-SOM");
+    assert.equal((await a.call("status")).version, "0.2.22");
+    assert.equal(counted, 0, "not syncing: nobody asks for them");
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b]);
+    const pc = (await b.call("status")).engine.computers.find((c) => c.name === "IGREJA-SOM");
+    assert.deepEqual(pc.bibles, ["ACF", "NVI"], "the others still know what is installed here");
+    const before = counted;
+    assert.ok(before > 0);
+    for (let i = 0; i < 5; i++) await a.call("status");
+    assert.equal(counted, before);
 });

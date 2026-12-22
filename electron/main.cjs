@@ -40,7 +40,7 @@ const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
-const { installedVersions, installFromSource, recoverInstalls, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
+const { installedVersions, installedSiglas, installFromSource, recoverInstalls, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
 const { createBibleSetup } = require("./bibleSetup.cjs");
 const { createConsoleZoom, zoomCommand } = require("./consoleZoom.cjs");
 const windowState = require("./windowState.cjs");
@@ -910,20 +910,6 @@ app.whenReady().then(async () => {
     // someone enters with the account here. A pass every 30 s and 3 s after a
     // local change.
     let missingSent = "";
-    // The Bible editions installed here, for the others' "Falta a NVI aqui"
-    // (computer.json; never the text). Counted at most once a minute: the
-    // status is asked every few seconds and an edition is 31k rows.
-    let bibles = { at: 0, list: [] };
-    const installedBibles = () => {
-        if (Date.now() - bibles.at > 60000) {
-            let list = bibles.list;
-            try {
-                list = Object.entries(installedVersions(store)).filter(([, n]) => n > 0).map(([v]) => v);
-            } catch { /* the last list */ }
-            bibles = { at: Date.now(), list };
-        }
-        return bibles.list;
-    };
     if (splash) await splash.step("sync");
     // The church's account, entered in the system's browser; Chromium's
     // network stack (the system's proxy).
@@ -944,7 +930,9 @@ app.whenReady().then(async () => {
         protect,
         google,
         driveOptions: { fetchImpl: googleFetch },
-        describe: () => ({ name: os.hostname(), version: app.getVersion(), bibles: installedBibles() }),
+        // The Bible editions installed here (never the text) are for the
+        // others' "Falta a NVI aqui": only a pass asks for them.
+        describe: ({ bibles = false } = {}) => ({ name: os.hostname(), version: app.getVersion(), ...(bibles ? { bibles: installedSiglas(store) } : {}) }),
         notify: (n) => notifications.add(n),
         dismiss: (key) => notifications.remove((n) => n.key === key),
         log: (m) => logger.warn(m),

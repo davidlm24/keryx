@@ -296,8 +296,8 @@ const emptyGc = () => ({ at: null, candidates: {}, marks: {}, collected: [] });
 
 // getStore() -> the sync store (syncStore/), or null (off). getPairing() ->
 // { id, key } (the account's key and its file's id, syncPairing.cjs), or
-// null (this computer has not joined yet). describe() -> { name, version,
-// bibles }: this computer as the others list it. onStatus(status, done): after
+// null (this computer has not joined yet). describe({ bibles: true }) -> { name,
+// version, bibles }: this computer as the others list it. onStatus(status, done): after
 // every pass (done: it read everything, even when something it wrote was
 // refused); onFiles(): the files still to come, or to go, changed. held():
 // no pass runs while it is true, whoever asks (a restore's answer still to
@@ -582,7 +582,7 @@ function createSyncEngine({
         if (!describe) return;
         let me;
         try {
-            me = describe() || {};
+            me = describe({ bibles: true }) || {};
         } catch {
             return;
         }
