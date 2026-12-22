@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isFileRefusal } from "./caption.js";
-import { comesRound, fileRefusedWords, SAY_AGAIN_MS } from "./fileRefused.js";
+import { readFileSync } from "node:fs";
+import { comesRound, fileRefusedWords, refusalKey, refusalNews, SAY_AGAIN_MS } from "./fileRefused.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { sendOps } from "./sendChain.js";
 
@@ -52,4 +53,23 @@ test("comesRound: a list going round says a file that does not play once in a wh
     assert.equal(comesRound(1000 - SAY_AGAIN_MS, r, list), false, "said long ago");
     assert.equal(comesRound(400, r, { media: null }), false, "sent by itself, it is said every time");
     assert.equal(comesRound(400, { ...r, layer: "audio" }, { audio: { playlist: [{}, {}] } }), false, "audios do not go round: the list was sent again");
+});
+
+test("a refusal is said once, whatever the computer's clock did; one from before the console opened, never (DEZ-316)", () => {
+    // As an effect with the hooks' key runs it: once per key.
+    const opened = (docs) => {
+        const news = refusalNews();
+        let key;
+        return docs.filter((d) => { const k = refusalKey(d); if (k === key) return false; key = k; return news(d); }).map((d) => d.refused.at);
+    };
+    const at = (n) => ({ refused: n ? { ...refused, at: n } : null });
+    assert.deepEqual(opened([null, at(0), at(5000), at(5000), at(9000)]), [5000, 9000]);
+    assert.deepEqual(opened([null, at(5000), at(5000), at(9000)]), [9000], "a reload says nothing again");
+    assert.deepEqual(opened([at(0), at(600_000), at(3000), at(4000)]), [600_000, 3000, 4000], "the clock went back in between");
+    assert.deepEqual(opened([at(0), at(5000), at(0), at(5000)]), [5000], "the training's copy is of before it");
+    for (const hook of ["useFileRefused", "useYouTubeRefused"]) {
+        const src = readFileSync(new URL(`../../components/console/${hook}.js`, import.meta.url), "utf8");
+        assert.match(src, /refusalNews\(\)/);
+        assert.match(src, /\[refusalKey\(/);
+    }
 });

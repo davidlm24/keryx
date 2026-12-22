@@ -2,11 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
+import { stageLines } from "./activity.js";
+import { stageFromMaterial } from "./console/stage.js";
+import { restoreArgs } from "./console/restore.js";
+import { streamCaption } from "./streamCaption.js";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
-    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
+    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
 import { upgradeDesign, DESIGN_V } from "./layouts.js";
+import { shift } from "../../electron/liveClock.cjs";
+import { whenLabel, ghostReason } from "./layoutEditor.js";
 
 const T0 = Date.UTC(2026, 9, 12, 19, 30, 0);
 
@@ -31,6 +37,63 @@ test("the Palco's waiting line only with the screen empty; what is on air in its
     assert.ok(up.elements.some((e) => e.id === air.id));
     assert.equal(upgradeDesign("/StageView", saved, DESIGN_V), saved);
     assert.equal(up.elements.some((e) => e.when === "video"), false, "v 2's video is not brought back");
+});
+test("a public screen's own drawing shows an activity as the class sees it; the Palco and the Pastor, the answer (DEZ-343)", () => {
+    const lesson = (slides) => applyOp(emptyState(T0), "content.show", { kind: "text", title: "Aula", ref: { materialId: "m1" }, slides, stage: { notes: "Falar baixo", musician_notes: "Falar baixo", slide_notes: ["Ler Atos 9", ""] } }, T0);
+    const reveal = (live) => applyOp(live, "content.reveal", {}, T0);
+    const at = (live, teacher) => layoutContext({ live, now: T0, ...(teacher === undefined ? {} : { teacher }) });
+    const lines = (ctx) => stageLines(ctx.current?.activity, ctx.step);
+    const quiz = lesson([{ text: "Quem negou Jesus?", activity: { kind: "choice", options: ["João", "Pedro"], correct: 1 } }, { text: "Porque Deus amou", activity: { kind: "blanks", blanks: [1] } }]);
+    assert.deepEqual(lines(at(quiz)), ["A) João", "B) Pedro"], "nobody answered yet");
+    assert.deepEqual(lines(at(reveal(quiz))), ["A) João", "✓ B) Pedro"]);
+    assert.deepEqual(lines(at(quiz, true)), ["A) João", "✓ B) Pedro"]);
+    const tf = lesson([{ text: "Choveu 7 dias.", activity: { kind: "truefalse", correct: 1 } }]);
+    assert.deepEqual(lines(at(tf)), []);
+    assert.deepEqual(lines(at(reveal(tf))), ["Resposta: Falso"]);
+    assert.deepEqual(lines(at(tf, true)), ["Resposta: Falso"]);
+    // The words: Letra atual and Próximo slide, each at its own slide's step.
+    const next = { type: "next", props: { show: "both" } };
+    assert.equal(elementText(next, at(quiz)), "Porque ____ amou");
+    assert.equal(elementText(next, at(quiz, true)), "Porque Deus amou");
+    const words = applyOp(quiz, "content.goTo", { index: 1 }, T0);
+    assert.equal(at(words).current.text, "Porque ____ amou");
+    assert.equal(at(reveal(words)).current.text, "Porque Deus amou");
+    assert.equal(at(words, true).current.text, "Porque Deus amou");
+    // The teacher's notes are promised to the console and the Palco alone.
+    const notes = { type: "notes", props: {} };
+    assert.equal(elementText(notes, at(quiz)), "");
+    assert.equal(elementText(notes, at(quiz, true)), "Falar baixo\nLer Atos 9");
+    // The Projeção and the Monitor inside a drawing get the live state as it is.
+    assert.equal(at(words).live, words);
+    // A song is the same everywhere, its notes included.
+    assert.deepEqual(at(song()), { ...at(song(), true), step: 0 });
+});
+test("a picture material's notes reach the Palco's Notas, and no public drawing (DEZ-340)", () => {
+    const stage = stageFromMaterial({ id: "m1", type: "image", title: "Viagens de Paulo", image_url: "keryx-media://mapa.jpg", description: " Mostrar Antioquia " });
+    assert.equal(stage.notes, "Mostrar Antioquia");
+    const map = applyOp(emptyState(T0), stage.op, stage.args, T0);
+    assert.equal(map.media.notes, "Mostrar Antioquia");
+    const notes = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements.find((e) => e.type === "notes");
+    const said = (live, opts) => { const ctx = layoutContext({ live, now: T0, ...opts }); return elementVisible(notes, ctx) ? elementText(notes, ctx) : null; };
+    assert.equal(said(map, { teacher: true }), "Mostrar Antioquia");
+    assert.equal(said(map), null);
+    // Over a lesson or a song: the picture's own; with none, the one under it as before.
+    const over = applyOp(song(), stage.op, stage.args, T0);
+    assert.equal(said(over, { teacher: true }), "Mostrar Antioquia");
+    assert.equal(said(over), "Intro 2x");
+    const photo = applyOp(song(), "media.show", { kind: "image", url: "keryx-media://f.jpg" }, T0);
+    assert.equal("notes" in photo.media, false);
+    assert.equal(said(photo, { teacher: true }), "Intro 2x");
+    // Put back from the history, and to the sound channel and back.
+    assert.equal(restoreArgs({ layer: "media", data: map.media })[1].notes, "Mostrar Antioquia");
+    const clip = stageFromMaterial({ id: "m2", type: "video", title: "Filme", video_url: "keryx-media://f.mp4", description: "Parar aos 2 min" });
+    const eye = applyOp(applyOp(applyOp(emptyState(T0), clip.op, clip.args, T0), "media.toAudio", {}, T0), "audio.toMedia", {}, T0);
+    assert.equal(eye.media.notes, "Parar aos 2 min");
+    // A clip that takes the Palco whole: nothing written over it.
+    const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
+    assert.equal(said(eye, { teacher: true, elements: palco }), "");
+    assert.equal(said(eye, { teacher: true }), "Parar aos 2 min", "with the Palco's Vídeo switched off");
+    assert.equal(streamCaption(map), null);
 });
 const song = (now = T0) => applyOp(emptyState(now), "content.show", {
     kind: "lyrics", title: "Grande é o Senhor", artist: "Adhemar", slides: [{ text: "Grande é o Senhor" }, { text: "e mui digno" }],
@@ -111,6 +174,15 @@ test("findLayout and layoutChoices", () => {
     assert.equal(findLayout("r2", rows).name, "Zeta");
     assert.equal(findLayout("gone", rows), null);
     assert.deepEqual(layoutChoices(rows).map((c) => c.id), ["", "factory:palco", "factory:pastor", "factory:projecao", "factory:tela", "r1", "r2"]);
+});
+
+test("the computer's clock put right: how long the item is up, and a clip sent after it (DEZ-317)", () => {
+    // 65 s in, the clock goes back 10 min; the live state's times with it.
+    const back = shift(song(), -600_000);
+    const now = T0 + 65_000 - 600_000;
+    assert.equal(layoutContext({ live: back, now }).elapsed, 65);
+    const clip = applyOp(back, "video.show", { kind: "youtube", url: "https://youtu.be/abc", title: "Clipe" }, now);
+    assert.equal(videoOnAir(clip)?.title, "Clipe", "it covers the song that went up before it");
 });
 
 test("layoutContext reads the live state", () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
 import { projection } from "@/lib/projection";
 import { noticeLeft } from "@/lib/console/notice";
+import { airedAt } from "@shared/live-state.mjs";
 import { usePrefs } from "@/hooks/useUser";
 import { enterFade } from "@/lib/console/transitions";
 
@@ -15,7 +16,7 @@ export function useNoticeAdvance(comm) {
     fadeRef.current = fade;
     useEffect(() => {
         if (!keryx.isDesktop || !comm?.playlist) return undefined;
-        const left = noticeLeft(comm.item, Math.max(0, keryx.live.now() - comm.startedAt));
+        const left = noticeLeft(comm.item, Math.max(0, keryx.live.now() - airedAt(comm)));
         if (left === null) return undefined;
         const index = comm.playlistIndex;
         const id = setTimeout(() => projection.advanceCommunication(index, { fade: fadeRef.current }).catch(() => {}), left + 250);

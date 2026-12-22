@@ -42,7 +42,7 @@ export function blanksView(text, blanks, step = 0) {
 
 // Versículo para memorizar: after `step` of `rounds` clicks an even share
 // of the words is gone each round, all of them at the last. `order` is the
-// order they go in (memorizeOrder); words it does not name go last.
+// order they go in (memorizeOrder in school.js); words it does not name go last.
 export function memorizeHidden(order, total, rounds, step = 0) {
     const named = (order || []).filter((n) => Number.isInteger(n) && n >= 0 && n < total);
     const rest = Array.from({ length: total }, (_, i) => i).filter((i) => !named.includes(i));
@@ -55,19 +55,13 @@ export function memorizeView(text, order, rounds, step = 0) {
     return runs.map((r) => (r.word !== undefined && hidden.has(r.word) ? { ...r, blank: true } : r));
 }
 
-// A fixed shuffle of a verse's words, the order they go away in: the same
-// verse always goes the same way (a small generator seeded by the text).
-export function memorizeOrder(text) {
-    const n = wordCount(text);
-    let seed = 7;
-    for (const ch of String(text || "")) seed = (Math.imul(seed, 31) + ch.codePointAt(0)) >>> 0;
-    const order = Array.from({ length: n }, (_, i) => i);
-    for (let i = n - 1; i > 0; i--) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        const j = seed % (i + 1);
-        [order[i], order[j]] = [order[j], order[i]];
-    }
-    return order;
+// A slide's words as the class sees them after `step` reveals, the hidden ones
+// as a gap, for what writes a slide as plain text (the Transmissão, a drawing's
+// Letra atual). "" once not one is left.
+export function classText(slide, step) {
+    const { text = "", activity: a = {} } = slide || {};
+    const runs = a.kind === "blanks" ? blanksView(text, a.blanks, step) : a.kind === "memorize" ? memorizeView(text, a.order, a.rounds, step) : [{ text, word: 0 }];
+    return runs.some((r) => r.word >= 0 && !r.blank) ? runs.map((r) => (r.blank ? "____" : r.text)).join("") : "";
 }
 
 // Discussão com timer: the time left (all of it until the timer starts —
@@ -80,11 +74,12 @@ export function discussionTime(activity, reveal, now) {
     return { left, started: true, done: left === 0, endsAt };
 }
 
-// The Palco is the teacher's screen: the answer is always there.
-export function stageLines(activity) {
+// The Palco is the teacher's screen: the answer is always there. On any other
+// (`step`: how far the slide was revealed) only once revealed (DEZ-343).
+export function stageLines(activity, step = 1) {
     if (!activity) return [];
-    if (activity.kind === "choice") return (activity.options || []).map((o, k) => `${k === activity.correct ? "✓ " : ""}${LETTERS[k]}) ${o}`);
-    if (activity.kind === "truefalse") return [`Resposta: ${TRUE_FALSE[activity.correct] || TRUE_FALSE[0]}`];
+    if (activity.kind === "choice") return (activity.options || []).map((o, k) => `${step && k === activity.correct ? "✓ " : ""}${LETTERS[k]}) ${o}`);
+    if (activity.kind === "truefalse") return step ? [`Resposta: ${TRUE_FALSE[activity.correct] || TRUE_FALSE[0]}`] : [];
     if (activity.kind === "discussion") return [`Discussão · ${activity.minutes} min`];
     return [];
 }

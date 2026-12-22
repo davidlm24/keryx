@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "./bulkDelete.js";
+import { readFileSync } from "node:fs";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, themeLines, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto } from "./bulkDelete.js";
 import { focusesCancel } from "./confirm.js";
 import { backgroundList } from "./backgroundPrefs.js";
 
@@ -161,4 +162,46 @@ test("several backgrounds out at once: each origin its way, one plan (owner 2026
     assert.deepEqual(prefsAfterDelete([], media), [], "a file whose delete failed keeps its look and category");
     const copy = { ...by("http://h/media/twice.png"), mediaId: "m4" };
     assert.deepEqual(prefsAfterDelete([by("http://h/media/twice.png"), copy], media), ["p-twice"], "both copies gone: once");
+});
+
+test("taking several out says how many really went, and none is not a success (DEZ-444)", () => {
+    assert.equal(takenOutSay(3, 0), "3 itens tirados da setlist.");
+    assert.equal(takenOutSay(3, 2), "1 item tirado da setlist · 2 não puderam ser tirados.");
+    assert.equal(takenOutSay(3, 1), "2 itens tirados da setlist · 1 não pôde ser tirado.");
+    assert.equal(takenOutSay(3, 3), "Não foi possível tirar os itens.");
+    const read = (file) => readFileSync(new URL(`../../components/console/${file}`, import.meta.url), "utf8");
+    for (const file of ["ServicePlanner.jsx", "Rundown.jsx"]) assert.match(read(file), /takenOutSay\(rows\.length, failed\)/, file);
+});
+
+// The two tables a culto's delete touches, `fails`: the calls that reject.
+function fakeStore({ items = [], fails = [] } = {}) {
+    const rows = [...items];
+    const cultos = new Set(["a", "b"]);
+    const refuse = (what) => { if (fails.includes(what)) throw new Error("O banco não respondeu."); };
+    return {
+        cultos, rows,
+        Service: { delete: async (id) => { refuse("culto"); cultos.delete(id); } },
+        ServiceItem: {
+            filter: async ({ serviceId }) => { refuse("filter"); return rows.filter((r) => r.serviceId === serviceId); },
+            delete: async (id) => { refuse(id); rows.splice(rows.findIndex((r) => r.id === id), 1); },
+        },
+    };
+}
+
+test("Excluir culto: the culto first; refused, its setlist stays whole and nothing says it went (DEZ-444)", async () => {
+    const items = [{ id: "1", serviceId: "a" }, { id: "2", serviceId: "a" }, { id: "3", serviceId: "b" }];
+    const refused = fakeStore({ items, fails: ["culto"] });
+    await assert.rejects(deleteCulto(refused, "a"), /não respondeu/);
+    assert.equal(refused.rows.length, 3, "not a culto with half its setlist");
+    const done = fakeStore({ items: [...items, { id: "late", serviceId: "a" }] });
+    await deleteCulto(done, "a");
+    assert.deepEqual([[...done.cultos], done.rows.map((r) => r.id)], [["b"], ["3"]], "what was added after the page loaded goes too");
+    // The culto is gone: rows that would not go are seen by no screen, never an error.
+    for (const fails of [["1"], ["filter"]]) {
+        const part = fakeStore({ items, fails });
+        await deleteCulto(part, "a");
+        assert.equal(part.cultos.has("a"), false);
+    }
+    const planner = readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
+    assert.match(planner, /if \(await run\(deleteCulto\(keryx\.entities, serviceId\), "Culto excluído\."\)\) onDeleted\?\.\(serviceId\);/);
 });

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState, onAirDoc } from "./caption.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { shift } from "../../../electron/liveClock.cjs";
 
 const song = { content: { title: "Hino", slides: [{ text: "a" }], index: 0, startedAt: 10_000 } };
 
@@ -34,6 +35,14 @@ test("other layers count from when they went on air; nothing to count says nothi
     for (const doc of [null, {}, { screen: "black", content: song.content.content }, { screen: "logo" }, { tool: { mode: "timer", startedAt: 1 } }]) {
         assert.equal(airSince(doc), null);
         assert.equal(airFor(doc, 50_000), "");
+    }
+});
+
+test("the computer's clock put right: the item is up for as long as it was (DEZ-316)", () => {
+    // Up for 65 s when the clock moves; the live state goes with it (liveClock.cjs).
+    const up = [["content.show", { title: "Hino", slides: ["um"] }], ["media.show", { kind: "image", url: "f.jpg" }], ["video.show", { kind: "video", url: "v.mp4" }], ["communication.show", { item: { id: "n1", type: "announcement", text: "Oi" } }]];
+    for (const [op, args] of up) {
+        for (const ms of [600_000, -600_000]) assert.equal(airFor(shift(applyOp(emptyState(10_000), op, args, 10_000), ms), 75_000 + ms), "1:05", `${op} ${ms}`);
     }
 });
 

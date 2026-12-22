@@ -16,6 +16,7 @@ import PanelPage from "./PanelPage";
 import { keryx } from "@/api/keryxClient";
 import { noticeItem } from "@/lib/console/setlist";
 import { itemDuration } from "@/lib/console/serviceDefaults";
+import { endPlace } from "@/lib/console/setlistOrder";
 import { getPrefs } from "@/hooks/useUser";
 
 // Novo aviso… from the Setlist's + or the planner (2026-11-09): the aviso,
@@ -27,7 +28,7 @@ async function addNoticeTo(row, addTo, h) {
     if (!addTo?.serviceId) return undefined;
     try {
         const have = await keryx.entities.ServiceItem.filter({ serviceId: addTo.serviceId });
-        await keryx.entities.ServiceItem.create({ serviceId: addTo.serviceId, order: have.length, enabled: true, ...noticeItem(row) });
+        await keryx.entities.ServiceItem.create({ serviceId: addTo.serviceId, order: endPlace(have), enabled: true, ...noticeItem(row) });
         h.c.say(`${noticeItem(row).title} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr o aviso no culto."); }
     return undefined;
@@ -39,7 +40,7 @@ async function addSongTo(row, serviceId, h) {
     if (!row?.id || !serviceId) return;
     try {
         const have = await keryx.entities.ServiceItem.filter({ serviceId });
-        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type: "SONG", title: row.title || "Música", contentId: row.id, duration: itemDuration("SONG", row.duration, getPrefs()) });
+        await keryx.entities.ServiceItem.create({ serviceId, order: endPlace(have), enabled: true, type: "SONG", title: row.title || "Música", contentId: row.id, duration: itemDuration("SONG", row.duration, getPrefs()) });
         h.c.say(`${row.title || "Música"} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr a música no culto."); }
 }
@@ -59,7 +60,7 @@ async function addMediaTo(row, serviceId, h) {
     const type = kind === "video" || kind === "youtube" ? "VIDEO" : kind === "audio" ? "AUDIO" : kind === "pdf" ? "PDF" : "IMAGE";
     try {
         const have = await keryx.entities.ServiceItem.filter({ serviceId });
-        await keryx.entities.ServiceItem.create({ serviceId, order: have.length, enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: itemDuration(type, row.duration, getPrefs()) });
+        await keryx.entities.ServiceItem.create({ serviceId, order: endPlace(have), enabled: true, type, title: row.title || "Vídeo", contentId: row.id, duration: itemDuration(type, row.duration, getPrefs()) });
         h.c.say(`${row.title || "Vídeo"} no culto.`);
     } catch (err) { h.c.say(err?.message || "Não foi possível pôr o vídeo no culto."); }
 }
@@ -75,6 +76,7 @@ async function addMediaTo(row, serviceId, h) {
 //   sendNow(stage)       — the Mídia's Enviar ao ar: on air, the Prévia left as it is
 //   sendStage(stage)     — the Escola bíblica's: the same (none given: the Prévia's)
 //   songSaved(row)       — the Prévia and the song on air take its new slides
+//   materialSaved(row, restyled) — the same for an Escola material on air
 //   addMaterial(m)       — Escola bíblica › Setlist
 //   noticeToSetlist(row) — Novo aviso… from the Setlist's + (addNoticeTo)
 //   askText              — PromptDialog
@@ -124,7 +126,7 @@ export function winPage(entry, { active, escRef, onClose }, h) {
             return <SchoolView c={c} logoUrl={h.logoUrl} media={data.media} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
                 onEditMaterial={(id, kid) => h.push({ page: "material", props: { id: id || null, classId: kid || "" } }, "Escola bíblica")} />;
         case "material":
-            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.media} onClose={onClose} escRef={escRef} active={active} />;
+            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.media} onClose={onClose} onSaved={(row, restyled) => { h.materialSaved(row, restyled); if (!p.id && row?.id) h.replaceTop({ ...p, id: row.id }, { keep: true }); }} escRef={escRef} active={active} />;
         case "reports":
             return <ReportsView c={c} onClose={onClose} escRef={escRef} />;
         case "theme":

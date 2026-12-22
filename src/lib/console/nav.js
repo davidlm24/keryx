@@ -147,6 +147,15 @@ export const detachSpec = (stack, at = {}) => {
         default: return null;
     }
 };
+// The page leaving was a new one and its Salvar made the row (`id`): the
+// window's address, written before that question, asked for a new one and
+// opened empty, as if the work were lost (DEZ-351).
+export function detachSaved(spec, id) {
+    const q = new URLSearchParams(spec.query);
+    if (!id || q.get(spec.page) !== "new") return spec;
+    q.set(spec.page, id);
+    return { ...spec, query: q.toString() };
+}
 // A detach under way (`request`: { spec, keys }, the levels still to leave)
 // asked page `key` to leave, and this is what the page answered: a promise,
 // settled once its guard is done. -> true when it is still there (Continuar,

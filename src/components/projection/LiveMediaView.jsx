@@ -5,6 +5,7 @@ import { projection } from "@/lib/projection";
 import LiveVideo from "@/components/projection/LiveVideo";
 import { clearFade, enterFade, IMAGE_SECONDS } from "@/lib/console/transitions";
 import { mediaType } from "@/lib/contentKinds";
+import { airedAt } from "@shared/live-state.mjs";
 
 /**
  * The main projector's media layer (live.media): a video, image or GIF from
@@ -54,7 +55,7 @@ export default function LiveMediaView({ media, fadeOut = null, muted = false, wa
     useEffect(() => {
         if (fadeOut || !inPlaylist || (media.kind !== "image" && media.kind !== "gif")) return undefined;
         const seconds = media.duration || IMAGE_SECONDS;
-        const left = Math.max(0, media.shownAt + seconds * 1000 - keryx.live.now());
+        const left = Math.max(0, airedAt(media) + seconds * 1000 - keryx.live.now());
         const id = setTimeout(advance, left);
         return () => clearTimeout(id);
     }, [media.shownAt, media.kind, inPlaylist]);

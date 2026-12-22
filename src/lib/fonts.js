@@ -60,13 +60,15 @@ const cleanWeight = (w) => {
 // not noticeable, as src/fonts.css does for Geist). Rows without a family or
 // a file are skipped; the url is the row's as the window sees it (http on
 // the desktop and the network, so the caller passes rows from the adapter).
-export function fontFaceCss(rows = []) {
+// `pending` (usePendingMedia): a file still coming down the sync is left out
+// until it is here, for a browser told no never asks for it again.
+export function fontFaceCss(rows = [], pending = null) {
     const out = [];
     for (const m of rows) {
         if (!isFontMedia(m)) continue;
         const family = m.font?.family || m.title;
         const url = m.file_url;
-        if (!family || !url) continue;
+        if (!family || !url || pending?.has(url)) continue;
         const format = fontFormat(url);
         const src = `url(${JSON.stringify(url)})${format ? ` format("${format}")` : ""}`;
         out.push(`@font-face{font-family:${cssFamily(family)};src:${src};font-weight:${cleanWeight(m.font?.weight)};font-style:${m.font?.style === "italic" ? "italic" : "normal"};font-display:block}`);

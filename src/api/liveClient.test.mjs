@@ -174,6 +174,38 @@ test("snapshots only move forward inside a run; another run is always taken", as
     assert.equal(client.current().title, "next");
 });
 
+// DEZ-317: the console and the outputs, on the computer whose clock is put
+// right. Main moves what is on air with it (electron/liveClock.cjs) up to a
+// second later; until its document arrives they are still on the clock of the
+// one they have, so nothing jumps in between.
+test("on the KERYX computer the time never jumps by itself: it comes with the document", async (t) => {
+    let wall = 1_000_000;
+    let counted = 50;
+    t.mock.method(Date, "now", () => wall);
+    let listener;
+    const client = createLiveClient({ get: async () => ({ data: { rev: 7, run: "a", serverNow: wall } }), call: async () => ({}), onChange: (l) => { listener = l; } }, { clock: () => counted });
+    await client.load();
+    counted += 60_000;
+    wall += 60_000 - 600_000;
+    assert.equal(client.now(), 1_060_000, "still the document's clock");
+    listener({ rev: 8, run: "a", serverNow: wall });
+    assert.equal(client.now(), wall);
+    counted += 1000;
+    assert.equal(client.now(), wall + 1000);
+    // The training's copy counts on the same clock.
+    let at = 0;
+    client.train((state, op, args, now) => { at = now; return state; });
+    await client.call("content.next");
+    assert.equal(at, wall + 1000);
+});
+
+// The sound engine marks when it opened by it (an aviso of before never
+// chimes again), the console which refusal it already said.
+test("before the first document the time is the computer's, never the counting clock's", async () => {
+    const client = createLiveClient({ get: () => new Promise(() => {}), call: async () => ({}), onChange: () => {} }, { clock: () => 1500 });
+    assert.ok(Math.abs(client.now() - Date.now()) < 5000, `${client.now()} is not today`);
+});
+
 // DEZ-322: a TV whose clock is corrected after its page opened.
 test("the clock follows the computer's from a document read again, whatever its rev", async (t) => {
     let here = 1_000_000;

@@ -7,7 +7,7 @@ import { stageFromTool } from "@/lib/console/stage";
 import { clockOf } from "@/lib/console/notice";
 import { cleanPreset, canKeep, presetOf, orderPresets } from "@/lib/console/alertPresets";
 import { timerChoices, canKeepTimer, cleanMinutes, minutesLabel, ADJUST_STEPS } from "@/lib/console/timerPresets";
-import { toolTime } from "@shared/live-state.mjs";
+import { airedAt, toolTime } from "@shared/live-state.mjs";
 import { useLiveNow } from "@/hooks/useLiveState";
 
 // The quick controls that go to the screens without a library row: the
@@ -69,7 +69,7 @@ Clique coloca no campo · dois cliques mostram nas telas`} onClick={() => setAle
                 <div className="kx-alert">
                     <Icon name="megaphone" className="kx-banner-i" />
                     <span className="kx-alert-t">{alert.message}</span>
-                    <AlertSince since={alert.since} />
+                    <AlertSince since={airedAt(alert)} />
                     <Btn onClick={() => c.callOp("alert.clear").catch(() => {})}>Tirar</Btn>
                 </div>
             )}

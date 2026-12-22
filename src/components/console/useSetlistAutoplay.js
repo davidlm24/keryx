@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { dropsCountdown } from "@/lib/console/training";
 import { reportedDuration } from "./meterStore";
-import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, waitOver, onClock, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { awakeLook } from "@/lib/console/awake";
 
 // Setlist automática (owner 2026-10-20, Rodada N2; src/lib/console/autoplay.js):
 // while the culto's switch is on (Service.autoplay) and an item of this
@@ -65,7 +66,7 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         const check = shouldAdvance({ locked: Boolean(live?.locked), projectorOpen: d.projectorOpen, hasSound: hasSound(item, songOf(item)) || hasSound(next, songOf(next)) });
         if (check.ok) return true;
         d.c.say(AUTOPLAY_SAY[check.why]);
-        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, fromId: item.id, why: "projector", since: keryx.live.now(), lists: listsOn(live) });
+        if (check.why === "projector") setPending({ kind: "paused", nextId: next.id, fromId: item.id, why: "projector", since: keryx.live.now(), clockMoved: live?.clockMoved || 0, lists: listsOn(live) });
         return false;
     };
 
@@ -82,7 +83,8 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         if (!gap) { go(next); return; }
         const said = countdownSay(next.title || "o próximo item", gap);
         const now = keryx.live.now();
-        setPending({ kind: "count", nextId: next.id, fromId: item.id, until: now + gap * 1000, since: now, lists: listsOn(keryx.live.current() || d.c.cur), said });
+        const live = keryx.live.current() || d.c.cur;
+        setPending({ kind: "count", nextId: next.id, fromId: item.id, until: now + gap * 1000, since: now, clockMoved: live?.clockMoved || 0, lists: listsOn(live), said });
         d.c.say(said, { label: "Cancelar", run: () => cancel() }, { ms: gap * 1000 });
     }, [go, cancel]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,7 +100,9 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
     useEffect(() => {
         if (!watching) { watch.current = null; return undefined; }
         if (resting) return undefined;
+        const awake = awakeLook();
         const tick = () => {
+            if (!awake()) return;
             const d = latest.current;
             const live = keryx.live.current() || d.c.cur;
             const item = live?.session ? d.kept.find((x) => x.id === live.session.itemId) : null;
@@ -114,8 +118,12 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         return () => clearInterval(id);
     }, [watching, resting, ended]);
 
+    // The computer's clock was put right (electron/liveClock.cjs): the wait with it.
+    useEffect(() => { setPending((p) => onClock(p, keryx.live.current() || c.cur)); }, [c.cur?.clockMoved]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // The countdown: at its end, checked again (locked meanwhile, the
-    // projector closed), then the next one goes.
+    // projector closed), then the next one goes — never one that ran out
+    // while the PC slept.
     useEffect(() => {
         if (pending?.kind !== "count") return undefined;
         const id = setTimeout(() => {
@@ -123,6 +131,7 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
             const next = d.items.find((x) => x.id === pending.nextId);
             const from = d.kept.find((x) => x.id === pending.fromId) || next;
             setPending(null);
+            if (waitOver(pending, keryx.live.current() || d.c.cur, keryx.live.now())) { d.c.say(AUTOPLAY_SAY.late); return; }
             if (next && allowed(from, next)) go(next);
         }, Math.max(0, pending.until - keryx.live.now()));
         return () => clearTimeout(id);

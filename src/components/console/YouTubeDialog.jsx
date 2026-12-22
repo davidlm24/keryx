@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Btn, Field } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
 import { getYouTubeId } from "@/utils/youtube";
-import { checkWords, linkActions, TERMS_TEXT, TERMS_CHECK } from "@/lib/youtubeLinks";
+import { checkWords, linkActions, videoLink, TERMS_TEXT, TERMS_CHECK } from "@/lib/youtubeLinks";
 
 // The Link do YouTube… question (owner 2026-10-27, mockup boards 1 and 2):
 // the link is checked as it is pasted (electron/youtube.cjs check: may it
@@ -41,7 +41,7 @@ export function YouTubeLinkDialog({ ask, onAnswer }) {
 
     const words = checkWords(check);
     const actions = linkActions(check);
-    const answer = (action) => onAnswer({ action, url: url.trim(), check });
+    const answer = (action) => onAnswer({ action, url: videoLink(url), check });
     const primary = actions[0] || null;
     return (
         <>

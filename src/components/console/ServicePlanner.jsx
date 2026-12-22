@@ -11,7 +11,7 @@ import { itemTakes, takeLabel, takeChoice } from "@/lib/console/mediaTakes";
 import { singerOf } from "@/lib/console/pedidos";
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
-import { takeOutManyQuestion } from "@/lib/console/bulkDelete";
+import { takeOutManyQuestion, takenOutSay, deleteCulto } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
 import { useContextMenu } from "./ContextMenu";
@@ -21,18 +21,20 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import useSortable from "./useSortable";
 import { setDragGhost } from "./dragGhost";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces, endPlace } from "@/lib/console/setlistOrder";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { readChapter } from "@/lib/bibleText";
 import { bibleVersionWanted } from "./BibleEnv";
-import { parseDuration, formatDuration } from "@/lib/songImport";
+import { formatDuration } from "@/lib/songImport";
+import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { exportServiceToPdf } from "@/utils/servicePdfExport";
 import BgChip from "./library/BgChip";
 import { CfgGroup, Switch } from "./settings/parts";
 import { END_ACTIONS, END_LABEL, endChoice, GAPS, gapLabel } from "@/lib/console/autoplay";
 import ThemeChip from "./library/ThemeChip";
-import { lookOf, lookFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
+import { lookOf, backgroundFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
 import { editsInWindow } from "@/lib/console/mediaEdit";
 import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
 import { useWinCol } from "./winLayout";
@@ -42,7 +44,8 @@ import { useServices } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
-import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
+import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow, fileLine } from "@/lib/console/plannerAdd";
+import { shownField, leaveField, settleField, settleFields, serviceForm, savedSay } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
@@ -169,7 +172,15 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
     // Salvar (owner 2026-11-17): everything already saves as it changes; the
     // button (and Ctrl+S) ends the field still being edited — its blur saves
     // it — and says so; the page stays open (owner 2026-11-17: "apenas salva").
-    const save = () => { document.activeElement?.blur?.(); c.say("Culto salvo."); };
+    // The new tab holds no culto: nothing to save there (DEZ-458).
+    // One that was just refused already said why (plannerFields.js savedSay).
+    const refusedAt = useRef(-Infinity);
+    const save = () => {
+        if (!showsPlan) return;
+        document.activeElement?.blur?.();
+        const said = savedSay(refusedAt.current, performance.now());
+        if (said) c.say(said);
+    };
     const saveRef = useRef(save);
     saveRef.current = save;
     useEffect(() => {
@@ -184,7 +195,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
         return () => window.removeEventListener("keydown", onKey);
     }, [active]);
     const bar = (
-        <WinBar title="Planejar o culto" actions={<Btn small kind="brand" onClick={save} title="Salvar · Ctrl+S"><Icon name="check" />Salvar</Btn>} tools={<span className="pl-tabs">
+        <WinBar title="Planejar o culto" actions={<Btn small kind="brand" disabled={!showsPlan} onClick={save} title={showsPlan ? "Salvar · Ctrl+S" : "Nada para salvar: abra ou crie um culto"}><Icon name="check" />Salvar</Btn>} tools={<span className="pl-tabs">
             <TabRow label="Cultos abertos" tabs={tabList} active={front || "new"} onPick={(id) => (id === "new" ? setChoosing(true) : show(id))} onClose={close} onMenu={tabMenu} />
             <IconBtn name="plus" small title="Nova aba: abrir ou criar um culto" onClick={() => setChoosing(true)} />
         </span>} />
@@ -194,7 +205,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onRefused={() => { refusedAt.current = performance.now(); }} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null, { undo: false }); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -229,7 +240,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
     // The Mídia row of a video or audio item (Editar o vídeo…).
     const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
@@ -250,7 +261,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // Configurações › Culto edits both lists while the planner stays open.
     useEffect(() => keryx.entities.ServiceTemplate.subscribe(() => client.invalidateQueries({ queryKey: ["console", "serviceTemplates"] })), [client]);
     useEffect(() => keryx.entities.WorshipTeam.subscribe(() => client.invalidateQueries({ queryKey: ["console", "worshipTeam"] })), [client]);
-    const [form, setForm] = useState(null);
+    // What is being typed in the culto's fields, over the row as it is now
+    // (plannerFields.js): a field not touched shows it and saves nothing.
+    const [edits, setEdits] = useState({});
+    useEffect(() => { setEdits((e) => settleFields(e, svc)); }, [svc]);
+    const form = svc ? serviceForm(svc, edits, today()) : null;
     const [member, setMember] = useState("");
     const [sel, setSel] = useState(focusId);
     const [adding, setAdding] = useState(null); // an ADD type
@@ -273,59 +288,53 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
 
     const [busy, setBusy] = useState("");
 
-    useEffect(() => {
-        if (!svc) return;
-        setForm({ title: svc.title || "", date: svc.date || today(), startTime: svc.startTime || svc.time || "", location: svc.location || "", service_type: svc.service_type || "culto", event_description: svc.event_description || "", notes: svc.notes || "" });
-    }, [svc?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
     const refresh = () => client.invalidateQueries({ queryKey: ["console", "serviceItems"] });
     const run = async (p, message) => {
         try { const r = await p; if (message) c.say(message); return r; } catch (err) { c.say(err?.message || "Não foi possível."); return null; } finally { refresh(); }
     };
     const saveSvc = (patch, message) => run(keryx.entities.Service.update(serviceId, patch), message);
-    const commit = (key) => { if (form && (svc?.[key] ?? "") !== form[key]) saveSvc({ [key]: form[key] }); };
+    const typed = (key, value) => setEdits((e) => ({ ...e, [key]: { value } }));
+    const commit = async (key) => {
+        const { save, edit } = leaveField(svc?.[key], edits[key]);
+        if (edits[key]) setEdits((e) => ({ ...e, [key]: edit }));
+        // Not saved: the text stays, to be tried again.
+        if (save !== undefined && !(await saveSvc({ [key]: save }))) setEdits((e) => (e[key] === edit ? { ...e, [key]: { value: save } } : e));
+    };
 
     const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items), [svc, form?.startTime, items]);
 
     // -- Items ------------------------------------------------------------------
+    // The page's adds take turns, each into the setlist as the store has it by
+    // then (plannerAdd.js inTurn). `slot`: its place in that list.
+    const turns = useRef(null);
+    turns.current ||= inTurn(() => keryx.entities.ServiceItem.filter({ serviceId }, "order"));
+    const insert = (row, slot, said) => run(turns.current((list) => insertItem(keryx.entities.ServiceItem, list, { ...row, serviceId }, slot(list))), said);
+    const addedWords = (name, note) => [`${name} na setlist.`, note].filter(Boolean).join(" ");
     // note: what else its toast has to say (the edition that came instead).
-    const add = async (row, note = "") => {
-        closeAdder();
+    // name: how the toast calls it, when the title alone does not say which.
+    const add = async (row, note = "", name = row.title) => {
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
-        const over = insertionIndex(items, anchor);
-        const created = over < items.length
-            ? await addAt(row, over, note)
-            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(row, note));
-        if (anchor && created?.id) setAnchor(created.id);
+        const after = anchor;
+        const created = await insert(row, (list) => insertionIndex(list, after), addedWords(name, note));
+        if (after && created?.id) setAnchor((now) => (now === after ? created.id : now));
         return created;
     };
     // A row of the Adicionar list dropped at a slot of the setlist (owner
     // 2026-11-17): it goes there, closed; the list stays open for the next.
-    const addedWords = (row, note) => [`${row.title} na setlist.`, note].filter(Boolean).join(" ");
-    const addAt = async (row, over, note = "") => {
-        const list = items.slice();
-        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), addedWords(row, note));
-        if (!created?.id) return null;
-        list.splice(over, 0, created);
-        await run(renumber(list));
-        return created;
+    const addAt = (row, over) => {
+        const before = items[over]?.id;
+        return insert(row, (list) => { const at = list.findIndex((it) => it.id === before); return at < 0 ? list.length : at; }, addedWords(row.title));
     };
     // What a row of the Adicionar list carries while it is dragged (never a
     // stage: the console's Prévia and Programa must not take it).
     const pickDrag = useRef(null);
-    const renumber = async (list) => {
-        for (const [i, it] of list.entries()) if (it.order !== i) await keryx.entities.ServiceItem.update(it.id, { order: i });
-    };
+    const renumber = (list) => savePlaces(keryx.entities.ServiceItem, placesOf(list));
     const menu = useContextMenu();
     const updateItem = (id, patch) => run(keryx.entities.ServiceItem.update(id, patch));
-    const duplicate = async (it) => {
-        const at = items.findIndex((x) => x.id === it.id) + 1;
-        const list = items.slice();
+    const duplicate = (it) => {
         const { id: _id, created_date: _c, updated_date: _u, created_by_id: _b, ...rest } = it;
-        const copy = await keryx.entities.ServiceItem.create({ ...rest, title: `${it.title} (cópia)`, order: at });
-        list.splice(at, 0, copy);
-        await run(renumber(list), "Item duplicado.");
+        return insert({ ...rest, title: `${it.title} (cópia)` }, (list) => insertionIndex(list, it.id), "Item duplicado.");
     };
     // Tirar da setlist: the same question and action as the console's
     // Setlist (setlistActions.js, 0.2.18).
@@ -360,8 +369,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (rows.length === 1) { await removeItem(rows[0]); return; }
         if (!(await ask(takeOutManyQuestion(rows.map((it) => it.title || typeLabel(it.type)))))) return;
         setSel(null);
-        ms.clear();
-        await run(takeOutMany(rows), `${rows.length} itens tirados da setlist.`);
+        const failed = await run(takeOutMany(rows));
+        if (failed === null) return; // said by run
+        if (!failed) ms.clear();
+        c.say(takenOutSay(rows.length, failed));
     };
     const removeItem = async (it) => {
         if (!(await ask(takeOutQuestion(it)))) return;
@@ -372,19 +383,30 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     // A pick from the adder: added at the end, or, after Trocar música…, it
     // takes the place of that song (its singer, notes and Ao terminar stay).
     const chooseAddRow = (row) => {
-        if (!replacingId) return add(row);
         const id = replacingId;
         closeAdder();
+        if (!id) return add(row);
         return run(keryx.entities.ServiceItem.update(id, songReplacement(row)), `${row.title} substituída no mesmo lugar.`);
+    };
+    // A row of the list, clicked or taken with Enter: one that cannot go on air
+    // says why (plannerAdd.js fileLine).
+    const choose = (r) => {
+        if (r.blocked) { c.say(r.blocked); return null; }
+        return chooseAddRow(r.row);
     };
     const replaceSong = (it) => { setAdding("SONG"); setReplacingId(it.id); setPick(""); };
 
     // The Bible button: a reference ("Jo 3:16-21", "jo 3 16") becomes a
     // passage item, built as the Bíblia's own (biblePassage.js).
+    // It may take a while: the adder it was asked from closes only if it still
+    // holds that reference. -> whether it went in
+    const bibleTyped = useRef("");
+    bibleTyped.current = adding === "BIBLE" ? pick.trim() : "";
     const addBible = async (text) => {
         const r = referenceFrom(text);
-        if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return; }
+        if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; }
         setBusy("bible");
+        let created = null;
         try {
             // The edition chosen in the Bíblia (online when not installed, an
             // installed one when that fails; the toast says so).
@@ -393,9 +415,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             const passage = referencePassage({ ref: r, ...got, prefs, fitFor: c.fitFor });
             if (!passage) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const row = await keryx.entities.BiblePassage.create(passage);
-            await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
+            if (bibleTyped.current === text) closeAdder();
+            created = await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar a passagem."); }
         setBusy("");
+        return Boolean(created);
     };
 
     // -- The whole service --------------------------------------------------------
@@ -416,7 +440,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, endPlace(list)))), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -432,15 +456,13 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
+        await run(turns.current((list) => keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, endPlace(list)))), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
-    // back to its own choice).
+    // back to its own choice), only once it really went.
     const deleteService = async () => {
         if (!(await ask(deleteQuestion("o culto", svc.title, "A setlist dele sai junto.")))) return;
-        for (const it of items) await keryx.entities.ServiceItem.delete(it.id).catch(() => {});
-        await run(keryx.entities.Service.delete(serviceId), "Culto excluído.");
-        onDeleted?.(serviceId);
+        if (await run(deleteCulto(keryx.entities, serviceId), "Culto excluído.")) onDeleted?.(serviceId);
     };
     const addMember = () => {
         const m = parseMember(member);
@@ -476,7 +498,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const popAnchor = useRef(null);
     const popRef = useRef(null);
     usePlaced(popRef, popAnchor, { open: Boolean(pop) });
-    if (!svc || !form) return <div className="win-body" />;
+    if (!svc) return <div className="win-body" />;
     const cultoActions = (
         <>
             <span className="pl-popwrap" ref={popAnchor}>
@@ -499,8 +521,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     );
 
     const anchorItem = anchor ? items.find((it) => it.id === anchor) : null;
-    const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
-    const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
+    const f = (key) => ({ value: form[key], onChange: (v) => typed(key, v), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
+    const songMatches = adding === "SONG" ? exactFirst(data.songs.filter((s) => match(pick, s.title, s.artist)), pick) : [];
     const pickList = !adding ? [] : adding === "SONG"
         ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: itemDuration("SONG", s.duration, getPrefs()) } }))
         : adding === "MATERIAL"
@@ -511,7 +533,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                 ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).flatMap((m) => {
                     const songs = syncedSongsForMedia(m, data.songs);
                     if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: itemDuration("SONG", song.duration || m.duration, getPrefs()) } }));
-                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
+                    const { note, blocked } = fileLine(m);
+                    return [{ key: m.id, blocked, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: [typeLabel(MEDIA_TYPE[m.type]), note].filter(Boolean).join(" · "), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
                 })
                 : [];
     // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
@@ -519,9 +542,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const k = quickAddKind(quickAdd, data.songs);
         if (k.kind === "empty") return;
         setQuickAdd("");
-        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) });
-        if (k.kind === "bible") return addBible(k.reference);
-        if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
+        if (["song", "bible", "timer"].includes(k.kind)) closeAdder();
+        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) }, "", [k.song.title, k.song.artist].filter(Boolean).join(" · "));
+        // Not found, or no internet: the reference comes back to be tried again.
+        if (k.kind === "bible") return addBible(k.reference).then((ok) => { if (!ok) setQuickAdd((now) => now || k.reference); });
+        if (k.kind === "timer") return add(timerRow(k.seconds));
         if (k.kind === "youtube") {
             if (onOpenYoutube) return onOpenYoutube(k.url, serviceId);
             c.say("Use Mídia › Link do YouTube… para trazer este vídeo.");
@@ -538,12 +563,18 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         setPick(k.query);
         return null;
     };
+    const addTyped = (row) => { closeAdder(); return add(row); };
     const submitFree = () => {
         const t = pick.trim();
-        if (adding === "BIBLE") return addBible(t);
-        if (adding === "TEXT" && t) return add({ type: "TEXT", title: t, notes: t, duration: 60 });
-        if (adding === "SECTION" && t) return add({ type: "SECTION", title: t, duration: 0 });
-        if (adding === "TIMER") { const m = Math.max(1, Number(t) || 5); return add({ type: "TIMER", title: `Timer ${m} min`, duration: m * 60 }); }
+        // One Enter a passage: the form stays open while it is fetched.
+        if (adding === "BIBLE") return busy === "bible" ? null : addBible(t);
+        if (adding === "TEXT" && t) return addTyped({ type: "TEXT", title: t, notes: t, duration: 60 });
+        if (adding === "SECTION" && t) return addTyped({ type: "SECTION", title: t, duration: 0 });
+        if (adding === "TIMER") {
+            const seconds = timerSeconds(t || "5", { bare: true });
+            if (seconds) return addTyped(timerRow(seconds));
+            c.say("Use minutos ou m:ss, como 10 ou 5:30, até 3 horas.");
+        }
         return null;
     };
 
@@ -555,10 +586,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     <CfgGroup id="planner.culto" title="Dados" fold={false}>
                     <div className="frm pl-frm">
                         <span className="k">Nome</span><Field label="Nome" icon={null} {...f("title")} placeholder="Culto de domingo" />
-                        <span className="k">Data</span><input type="date" className="pl-input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} onBlur={() => commit("date")} aria-label="Data" />
-                        <span className="k">Hora</span><input type="time" className="pl-input" value={form.startTime} onChange={(e) => setForm({ ...form, startTime: e.target.value })} onBlur={() => commit("startTime")} aria-label="Hora de início" />
+                        <span className="k">Data</span><input type="date" className="pl-input" value={form.date} onChange={(e) => typed("date", e.target.value)} onBlur={() => commit("date")} aria-label="Data" />
+                        <span className="k">Hora</span><input type="time" className="pl-input" value={form.startTime} onChange={(e) => typed("startTime", e.target.value)} onBlur={() => commit("startTime")} aria-label="Hora de início" />
                         <span className="k">Local</span><Field label="Local" icon={null} {...f("location")} placeholder="Templo principal" />
-                        <span className="k">Tipo</span><Seg small label="Tipo" value={form.service_type} onChange={(v) => { setForm({ ...form, service_type: v }); saveSvc({ service_type: v }); }} options={[["culto", "Culto"], ["evento", "Evento"]]} />
+                        <span className="k">Tipo</span><Seg small label="Tipo" value={form.service_type} onChange={(v) => saveSvc({ service_type: v })} options={[["culto", "Culto"], ["evento", "Evento"]]} />
                         {form.service_type === "evento" && <><span className="k">Evento</span><Field label="Evento" icon={null} {...f("event_description")} placeholder="Descrição do evento" inputProps={{ spellCheck: true }} /></>}
                         <span className="k">Status</span><Seg small label="Status" value={statusOf(svc.status)} onChange={(v) => saveSvc({ status: v })} options={STATUS} />
                         <span className="k">Notas</span><Field label="Notas" icon={null} {...f("notes")} placeholder="Notas gerais do culto" inputProps={{ spellCheck: true }} />
@@ -582,7 +613,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                         <span className="k">Papel de parede</span>
                         <div className="pl-wall">
                             <BgChip value={look.background} title="Papel de parede do culto" empty="Qualquer outro culto" emptyHint="Sem papel de parede próprio: o culto usa o de qualquer outro culto (Configurações › Culto)" noneLabel={look.background ? "Sem papel de parede próprio (o de qualquer outro culto)" : undefined}
-                                onPick={(spec) => saveSvc(lookFields({ ...look, background: spec }), spec ? "Papel de parede do culto salvo." : "O culto volta ao papel de parede da igreja.")} />
+                                onPick={(spec) => saveSvc(backgroundFields(spec), spec ? "Papel de parede do culto salvo." : "O culto volta ao papel de parede da igreja.")} />
                         </div>
                         <span className="k">Tema do culto</span>
                         <div className="pl-wall">
@@ -632,7 +663,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 <IconBtn name="x" small title="Fechar" onClick={closeAdder} />
                             </div>
                             <div className="pl-pad">
-                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) chooseAddRow(pickList[0].row); else submitFree(); } }} />
+                                <Field value={pick} onChange={setPick} inputProps={{ autoFocus: true }} placeholder={{ BIBLE: "Referência (ex.: Jo 3:16-21) · Enter", TEXT: "O texto · Enter", SECTION: "Nome da seção (ex.: Pré-culto) · Enter", TIMER: "Minutos (ex.: 5) · Enter" }[adding] || "Buscar"} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (pickList[0]) choose(pickList[0]); else submitFree(); } }} />
                                 {busy === "bible" && <span className="kx-meta">Buscando a passagem…</span>}
                                 {songMatches.length > 30 && <span className="kx-meta">Mais de 30 músicas · escreva mais do nome para achar a sua.</span>}
                             </div>
@@ -640,10 +671,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                 {/* Novo aviso (2026-11-09): the editor of avisos, the new one added to this culto when saved. */}
                                 {adding === "ANNOUNCEMENT" && onNewNotice && <Row icon="plus" title="Novo aviso" meta="abre o editor de aviso" onClick={() => { closeAdder(); onNewNotice(serviceId); }} />}
                                 {adding === "SONG" && !replacingId && onNewSong && <Row icon="plus" title="Nova música" meta="abre o editor; salva, entra neste culto" onClick={() => { closeAdder(); onNewSong(serviceId); }} />}
-                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => chooseAddRow(r.row)}
+                                {pickList.map((r) => <Row key={r.key} icon={r.icon} title={r.title} meta={r.meta} onClick={() => choose(r)}
                                     dragProps={{
-                                        draggable: true,
-                                        title: "Clique para pôr no fim, ou arraste para o lugar na setlist",
+                                        draggable: !r.blocked,
+                                        title: r.blocked || "Clique para pôr no fim, ou arraste para o lugar na setlist",
                                         onDragStart: (e) => {
                                             pickDrag.current = r.row;
                                             e.dataTransfer.effectAllowed = "copy";
@@ -716,10 +747,10 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                     {open && (
                                         <div className="pl-detail">
                                             <div className="frm pl-frm">
-                                                <span className="k">Título</span><input key={`t${it.id}${it.title}`} className="pl-input" defaultValue={it.title} aria-label="Título" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== it.title) updateItem(it.id, { title: v }); }} />
-                                                <span className="k">Duração</span><input key={`d${it.id}${it.duration}`} className="pl-input pl-dur" defaultValue={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const s = parseDuration(e.target.value); if (s !== null && s !== it.duration) updateItem(it.id, { duration: s }); }} />
+                                                <span className="k">Título</span><ItemField className="pl-input" value={it.title || ""} aria-label="Título" onSave={(text) => { const v = text.trim(); return v && v !== it.title ? updateItem(it.id, { title: v }) : null; }} />
+                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const d = durationEdit(text, it.duration, { required: it.type === "TIMER" }); if (d.bad) { onRefused?.(); c.say(DURATION_HINT); } return !d.bad && d.value !== (it.duration || null) ? updateItem(it.id, { duration: d.value }) : null; }} />
                                                 {/* Who sings (ServiceItem.requested_by; a pedido brings it, Rodada Q S13, and the Setlist's right click sets it, 2026-11-10): editable, "" = none. */}
-                                                <span className="k">Quem canta</span><input key={`r${it.id}${it.requested_by || ""}`} className="pl-input" defaultValue={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={(e) => { const v = singerOf({ requested_by: e.target.value }); if (v !== (it.requested_by || "")) updateItem(it.id, { requested_by: v }); }} />
+                                                <span className="k">Quem canta</span><ItemField className="pl-input" value={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onSave={(text) => { const v = singerOf({ requested_by: text }); return v !== (it.requested_by || "") ? updateItem(it.id, { requested_by: v }) : null; }} />
                                                 {vers && <>
                                                     <span className="k">Versão</span>
                                                     <select className="pl-pick" value={vers.cur.id} aria-label="Versão do playback" title="O arquivo do playback que este item toca neste culto" onChange={(e) => updateItem(it.id, { take_id: e.target.value === vers.def.id ? "" : e.target.value })}>
@@ -728,7 +759,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                                 </>}
                                                 <span className="k">Ao terminar</span><Seg small label="Ao terminar" value={endChoice(it)} options={END_ACTIONS.map((a) => [a, END_LABEL[a]])} onChange={(a) => updateItem(it.id, { end_action: a })} />
                                                 <span className="k">{it.type === "TEXT" ? "Texto" : "Notas"}</span>
-                                                <textarea className="ed-text" style={{ height: 64 }} defaultValue={it.notes || ""} onBlur={(e) => { if (e.target.value !== (it.notes || "")) updateItem(it.id, { notes: e.target.value }); }} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />
+                                                <ItemField as="textarea" className="ed-text" style={{ height: 64 }} value={it.notes || ""} onSave={(text) => updateItem(it.id, { notes: text })} placeholder={it.type === "TEXT" ? "O texto que vai para a tela" : "Para o operador e o Palco (ex.: intro longa)"} />
                                             </div>
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
@@ -754,4 +785,21 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             </div>
         </>
     );
+}
+
+// A text field of an open item (plannerFields.js, as the culto's own): the
+// row as it is now, and what is being typed over it, saved on leaving.
+// onSave(text) -> the save (null once it failed: the text stays), or null when
+// there is nothing to save and the field goes back to the row.
+function ItemField({ as: Tag = "input", value, onSave, ...props }) {
+    const [edit, setEdit] = useState(null);
+    useEffect(() => { setEdit((e) => settleField(value, e)); }, [value]);
+    const leave = async () => {
+        const { save, edit: left } = leaveField(value, edit);
+        const saving = save === undefined ? null : onSave(save);
+        setEdit(save === undefined || saving ? left : null);
+        if (saving && !(await saving)) setEdit((e) => (e === left ? { value: save } : e));
+    };
+    return <Tag {...props} value={shownField(value, edit)} onChange={(e) => setEdit({ value: e.target.value })} onBlur={leave}
+        onKeyDown={(e) => { if (Tag === "input" && e.key === "Enter") e.currentTarget.blur(); }} />;
 }

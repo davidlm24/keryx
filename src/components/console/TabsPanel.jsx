@@ -4,8 +4,7 @@ import Icon from "./Icon";
 import { Row, Empty, FoldBtn, FoldStrip, foldStrip, onTabsKey, tabStop, DockEditCtx, DockEditHead } from "./kx";
 import { TeacherNotes } from "./CenterPanel";
 import { ReadyTimers, OnAirTimer, ToolsPicker } from "./QuickTools";
-import { restoreArgs } from "@/lib/console/restore";
-import { stageFromHistory } from "@/lib/console/stage";
+import { historyStage } from "@/lib/console/restore";
 import { TABS_MENU_TITLE } from "@/lib/console/panelTabs";
 import PedidosTab from "./PedidosTab";
 import AvisosTab from "./AvisosTab";
@@ -134,13 +133,13 @@ function OperatorNotes({ service, onSave }) {
 
 // Esteve no ar: the live state's history (what "Voltar ao anterior" lists),
 // always at hand. A click puts it back in the Prévia, a double click on air.
-function AirHistory({ c, onPrepare, onGo }) {
+function AirHistory({ c, media, onPrepare, onGo }) {
     const history = c.live?.history || [];
     if (!history.length) return <Empty icon="history" title="Nada ainda">O que for ao ar aparece aqui, do mais recente ao mais antigo.</Empty>;
     return (
         <div className="kx-acts-list">
             {history.map((h) => {
-                const stage = () => stageFromHistory(h, restoreArgs);
+                const stage = () => historyStage(h, media);
                 return (
                     <Row key={h.at} icon="undo" title={`${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`}
                         meta={new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
@@ -188,7 +187,7 @@ export default function TabsPanel({ c, data, tabs, active, setActive, onMenu, me
                 {active === "ferramentas" && <div className="tabs-pad"><ToolsPicker c={c} data={data} onPrepare={onPrepare} onGo={onGo} /></div>}
                 {active === "pedidos" && <PedidosTab c={c} data={data} messages={messages} onPrepare={onPrepare} onAddSong={onAddSong} onAddMedia={onAddMedia} onAddStage={onAddStage} onLyricsSearch={onLyricsSearch} onWrite={onWriteMessage} noting={noting} setNoting={setNoting} />}
                 {active === "chat" && <ChatTab c={c} data={data} messages={messages} onPrepare={onPrepare} onWrite={onWriteMessage} />}
-                {active === "historico" && <AirHistory c={c} onPrepare={onPrepare} onGo={onGo} />}
+                {active === "historico" && <AirHistory c={c} media={data?.media} onPrepare={onPrepare} onGo={onGo} />}
             </div>
         </div>
     );

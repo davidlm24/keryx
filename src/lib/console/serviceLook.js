@@ -9,6 +9,7 @@
 // row with no theme_id. Pure: tested in serviceLook.test.mjs.
 import { cleanSpec } from "./backgroundSpec.js";
 import { serviceFundo } from "./defaultFundo.js";
+import { CONSOLE_KIND } from "./consoleSetlist.js";
 
 const id = (v) => (typeof v === "string" ? v.trim() : "");
 
@@ -23,16 +24,29 @@ export function serviceTheme(row) {
 // A service's or a template's look: { background: spec | null, theme_id }.
 export const lookOf = (row) => ({ background: serviceFundo(row), theme_id: serviceTheme(row) });
 
-// What to save on a row for a look (the old standby picture kept in step).
-export const lookFields = (look) => {
-    const background = cleanSpec(look?.background);
-    return { background, theme_id: id(look?.theme_id), standby_background: background?.kind === "image" ? background.value : "" };
-};
+// What to save on a row when only its papel de parede was chosen (the old
+// standby picture kept in step): never the theme beside it, which may have
+// changed on another computer while the library was open (audit DEZ-401).
+export function backgroundFields(spec) {
+    const background = cleanSpec(spec);
+    return { background, standby_background: background?.kind === "image" ? background.value : "" };
+}
+// The same for a whole look.
+export const lookFields = (look) => ({ ...backgroundFields(look?.background), theme_id: id(look?.theme_id) });
 // A template keeps no standby_background (it never had one).
 export const templateLookFields = (look) => {
     const { standby_background: _s, ...rest } = lookFields(look);
     return rest;
 };
+
+// What is said once it was saved on `row`: which culto too when it is not the
+// one the library was opened on (`asked`): another computer changed it.
+export function fundoSaid(row, asked, none) {
+    const culto = (s) => (s && s.service_type !== CONSOLE_KIND ? s.id : "");
+    if (culto(row) === culto(asked)) return none ? "O culto volta ao papel de parede da igreja." : "Papel de parede do culto salvo.";
+    const name = `“${culto(row) ? row.title || "Culto sem nome" : "Setlist"}”`;
+    return none ? `${name} volta ao papel de parede da igreja.` : `Papel de parede de ${name} salvo.`;
+}
 
 // A template applied to a service: its look fills what the service has not
 // chosen (its own background, its theme); -> the patch, or null.

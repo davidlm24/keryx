@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overIndex, isNoop, shiftFor, placeIndex, moveTo, moveToIndex, slotForIndex, measureRows, roomFor, slotAt, slotTop, stepSlot, stepKey, stepHint, moveManyTo, isGroupNoop, groupRoom, groupIdxs } from "./dropOrder.js";
+import fs from "node:fs";
+import { overIndex, isNoop, shiftFor, placeIndex, moveTo, moveToIndex, slotForIndex, measureRows, roomFor, slotAt, slotTop, stepSlot, stepKey, stepHint, moveManyTo, isGroupNoop, groupRoom, groupIdxs, remapDrop } from "./dropOrder.js";
 
 test("overIndex: the slot is how many row middles are above the pointer", () => {
     const mids = [16, 48, 80];
@@ -180,4 +181,42 @@ test("Subir / Descer name their key only in a menu opened from the keyboard, whe
     assert.equal(stepHint(-1, true), "Alt+↑");
     assert.equal(stepHint(1, true), "Alt+↓");
     assert.equal(stepHint(-1, false), undefined, "after a right click no row has the focus");
+});
+
+// A Setlist changed under the hand (another computer, the phone) between the
+// grab and the landing (DEZ-274): the item dragged goes where it was shown,
+// never the one that took its number.
+test("remapDrop: the drop follows the ids, not the places they had", () => {
+    const then = ["pre", "abertura", "louvor", "oferta", "pregacao"];
+    const land = (now, from, over) => { const r = remapDrop(then, now, from, over); return r && moveTo(now, r.from, r.over); };
+    // Oferta dragged to before Abertura.
+    assert.deepEqual(land(then, 3, 1), ["pre", "oferta", "abertura", "louvor", "pregacao"], "nothing changed: as asked");
+    assert.deepEqual(remapDrop(then, then, 3, 1), { from: 3, over: 1, group: null });
+    assert.deepEqual(land(["pre", "louvor", "oferta", "pregacao"], 3, 1), ["pre", "oferta", "louvor", "pregacao"], "the row at the slot is gone: before the next one that stayed");
+    assert.deepEqual(land(["novo", "pre", "abertura", "louvor", "oferta", "pregacao"], 3, 1), ["novo", "pre", "oferta", "abertura", "louvor", "pregacao"], "one came in above");
+    assert.equal(remapDrop(then, ["pre", "abertura", "louvor", "pregacao"], 3, 1), null, "the row dragged is gone: nothing moves");
+    // To the end, and what came in there meanwhile.
+    assert.deepEqual(land(["pre", "abertura", "louvor", "oferta", "pregacao", "aviso"], 1, 5), ["pre", "louvor", "oferta", "pregacao", "aviso", "abertura"]);
+    assert.deepEqual(land(["pre", "abertura", "louvor"], 1, 4), ["pre", "louvor", "abertura"], "every row from the slot on is gone: the end");
+    // Moved here already by someone else: nothing to write.
+    assert.equal(remapDrop(then, ["pre", "oferta", "abertura", "louvor", "pregacao"], 3, 1), null);
+});
+
+test("remapDrop: from elsewhere only the slot moves; a group keeps the rows still there", () => {
+    const then = ["a", "b", "c", "d", "e"];
+    assert.deepEqual(remapDrop(then, ["a", "c", "d", "e"], -1, 2), { from: -1, over: 1, group: null });
+    assert.deepEqual(remapDrop(then, ["a", "b"], -1, 5), { from: -1, over: 2, group: null });
+    assert.deepEqual(remapDrop([], ["a"], -1, 0), { from: -1, over: 1, group: null }, "an empty list that got its first item: after it");
+    // b and d dragged together to the top; b gone, one came in.
+    const now = ["n", "a", "c", "d", "e"];
+    const r = remapDrop(then, now, 1, 0, [1, 3]);
+    assert.deepEqual(moveManyTo(now, r.group, r.over), ["n", "d", "a", "c", "e"]);
+    assert.equal(remapDrop(then, ["a", "c", "e"], 1, 0, [1, 3]), null, "the whole group is gone");
+    // The lists that give no ids (the Editor's) drop as they were asked.
+    assert.deepEqual(remapDrop(null, null, 2, 0), { from: 2, over: 0, group: null });
+});
+
+test("the drag hook lands through remapDrop, with the ids there were at the grab", () => {
+    const hook = fs.readFileSync(new URL("../../components/console/useSortable.js", import.meta.url), "utf8");
+    assert.ok(/remapDrop\(keysThen\.current, keysRef\.current, f, o, grp\)/.test(hook));
 });

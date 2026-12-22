@@ -238,3 +238,14 @@ test("ghostTrack: a rule changed inside a burst leaves its base and the running 
     assert.equal(t2.ghost, t.ghost);
     assert.equal(t2.base, a);
 });
+
+test("ghostTrack: the PC's clock put back is no burst: the next change fades from the screen before it (DEZ-316)", () => {
+    const a = run([["content.show", song]]);
+    const b = applyOp(a, "content.show", { ...song, title: "B", fade: 500 }, T0 + 1000);
+    const t = ghostTrack(ghostStart(a, a.rev), b, b.rev, screenExitMs, 600_000);
+    // Ten minutes back, then the next song: B leaves, not the one before it.
+    const c = applyOp(b, "content.show", { ...song, title: "C", fade: 500 }, T0 + 2000);
+    const t2 = ghostTrack(t, c, c.rev, screenExitMs, 5000);
+    assert.equal(t2.ghost.from, b);
+    assert.deepEqual([t2.ghost.at, t2.since], [5000, 5000], "and the bursts count from now");
+});

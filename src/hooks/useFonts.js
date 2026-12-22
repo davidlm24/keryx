@@ -2,6 +2,7 @@ import { createElement, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import { fontFaceCss, FONT_CATEGORY, isFontMedia } from "@/lib/fonts";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
 
 // The church's fonts in every window (Rodada HF1): the Media rows of
 // category "font" — one per face, copied into the media library by the
@@ -44,10 +45,12 @@ export function useFontRows() {
 // The stylesheet with every church font, mounted once per window (App.jsx):
 // a theme that names a family then draws it on this screen as soon as the
 // file is here (a copy still coming down from the sync draws Geist until
-// it arrives, fontStack's fallback).
+// it arrives, fontStack's fallback; a network screen's rows leave it out,
+// lan.cjs drawable).
 export default function FontFaces() {
     const rows = useFontRows();
-    const css = useMemo(() => fontFaceCss(rows), [rows]);
+    const pending = usePendingMedia();
+    const css = useMemo(() => fontFaceCss(rows, pending), [rows, pending]);
     if (!css) return null;
     return createElement("style", { id: "keryx-fonts" }, css);
 }

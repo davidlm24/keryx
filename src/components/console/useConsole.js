@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
-import { undoEndOps } from "@/lib/console/restore";
+import { undoEndOps, undoneSay } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
-import { useBackgroundPrefs, useThemes } from "./useConsoleData";
+import { useBackgroundPrefs, useMediaRows, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -17,8 +17,10 @@ import { BATCH, withBatch } from "@shared/live-batch.mjs";
 import { movedUnder } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
+import { awakeLook } from "@/lib/console/awake";
 import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
 import { playedOut } from "@/lib/console/player";
+import { startLookup } from "@/lib/console/mediaEnd";
 import { withTransitions } from "@/lib/console/transitions";
 import { givenTo, owedSettings, settingsMark, trainingAfterReload } from "@/lib/console/training";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -207,7 +209,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const callOp = liveOp;
     // Several as ONE change (shared/live-batch.mjs): all of it or nothing, and
     // an Esc is wholly before or wholly after. ops: [{ op, args, optional? }]
-    // or [op, args, { ago, than? }?].
+    // or [op, args, { ago?, than?, follow?, since? }?].
     const liveOps = useCallback((ops) => {
         const list = ops.map((it) => (Array.isArray(it) ? { op: it[0], args: it[1], ...it[2] } : it));
         return asked(BATCH, { ops: list.map((it) => ({ ...it, args: dressed(it.op, it.args || {}) })) });
@@ -373,7 +375,9 @@ export function useConsole() {
     useEffect(() => {
         if (!following) return undefined;
         let asked = null;
+        const awake = awakeLook();
         const tick = () => {
+            if (!awake()) return;
             const cur = liveRef.current;
             const i = followIndex(cur, keryx.live.now());
             // -1: the introduction (only the background until the first mark).
@@ -535,12 +539,13 @@ export function useConsole() {
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
     // something on air is what the lock refuses. `kept`: what a song's Fim
     // left on air (undoEndOps).
+    const mediaRows = useRef(null);
+    mediaRows.current = useMediaRows();
     const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoEndOps(before, endedAt, kept));
-            // A fundo musical never stopped: only what left came back.
-            say(before?.audio && !before.audio.bed && !kept?.audio ? "Projeção e música de volta." : "Projeção de volta.");
+            await liveOps(undoEndOps(before, endedAt, kept, startLookup(mediaRows.current)));
+            say(undoneSay(before, kept));
         } catch { /* liveOps said why */ }
     }, [locked, liveOps, say]);
 
@@ -591,8 +596,9 @@ export function useConsole() {
         if (!fim) return undefined;
         let done = false;
         let armed = !opened.current && endMissed(liveRef.current, keryx.live.now());
+        const awake = awakeLook();
         const tick = () => {
-            if (done) return;
+            if (done || !awake()) return;
             const at = keryx.live.now();
             if (endBefore(liveRef.current, at)) { armed = true; return; }
             if (!armed || !endDue(liveRef.current, at)) return;

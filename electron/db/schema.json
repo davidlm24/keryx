@@ -668,6 +668,7 @@
         "students": {
           "type": "json",
           "list": {
+            "id": "value",
             "name": "value",
             "age": "value",
             "parent_phone": "value",

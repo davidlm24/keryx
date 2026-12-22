@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { measureRows, roomFor, slotAt, slotTop, shiftFor, isNoop, groupIdxs, groupRoom, isGroupNoop } from "@/lib/console/dropOrder";
+import { measureRows, roomFor, slotAt, slotTop, shiftFor, isNoop, groupIdxs, groupRoom, isGroupNoop, remapDrop } from "@/lib/console/dropOrder";
 import { setDragGhost, claimGhost } from "./dragGhost";
 
 // A list you drag in (owner 2026-10-15, Rodada D; Rodada E2, 2026-10-16:
@@ -28,7 +28,9 @@ import { setDragGhost, claimGhost } from "./dragGhost";
 //                               all of them and the card counts them.
 //   keys                      — the rows' ids in order: the slot stays lit
 //                               until they change (the new order is on
-//                               screen), so the list never flashes the old one.
+//                               screen), so the list never flashes the old
+//                               one; a list changed meanwhile (another
+//                               computer) takes the drop by them (remapDrop).
 //   room                      — the room a drag from elsewhere opens (px);
 //                               else the list's tallest row.
 // -> { listProps, rowProps(k, { label, icon, time }), rowStyle(k), slot, sorting, dragFrom, over, held }
@@ -64,6 +66,10 @@ export default function useSortable({ accepts = () => false, carry, onDrop, keys
     const sig = Array.isArray(keys) ? keys.join("\u0001") : null;
     const sigRef = useRef(sig);
     sigRef.current = sig;
+    // The ids now, and the ones there when the rows were measured.
+    const keysRef = useRef(null);
+    keysRef.current = Array.isArray(keys) ? keys : null;
+    const keysThen = useRef(null);
 
     const reset = useCallback(() => {
         timers.current.forEach(clearTimeout);
@@ -107,6 +113,7 @@ export default function useSortable({ accepts = () => false, carry, onDrop, keys
         const rects = [...box.querySelectorAll(":scope > [data-sort-row]")].map((n) => n.getBoundingClientRect());
         const g = { ...measureRows(rects.map((r) => ({ top: r.top - o.top, height: r.height }))), lefts: rects.map((r) => r.left - o.left), widths: rects.map((r) => r.width) };
         geo.current = g;
+        keysThen.current = keysRef.current;
         return g;
     };
     const yIn = (e) => { const box = listRef.current; return box ? e.clientY - origin(box).top : 0; };
@@ -167,8 +174,9 @@ export default function useSortable({ accepts = () => false, carry, onDrop, keys
             ghost.current?.land(slotRect(d.f, shown, d.gap));
             const commit = () => {
                 pending.current = null;
-                if (noop) { reset(); return; }
-                drop.current?.(f, o, carried, grp);
+                const land = noop ? null : remapDrop(keysThen.current, keysRef.current, f, o, grp);
+                if (!land) { reset(); return; }
+                drop.current?.(land.from, land.over, carried, land.group);
                 if (sigRef.current === null) { reset(); return; }
                 setLanding({ wait: true, sig: sigRef.current });
                 // A drop that changed nothing (refused, failed): back to rest.

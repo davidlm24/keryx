@@ -21,8 +21,8 @@ import { itemDuration } from "@/lib/console/serviceDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
 import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
-import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
-import { restoreArgs } from "@/lib/console/restore";
+import { stageFromVerses, stageRebuiltOnAir } from "@/lib/console/stage";
+import { historyStage } from "@/lib/console/restore";
 import { backFromBible, backLabel, backToVideo } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, referenceNums, notePassage, copyText, missingWords, verseStep, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
@@ -149,7 +149,7 @@ function PageCell({ cell, what, onGo, label = (n) => n }) {
     );
 }
 
-export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = null, c, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
+export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = null, c, media, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
     const [mem, setMem] = useState(load);
     const [version, setVersion] = useState(null);
     const [book, setBook] = useState(mem.book || "João");
@@ -750,7 +750,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const back = backFromBible(c.cur);
     const goBack = async () => {
         const ops = backToVideo(c.cur, back);
-        if (!ops) { onSend(stageFromHistory(back, restoreArgs)); return; }
+        if (!ops) { onSend(historyStage(back, media)); return; }
         try { for (const [op, args] of ops) await c.liveOp(op, args); } catch { /* liveOp said why */ }
     };
     const modules = {

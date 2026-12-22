@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
 import { createAirWatch } from "@/lib/console/airWatch";
+import { awakeLook } from "@/lib/console/awake";
 import { withTransitions } from "@/lib/console/transitions";
 import { BATCH } from "@shared/live-batch.mjs";
 
@@ -25,7 +26,8 @@ export function useRealAir(c, endOf) {
             send: (ops) => keryx.live.callReal(BATCH, { ops: ops.map(([op, args]) => ({ op, args: withTransitions(op, args, ref.current.prefs) })) }),
             endOf: (item) => ref.current.endOf(item),
         });
-        const tick = () => { watch(); setDoc(keryx.live.real()); };
+        const awake = awakeLook();
+        const tick = () => { if (!awake()) return; watch(); setDoc(keryx.live.real()); };
         tick();
         const id = setInterval(tick, 150);
         return () => { clearInterval(id); setDoc(null); };
