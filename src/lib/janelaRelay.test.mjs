@@ -14,6 +14,7 @@ test("a detached page sends what goes to the Prévia or on air; the console runs
     assert.ok(checkMessage({ type: "setlist.material", material: { id: "m1", title: "Lição 1" } }, "janela"));
     assert.ok(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "Retiro", duration: 20 } }, "janela"));
     assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1" } }, "janela"), null, "an aviso has its title");
+    assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "Cronômetro", type: "timer", duration: 0 } }, "janela").notice.type, "timer", "its kind goes along (a cronômetro with no limit, DEZ-428)");
     assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "x" } }, "console"), null, "only from a page");
     assert.ok(checkMessage({ type: "console.open", what: "novidades" }, "janela"));
     assert.ok(checkMessage({ type: "console.open", what: "settings", section: "console" }, "janela"));

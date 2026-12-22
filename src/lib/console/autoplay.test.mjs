@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
+import { newNotice } from "./notice.js";
+import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
     watchStep, FRESH_MS, songOfItem, listsOn,
@@ -350,4 +352,14 @@ test("a video or picture of the Escola bíblica ends as the Mídia's does (DEZ-3
     // One made of slides: its duration, as always.
     const slides = run([["content.show", { kind: "text", title: "Lição", slides: [{ text: "um" }], ref: { materialId: "mat1", serviceItemId: "i1" } }, T0], onAir("i1")]);
     assert.deepEqual(watched(at(slides), T0, T0 + 12 * MIN).did, [["act", 5 * MIN]]);
+});
+
+test("a cronômetro with no limit stays on air until the operator moves on (DEZ-428)", () => {
+    const row = { ...newNotice("timer"), id: "c1" };
+    const item = { id: "i1", ...noticeItem(row) };
+    const live = run([["communication.show", { item: row }, T0], onAir("i1")]);
+    assert.equal(endsByItself(item), false, "Sem duração, in its menu");
+    assert.deepEqual(watched(() => ({ live, item }), T0, T0 + 10 * MIN).did, []);
+    const limited = { ...item, ...noticeItem({ ...row, duration: 90 }) };
+    assert.deepEqual(watched(() => ({ live, item: limited }), T0, T0 + 10 * MIN).did, [["act", 90_000]]);
 });

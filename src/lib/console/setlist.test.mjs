@@ -5,6 +5,12 @@ import { plan, templateItems, itemsFor, playableItems, statusOf, parseMember, cl
 test("an aviso as a Setlist item", () => {
     assert.deepEqual(noticeItem({ id: "n1", title: "Retiro", duration: 20 }), { type: "ANNOUNCEMENT", title: "Retiro", contentId: "n1", duration: 20 });
     assert.deepEqual(noticeItem({ id: "n2", text: "Atenção", duration: 0 }), { type: "ANNOUNCEMENT", title: "Atenção", contentId: "n2", duration: 60 }, "no duration: a minute");
+    // A cronômetro with no limit ("0:00 = sem limite" in its editor) has no duration in the Setlist either (DEZ-428).
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: 0 }).duration, 0);
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: null }).duration, 0);
+    assert.equal(noticeItem({ id: "n3", type: "timer", duration: 600 }).duration, 600);
+    assert.equal(noticeItem({ id: "n4", type: "announcement", duration: 0 }).duration, 60);
+    assert.equal(noticeItem({ id: "n4", type: "announcement", duration: -5 }).duration, 60);
 });
 
 test("replacing a planned song changes its content and duration only (and goes back to the default version of its playback)", () => {
