@@ -162,7 +162,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             if (!alive) return;
             const { song: row, marks, resplit: again } = songToEdit(saved);
             setOpened({ rev: songRevision(saved), starred: Boolean(saved.is_favorite) });
-            setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
+            setSong({ ...NEW_SONG, ...row, title: row.title || "", lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
             setBase(marks);

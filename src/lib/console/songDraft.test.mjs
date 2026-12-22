@@ -8,13 +8,19 @@ import { marksPatch, songBase } from "./songMarks.js";
 import { slidesToSave } from "./slideEdit.js";
 import { songRevision } from "./songRevision.js";
 
-const slidesOf = (lyrics, lines = 0) => slidesToSave(slidesFromLyrics(lyrics, { lines, chorded: true }));
+// The slides as a save writes them: with their times, when the lines have marks.
+const slidesOf = (lyrics, lines = 0, lineStarts = []) => {
+    const slides = slidesToSave(slidesFromLyrics(lyrics, { lines, chorded: true }));
+    const at = startsFromLines(slides, lineStarts);
+    return slides.map((s, i) => (at[i] === null ? s : { ...s, start: at[i] }));
+};
 // Each slide's first line and its time, for a letter as it reads now.
 const times = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics, lines).starts);
 const secs = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics, lines).secs);
 
 const THREE = "p1\np2\n\nr1\nr2\n\nf1\nf2";
-const marked = { lyrics: THREE, lines_per_slide: 0, slides: slidesOf(THREE), line_starts: [10, null, 30, null, 50, null] };
+const MARKS = [10, null, 30, null, 50, null];
+const marked = { lyrics: THREE, lines_per_slide: 0, slides: slidesOf(THREE, 0, MARKS), line_starts: MARKS };
 
 test("retyped, cut or undone in steps, a marked line keeps its time (DEZ-304)", () => {
     const base = openMarks(marked);
@@ -58,10 +64,10 @@ test("a stanza deleted and typed again from nothing keeps its slide's time (DEZ-
     assert.deepEqual(at(run(gone, "p1\np2\n\nN\n\nf1\nf2", "p1\np2\n\nNova\nletra\n\nf1\nf2")), [10, 30, 50]);
     // One line a slide: a line backspaced to nothing and typed again.
     const one = "p1\n\nr1\n\nf1";
-    const base = openMarks({ lyrics: one, slides: slidesOf(one), line_starts: [10, 30, 50] });
+    const base = openMarks({ lyrics: one, slides: slidesOf(one, 0, [10, 30, 50]), line_starts: [10, 30, 50] });
     assert.deepEqual(at(["p1\n\nr\n\nf1", "p1\n\n\n\nf1", "p1\n\nq\n\nf1"].reduce(followLyrics, base)), [10, 30, 50]);
     // The same of a letter whose slides are cut by count, not in the text.
-    const whole = openMarks({ lyrics: "p1\nr1\nf1", lines_per_slide: 1, slides: slidesOf("p1\nr1\nf1", 1), line_starts: [10, 30, 50] });
+    const whole = openMarks({ lyrics: "p1\nr1\nf1", lines_per_slide: 1, slides: slidesOf("p1\nr1\nf1", 1, [10, 30, 50]), line_starts: [10, 30, 50] });
     assert.deepEqual(times(["p1\n\nf1", "p1\nq\nf1"].reduce(followLyrics, whole), "p1\nq\nf1", 1), [10, 30, 50]);
     // Only lent: the old stanza pasted back takes its time again.
     assert.deepEqual(at(run(gone, "p1\np2\n\nN\n\nf1\nf2", "p1\np2\n\nN\n\nr1\nr2\n\nf1\nf2")), [10, null, 30, 50]);
@@ -132,7 +138,8 @@ test("a letter imported with [Estrofe n] or // rows: one word changed moves no t
 
 test("2 / 4 linhas and its Desfazer: text, split, marks and seconds come back exactly (DEZ-314)", () => {
     const four = "a1\na2\na3\na4\n\nb1\nb2\nb3\nb4";
-    const row = { lyrics: four, follow_mode: "time", slides: slidesOf(four).map((s, i) => (i === 1 ? { ...s, duration: 20 } : s)), line_starts: [3, null, null, null, 9, null, null, null] };
+    const lineStarts = [3, null, null, null, 9, null, null, null];
+    const row = { lyrics: four, follow_mode: "time", slides: slidesOf(four, 0, lineStarts).map((s, i) => (i === 1 ? { ...s, duration: 20 } : s)), line_starts: lineStarts };
     const base = openMarks(row);
     const before = { lyrics: four, split: 0, resplit: false, reflow: null };
     const after = pickLines(before, 2);
@@ -178,6 +185,12 @@ test("a draft written before the baseline existed still opens", () => {
     const kept = draftToEdit({ song: { lyrics, slides }, split: 0, lineStarts, secs: [], resplit: false });
     assert.deepEqual([kept.resplit, kept.song.slides.map((s) => s.text)], [false, ["a\nb\nc", "d"]]);
     assert.deepEqual([startsFromLines(kept.song.slides, kept.marks.starts), times(kept.marks, lyrics)], [[5, 20], [5, 9, 20]]);
+    // Marked again since the last Salvar: the draft's own times, not the ones
+    // its saved slides still carry (what a stored song is read by); taken all
+    // off, none of them back.
+    const open = (lines) => draftToEdit({ song: { lyrics: THREE, slides: marked.slides }, split: 0, lineStarts: lines, secs: [], resplit: false });
+    assert.deepEqual(times(open([11, null, null, null, 55, null]).marks, THREE), [11, null, 55]);
+    assert.deepEqual(times(open(Array(6).fill(null)).marks, THREE), [null, null, null]);
 });
 
 // Two repairs meeting (DEZ-130 with DEZ-302): the names saved as rows leave the

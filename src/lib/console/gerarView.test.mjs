@@ -1,7 +1,7 @@
 // node --test src/lib/console/gerarView.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gerarPage, agoWords, gerarWho, gerarBadge, gerarProgress, needsWords, linkErrorTone, gerarMenuItem, gerarSummary, gerarLibraryLine } from "./gerarView.js";
+import { gerarPage, agoWords, gerarWho, gerarBadge, gerarProgress, needsWords, linkErrorTone, gerarMenuItem, gerarSummary, gerarLibraryLine, gerarCategoryNote } from "./gerarView.js";
 
 const NOW = Date.parse("2026-11-18T19:00:00Z");
 const on = { configured: true, state: "on", device: { id: "d1", name: "PC do som" }, receive: true, lastSeen: "2026-11-18T18:59:48Z" };
@@ -59,4 +59,18 @@ test("the library line (C8): how many items, when; or who publishes it", () => {
     assert.equal(gerarLibraryLine({ ...on, library: null }, NOW), "Biblioteca no GERAR: ainda não publicada");
     assert.equal(gerarLibraryLine({ ...on, receive: false }, NOW), "Biblioteca no GERAR: publicada pelo computador que recebe os pedidos");
     assert.equal(gerarLibraryLine({ configured: true, state: "off" }, NOW), null);
+});
+
+test("the Mídia's category Louvor is the one the GERAR lists: taking its files out of it says so (DEZ-170)", () => {
+    const st = { configured: true, state: "on", device: { id: "d", name: "PC do som" }, receive: true };
+    const words = "No GERAR, a equipe deixa de ver estes arquivos: só a categoria \"Louvor\" vai para lá.";
+    assert.equal(gerarCategoryNote("Louvor", "Playbacks", st), words);
+    assert.equal(gerarCategoryNote("LOUVOR", "Outros", st), words, "as the GERAR reads it, whatever the case");
+    assert.equal(gerarCategoryNote("Louvor", "louvor", st), "", "still the same one there");
+    assert.equal(gerarCategoryNote("Testemunho", "Histórias", st), "", "another category never went");
+    assert.equal(gerarCategoryNote("Louvor", "Playbacks", { ...st, state: "offline" }), words, "no internet now: it is sent later");
+    assert.equal(gerarCategoryNote("Louvor", "Playbacks", { ...st, receive: false }), "");
+    assert.equal(gerarCategoryNote("Louvor", "Playbacks", { state: "off", device: null }), "");
+    assert.equal(gerarCategoryNote("Louvor", "Playbacks", null), "", "a church without the GERAR reads nothing of it");
+    assert.equal(gerarLibraryLine({ ...st, library: { count: 0, at: "" } }), "Biblioteca no GERAR: 0 itens · só a categoria Louvor vai para o GERAR");
 });

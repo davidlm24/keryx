@@ -5,7 +5,7 @@
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines, lineKey } from "../songImport.js";
 import { namedRow, withoutPartRows } from "../songParts.js";
-import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, remapMarks, sungKeys } from "./lyricSync.js";
+import { fitMarks, startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, remapMarks, sungKeys } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 import { stripLine, stripNote } from "../chords.js";
 import { songRevision } from "./songRevision.js";
@@ -39,7 +39,8 @@ function readAgain(song) {
     const lines = sungLines(unCR(song.lyrics));
     if (readsLyrics(withoutPartRows(song).slides, song.lyrics)) return null;
     const rows = rowsOf(saved);
-    const times = song.line_starts?.length === rows.length ? song.line_starts : linesFromStarts(saved, saved.map((s) => s?.start));
+    const own = savedMarks(saved, song.line_starts);
+    const times = own.length === rows.length ? own : linesFromStarts(saved, saved.map((s) => s?.start));
     const marks = lines.map(() => null);
     let at = 0;
     let held = null;
@@ -60,11 +61,15 @@ export const songBase = (song) => ((song?.slides || []).length
     ? readAgain(song)?.slides || withoutPartRows(song).slides
     : splitOf(song));
 
-// One time per sung line: Song.line_starts, else the old per-slide marks on
-// each slide's first line.
-export const lineMarksOf = (song, slides = songBase(song)) => readAgain(song)?.marks || (Array.isArray(song?.line_starts) && song.line_starts.length
-    ? withoutPartRows(song).line_starts.map((v) => (isMark(v) ? v : null))
-    : linesFromStarts(slides, slides.map((x) => (isMark(x.start) ? x.start : null))));
+// One time per sung line: Song.line_starts, else the per-slide marks on each
+// slide's first line (savedMarks: also where the two no longer agree), both
+// without the rows a part's name left in the slides.
+export function lineMarksOf(song) {
+    const again = readAgain(song);
+    if (again) return again.marks;
+    const { slides, line_starts: lines } = withoutPartRows(song) || {};
+    return savedMarks(slides, lines);
+}
 
 // Whether the Editor de música opens it on the lyrics split now, not on its
 // saved slides: it has none, or they are read again (songToEdit, songDraft.js).
@@ -134,7 +139,7 @@ export function syncProps({ title = "", artist = "", slides = [], lineStarts = [
 export function syncInputFor(song, { duration = null, media = song?.audio_url || "" } = {}) {
     const slides = songBase(song);
     return syncProps({
-        title: song?.title, artist: song?.artist, slides, lineStarts: lineMarksOf(song, slides), lyrics: unCR(song?.lyrics),
+        title: song?.title, artist: song?.artist, slides, lineStarts: lineMarksOf(song), lyrics: unCR(song?.lyrics),
         media, duration: duration || song?.duration || null,
         start: song?.start_at ?? null, end: song?.end_at ?? null, endFade: song?.end_fade ?? null, introMode: song?.intro_mode || "",
     });

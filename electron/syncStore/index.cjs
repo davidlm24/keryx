@@ -52,11 +52,13 @@
 //   upload(name, fromFile)     -> Promise<object | null>: a local file as a
 //                              new object (null: the store already has it);
 //                              an interrupted upload may go on where it was
-//   download(id, toFile)       -> Promise<void>: the object's bytes into a
+//   download(id, toFile, { room }) -> Promise<void>: the object's bytes into a
 //                              local file, which may hold the start of them
 //                              from an interrupted download (go on from
 //                              there when the adapter can tell it is the
-//                              same object)
+//                              same object); room() is asked as it grows,
+//                              and false (or the disk itself) ends it with
+//                              code "ENOSPC"
 //
 // Adapters: `drive` (drive.cjs), Google Drive's REST API in the account's
 // appDataFolder ("Google Drive direto", PR 2); `fakeDrive` (fakeDrive.cjs),

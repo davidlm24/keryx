@@ -65,6 +65,34 @@ test("write then read: the manifest, the rows and the declared sizes; no file is
     assert.equal(read.total, 10);
 });
 
+test("a file that cannot be read after all stays out of the package, which still comes out (DEZ-044)", async () => {
+    const root = tmp();
+    const mediaDir = path.join(root, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "a1.mp3"), "audio!");
+    fs.writeFileSync(path.join(mediaDir, "preso.mp4"), "video!");
+    const target = path.join(root, "louvor.keryx");
+    const { createReadStream } = fs;
+    fs.createReadStream = (file, ...rest) => {
+        if (!String(file).endsWith("preso.mp4")) return createReadStream(file, ...rest);
+        const stream = createReadStream(path.join(mediaDir, "não existe"));
+        return stream;
+    };
+    let timer;
+    try {
+        const run = writePackage({ target, mediaDir, files: [{ name: "a1.mp3", as: "media" }, { name: "preso.mp4", as: "media" }] });
+        const out = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new Error("ainda esperando")), 8000); })]);
+        assert.deepEqual([out.files, out.missing], [1, ["preso.mp4"]]);
+    } finally {
+        clearTimeout(timer);
+        fs.createReadStream = createReadStream;
+    }
+    const read = await readPackage({ zipFile: target });
+    assert.deepEqual(read.manifest.left, { "preso.mp4": "missing" });
+    assert.deepEqual(read.manifest.files, { "media/a1.mp3": 6 });
+    assert.deepEqual(read.sizes, { "media/a1.mp3": 6 });
+});
+
 test("read refuses what is not a package, an entry out of the list, a newer version", async () => {
     const root = tmp();
     const zip = (name) => path.join(root, name);
@@ -156,6 +184,23 @@ test("createPackages: open reads only, take unpacks one file into the media fold
     fs.writeFileSync(junk, "x");
     await assert.rejects(packages.open(junk, { owned: true }));
     assert.equal(fs.existsSync(junk), false);
+});
+
+test("a page or a script in the package is never a file to take (DEZ-074)", async () => {
+    const root = tmp();
+    const mediaDir = path.join(root, "media");
+    fs.mkdirSync(mediaDir);
+    const zipFile = path.join(root, "x.keryx");
+    const pages = ["a.html", "a.HTM", "a.xhtml", "a.mhtml", "a.xml", "a.js", "a.mjs", "a.css", "a.json", "a.wasm", "a.html."];
+    await zipOf(zipFile, [["manifest.json", MANIFEST], ["items.json", "{}"], ["media/foto.jpg", "jpg"], ["media/logo.svg", "<svg/>"], ...pages.map((n) => [`media/${n}`, "<script>1</script>"])]);
+    const packages = createPackages({ root: path.join(root, "pacotes"), mediaDir, importMedia });
+    // The package still opens: what used the page comes without it.
+    const opened = await packages.open(zipFile);
+    assert.deepEqual(opened.files, ["media/foto.jpg", "media/logo.svg"]);
+    await assert.rejects(packages.take(opened.id, "media/a.html"), /não está no pacote aberto/);
+    await assert.rejects(packages.read(opened.id, "media/a.html", 0, 10), /não está no pacote aberto/);
+    assert.deepEqual(fs.readdirSync(mediaDir), []);
+    packages.close(opened.id);
 });
 
 test("fits says no when the disk cannot take the files", async () => {

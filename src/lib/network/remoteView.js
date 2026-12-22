@@ -5,7 +5,7 @@
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { activitySteps, revealStep, livePosition, toolTime } from "../../../shared/live-state.mjs";
 import { captionParts, airFor } from "../console/caption.js";
-import { playerLayer, videoSwap, clock } from "../console/player.js";
+import { playerLayer, playedOut, videoSwap, clock } from "../console/player.js";
 import { followLabel, followAction } from "../console/followWords.js";
 import { typeLabel, typeIcon } from "../console/setlist.js";
 import { readQuickRef } from "../console/quickRef.js";
@@ -255,7 +255,8 @@ export function playerInfo(live, now = Date.now()) {
         at: clock(livePosition(pb, now)),
         length: item.duration ? clock(item.duration) : "",
         pct: item.duration ? Math.min(100, Math.max(0, (livePosition(pb, now) / item.duration) * 100)) : 0,
-        paused: Boolean(pb.paused),
+        // A file that played out waits for Tocar, as on the console's player.
+        paused: Boolean(pb.paused) || playedOut(live, layer),
         volume: Math.round((pb.volume ?? 1) * 100),
         list: list && list.length > 1 ? `${(item.playlistIndex ?? 0) + 1}/${list.length}` : "",
         swap: swap ? { disabled: Boolean(swap.disabled), title: swap.title, sound: swap.action === "showVideo" } : null,

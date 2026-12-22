@@ -1,6 +1,7 @@
 // node --test src/lib/console/gerarImport.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { freshMessages, hasUnread } from "./pedidos.js";
 import { gerarRequestRow, gerarMessageRow, gerarStatusPatch, gerarEvent, oneGerarCopy, gerarMediaType, gerarMediaRow, GERAR_CATEGORY } from "./gerarImport.js";
 
 const EV = { id: "ev-1", title: "Culto de domingo", date: "2026-11-23" };
@@ -107,4 +108,27 @@ test("a request picked from the KERYX library (C8) is tied to the file", () => {
     assert.equal(row.mediaId, "media-42");
     assert.equal(row.song, "Bondade de Deus (playback)", "the index's title when the request has none");
     assert.equal(gerarRequestRow(REQ, EV).mediaId, undefined, "a request from before C8 has none");
+});
+
+// The GERAR's time -> this PC's, when its clock is off (DEZ-324). `skew`: the
+// GERAR's clock less this PC's (gerarLink.cjs measures it).
+const NOW = Date.parse("2026-11-23T19:42:05Z"); // the true time, 5 s after REQ
+for (const off of [180000, -180000]) {
+    test(`a PC ${off > 0 ? "3 min fast" : "3 min slow"}: a request and a message just sent are announced once, with the dot`, () => {
+        const pc = NOW + off;
+        const seen = new Date(pc - 30000).toISOString(); // the operator read a phone's message 30 s ago
+        const rows = [{ id: "p", ...gerarRequestRow(REQ, EV, -off) }, { id: "m", ...gerarMessageRow({ id: "m", text: "oi", created_at: REQ.created_at }, EV, -off) }];
+        const told = new Set();
+        assert.deepEqual(freshMessages(rows, told, pc).map((r) => r.id), ["m", "p"]);
+        told.add("p").add("m");
+        assert.deepEqual(freshMessages(rows, told, pc), []);
+        for (const r of rows) assert.equal(hasUnread([r], seen), true);
+        const old = { id: "o", ...gerarRequestRow({ ...REQ, created_at: "2026-11-23T19:32:00Z" }, EV, -off) };
+        assert.deepEqual(freshMessages([old], new Set(), pc), [], "one of 10 min ago, brought by a catch-up, stays silent");
+    });
+}
+
+test("the clock right: the GERAR's own time is kept as it came", () => {
+    assert.equal(gerarRequestRow({ ...REQ, created_at: "2026-11-23T19:42:00.123456+00:00" }, EV, 0).sentAt, "2026-11-23T19:42:00.123456+00:00");
+    assert.equal(gerarMessageRow({ id: "m", text: "oi", created_at: "not a date" }, EV, 90000).sentAt, "not a date");
 });

@@ -3621,7 +3621,7 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
             result.reducedMotion = await fallback.webContents.executeJavaScript(`(() => {
                 const el = document.querySelector(".ks-letter");
                 return matchMedia("(prefers-reduced-motion: reduce)").matches &&
-                    (!el || (getComputedStyle(el).animationName === "none" && getComputedStyle(el).filter === "none"));
+                    (!el || getComputedStyle(el).animationName === "ks-focus"); // an output plays it all the same (DEZ-136)
             })()`);
             step("LAN fallback " + [result.lanFallback, result.reducedMotion].join(","));
         } finally {

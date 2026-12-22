@@ -7,7 +7,8 @@ const KNOWN = Object.keys(SOURCES);
 
 function memorySettings(initial = {}) {
     const store = { ...initial };
-    return { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; }, store };
+    const set = (k, v) => { store[k] = v; };
+    return { get: (k, d) => (k in store ? store[k] : d), set, keep: set, store };
 }
 
 // A fake source: `answers[version]` is "ok", an HTTP status to fail with, or

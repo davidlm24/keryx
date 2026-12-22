@@ -31,7 +31,8 @@ const STEPS = {
 };
 
 // The longest the console may take to show itself before the splash gives up
-// (a page that never loads must not leave a window over the desktop).
+// (a page that never loads must not leave a window over the desktop), counted
+// from the console's own step: the ones before it take as long as they take.
 const GIVE_UP_MS = 60_000;
 // The longest step() waits for the page to paint; main never stalls on it.
 const PAINT_WAIT_MS = 250;
@@ -100,12 +101,15 @@ function createSplash({ BrowserWindow, box, version, appPath, log = () => {} }) 
         win.webContents.once("did-fail-load", () => resolve());
     });
     win.loadFile(path.join(__dirname, "splash.html"), { query }).catch((err) => log(`[keryx-abertura] ${err.message}`));
-    const timer = setTimeout(() => close(), GIVE_UP_MS);
-    if (timer.unref) timer.unref();
+    let timer = null;
 
     async function step(id) {
         const s = stepOf(id);
         if (!s || gone || win.isDestroyed()) return;
+        if (id === "console" && !timer) {
+            timer = setTimeout(() => close(), GIVE_UP_MS);
+            if (timer.unref) timer.unref();
+        }
         const js = `window.keryxSplash && window.keryxSplash(${JSON.stringify(s.text)}, ${s.at})`;
         await Promise.race([
             win.webContents.executeJavaScript(js, true).catch(() => {}),

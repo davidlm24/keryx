@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { ghostStart, ghostTrack } from "@/lib/exitFade";
 
@@ -17,11 +17,13 @@ import { ghostStart, ghostTrack } from "@/lib/exitFade";
 // (src/lib/mediaPool.js).
 export function useExitGhost(view, rev, msOf, enabled = true) {
     const [track, setTrack] = useState(() => ghostStart(view, rev));
+    const drawn = useRef(view);
     let cur = track;
     if (rev !== track.rev) {
-        cur = ghostTrack(track, view, rev, msOf, keryx.live.now(), enabled);
+        cur = ghostTrack(track, view, rev, msOf, keryx.live.now(), enabled, drawn.current);
         setTrack(cur);
     }
+    useEffect(() => { drawn.current = view; });
     useEffect(() => {
         const g = track.ghost;
         if (!g) return undefined;

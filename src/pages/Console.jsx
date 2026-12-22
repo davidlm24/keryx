@@ -24,6 +24,8 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { pendingUrls } from "@/lib/pendingMedia";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -131,7 +133,9 @@ import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
-import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
+import { playerLayer, playerLayers, playedOut, clockFollow } from "@/lib/console/player";
+import { playerAct } from "@/lib/console/playerAct";
+import { reportedDuration } from "@/components/console/meterStore";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
@@ -217,7 +221,7 @@ export default function Console() {
     const logoUrl = useChurchLogo();
     const data = useLibrary();
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
-    useMediaEnds(c, data.media);
+    useMediaEnds(c, data);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
@@ -567,7 +571,7 @@ export default function Console() {
         (async () => {
             for (const id of plan.drop) {
                 const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }));
+                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
                 for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
                 for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
                 await keryx.entities.Service.delete(id);
@@ -602,18 +606,21 @@ export default function Console() {
     // The papel de parede with its own look from the library (dim, blur, fit,
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
-    // used to bring it back at the renderer's 45 % fallback).
+    // used to bring it back at the renderer's 45 % fallback). One the sync is
+    // still bringing waits for its file, the one before staying meanwhile: a
+    // screen that asked for it too early would not ask again.
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
     const padraoKey = JSON.stringify(fundoPadrao);
+    const padraoComing = pendingUrls(fundoPadrao, usePendingMedia()).length > 0;
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
+        if (!liveReady || padraoComing || padraoSent.current === padraoKey) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const live = c.live;
         if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, padraoComing]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -721,13 +728,13 @@ export default function Console() {
         if (!opts?.keepPrev) handoffToLiveKeys();
         // What is practised never counts: no Histórico, no times of the culto.
         if (c.training) return true;
-        // A song on air counts for Histórico, Estatísticas and the CCLI report.
+        // A song on air counts for Histórico, Estatísticas and the CCLI report:
+        // one SongHistory row, never a write on the Song (songCounters.test.mjs).
         const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
             const songId = sent.id.slice(5);
             const song = data.songs.find((x) => x.id === songId);
-            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), operator_name: "Operador", ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
-            if (song) keryx.entities.Song.update(songId, { play_count: (song.play_count || 0) + 1, last_played_at: new Date().toISOString() }).catch(() => {});
+            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
         }
         const itemId = stage?.args?.ref?.serviceItemId ?? (opts?.keepPrev ? null : c.prev?.args?.ref?.serviceItemId);
         if (!itemId || !serviceId) return true;
@@ -997,6 +1004,14 @@ export default function Console() {
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
     const heldStepAt = useRef(-Infinity);
+    // A player button from Space, the menu or the palette: what the bar's
+    // does (playerAct.js). Whether there was something to do.
+    const playerDo = useRef(null);
+    playerDo.current = (layer, action) => {
+        const op = playerAct({ live: c.cur, layer, action, now: keryx.live.now(), reported: reportedDuration(layer, c.cur?.[layer]?.url), rows: data.media });
+        if (op) c.callOp(op[0], op[1]).catch(() => {});
+        return Boolean(op);
+    };
     // Keys (src/lib/console/keys.js). A mouse click never leaves focus on a
     // control (see onMouseClick), so after clicking a song Enter sends it, as
     // in Holyrics; a control focused with Tab keeps its own Enter/Space.
@@ -1089,8 +1104,7 @@ export default function Console() {
             else if (action === "help") setOpen("atalhos");
             else if (action === "play") {
                 // Space: the player's Tocar/Pausar, for the layer it shows.
-                const op = playerOp(c.cur, playerLayer(c.cur, playerPick), "toggle");
-                if (op) { e.preventDefault(); c.callOp(op[0], op[1]).catch(() => {}); }
+                if (playerDo.current(playerLayer(c.cur, playerPick), "toggle")) e.preventDefault();
             }
         };
         window.addEventListener("keydown", onKey);
@@ -1587,7 +1601,7 @@ export default function Console() {
         desktop: desktopApp, helpKey: keyHint("help", letters), update: upd.update,
         services: cultosOf(services), serviceId, activeId: active.activeId, itemsCount: items.length, locked: c.locked, training: c.training,
         songId: songInHand(c.prev, c.cur), follow: c.cur?.content?.follow || null, songOnAir: c.cur?.content?.kind === "lyrics" && Boolean(c.cur.content.ref?.songId),
-        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused),
+        playerOn: Boolean(barLayer), playing: Boolean(barLayer && !c.cur[barLayer]?.playback?.paused && !playedOut(c.cur, barLayer)),
         timers: timerChoices(data.timerPresets).map((t) => ({ minutes: t.minutes, label: minutesLabel(t.minutes) })),
         teamUnread, sync: { act: syncAct, running: syncRunning, signing: syncSigning }, gerar,
         act: {
@@ -1614,7 +1628,7 @@ export default function Console() {
             follow: (action) => c.callOp("content.follow", { action }).catch(() => {}),
             media: (intent) => openMedia(intent),
             backgrounds: () => pickFromLibrary({ manage: true, title: "Fundos" }),
-            playerToggle: () => { const op = playerOp(c.cur, barLayer, "toggle"); if (op) c.callOp(op[0], op[1]).catch(() => {}); },
+            playerToggle: () => { playerDo.current(barLayer, "toggle"); },
             notices: () => openNotices(),
             newNotice: () => openNotice("new"),
             // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
@@ -1640,14 +1654,7 @@ export default function Console() {
     // everything the menu bar holds (its model, so nothing is left out) and
     // Configurações' sections. Only built while the palette is open.
     // The player's ±10 s from the keyboard (HEUR-109): the palette's commands.
-    const skipPlayer = (direction) => {
-        const item = barLayer ? c.cur?.[barLayer] : null;
-        if (!item?.playback) return;
-        const pb = item.playback;
-        const pos = pb.paused ? pb.position : pb.position + Math.max(0, Date.now() - pb.at) / 1000;
-        const op = playerOp(c.cur, barLayer, direction, { pos, duration: item.duration });
-        if (op) c.callOp(op[0], op[1]).catch(() => {});
-    };
+    const skipPlayer = (direction) => playerDo.current(barLayer, direction);
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },

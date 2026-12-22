@@ -18,11 +18,12 @@ import { enderecosSummary, connectedSummary } from "@/lib/console/cfgSummaries";
 // How long Mostrar PIN keeps it on screen.
 const SHOW_PIN_MS = 30000;
 
-// Four digits from the system's random source (not Math.random).
+// Six digits, as the phones' codes, from the system's random source (not
+// Math.random). One typed by hand may have 4 to 8.
 const newPin = () => {
     const n = new Uint32Array(1);
     crypto.getRandomValues(n);
-    return String(1000 + (n[0] % 9000));
+    return String(100000 + (n[0] % 900000));
 };
 
 // Telas na rede: tablets, TVs and the stage monitor on the church Wi-Fi open

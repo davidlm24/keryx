@@ -6,6 +6,7 @@
 
 import { sungLines, slidesFromLyrics, lineKey } from "../songImport.js";
 import { marksWithoutNames } from "../songParts.js";
+import { listOf } from "../rowShape.js";
 
 export const STEP = 0.1;
 // The Fim's own step: a hundredth (Alt on its − / +, the flag's Alt + ← →).
@@ -232,6 +233,19 @@ export function linesFromStarts(slides, starts) {
     return out;
 }
 
+// The marks a saved song is read with: one per line (Song.line_starts) while
+// they still say what its slides say, else the slides', which are what goes on
+// air. A KERYX from before line_starts (0.2.29) writes only the slides, so a
+// song marked again there kept the old lines' times and the next save here
+// brought them back (audit DEZ-420). The slides' are rounded to a hundredth.
+export function savedMarks(slides, lineStarts) {
+    const lines = Array.isArray(lineStarts) ? lineStarts.map((v) => (isMark(v) ? v : null)) : [];
+    if (lines.length && !(slides || []).length) return lines;
+    const starts = marksOf(slides);
+    const agree = startsFromLines(slides, lines).every((v, k) => (isMark(v) && isMark(starts[k]) ? Math.abs(v - starts[k]) < 0.011 : isMark(v) === isMark(starts[k])));
+    return lines.length && agree ? lines : linesFromStarts(slides, starts);
+}
+
 // One press per slide (owner 2026-11-11, option 1): Espaço marks the start
 // of a slide and the gold goes to the first line of the next slide (the
 // lines inside a slide need no mark: the slide comes in at its first one).
@@ -348,7 +362,7 @@ export const SLIDE_SECONDS_RANGE = [1, 120];
 export function followModeOf(song, slides = song?.slides) {
     const m = song?.follow_mode;
     if (m === "off" || m === "marks" || m === "time") return m;
-    return (slides || []).some((s) => isMark(s?.start)) ? "marks" : "off";
+    return listOf(slides).some((s) => isMark(s?.start)) ? "marks" : "off";
 }
 
 // Seconds a slide, by the song's time (the default 8 s, kept in range).

@@ -7,6 +7,7 @@
 import { mainLayer, currentSlide, layerHidden } from "../../shared/live-state.mjs";
 import { withoutVerseMarks as withoutMarks } from "./verseMarks.js";
 import { refLine } from "./bibleDisplay.js";
+import { bandBackground } from "./outputPrefs.js";
 
 // -> null (nothing on the stream) or { key, kind, text, ref }:
 //   key  changes with every slide (for the fade between them);
@@ -36,3 +37,19 @@ export const captionSize = (text) => {
     const n = String(text || "").length;
     return n <= 90 ? "l" : n <= 180 ? "m" : "s";
 };
+
+// The band's styles (StreamBand.jsx) from the page's options (streamOptions:
+// colour and opacity, text size, position). `u`: "v" on the page, which fills
+// its window (vw, vh: OBS 28 to 30, on Chromium 103, have no container
+// units), "cq" in Configurações' preview, a box: the same numbers in both.
+const SIZE = { l: 3.4, m: 2.7, s: 2.1 };
+export function bandStyles(opts, words, scale = 1, u = "v") {
+    const w = (n) => `${n}${u}w`;
+    const size = opts.size === "auto" ? captionSize(words) : opts.size;
+    const place = opts.position === "middle" ? { top: "50%", transform: "translateY(-50%)" } : { [opts.position]: `6${u}h` };
+    return {
+        band: { left: w(6), right: w(6), ...place, padding: `${w(1.4)} ${w(2.2)}`, borderRadius: w(0.6), background: bandBackground(opts) },
+        text: { fontSize: `calc(${w(SIZE[size])} * ${scale})` },
+        ref: { marginTop: w(0.6), fontSize: `calc(${w(1.5)} * ${scale})` },
+    };
+}

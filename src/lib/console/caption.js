@@ -17,6 +17,11 @@ export const captionParts = (doc) => {
     return { title: "nada", pos: "" };
 };
 
+// The live state while something is on the screens, a clip on the video
+// channel included (it is no main layer), else null: the stills that show a
+// sample when nothing is on air (Telas e saídas' cards, the editors).
+export const onAirDoc = (doc) => (doc && (doc.video || mainLayer(doc) !== "none") ? doc : null);
+
 // The Programa's pill right after an output took a refused YouTube link off
 // (live.refused, owner 2026-10-27, mockup board 5): amber "YouTube recusou o
 // vídeo" while nothing is on the screens and nothing has changed since.

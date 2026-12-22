@@ -8,6 +8,7 @@ import { isOpenLyrics, parseOpenLyrics } from "./songFormats/openlyrics.js";
 import { isHolyrics, parseHolyrics } from "./songFormats/holyrics.js";
 import { isChordPro, parseSongText } from "./songFormats/text.js";
 import { songKey } from "../../shared/syncDuplicates.mjs";
+import { isPlain, listOf, shapeRow } from "./rowShape.js";
 
 export { NO_LYRICS_RE, isNoLyrics } from "./songParts.js";
 
@@ -37,13 +38,55 @@ export function songFromText(raw, { name = "", title = "", artist = "", lines = 
     return parsed.title || known || !first ? row : { ...row, title: first.slice(0, 80) };
 }
 
+// A song row from outside — a JSON, a .keryx package — as the library reads
+// one (DEZ-086): every field in shape (rowShape.js), the title and the lyrics
+// as text (a list of stanzas is joined) and the slides with their text, a
+// slide written as a plain text included. Slides that say nothing where the
+// lyrics do are left out: songSlidesFor makes them again from the lyrics.
+const slideText = (v) => (typeof v === "string" || typeof v === "number" ? String(v) : null);
+function slideFrom(s) {
+    const text = slideText(isPlain(s) ? s.text : s);
+    if (text !== null) return isPlain(s) ? { ...s, text } : { text };
+    return isPlain(s) && isNoLyrics(s.label) ? { ...s, text: "" } : null;
+}
+export function cleanSongRow(row) {
+    const out = shapeRow("Song", row);
+    // No title is an empty one: the editor asks for it (null broke its Salvar).
+    out.title = slideText(row.title) ?? "";
+    if (Array.isArray(row.lyrics) && row.lyrics.every((v) => typeof v === "string")) out.lyrics = row.lyrics.join("\n\n");
+    else if (out.lyrics != null && typeof out.lyrics !== "string") delete out.lyrics;
+    if (row.slides != null) {
+        const slides = listOf(row.slides).map(slideFrom).filter(Boolean);
+        if (slides.some((s) => s.text.trim()) || (slides.length && !out.lyrics)) out.slides = slides;
+        else delete out.slides;
+    }
+    return out;
+}
+
+// The file of a song's playback when it is one of a KERYX's media folder, in
+// the form a page or the store names it; null = another address, or none.
+const MEDIA_FILE = /^(?:keryx-media:\/\/|https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/media\/)([^/?#]+)$/i;
+export const playbackName = (url) => MEDIA_FILE.exec(typeof url === "string" ? url : "")?.[1] ?? null;
+
+// A song that names a file of a media folder, on this computer: the file is
+// here (`has(name)`), or the song comes without it and what is the file's (its
+// cut, o som ou o vídeo). The marks stay, as when a song's playback is taken
+// off: with no file nothing follows them by itself (DEZ-089).
+export function playbackHere(row, has) {
+    const name = playbackName(row.audio_url);
+    if (!name) return row;
+    if (has(name)) return { ...row, audio_url: `keryx-media://${name}` };
+    const { audio_url: _a, playback_mode: _p, start_at: _s, end_at: _e, end_fade: _f, ...rest } = row;
+    return rest;
+}
+
 // The JSON the songs page exports ({ songs: [...] } or a bare list): rows
 // with a title and lyrics only.
 export function songsFromJson(raw) {
     let data;
     try { data = JSON.parse(raw); } catch { throw new Error("Arquivo JSON inválido."); }
-    const list = Array.isArray(data) ? data : Array.isArray(data?.songs) ? data.songs : [];
-    return list.filter((s) => s && s.title && s.lyrics).map(({ id, created_date, updated_date, created_by_id, ...rest }) => rest);
+    return listOf(Array.isArray(data) ? data : data?.songs).filter(isPlain).map(cleanSongRow)
+        .filter((s) => s.title && s.lyrics).map(({ id, created_date, updated_date, created_by_id, ...rest }) => rest);
 }
 
 // A file's bytes as text: a BOM says UTF-8 or UTF-16; else UTF-8 when it is
@@ -157,8 +200,9 @@ export function importRowMeta(item) {
     return [row.artist, row.song_key && `Tom ${row.song_key}`].filter(Boolean).join(" · ");
 }
 export function importRowSize(row) {
-    const n = row?.slides?.length || 0;
-    const chords = row?.slides?.some((s) => s.chorded) ? " · com cifra" : "";
+    const slides = listOf(row?.slides);
+    const n = slides.length;
+    const chords = slides.some((s) => s?.chorded) ? " · com cifra" : "";
     return n ? `${n} ${n === 1 ? "slide" : "slides"}${chords}` : "";
 }
 
@@ -328,8 +372,7 @@ export function insertParts(lyrics, parts = []) {
 // Saved slides from before the editor kept their chorded twins (chords
 // in the lyrics, none in the slides): the twins from the lyrics, when the
 // lyrics still split into exactly those slides; else the slides as saved.
-function withChordedTwins(song) {
-    const saved = song.slides;
+function withChordedTwins(song, saved) {
     if (saved.some((s) => s?.chorded) || !hasMarks(song.lyrics || "")) return saved;
     const live = slidesFromLyrics(song.lyrics, { lines: linesLimit(song.lines_per_slide), chorded: true });
     const same = live.length === saved.length && live.every((s, i) => s.text === stripChords(String(saved[i]?.text || "")));
@@ -346,7 +389,9 @@ const hasMarks = (text) => hasInlineChords(text) || hasNotes(text);
 // here, whatever wrote it — the projector never shows a chord or a note.
 export function songSlidesFor(song) {
     let base;
-    if (song.slides?.length) base = withChordedTwins(withoutPartRows(song));
+    // The names left as rows of old saved slides come out first (songParts.js).
+    const saved = listOf(withoutPartRows(song).slides).filter(Boolean);
+    if (saved.length) base = withChordedTwins(song, saved);
     else if (linesLimit(song.lines_per_slide)) base = slidesFromLyrics(song.lyrics || "", { lines: linesLimit(song.lines_per_slide), chorded: true });
     else if (hasMarks(song.lyrics || "")) base = slidesFromLyrics(song.lyrics || "", { chorded: true });
     // A song never saved in the editor with [Parte] lines: the editor's own

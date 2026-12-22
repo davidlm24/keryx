@@ -66,6 +66,36 @@ test("check: the right key only; it marks the phone seen and saves at most every
     assert.equal(writes(), before + 1);
 });
 
+// DEZ-438: lastSeen is saved inside the check of every request of the phone.
+test("a disk that refuses the save never turns the phone away; one try every 10 minutes, saved once it can", () => {
+    const start = Date.parse("2026-11-08T12:00:00Z");
+    const clock = { t: start };
+    let saved = [];
+    let refuse = false;
+    let tries = 0;
+    const logs = [];
+    const d = createDevices({
+        load: () => saved, now: () => clock.t, log: (m) => logs.push(m),
+        save: (r) => { tries += 1; if (refuse) throw Object.assign(new Error("ENOSPC: no space left"), { code: "ENOSPC" }); saved = r; },
+    });
+    const { device, cookie } = d.redeem(d.ticket("control").ticket, { agent: "Android" });
+    refuse = true;
+    tries = 0;
+    clock.t += SAVE_EVERY_MS;
+    assert.equal(d.check(cookie)?.id, device.id, "the phone is still itself");
+    clock.t += 1000;
+    assert.equal(d.check(cookie)?.id, device.id);
+    assert.equal(tries, 1, "not one try per tap");
+    assert.match(logs.join(), /ENOSPC/);
+    assert.doesNotThrow(() => d.flush(), "nor does it hold the way out");
+    // What the operator asks for still says it failed.
+    assert.throws(() => d.rename(device.id, "Celular da Ana"), /ENOSPC/);
+    refuse = false;
+    clock.t += SAVE_EVERY_MS;
+    d.check(cookie);
+    assert.equal(saved[0].lastSeen, new Date(clock.t).toISOString());
+});
+
 test("rename, remove, Desconectar todos of one door; flush saves what was only seen", () => {
     const { d, clock, saved } = fixture();
     const a = d.redeem(d.ticket("control").ticket, { name: "A" });
@@ -94,6 +124,40 @@ test("a phone not seen for 180 days leaves by itself; 30 at most, the oldest see
     assert.equal(kept.length, MAX_DEVICES);
     assert.equal(kept.at(-1).name, "P30");
     assert.ok(STALE_MS === 180 * 86400000);
+});
+
+// DEZ-320: a PC with a dead battery starts years behind, and Windows corrects
+// the clock minutes later. That morning must not sign the church's phones out.
+test("a clock in the past never makes a phone look forgotten", () => {
+    let saved = [];
+    const clock = { t: Date.parse("2026-12-18T19:00:00Z") };
+    const built = Date.parse("2026-12-01T00:00:00Z");
+    const open = (floor = built) => createDevices({ load: () => saved, save: (r) => { saved = r; }, now: () => clock.t, floor });
+    const friday = open();
+    const a = friday.redeem(friday.ticket("pulpit").ticket, { name: "Pastor" });
+    const b = friday.redeem(friday.ticket("control").ticket, { name: "Celular" });
+    // Sunday, the clock at 2021: the phone's page asks, another one is paired.
+    clock.t = Date.parse("2021-01-01T00:00:00Z");
+    const sunday = open();
+    assert.equal(sunday.check(a.cookie).lastSeen, "2026-12-18T19:00:00.000Z", "never backwards");
+    const c = sunday.redeem(sunday.ticket("team").ticket, { name: "Tablet" });
+    assert.equal(c.device.createdAt, "2026-12-18T19:00:00.000Z", "the latest date known, not 2021");
+    sunday.flush();
+    // Corrected, in that same run and in the next one.
+    clock.t = Date.parse("2026-12-20T18:00:00Z");
+    for (const run of [sunday, open()]) for (const x of [a, b, c]) assert.ok(run.check(x.cookie), x.device.name);
+    assert.equal(saved.length, 3);
+    assert.equal(sunday.check(a.cookie).lastSeen, "2026-12-20T18:00:00.000Z", "and the right date again");
+});
+
+test("a clock in the past, nothing known to compare: a phone seen in this run stays", () => {
+    let saved = [];
+    const clock = { t: Date.parse("2021-01-01T00:00:00Z") };
+    const d = createDevices({ load: () => saved, save: (r) => { saved = r; }, now: () => clock.t });
+    const a = d.redeem(d.ticket("control").ticket, { name: "Celular" });
+    clock.t = Date.parse("2026-12-20T18:00:00Z");
+    assert.ok(d.check(a.cookie));
+    assert.equal(saved[0].lastSeen, "2026-12-20T18:00:00.000Z");
 });
 
 test("names: what a phone calls itself, and what a person types", () => {

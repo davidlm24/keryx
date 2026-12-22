@@ -15,7 +15,7 @@ const fold = (text) => String(text ?? "")
 const words = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // The text a song is compared by: a part's name alone on its row goes, and a
-// chord leaves the word it is in whole ("Se[G]nhor" is "Senhor").
+// chord leaves the word it is in whole ("Pri[G]meira" is "Primeira").
 export function songKey(song) {
     const lyrics = String(song?.lyrics ?? "").replace(/^\s*\[[^\][\n]+\]\s*$/gm, "\n").replace(/\[[^\]\n]{1,12}\]/g, "");
     return `${words(song?.title)}\u0000${words(lyrics)}`;
@@ -58,12 +58,89 @@ export function keepPairs(songs) {
     return out;
 }
 
-// "Juntar em uma": the newest copy stays; every setlist item, template item
-// and history row that points at another copy points at it instead; then the
-// others are deleted. -> { keep, remove, items, templates, history } where
-// items / history are [{ id, patch }] and templates [{ id, patch: { items } }].
-export function mergePlan(group, { serviceItems = [], templates = [], history = [] } = {}) {
-    const [keep, ...rest] = [...group.songs].sort(newestFirst);
+// What a copy may have that the other lacks ("mesma letra" says nothing of it).
+// A chord in the lyrics: src/lib/chords.js has the rule (the test holds them).
+const CHORD = /\[([A-G](?:#|b)?(?:maj|min|dim|aug|m|M|º|°|\+)?\d*M?(?:\([^()\s]{1,6}\))?(?:(?:sus|add)\d*)?(?:\/[A-G](?:#|b)?)?)\]/g;
+const chordsOf = (s) => [...String(s.lyrics ?? "").matchAll(CHORD)].map((m) => m[1]).join(" ");
+const numbers = (list) => (Array.isArray(list) ? list : []).filter((n) => typeof n === "number").join(" ");
+// The slides' times are what goes on air; line_starts alone may be an old copy
+// of them (src/lib/console/lyricSync.js, savedMarks).
+const slidesOf = (s) => (Array.isArray(s.slides) ? s.slides : []);
+const marksOf = (s) => (s.follow_mode === "time" ? `time ${s.slide_seconds ?? ""}` : numbers(slidesOf(s).length ? slidesOf(s).map((x) => x?.start) : s.line_starts));
+const HAS = {
+    chords: chordsOf,
+    marks: marksOf,
+    audio: (s) => s.audio_url || "",
+    notes: (s) => String(s.musician_notes ?? "").trim(),
+    sheet: (s) => String(s.chords ?? "").trim(),
+    key: (s) => s.song_key || "",
+};
+// [the word when one copy alone has it, when each has its own].
+const SAY = {
+    chords: ["a cifra", "outra cifra"],
+    marks: ["os tempos marcados", "outros tempos marcados"],
+    audio: ["o playback", "outro playback"],
+    notes: ["as notas para os músicos", "outras notas para os músicos"],
+    sheet: ["a cifra separada", "outra cifra separada"],
+    key: ["o tom", "outro tom"],
+};
+// Fields that only mean something together: the lyrics as they are broken into
+// slides and lines, with the times of those lines; the file with what was set
+// on it; and how the lyrics follow it.
+const TEXT = ["lyrics", "slides", "line_starts", "lines_per_slide"];
+const SOUND = ["audio_url", "playback_mode", "start_at", "end_at", "end_fade"];
+const FOLLOW = ["follow_mode", "slide_seconds", "intro_mode"];
+const ALONE = ["artist", "song_key", "bpm", "chords", "musician_notes", "ccli_number", "copyright", "category"];
+const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+
+// What the copy that stays takes from the others, or null. The lyrics and the
+// sound each come whole from one copy — both from the same one when it has
+// marks, which belong to its file and its lines —, the most complete (chords,
+// marks, a playback), the newest of two as complete. Marks with no file of
+// their own take a playback another copy has without marks (as when a song's
+// playback is swapped: the marks stay). The length is that sound's, else the
+// one a copy had; the single fields it left empty are filled, and the plays
+// added up.
+function patchFor(copies) {
+    const [keep, ...rest] = copies;
+    const worth = (s) => ["chords", "marks", "audio"].filter((k) => HAS[k](s)).length;
+    const base = copies.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    let text = base;
+    let sound = base;
+    if (!marksOf(base) && !chordsOf(base)) text = copies.find((s) => chordsOf(s) && !marksOf(s)) || base;
+    if (!base.audio_url) sound = copies.find((s) => s.audio_url && !marksOf(s)) || base;
+    const follow = marksOf(base) ? base : sound;
+    const patch = {};
+    const put = (field, value) => {
+        if (blank(value) && blank(keep[field])) return;
+        if (JSON.stringify(value ?? null) !== JSON.stringify(keep[field] ?? null)) patch[field] = value ?? null;
+    };
+    for (const f of TEXT) put(f, text[f]);
+    for (const f of SOUND) put(f, sound[f]);
+    for (const f of FOLLOW) put(f, follow[f]);
+    put("duration", [sound, ...copies].map((s) => s.duration).find((n) => Number(n) > 0) ?? keep.duration);
+    for (const f of ALONE) if (blank(keep[f])) put(f, rest.find((s) => !blank(s[f]))?.[f]);
+    if (!keep.is_favorite && rest.some((s) => s.is_favorite)) patch.is_favorite = true;
+    const plays = copies.reduce((n, s) => n + (Number(s.play_count) || 0), 0);
+    if (plays !== (Number(keep.play_count) || 0)) patch.play_count = plays;
+    const last = copies.map((s) => s.last_played_at || "").sort().at(-1);
+    if (last && last !== keep.last_played_at) patch.last_played_at = last;
+    return Object.keys(patch).length ? patch : null;
+}
+
+// "Juntar em uma": the newest copy stays, with what only the others had
+// (`patch`, written first); every setlist item, template item, history row and
+// pedido that points at another copy points at it instead; then the others are
+// deleted. -> { keep, patch, lost, remove, items, templates, history, messages }
+// where lost names what two copies had differently and only one keeps (HAS),
+// items / history / messages are [{ id, patch }] and templates [{ id, patch:
+// { items } }].
+export function mergePlan(group, { serviceItems = [], templates = [], history = [], messages = [] } = {}) {
+    const copies = [...group.songs].sort(newestFirst);
+    const [keep, ...rest] = copies;
+    const patch = patchFor(copies);
+    const after = { ...keep, ...patch };
+    const lost = Object.keys(HAS).filter((k) => copies.some((s) => HAS[k](s) && HAS[k](s) !== HAS[k](after)));
     const remove = rest.map((s) => s.id);
     const gone = new Set(remove);
     const items = serviceItems
@@ -77,5 +154,22 @@ export function mergePlan(group, { serviceItems = [], templates = [], history = 
     const hist = history
         .filter((h) => gone.has(h.song_id))
         .map((h) => ({ id: h.id, patch: { song_id: keep.id } }));
-    return { keep, remove, items, templates: tpl, history: hist };
+    const asked = messages
+        .filter((m) => gone.has(m.songId))
+        .map((m) => ({ id: m.id, patch: { songId: keep.id } }));
+    return { keep, patch, lost, remove, items, templates: tpl, history: hist, messages: asked };
+}
+
+// The question before it, saying what really stays. `when`: the date of the
+// copy that stays, as the list shows it.
+export function mergeText(plan, when) {
+    const { keep, patch, lost, remove } = plan;
+    const after = { ...keep, ...patch };
+    const one = remove.length === 1;
+    const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} e ${words.at(-1)}` : words[0]);
+    const came = Object.keys(HAS).filter((k) => !HAS[k](keep) && HAS[k](after)).map((k) => SAY[k][0]);
+    const left = lost.map((k) => SAY[k][HAS[k](after) ? 1 : 0]);
+    return `Fica a mais recente (${when})${came.length ? `, com ${list(came)} ${one ? "da outra" : "das outras"}` : ""}.`
+        + ` As setlists e os modelos de culto passam a usar ela, e ${one ? "a outra cópia é excluída" : `as outras ${remove.length} cópias são excluídas`}.`
+        + (left.length ? ` Não ${left.length === 1 && !/^(os|as|outros|outras) /.test(left[0]) ? "fica" : "ficam"}: ${list(left)}.` : "");
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dblSends } from "./dblSend";
 import { versionsBetween, parseNotes } from "@/lib/console/releaseNotes";
 import { RELEASE_NOTES, RELEASE_IMAGES } from "@/lib/console/releaseNotesData";
@@ -17,7 +17,8 @@ import { stageFromHistory, stageFromSong, stageFromMedia, stageFromPiece, stageF
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { readQuickRef, referenceFrom } from "@/lib/console/quickRef";
-import { hasUpdate, canInstallNow, onAir, phaseOf } from "@/lib/console/updates";
+import { hasUpdate, canInstallNow, askInstall, onAir, phaseOf } from "@/lib/console/updates";
+import { unsaved } from "@/lib/console/unsaved";
 import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
 import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
@@ -287,7 +288,7 @@ export function Outputs({ onSimulate, training, open, setOpen, health, locked, o
                             {st.hint && <div className="kx-out-meta">{st.hint}</div>}
                             {/* A screen on the network (owner 2026-11-15, R1 = A): what it
                                 shows, chosen here; it reloads on that page and keeps it. */}
-                            {!r.local && r.screenId && r.state === "connected" && onNetShow && netScreens.length > 0 && (
+                            {!r.local && r.screenId && r.state !== "disconnected" && onNetShow && netScreens.length > 0 && (
                                 <div className="kx-out-ctl">
                                     <NetShow row={r} screens={netScreens} onShow={onNetShow} />
                                 </div>
@@ -713,7 +714,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
     const [count, setCount] = useState(null);
     const [stopped, setStopped] = useState(false);
     const [installing, setInstalling] = useState(false);
-    const ready = canInstallNow({ update, live });
+    const ready = canInstallNow({ update, live, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
     const visible = open === "update" && Boolean(update);
     useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); } }, [visible]);
     useEffect(() => {
@@ -723,12 +724,12 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
         return () => clearInterval(id);
     }, [visible, ready, stopped, installing]);
     // If KERYX is still here after a while, the restart did not happen: say so.
-    const install = () => {
+    const install = (auto) => {
         setInstalling(true);
-        call("updateInstall").catch(() => setInstalling(false));
-        setTimeout(() => setInstalling(false), 20000);
+        // kept: a page with unsaved changes stayed open, and KERYX with it.
+        askInstall(call, { auto }).then((end) => { if (end === "kept") setStopped(true); }).catch(() => {}).finally(() => setInstalling(false));
     };
-    useEffect(() => { if (count === 0) install(); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (count === 0) install(true); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
     if (!visible) return null;
     const { title, line } = phaseOf(update);
     const pct = update.status === "downloaded" ? 100 : update.status === "downloading" ? update.percent || 0 : 0;
@@ -756,7 +757,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
                 {count !== null && !installing && <Btn onClick={() => setStopped(true)}>Cancelar</Btn>}
                 {update.status === "error" && <Btn kind="outline" onClick={() => call("updateDownload").catch(() => {})}>Tentar de novo</Btn>}
                 {update.status === "downloaded" && !installing && count === null && (
-                    <button type="button" className={`kx-btn kx-t ${onAir(live) ? "kx-btn-air" : "kx-btn-brand"}`} onClick={install}>{onAir(live) ? "Instalar mesmo assim" : "Instalar e reiniciar"}</button>
+                    <button type="button" className={`kx-btn kx-t ${onAir(live) ? "kx-btn-air" : "kx-btn-brand"}`} onClick={() => install(false)}>{onAir(live) ? "Instalar mesmo assim" : "Instalar e reiniciar"}</button>
                 )}
             </div>
         </div>
@@ -765,7 +766,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
 
 const NOTE_ICON = { update: "download", warn: "warn", info: "check", pedido: "music", youtube: "youtube" };
 // "settings:dados" is what older versions saved (the section is Backup now).
-const ACTION_LABEL = { update: "Atualizar agora", whatsnew: "Ver novidades", "settings:backup": "Abrir Backup", "settings:dados": "Abrir Backup", "settings:sincronizacao": "Abrir Sincronização", "painel:pedidos": "Ver o pedido" };
+const ACTION_LABEL = { update: "Atualizar agora", whatsnew: "Ver novidades", "settings:backup": "Abrir Backup", "settings:dados": "Abrir Backup", "settings:sincronizacao": "Abrir Sincronização", "settings:conexoes": "Abrir Conexões", "settings:rede": "Abrir Telas na rede", "painel:pedidos": "Ver o pedido" };
 // A YouTube download's note opens the Mídia on its file (media:<id>).
 const actionLabel = (act) => ACTION_LABEL[act] || (act?.startsWith("media:") ? "Abrir na Mídia" : null);
 

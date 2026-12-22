@@ -2,16 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { slideToEdit, editSlide, editSlideOver, slidesToSave, REFUSED_WORDS } from "./slideEdit.js";
+import { startsFromLines } from "./lyricSync.js";
 import { slidesFromLyrics } from "../songImport.js";
 import { saveSongOver, songRevision } from "./songRevision.js";
 
 const require = createRequire(import.meta.url);
 
 const LYRICS = "[Verso]\n[G]Primeira linha\nSegunda [D]linha\n\n[Refrão]\nEste é o refrão\nCantado por todos\n\n[Verso]\nTerceira linha\nQuarta linha\n\n[Refrão]\nEste é o refrão\nCantado por todos";
+// As a save writes it: a song with marks has them by line and on its slides.
+const timed = (slides, lineStarts) => { const at = startsFromLines(slides, lineStarts); return slides.map((s, i) => (at[i] === null ? s : { ...s, start: at[i] })); };
 const song = (extra = {}) => {
     const lyrics = extra.lyrics ?? LYRICS;
     const slides = slidesToSave(slidesFromLyrics(lyrics, { lines: extra.lines_per_slide || 0, chorded: true }));
-    return { lyrics, lines_per_slide: 0, slides, ...extra };
+    return { lyrics, lines_per_slide: 0, slides: timed(slides, extra.line_starts), ...extra };
 };
 
 test("the box opens with the slide's own lines, chords inline, its heading outside", () => {
@@ -78,6 +81,7 @@ test("Por tempo: a slide cut in two keeps every slide's own seconds (DEZ-166)", 
 
 test("the marks of the other slides stay on their lines", () => {
     const s = song({ line_starts: [1, 2, 10, 11, 20, 21, 30, 31] });
+    assert.deepEqual(s.slides.map((x) => x.start), [1, 10, 20, 30]);
     // A line added to the chorus (slide 1): the verse after it keeps 20 and 21.
     const { patch } = editSlide(s, 1, "Este é o refrão\nCantado por todos\nOutra vez");
     assert.deepEqual(patch.line_starts, [1, 2, 10, 11, null, 20, 21, 30, 31]);
@@ -109,7 +113,9 @@ test("the song saved elsewhere while the box was open: both changes stay (DEZ-31
         return saved || res;
     };
     // Another stanza corrected, and its mark moved, meanwhile.
-    store.call("Song", "update", [id, { ...editSlide(opened, 2, "Terceira linha corrigida\nQuarta linha").patch, line_starts: [1, null, 10, null, 22, null, 30, null] }]);
+    const { patch } = editSlide(opened, 2, "Terceira linha corrigida\nQuarta linha");
+    const moved = [1, null, 10, null, 22, null, 30, null];
+    store.call("Song", "update", [id, { ...patch, slides: timed(patch.slides, moved), line_starts: moved }]);
     await save("Este é o refrão\nCantado por todos nós");
     const now = await read();
     assert.match(now.lyrics, /Terceira linha corrigida/);

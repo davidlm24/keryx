@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { emptyState, applyOp } from "../../../shared/live-state.mjs";
 import {
     pulpitView,
@@ -108,6 +109,10 @@ test("the player card, volume in steps, Letra automática and the timer", () => 
     assert.equal(p.paused, false);
     assert.equal(p.volume, 100);
     assert.deepEqual(p.swap, { disabled: false, title: "Tirar o vídeo · o som continua", sound: false });
+    // Music that played out stays on its channel: the button is Tocar (DEZ-391).
+    const over = applyOp(applyOp(emptyState(T), "audio.show", { url: "http://x/a.mp3" }, T), "audio.ended", { url: "http://x/a.mp3" }, T + 9000);
+    assert.equal(playerInfo(over, T + 20_000).paused, true);
+    assert.equal(playerInfo(applyOp(over, "transport", { layer: "audio", action: "play", time: 0 }, T + 21_000), T + 22_000).paused, false);
     assert.equal(volumeStep(60, 10), 70);
     assert.equal(volumeStep(95, 10), 100);
     assert.equal(volumeStep(4, -10), 0);
@@ -609,4 +614,14 @@ test("pulpitView: the slide on air, the next, and why the arrows are off", () =>
     assert.match(pulpitView({ locked: true, content }).banner.text, /travadas/);
     assert.match(pulpitView({ content }, { stale: true }).banner.text, /Sem sinal/);
     assert.equal(pulpitView({ content }, { unknown: true }).banner.tone, "amber");
+});
+
+// DEZ-219: index.html is the phone's document too (WCAG 1.4.4).
+test("a phone or a tablet may enlarge the page with two fingers", () => {
+    const view = readFileSync(new URL("../../../index.html", import.meta.url), "utf8").match(/<meta name="viewport" content="([^"]*)"/)[1];
+    assert.doesNotMatch(view, /user-scalable\s*=\s*(no|0)/);
+    const max = view.match(/maximum-scale\s*=\s*([\d.]+)/);
+    assert.ok(!max || Number(max[1]) >= 2, view);
+    assert.match(view, /width=device-width/);
+    assert.match(view, /viewport-fit=cover/, "the phone's bars follow the safe areas");
 });

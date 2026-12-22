@@ -12,7 +12,7 @@ import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
-import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
+import { layoutContext, elementState, elementText, elementItems, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
 import { stageCue } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
@@ -40,15 +40,16 @@ const FONT = { ...FONT_MAP, mono: 'ui-monospace, "Cascadia Mono", Consolas, mono
 // drawing in the screen's look, never inside the Projeção element; left
 // undefined (the Pastor), the element draws what its state has, as before.
 // Without `nowMs` (the console's previews and the editor's canvas) it keeps
-// its own ticking clock, so its clocks and timers count by themselves.
+// its own clock, ticking only while something in it counts (layoutTicks), so
+// its clocks and timers count by themselves and the rest is drawn once.
 // `motion`: an embedded drawing plays its Projeção element (a video Fundo, a
 // moving generator, the transitions) only when asked — the Multiview's
 // moving tile; every other preview is a still frame (owner 2026-11-09).
 export default function LayoutRenderer({ layout, live, screenState, alert, stage, nowMs: givenNow, logoUrl = "", upcoming = [], hasService = false, church = null, scale = 1, embed = false, motion = false, ghost = false, audio = false, children }) {
-    const ownNow = useLiveNow(1000, givenNow === undefined);
+    const ownNow = useLiveNow(1000, givenNow === undefined && layoutTicks(layout, live, stage));
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
-    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements }), scale }), [live, nowMs, upcoming, hasService, church, scale, layout.elements]);
+    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements }), scale, givenNow }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements]);
     const base = screenState === undefined ? live : screenState;
     const screen = useMemo(() => {
         let s = base?.tool && layoutHasTimer(layout) ? { ...base, tool: null } : base;
@@ -235,7 +236,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
     switch (el.type) {
         case "screen":
             if (el.when === "video" && ctx.video) return <PalcoVideo video={ctx.video} embed={embed} motion={motion} />;
-            return <ScreenRenderer fill state={screen} now={ctx.now} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
+            return <ScreenRenderer fill state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
         case "current":
             return <CurrentBody el={el} ctx={ctx} song={song} embed={embed} transpose={transpose} setTranspose={setTranspose} cut={cut} />;
         case "chords":
@@ -265,7 +266,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
             // video plays, muted, when it asks too (the Pastor's Vídeo,
             // owner 2026-11-15), only on the screen itself.
             const live = ctx.live?.content && (el.props.chords || el.props.labels || el.props.annotations) ? { ...ctx.live, content: { ...ctx.live.content, show: { chords: Boolean(el.props.chords), labels: Boolean(el.props.labels), annotations: Boolean(el.props.annotations) } } } : ctx.live;
-            return <div className="kl-mon"><ScreenRenderer state={live} now={ctx.now} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
+            return <div className="kl-mon"><ScreenRenderer state={live} now={ctx.givenNow} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
         }
         case "progress":
             return <Progress el={el} ctx={ctx} embed={embed} />;

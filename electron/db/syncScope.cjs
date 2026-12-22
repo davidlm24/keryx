@@ -83,6 +83,20 @@ const LOCAL_USER_FIELDS = new Set([
     "bible_version_here",
 ]);
 
+// Columns with a date of their own (fieldVersions.cjs). A write of only these
+// is not an edit of the row: KERYX makes them by itself, on any computer and at
+// any moment (the still, the codec and the length read from a file, a PDF's
+// pages, the GERAR's state and file), or they are one click on a pedido (Atendido).
+// As an edit, the whole row went with a new date and undid a rename, a cut or
+// an Atendido made elsewhere moments before (audit DEZ-271). A new column that
+// KERYX fills without anyone asking goes here.
+const OWN_DATE_FIELDS = {
+    Media: ["thumbnail_url", "duration", "video_codec", "video_bit_depth", "video_chroma", "pages", "youtube_state"],
+    ServiceMessage: ["status", "mediaId", "gerar_status", "gerar_file", "external_id"],
+};
+// The column of the file those were read from: another file, another still.
+const READ_FROM = { Media: "file_url" };
+
 const isSynced = (entity) => SYNC_ENTITIES.has(entity);
 
 // The part of a row that travels, or null when the entity stays here.
@@ -96,4 +110,4 @@ function syncRow(entity, row) {
     return out;
 }
 
-module.exports = { SYNC_ENTITIES, LOCAL_ENTITIES, ON_EACH_COMPUTER, LOCAL_USER_FIELDS, isSynced, syncRow };
+module.exports = { SYNC_ENTITIES, LOCAL_ENTITIES, ON_EACH_COMPUTER, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM, isSynced, syncRow };

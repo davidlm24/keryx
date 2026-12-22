@@ -6,10 +6,20 @@
 // while a passage is on air AND it came in over something else: the entry of
 // live.history that the passage — or the run of passages before it — took
 // the place of. Nothing was replaced (the air was empty, or Esc came in
-// between): no line. Pure, tested (bibleBack.test.mjs). Console only.
+// between): no line. A passage sent over a video playing with sound covered
+// the video, which plays on as sound (videoSound.js soundStays). Pure, tested (bibleBack.test.mjs). Console only.
 import { mainLayer } from "../../../shared/live-state.mjs";
+import { undoSoundStays } from "./videoSound.js";
+import { playedOut } from "./player.js";
 
 const isPassage = (h) => h?.layer === "content" && h.data?.kind === "bible";
+
+// The video that became sound for the passage of `firstAt` (the first of the
+// run), as the history kept it: the two ops of one send are a moment apart,
+// and it still plays. The eye pressed long before is another gesture.
+const SAME_SEND_MS = 1500;
+const turnedToSound = (live, h) => h?.layer === "media" && live.audio?.kind === "video" && h.at === live.audio.shownAt && h.data?.url === live.audio.url && !playedOut(live, "audio");
+const videoUnder = (live, firstAt) => (live.history || []).find((h) => turnedToSound(live, h) && firstAt >= h.at && firstAt - h.at <= SAME_SEND_MS);
 
 // The history entry to go back to, or null.
 export function backFromBible(live) {
@@ -18,13 +28,19 @@ export function backFromBible(live) {
     // Each entry was remembered at the moment the next thing came in: walk
     // back while that chain holds, through the passages, to what they covered.
     let cameInAt = c.startedAt;
+    let under = null;
     for (const h of live.history || []) {
-        if (!Number.isFinite(cameInAt) || h.at !== cameInAt) return null;
-        if (!isPassage(h)) return h;
+        if (!Number.isFinite(cameInAt) || h.at !== cameInAt) break;
+        if (!isPassage(h)) { under = h; break; }
         cameInAt = h.data?.startedAt;
     }
-    return null;
+    return videoUnder(live, cameInAt) || under;
 }
+
+// Voltar to a video that plays on as sound: its picture back at the second
+// it is, the passage off (the send's own Desfazer), as ops; null for any
+// other entry, which goes back on air by itself (stageFromHistory).
+export const backToVideo = (live, entry) => (turnedToSound(live, entry) ? undoSoundStays(live, { url: live.audio.url, startedAt: live.content?.startedAt }) : null);
 
 // What the line says: the item's name and, for slides, where it stopped.
 export function backLabel(entry) {

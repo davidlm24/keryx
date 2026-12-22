@@ -11,6 +11,16 @@ export function fitScale(boxWidth, textWidth, min = 0.55) {
     return Math.max(min, Math.floor((boxWidth / textWidth) * 1000) / 1000);
 }
 
+// The room a line of text has inside the content's width: what the box behind
+// it takes (its padding) comes off, and what its margins give back is added —
+// Faixa reaches the screen's edges on negative margins as wide as its padding,
+// so a line has the same room with it and without (DEZ-112). `ts` is the
+// text's computed style (px; the width a theme asks for, as "80%").
+const px = (v) => parseFloat(v) || 0;
+export const lineRoom = (contentW, ts) =>
+    Math.min(contentW, String(ts.maxWidth).endsWith("%") ? (contentW * px(ts.maxWidth)) / 100 : contentW)
+    - px(ts.paddingLeft) - px(ts.paddingRight) - px(ts.marginLeft) - px(ts.marginRight);
+
 // Every slide fits the screen whole (owner 2026-10-29, F1 = A): the largest
 // factor in [min, 1] at which fits(f) holds, f the font's share. Measured,
 // by halves: a smaller font also rewraps, so the height is not linear in it.
@@ -31,6 +41,12 @@ export function boxHolds({ scrollH, clientH, scrollW, clientW, fontPx }) {
     const slack = Math.max(1, (Number(fontPx) || 0) * 0.2);
     return scrollH <= clientH + slack && scrollW <= clientW + 1;
 }
+
+// The size on the screen of the boxes a fit was measured in. An observer calls
+// back once as soon as it starts to watch: with the size of the last measure,
+// a slide was laid out all over again (PERF-005).
+export const boxSizes = (...els) => els.map((el) => (el ? `${el.clientWidth}x${el.clientHeight}` : "")).join(" ");
+
 export function fitSearch(fits, min = HEIGHT_MIN, steps = 8) {
     if (fits(1)) return 1;
     let lo = min, hi = 1;

@@ -1,13 +1,15 @@
 // The song an editor has open against the song as it is stored now (audit
-// 2026-12-22, DEZ-130 and DEZ-138). Every song sent on air writes its row
-// (play_count, last_played_at) and so its updated_date: an editor with
-// unsaved changes then never saved again, and a draft was never offered
-// back. What an editor compares is the song's CONTENT (songRevision); the
-// store's strict check of updated_date (saveTimeline) stays, for the moment
-// between the read and the write. Pure, tested (songRevision.test.mjs).
+// 2026-12-22, DEZ-130 and DEZ-138). The row's updated_date moves for more
+// than its words: the star, and on a KERYX up to 0.2.38 every play
+// (play_count, last_played_at; here only SongHistory counts them,
+// songCounters.test.mjs). An editor with unsaved changes then never saved
+// again, and a draft was never offered back. What an editor compares is the
+// song's CONTENT (songRevision); the store's strict check of updated_date
+// (saveTimeline) stays, for the moment between the read and the write. Pure, tested (songRevision.test.mjs).
 // Console only.
 
-// Written by the console as the song is played, never by an editor.
+// Written as the song was played (another computer's older KERYX still does),
+// never by an editor.
 export const COUNTERS = ["play_count", "last_played_at"];
 const SYSTEM = ["id", "created_date", "updated_date", "created_by_id"];
 // The star is the Biblioteca's too: toggled there, it is not another song.

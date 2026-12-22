@@ -7,7 +7,7 @@ import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { usePrefs } from "@/hooks/useUser";
 import { leavingAudio, screenExitMs, videoExitMs } from "@/lib/exitFade";
-import { soundPlan, mediaSoundOf } from "@/lib/soundPlan";
+import { soundPlan, mediaSoundOf, heard, heardSince } from "@/lib/soundPlan";
 import { ringBell } from "@/lib/bell";
 import { applySink, setSoundSink } from "@/lib/soundSink";
 
@@ -26,18 +26,20 @@ import { applySink, setSoundSink } from "@/lib/soundSink";
 export default function SoundEngine() {
     const live = useLiveState();
     useSoundOut();
-    const plan = soundPlan(live, keryx.live.now());
+    const since = useRef(null);
+    since.current = heardSince(since.current ?? keryx.live.now(), live);
+    const plan = soundPlan(live, keryx.live.now(), since.current);
     const [, setTick] = useState(0);
 
-    // The media layer and the video channel, and what they leave fading out.
-    const ghost = useExitGhost(live, live?.rev, screenExitMs);
+    // The media layer and the video channel, and what they leave fading out
+    // (heard: the Tela preta takes no sound off, so nothing fades for it).
+    const ghost = useExitGhost(heard(live), live?.rev, screenExitMs);
     const leavingMedia = ghost ? mediaSoundOf(ghost.from) : null;
-    const vghost = useExitGhost(live, live?.rev, videoExitMs);
+    const vghost = useExitGhost(heard(live), live?.rev, videoExitMs);
     const leavingVideo = vghost?.from?.video || null;
 
     // The audio channel, and what a new sound stopped on it with a fade.
     const audio = plan.audio;
-    const audioIndex = audio?.playlistIndex ?? 0;
     const fading = leavingAudio(live, keryx.live.now());
     const lastUntil = Math.max(0, ...fading.map((e) => e.until));
     useEffect(() => {
@@ -52,12 +54,12 @@ export default function SoundEngine() {
                 takes the media layer's element in this commit before the
                 fading media below looks for it (LiveVideo, mediaPool.js). */}
             {audio && (
-                <LiveVideo item={audio} meter="audio" onEnded={() => { (audio.playlist ? projection.advanceAudio(audioIndex) : projection.audioEnded(audio.url)).catch(() => {}); }} />
+                <LiveVideo item={audio} meter="audio" onEnded={() => { projection.audioEnded(audio).catch(() => {}); }} />
             )}
             {fading.map((e) => <LiveVideo key={`${e.at}:${e.item.url}`} item={e.item} fadeOut={{ at: e.at, until: e.until }} />)}
             {plan.video && (
                 <LiveVideo item={plan.video} meter="video" className="w-full h-full" watchStart
-                    onEnded={() => { projection.clearVideo({ ended: true }).catch(() => {}); }}
+                    onEnded={() => { projection.videoEnded(plan.video).catch(() => {}); }}
                     onRefused={(code) => { projection.clearVideo({ refused: code, url: plan.video.url }).catch(() => {}); }} />
             )}
             {leavingVideo && <LiveVideo key={vghost.key} item={leavingVideo} fadeOut={{ at: vghost.at, until: vghost.until }} className="w-full h-full" />}

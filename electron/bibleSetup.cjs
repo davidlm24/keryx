@@ -32,7 +32,9 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
     const calm = async () => { while (!stopped && busy()) await wait(BUSY_MS); };
 
     const read = (m) => m.normalizeSetup(settings.get(SETTINGS_KEY, null));
-    const write = (m, s) => { settings.set(SETTINGS_KEY, m.normalizeSetup(s)); };
+    // The church's answer is set (an error reaches the dialog); where a
+    // download stands is kept: a disk that refuses it never stops the pass.
+    const write = (m, s, how = "set") => { settings[how](SETTINGS_KEY, m.normalizeSetup(s)); };
     const count = () => { try { return installed() || {}; } catch { return {}; } };
 
     // What the console shows: the rules' status, plus what is being
@@ -75,7 +77,7 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
                         logger.warn(`[keryx-biblias] ${version} não baixou (${outcome.error.status || "?"}): ${outcome.error.message}`);
                     }
                     const { state: next, stop } = m.afterInstall(read(m), version, outcome);
-                    write(m, next);
+                    write(m, next, "keep");
                     installing = null;
                     if (stop) break;
                 }

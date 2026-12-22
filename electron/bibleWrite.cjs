@@ -13,7 +13,10 @@
 //      (store.swapRows), and the church's own edition gets its BibleEdition row.
 //
 // One edition at a time per store; an install cut before step 2 leaves only
-// staged rows, which the next launch drops.
+// staged rows, which the next launch drops. A disk that refuses is said in the
+// store's own words (db/dbErrors.cjs), to the dialog that asked and to the bell.
+
+const { dbProblem, dbMessage } = require("./db/dbErrors.cjs");
 
 const STAGE = "~";
 const SLICE = 400;
@@ -50,7 +53,11 @@ function stamp(store, version) {
 
 const queues = new WeakMap();
 function queued(store, work) {
-    const run = (queues.get(store) || Promise.resolve()).then(work);
+    const run = (queues.get(store) || Promise.resolve()).then(work).catch((err) => {
+        if (!dbProblem(err)) throw err;
+        const { message, status } = dbMessage(err);
+        throw Object.assign(new Error(message, { cause: err }), { status });
+    });
     queues.set(store, run.catch(() => {}));
     return run;
 }

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Btn, Empty, Seg } from "../kx";
 import { useBridge, usePoll, FormRow, Switch, formatBytes, formatWhen, desktopOnly, Reading, CfgGroup } from "./parts";
 import { onAir } from "@/lib/console/updates";
-import { dataSummary, updatesSummary } from "@/lib/console/cfgSummaries";
+import { dataSummary, exportSaid, updatesSummary } from "@/lib/console/cfgSummaries";
 import { MENU_LABELS } from "@/lib/console/menuLabels";
 import { useReport, mailReport, DIAGNOSTIC_SAVED } from "../ReportDialog";
 import { queueSummary } from "@shared/support.mjs";
@@ -147,7 +147,7 @@ export default function DadosSection({ c }) {
             <CfgGroup id="backup.dados" k="Dados" defaultOpen={false} summary={dataSummary(formatBytes(info.dataBytes))}>
             <div className="frm">
                 <FormRow k="Outro computador">
-                    <Btn disabled={any} onClick={() => run("exportAll", "Exportar", (r) => (r ? `Exportado: ${r.media} ${r.media === 1 ? "arquivo" : "arquivos"} de mídia, ${formatBytes(r.bytes)}.` : ""))}>{busy === "exportAll" ? "Exportando…" : "Exportar tudo…"}</Btn>
+                    <Btn disabled={any} onClick={() => run("exportAll", "Exportar", (r) => exportSaid(r, formatBytes(r?.bytes)))}>{busy === "exportAll" ? "Exportando…" : "Exportar tudo…"}</Btn>
                     <Btn kind={confirm === "importAll" ? "air" : ""} disabled={any} onClick={() => run("importAll", "Importar")}>{busy === "importAll" ? "Importando…" : confirm === "importAll" ? "Importar mesmo" : "Importar…"}</Btn>
                     <span className="kx-meta">um zip com o banco e as mídias · ao importar, os dados atuais ficam salvos à parte</span>
                 </FormRow>

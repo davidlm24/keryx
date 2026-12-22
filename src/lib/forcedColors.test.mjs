@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const { NETWORK_SCREENS } = createRequire(import.meta.url)(path.join(root, "electron/lan.cjs"));
+const OUTPUT_NAMES = JSON.parse(read("shared/outputNames.json"));
 
 // The bodies of every `@media (forced-colors: active) { … }` in a stylesheet.
 function forcedBlocks(css) {
@@ -103,6 +104,7 @@ test("what the congregation sees never takes the contrast theme", () => {
     // Every output page marks its document (App.jsx), the network's included.
     const app = read("src/App.jsx");
     assert.match(app, /classList\.toggle\('ks-output-doc', output\)/);
-    const outputs = app.match(/const TITLED = new Set\(\[([^\]]*)\]\)/)[1];
-    for (const s of NETWORK_SCREENS) assert.ok(outputs.includes(`'${s.path}'`), `${s.path} marks its document`);
+    assert.match(app, /const TITLED = new Set\(Object\.keys\(OUTPUT_NAMES\)\);/);
+    assert.match(app, /const output = TITLED\.has\(pathname\);/);
+    for (const s of NETWORK_SCREENS) assert.ok(OUTPUT_NAMES[s.path], `${s.path} marks its document`);
 });

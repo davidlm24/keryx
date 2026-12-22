@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SIZE_PRESETS, SIZE_CQW, SIZE_RANGE, sizeCqw, sizeValue, sizePreset, sizeLabel, sameSize, lineHeightOf } from "./textSize.js";
+import { SIZE_PRESETS, SIZE_CQW, SIZE_RANGE, sizeCqw, sizeValue, sizePreset, sizeLabel, sameSize, lineHeightOf, LINE_HEIGHTS } from "./textSize.js";
 
 test("the presets are today's six sizes, smallest first", () => {
     assert.deepEqual(SIZE_PRESETS.map(([k]) => k), ["xsmall", "small", "medium", "large", "xlarge", "xxlarge"]);
@@ -60,4 +60,20 @@ test("lineHeightOf: the old names, a number 0.9–2, normal otherwise", () => {
     assert.equal(lineHeightOf("1.6"), 1.6);
     assert.equal(lineHeightOf(0.5), 0.9);
     assert.equal(lineHeightOf(3), 2);
+});
+
+// DEZ-449: a phone or a TV with no Object.hasOwn (Safari before 15.4, Chrome
+// before 93) opened /Remote and the outputs to a black page.
+test("sizes read without Object.hasOwn, and a word every object has is no preset", () => {
+    const own = Object.hasOwn;
+    delete Object.hasOwn;
+    try {
+        assert.equal(sizeCqw("large"), 4.8);
+        assert.equal(sizeCqw("4,5"), 4.5);
+        assert.equal(lineHeightOf("tight"), LINE_HEIGHTS.tight);
+        for (const v of ["constructor", "toString", "__proto__", ""]) {
+            assert.equal(sizeCqw(v), 4.8, v);
+            assert.equal(lineHeightOf(v), LINE_HEIGHTS.normal, v);
+        }
+    } finally { Object.hasOwn = own; }
 });

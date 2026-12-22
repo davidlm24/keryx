@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, quizQuestions, textFromSlides, slidesFromEdit, materialSlides, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -58,7 +58,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (isNew || draft) return;
         const m = materials.find((x) => x.id === materialId);
         if (!m) return;
-        const d = { ...blankMaterial(null), ...m, slides: m.slides || [], quiz_questions: quizQuestions(m) };
+        const d = materialDraft(m);
         setDraft(d);
         orig.current = JSON.stringify(d);
     }, [materials, materialId, isNew, draft]);
@@ -85,7 +85,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });
             c.setPrev(stageFromMaterial(saved));
-            c.say("Material salvo · está na Prévia.");
+            c.say(["Material salvo · está na Prévia", leftOutSay(data)].filter(Boolean).join(" · ") + ".");
             orig.current = JSON.stringify(draft);
             onClose();
         } catch (err) { c.say(err?.message || "Não foi possível."); }

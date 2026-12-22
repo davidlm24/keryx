@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { normalizePref, outputLook } from "@/lib/outputPrefs";
 import { RAIL_VIEWS } from "@/lib/network/views";
+import { liveRead } from "@/lib/liveRead";
 
 // This output's settings (OutputPref, src/lib/outputPrefs.js) and the theme
 // they pick, kept current: Configurações changes them while the output is on
@@ -13,26 +14,16 @@ export function useOutputPref(path) {
 
     useEffect(() => {
         if (!path) { setRow(null); return undefined; }
-        let on = true;
-        const load = () => keryx.entities.OutputPref?.filter({ screen_path: path })
-            .then((rows) => { if (on) setRow(rows?.[0] || null); })
-            .catch(() => {});
-        load();
-        const off = keryx.entities.OutputPref?.subscribe?.((change) => { if (change?.data?.screen_path === path || change?.type === "delete") load(); });
-        return () => { on = false; off?.(); };
+        return liveRead(() => keryx.entities.OutputPref.filter({ screen_path: path }), (rows) => setRow(rows?.[0] || null),
+            (load) => keryx.entities.OutputPref.subscribe((change) => { if (change?.data?.screen_path === path || change?.type === "delete") load(); }));
     }, [path]);
 
     const pref = useMemo(() => normalizePref(row), [row]);
     const themeId = pref.themeId;
     useEffect(() => {
         if (!themeId) { setTheme(null); return undefined; }
-        let on = true;
-        const load = () => keryx.entities.ProjectionTheme.get(themeId)
-            .then((t) => { if (on) setTheme(t || null); })
-            .catch(() => { if (on) setTheme(null); });
-        load();
-        const off = keryx.entities.ProjectionTheme.subscribe?.((change) => { if (change?.data?.id === themeId) load(); });
-        return () => { on = false; off?.(); };
+        return liveRead(() => keryx.entities.ProjectionTheme.get(themeId), setTheme,
+            (load) => keryx.entities.ProjectionTheme.subscribe((change) => { if (change?.data?.id === themeId) load(); }));
     }, [themeId]);
 
     return { pref, theme };
@@ -42,15 +33,7 @@ export function useOutputPref(path) {
 // (the Prévia rail, the Saídas popover, Telas e saídas): list + subscribe.
 export function useOutputPrefRows() {
     const [rows, setRows] = useState([]);
-    useEffect(() => {
-        let on = true;
-        const load = () => keryx.entities.OutputPref?.list()
-            .then((r) => { if (on) setRows(r || []); })
-            .catch(() => {});
-        load();
-        const off = keryx.entities.OutputPref?.subscribe?.(() => load());
-        return () => { on = false; off?.(); };
-    }, []);
+    useEffect(() => liveRead(() => keryx.entities.OutputPref.list(), setRows, (load) => keryx.entities.OutputPref.subscribe(load)), []);
     return rows;
 }
 

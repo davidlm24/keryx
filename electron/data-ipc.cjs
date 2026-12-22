@@ -21,6 +21,7 @@
 //   keryx:live:get      invoke  -> live state snapshot (shared/live-state.mjs)
 //   keryx:live:call     invoke  { op, args } -> the new snapshot | { error }
 //   keryx:live-change   event   the whole snapshot, sent to every window after each change
+//                               (the outputs' without its history: snapshotFor in live.cjs)
 //   keryx:meter         send    { layer, url, duration } the length of the item an output
 //                               plays, relayed to the other windows (the console's seek bar)
 //   keryx:audio-level   send    a number 0..1: the level of the PC's sound output, measured by
@@ -35,6 +36,9 @@ const bibleFormats = require("./bibleFormats.cjs");
 const { createSystemFonts } = require("./systemFonts.cjs");
 const { importMedia, MAX_IMPORT_BYTES } = require("./mediaImport.cjs");
 const { createPackages } = require("./keryxPackage.cjs");
+const { dbMessage } = require("./db/dbErrors.cjs");
+const { sendToAll } = require("./broadcast.cjs");
+const { snapshotFor } = require("./live.cjs");
 
 function registerDataIpc({ store, outputs, system, network, sync, gerar = null, live, lyrics, youtube, bibleSetup = null, mediaDir, mediaBaseUrl, isTrustedSender, log }) {
     const reject = { error: { message: "Origem não autorizada.", status: 403 } };
@@ -47,7 +51,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
         } catch (err) {
             if (err && err.status) return { error: { message: err.message, status: err.status } };
             log(`[keryx-db] ${entity}.${op}: ${err && err.stack}`);
-            return { error: { message: `Erro na base de dados local: ${err && err.message}`, status: 500 } };
+            return { error: dbMessage(err) };
         }
     });
 
@@ -318,12 +322,12 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     });
 
     // Outputs are app windows too: they may report "this video ended".
-    ipcMain.handle("keryx:live:get", (event) => (isTrustedSender(event) ? { data: live.get() } : reject));
+    ipcMain.handle("keryx:live:get", (event) => (isTrustedSender(event) ? { data: snapshotFor(event.sender.getURL(), live.get()) } : reject));
     ipcMain.handle("keryx:live:call", (event, payload) => {
         if (!isTrustedSender(event)) return reject;
         const { op, args } = payload || {};
         try {
-            return { data: live.call(op, args) };
+            return { data: snapshotFor(event.sender.getURL(), live.call(op, args)) };
         } catch (err) {
             if (err && err.status) return { error: { message: err.message, status: err.status } };
             log(`[keryx-live] ${op}: ${err && err.stack}`);
@@ -332,11 +336,8 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     });
     // Same timing as db changes: after the caller's reply.
     live.onChange((snapshot) => {
-        setImmediate(() => {
-            for (const win of BrowserWindow.getAllWindows()) {
-                if (!win.isDestroyed()) win.webContents.send("keryx:live-change", snapshot);
-            }
-        });
+        // The outputs' without the history: asked per window, inside the send's own guard.
+        setImmediate(() => sendToAll(BrowserWindow.getAllWindows(), "keryx:live-change", (win) => snapshotFor(win.webContents.getURL(), snapshot), { log }));
     });
 
     // An output reports how long the item it plays is (for the console's
@@ -351,9 +352,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
             duration: payload.duration,
             url: typeof payload.url === "string" ? payload.url.slice(0, 2000) : "",
         };
-        for (const win of BrowserWindow.getAllWindows()) {
-            if (!win.isDestroyed() && win.webContents !== event.sender) win.webContents.send("keryx:meter", clean);
-        }
+        sendToAll(BrowserWindow.getAllWindows(), "keryx:meter", clean, { except: event.sender, log });
     });
 
     // The console measures the system output (its level meters) and, while a
@@ -363,9 +362,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     ipcMain.on("keryx:audio-level", (event, level) => {
         if (!isTrustedSender(event) || typeof level !== "number" || !Number.isFinite(level)) return;
         const clean = Math.min(1, Math.max(0, level));
-        for (const win of BrowserWindow.getAllWindows()) {
-            if (!win.isDestroyed() && win.webContents !== event.sender) win.webContents.send("keryx:audio-level", clean);
-        }
+        sendToAll(BrowserWindow.getAllWindows(), "keryx:audio-level", clean, { except: event.sender, log });
     });
 
     ipcMain.on("keryx:config", (event) => {
@@ -377,11 +374,7 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     // after the write's reply, as realtime did over the network, so a page
     // never sees the echo of its own write before its await returns.
     return store.onChange((change) => {
-        setImmediate(() => {
-            for (const win of BrowserWindow.getAllWindows()) {
-                if (!win.isDestroyed()) win.webContents.send("keryx:db-change", change);
-            }
-        });
+        setImmediate(() => sendToAll(BrowserWindow.getAllWindows(), "keryx:db-change", change, { log }));
     });
 }
 

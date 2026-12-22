@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const TOKENS = "docs/design-system/tokens.css";
-const { compileTokens, formatJson } = createRequire(import.meta.url)(path.join(root, "scripts/ds-tokens.cjs"));
+const { compileTokens, formatJson, plainMixes } = createRequire(import.meta.url)(path.join(root, "scripts/ds-tokens.cjs"));
 
 // file › selector › token: overrides on purpose, each with its reason.
 const OVERRIDES = {
@@ -91,10 +91,23 @@ test("tokens.css is what npm run ds:tokens writes from tokens.json", () => {
     assert.equal(read(TOKENS), compileTokens(json), "tokens.css is stale: run npm run ds:tokens");
     assert.equal(read("docs/design-system/tokens.json"), formatJson(json), "tokens.json left its layout: run npm run ds:tokens -- --format");
     const groups = [json.color, json.spacing, json.radius, json.shadow, json.timing, json.opacity, json.effect, json.type.scale, json.layer];
-    const expected = groups.flatMap((g) => g.tokens.map((t) => [`--${t.name}`, t.value]));
+    const plain = plainMixes(json);
+    const expected = groups.flatMap((g) => g.tokens.map((t) => [`--${t.name}`, plain(t.value)]));
     for (const [family, value] of Object.entries(json.type.families)) expected.push([`--font-${family}`, value]);
     for (const [name, value] of expected) assert.equal(tokens.get(name), value, `${name} in tokens.css`);
     assert.equal(tokens.size, expected.length, "tokens.css defines nothing tokens.json lacks");
+});
+
+// DEZ-455: color-mix is Chrome 111's and Safari 16.2's. On an older phone a
+// token made with it is nothing at all: the verse on air had no colour.
+test("tokens.css has no color-mix: the recipe is tokens.json's, the colour is worked out", () => {
+    assert.doesNotMatch(read(TOKENS), /color-mix/);
+    const plain = plainMixes({ color: { tokens: [{ name: "a", value: "#ff0000" }, { name: "b", value: "#00ff10" }] } });
+    assert.equal(plain("color-mix(in srgb, var(--a) 25%, var(--b))"), "#40bf0c");
+    assert.equal(plain("inset 0 0 0 1px color-mix(in srgb, var(--a) 75%, transparent), 0 2px 8px #0008"), "inset 0 0 0 1px #ff0000bf, 0 2px 8px #0008");
+    assert.equal(plain("var(--a)"), "var(--a)");
+    assert.throws(() => plain("color-mix(in oklab, var(--a), var(--b))"), /color-mix/, "a recipe it cannot read never ships as typed");
+    assert.throws(() => plain("color-mix(in srgb, var(--nada) 25%, transparent)"), /--nada/);
 });
 
 test("the native windows paint the tokens' grounds (main.cjs cannot read tokens.json)", () => {

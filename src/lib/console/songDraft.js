@@ -10,7 +10,7 @@
 // typed again, or a stanza deleted and brought back with Ctrl+Z, lost its
 // time without a word.
 import { linesLimit, reflowLyrics, slidesFromLyrics, sungLines } from "../songImport.js";
-import { remapMarks, placeMarks, sungKeys, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
+import { remapMarks, placeMarks, startsFromLines, sungKeys, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
 import { marksWithoutNames, withoutPartRows } from "../songParts.js";
 import { songBase, lineMarksOf, readsLyrics, rowsToLines, secondsOf, splitsAgain } from "./songMarks.js";
 
@@ -25,7 +25,7 @@ const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 export function openMarks(song) {
     const lyrics = unCR(song?.lyrics);
     const slides = songBase(song);
-    const starts = fitMarks(lineMarksOf(song, slides), lineCount(slides));
+    const starts = fitMarks(lineMarksOf(song), lineCount(slides));
     const secs = linesFromStarts(slides, secondsOf(song, slides));
     if (readsLyrics(slides, lyrics)) return { lyrics, starts, secs, firsts: slideFirstLines(slides), rows: null, lost: 0 };
     const onLines = rowsToLines(slides, lyrics, starts);
@@ -110,7 +110,13 @@ export function carryMarks(base, lyrics, lines = 0) {
 // holds (their lines counted without the names inside a stanza).
 export function draftToEdit(d) {
     if (d.marks) return { song: d.song, marks: d.marks, resplit: d.resplit };
-    if (!d.resplit && d.song?.slides?.length) return songToEdit({ ...d.song, line_starts: d.lineStarts, lines_per_slide: d.split });
+    if (!d.resplit && d.song?.slides?.length) {
+        // Its marks are the lines': the slides still carry the times of the
+        // last Salvar, which a stored song is read by (savedMarks).
+        const at = d.lineStarts?.length ? startsFromLines(d.song.slides, d.lineStarts) : null;
+        const slides = at ? d.song.slides.map((s, k) => ({ ...s, start: at[k] ?? undefined })) : d.song.slides;
+        return songToEdit({ ...d.song, slides, line_starts: d.lineStarts, lines_per_slide: d.split });
+    }
     const lyrics = unCR(d.song?.lyrics);
     const slides = slidesFromLyrics(lyrics, { lines: linesLimit(d.split) });
     const starts = fitMarks(marksWithoutNames(lyrics, d.lineStarts || []), lineCount(slides));

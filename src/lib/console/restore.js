@@ -30,7 +30,10 @@ export function restoreArgs(entry) {
 // it was, its volume rising over the pause fade (`fadeIn: true`, which
 // withTransitions turns into Ao pausar o som's ms), a list at its item. A
 // sound put back never stops another (Transições, one sound at a time:
-// `mix`) and comes back at the volume it had.
+// `mix`) and comes back at the volume it had. `kept`: the state a song's Fim
+// left, which takes only the song (audit DEZ-001): what is still on air there
+// (an aviso, a timer, a picture, another sound, Tela preta) is not started
+// again, and the song goes back `under` it.
 // -> [[op, args], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 function musicBack(a, endedAt) {
@@ -41,25 +44,29 @@ function musicBack(a, endedAt) {
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
 }
-export function undoEndOps(before, endedAt) {
+export function undoEndOps(before, endedAt, kept = null) {
     if (!before) return [];
     const ops = [];
+    const back = (layer) => before[layer] && !kept?.[layer];
+    const under = kept ? { under: true } : {};
     for (const layer of ["content", "media", "communication", "tool"]) {
-        if (!before[layer]) continue;
+        if (!back(layer)) continue;
         const op = restoreArgs({ layer, data: before[layer] });
+        op[1] = { ...op[1], ...under };
         // The song's own video starts again at its Início, not the file's 0.
         if (layer === "media" && op[0] === "media.show") op[1] = { ...op[1], ...startArgs(before.content?.starts, op[1].url) };
         ops.push(layer === "media" ? asItWas(op, before.media) : op);
     }
     const v = before.video;
-    if (v) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, ...startArgs(before.content?.starts, v.url) }], v));
+    if (back("video")) ops.push(asItWas(["video.show", { kind: v.kind, url: v.url, title: v.title, duration: v.duration, id: v.id, poster: v.poster, ...startArgs(before.content?.starts, v.url), ...under }], v));
     // A fundo musical never stopped (Esc leaves it): putting it back would restart it.
-    if (before.audio && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
-    if (ops.length && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);
+    if (back("audio") && !before.audio.bed) ops.push(musicBack(before.audio, endedAt));
+    if (ops.length && !kept && (before.screen === "black" || before.screen === "logo")) ops.push(["screen.set", { mode: before.screen }]);
     // Esc may have put the papel de parede on the Fundo: the one the item was
     // shown over comes back first (not while the padlock holds the Fundo).
     const held = (before.lockedLayers || []).includes("background");
-    if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(before.defaultBackground)) {
+    const now = kept ? kept.background : before.defaultBackground;
+    if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(now)) {
         ops.unshift(before.background ? ["background.set", { ...before.background }] : ["background.clear", {}]);
     }
     return ops;

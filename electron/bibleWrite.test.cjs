@@ -66,6 +66,13 @@ test("a reinstall that fails leaves the edition that worked, whole", async () =>
     assert.deepEqual(s.countBy("BibleVerse", "version"), { NVI: WHOLE }, "nothing of the new one stays behind");
 });
 
+test("a disk with no room is said in pt-BR, as every other write of the store", async () => {
+    const s = fresh();
+    const refuses = { ...s, importRows: () => { throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); } };
+    await assert.rejects(installFromSource(refuses, "NVI", answer(whole("um"))), (err) => err.status === 507 && /^Falta espaço no disco/.test(err.message));
+    assert.deepEqual(installedVersions(s), {});
+});
+
 test("KERYX closed in the middle: a part of an edition is never one, and the next launch clears it", async () => {
     const s = fresh();
     const w = watched(s, { failAt: 20, dead: true });

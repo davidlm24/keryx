@@ -286,6 +286,9 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
     // This window's errors into the daily log (src/lib/rendererLog.js; main
     // limits and writes them, electron/rendererLog.cjs).
     log: (entry) => ipcRenderer.send("keryx:log", entry),
+    // An output's page (or the sound engine's) threw while drawing, how many
+    // times in a row; 0: it draws again (src/lib/screenGuard.js).
+    screenFailed: (times) => ipcRenderer.send("keryx:screen-failed", times),
     system: {
         call: (op, args) => ipcRenderer.invoke("keryx:system", { op, args }),
         onUpdate(listener) {

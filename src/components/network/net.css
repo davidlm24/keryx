@@ -93,3 +93,8 @@ html.ks-net .ks-stage > .ks-alert-layer { position: absolute; }
 .net-tap b { font-size: max(18px, 3.2vmin); font-weight: 600; letter-spacing: .01em; opacity: .9; }
 
 .ns-part { opacity: .75; font-style: italic; }
+
+/* No color-mix (Chrome before 111, Safari before 16.2): plain grounds. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+    .net-reconnect, .ns-trans { background: var(--bg-1); }
+}

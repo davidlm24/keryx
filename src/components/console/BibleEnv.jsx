@@ -22,7 +22,7 @@ import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/console/stage";
 import { restoreArgs } from "@/lib/console/restore";
-import { backFromBible, backLabel } from "@/lib/console/bibleBack";
+import { backFromBible, backLabel, backToVideo } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, referenceNums, notePassage, copyText, missingWords, verseStep, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
 import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
@@ -748,6 +748,11 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // Console.jsx keeps it): each is built here apart from its place.
     // What the passage on air covered (bibleBack.js), to go back to.
     const back = backFromBible(c.cur);
+    const goBack = async () => {
+        const ops = backToVideo(c.cur, back);
+        if (!ops) { onSend(stageFromHistory(back, restoreArgs)); return; }
+        try { for (const [op, args] of ops) await c.liveOp(op, args); } catch { /* liveOp said why */ }
+    };
     const modules = {
         books: (
             <Panel className="bpick-books" title="Livros" actions={<>
@@ -895,7 +900,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     <div className="bback" role="group" aria-label="Voltar ao que estava no ar antes">
                         <Icon name="undo" />
                         <span className="bback-t" title={backLabel(back)}><span className="k">Antes:</span> {backLabel(back)}</span>
-                        <Btn small kind="outline" disabled={c.locked} onClick={() => onSend(stageFromHistory(back, restoreArgs))} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
+                        <Btn small kind="outline" disabled={c.locked} onClick={goBack} title={c.locked ? "Telas travadas · destrave em Saídas" : `Volta ao ar: ${backLabel(back)}`}>Voltar</Btn>
                     </div>
                 )}
                 <div className="kx-panel-h bsel-h">

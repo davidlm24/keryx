@@ -1,7 +1,8 @@
 // node --test shared/syncDuplicates.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { duplicateSongs, songKey, pairKey, keepPairs, mergePlan } from "./syncDuplicates.mjs";
+import { duplicateSongs, songKey, pairKey, keepPairs, mergePlan, mergeText } from "./syncDuplicates.mjs";
+import { isChordToken } from "../src/lib/chords.js";
 
 const song = (id, title, lyrics, updated = "2026-10-01T00:00:00.000Z") => ({ id, title, lyrics, updated_date: updated });
 
@@ -51,10 +52,123 @@ test("Juntar em uma: the newest stays; setlists, templates and history point at 
             { id: "t3", items: null },
         ],
         history: [{ id: "h1", song_id: "old" }, { id: "h2", song_id: "outra" }],
+        messages: [{ id: "m1", songId: "old" }, { id: "m2", songId: null }],
     });
     assert.equal(plan.keep.id, "new");
     assert.deepEqual(plan.remove, ["old"]);
     assert.deepEqual(plan.items, [{ id: "i1", patch: { contentId: "new" } }]);
     assert.deepEqual(plan.templates, [{ id: "t1", patch: { items: [{ type: "SONG", contentId: "new", title: "Hino" }, { type: "TEXT", title: "Avisos" }] } }]);
     assert.deepEqual(plan.history, [{ id: "h1", patch: { song_id: "new" } }]);
+    assert.deepEqual(plan.messages, [{ id: "m1", patch: { songId: "new" } }], "a pedido of the Equipe too");
+    assert.equal(plan.patch, null, "nothing the other had that this one lacks");
+    assert.deepEqual(plan.lost, []);
+    assert.equal(mergeText(plan, "01/10"), "Fica a mais recente (01/10). As setlists e os modelos de culto passam a usar ela, e a outra cópia é excluída.");
+});
+
+test("a chord inside a word is set aside too; a part's name is not glued to the words around it", () => {
+    assert.equal(songKey(song("a", "Hino", "Primeira linha\nSegunda")), songKey(song("b", "Hino", "Pri[G]mei[D/F#]ra li[Am7][G]nha\n[C]Segunda")));
+    assert.equal(songKey(song("a", "Hino", "uma\nduas")), songKey(song("b", "Hino", "[Estrofe 1]\numa\n[Refrão]\nduas")));
+    assert.notEqual(songKey(song("a", "Hino", "umaduas")), songKey(song("b", "Hino", "uma\n[Refrão]\nduas")));
+});
+
+const complete = {
+    ...song("full", "Hino", "[G]Uma linha\n[D]outra linha", "2026-12-10T00:00:00.000Z"),
+    slides: [{ text: "Uma linha", chorded: "[G]Uma linha", start: 4.5 }, { text: "outra linha", chorded: "[D]outra linha", start: 9 }],
+    line_starts: [4.5, 9],
+    lines_per_slide: 1,
+    audio_url: "keryx-media://playback.mp3",
+    follow_mode: "marks",
+    start_at: 1.2,
+    end_at: 180,
+    end_fade: 2,
+    duration: 200,
+    song_key: "G",
+    bpm: 72,
+    musician_notes: "Entrar no violão",
+    is_favorite: true,
+    play_count: 3,
+    last_played_at: "2026-12-06T22:00:00.000Z",
+};
+const plain = { ...song("plain", "Hino", "Uma linha outra linha", "2026-12-20T00:00:00.000Z"), slides: [{ text: "Uma linha outra linha" }], artist: "Coral", play_count: 2, last_played_at: "2026-12-20T00:00:00.000Z", is_favorite: false };
+
+test("the copy that stays takes what only the other had: chords, marks, playback, notes", () => {
+    const [group] = duplicateSongs([complete, plain]);
+    const plan = mergePlan(group);
+    assert.equal(plan.keep.id, "plain", "the rule of always: the most recent stays");
+    const after = { ...plain, ...plan.patch };
+    for (const f of ["lyrics", "slides", "line_starts", "lines_per_slide", "audio_url", "follow_mode", "start_at", "end_at", "end_fade", "duration", "song_key", "bpm", "musician_notes"]) assert.deepEqual(after[f], complete[f], f);
+    assert.equal(after.artist, "Coral");
+    assert.equal(after.is_favorite, true);
+    assert.equal(after.play_count, 5);
+    assert.equal(after.last_played_at, plain.last_played_at);
+    assert.deepEqual(plan.lost, []);
+    assert.equal(mergeText(plan, "20/12"), "Fica a mais recente (20/12), com a cifra, os tempos marcados, o playback, as notas para os músicos e o tom da outra. As setlists e os modelos de culto passam a usar ela, e a outra cópia é excluída.");
+});
+
+test("marks never go with another file nor with lyrics split another way; what is left behind is said", () => {
+    const other = { ...plain, audio_url: "keryx-media://outro.mp3", lyrics: "Uma linha\n\noutra linha", line_starts: [2, 6], slides: [{ text: "Uma linha", start: 2 }, { text: "outra linha", start: 6 }], follow_mode: "marks", musician_notes: "Entrar no piano" };
+    const plan = mergePlan(duplicateSongs([complete, other])[0]);
+    const after = { ...other, ...plan.patch };
+    // The complete one also has the chords: its lyrics, marks and file, whole.
+    assert.deepEqual([after.lyrics, after.line_starts, after.audio_url], [complete.lyrics, complete.line_starts, complete.audio_url]);
+    assert.equal(after.musician_notes, "Entrar no piano", "what the kept one has stays");
+    assert.deepEqual(plan.lost, ["marks", "audio", "notes"]);
+    assert.match(mergeText(plan, "20/12"), / Não ficam: outros tempos marcados, outro playback e outras notas para os músicos\.$/);
+
+    // As complete as each other: the most recent keeps its own.
+    const plan2 = mergePlan(duplicateSongs([{ ...complete, lyrics: "Uma linha\noutra linha", slides: [], song_key: "", bpm: null }, other])[0]);
+    const after2 = { ...other, ...plan2.patch };
+    assert.deepEqual([after2.lyrics, after2.line_starts, after2.audio_url], [other.lyrics, other.line_starts, other.audio_url]);
+});
+
+test("chords in one and a playback with no marks in the other: both stay", () => {
+    const chords = song("c", "Hino", "[G]Uma linha\n[D]outra linha", "2026-01-01T00:00:00.000Z");
+    const sound = { ...song("s", "Hino", "Uma linha\noutra linha", "2026-02-01T00:00:00.000Z"), audio_url: "keryx-media://playback.mp3", end_at: 100 };
+    const plan = mergePlan(duplicateSongs([chords, sound])[0]);
+    const after = { ...sound, ...plan.patch };
+    assert.equal(after.lyrics, chords.lyrics);
+    assert.equal(after.audio_url, sound.audio_url);
+    assert.equal(after.end_at, 100);
+    assert.deepEqual(plan.lost, []);
+});
+
+test("marks whose copy has no playback never take away the one the others have", () => {
+    const marked = { ...complete, audio_url: "", start_at: null, end_at: null, end_fade: null };
+    const sound = { ...plain, audio_url: "keryx-media://playback.mp3", start_at: 2, end_at: 170, duration: 190, follow_mode: "" };
+    const plan = mergePlan(duplicateSongs([marked, sound])[0]);
+    const after = { ...sound, ...plan.patch };
+    assert.deepEqual([after.lyrics, after.line_starts, after.follow_mode], [complete.lyrics, complete.line_starts, "marks"]);
+    assert.deepEqual([after.audio_url, after.start_at, after.end_at, after.duration], [sound.audio_url, 2, 170, 190], "as when the playback of a song is swapped: the marks stay");
+    assert.deepEqual(plan.lost, []);
+});
+
+test("times the slides no longer have (taken off by an older KERYX) are not marks", () => {
+    const stale = { ...song("o", "Hino", "Uma linha\noutra linha", "2026-01-01T00:00:00.000Z"), slides: [{ text: "Uma linha" }, { text: "outra linha" }], line_starts: [4.5, 9], lines_per_slide: 1 };
+    const newer = song("n", "Hino", "Uma linha\noutra linha", "2026-02-01T00:00:00.000Z");
+    const plan = mergePlan(duplicateSongs([stale, newer])[0]);
+    assert.equal(plan.patch, null);
+    assert.deepEqual(plan.lost, []);
+});
+
+test("the length the kept copy had stays when the other's lyrics come without one", () => {
+    const chords = song("c", "Hino", "[G]Uma linha\n[D]outra linha", "2026-01-01T00:00:00.000Z");
+    const timed = { ...song("t", "Hino", "Uma linha\noutra linha", "2026-02-01T00:00:00.000Z"), duration: 240 };
+    const plan = mergePlan(duplicateSongs([chords, timed])[0]);
+    assert.deepEqual(plan.patch, { lyrics: chords.lyrics });
+});
+
+test("a chord is what src/lib/chords.js says it is", () => {
+    for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
+        const older = song("o", "Hino", `[${token}] letra`, "2026-01-01T00:00:00.000Z");
+        const plan = mergePlan({ songs: [older, song("n", "Hino", "letra", "2026-02-01T00:00:00.000Z")] });
+        assert.equal(Boolean(plan.patch), isChordToken(token), token);
+    }
+});
+
+test("three copies: everything they add, told as of the others", () => {
+    const third = { ...song("t", "Hino", "Uma linha\noutra linha", "2026-01-01T00:00:00.000Z"), ccli_number: "123", chords: "G D" };
+    const plan = mergePlan(duplicateSongs([complete, plain, third])[0]);
+    assert.equal(plan.patch.ccli_number, "123");
+    assert.equal(plan.patch.chords, "G D");
+    assert.match(mergeText(plan, "20/12"), / das outras\. As setlists e os modelos de culto passam a usar ela, e as outras 2 cópias são excluídas\.$/);
 });

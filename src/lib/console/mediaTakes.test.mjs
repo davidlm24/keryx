@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     takesOf, hasTakes, defaultTake, takeFor, filesOfMedia, mediaOfFile, withTake, takeLabel, takesCount, takesTip,
-    semitonesBetween, contentInKey, songForTake, guessTake, addTake, setTake, setDefaultTake, removeTake, TAKE_KEYS,
+    semitonesBetween, contentInKey, songForTake, guessTake, addTake, setTake, setDefaultTake, removeTake, TAKE_KEYS, takesHere, settledTakes,
 } from "./mediaTakes.js";
 
 const G = { id: "g", key: "G", vocal: "back", file_url: "keryx-media://g.mp3", duration: 276 };
@@ -40,6 +40,27 @@ test("a take whose file is not here is missing, whatever the default's", () => {
     const here = { ...row, missing: false, takes: [G, A, { ...Ano, missing: true }] };
     assert.equal(withTake(here, "a2").missing, true);
     assert.equal(withTake({ ...row, missing: true, takes: [G, { ...A, missing: false }, Ano] }, "a").missing, false);
+});
+
+test("takesHere: whether each version's file is here, whatever else is in the list (DEZ-152)", () => {
+    const none = new Set();
+    assert.equal(takesHere(plain, {}, none), null);
+    assert.equal(takesHere(row, undefined, none), null, "nothing known yet: the row's own");
+    const info = { [G.file_url]: { exists: true, size: 5 }, [A.file_url]: { exists: false, size: 0 } };
+    assert.deepEqual(takesHere(row, info, new Set([Ano.file_url])), [{ ...G, missing: false, size: 5 }, { ...A, missing: true, size: 0 }, { ...Ano, missing: true, syncing: true }]);
+    for (const takes of [[null, G], ["x", G, {}, { id: "sem" }]]) assert.deepEqual(takesHere({ ...row, takes }, info, none), [{ ...G, missing: false, size: 5 }], JSON.stringify(takes));
+    for (const takes of ["x", { a: 1 }, 5, [null]]) assert.equal(takesHere({ ...row, takes }, info, none), null);
+});
+
+test("settledTakes: only the versions with a file, the default among them (DEZ-152)", () => {
+    assert.deepEqual(settledTakes(row), { takes: [G, A, Ano], take_id: "g" });
+    assert.deepEqual(settledTakes({ ...row, takes: [null, "x", { ...G, missing: true, size: 3 }, A, { ...Ano, file_url: "" }] }), { takes: [G, A], take_id: "g" });
+    // The default did not come: the first one left takes its place.
+    assert.deepEqual(settledTakes({ ...row, file_url: "", takes: [{ ...G, file_url: "" }, A, Ano] }), { takes: [A, Ano], take_id: "a", file_url: A.file_url, duration: 276 });
+    // One left: a plain row on that file.
+    assert.deepEqual(settledTakes({ ...row, file_url: "", takes: [{ ...G, file_url: "" }, A] }), { takes: [], take_id: "", file_url: A.file_url, duration: 276 });
+    assert.deepEqual(settledTakes({ ...row, takes: [G] }), { takes: [], take_id: "" });
+    assert.deepEqual(settledTakes({ ...plain, takes: "x", take_id: "nada" }), { takes: [], take_id: "" });
 });
 
 test("every file of the row finds the row", () => {
