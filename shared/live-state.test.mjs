@@ -142,6 +142,20 @@ test("playbackPlan: how a video element follows the shared position", () => {
     assert.deepEqual(playbackPlan({ currentTime: 0, paused: true, ended: false, duration: NaN }, pb, T0), { volume: 0.5, seek: 10, play: true }, "unknown duration");
 });
 
+// The same element stays (or comes back from the pool) when the same file is
+// sent again: it waited for the next sync, 2 s of silence (audit DEZ-100).
+test("playbackPlan: a file that ended and starts again plays at once", () => {
+    const over = { currentTime: 180, paused: true, ended: true, duration: 180 };
+    const pb = (position) => ({ paused: false, position, at: T0, volume: 1 });
+    const plan = (position, now = T0) => playbackPlan(over, pb(position), now);
+    assert.deepEqual(plan(0), { volume: 1, seek: 0, play: true }, "sent again, or a list of one");
+    assert.deepEqual(plan(30), { volume: 1, seek: 30, play: true }, "the bar dragged back");
+    // Over is over: past the end, or as near it as the drift left alone.
+    assert.deepEqual(plan(0, T0 + 200_000), { volume: 1 });
+    assert.deepEqual(plan(179), { volume: 1 });
+    assert.equal(playbackPlan(over, { ...pb(30), paused: true }, T0).play, undefined);
+});
+
 test("playlists advance once even when several outputs report the same end", () => {
     let s = run([["media.playlist", { items: [{ kind: "image", url: "a" }, { kind: "video", url: "b" }], index: 0 }]]);
     s = applyOp(s, "media.advance", { fromIndex: 0 }, T0 + 5000);

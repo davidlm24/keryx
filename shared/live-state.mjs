@@ -1428,7 +1428,9 @@ export function playbackPlan(el, playback, now, { loop = false, tolerance = 1.5 
     else if (!loop && !el.currentTime && playback.position > 0) plan.seek = playback.position;
     if (playback.paused) {
         if (!el.paused && !fadingOut(playback, now)) plan.pause = true;
-    } else if (el.paused && !finished && !(el.ended && !loop)) {
+    } else if (el.paused && !finished && (loop || !el.ended || plan.seek !== undefined)) {
+        // One that ended plays again only when it is taken back (a seek):
+        // the same file sent again, the bar dragged back.
         plan.play = true;
     }
     return plan;
