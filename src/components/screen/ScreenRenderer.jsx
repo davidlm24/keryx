@@ -25,7 +25,7 @@ const ActivityView = lazy(() => import("./ActivityView"));
 import { useContentFit, watchFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";
-import { screenExitMs } from "@/lib/exitFade";
+import { screenExitMs, bgOf } from "@/lib/exitFade";
 import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLook.mjs";
 
 // The projected screen as a pure function of a live-state document (or a
@@ -145,7 +145,7 @@ function bgKey(state, layer) {
     // A presentation draws on black, as a picture of the Mídia (Background).
     if (layer === "media" || isPresentation(state, layer)) return "black";
     const hidden = layerHidden(state, "background");
-    if (layer === "none") return state.background && !hidden ? `fundo:${JSON.stringify(state.background)}` : `idle:${state.idle}:${state.idleUrl}:${state.idleDim}:${state.idleBlur}:${JSON.stringify(state.idleLook ?? null)}`;
+    if (layer === "none") return state.background && !hidden ? `fundo:${bgOf(state)}` : `idle:${state.idle}:${state.idleUrl}:${state.idleDim}:${state.idleBlur}:${JSON.stringify(state.idleLook ?? null)}`;
     if (hidden && layer === "content") return "black";
     const cs = layer === "content" ? slideStyle(state.content) : null;
     const own = layer === "content" ? (layerLocked(state, "background") ? null : cs.background_image || cs.background_color)
@@ -153,7 +153,7 @@ function bgKey(state, layer) {
         : (state.communication.item.background_image || state.communication.item.background_color);
     if (own) return `own:${own}:${cs?.background_dim ?? ""}:${cs?.background_blur ?? ""}`;
     if (hidden || layer === "communication") return "black";
-    return state.background ? `fundo:${JSON.stringify(state.background)}` : "default";
+    return state.background ? `fundo:${bgOf(state)}` : "default";
 }
 
 // Nothing on air: the operator's wallpaper (cover, no logo over it: it was

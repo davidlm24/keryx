@@ -22,7 +22,10 @@ export function leavingMs(next, layer, item) {
     return e ? Math.max(0, e.until - e.at) : 0;
 }
 
-const bgOf = (s) => JSON.stringify(s?.background ?? null);
+// The Fundo as it is drawn: its name (title) apart. The same clip or generator
+// as the culto's papel de parede and as a song's theme is one Fundo on the
+// screen, so it neither fades nor starts over in the ghost (DEZ-205).
+export const bgOf = (s) => JSON.stringify({ ...s?.background, title: "" });
 
 // Which item a main layer holds: a new one replaces it (Rodada G5), moving
 // its slide or its volume does not.
