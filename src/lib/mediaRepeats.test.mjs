@@ -40,6 +40,10 @@ test("a file that is already a version of a playback is in the Mídia too", () =
     // One saved before the name was kept: its exact size alone.
     assert.deepEqual(look(file("Santo Bb.mp3", 300), file("Outra.mp3", 301), file("Vazio.mp3", 0)), [["Outra.mp3", "Vazio.mp3"], [["Santo Bb.mp3", "s", "size"]]]);
     assert.deepEqual(look(file("Santo.mp3", 100)), [[], [["Santo.mp3", "s", undefined]]], "the row itself, as always");
+    // Every key of a playback is as long, so as big: a name in another key is a new version, not the one here.
+    const wav = row("w", "Santo", "audio", 900, { take_id: "g", file_url: "keryx-media://g.wav", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.wav", size: 900 }, { id: "c", key: "C#", file_url: "keryx-media://c.wav", size: 900 }] });
+    const found = (name) => repeatedFiles([file(name, 900)], [wav], () => "audio").repeated.map((r) => r.version);
+    assert.deepEqual([found("Santo - Bb.wav"), found("Santo - G.wav"), found("Santo - Db.wav"), found("Playback do Santo.wav")], [[], ["size"], ["size"], ["size"]]);
     // A row's own name wins over a version found by its size alone.
     const other = row("o", "Hino", "audio", 300);
     assert.equal(repeatedFiles([file("Hino.mp3", 300)], [santo, other], kind).repeated[0].row.id, "o");

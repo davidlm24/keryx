@@ -7,7 +7,7 @@
 // no backgrounds — Trazer da Mídia copies a row there on purpose — and no
 // fonts).
 import { getYouTubeId } from "../utils/youtube.js";
-import { takesOf } from "./console/mediaTakes.js";
+import { takesOf, guessTake, semitonesBetween } from "./console/mediaTakes.js";
 
 // Names compared without accents, case or the spaces around them.
 export const foldName = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
@@ -20,7 +20,9 @@ export const titleOfFile = (file) => String(file?.name || "").replace(/\.[^.]+$/
 // the same file in one pick repeat too: the first goes in.
 // A file that is a version of a playback (mediaTakes.js) is there too, by
 // the name it came with and its size; one kept with no name (before
-// 2026-12-22), by its exact size alone. `version`: "name" | "size".
+// 2026-12-22), by its exact size alone — but not when the file's name says
+// another key: the keys of one playback are often as long, so as big (a .wav
+// always). `version`: "name" | "size".
 //   -> { fresh: [file], repeated: [{ file, row, version? }] }  (row null: repeated within the pick)
 export function repeatedFiles(files, media, typeOf) {
     const rows = (media || []).filter((m) => m && !getYouTubeId(m.file_url));
@@ -30,9 +32,9 @@ export function repeatedFiles(files, media, typeOf) {
     // Only videos and audios have versions, and they mix: an audio's may be an mp4, for its sound.
     const versionOf = (me, how) => (me.type === "audio" || me.type === "video") && rows.find((m) => takesOf(m).some((t) => (how === "name"
         ? t.title && same(me, { type: me.type, title: t.title, size: t.size })
-        : !t.title && me.size > 0 && t.size === me.size)));
+        : !t.title && me.size > 0 && t.size === me.size && !semitonesBetween(guessTake(me.name).key, t.key))));
     for (const file of Array.from(files || [])) {
-        const me = { type: typeOf(file), title: titleOfFile(file), size: file.size };
+        const me = { type: typeOf(file), title: titleOfFile(file), size: file.size, name: file.name };
         const row = rows.find((m) => same(me, { type: m.type, title: m.title, size: m.size }));
         if (row) { repeated.push({ file, row }); continue; }
         const version = ["name", "size"].find((how) => versionOf(me, how));
