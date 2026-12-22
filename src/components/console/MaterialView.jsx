@@ -19,7 +19,7 @@ import { useRowFollow } from "./useRowFollow";
 import { useFileCopies } from "./useFileCopies";
 import { useDraftQuestion } from "./useDraftRecovery";
 import { songRevision } from "@/lib/console/songRevision";
-import { saveRow, changedFields, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
+import { saveRow, changedFields, draftOver, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { deleteSeveral } from "./bulkActions";
 
 const EMPTY = [];
@@ -54,12 +54,14 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const was = useRef(draft);
     // A new material seeded with the class it came from, once the classes load.
     useEffect(() => {
-        if (!isNew || !classId || draft?.class_id || changedFields(was.current, draft).length) return;
+        const from = was.current;
+        if (!isNew || !classId || from.class_id) return;
         const k = classes.find((x) => x.id === classId);
         if (!k) return;
         was.current = blankMaterial(k);
-        change(() => was.current);
-    }, [classes, classId, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
+        // What was typed before the classes came stays, and gets the class too.
+        change((d) => draftOver(from, d, was.current));
+    }, [classes, classId, isNew]);
     // An existing one: the row as the list has it (realtime keeps it fresh).
     const adopt = (m) => { was.current = materialDraft(m); change(() => was.current); setSlidesText(null); };
     useEffect(() => {

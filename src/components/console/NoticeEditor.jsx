@@ -6,7 +6,7 @@ import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, useUnloadGuard } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { NOTICE_TYPES, newNotice } from "@/lib/console/notice";
-import { noticeFields, noticeRow, NOTICE_GROUPS, sequenceFile, unknownLengths, withLengths } from "@/lib/console/noticeDraft";
+import { noticeFields, noticeRow, NOTICE_GROUPS, withClip, sequenceFile, unknownLengths, withLengths } from "@/lib/console/noticeDraft";
 import { saveRow, changedFields, draftOver, movedQuestion, goneQuestion } from "@/lib/console/rowSave";
 import { mediaLength } from "@/lib/mediaLength";
 import { parseDuration, formatDuration } from "@/lib/songImport";
@@ -182,8 +182,9 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     };
     const fileChosen = (file) => {
         const kind = fileKind.current;
+        const had = draftRef.current.files;
         copies.copy(file, async (url) => {
-            if (kind === "video") set({ background_video: url, files: [] });
+            if (kind === "video") change((d) => withClip(d, url, had));
             else if (kind === "audio") set({ background_audio: url });
             else {
                 const type = file.type.startsWith("video/") ? "video" : "image";

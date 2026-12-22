@@ -1,7 +1,7 @@
 // node --test src/lib/console/noticeDraft.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { noticeFields, noticeRow, sequenceFile, unknownLengths, withLengths } from "./noticeDraft.js";
+import { noticeFields, noticeRow, withClip, sequenceFile, unknownLengths, withLengths } from "./noticeDraft.js";
 import { fileAt } from "./notice.js";
 import { draftOver } from "./rowSave.js";
 
@@ -25,6 +25,16 @@ test("the avisos saved with every clip at 5 s get its real length; the rest stay
     assert.equal(withLengths(files, { "a.mp4": 5, "c.mp4": 0, "d.mp4": 15 }), files);
     assert.deepEqual(unknownLengths(undefined), []);
     assert.deepEqual(withLengths(null, {}), []);
+});
+
+test("a background clip whose copy ends leaves the files put in the Sequência meanwhile (DEZ-164)", () => {
+    const old = [{ url: "a.jpg", type: "image", duration: 5 }];
+    const d = { background_video: "", files: old };
+    assert.deepEqual(withClip(d, "c.mp4"), { background_video: "c.mp4", files: [] }, "chosen now: it takes the sequence's place");
+    assert.deepEqual(withClip({ ...d, files: [...old] }, "c.mp4", old).files, [], "nothing put there meanwhile");
+    const more = [...old, { url: "b.jpg", type: "image", duration: 5 }];
+    assert.deepEqual(withClip({ ...d, files: more }, "c.mp4", old), { background_video: "c.mp4", files: more });
+    assert.deepEqual(withClip({ background_video: "" }, "c.mp4", undefined).files, []);
 });
 
 test("the title follows the text once the two sides are joined", () => {

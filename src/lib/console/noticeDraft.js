@@ -2,6 +2,7 @@
 // as a draft, what Salvar derives, and the files of its Sequência. Pure,
 // tested (noticeDraft.test.mjs). Console only (notice.js is the screens' too).
 import { newNotice, noticeLabel } from "./notice.js";
+import { sameValue } from "./rowSave.js";
 
 export const FIELDS = ["type", "title", "text", "subtext", "duration", "text_color", "text_color_2", "font_size", "font_family", "text_effect", "text_position_h", "text_position_v", "show_logo", "logo_position", "sound_alert", "background_image", "background_color", "background_video", "background_audio", "files"];
 export const pickFields = (row) => Object.fromEntries(FIELDS.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
@@ -14,6 +15,11 @@ export function noticeRow(draft) {
     const title = (d.text || "").trim() || (d.subtext || "").trim().slice(0, 60) || noticeLabel(d.type);
     return { ...d, title, duration: Math.max(0, Number(d.duration) || 0) };
 }
+
+// A clip as the background takes the sequence's place. `had`: the sequence as
+// its copy started — files put there while it was being copied stay (they are
+// what plays), never lost without a word (DEZ-164).
+export const withClip = (d, url, had = d.files) => ({ ...d, background_video: url, ...(sameValue(d.files || [], had || []) ? { files: [] } : {}) });
 
 // One file of the Sequência: a picture stays 5 s (its own field changes it), a
 // clip its whole length — left out while it is not known, so the screens give

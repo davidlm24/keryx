@@ -35,6 +35,7 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
         return () => { window.removeEventListener("pagehide", drafts.flush); drafts.flush(); };
     }, [drafts]);
     const resolve = (take) => {
+        if (!offer) return; // the window that was writing it saved it meanwhile
         if (take && restore(offer.data, offer) === false) return;
         try {
             // Another window may still be editing this draft.
