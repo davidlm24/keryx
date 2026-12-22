@@ -9,13 +9,16 @@
 // ("confira"), `before` the marks there were (Desfazer).
 import { mediaIcon, mmss } from "./libraryRows.js";
 import { getYouTubeId } from "../../utils/youtube.js";
+import { MAX_SOUND_S } from "./waveform.js";
 
 const isMark = (v) => Number.isFinite(v);
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 // A file KERYX can hear (decode): a file of the computer, never a YouTube
-// link that was not downloaded, nor the live clock.
-export const hearable = (url) => Boolean(url) && !getYouTubeId(String(url));
+// link that was not downloaded, nor the live clock, nor one of an hour (by its
+// length in the Mídia's `rows`; readSound measures the ones with none).
+const longRow = (url, rows) => (rows || []).some((m) => (m.file_url === url ? m.duration : (m.takes || []).find((t) => t.file_url === url)?.duration) > MAX_SOUND_S);
+export const hearable = (url, rows = []) => Boolean(url) && !getYouTubeId(String(url)) && !longRow(url, rows);
 
 // The name a file goes by on the page: its Mídia title, else its file name.
 export function fileName(url, media = []) {
@@ -28,7 +31,7 @@ export function fileName(url, media = []) {
 // The dialog's list: the Mídia's videos and audios (tab "all" | "video" |
 // "audio", searched without accents), each with why it cannot be the
 // reference (`off`): the song's own file, a YouTube link, a file that is
-// not here. The ones that can come first, and among them the ones named
+// not here, one too long to be heard whole. The ones that can come first, and among them the ones named
 // like the song (`prefer`: its title), so the one chosen at first is
 // likely the recording the marks were made against.
 // -> [{ id, row, title, sub, icon, off }]
@@ -43,7 +46,8 @@ export function refRows(media, { current = "", tab = "all", query = "", prefer =
             : getYouTubeId(String(m.file_url || "")) ? "link do YouTube · baixe para a Mídia"
             : m.missing ? "o arquivo não está neste computador"
             : m.syncing ? "o arquivo ainda está chegando"
-            : !m.file_url ? "sem arquivo" : "";
+            : !m.file_url ? "sem arquivo"
+            : m.duration > MAX_SOUND_S ? "longo demais para comparar" : "";
         const sub = [m.duration > 0 ? mmss(m.duration) : "", m.category || ""].filter(Boolean).join(" · ");
         return { id: m.id, row: m, title: m.title || "Sem título", sub, icon: mediaIcon(m), off, like: Boolean(like) && fold(m.title).includes(like) };
     }).sort((a, b) => (Boolean(a.off) - Boolean(b.off)) || (b.like - a.like)).slice(0, limit);
@@ -130,9 +134,10 @@ export const runWords = (progress, from, play, door = "swap") => ({
 });
 
 // Why "De outra gravação da Mídia…" cannot run on this page (or "").
-export function otherWhy({ media, slides }) {
+export function otherWhy({ media, slides, rows = [] }) {
     if (!slides) return "Escreva a letra no editor primeiro";
     if (!media) return "Escolha o vídeo ou playback primeiro";
     if (!hearable(media)) return "O KERYX não ouve um link do YouTube: baixe-o para a Mídia";
+    if (!hearable(media, rows)) return "Este arquivo é longo demais para comparar";
     return "";
 }

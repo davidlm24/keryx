@@ -33,6 +33,19 @@ test("refRows: videos and audios, the song's own file, YouTube and a missing fil
     assert.equal(refRows(more, { current: media[1].file_url, prefer: "Graça que alcança" })[0].id, "a");
 });
 
+test("a recording of an hour is never heard whole: off in the list, no offer, its reason (DEZ-129)", () => {
+    const service = { id: "s", type: "video", title: "Culto de domingo", file_url: "http://127.0.0.1:7700/media/culto.mp4", duration: 3600 };
+    const rows = refRows([service, ...media]);
+    assert.equal(rows.find((r) => r.id === "s").off, "longo demais para comparar");
+    assert.equal(rows.find((r) => r.id === "a").off, "");
+    assert.equal(hearable(service.file_url, [service]), false);
+    assert.equal(hearable(media[0].file_url, media), true);
+    assert.equal(hearable("http://127.0.0.1:7700/media/novo.mp4", media), true, "a file with no row, or no length yet");
+    assert.equal(hearable("http://127.0.0.1:7700/media/tom-a.mp4", [{ ...service, takes: [{ file_url: "http://127.0.0.1:7700/media/tom-a.mp4", duration: 3500 }] }]), false, "a take of the row");
+    assert.equal(otherWhy({ media: service.file_url, slides: 4, rows: [service] }), "Este arquivo é longo demais para comparar");
+    assert.equal(otherWhy({ media: media[1].file_url, slides: 4, rows: media }), "");
+});
+
 test("changedMarks: the indexes that moved, appeared or went", () => {
     assert.deepEqual(changedMarks([1, null, 3, 4], [1, 2, 3.5, 4]), [1, 2]);
     assert.deepEqual(changedMarks([1, 2], [1, 2]), []);

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fmtTime } from "@/lib/console/lyricSync";
 import { fracOf, timeOf, ticks } from "@/lib/console/timelineView";
 import { peaks, columns, leadSilence, BUCKETS } from "@/lib/console/waveform";
+import { readSound } from "@/lib/console/soundFile";
 
 // Marcar os tempos' timeline (owner 2026-11-12, mockup "Fim da música com
 // fade", T1–T4; the old one was one 30 px strip where moving the time
@@ -21,36 +22,49 @@ import { peaks, columns, leadSilence, BUCKETS } from "@/lib/console/waveform";
 
 // The decoded wave of a file, once per url for the page's life, shared by
 // the timeline and the page ("Achar o som" reads its `lead`, where the
-// sound starts): { state: "reading" | "failed" | "ready", wave }.
-const WAVES = new Map(); // url -> the wave, or null when it could not be read
-const READING = new Map(); // url -> the decode in flight
+// sound starts): { state: "reading" | "failed" | "long" | "ready", wave };
+// long = too much for the console's memory, never read (DEZ-204).
+const WAVES = new Map(); // url -> the wave, null when it could not be read, or "long"
+const READING = new Map(); // url -> the decode in flight: { done, users, ctrl }
 function decode(url) {
     if (!READING.has(url)) {
-        READING.set(url, (async () => {
+        const job = { users: 0, ctrl: new AbortController() };
+        READING.set(url, job);
+        job.done = (async () => {
             try {
-                const buf = await (await fetch(url)).arrayBuffer();
-                const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-                const audio = await new Ctx(1, 1, 44100).decodeAudioData(buf);
+                const audio = await readSound(url, 44100, { signal: job.ctrl.signal });
                 const channels = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
                 WAVES.set(url, { peaks: peaks(channels, BUCKETS), duration: audio.duration, lead: leadSilence(channels, audio.sampleRate) });
-            } catch {
+            } catch (err) {
+                if (job.ctrl.signal.aborted) return; // the page closed: read again next time
                 // A file the browser cannot decode (a codec it lacks): no wave.
-                WAVES.set(url, null);
+                WAVES.set(url, err?.long ? "long" : null);
             }
             READING.delete(url);
-        })());
+        })();
     }
     return READING.get(url);
 }
-const waveOf = (url) => (!url ? { state: "failed", wave: null } : !WAVES.has(url) ? { state: "reading", wave: null } : WAVES.get(url) ? { state: "ready", wave: WAVES.get(url) } : { state: "failed", wave: null });
+function waveOf(url) {
+    if (url && !WAVES.has(url)) return { state: "reading", wave: null };
+    const wave = url ? WAVES.get(url) : null;
+    return wave === "long" ? { state: "long", wave: null } : { state: wave ? "ready" : "failed", wave };
+}
 export function useWaveform(url) {
     const [got, setGot] = useState(() => waveOf(url));
     useEffect(() => {
         setGot(waveOf(url));
         if (!url || WAVES.has(url)) return undefined;
         let alive = true;
-        decode(url).then(() => { if (alive) setGot(waveOf(url)); });
-        return () => { alive = false; };
+        const job = decode(url);
+        job.users += 1;
+        job.done.then(() => { if (alive) setGot(waveOf(url)); });
+        return () => {
+            alive = false;
+            job.users -= 1;
+            // Nobody looks at it any more: the read stops.
+            if (!job.users && READING.get(url) === job) { READING.delete(url); job.ctrl.abort(); }
+        };
     }, [url]);
     return got;
 }

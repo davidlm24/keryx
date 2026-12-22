@@ -23,7 +23,7 @@ import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox, CROP_START } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP } from "@/lib/console/videoCuts";
 import AlignDialog from "./AlignDialog";
-import { runAlign } from "./marksAlignClient";
+import { runAlign, forgetDecoded } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
@@ -286,8 +286,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         el?.addEventListener("timeupdate", tick);
         return () => { cancelAnimationFrame(raf); el?.removeEventListener("timeupdate", tick); };
     }, [playing, now, live]);
-    // Leaving the page stops the sound.
-    useEffect(() => () => mediaRef.current?.pause(), []);
+    // Leaving the page stops the sound, and lets the decoded files go.
+    useEffect(() => () => { mediaRef.current?.pause(); alignJob.current?.cancel(); alignJob.current = null; forgetDecoded(); }, []);
     // The preview ends at the Fim with its fade (owner 2026-11-12: "nas
     // marcações também deve respeitar o fim marcado e terminar com o fade"),
     // as the console does on air: only once it CROSSES the Fim (seen before
@@ -347,7 +347,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // file (waveform.js leadSilence), or why it cannot.
     const waveRead = useWaveform(live ? "" : media);
     const lead = waveRead.state === "ready" ? leadStart(waveRead.wave.lead) : null;
-    const findWhy = live ? "Sem vídeo ou playback" : waveRead.state === "reading" ? "Lendo o som do arquivo…" : waveRead.state === "failed" ? "Não deu para ler o som deste arquivo" : lead?.why || "";
+    const findWhy = live ? "Sem vídeo ou playback" : waveRead.state === "reading" ? "Lendo o som do arquivo…" : waveRead.state === "failed" ? "Não deu para ler o som deste arquivo" : waveRead.state === "long" ? "Arquivo longo demais para o KERYX procurar o som" : lead?.why || "";
     const findSound = () => {
         if (!lead || !isMark(lead.at)) return;
         const at = clampStart(starts, lead.at, end, duration);
@@ -488,7 +488,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setCropping(null);
         // A1 = B: the marks were made against the file before; when both can
         // be heard, the toast and the gold band offer to carry them over.
-        if (marked && hearable(was) && hearable(row.file_url)) {
+        if (marked && hearable(was, libMedia) && hearable(row.file_url, libMedia)) {
             const ref = { url: was, name: fileName(was, libMedia) };
             setAlign({ phase: "offer", ref });
             say?.(`Marcas mantidas. Elas são de “${ref.name}”.`, { label: "Ajustar ao novo arquivo", run: () => adjustRef.current?.() });
@@ -497,7 +497,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // The adjustment: the reference's marks carried to the file chosen now,
     // in a worker; the result waits dashed (A1 = B, quadro C).
     const startAlign = ({ ref, marks, door }) => {
-        if (!hearable(media)) { say?.(otherWhy({ media, slides: n })); return; }
+        if (!hearable(media, libMedia)) { say?.(otherWhy({ media, slides: n, rows: libMedia })); return; }
         alignJob.current?.cancel();
         const play = media;
         setAlign({ phase: "run", progress: 0, ref, door, play: fileName(play, libMedia) });
@@ -511,7 +511,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             if (alignJob.current !== job) return;
             alignJob.current = null;
             setAlign(door === "swap" ? { phase: "offer", ref } : null);
-            say?.(err?.unreadable ? `Não deu para ler “${fileName(err.unreadable, libMedia)}”. As marcas ficaram como estavam.` : "Não deu para ajustar as marcas. Elas ficaram como estavam.");
+            say?.(err?.long ? `“${fileName(err.unreadable, libMedia)}” é longo demais para comparar. As marcas ficaram como estavam.` : err?.unreadable ? `Não deu para ler “${fileName(err.unreadable, libMedia)}”. As marcas ficaram como estavam.` : "Não deu para ajustar as marcas. Elas ficaram como estavam.");
         });
     };
     // The result arrives: the marks dashed in place, undoable as one step.
@@ -843,7 +843,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const openFind = () => { setRec(null); setFind({ auto: true }); };
     // Buscar marcas ▾ (B1 = B): the two ways to marks ready-made, as a menu
     // under the button (one line in the 440 px column; the empty stage too).
-    const whyOther = otherWhy({ media, slides: n }) || (align?.phase === "run" ? "Espere o ajuste terminar" : "");
+    const whyOther = otherWhy({ media, slides: n, rows: libMedia }) || (align?.phase === "run" ? "Espere o ajuste terminar" : "");
     const openFindMenu = (e) => {
         const at = e.currentTarget;
         menu({ preventDefault() {}, stopPropagation() {}, currentTarget: at, clientX: 0, clientY: 0 }, { items: [
