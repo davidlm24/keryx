@@ -4,7 +4,7 @@
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } from "../songImport.js";
-import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount } from "./lyricSync.js";
+import { fitMarks, startsFromLines, savedMarks, slideFirstLines, lineCount } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
@@ -15,11 +15,9 @@ export const songBase = (song) => ((song?.slides || []).length
     ? song.slides
     : slidesFromLyrics(unCR(song?.lyrics), { lines: linesLimit(song?.lines_per_slide), chorded: true }));
 
-// One time per sung line: Song.line_starts, else the old per-slide marks on
-// each slide's first line.
-export const lineMarksOf = (song, slides = songBase(song)) => (Array.isArray(song?.line_starts) && song.line_starts.length
-    ? song.line_starts.map((v) => (isMark(v) ? v : null))
-    : linesFromStarts(slides, slides.map((x) => (isMark(x.start) ? x.start : null))));
+// One time per sung line: Song.line_starts, else the per-slide marks on each
+// slide's first line (savedMarks: also where the two no longer agree).
+export const lineMarksOf = (song, slides = song?.slides || []) => savedMarks(slides, song?.line_starts);
 
 // What Song.line_starts keeps: one entry per sung line of the slides saved,
 // or none when no line is marked.
@@ -53,7 +51,7 @@ export function syncProps({ title = "", artist = "", slides = [], lineStarts = [
 export function syncInputFor(song, { duration = null, media = song?.audio_url || "" } = {}) {
     const slides = songBase(song);
     return syncProps({
-        title: song?.title, artist: song?.artist, slides, lineStarts: lineMarksOf(song, slides), lyrics: unCR(song?.lyrics),
+        title: song?.title, artist: song?.artist, slides, lineStarts: lineMarksOf(song), lyrics: unCR(song?.lyrics),
         media, duration: duration || song?.duration || null,
         start: song?.start_at ?? null, end: song?.end_at ?? null, endFade: song?.end_fade ?? null, introMode: song?.intro_mode || "",
     });

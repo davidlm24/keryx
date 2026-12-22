@@ -9,7 +9,7 @@
 import { slidesFromLyrics, linesLimit, withTimings } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { slideSpan } from "./lyricFit.js";
-import { startsFromLines, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
+import { startsFromLines, savedMarks, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
 
 const unCR = (s) => String(s || "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -69,11 +69,9 @@ export function editSlide(song, index, text) {
     const lines = linesLimit(song.lines_per_slide);
     const saved = (song.slides || []).length ? song.slides : slidesFromLyrics(lyrics, { lines, chorded: true });
     const base = slidesFromLyrics(newLyrics, { lines, chorded: true });
-    // The marks: by line (line_starts), else the old per-slide ones.
+    // The marks: by line (line_starts), else the per-slide ones.
     const total = lineCount(saved);
-    const had = Array.isArray(song.line_starts) && song.line_starts.length
-        ? fitMarks(song.line_starts, total)
-        : linesFromStarts(saved, saved.map((s) => (isMark(s.start) ? s.start : null)));
+    const had = fitMarks(savedMarks(song.slides, song.line_starts), total);
     const oldRows = String(saved[index].text || "").split("\n").length;
     const newRows = oldRows + lineCount(base) - total;
     const lineStarts = spliceMarks(had, slideFirstLines(saved)[index], oldRows, Math.max(0, newRows));

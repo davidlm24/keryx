@@ -390,7 +390,7 @@ the times; the top bar's service clock stays.)
   (`slidesFromLyrics`, `withTimings` in `src/lib/songImport.js`, tested);
   a song keeps its saved slides until its lyrics change. On the desktop
   `/Home` redirects to the console. A live send of a song records
-  SongHistory and play_count.
+  SongHistory (and nothing on the Song itself: a play is not an edit).
 - **Bíblia environment, the rest** (phase 6): the centre panel reads
   (Ler), searches (Buscar) or compares (Comparar). Buscar is `searchBible`
   over the installed Bíblia: every word and "quoted phrase", accents and
@@ -1177,9 +1177,9 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      and makes them itself only if they do not (old rows go at once).
    - **Computers on different versions** (`_parked` in `store.cjs`,
      tested): a change of an entity this version does not know, and the
-     fields of a row its table lacks, are kept as they came (the newest per
-     row) and filled in when a version that knows them opens the database
-     (`replayParked`); and a remote row is written over what is here, so a
+     fields of a row its table lacks, are kept as they came (the newest of
+     each field, item 12) and filled in when a version that knows them opens
+     the database (`replayParked`); and a remote row is written over what is here, so a
      sender on an older version, which does not know a column, never
      erases it (a sender that knows a column always sends it, empty or
      not). Without this, an older computer would lose a newer one's values
@@ -1461,6 +1461,45 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     - Tests: `sync.test.cjs` and `syncControl.test.cjs` run every case on
       the fake Drive (server); the folder's own cases and the code's are
       gone, and a folder computer's migration has its test.
+
+12. **Dates and columns apart (audit of 2026-12-22; `electron/db/fieldVersions.cjs`,
+    `store.cjs`, tested):**
+    - **A write is dated after what it replaces** (`dateAfter`): now, or a
+      millisecond past the version here. The computers' clocks disagree; an
+      edit or a delete made on the one behind, over what it had just received,
+      was dropped by all the others as old. The log says once per computer
+      when a clock runs more than 5 minutes ahead.
+    - **Last edit still wins per row, but a column is not always as new as its
+      row.** `_version` keeps the row's version and, where they differ, a
+      column's (`<id>.<column>`), and the line carries the same beside the
+      whole row: `versions: { row: [at, pc], fields: { <column>: [at, pc] } }`
+      (absent = everything at the line's date). A receiver takes column by
+      column, the newer of each (`mergeRow`), so the order of arrival does not
+      matter. Three cases:
+      1. **What KERYX fills by itself** (`OWN_DATE_FIELDS` in syncScope.cjs:
+         the still, the codec, the length, a PDF's pages, the GERAR's state and
+         file, and a pedido's Atendido). A write of only these is no edit: the
+         row keeps its date (`updated_date` too), only those columns move.
+         Before, the whole row went with a new date and undid a rename or a
+         cut made elsewhere moments before. They go with their file
+         (`READ_FROM`): where the file was swapped, the old file's still loses.
+      2. **What the sender does not mention** (an older KERYX): the row moves
+         on, that column stays at the version it had, and an earlier change
+         that arrives later still fills it. What this version does not know is
+         parked even when the row here is newer.
+      3. **A column that has just arrived with an update** is at no version
+         (`["", ""]`): nobody here emptied it, so any value wins over it.
+    - **An older KERYX over a newer database** (the old installer run again, a
+      newer computer's backup): a column it does not know is never sent, and a
+      remote change updates only the columns it knows, so the newer ones stay
+      whole, at the version they had: what changed in them meanwhile is parked
+      and filled in by the next update. Versions up to 0.2.38 do send them, a JSON column as text: it is
+      read as what it holds (`healed`). **Accepted limit:** the empty value such
+      a version sends after a remote change cannot be told from a clearing.
+    - **An older receiver (up to 0.2.38)** ignores `versions` and takes a line
+      as before: the whole row at the line's date.
+    - A row's play counters are not written any more: what went on air is
+      SongHistory's.
 
 ## 9. Project layout after the change
 

@@ -1342,6 +1342,47 @@ test("compaction: old objects every computer has read become one, the last line 
     for (const pc of [a, b, c]) pc.close();
 });
 
+test("what KERYX filled by itself travels without the row's date, through a compaction too", async () => {
+    const drive = createFakeDrive();
+    const time = clock();
+    const a = computer(drive, onClock(time));
+    const b = computer(drive, onClock(time));
+    const video = (pc) => pc.store.call("Media", "list", []).map((m) => [m.title, m.start_at, m.youtube_state]);
+    const row = a.store.call("Media", "create", [{ title: "VID_2026", type: "video", file_url: "https://youtu.be/abcdefghijk" }]);
+    await rounds([a, b]);
+    await tick();
+    b.store.call("Media", "update", [row.id, { title: "Testemunho da Ana", start_at: "12" }]);
+    await tick();
+    a.store.call("Media", "update", [row.id, { youtube_state: "blocked" }]);
+    await rounds([a, b]);
+    for (const pc of [a, b]) assert.deepEqual(video(pc), [["Testemunho da Ana", "12", "blocked"]]);
+    time.ahead = 15 * DAY;
+    await b.engine.pass();
+    await a.engine.pass();
+    assert.deepEqual(namesOf(drive, a), [changesName(a.store.pcId, 1, 2)], "A's two lines became the last one");
+    const c = computer(drive, onClock(time));
+    await rounds([c], 1);
+    assert.deepEqual(video(c), [["Testemunho da Ana", "12", "blocked"]]);
+    for (const pc of [a, b, c]) pc.close();
+});
+
+test("a full disk stops the pass with its reason, and the changes come at the next one", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    a.store.call("Song", "create", [{ title: "Hino" }]);
+    await a.engine.pass();
+    const real = b.store.applyRemote;
+    b.store.applyRemote = () => { throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); };
+    const stopped = await b.engine.pass();
+    assert.equal(stopped.state, "error");
+    assert.equal(stopped.error, "Não foi possível sincronizar: Falta espaço no disco dos dados do KERYX. Libere espaço e tente de novo.");
+    b.store.applyRemote = real;
+    assert.equal((await b.engine.pass()).state, "ok");
+    assert.deepEqual(titles(b), ["Hino"]);
+    for (const pc of [a, b]) pc.close();
+});
+
 test("compaction waits for every computer that counts: one with no state, or one that has not read them all", async () => {
     const drive = createFakeDrive();
     const time = clock();

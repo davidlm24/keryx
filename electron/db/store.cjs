@@ -13,7 +13,9 @@
 
 const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
-const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS } = require("./syncScope.cjs");
+const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM } = require("./syncScope.cjs");
+const { NEVER, newer, versionOf, advance, lineVersions, sentVersions, mergeRow } = require("./fieldVersions.cjs");
+const { dbProblem } = require("./dbErrors.cjs");
 
 // Deletes of synced entities leave a mark (entity, id, when) so the delete can
 // travel to the church's other computers instead of the row coming back from
@@ -25,7 +27,8 @@ const TOMBSTONES = "_tombstone";
 //             the transport to carry to the other computers
 //   _version  the version (at, pc) each synced row is at, so a remote change
 //             is compared with the edit it would overwrite, the computer's id
-//             breaking ties
+//             breaking ties; `<id>.<column>` where a column's is not the row's
+//             (fieldVersions.cjs), and every church field of the profile
 const META = "_meta";
 const OUTBOX = "_outbox";
 const VERSIONS = "_version";
@@ -33,7 +36,8 @@ const VERSIONS = "_version";
 // store yet (an entity it does not know, fields its tables do not have),
 // kept as it came and filled in when a version that knows them opens this
 // database (replayParked). Without it, an older computer would lose those
-// values, and its next edit would erase them everywhere.
+// values, and its next edit would erase them everywhere. A row's fields are
+// kept one by one (`fields.<name>`; up to 0.2.38 together, `fields`).
 const PARKED = "_parked";
 const PARKED_LIMIT = 50000;
 
@@ -45,6 +49,12 @@ const SQL_TYPES = { text: "TEXT", real: "REAL", integer: "INTEGER", boolean: "IN
 const INDEXES = {
     bible_verse: [["version", "book", "chapter", "verse"]],
 };
+
+// Rows that share a sort value come in the order they were made here (rowid),
+// except where every computer must show one order: two that each added an item
+// at the end of the Setlist hold the same `order`, and the rowid is each
+// database's own. What decides then travels with the row.
+const TIES = { ServiceItem: ["created_date", "id"] };
 
 const PROFILE_ID = "local";
 // The operator profile starts on the KERYX palette, not the lime defaults in
@@ -99,12 +109,23 @@ function decode(column, value) {
     if (column.type === "boolean") return value === 1 || value === true;
     if (column.type === "json" && typeof value === "string") {
         try {
-            return JSON.parse(value);
+            return healed(column, JSON.parse(value));
         } catch {
             return value;
         }
     }
     return value;
+}
+
+// A JSON column sent by a KERYX older than it, up to 0.2.38 (that version had
+// gone back over a newer database), arrives as JSON's text: read as what it holds.
+function healed(column, value) {
+    if (column.type !== "json" || typeof value !== "string" || !/^\s*[[{]/.test(value)) return value;
+    try {
+        return JSON.parse(value);
+    } catch {
+        return value;
+    }
 }
 
 function toIso(value) {
@@ -140,14 +161,19 @@ function createStore({ file, schema, log = console.warn }) {
 
     // -- Schema: create missing tables and add missing columns. Additive only;
     // a renamed or removed field leaves its old column in place.
-    for (const def of Object.values(schema.entities)) {
+    const strangers = {}; // entity -> the table's columns this version does not know (a newer KERYX made them)
+    const arrived = []; // [entity, table, column] added now to rows that were already here
+    for (const [entity, def] of Object.entries(schema.entities)) {
         const columns = Object.entries(def.columns).map(([name, col]) =>
             name === "id" ? `${quote(name)} TEXT PRIMARY KEY` : `${quote(name)} ${SQL_TYPES[col.type]}`);
         db.exec(`CREATE TABLE IF NOT EXISTS ${quote(def.table)} (${columns.join(", ")})`);
         const existing = new Set(db.prepare(`PRAGMA table_info(${quote(def.table)})`).all().map((r) => r.name));
         for (const [name, col] of Object.entries(def.columns)) {
-            if (!existing.has(name)) db.exec(`ALTER TABLE ${quote(def.table)} ADD COLUMN ${quote(name)} ${SQL_TYPES[col.type]}`);
+            if (existing.has(name)) continue;
+            db.exec(`ALTER TABLE ${quote(def.table)} ADD COLUMN ${quote(name)} ${SQL_TYPES[col.type]}`);
+            if (isSynced(entity) && entity !== "User") arrived.push([entity, def.table, name]);
         }
+        strangers[entity] = [...existing].filter((name) => !def.columns[name]);
         for (const columns of INDEXES[def.table] || []) {
             const name = `${def.table}_${columns.join("_")}`;
             db.exec(`CREATE INDEX IF NOT EXISTS ${quote(name)} ON ${quote(def.table)} (${columns.map(quote).join(", ")})`);
@@ -158,6 +184,10 @@ function createStore({ file, schema, log = console.warn }) {
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(OUTBOX)} (seq INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, id TEXT NOT NULL, op TEXT NOT NULL, row TEXT, at TEXT NOT NULL, pc TEXT NOT NULL)`);
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(VERSIONS)} (entity TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, pc TEXT NOT NULL, PRIMARY KEY (entity, id))`);
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(PARKED)} (entity TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, op TEXT, row TEXT, at TEXT NOT NULL, pc TEXT NOT NULL, PRIMARY KEY (entity, id, kind))`);
+    if (!db.prepare(`PRAGMA table_info(${quote(OUTBOX)})`).all().some((c) => c.name === "versions")) db.exec(`ALTER TABLE ${quote(OUTBOX)} ADD COLUMN versions TEXT`);
+    // A column that has just arrived is empty because nobody here knew it, not
+    // because someone emptied it: it goes to the others as such.
+    for (const [entity, table, name] of arrived) db.prepare(`INSERT OR IGNORE INTO ${quote(VERSIONS)} (entity, id, at, pc) SELECT ?, id || ?, '', '' FROM ${quote(table)}`).run(entity, `.${name}`);
 
     // This computer's id: made once, kept in the database.
     let pcId = db.prepare(`SELECT value FROM ${quote(META)} WHERE key = 'pc_id'`).get()?.value;
@@ -231,9 +261,10 @@ function createStore({ file, schema, log = console.warn }) {
         return getRow(def, row.id);
     }
 
-    function update(entity, def, id, data) {
-        const row = prepareWrite(entity, def, data, false);
-        row.updated_date = new Date().toISOString();
+    // `at`: the row's new date; null leaves the one it has.
+    function update(entity, def, id, data, at = new Date().toISOString(), keepSystem = false) {
+        const row = prepareWrite(entity, def, data, keepSystem);
+        if (at) row.updated_date = at;
         const names = Object.keys(row);
         const result = prepare(`UPDATE ${quote(def.table)} SET ${names.map((n) => `${quote(n)} = ?`).join(", ")} WHERE id = ?`)
             .run(...names.map((n) => row[n]), String(id));
@@ -259,6 +290,40 @@ function createStore({ file, schema, log = console.warn }) {
         return v ? { at: v.at, pc: v.pc } : null;
     };
 
+    // The versions of a row and of the columns apart from it (fieldVersions.cjs).
+    function versionsHere(entity, id, row) {
+        const own = prepare(`SELECT id, at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND id > ? AND id < ?`).all(entity, `${id}.`, `${id}/`);
+        return { row: localVersion(entity, id, row), fields: Object.fromEntries(own.map((v) => [v.id.slice(id.length + 1), { at: v.at, pc: v.pc }])) };
+    }
+
+    function setVersions(entity, id, v) {
+        setVersion(entity, id, v.row.at, v.row.pc);
+        prepare(`DELETE FROM ${quote(VERSIONS)} WHERE entity = ? AND id > ? AND id < ?`).run(entity, `${id}.`, `${id}/`);
+        for (const [field, x] of Object.entries(v.fields)) setVersion(entity, `${id}.${field}`, x.at, x.pc);
+    }
+
+    // The columns a whole write leaves as they were unless it says them.
+    const apartOf = (entity) => [...(OWN_DATE_FIELDS[entity] || []), ...(strangers[entity] || [])];
+
+    // The versions after a local write of `data` at `at` over `was` (none: a
+    // new row). Only columns with a date of their own: the row stays at its own.
+    function written(entity, def, data, at, was) {
+        const me = { at, pc: pcId };
+        const said = Object.keys(data).filter((f) => def.columns[f] && data[f] !== undefined && !SYSTEM_FIELDS.has(f));
+        if (!was) return advance({ row: NEVER, fields: {} }, me, Object.keys(def.columns), apartOf(entity));
+        const own = OWN_DATE_FIELDS[entity] || [];
+        if (!said.length || !said.every((f) => own.includes(f))) return advance(was, me, said, apartOf(entity));
+        return { row: was.row, fields: { ...was.fields, ...Object.fromEntries(said.map((f) => [f, me])) } };
+    }
+
+    // The row as it travels: never a column of a newer KERYX, which would go
+    // undecoded (audit DEZ-416); a receiver keeps what a line does not mention.
+    const outgoing = (entity, def, row) => syncRow(entity, Object.fromEntries(Object.entries(row).filter(([f]) => def.columns[f])));
+    const outgoingVersions = (def, v, line) => {
+        const known = Object.fromEntries(Object.entries(v.fields).filter(([f]) => def.columns[f]));
+        return JSON.stringify(lineVersions({ row: v.row, fields: known }, line)) ?? null;
+    };
+
     // Whether local changes go to the outbox: only while this computer syncs
     // (main says so, electron/syncControl.cjs). Off, the outbox would grow
     // forever; joining sends everything anyway (snapshot). Versions are kept
@@ -266,11 +331,13 @@ function createStore({ file, schema, log = console.warn }) {
     let recording = true;
 
     // A local change, in the same transaction as the write itself: `data` is
-    // what the write set (the whole row for a create). A profile write that
-    // touches only this computer's fields (a new density) records nothing.
-    function record(entity, def, op, row, at, data = row) {
+    // what the write set (the whole row for a create), `versions` the row's
+    // after it. A profile write that touches only this computer's fields (a new
+    // density) records nothing.
+    function record(entity, def, op, row, at, data = row, versions = written(entity, def, data, at)) {
         if (!isSynced(entity)) return;
         let body = null;
+        let sent = null;
         if (entity === "User") {
             const fields = churchFields(def, data);
             if (!fields.length) return;
@@ -280,16 +347,16 @@ function createStore({ file, schema, log = console.warn }) {
                 setVersion(entity, fieldKey(field), at, pcId);
             }
         } else {
-            if (op === "upsert") body = syncRow(entity, row);
-            setVersion(entity, row.id, at, pcId);
+            if (op === "upsert") {
+                body = outgoing(entity, def, row);
+                sent = outgoingVersions(def, versions, { at, pc: pcId });
+            }
+            setVersions(entity, String(row.id), versions);
         }
         if (!recording) return;
-        prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc) VALUES (?, ?, ?, ?, ?, ?)`)
-            .run(entity, String(row.id), op, body && JSON.stringify(body), at, pcId);
+        prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc, versions) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+            .run(entity, String(row.id), op, body && JSON.stringify(body), at, pcId, sent);
     }
-
-    // a is newer than b: later, or as late from a computer with a greater id.
-    const newer = (a, b) => a.at > b.at || (a.at === b.at && a.pc > b.pc);
 
     // The version a row (or its delete) is at here. The recorded one wins a
     // tie with the row's own date (a remote change keeps its computer); a
@@ -300,6 +367,38 @@ function createStore({ file, schema, log = console.warn }) {
         const dated = [row && { at: toIso(row.updated_date) || "", pc: pcId }, mark && { at: mark.deleted_at, pc: pcId }];
         for (const v of dated) if (v && (!best || v.at > best.at)) best = v;
         return best;
+    }
+
+    // The date of a write made here: now, but always after the versions it
+    // replaces. The clocks of the church's computers disagree (summer time set
+    // by hand, a dead battery): dated before what is here, an edit would be
+    // dropped by every other computer as an old one, and a delete undone.
+    function dateAfter(versions) {
+        let ms = Date.now();
+        for (const v of versions) ms = Math.max(ms, (Date.parse(v?.at || "") || 0) + 1);
+        return new Date(Math.min(ms, 8.64e15)).toISOString();
+    }
+
+    // Every date of the row counts, a column's too: an older KERYX compares
+    // the lines' dates alone.
+    const afterAll = (v) => dateAfter([v.row, ...Object.values(v.fields)]);
+
+    // An edit made here: the write, its version and its line for the others.
+    function edit(entity, def, id, data) {
+        if (!isSynced(entity) || entity === "User" || !isPlainObject(data)) {
+            const at = dateAfter(entity === "User" ? churchFields(def, data).map((f) => getVersion("User", fieldKey(f))) : []);
+            const row = update(entity, def, id, data, at);
+            record(entity, def, "upsert", row, at, data);
+            return row;
+        }
+        const here = prepare(`SELECT updated_date FROM ${quote(def.table)} WHERE id = ?`).get(String(id));
+        if (!here) throw new StoreError("Registro não encontrado.", 404);
+        const was = versionsHere(entity, String(id), here);
+        const at = afterAll(was);
+        const versions = written(entity, def, data, at, was);
+        const row = update(entity, def, id, data, versions.row.at === at ? at : null);
+        record(entity, def, "upsert", row, at, data, versions);
+        return row;
     }
 
     // -- Reads ----------------------------------------------------------------
@@ -375,7 +474,7 @@ function createStore({ file, schema, log = console.warn }) {
         const field = sort.replace(/^[-+]/, "");
         if (!def.columns[field]) throw new StoreError(`Campo '${field}' não existe em ${entity}.`, 400);
         const dir = desc ? "DESC" : "ASC";
-        return ` ORDER BY ${quote(field)} ${dir}, rowid ${dir}`;
+        return ` ORDER BY ${[field, ...(TIES[entity] || [])].map((f) => `${quote(f)} ${dir}`).join(", ")}, rowid ${dir}`;
     }
 
     function compileRange(limit, skip, params) {
@@ -430,7 +529,9 @@ function createStore({ file, schema, log = console.warn }) {
             db.exec("COMMIT");
             return result;
         } catch (err) {
-            db.exec("ROLLBACK");
+            // On a full disk or an I/O error SQLite has already rolled back:
+            // its refusal of a second one must not hide the reason.
+            try { db.exec("ROLLBACK"); } catch { /* nothing left to undo */ }
             throw err;
         }
     }
@@ -467,11 +568,7 @@ function createStore({ file, schema, log = console.warn }) {
             return created;
         },
         update(entity, def, [id, data]) {
-            const row = transaction(() => {
-                const updated = update(entity, def, id, data);
-                record(entity, def, "upsert", updated, updated.updated_date, data);
-                return updated;
-            });
+            const row = transaction(() => edit(entity, def, id, data));
             emit([event(entity, "update", row)]);
             return row;
         },
@@ -492,9 +589,7 @@ function createStore({ file, schema, log = console.warn }) {
                             .every((field) => (before[field] ?? null) === (expected[field] ?? null));
                     if (!unchanged) throw new StoreError("O arquivo ou a música mudou. Confira a edição antes de salvar.", 409);
                 }
-                const row = update(kind, target, id, patch);
-                record(kind, target, "upsert", row, row.updated_date, patch);
-                return event(kind, "update", row);
+                return event(kind, "update", edit(kind, target, id, patch));
             }));
             emit(events);
             return events.map(({ entity, data }) => ({ entity, data }));
@@ -504,9 +599,7 @@ function createStore({ file, schema, log = console.warn }) {
             const updated = transaction(() => rows.map((r) => {
                 if (!isPlainObject(r) || r.id == null) throw new StoreError("Cada item precisa de um id.", 400);
                 const { id, ...changes } = r;
-                const row = update(entity, def, id, changes);
-                record(entity, def, "upsert", row, row.updated_date, changes);
-                return row;
+                return edit(entity, def, id, changes);
             }));
             emit(updated.map((row) => event(entity, "update", row)));
             return updated;
@@ -515,12 +608,12 @@ function createStore({ file, schema, log = console.warn }) {
             const old = getRow(def, id);
             if (old) {
                 transaction(() => {
+                    const at = afterAll(versionsHere(entity, String(id), old));
                     prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(String(id));
                     if (isSynced(entity)) {
-                        const now = new Date().toISOString();
                         prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`)
-                            .run(entity, String(id), now);
-                        record(entity, def, "delete", old, now);
+                            .run(entity, String(id), at);
+                        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {} });
                     }
                 });
                 emit([event(entity, "delete", old)]);
@@ -583,13 +676,14 @@ function createStore({ file, schema, log = console.warn }) {
     }
 
     // This computer's changes after `after` (a seq; none = all), oldest
-    // first, at most `limit`: { seq, entity, id, op: upsert|delete, row, at, pc }.
+    // first, at most `limit`: { seq, entity, id, op: upsert|delete, row, at, pc }
+    // and `versions` where some column is not at that date (fieldVersions.cjs).
     function outbox(after = 0, limit) {
         const n = Math.floor(Number(limit));
-        const sql = `SELECT seq, entity, id, op, row, at, pc FROM ${quote(OUTBOX)} WHERE seq > ? ORDER BY seq`
+        const sql = `SELECT seq, entity, id, op, row, at, pc, versions FROM ${quote(OUTBOX)} WHERE seq > ? ORDER BY seq`
             + (n > 0 ? " LIMIT ?" : "");
         return prepare(sql).all(Math.floor(Number(after)) || 0, ...(n > 0 ? [n] : []))
-            .map((r) => ({ ...r, row: r.row === null ? null : JSON.parse(r.row) }));
+            .map(({ versions, ...r }) => ({ ...r, row: r.row === null ? null : JSON.parse(r.row), ...(versions ? { versions: JSON.parse(versions) } : {}) }));
     }
 
     // Forgets the changes up to `seq` (the transport has written them).
@@ -610,12 +704,13 @@ function createStore({ file, schema, log = console.warn }) {
     // version of their own, or a value other than the factory one), at their
     // own versions: a fresh install never sends its defaults over the
     // church's logo. `bump`: the rows go as edits made now (a backup restored
-    // for every computer), deletes still at their dates. Returns the count.
+    // for every computer; after the version each is at, dateAfter), deletes
+    // still at their dates. Returns the count.
     function snapshot({ bump = false } = {}) {
         const now = new Date().toISOString();
         return transaction(() => {
             prepare(`DELETE FROM ${quote(OUTBOX)}`).run();
-            const put = prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc) VALUES (?, ?, ?, ?, ?, ?)`);
+            const put = prepare(`INSERT INTO ${quote(OUTBOX)} (entity, id, op, row, at, pc, versions) VALUES (?, ?, ?, ?, ?, ?, ?)`);
             let n = 0;
             for (const entity of SYNC_ENTITIES) {
                 const def = schema.entities[entity];
@@ -626,16 +721,20 @@ function createStore({ file, schema, log = console.warn }) {
                 }
                 for (const raw of prepare(`SELECT * FROM ${quote(def.table)} ORDER BY rowid`).all()) {
                     const row = decodeRow(def, raw);
-                    let at = now;
-                    if (bump) setVersion(entity, row.id, now, pcId);
-                    else at = localVersion(entity, String(row.id), row)?.at || toIso(row.updated_date) || now;
-                    put.run(entity, String(row.id), "upsert", JSON.stringify(syncRow(entity, row)), at, pcId);
+                    let v = versionsHere(entity, String(row.id), row);
+                    let at = Object.values(v.fields).reduce((max, x) => (x.at > max ? x.at : max), v.row.at) || now;
+                    if (bump) {
+                        at = afterAll(v);
+                        v = advance(v, { at, pc: pcId }, Object.keys(def.columns), apartOf(entity));
+                        setVersions(entity, String(row.id), v);
+                    }
+                    put.run(entity, String(row.id), "upsert", JSON.stringify(outgoing(entity, def, row)), at, pcId, outgoingVersions(def, v, { at, pc: pcId }));
                     n += 1;
                 }
             }
             for (const mark of prepare(`SELECT entity, id, deleted_at FROM ${quote(TOMBSTONES)} ORDER BY deleted_at`).all()) {
                 if (!isSynced(mark.entity)) continue;
-                put.run(mark.entity, mark.id, "delete", null, mark.deleted_at, pcId);
+                put.run(mark.entity, mark.id, "delete", null, mark.deleted_at, pcId, null);
                 n += 1;
             }
             return n;
@@ -648,27 +747,29 @@ function createStore({ file, schema, log = console.warn }) {
         const byAt = new Map();
         for (const field of churchFields(def, row)) {
             const value = row[field];
-            if (value === null || value === undefined) continue;
+            // Empty with a version of its own is a preference someone cleared
+            // here: it goes as cleared. With none, nobody ever set it.
             let at = getVersion("User", fieldKey(field))?.at;
             if (!at) {
+                if (value === null || value === undefined) continue;
                 const factory = field in PROFILE_DEFAULTS ? PROFILE_DEFAULTS[field] : def.columns[field].default;
                 if (factory !== undefined && JSON.stringify(factory) === JSON.stringify(value)) continue;
                 at = toIso(row.updated_date) || now;
             }
             if (bump) {
-                at = now;
-                setVersion("User", fieldKey(field), now, pcId);
+                at = dateAfter([{ at }]);
+                setVersion("User", fieldKey(field), at, pcId);
             }
             if (!byAt.has(at)) byAt.set(at, { id: PROFILE_ID });
             byAt.get(at)[field] = value;
         }
-        for (const [at, body] of byAt) put.run("User", PROFILE_ID, "upsert", JSON.stringify(body), at, pcId);
+        for (const [at, body] of byAt) put.run("User", PROFILE_ID, "upsert", JSON.stringify(body), at, pcId, null);
         return byAt.size;
     }
 
     // Keeps what this version cannot store: a whole change of an entity it
-    // does not know ("row"), or the fields of a row its table lacks
-    // ("fields"), the newest per row winning.
+    // does not know ("row"), or one field of a row its table lacks
+    // ("fields.<name>"), the newest of each winning.
     function park(entity, id, kind, op, row, at, pc) {
         const was = prepare(`SELECT at, pc FROM ${quote(PARKED)} WHERE entity = ? AND id = ? AND kind = ?`).get(entity, id, kind);
         if (was && !newer({ at, pc }, was)) return;
@@ -686,6 +787,13 @@ function createStore({ file, schema, log = console.warn }) {
     // The fields of a remote row this version's table does not have.
     const unknownFields = (def, row) => Object.keys(row || {}).filter((k) => !def.columns[k] && !SYSTEM_FIELDS.has(k) && row[k] !== undefined);
     const pick = (row, keys) => Object.fromEntries(keys.map((k) => [k, row[k]]));
+    // Each at its own version: a change with only some of them drops none.
+    function parkFields(entity, id, row, names, sent) {
+        for (const f of names) {
+            const v = versionOf(sent, f);
+            park(entity, id, `fields.${f}`, "upsert", { [f]: row[f] }, v.at, v.pc);
+        }
+    }
 
     // One remote change, inside applyRemote's transaction. Returns false when
     // it is not taken (unknown, ours, or not newer than what is here), else
@@ -698,8 +806,14 @@ function createStore({ file, schema, log = console.warn }) {
         const at = toIso(change.at);
         const pc = change.pc == null ? "" : String(change.pc);
         if (!at || !pc || pc === pcId || change.id == null || change.id === "" || typeof entity !== "string") return false;
+        const early = Math.round((Date.parse(at) - Date.now()) / 60_000);
+        if (early > 5 && !warned.has(`clock ${pc}`)) {
+            warned.add(`clock ${pc}`);
+            log(`[keryx-db] o relógio do computador ${pc} está uns ${early} min à frente do daqui: confira a data e a hora dos dois`);
+        }
+        const sent = sentVersions(change.versions, { at, pc }, toIso);
         if (!schema.entities[entity]) {
-            if (/^[A-Z][A-Za-z0-9]{0,63}$/.test(entity)) park(entity, String(change.id), "row", op, isPlainObject(change.row) ? change.row : null, at, pc);
+            if (/^[A-Z][A-Za-z0-9]{0,63}$/.test(entity)) park(entity, String(change.id), "row", op, isPlainObject(change.row) ? change.row : null, sent.row.at, sent.row.pc);
             return false;
         }
         if (!isSynced(entity)) return false;
@@ -707,25 +821,39 @@ function createStore({ file, schema, log = console.warn }) {
         if (entity === "User") return applyProfile(def, change, at, pc);
         const id = String(change.id);
         const old = getRow(def, id);
-        const here = localVersion(entity, id, old);
-        if (here && !newer({ at, pc }, here)) return false;
+        const mine = versionsHere(entity, id, old);
 
         if (op === "delete") {
+            if (mine.row && !newer({ at, pc }, mine.row)) return false;
             if (old) prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(id);
             prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`).run(entity, id, at);
-            setVersion(entity, id, at, pc);
+            setVersions(entity, id, { row: { at, pc }, fields: {} });
             return { event: old ? event(entity, "delete", old) : null };
         }
 
         if (!isPlainObject(change.row)) return false;
-        // Over what is here: a sender on an older version does not know every
-        // column, and what it does not mention stays (a sender that knows a
-        // column always sends it, empty or not).
+        if (!old && mine.row && !newer(sent.row, mine.row)) return false; // deleted here, later
+        // Over what is here, column by column: a sender on an older version
+        // does not know every column, and what it does not mention stays (a
+        // sender that knows a column always sends it, empty or not). What this
+        // one does not know is kept even when the row here is newer: no edit
+        // made here said anything of it (audit DEZ-417).
         const incoming = syncRow(entity, change.row);
-        const extra = unknownFields(def, incoming);
-        if (extra.length) park(entity, id, "fields", "upsert", pick(incoming, extra), at, pc);
-        const row = insert(entity, def, { ...(old || {}), ...incoming, id, updated_date: at }, { keepSystem: true, replace: true });
-        setVersion(entity, id, at, pc);
+        parkFields(entity, id, incoming, unknownFields(def, incoming), sent);
+        // Kept, not taken: the column, when this table has it (a newer KERYX was
+        // here), stays at the version of what it holds until it is filled in.
+        for (const [f, value] of Object.entries(incoming)) {
+            if (def.columns[f]) incoming[f] = healed(def.columns[f], value);
+            else delete incoming[f];
+        }
+        if (!toIso(incoming.created_date)) delete incoming.created_date;
+        const columns = [...Object.keys(def.columns), ...(strangers[entity] || [])].filter((f) => f !== "id" && f !== "updated_date");
+        const { taken, versions, rowNewer } = mergeRow({ columns, old, mine, incoming, sent, apart: OWN_DATE_FIELDS[entity], file: READ_FROM[entity] });
+        if (!rowNewer && !Object.keys(taken).length) return false;
+        const row = old
+            ? update(entity, def, id, taken, rowNewer ? sent.row.at : null, true)
+            : insert(entity, def, { ...taken, id, updated_date: sent.row.at }, { keepSystem: true, replace: true });
+        setVersions(entity, id, versions);
         return { event: event(entity, old ? "update" : "create", row) };
     }
 
@@ -736,7 +864,7 @@ function createStore({ file, schema, log = console.warn }) {
     function applyProfile(def, change, at, pc) {
         if (change.op !== "upsert" || !isPlainObject(change.row)) return false;
         const extra = unknownFields(def, change.row).filter((k) => !LOCAL_USER_FIELDS.has(k));
-        if (extra.length) park("User", PROFILE_ID, "fields", "upsert", pick(change.row, extra), at, pc);
+        parkFields("User", PROFILE_ID, change.row, extra, { row: { at, pc }, fields: {} });
         const taken = {};
         for (const field of churchFields(def, change.row)) {
             const here = getVersion("User", fieldKey(field));
@@ -752,7 +880,8 @@ function createStore({ file, schema, log = console.warn }) {
     // per row against the local row's date or delete, the computer's id
     // breaking ties; what is taken emits its change event so open windows
     // refresh, and is never recorded in this computer's outbox (no echo).
-    // A change that fails is rolled back alone and counted.
+    // A change that fails is rolled back alone and counted; the disk's own
+    // fault (full, unreadable) stops them all, and the transport asks again.
     function applyRemote(changes) {
         if (!Array.isArray(changes)) throw new StoreError("applyRemote precisa de uma lista.", 400);
         const result = { applied: 0, skipped: 0, failed: 0 };
@@ -768,6 +897,7 @@ function createStore({ file, schema, log = console.warn }) {
                 result.applied += 1;
                 return done.event ? [done.event] : [];
             } catch (err) {
+                if (dbProblem(err)) throw err;
                 db.exec("ROLLBACK TO keryx_remote; RELEASE keryx_remote");
                 result.failed += 1;
                 log(`[keryx-db] alteração remota ignorada (${change?.entity} ${change?.id}): ${err.message}`);
@@ -780,8 +910,22 @@ function createStore({ file, schema, log = console.warn }) {
 
     // What was parked and this version now knows (KERYX was updated): a
     // parked change of an entity applied as it came; parked fields filled
-    // into the row (this computer never had them, so the latest value seen
-    // is the best there is). The rest stays parked. Runs when the store opens.
+    // into the row at the version they came with (this computer never had them,
+    // so the latest value seen is the best there is), so what is older loses to
+    // them later. The rest stays parked. Runs when the store opens.
+    function fillParked(p, def, row, known) {
+        const here = getRow(def, p.id);
+        if (!here) return; // deleted since
+        const at = { at: p.at, pc: p.pc };
+        const mine = p.entity === "User" ? null : versionsHere(p.entity, p.id, here);
+        // Up to 0.2.38 ("fields") nothing said which was newer: filled in as it came.
+        const names = known.filter((f) => p.kind === "fields" || newer(at, (mine ? versionOf(mine, f) : getVersion("User", fieldKey(f))) || NEVER));
+        if (!names.length) return;
+        prepare(`UPDATE ${quote(def.table)} SET ${names.map((n) => `${quote(n)} = ?`).join(", ")} WHERE id = ?`)
+            .run(...names.map((n) => encode(def.columns[n], healed(def.columns[n], row[n]))), p.id);
+        for (const f of names) setVersion(p.entity, mine ? `${p.id}.${f}` : fieldKey(f), p.at, p.pc);
+    }
+
     function replayParked() {
         const rows = prepare(`SELECT entity, id, kind, op, row, at, pc FROM ${quote(PARKED)}`).all();
         let done = 0;
@@ -809,9 +953,7 @@ function createStore({ file, schema, log = console.warn }) {
                 }
                 const left = Object.keys(row).filter((k) => !def.columns[k]);
                 transaction(() => {
-                    const names = known;
-                    prepare(`UPDATE ${quote(def.table)} SET ${names.map((n) => `${quote(n)} = ?`).join(", ")} WHERE id = ?`)
-                        .run(...names.map((n) => encode(def.columns[n], row[n])), p.id);
+                    fillParked(p, def, row, known);
                     if (left.length) prepare(`UPDATE ${quote(PARKED)} SET row = ? WHERE entity = ? AND id = ? AND kind = ?`).run(JSON.stringify(pick(row, left)), p.entity, p.id, p.kind);
                     else drop();
                 });
