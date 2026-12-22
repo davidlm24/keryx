@@ -28,34 +28,18 @@ export const projection = {
 
     // The main projector's media layer: { kind, url, title }, or a list.
     showMedia: op("media.show"),
-    showPlaylist: (items, index = 0) => keryx.live.call("media.playlist", { items, index }),
     advanceMedia: (fromIndex, { fade, ...rest } = {}) => keryx.live.call("media.advance", { fromIndex, ...(fade ? { fade } : {}), ...rest }),
     clearMedia: op("media.clear"),
 
     // The audio channel: music or a playback track on the KERYX computer,
-    // under whatever the screens show ({ url, title, kind: "audio" | "video" }).
-    showAudio: op("audio.show"),
-    showAudioPlaylist: (items, index = 0) => keryx.live.call("audio.playlist", { items, index }),
+    // under whatever the screens show.
     // The item on the audio channel played out: a list moves on, a single file
     // is only marked (live.ended, the Setlist automática).
     audioEnded: ({ url, shownAt, playlist, playlistIndex: fromIndex }) => (playlist ? keryx.live.call("audio.advance", { fromIndex, shownAt }) : keryx.live.call("audio.ended", { url, shownAt })),
-    clearAudio: op("audio.clear"),
-    // Anterior / Próximo in a media or audio list.
-    playlistGoTo: (layer, index) => keryx.live.call("playlist.goTo", { layer, index }),
 
-    // The video channel (video screens, tablets): { kind, url, title }.
-    showVideo: op("video.show"),
+    // The video channel (video screens, tablets).
     clearVideo: op("video.clear"),
     videoEnded: ({ shownAt }) => keryx.live.call("video.clear", { ended: true, shownAt }),
-    // layer: "video" | "media" | "audio"
-    transport: {
-        play: (layer = "video") => keryx.live.call("transport", { layer, action: "play" }),
-        pause: (layer = "video") => keryx.live.call("transport", { layer, action: "pause" }),
-        seek: (time, layer = "video") => keryx.live.call("transport", { layer, action: "seek", time }),
-        volume: (volume, layer = "video") => keryx.live.call("transport", { layer, action: "volume", volume }),
-        // Screens try to go fullscreen; a tablet shows a "tap" button instead.
-        fullscreen: (layer = "video") => keryx.live.call("transport", { layer, action: "fullscreen" }),
-    },
 
     // Clock, stopwatch, timer ({ durationMs }) or free text, over the content.
     showTool: (mode, args = {}) => keryx.live.call("tool.show", { ...args, mode }),
