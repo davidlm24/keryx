@@ -19,6 +19,7 @@
 
 import { songKey } from "../../shared/syncDuplicates.mjs";
 import { internetLink } from "./console/mediaInfo.js";
+import { localDate } from "./console/serviceDefaults.js";
 import { filesOfMedia, settledTakes, takesOf } from "./console/mediaTakes.js";
 import { isPlain, listOf, shapeRow } from "./rowShape.js";
 import { cleanSongRow } from "./songImport.js";
@@ -209,7 +210,7 @@ export function exportTitle(kind, n) {
 export function packageFileName(kind, rows = [], now = new Date()) {
     const slug = (s) => fold(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
     const one = rows.length === 1 ? slug(rows[0].title || rows[0].name || rows[0].text) : "";
-    const base = one || `keryx-${rows.length}-${slug(NOUN[kind][1])}-${now.toISOString().slice(0, 10)}`;
+    const base = one || `keryx-${rows.length}-${slug(NOUN[kind][1])}-${localDate(now)}`;
     return `${base}${PACKAGE_EXT}`;
 }
 

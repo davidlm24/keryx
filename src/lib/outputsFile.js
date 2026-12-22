@@ -10,6 +10,7 @@
 // screen follows at once.
 import { normalizePref, outputMeta, cleanAlertOptions } from "./outputPrefs.js";
 import { findLayout, normalizeLayout, designRow } from "./layouts.js";
+import { localDate } from "./console/serviceDefaults.js";
 
 export const FILE_KIND = "keryx-saidas";
 export const FILE_VERSION = 1;
@@ -89,7 +90,7 @@ export function buildOutputsFile({ outputs = [], prefRows = [], themes = [], lay
     };
 }
 
-export const fileName = (now = Date.now()) => `keryx-saidas-${new Date(now).toISOString().slice(0, 10)}.json`;
+export const fileName = (now = Date.now()) => `keryx-saidas-${localDate(new Date(now))}.json`;
 
 const screenName = (t) => `${t.label ? `“${t.label}” ` : ""}${t.width && t.height ? `${t.width}×${t.height}` : ""}`.trim() || "escolhida";
 

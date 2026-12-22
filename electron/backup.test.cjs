@@ -7,7 +7,7 @@ const yazl = require("yazl");
 const { DatabaseSync } = require("node:sqlite");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { runBackup, prepareBackup, listBackups, newestFirst, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
+const { runBackup, prepareBackup, listBackups, newestFirst, dayStamp, timeStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
 const { exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport, hasPendingImport, discardPendingImport, importWords } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-bk-"));
@@ -140,7 +140,7 @@ test("export then import round-trips the database and media", async () => {
     live.close(); // Windows cannot replace an open database file
 
     confirmPendingImport(dest);
-    const applied = applyPendingImport(dest, new Date("2026-10-07T08:30:15Z"));
+    const applied = applyPendingImport(dest, new Date(2026, 9, 7, 8, 30, 15));
     assert.match(path.basename(applied.archived), /^before-import-20261007-083015$/);
     assert.ok(!hasPendingImport(dest));
 
@@ -585,13 +585,17 @@ test("a swap that failed is over: the next launch keeps what was written since",
 
 // The renames of a swap, done one by one as the disk kept them when the power
 // went: whatever the last one was, the next launch ends the swap.
-const swapCutAt = async (steps) => {
+const swapCutAt = async (steps, older = null) => {
     const dest = await stagedImport();
+    if (older) {
+        fs.mkdirSync(path.join(dest, older));
+        openAt(path.join(dest, older)).close();
+    }
     const live = openAt(dest);
     const { pcId } = live;
     live.close();
     confirmPendingImport(dest, { kind: "restore", sync: "all" });
-    const folder = path.join(dest, `before-import-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}`);
+    const folder = path.join(dest, `before-import-${timeStamp(new Date())}`);
     const pending = path.join(dest, "pending-import");
     fs.mkdirSync(folder);
     for (const [from, to] of [[dest, folder, "media"], [dest, folder, "keryx.db"], [pending, dest, "keryx.db"], [pending, dest, "media"]].slice(0, steps).map(([a, b, n]) => [path.join(a, n), path.join(b, n)])) fs.renameSync(from, to);
@@ -610,6 +614,17 @@ test("a power cut in the middle of the swap: the next launch goes on from there,
         assert.equal(songsOf(folder), "Antiga", `after ${steps}: the old data is in one folder`);
         assert.deepEqual(fs.readdirSync(path.join(folder, "media")), ["old.png"], `after ${steps}`);
         assert.equal(applyPendingImport(dest), null);
+    }
+});
+
+// Up to 0.2.39 the folder was named in UTC, three hours ahead of Brazil: the
+// one of an import made that same evening is named later than this swap's.
+test("a power cut in the middle of the swap: an older import's folder is never taken for this one's (DEZ-327)", async () => {
+    const older = "before-import-29991231-235959";
+    for (const steps of [1, 2, 3, 4]) {
+        const { dest, folder } = await swapCutAt(steps, older);
+        assert.equal(applyPendingImport(dest).archived, folder, `after ${steps}`);
+        assert.deepEqual([songsOf(dest), songsOf(folder), songsOf(path.join(dest, older))], ["Importada", "Antiga", ""], `after ${steps}`);
     }
 });
 
