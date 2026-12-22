@@ -96,7 +96,7 @@ function lanHost(host) {
     if (host === undefined) return true;
     const name = String(host).toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
     if (/^\[[0-9a-f:.]+\]$/.test(name) || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return true;
-    return /^[\w-]+(\.(local|localdomain|localhost|lan|home|internal|home\.arpa))?$/.test(name);
+    return /^[\w-]+$/.test(name) || /^([\w-]+\.)+(local|localdomain|localhost|lan|home|internal|home\.arpa)$/.test(name);
 }
 
 // The controle remoto: its page, and what a phone may ask the console — the

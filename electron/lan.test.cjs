@@ -342,8 +342,8 @@ test("stop closes the event streams and frees the port", async (t) => {
 // SEC-001: a site on the internet whose name is pointed at this computer (DNS
 // rebinding) would read as "the same site"; it always needs a name of its own.
 test("only an address or a name of the local network is answered", async (t) => {
-    for (const ok of ["192.168.1.20:7701", "127.0.0.1:7701", "10.0.0.5", "localhost:7701", "PC-DA-IGREJA", "pc-da-igreja:7701", "pc.local:7701", "pc.local.", "pc.lan", "pc.home.arpa", "[::1]:7701", undefined]) assert.equal(lanHost(ok), true, String(ok));
-    for (const no of ["evil.example", "evil.example:7701", "192.168.1.20.evil.example", "local.evil.com", "evil.com.", "1.2.3.4.5", "", "pc.local@evil.com"]) assert.equal(lanHost(no), false, no);
+    for (const ok of ["192.168.1.20:7701", "127.0.0.1:7701", "10.0.0.5", "localhost:7701", "PC-DA-IGREJA", "pc-da-igreja:7701", "pc.local:7701", "pc.local.", "pc.lan", "pc.home.arpa", "pc.igreja.local:7701", "[::1]:7701", undefined]) assert.equal(lanHost(ok), true, String(ok));
+    for (const no of ["evil.example", "evil.example:7701", "192.168.1.20.evil.example", "local.evil.com", "evil.com.", "1.2.3.4.5", "", ".local", "pc..local", "pc.local@evil.com"]) assert.equal(lanHost(no), false, no);
     const f = await started();
     t.after(() => f.lan.stop());
     const ask = (p, host, headers = {}) => new Promise((resolve, reject) => {
