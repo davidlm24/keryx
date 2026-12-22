@@ -6,6 +6,8 @@
 // module: what only the console needs (a chords-over-lyrics block made
 // inline, the chords of a key) is cifra.js.
 
+import { CHORD_BODY } from "../../shared/chord.mjs";
+
 // The notes by fifths, C = 0: F -1, G 1, D 2 … then F# 6; back from F, Bb -2,
 // Eb -3. A key moves every note of a song by the same number of steps here,
 // so each one keeps what it is in the key, and its spelling: G down to F
@@ -31,12 +33,7 @@ export function readKey(text) {
     return { root: at - 1 + sign(acc), acc, minor: /^(m(?!a)|ME)/.test(m[4] || ""), names: word ? WORDS : LETTERS, end: m[1].length };
 }
 
-// One chord token, anchored and strict: G, Am7, G/B, C#m, Bb, C7(9), Gsus4,
-// E7M, Cº, and the Brazilian spellings C7+, G5+, D7/9, F#m7/9, Cm7-5,
-// D7/9/F#, G7(9)(13). NOT section markers or words: Verso, Final (F + "inal"
-// fails the anchor), Bridge, x2, Deus. The old transpose regex matched
-// [Final] as a chord and corrupted it to [Ginal]; this one cannot.
-const CHORD_BODY = "[A-G][#b]?(?:maj|min|dim|aug|m|M|º|°|\\+)?(?:\\/?(?:(?:sus|add|[#b+-])?\\d+|sus|add)(?!\\d)(?:M|[+-](?!\\d))?|\\([^()\\s]{1,9}\\))*(?:\\/[A-G][#b]?)?";
+// One chord token (shared/chord.mjs says what is one).
 export const CHORD_RE = new RegExp(`^${CHORD_BODY}$`);
 export const isChordToken = (t) => CHORD_RE.test(String(t || ""));
 

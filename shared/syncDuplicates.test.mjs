@@ -158,7 +158,7 @@ test("the length the kept copy had stays when the other's lyrics come without on
 });
 
 test("a chord is what src/lib/chords.js says it is", () => {
-    for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
+    for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "C7+", "G5+", "D7/9", "F#m7/9", "Cm7-5", "D7/9/F#", "G7(9)(13)", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
         const older = song("o", "Hino", `[${token}] letra`, "2026-01-01T00:00:00.000Z");
         const plan = mergePlan({ songs: [older, song("n", "Hino", "letra", "2026-02-01T00:00:00.000Z")] });
         assert.equal(Boolean(plan.patch), isChordToken(token), token);

@@ -8,6 +8,8 @@
 // Likely the same: the same title and the same lyrics once case, accents,
 // punctuation, chords ([G], [Am7]) and spacing are set aside.
 
+import { CHORD_BODY } from "./chord.mjs";
+
 const fold = (text) => String(text ?? "")
     .normalize("NFD").replace(/\p{M}/gu, "")
     .toLocaleLowerCase("pt-BR");
@@ -59,8 +61,7 @@ export function keepPairs(songs) {
 }
 
 // What a copy may have that the other lacks ("mesma letra" says nothing of it).
-// A chord in the lyrics: src/lib/chords.js has the rule (the test holds them).
-const CHORD = /\[([A-G](?:#|b)?(?:maj|min|dim|aug|m|M|º|°|\+)?\d*M?(?:\([^()\s]{1,6}\))?(?:(?:sus|add)\d*)?(?:\/[A-G](?:#|b)?)?)\]/g;
+const CHORD = new RegExp(`\\[(${CHORD_BODY})\\]`, "g"); // a chord in the lyrics
 const chordsOf = (s) => [...String(s.lyrics ?? "").matchAll(CHORD)].map((m) => m[1]).join(" ");
 const numbers = (list) => (Array.isArray(list) ? list : []).filter((n) => typeof n === "number").join(" ");
 // The slides' times are what goes on air; line_starts alone may be an old copy
