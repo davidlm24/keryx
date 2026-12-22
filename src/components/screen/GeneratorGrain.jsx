@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
+import { grainSheet } from "@/lib/generatorGrain";
 
-// A fixed, monochrome texture in output pixels. Independent samples avoid
-// the streaks of a floating-point shader hash and the repeat of a tiled bitmap.
+// The window's one texture (src/lib/generatorGrain.js), copied by each canvas.
+const sheet = grainSheet(() => document.createElement("canvas"));
+
 export default function GeneratorGrain({ amount }) {
     const ref = useRef(null);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const canvas = ref.current;
         const parent = canvas?.parentElement;
         if (!parent) return undefined;
@@ -15,27 +17,12 @@ export default function GeneratorGrain({ amount }) {
             const w = Math.max(1, Math.round(width * scale));
             const h = Math.max(1, Math.round(height * scale));
             if (canvas.width === w && canvas.height === h) return;
+            const texture = sheet(w, h);
+            const ctx = texture && canvas.getContext("2d");
+            if (!ctx) return;
             canvas.width = w;
             canvas.height = h;
-            const ctx = canvas.getContext("2d");
-            if (!ctx) return;
-            const texture = ctx.createImageData(w, h);
-            for (let y = 0, offset = 0; y < h; y++) {
-                let noise = Math.imul(y + 1, 0x9e3779b9);
-                for (let x = 0; x < w; x++, offset += 4) {
-                    noise ^= noise << 13;
-                    noise ^= noise >>> 17;
-                    noise ^= noise << 5;
-                    // Sum two independent samples for a fine, midweight grain.
-                    const sample = (noise & 255) + ((noise >>> 16) & 255) - 255;
-                    const value = sample >= 0 ? 255 : 0;
-                    texture.data[offset] = value;
-                    texture.data[offset + 1] = value;
-                    texture.data[offset + 2] = value;
-                    texture.data[offset + 3] = Math.abs(sample);
-                }
-            }
-            ctx.putImageData(texture, 0, 0);
+            ctx.drawImage(texture, 0, 0);
         };
         // Keep the existing texture while the window is being resized.
         let timer;

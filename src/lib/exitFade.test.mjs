@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changeFade, leavingMs, screenExitMs, videoExitMs, leavingAudio, ghostStart, ghostTrack, GHOST_BURST_MS } from "./exitFade.js";
+import { readFileSync } from "node:fs";
+import { changeFade, leavingMs, screenExitMs, videoExitMs, leavingAudio, ghostStart, ghostTrack, bgOf, GHOST_BURST_MS } from "./exitFade.js";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
 
 const T0 = 1_000_000;
@@ -25,6 +26,20 @@ test("exit fade: Esc with a fade fades the screen out; without one it cuts", () 
     // Nothing on air, but Esc puts the papel de parede back on the Fundo: it fades in.
     const wall = run([["background.default", { background: { kind: "color", value: "#123456" } }], ["background.set", { kind: "color", value: "#000000" }]]);
     assert.equal(screenExitMs(wall, applyOp(wall, "clear", { fade: 600 }, T0 + 1)), 600);
+});
+
+test("exit fade: a Fundo is the same one whatever its name — the culto's clip and the theme's (DEZ-205)", () => {
+    const clip = { kind: "video", value: "/media/ondas.mp4", dim: 0.2 };
+    const on = (title, more) => applyOp(emptyState(0), "background.set", { ...clip, title, ...more }, 1000);
+    assert.equal(bgOf(on("Papel de parede do culto")), bgOf(on("Tema azul")));
+    assert.notEqual(bgOf(on("Tema azul")), bgOf(on("Tema azul", { dim: 0.6 })), "another look is another Fundo");
+    assert.notEqual(bgOf(on("Tema azul")), bgOf(emptyState(0)), "none");
+    assert.equal(bgOf(null), bgOf(emptyState(0)));
+    // Under one fade only its name changed: nothing on the screen to fade.
+    const a = on("Tema azul");
+    assert.equal(screenExitMs(a, { ...a, background: { ...a.background, title: "Papel de parede do culto" }, updatedAt: 2000, fade: { ms: 500, at: 2000 } }), 0);
+    // The ghost leaves out a Fundo by the same key.
+    assert.equal((readFileSync(new URL("../components/screen/ScreenRenderer.jsx", import.meta.url), "utf8").match(/fundo:\$\{bgOf\(state\)\}/g) || []).length, 2);
 });
 
 test("exit fade: Tela preta and Logo in and out", () => {

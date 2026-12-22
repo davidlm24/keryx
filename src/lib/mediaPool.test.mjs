@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { createPool } from "./mediaPool.js";
 
 // A pool with fake elements and hand-run task and timer queues.
@@ -114,4 +115,17 @@ test("held: the element a player has for a file now, never one let go", () => {
     endTask();
     assert.equal(made(), 1, "one element: no reload, no echo");
     assert.equal(a.paused, false);
+});
+
+test("the Fundo's clip goes on in the copy fading out, from a pool of its own (DEZ-205)", () => {
+    // The screen's player lets the clip go and the copy's takes it in the same task: the same element, at the same second.
+    let made = 0;
+    const clips = createPool({ create: (url) => ({ url, n: ++made, pause() { this.paused = true; } }), dispose() {}, afterTask: () => {}, later: () => {} });
+    const onScreen = clips.claim("/media/ondas.mp4");
+    clips.release(onScreen);
+    assert.equal(clips.claim("/media/ondas.mp4"), onScreen);
+    assert.equal(made, 1);
+    const read = (f) => fs.readFileSync(new URL(`../components/screen/${f}`, import.meta.url), "utf8");
+    assert.match(read("FundoVideo.jsx"), /const clips = createPool\(/);
+    assert.match(read("ScreenRenderer.jsx"), /liveBg\.kind === "video"\) return <>\{!preview \|\| motion \? <FundoVideo /);
 });

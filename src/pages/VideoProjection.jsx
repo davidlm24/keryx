@@ -1,5 +1,5 @@
 import React from "react";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import OutputScreen from "@/components/screen/OutputScreen";
@@ -19,7 +19,6 @@ import { clipOver } from "@/lib/clipOver";
 // engine plays the clip's sound (SoundEngine.jsx, owner 2026-11-08).
 export default function VideoProjection() {
     const live = useLiveState();
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
     useScreenKeys(live);
     const prefs = useOutputPref("/VideoProjection");
@@ -28,7 +27,7 @@ export default function VideoProjection() {
     return (
         <>
             <TabletVideoReceiver page="/VideoProjection" live={live} pref={prefs.pref} titled={videoTitleOn(prefs.pref)} muted />
-            {!box && <OutputScreen page="/VideoProjection" live={live} prefs={prefs} now={now} logoUrl={logo} audio={false} />}
+            {!box && <OutputScreen page="/VideoProjection" live={live} prefs={prefs} logoUrl={logo} audio={false} />}
         </>
     );
 }

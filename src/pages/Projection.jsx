@@ -6,7 +6,7 @@ import { useOutputPref } from "@/hooks/useOutputPref";
 import { keryx } from "@/api/keryxClient";
 import { isTrainingWindow } from "@/api/trainingWindow";
 import { projection } from "@/lib/projection";
-import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
+import { useLiveState } from "@/hooks/useLiveState";
 import { useChurchLogo } from "@/hooks/useChurchLogo";
 import { useNoticeAdvance } from "@/hooks/useNoticeAdvance";
 import { useScreenKeys } from "@/hooks/useScreenKeys";
@@ -17,7 +17,6 @@ import { leavingAudio } from "@/lib/exitFade";
 // with this output's settings (OutputScreen).
 export default function Projection() {
     const live = useLiveState();
-    const now = useLiveNow(1000);
     const logo = useChurchLogo();
     const prefs = useOutputPref("/Projection");
 
@@ -74,7 +73,7 @@ export default function Projection() {
                 </div>
             ))}
             <TabletVideoReceiver page="/Projection" live={live} pref={prefs.pref} muted={!playsAudio} />
-            <OutputScreen page="/Projection" live={live} prefs={prefs} now={now} logoUrl={logo} audio={playsAudio} />
+            <OutputScreen page="/Projection" live={live} prefs={prefs} logoUrl={logo} audio={playsAudio} />
         </>
     );
 }

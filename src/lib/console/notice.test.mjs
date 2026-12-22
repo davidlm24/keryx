@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { newNotice, noticeTime, noticeLeft, fileAt, clockOf, noticeLabel, noticeHasGround } from "./notice.js";
 
 test("an aviso without its own picture or colour is drawn on black, never on the Fundo", () => {
@@ -35,4 +36,13 @@ test("background files on a loop, the same on every screen", () => {
     assert.equal(fileAt(files, 16_000).file.url, "c.jpg", "audio files are not part of the picture loop");
     assert.equal(fileAt(files, 18_000).file.url, "a.jpg", "18 s = one full loop");
     assert.equal(fileAt([], 1000), null);
+});
+
+test("a video alone in an aviso loops by itself, so it never stops on its last frame (DEZ-165)", () => {
+    // The file never changes, so nothing else would start it again: `count` is what the renderer reads.
+    const clip = { url: "b.mp4", type: "video", duration: 10 };
+    assert.equal(fileAt([clip], 25_000).count, 1);
+    assert.equal(fileAt([clip, { url: "m.mp3", type: "audio" }], 0).count, 1, "its music is not a file of the picture");
+    assert.equal(fileAt([clip, { url: "a.jpg", type: "image" }], 0).count, 2);
+    assert.match(readFileSync(new URL("../../components/screen/ScreenRenderer.jsx", import.meta.url), "utf8"), /loop=\{!file \|\| file\.count === 1\}/);
 });
