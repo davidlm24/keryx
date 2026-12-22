@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { createStore, PROFILE_ID } = require("./store.cjs");
 const { buildSchema } = require("./build-schema.cjs");
 const schema = require("./schema.json");
@@ -343,6 +344,31 @@ test("applyRemote: takes newer changes, emits events, never echoes them", () => 
     ]).skipped, 5);
     assert.equal(events.length, 1);
     assert.throws(() => b.applyRemote("x"), { status: 400 });
+});
+
+test("applyRemote: a change that fails half-way leaves nothing of itself, and the next ones apply", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-half-"));
+    const file = path.join(dir, "keryx.db");
+    const s = createStore({ file, schema, log: () => {} });
+    const [edited, deleted] = s.call("Song", "bulkCreate", [[{ title: "Como estava" }, { title: "Fica" }]]);
+    // The row is written before its version: this makes the second write fail.
+    const other = new DatabaseSync(file);
+    other.exec(`CREATE TRIGGER quebra BEFORE INSERT ON _version WHEN NEW.id IN ('${edited.id}', '${deleted.id}') BEGIN SELECT RAISE(ABORT, 'quebrou'); END`);
+    const at = new Date(Date.now() + 1000).toISOString();
+    const pc = "outro";
+    const changes = [
+        { entity: "Song", id: edited.id, op: "upsert", row: { id: edited.id, title: "Pela metade" }, at, pc },
+        { entity: "Song", id: deleted.id, op: "delete", at, pc },
+        { entity: "Song", id: "nova", op: "upsert", row: { id: "nova", title: "Depois delas" }, at, pc },
+    ];
+    assert.deepEqual(s.applyRemote(changes), { applied: 1, skipped: 0, failed: 2 });
+    assert.deepEqual(s.call("Song", "list").map((x) => x.title).sort(), ["Como estava", "Depois delas", "Fica"]);
+    assert.equal(s.tombstones().length, 0);
+    other.exec("DROP TRIGGER quebra");
+    other.close();
+    assert.deepEqual(s.applyRemote(changes), { applied: 2, skipped: 1, failed: 0 }, "and they apply when nothing is in the way");
+    s.close();
+    fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("applyRemote: a tie on the date goes to the computer with the greater id", () => {

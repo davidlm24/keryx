@@ -594,8 +594,7 @@ function createSyncEngine({
     // A file from media/ into the media folder, when it is there whole (the
     // size its row said; of two objects of the name, one that has it).
     // Through a hidden name, kept after a cut so the next try goes on from
-    // it. Returns true when the file is here now.
-    // -> true when the file is here now; false when it did not come, "cut"
+    // it. -> true when the file is here now; false when it did not come, "cut"
     // when it stopped on its way. One the disk has no room for (its bytes and
     // the reserve) is not begun, and what it had here gives its room back.
     async function fetchFile(shared, media, name, expected) {

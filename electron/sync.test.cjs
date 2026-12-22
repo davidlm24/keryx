@@ -1391,6 +1391,23 @@ test("an object this computer never finished writing never holds the cleanup bac
     b.close();
 });
 
+test("a file that arrives short with nobody saying so is not taken for whole: the next pass brings it", async () => {
+    const drive = createFakeDrive();
+    const a = computer(drive);
+    const b = computer(drive);
+    fs.writeFileSync(path.join(a.mediaDir, "culto.mp4"), Buffer.alloc(4000, 5));
+    a.store.call("Media", "create", [{ title: "Culto", type: "video", file_url: "keryx-media://culto.mp4" }]);
+    await a.engine.pass();
+    drive.shortNext(1500);
+    await b.engine.pass();
+    assert.deepEqual(fs.readdirSync(b.mediaDir), [], "nothing under its name, nothing kept of it");
+    assert.deepEqual(b.engine.missing(), ["culto.mp4"], "still to come");
+    await b.engine.pass();
+    assert.ok(fs.readFileSync(path.join(b.mediaDir, "culto.mp4")).equals(Buffer.alloc(4000, 5)));
+    a.close();
+    b.close();
+});
+
 test("a disk with no room for a video: the texts and what fits come, nothing half stays, and it comes when there is room", async () => {
     const drive = createFakeDrive();
     const disk = { free: 6000 };
@@ -1649,6 +1666,30 @@ test("compaction: old objects every computer has read become one, the last line 
     await rounds([b, c], 1);
     await a.engine.pass();
     assert.deepEqual(namesOf(drive, a), [changesName(a.store.pcId, 1, 5), changesName(a.store.pcId, 6, 8)].sort());
+    for (const pc of [a, b, c]) pc.close();
+});
+
+test("compaction: a joined object stored damaged goes, and the originals stay", async () => {
+    const drive = createFakeDrive();
+    const time = clock();
+    const a = computer(drive, onClock(time));
+    const b = computer(drive, onClock(time));
+    await history(a, b);
+    const before = namesOf(drive, a);
+    time.ahead = 15 * DAY;
+    await b.engine.pass();
+    const joined = changesName(a.store.pcId, 1, 5);
+    let written = 0;
+    drive.alterNext((name) => name === joined && (written += 1) > 0);
+    const st = await a.engine.pass();
+    assert.equal(st.state, "ok", st.error || "");
+    assert.equal(written, 1, "it was written, and damaged");
+    assert.equal(st.compactedObjects, 0);
+    assert.deepEqual(namesOf(drive, a), before, "the damaged one is gone, the others were not touched");
+    assert.equal(meta(a).out.compactAt ?? null, null, "tried again, not in two weeks");
+    const c = computer(drive, onClock(time));
+    await c.engine.pass();
+    assert.deepEqual(songs(c), songs(a), "who joins later has everything");
     for (const pc of [a, b, c]) pc.close();
 });
 
