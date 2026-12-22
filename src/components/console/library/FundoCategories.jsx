@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Btn, IconBtn } from "../kx";
+import InlineField from "../InlineField";
 import Icon from "../Icon";
 import { keryx } from "@/api/keryxClient";
 import { useSaveBackgroundPref } from "../settings/FundosGallery";
@@ -9,19 +10,6 @@ import { useGerar } from "@/hooks/useGerar";
 import { gerarCategoryNote } from "@/lib/console/gerarView";
 import { FALLBACK_CATEGORY, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory } from "@/lib/console/backgroundPrefs";
 import { managedMediaCategories, addMediaCategory, renameMediaCategory, removeMediaCategory, mediaInCategory } from "@/lib/console/mediaCategories";
-
-// A category's name, edited in place: Enter or leaving saves, Esc gives up;
-// a refused name (onCommit answers false) goes back to the saved one.
-function CategoryName({ value, onCommit }) {
-    const [v, setV] = useState(value);
-    useEffect(() => setV(value), [value]);
-    const commit = async () => { if (v.trim() !== value && (await onCommit(v)) === false) setV(value); };
-    return (
-        <input className="cfg-inline" style={{ maxWidth: 220 }} value={v} maxLength={40} aria-label={`Nome da categoria ${value}`}
-            onChange={(e) => setV(e.target.value)} onBlur={commit}
-            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.stopPropagation(); setV(value); e.currentTarget.blur(); } }} />
-    );
-}
 
 // A library's categories, the church's (the backgrounds' since 2026-10-16,
 // the Mídia's since 2026-10-22, "Bibliotecas" B4): it creates, renames,
@@ -79,7 +67,7 @@ export function CategoriesEditor({ c, names, rows, keep, moveAll, ops, noun, ico
                 return (
                     <div key={name} className="kx-row cfg-edit-row">
                         <span className="kx-glyph"><Icon name={icon} /></span>
-                        {fixed ? <span className="kx-row-title">{name}</span> : <CategoryName value={name} onCommit={(to) => rename(name, to)} />}
+                        {fixed ? <span className="kx-row-title">{name}</span> : <InlineField value={name} maxLength={40} label={`Nome da categoria ${name}`} onCommit={(to) => rename(name, to)} />}
                         <span className="kx-meta">{n ? count(n) : "vazia"}{fixed ? ` · recebe os ${noun[1]} de uma categoria excluída` : ""}</span>
                         <span style={{ flex: 1 }} />
                         <IconBtn small name="chevron-up" title={`Subir ${name}`} disabled={busy || i === 0} onClick={() => move(name, -1)} />

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import { Btn, Field, Seg } from "../kx";
+import InlineField from "../InlineField";
 import Icon from "../Icon";
 import { FormRow, Switch, CfgGroup } from "./parts";
 import { useUser, usePrefs, updateUser } from "@/hooks/useUser";
@@ -23,17 +24,6 @@ function useRows(entity, key, sort) {
     const client = useQueryClient();
     useEffect(() => keryx.entities[entity].subscribe(() => client.invalidateQueries({ queryKey: ["console", key] })), [client, entity, key]);
     return useQuery({ queryKey: ["console", key], queryFn: () => keryx.entities[entity].list(sort) }).data || [];
-}
-
-// A text that saves when it loses focus (or on Enter), not on every key.
-function Inline({ value, onCommit, placeholder, label, width = 220, type = "text" }) {
-    const [v, setV] = useState(value || "");
-    useEffect(() => setV(value || ""), [value]);
-    return (
-        <input className="cfg-inline" style={{ maxWidth: width }} type={type} value={v} placeholder={placeholder} aria-label={label}
-            onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== (value || "").trim()) onCommit(v.trim()); }}
-            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value || ""); e.currentTarget.blur(); } }} />
-    );
 }
 
 // Culto: how the services are planned. The usual day and time (Novo culto
@@ -83,9 +73,9 @@ export default function CultoSection({ c }) {
                 </FormRow>
                 <FormRow k="Duração padrão">
                     <span className="kx-meta">Música</span>
-                    <Inline key={`s${prefs.duration_song}`} value={formatDuration(prefs.duration_song)} placeholder="4:00" label="Duração de uma música" width={64} onCommit={(t) => setDuration("duration_song", t, "Música")} />
+                    <InlineField key={`s${prefs.duration_song}`} value={formatDuration(prefs.duration_song)} placeholder="4:00" label="Duração de uma música" width={64} onCommit={(t) => setDuration("duration_song", t, "Música")} />
                     <span className="kx-meta">Outros itens</span>
-                    <Inline key={`o${prefs.duration_other}`} value={formatDuration(prefs.duration_other)} placeholder="2:00" label="Duração de outro item" width={64} onCommit={(t) => setDuration("duration_other", t, "Outros itens")} />
+                    <InlineField key={`o${prefs.duration_other}`} value={formatDuration(prefs.duration_other)} placeholder="2:00" label="Duração de outro item" width={64} onCommit={(t) => setDuration("duration_other", t, "Outros itens")} />
                     <span className="kx-meta">quando o item entra na setlist sem duração própria</span>
                 </FormRow>
                 <FormRow k="Previsão do culto">
@@ -133,7 +123,7 @@ export default function CultoSection({ c }) {
             {templates.map((t) => (
                 <div key={t.id} className="kx-row cfg-edit-row">
                     <span className="kx-glyph"><Icon name="list" /></span>
-                    <Inline value={t.name} label={`Nome do modelo ${t.name}`} onCommit={(name) => { if (name) run(keryx.entities.ServiceTemplate.update(t.id, { name }), "Modelo renomeado."); }} />
+                    <InlineField value={t.name} label={`Nome do modelo ${t.name}`} onCommit={(name) => (name ? run(keryx.entities.ServiceTemplate.update(t.id, { name }), "Modelo renomeado.") : false)} />
                     <span className="kx-meta">{(t.items || []).length} {(t.items || []).length === 1 ? "item" : "itens"}{t.isDefault ? " · modelo do KERYX" : ""}</span>
                     <span style={{ flex: 1 }} />
                     {/* What the template brings to the culto (owner's review
@@ -154,11 +144,11 @@ export default function CultoSection({ c }) {
             {team.map((m) => (
                 <div key={m.id} className={`kx-row cfg-edit-row ${m.active === false ? "is-dim" : ""}`}>
                     <span className="kx-glyph"><Icon name="user" /></span>
-                    <Inline value={m.name} label={`Nome de ${m.name}`} width={180} onCommit={(name) => { if (name) run(keryx.entities.WorshipTeam.update(m.id, { name })); }} />
+                    <InlineField value={m.name} label={`Nome de ${m.name}`} width={180} onCommit={(name) => (name ? run(keryx.entities.WorshipTeam.update(m.id, { name })) : false)} />
                     <select className="cfg-select" value={m.role || "other"} aria-label={`Função de ${m.name}`} onChange={(e) => run(keryx.entities.WorshipTeam.update(m.id, { role: e.target.value }), `${m.name}: ${teamRole(e.target.value)}.`)}>
                         {TEAM_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
-                    <Inline value={m.phone} label={`WhatsApp de ${m.name}`} placeholder="WhatsApp" width={140} type="tel" onCommit={(phone) => run(keryx.entities.WorshipTeam.update(m.id, { phone }))} />
+                    <InlineField value={m.phone} label={`WhatsApp de ${m.name}`} placeholder="WhatsApp" width={140} type="tel" onCommit={(phone) => run(keryx.entities.WorshipTeam.update(m.id, { phone }))} />
                     <span className="cfg-launch"><Switch on={m.active !== false} onChange={(on) => run(keryx.entities.WorshipTeam.update(m.id, { active: on }), on ? `${m.name} ativo.` : `${m.name} fora da lista de escala.`)} label={`${m.name} ativo`} /><span className="kx-meta">Ativo</span></span>
                     <span style={{ flex: 1 }} />
                     <Btn small onClick={async () => { if (await confirmAsk(deleteQuestion("da equipe", m.name, "Os cultos já escalados não mudam."))) run(keryx.entities.WorshipTeam.delete(m.id), `${m.name} saiu da equipe.`); }}>Excluir…</Btn>
