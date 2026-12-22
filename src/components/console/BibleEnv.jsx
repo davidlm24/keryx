@@ -27,6 +27,7 @@ import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
 import { verseNumbers } from "@/lib/verseMarks";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
+import { defaultDuration } from "@/lib/console/serviceDefaults";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
 import { themeForKind, themeName } from "@/lib/console/themes";
@@ -397,7 +398,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) };
             // The slot every door uses, and its toast (Fase B; useSetlistWrites).
             if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();

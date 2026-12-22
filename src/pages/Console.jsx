@@ -137,7 +137,8 @@ import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
-import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
+import { referenceNums } from "@/lib/console/bibleVerses";
+import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { readChapter } from "@/lib/bibleText";
 import { formatReference } from "@/lib/bibleBooks";
@@ -907,17 +908,12 @@ export default function Console() {
     const openReference = (ref) => { setBibleRequest({ ...ref, at: Date.now() }); setOpen(null); setEnv("biblia"); };
     // A reference from the palette, without leaving the console, in the
     // version chosen in the Bíblia (readChapter: online when not installed,
-    // an installed one when that fails; said so). The controle remoto may ask
-    // for another edition. pair: the Bíblia's 2ª versão of that chapter, when
-    // it can be read (else null: one edition, never the first one twice).
+    // an installed one when that fails; said so: `note`, biblePassage.js).
+    // The controle remoto may ask for another edition.
     const referenceVerses = async (ref, edition = null) => {
-        const wanted = edition || bibleVersionWanted();
-        const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
-        if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
-        else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
-        const w2 = getPrefs().bible_version_2;
-        const two = w2 && w2 !== version ? await readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
-        return { version, verses, pair: two?.version === w2 ? { version: w2, verses: two.verses } : null };
+        const got = await readReference(ref, { wanted: edition || bibleVersionWanted(), second: getPrefs().bible_version_2 }, readChapter);
+        if (got.note) c.say(got.note);
+        return got;
     };
     // Its verses as a stage (one verse: its chapter from there, as in the
     // Bíblia), null when it cannot be read (said so). The palette puts it
@@ -940,7 +936,7 @@ export default function Console() {
     // The passage takes the slot every door uses (Fase B); `end`: at the end
     // (the controle remoto). -> { title, at }
     const addPassage = async ({ ref, version, verses, pair, end = false }) => {
-        const passage = passageOf({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, pair, fit: c.fitFor("bible", pair ? lookDefaults(prefs).bible.pair || "side" : null) });
+        const passage = referencePassage({ ref, version, verses, pair, prefs, fitFor: c.fitFor });
         if (!passage) return null;
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
@@ -949,9 +945,10 @@ export default function Console() {
     };
     const addReference = async (ref) => {
         try {
-            const { version, verses, pair } = await referenceVerses(ref);
+            const { version, verses, pair, note } = await referenceVerses(ref);
             const added = await addPassage({ ref, version, verses, pair });
-            c.say(added ? saidAdded(added.title, added.at) : `${formatReference(ref)} não existe na ${version}.`);
+            // One toast: the next one would cover the note.
+            c.say(added ? [saidAdded(added.title, added.at), note].filter(Boolean).join(" ") : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
     // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each

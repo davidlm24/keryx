@@ -1,4 +1,4 @@
-import { parseReference } from "../bibleBooks.js";
+import { referenceFrom } from "./quickRef.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { searchText } from "../searchText.js";
 
@@ -33,7 +33,7 @@ export function quickAddKind(value, songs = []) {
     const folded = searchText(text).replace(/\s+/g, " ");
     const song = (songs || []).find((s) => searchText(s.title).trim().replace(/\s+/g, " ") === folded);
     if (song) return { kind: "song", song };
-    if (parseReference(text)) return { kind: "bible", reference: text };
+    if (referenceFrom(text)) return { kind: "bible", reference: text };
     const minutes = MINUTES.exec(text);
     const clock = CLOCK.exec(text);
     const seconds = minutes ? Number(minutes[1]) * 60 : clock ? Number(clock[1]) * 60 + Number(clock[2]) : 0;
