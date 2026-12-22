@@ -632,3 +632,24 @@ test("timeline accepts automatic poster updates and rejects conflicting cuts", (
     assert.equal(saved.data.end_at, "12");
     assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
 });
+
+test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {
+    const a = fresh();
+    const b = fresh();
+    const add = (s, title) => s.call("ServiceItem", "create", [{ serviceId: "culto", title, order: 3 }]);
+    const first = add(a, "Ofertório");
+    await tick();
+    add(b, "Pregação");
+    const order = (s) => s.call("ServiceItem", "filter", [{ serviceId: "culto" }, "order"]).map((r) => r.title);
+    let fromA = carry(a, b);
+    let fromB = carry(b, a);
+    assert.deepEqual(order(a), ["Ofertório", "Pregação"], "the one added first comes first");
+    assert.deepEqual(order(b), order(a), "on both computers");
+    await tick();
+    b.call("ServiceItem", "update", [first.id, { requested_by: "Ana" }]);
+    fromB = carry(b, a, fromB);
+    fromA = carry(a, b, fromA);
+    assert.deepEqual(order(a), ["Ofertório", "Pregação"], "an edit moves nothing");
+    assert.deepEqual(order(b), order(a));
+    assert.deepEqual(a.call("ServiceItem", "filter", [{ serviceId: "culto" }, "-order"]).map((r) => r.title), ["Pregação", "Ofertório"]);
+});

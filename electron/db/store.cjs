@@ -47,6 +47,12 @@ const INDEXES = {
     bible_verse: [["version", "book", "chapter", "verse"]],
 };
 
+// Rows that share a sort value come in the order they were made here (rowid),
+// except where every computer must show one order: two that each added an item
+// at the end of the Setlist hold the same `order`, and the rowid is each
+// database's own. What decides then travels with the row.
+const TIES = { ServiceItem: ["created_date", "id"] };
+
 const PROFILE_ID = "local";
 // The operator profile starts on the KERYX palette, not the lime defaults in
 // User.jsonc.
@@ -376,7 +382,7 @@ function createStore({ file, schema, log = console.warn }) {
         const field = sort.replace(/^[-+]/, "");
         if (!def.columns[field]) throw new StoreError(`Campo '${field}' não existe em ${entity}.`, 400);
         const dir = desc ? "DESC" : "ASC";
-        return ` ORDER BY ${quote(field)} ${dir}, rowid ${dir}`;
+        return ` ORDER BY ${[field, ...(TIES[entity] || [])].map((f) => `${quote(f)} ${dir}`).join(", ")}, rowid ${dir}`;
     }
 
     function compileRange(limit, skip, params) {

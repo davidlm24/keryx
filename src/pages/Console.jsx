@@ -566,7 +566,7 @@ export default function Console() {
         (async () => {
             for (const id of plan.drop) {
                 const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }));
+                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
                 for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
                 for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
                 await keryx.entities.Service.delete(id);
