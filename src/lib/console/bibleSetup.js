@@ -95,3 +95,9 @@ export function defaultAfterSetup(current, chosen, installed = {}) {
 // reads the Bíblia looks again. The first state of a window changes nothing.
 const installedKey = (s) => Object.entries(s?.installed || {}).filter(([, n]) => n > 0).map(([v, n]) => `${v}:${n}`).sort().join(",");
 export const installedChanged = (before, after) => Boolean(before && after) && installedKey(before) !== installedKey(after);
+
+// The chapter open is then read again. The text on screen (had: its edition,
+// "" while none came) stays when it is the edition asked for and this time
+// another one answered (got), or none: with the internet gone since, the
+// reading never changes edition by itself.
+export const keepsReading = (asked, had, got) => had === asked && got !== asked;

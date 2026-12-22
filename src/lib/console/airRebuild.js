@@ -55,10 +55,13 @@ export function createAirRebuilder({ onAir, prefs, locked, read, put, say }) {
 }
 
 // The passage on air went out while the 2ª versão of its chapter was still
-// being read (since: when the Bíblia asked for it), so with one edition: it
-// is rebuilt once when the text comes. Anything on air from before is left
-// alone — opening a chapter never changes the screens.
-export function needsPair(content, { book, chapter, version2, since }) {
+// being read (since, came: when the Bíblia asked for it and got it), so with
+// one edition: it is rebuilt once with the text. A send already on its way
+// when the text came counts too (SENDING_MS). Anything on air from before is
+// left alone — opening a chapter never changes the screens —, and so is what
+// goes up later with one edition (Desfazer, Voltar ao anterior).
+const SENDING_MS = 2000;
+export function needsPair(content, { book, chapter, version2, since, came }) {
     const t = airPassage(content);
-    return Boolean(t && t.book === book && t.chapter === Number(chapter) && !content.ref.version2 && t.version !== version2 && content.startedAt >= since);
+    return Boolean(t && t.book === book && t.chapter === Number(chapter) && !content.ref.version2 && t.version !== version2 && content.startedAt >= since && content.startedAt <= came + SENDING_MS);
 }

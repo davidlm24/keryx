@@ -26,6 +26,7 @@ import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { rangeLabel, notePassage, copyText, missingWords, verseStep, groupVerses, passageOf, chapterOnAir, airVerses, airStyle } from "@/lib/console/bibleVerses";
 import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
+import { keepsReading } from "@/lib/console/bibleSetup";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
@@ -221,23 +222,24 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setAnchor(nums[0] ?? null);
     }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // The chapter being read, and whether its text came: read again only
-    // because an edition was installed, it stays on screen meanwhile.
-    const reading = useRef({ key: "", came: false });
+    // The chapter being read, and the edition its text came in: read again
+    // only because an edition was installed, it stays on screen meanwhile,
+    // and for good when the answer is a worse one (keepsReading).
+    const reading = useRef({ key: "", came: "" });
     useEffect(() => {
         if (!version) return undefined;
         let alive = true;
         const key = `${version}|${book}|${chapter}`;
         const again = reading.current.key === key;
         if (!again) {
-            reading.current = { key, came: false };
+            reading.current = { key, came: "" };
             setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
         }
         readChapter(version, book, chapter).then((r) => {
-            if (!alive) return;
+            if (!alive || keepsReading(version, reading.current.came, r.version)) return;
             setError(""); setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
             if (r.fellBack && !reading.current.came) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
-            reading.current.came = true;
+            reading.current.came = r.version;
         }).catch((err) => { if (alive && !reading.current.came) setError(err?.message || "Não foi possível carregar o capítulo."); });
         if (again) return () => { alive = false; };
         // Walking search results does not fill "Recentes".
@@ -259,8 +261,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const pairKey = `${second}|${book}|${chapter}`;
     const [pairRead, setPairRead] = useState(null); // { key, version, verses } | { key, failed }
     // Since when this chapter's is asked for, and its answer on the way: a
-    // send does not wait for it (needsPair below), + Setlist does.
-    const pairAsked = useRef({ key: "", at: 0, answer: null, came: true });
+    // send does not wait for it (needsPair below), + Setlist does. came: when
+    // it was here (0: not yet).
+    const pairAsked = useRef({ key: "", at: 0, answer: null, came: 0 });
     useEffect(() => {
         if (!second || !ver) return undefined;
         let alive = true;
@@ -268,8 +271,12 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             .then((r) => (r.version === second ? { key: pairKey, version: second, verses: r.verses } : { key: pairKey, failed: true }))
             .catch(() => ({ key: pairKey, failed: true }));
         const last = pairAsked.current;
-        pairAsked.current = { key: pairKey, at: last.key === pairKey && !last.came ? last.at : keryx.live.now(), answer, came: false };
-        answer.then((r) => { if (alive) { pairAsked.current.came = true; setPairRead(r); } });
+        pairAsked.current = { key: pairKey, at: last.key === pairKey && !last.came ? last.at : keryx.live.now(), answer, came: 0 };
+        answer.then((r) => {
+            if (!alive) return;
+            pairAsked.current.came = keryx.live.now();
+            setPairRead((was) => (was?.key === pairKey && keepsReading(second, was.version, r.version) ? was : r));
+        });
         return () => { alive = false; };
     }, [second, book, chapter, ver, installRev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pair = second && pairRead?.key === pairKey && !pairRead.failed ? pairRead : null;
@@ -427,7 +434,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         // The item keeps its slides: a 2ª versão still on its way is waited
         // for, a little, or the passage would stay with one edition for good.
         let two = pair;
-        if (second && pairRead?.key !== pairKey && pairAsked.current.key === pairKey) {
+        if (picked.length && second && pairRead?.key !== pairKey && pairAsked.current.key === pairKey) {
             adding.current = true;
             const r = await Promise.race([pairAsked.current.answer, new Promise((ok) => { setTimeout(ok, PAIR_WAIT_MS, null); })]);
             adding.current = false;
@@ -585,8 +592,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // Sent while the 2ª versão was still being read: it joins once it comes
     // (locked: the next send carries it, chapterOnAir).
     useEffect(() => {
-        if (pair && !c.locked && needsPair(bibleOnAir(), { book, chapter, version2: pair.version, since: pairAsked.current.at })) rebuilder.current();
-    }, [pair]); // eslint-disable-line react-hooks/exhaustive-deps
+        const { at: since, came } = pairAsked.current;
+        if (pair && !c.locked && needsPair(bibleOnAir(), { book, chapter, version2: pair.version, since, came })) rebuilder.current();
+    }, [pair, onAir?.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // What the No ar pill's dot says (the Programa's tones, ProgramaPill).
     const airCap = captionParts(c.cur).title;

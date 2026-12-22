@@ -127,9 +127,13 @@ test("a chapter that cannot be read says why; a 2ª versão that cannot is left 
 });
 
 test("needsPair: sent while the 2ª versão was still being read", () => {
-    const q = { book: "João", chapter: 3, version2: "ARA", since: 900 };
+    const q = { book: "João", chapter: 3, version2: "ARA", since: 900, came: 1500 };
     assert.equal(needsPair(content(), q), true);
     assert.equal(needsPair(content({ startedAt: 800 }), q), false, "on air before the chapter was opened: nothing asked for it");
+    assert.equal(needsPair(content({ startedAt: 1600 }), q), true, "sent before the text came, on air just after");
+    assert.equal(needsPair(content({ startedAt: 60000 }), q), false, "put back later as it was (Voltar ao anterior)");
+    assert.equal(needsPair(content(), { ...q, came: 0, since: 100 }), true);
+    assert.equal(needsPair(content({ startedAt: 5000 }), { ...q, came: 0 }), false, "the text is being read again: it was already there when this went out");
     assert.equal(needsPair(content({ ref: { ...ref, version2: "ARA" } }), q), false, "it has one");
     assert.equal(needsPair(content({ ref: { ...ref, chapter: 4 } }), q), false);
     assert.equal(needsPair(content({ ref: { ...ref, version: "ARA" } }), q), false, "never the same edition twice");

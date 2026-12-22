@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup, installedChanged } from "./bibleSetup.js";
+import { DEFAULT_BIBLES, setupAsks, setupRows, joinSiglas, chosenWords, finishedWords, setupLine, defaultAfterSetup, installedChanged, keepsReading } from "./bibleSetup.js";
 import { BIBLE_VERSIONS } from "../bibleBooks.js";
 import { editionList } from "../bibleEditions.js";
 
@@ -87,4 +87,13 @@ test("installedChanged: each edition that arrives counts, not only the end of th
     assert.equal(installedChanged({ ...none, installed: { ARA: 1, NVI: 2 } }, { ...none, installed: { NVI: 2, ARA: 1 } }), false, "the order does not matter");
     assert.equal(installedChanged(partial, { ...partial, installed: {} }), true, "one that left");
     assert.equal(installedChanged(null, partial), false, "the first answer is not a change");
+});
+
+test("keepsReading: an install never changes the edition of the chapter being read", () => {
+    assert.equal(keepsReading("NAA", "NAA", "NVI"), true, "read online before, no internet now: the NAA stays");
+    assert.equal(keepsReading("NAA", "NAA", null), true, "nor when nothing answers");
+    assert.equal(keepsReading("NAA", "NAA", "NAA"), false, "the same edition, now from this computer");
+    assert.equal(keepsReading("NAA", "NVI", "NAA"), false, "it was the fallback, and the NAA arrived");
+    assert.equal(keepsReading("NAA", "NVI", "ACF"), false);
+    assert.equal(keepsReading("NAA", "", "NVI"), false, "nothing on screen yet: the fallback is better than nothing");
 });
