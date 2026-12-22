@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock, toastPlace, noticeParts } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -213,6 +213,23 @@ test("an important toast counts from the first sign of someone at the console", 
     r.clock.seen();
     r.pass(6000);
     assert.equal(r.gone(), 2);
+});
+
+// The place (owner 2026-12-22, mark 37 = A): a pedido or a chat message goes in
+// the top bar, where the search is, so it covers nothing of the culto.
+test("a pedido or a chat message shows in the bar; every other toast, and any while something covers the bar, floats", () => {
+    const pedido = { text: "Pedido de Ana: Romper", important: true };
+    assert.equal(toastPlace(pedido, true), "bar");
+    assert.equal(toastPlace(pedido, false), "float", "under THE window or a question the bar is out of reach: its Ver has to work");
+    assert.equal(toastPlace({ text: "Projeção encerrada.", action: undo }, true), "float");
+    assert.equal(toastPlace(null, true), "float");
+});
+
+test("in the bar a long name gives way, never where to look", () => {
+    assert.deepEqual(noticeParts("Pedido de Ana: Romper"), ["Pedido de Ana: Romper", ""]);
+    assert.deepEqual(noticeParts("Pedido de Ana: Canção · Manhã · veja em Ver › Painel"), ["Pedido de Ana: Canção · Manhã", " · veja em Ver › Painel"]);
+    // The words usePedidos says with the Painel in the tray.
+    assert.match(readFileSync(new URL("../../components/console/usePedidos.js", import.meta.url), "utf8"), /` · veja em Ver › Painel`|\} · veja em Ver › Painel`/);
 });
 
 // `undo` is Ctrl+Z's, and it takes the place of Esc's way back: the culto's and

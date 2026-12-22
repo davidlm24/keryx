@@ -300,7 +300,11 @@ compositions), it is given.
   reduced motion: only the fixed ring). A ring is an outline that moves up to
   6 px out, the same on every side, never a scale: scaled, it grew by the
   alert's width, thickened, ran over its neighbours and was cut by the top
-  bar, whose alerts (`tb-alert`) use the same ring. Said by the one polite
+  bar, whose alerts (`tb-alert`) use the same ring. In the console an
+  important one shows in the top bar instead, over the search while it lasts
+  (`tb-notice`: opaque, the brand's tint and ring, *Ver* as the gold button,
+  a ring of its own that stops at 4 px; `toastPlace`), and floats only while a
+  window or a question covers the bar. Said by the one polite
   live region, never by a `role="status"` that mounts with its text.
 
 ### Window

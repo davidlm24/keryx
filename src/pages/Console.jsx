@@ -45,6 +45,7 @@ import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSet
 import { createSetlistJoiner } from "@/lib/console/joinSetlists";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
+import { toastPlace } from "@/lib/console/toastQueue";
 import TopBar from "@/components/console/TopBar";
 import { MenuBarPop, MenusPop } from "@/components/console/MenuBar";
 import { buildMenus, songInHand } from "@/lib/console/menuBar";
@@ -2053,6 +2054,11 @@ export default function Console() {
     const tellPages = () => relaySend("console", "pages.progress", { pages: pagesProgressAll() });
     useEffect(() => subscribePagesProgress(() => relaySend("console", "pages.progress", { pages: pagesProgressAll() })), []);
 
+    // THE window, a question or a dialog of its own dims the top bar: a new
+    // pedido then floats over it, as before, so its Ver works (toastPlace). A
+    // popover's scrim (`open`, the search's included) goes under the notice.
+    const barCovered = winOpen || Boolean(confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk);
+    const toastAt = toastPlace({ important: c.toastImportant }, !barCovered && (Boolean(open) || !openLayers.any()));
     return (
         <ContextMenuProvider value={openMenu}>
         <LibraryContext.Provider value={pickFromLibrary}>
@@ -2064,7 +2070,7 @@ export default function Console() {
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
             <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
-                menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)}
+                menuKeysOff={barCovered || Boolean(ctxMenu)} notice={<Toast c={c} bar mine={toastAt === "bar"} />}
                 // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
                 alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked })} openMenu={openMenu}
                 onAlert={(act) => {
@@ -2218,7 +2224,7 @@ export default function Console() {
             )}
             {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
             <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
-            <Toast c={c} />
+            <Toast c={c} mine={toastAt === "float"} />
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={closeMenu} />
         </div>

@@ -86,7 +86,7 @@ function TopAlert({ card, onAct, onOuts, openMenu }) {
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu, notice = null }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
     const verTitle = `Ver · painéis e densidade${verDot ? " · pedidos novos no Painel" : ""}`;
@@ -113,10 +113,14 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                     {envTab("culto", "Console", "Console: músicas, mídia, setlist")}
                     {envTab("biblia", "Bíblia", "Bíblia · digite a referência")}
                 </div>
-                {/* A real button (C-27): Enter and Space open the search; it only looks like a field. */}
-                <button type="button" className="kx-field kx-t tb-search" onClick={() => setOpen("palette")} title={`Buscar ou comandar · ${searchKey}`} aria-label="Buscar em tudo" aria-keyshortcuts={searchKey === "/" ? "/ Control+F" : "Control+F"} aria-haspopup="dialog">
-                    <Icon name="search" /><span className="tb-search-ph" aria-hidden="true">Buscar em tudo</span><kbd aria-hidden="true">{searchKey}</kbd>
-                </button>
+                {/* A real button (C-27): Enter and Space open the search; it only looks like a field.
+                    `notice`: a new pedido or chat message, over it while it lasts (Toast.jsx, mark 37 = A). */}
+                <span className="tb-find">
+                    <button type="button" className="kx-field kx-t tb-search" onClick={() => setOpen("palette")} title={`Buscar ou comandar · ${searchKey}`} aria-label="Buscar em tudo" aria-keyshortcuts={searchKey === "/" ? "/ Control+F" : "Control+F"} aria-haspopup="dialog">
+                        <Icon name="search" /><span className="tb-search-ph" aria-hidden="true">Buscar em tudo</span><kbd aria-hidden="true">{searchKey}</kbd>
+                    </button>
+                    {notice}
+                </span>
             </div>
             <div className="tb-r">
                 <Clocks svcAt={svcAt} onPlanner={onPlanner} readyProblems={readyProblems} />
