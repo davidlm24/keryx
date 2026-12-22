@@ -232,3 +232,17 @@ test("a group's summary never takes room from its title", () => {
     assert.equal(won(elem("span.kx-group-s", head), "min-width"), "0");
     assert.equal(won(elem("button.kx-group-t", head), "max-width"), "100%"); // alone too long, it still ends in "…"
 });
+
+// DEZ-461: a long hint wraps its words beside the switch; it does not fall
+// under it. Only the row's last thing: with a button after it the hint keeps
+// its own width.
+test("the hint of a switch stays beside it in a settings row", () => {
+    for (const col of ["div.cfg", "div.nv-scroll.cfg"]) {
+        const row = inside(...CONSOLE, col, "div.frm", "div.frm-v");
+        assert.equal(won(row, "flex-wrap"), "wrap");
+        const sw = elem("button.sw2.kx-switch", row);
+        assert.equal(won(elem("span.kx-meta:last-child", row, sw), "flex"), "1 1 0");
+        assert.equal(won(elem("span.kx-meta", row, sw), "flex"), undefined);
+        assert.equal(won(elem("span.kx-meta:last-child", row, elem("div.kx-seg", row)), "flex"), undefined);
+    }
+});
