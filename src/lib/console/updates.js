@@ -22,8 +22,9 @@ export function shouldOpenOnLaunch({ update, sinceMountMs, dismissed }) {
     return Boolean(update && update.auto && !dismissed && sinceMountMs <= LAUNCH_WINDOW_MS && ["available", "downloading", "downloaded"].includes(update.status));
 }
 
-// Install from the popup at once only when the download is done and nothing is on air.
-export const canInstallNow = ({ update, live }) => Boolean(update && update.status === "downloaded" && !onAir(live));
+// Install from the popup at once only when the download is done, nothing is
+// on air and no page of the console has unsaved changes (unsaved.js).
+export const canInstallNow = ({ update, live, unsaved = false }) => Boolean(update && update.status === "downloaded" && !onAir(live) && !unsaved);
 
 const mb = (bytes) => (bytes / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: bytes < 1e7 ? 1 : 0 });
 

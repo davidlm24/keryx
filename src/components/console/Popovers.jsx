@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dblSends } from "./dblSend";
 import { versionsBetween, parseNotes } from "@/lib/console/releaseNotes";
 import { RELEASE_NOTES, RELEASE_IMAGES } from "@/lib/console/releaseNotesData";
@@ -18,6 +18,7 @@ import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
 import { hasUpdate, canInstallNow, onAir, phaseOf } from "@/lib/console/updates";
+import { unsaved } from "@/lib/console/unsaved";
 import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
 import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
@@ -710,7 +711,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
     const [count, setCount] = useState(null);
     const [stopped, setStopped] = useState(false);
     const [installing, setInstalling] = useState(false);
-    const ready = canInstallNow({ update, live });
+    const ready = canInstallNow({ update, live, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
     const visible = open === "update" && Boolean(update);
     useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); } }, [visible]);
     useEffect(() => {
@@ -722,7 +723,8 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
     // If KERYX is still here after a while, the restart did not happen: say so.
     const install = () => {
         setInstalling(true);
-        call("updateInstall").catch(() => setInstalling(false));
+        // kept: a page with unsaved changes stayed open, and KERYX with it.
+        call("updateInstall").then((r) => { if (r?.kept) { setStopped(true); setInstalling(false); } }).catch(() => setInstalling(false));
         setTimeout(() => setInstalling(false), 20000);
     };
     useEffect(() => { if (count === 0) install(); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps

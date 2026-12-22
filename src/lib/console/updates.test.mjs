@@ -25,6 +25,8 @@ test("install at once only when downloaded and nothing is on air", () => {
     assert.equal(canInstallNow({ update, live: { screen: "logo" } }), true);
     assert.equal(canInstallNow({ update, live: { content: { title: "Canto" } } }), false);
     assert.equal(canInstallNow({ update: { ...update, status: "downloading" }, live: null }), false);
+    // DEZ-024: the 5 s countdown restarted KERYX over an open editor.
+    assert.equal(canInstallNow({ update, live: { screen: "logo" }, unsaved: true }), false, "a page with unsaved changes");
 });
 
 test("an update to act on, and what the popup says", () => {

@@ -153,6 +153,8 @@ app.on("before-quit", () => { quitting = true; });
 // The console's X is closing every other window before the quit (closeGuard):
 // a dock panel's window closing then is not the operator taking it back.
 let consoleClosing = false;
+// The console's window was made once: before that KERYX is still opening.
+let consoleMade = false;
 // The open dock panels' windows (Painéis em janela), by kind (panel-<id>):
 // one per panel, a second open only brings it forward.
 const panelWindows = new Map();
@@ -165,7 +167,12 @@ const panelBack = (module) => { if (mainWindow && !mainWindow.isDestroyed()) mai
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 app.on("second-instance", () => {
-    if (!mainWindow) return;
+    // Still opening, or closing: nothing to bring forward. A console that is
+    // gone while KERYX runs is made again: this click is the only way back to it.
+    if (!mainWindow) {
+        if (consoleMade && !quitting) createMainWindow(appSettings);
+        return;
+    }
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
 });
@@ -436,6 +443,26 @@ function keepJanelaPlacement(win, kind) {
     if (state) appSettings.keep(windowState.JANELA_KEY, { ...all, [kind]: state });
 }
 
+// The windows that are neither the console nor an output (the detached pages).
+const otherWindows = () => BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && !outputKeyForUrl(w.webContents.getURL(), appOrigin) && !(soundEngine && soundEngine.isEngine(w)));
+// While the other windows close for the quit, a dock panel's closing
+// keeps it detached (consoleClosing); kept open, it counts again.
+const keptOpen = () => {
+    consoleClosing = false;
+    for (const m of panelsClosedForQuit) panelBack(m);
+    panelsClosedForQuit.clear();
+};
+// Whether KERYX may close or restart now: every page with unsaved changes
+// answers first, "Continuar editando" keeps it open (closeGuard.letGo).
+const letGo = () => closeGuard.letGo({ dialog, win: mainWindow, others: otherWindows, closing: () => { consoleClosing = true; }, keptOpen });
+// The same for Instalar e reiniciar. An installer that never started leaves
+// KERYX running: the panels whose windows closed for it come back.
+const letGoToInstall = async () => {
+    const ok = await letGo();
+    if (ok) setTimeout(() => { if (!quitting) keptOpen(); }, 10000).unref();
+    return ok;
+};
+
 function createMainWindow(settings) {
     const placement = consolePlacement(settings);
     mainWindow = new BrowserWindow({
@@ -457,6 +484,7 @@ function createMainWindow(settings) {
         // console (electron/consoleZoom.cjs).
         webPreferences: { ...webPreferences, zoomMode: "isolated", zoomFactor: consoleZoom ? consoleZoom.get() : 1 },
     });
+    consoleMade = true;
     guardWindow(mainWindow);
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
@@ -476,26 +504,20 @@ function createMainWindow(settings) {
     // without it, so that restart is untouched; the updater's quitAndInstall
     // is already quitting, and app.quit() then does nothing more.
     // The X always asks first (closeGuard.cjs): staying open is the default; the smoke answers through setAsk.
-    // Then the windows that are neither the console nor an output (the Editor)
-    // close before the quit: one with unsaved changes asks, and "Continuar
+    // Then what has unsaved changes asks (letGo), before the quit: "Continuar
     // editando" keeps KERYX open, console and all.
     mainWindow.on("close", (event) => {
+        // Held before anything else: an error below left the console closed
+        // and KERYX running behind it, the screens lit (DEZ-026).
+        if (!quitting) event.preventDefault();
         keepConsolePlacement(mainWindow, settings);
         if (quitting) return; // a quit already decided closes every window
-        event.preventDefault();
         const enabled = closeGuard.machinePrefs(appSettings?.get(closeGuard.MACHINE_KEY, {})).confirmClose;
         const onAir = Boolean(liveRules?.isOnAir && live && liveRules.isOnAir(live.get()));
         const asked = closeGuard.shouldConfirmClose({ enabled, quitting }) ? closeGuard.askClose(dialog, mainWindow, onAir) : Promise.resolve(true);
-        const others = () => BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && !outputKeyForUrl(w.webContents.getURL(), appOrigin) && !(soundEngine && soundEngine.isEngine(w)));
-        // While the other windows close for the quit, a dock panel's closing
-        // keeps it detached (consoleClosing); kept open, it counts again.
-        const keptOpen = () => {
-            consoleClosing = false;
-            for (const m of panelsClosedForQuit) panelBack(m);
-            panelsClosedForQuit.clear();
-        };
-        asked.then((close) => { consoleClosing = Boolean(close); return close ? closeGuard.closeAll(others()) : false; })
-            .then((closed) => { if (closed) app.quit(); else keptOpen(); }, keptOpen);
+        asked.then((close) => (close ? letGo() : false))
+            .then((closed) => { if (closed) app.quit(); })
+            .catch((err) => logger.warn(`[keryx] ao fechar o console: ${err && err.message}`));
     });
     mainWindow.on("closed", () => { mainWindow = null; });
     // Windows is shutting down or logging off (it may not wait for will-quit):
@@ -684,7 +706,7 @@ app.whenReady().then(async () => {
         settings.keep("lastVersion", version);
         settings.keep("pendingNotes", null);
     }
-    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null) });
+    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall });
     // Relatar um problema: the reports a computer offline kept go now, every
     // 10 min while any waits, and when the PC wakes (electron/reportQueue.cjs).
     if (!SMOKE) {
