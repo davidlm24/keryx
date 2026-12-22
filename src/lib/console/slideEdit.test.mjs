@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { slideToEdit, editSlide, slidesToSave } from "./slideEdit.js";
+import { createRequire } from "node:module";
+import { slideToEdit, editSlide, editSlideOver, slidesToSave, REFUSED_WORDS } from "./slideEdit.js";
 import { slidesFromLyrics } from "../songImport.js";
+import { saveSongOver, songRevision } from "./songRevision.js";
+
+const require = createRequire(import.meta.url);
 
 const LYRICS = "[Verso]\n[G]Primeira linha\nSegunda [D]linha\n\n[Refrão]\nEste é o refrão\nCantado por todos\n\n[Verso]\nTerceira linha\nQuarta linha\n\n[Refrão]\nEste é o refrão\nCantado por todos";
 const song = (extra = {}) => {
@@ -85,6 +89,38 @@ test("the marks of the other slides stay on their lines", () => {
     assert.deepEqual(r.patch.slides.map((x) => x.start), [1, 11, 21, 31]);
     // No marks: none are made.
     assert.deepEqual(editSlide(song(), 0, "Nova").patch.line_starts, []);
+});
+
+test("the song saved elsewhere while the box was open: both changes stay (DEZ-315)", async () => {
+    const { createStore } = require("../../../electron/db/store.cjs");
+    const store = createStore({ file: ":memory:", schema: require("../../../electron/db/schema.json"), log: () => {} });
+    const { id } = store.call("Song", "create", [{ title: "Hino", ...song({ line_starts: [1, null, 10, null, 20, null, 30, null] }) }]);
+    const read = async () => store.call("Song", "get", [id]);
+    const opened = await read();
+    const text = slideToEdit(opened, 1).text;
+    // What SlideEditPop does on Salvar.
+    const save = async (typed) => {
+        let res = null;
+        const saved = await saveSongOver({
+            opened: songRevision(opened), read, overwrite: () => true,
+            changes: (fresh) => { res = editSlideOver(fresh, 1, text, typed); return res.patch ? [{ entity: "Song", id, stamp: fresh.updated_date, patch: res.patch }] : null; },
+            write: async (rows) => rows && store.call("Media", "saveTimeline", [rows]),
+        });
+        return saved || res;
+    };
+    // Another stanza corrected, and its mark moved, meanwhile.
+    store.call("Song", "update", [id, { ...editSlide(opened, 2, "Terceira linha corrigida\nQuarta linha").patch, line_starts: [1, null, 10, null, 22, null, 30, null] }]);
+    await save("Este é o refrão\nCantado por todos nós");
+    const now = await read();
+    assert.match(now.lyrics, /Terceira linha corrigida/);
+    assert.match(now.lyrics, /Cantado por todos nós/);
+    assert.deepEqual(now.slides.map((s) => s.start), [1, 10, 22, 30]);
+    // This very slide changed there: nothing is written, the box says so.
+    const refused = await save("Outra coisa");
+    assert.equal(refused.refused, "changed");
+    assert.ok(REFUSED_WORDS.changed);
+    assert.equal((await read()).lyrics, now.lyrics);
+    store.close();
 });
 
 test("refusals: empty, a part with no lyrics, slides made apart from the lyrics", () => {

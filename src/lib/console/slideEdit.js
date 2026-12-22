@@ -105,6 +105,16 @@ export function editSlide(song, index, text) {
     return { patch: { lyrics: newLyrics, slides: slidesToSave(slides), line_starts: marked ? fitMarks(lineStarts, lineCount(base)) : [] } };
 }
 
+// The same edit over the song as it is stored now (audit 2026-12-22,
+// DEZ-315: the box wrote the letter it had read when it opened, and a change
+// saved in another window meanwhile was gone). Only while that slide still
+// reads what the box opened with (`openText`); else { refused: "changed" }.
+export function editSlideOver(fresh, index, openText, text) {
+    const now = slideToEdit(fresh, index);
+    if (now.refused || now.text !== openText) return { refused: "changed" };
+    return editSlide(fresh, index, text);
+}
+
 // The song on air saved again (the editor, "Editar este slide…", audit
 // 2026-11-26 FUNC-001): which of the new slides is the one on screen. The
 // live state kept the slide's NUMBER, so splitting slide 1 of a song on
@@ -142,4 +152,5 @@ export const REFUSED_WORDS = {
     mismatch: "Não consigo achar este trecho na letra. Edite no editor completo.",
     nolyrics: "Esta parte não tem letra.",
     empty: "Um slide não fica vazio. Para tirar o trecho, use o editor.",
+    changed: "Este slide mudou em outra janela ou computador. Copie o que você escreveu e abra no editor.",
 };
