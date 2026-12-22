@@ -280,7 +280,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (libScrim) { if (!escRef && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); libScrim.click(); } return; }
         if (document.querySelector(".console .ctx-scrim, .console .confirm-scrim")) return;
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft) { settleNumBox(); saveNow.current(); } return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft) { settleNumBox({ keep: true }); saveNow.current(); } return; }
         // The focused box (T4 = A): ↑/↓ move the text 0,5 % (Shift 2,5 %),
         // ←/→ change its column; a run of presses is one step of Desfazer.
         if (draft && !typing && document.activeElement === boxRef.current && !drag.current && !e.ctrlKey && !e.metaKey && !e.altKey) {

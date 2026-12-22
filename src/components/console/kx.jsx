@@ -274,10 +274,13 @@ export function NumBox({ value, onChange, min, max, step = 1, unit = "", label, 
 
 // The number being typed in a NumBox counts now: for what is done without
 // leaving the field (Ctrl+S; a press on a canvas, which keeps the focus where
-// it is), that would go on with the number from before.
-export function settleNumBox() {
+// it is), that would go on with the number from before. `keep`: the field
+// has the focus again after (Ctrl+S: without it the next ↑ moved the element).
+export function settleNumBox({ keep = false } = {}) {
     const el = document.activeElement;
-    if (el?.closest?.(".kx-num")) flushSync(() => el.blur());
+    if (!el?.closest?.(".kx-num")) return;
+    flushSync(() => el.blur());
+    if (keep) el.focus({ preventScroll: true });
 }
 
 // A plain number field (no − and +) that can be emptied to type another

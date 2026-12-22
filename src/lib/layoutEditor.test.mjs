@@ -312,9 +312,10 @@ test("the Editor da tela picks its Fundo in the library, and X, Y, L, A wait for
     const box = src.match(/<NumBox [^\n]*\/>/g) || [];
     assert.deepEqual(box.map((b) => b.match(/label="([^"]+)"/)[1]), ["Posição X", "Posição Y", "Largura", "Altura"]);
     for (const b of box) for (const bit of ["step={NUDGE.step}", 'unit="%"', "key={selected.id}"]) assert.ok(b.includes(bit), `${bit} in ${b}`);
-    // What does not take the focus off the field settles the number first.
-    assert.match(src, /=== "s"\) \{[^\n]*settleNumBox\(\);[^\n]*save\(\)/, "Ctrl+S");
+    // What does not take the focus off the field settles the number first; after
+    // Ctrl+S the focus is still there, so the next arrow does not move the element.
+    assert.match(src, /=== "s"\) \{[^\n]*settleNumBox\(\{ keep: true \}\);[^\n]*save\(\)/, "Ctrl+S");
     const theme = fs.readFileSync(new URL("../components/editor/ThemeEditor.jsx", import.meta.url), "utf8");
-    assert.match(theme, /=== "s"\) \{[^\n]*settleNumBox\(\);[^\n]*saveNow\.current\(\)/, "the Editor de temas too");
+    assert.match(theme, /=== "s"\) \{[^\n]*settleNumBox\(\{ keep: true \}\);[^\n]*saveNow\.current\(\)/, "the Editor de temas too");
     assert.match(src, /onPointerDownCapture=\{\(e\) => \{\s*settleNumBox\(\);/, "a press on the canvas");
 });
