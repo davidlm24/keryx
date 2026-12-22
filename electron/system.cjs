@@ -21,6 +21,9 @@ const SETTINGS_KEY = "backup";
 let supportModule = null;
 const loadSupport = () => (supportModule ||= import(pathToFileURL(path.join(__dirname, "..", "shared", "support.mjs")).href));
 
+// "2026-11-02" -> "02/11/2026".
+const brDay = (day) => day.split("-").reverse().join("/");
+
 const pad2 = (n) => String(n).padStart(2, "0");
 // keryx-diagnostico-2026-10-20-1432.zip: the local day and minute.
 const fileStamp = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
@@ -215,6 +218,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             // A later successful backup resolves the persistent warning from
             // an unplugged drive, full disk, or another transient failure.
             notifications?.remove?.((n) => n.key === "backup-failed" || (!fallback && n.key === "backup-fallback"));
+            checkDate(dir);
             if (reason !== "ao fechar") backupMedia(reason);
             return result;
         } catch (err) {
@@ -222,6 +226,15 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             notify({ key: "backup-failed", kind: "warn", title: "O backup não foi feito", body: `${String(err.message || "Erro desconhecido").replace(/[.\s]+$/, "")}. Confira a pasta de backup e o espaço disponível.`, action: "settings:backup" });
             throw err;
         }
+    }
+
+    // A backup of this computer from a day still to come: its date is wrong
+    // now, or was (DEZ-319). Said until the file is gone.
+    function checkDate(dir) {
+        const today = backup.dayStamp(new Date());
+        const ahead = backup.listBackups(dir).find((b) => b.owner === store.pcId && b.day > today);
+        if (!ahead) notifications?.remove?.((n) => n.key === "backup-date");
+        else notify({ key: "backup-date", kind: "warn", title: "Confira a data deste computador", body: `Há um backup com data de ${brDay(ahead.day)}, que ainda não chegou. O dia de cada backup é o da data do Windows.`, action: "settings:backup" });
     }
 
     // Iniciar com o Windows: the system's own setting (Task Manager can turn
@@ -238,7 +251,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 
     function info() {
         const { dir, fallback } = backupDir();
-        const list = backup.listBackups(dir).filter((b) => mineOrOld(b));
+        const list = backup.newestFirst(backup.listBackups(dir).filter((b) => mineOrOld(b)));
         return {
             version: app.getVersion(),
             packaged: app.isPackaged,
@@ -327,7 +340,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         const { dir } = backupDir();
         return {
             dir,
-            backups: backup.listBackups(dir).map(({ name, day, size, modified, ...b }) => ({ name, day, size, modified, owner: ownerOf(b) })),
+            backups: backup.newestFirst(backup.listBackups(dir)).map(({ name, day, size, modified, ...b }) => ({ name, day, size, modified, owner: ownerOf(b) })),
             mirror: backup.mirrorStats(dir),
         };
     }
@@ -368,7 +381,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         const { dir } = backupDir();
         const found = backup.listBackups(dir).find((b) => b.name === name);
         if (!found) throw new Error("Esse backup não está mais na pasta de backup.");
-        return restoreBackupFile(event, found.file, found.day.split("-").reverse().join("/"), path.join(dir, "media"));
+        return restoreBackupFile(event, found.file, brDay(found.day), path.join(dir, "media"));
     }
 
     async function chooseRestoreBackupFile(event) {
@@ -385,7 +398,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         if (!inside.startsWith("..") && !path.isAbsolute(inside)) throw new Error("Esse arquivo é o banco de dados em uso. Escolha um backup de uma pasta de backup ou do pen drive.");
         // The day from the name (a copy changes the file's date), else the file's date.
         const named = backup.dayOf(path.basename(file));
-        const day = named ? named.split("-").reverse().join("/") : fs.statSync(file).mtime.toLocaleDateString("pt-BR");
+        const day = named ? brDay(named) : fs.statSync(file).mtime.toLocaleDateString("pt-BR");
         return restoreBackupFile(event, file, day, path.join(path.dirname(file), "media"), Boolean(named));
     }
 

@@ -44,6 +44,14 @@ function listBackups(dir) {
         });
 }
 
+// The last copy made first. A file dated after today was made with another
+// date on the computer (a dead battery's 2021, a year ahead): it goes last, so
+// the copy just made is never the one pruned (DEZ-319).
+function newestFirst(list, now = new Date()) {
+    const today = dayStamp(now);
+    return [...list.filter((b) => b.day <= today), ...list.filter((b) => b.day > today)];
+}
+
 function ownerPart(owner) {
     const safe = String(owner || "").replace(/[^A-Za-z0-9_-]/g, "");
     return safe || "";
@@ -69,7 +77,7 @@ function runBackup({ store, dir, now = new Date(), keep = KEEP, owner = "" }) {
     }
     const removed = [];
     const candidates = mine ? listBackups(dir).filter((b) => b.owner === mine) : listBackups(dir);
-    for (const old of candidates.slice(keep)) {
+    for (const old of newestFirst(candidates, now).slice(keep)) {
         fs.rmSync(old.file, { force: true });
         removed.push(old.name);
     }
@@ -130,4 +138,4 @@ function mirrorStats(dir) {
     return { files: names.length, bytes };
 }
 
-module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, runBackup, dayOf, dayStamp, mirrorMedia, mirrorStats };
+module.exports = { KEEP, KEEP_RANGE, normalizeKeep, backupPrefs, listBackups, newestFirst, runBackup, dayOf, dayStamp, mirrorMedia, mirrorStats };

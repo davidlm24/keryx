@@ -7,7 +7,7 @@ const yazl = require("yazl");
 const { DatabaseSync } = require("node:sqlite");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { runBackup, listBackups, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
+const { runBackup, listBackups, newestFirst, dayStamp, mirrorMedia, mirrorStats, normalizeKeep, backupPrefs } = require("./backup.cjs");
 const { exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport, hasPendingImport, discardPendingImport, importWords } = require("./archive.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-bk-"));
@@ -377,6 +377,30 @@ test("backup settings: on unless turned off, keep 3 to 90", () => {
     assert.equal(normalizeKeep(500), 90);
     assert.equal(normalizeKeep("x"), 14);
     assert.equal(normalizeKeep(null), 14);
+});
+
+test("a wrong date on the computer never costs the copy just made (DEZ-319)", () => {
+    const store = { backupTo: (file) => fs.writeFileSync(file, "db") };
+    const day = (y, m, d) => new Date(y, m - 1, d, 19);
+    const names = (dir) => listBackups(dir).map((b) => b.name);
+    const seed = (year) => {
+        const dir = tmp();
+        for (let d = 1; d <= 14; d += 1) runBackup({ store, dir, now: day(year, 11, d), owner: "pc1" });
+        return dir;
+    };
+    // The clock went back (a dead battery): each new day stays, the oldest go.
+    const back = seed(2026);
+    assert.deepEqual(runBackup({ store, dir: back, now: day(2021, 1, 1), owner: "pc1" }).removed, ["keryx-2026-11-01-pc1.db"]);
+    assert.deepEqual(runBackup({ store, dir: back, now: day(2021, 1, 2), owner: "pc1" }).removed, ["keryx-2026-11-02-pc1.db"]);
+    assert.ok(["keryx-2021-01-01-pc1.db", "keryx-2021-01-02-pc1.db", "keryx-2026-11-14-pc1.db"].every((n) => names(back).includes(n)));
+    assert.equal(names(back).length, 14);
+    // The clock was a year ahead and somebody put it right.
+    const ahead = seed(2027);
+    runBackup({ store, dir: ahead, now: day(2026, 12, 21), owner: "pc1" });
+    runBackup({ store, dir: ahead, now: day(2026, 12, 22), owner: "pc1" });
+    assert.ok(["keryx-2026-12-21-pc1.db", "keryx-2026-12-22-pc1.db"].every((n) => names(ahead).includes(n)));
+    assert.equal(names(ahead).length, 14);
+    assert.deepEqual(newestFirst(listBackups(ahead), day(2026, 12, 22)).slice(0, 3).map((b) => b.day), ["2026-12-22", "2026-12-21", "2027-11-14"], "what a restore list shows first");
 });
 
 test("fewer kept: the oldest go at the next backup", () => {

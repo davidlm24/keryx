@@ -234,6 +234,30 @@ test("Restaurar de um arquivo… asks about the day in the file's name, not the 
     assert.match(other.detail, /O nome do arquivo não diz o dia do backup: esta é a data do arquivo\./);
 });
 
+test("a backup dated after today: the panel shows today's, the bell asks for the date, and stops when it is gone (DEZ-319)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const notes = [];
+    const notifications = {
+        list: () => notes,
+        add: (n) => { notifications.remove((o) => o.key === n.key); notes.push(n); },
+        remove: (p) => { for (let i = notes.length - 1; i >= 0; i -= 1) if (p(notes[i])) notes.splice(i, 1); },
+    };
+    const { system, store } = sys({ backup: { dir } }, { notifications, screen: { getAllDisplays: () => [] }, outputs: { list: () => ({ outputs: [] }) } });
+    const year = new Date().getFullYear() + 1;
+    const future = path.join(dir, `keryx-${year}-11-02-${store.pcId}.db`);
+    fs.writeFileSync(future, "x");
+    fs.writeFileSync(path.join(dir, `keryx-${year}-12-02-outro.db`), "x"); // another computer's clock is its own
+    const { file } = system.backupNow("manual");
+    assert.deepEqual(notes.filter((n) => n.key === "backup-date"), [{ key: "backup-date", kind: "warn", title: "Confira a data deste computador", body: `Há um backup com data de 02/11/${year}, que ainda não chegou. O dia de cada backup é o da data do Windows.`, action: "settings:backup" }]);
+    const now = await system.ops.info();
+    assert.equal(now.backup.last.name, path.basename(file));
+    assert.equal(now.backup.count, 2);
+    fs.rmSync(future);
+    system.backupNow("manual");
+    assert.deepEqual(notes.filter((n) => n.key === "backup-date"), []);
+    store.close();
+});
+
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
     const bodies = [];
     const failing = (message) => {
