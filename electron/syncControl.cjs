@@ -38,6 +38,7 @@ const { createSyncEngine, stateAfterRestore, STATE_KEY } = require("./sync.cjs")
 const { createDriveStore } = require("./syncStore/drive.cjs");
 const { formatSize } = require("./mediaImport.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
+const { diskIsFull } = require("./db/dbErrors.cjs");
 
 const KEY = "sync";
 // The bell's one entry for the sync (notifications.cjs keeps one per key).
@@ -708,6 +709,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
                     n += kept;
                     if (kept) log(`[keryx-sync] ${kept} registros criados depois do backup continuam`);
                 } catch (err) {
+                    if (diskIsFull(err)) throw err; // there is room for it later: start asks again
                     log(`[keryx-sync] o que foi criado depois do backup não pôde ser lido em ${archived}: ${err.message}`);
                 }
             }

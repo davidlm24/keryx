@@ -379,6 +379,43 @@ test("Voltar todos: what was made after the backup stays, sent or not, here, on 
     for (const pc of [a, b, c]) pc.close();
 });
 
+// The restored church fits in the outbox and the disk fills up on what was made
+// after the backup: said to be done, those rows stayed only in before-import-*.
+test("Voltar todos with the disk full half-way: what was made after the backup still comes, when there is room", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    a.store.call("Song", "create", [{ title: "Antes" }]);
+    await a.call("googleSignIn");
+    await settle([a], 1);
+    const backup = path.join(tmp(), "keryx-2026-12-18.db");
+    a.store.backupTo(backup);
+    a.store.call("Song", "create", [{ title: "Depois do backup" }]);
+    await a.call("now");
+    await stageRestore({ dataDir: a.dir, dbFile: backup, mediaDir: a.mediaDir });
+    confirmPendingImport(a.dir, { kind: "restore", day: "18/12/2026", sync: "all" });
+    a.close();
+    const outcome = applyPendingImport(a.dir);
+    const answer = { mode: outcome.sync, archived: outcome.archived, kind: outcome.kind };
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    const { adoptFrom } = a.store;
+    a.store.adoptFrom = () => { throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); };
+    let answered = 0;
+    a.control.start({ answer, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(answered, 0, "not done yet");
+    a.store.adoptFrom = adoptFrom;
+    await a.call("now");
+    assert.equal(answered, 1);
+    assert.deepEqual(titles(a), ["Antes", "Depois do backup"]);
+    a.control.stop();
+    // Old data that cannot be read is not the disk's doing: nothing waits for it.
+    a.store.adoptFrom = () => { throw new Error("file is not a database"); };
+    a.control.start({ answer, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(answered, 2);
+    a.control.stop();
+    a.close();
+});
+
 test("an import used on every computer never takes this one's changes off Drive", async (t) => {
     const srv = await fakeDriveServer({ page: 50 });
     t.after(() => srv.close());
