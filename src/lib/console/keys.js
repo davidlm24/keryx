@@ -183,3 +183,12 @@ export function quickJumpKey(e, letters = "on") {
     if (letterKeys(letters) === "shift" && e.shiftKey && LETTER[e.key.toLowerCase()]) return null;
     return /[\p{L}\d]/u.test(e.key) ? e.key : null;
 }
+
+// The same with something open over the Bíblia (over: overConsole, or the
+// quick jump itself): the letter is still a reference's there, so it does
+// nothing — L over Recentes put the Logo on the screens.
+// -> { jump: the character } | { held: true } | null (not a reference's key)
+export function bibleKey(e, letters = "on", over = false) {
+    const jump = quickJumpKey(e, letters);
+    return !jump ? null : over ? { held: true } : { jump };
+}

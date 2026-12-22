@@ -123,7 +123,7 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, bibleKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
@@ -1038,9 +1038,11 @@ export default function Console() {
             // one): Delete and Ctrl+A are that list's (selectionStore.js).
             if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
             // Never over a menu, a question or a dialog: the letter belongs to it.
-            if (env === "biblia" && quick === null && !winOpen && !overConsole(over)) {
-                const ch = quickJumpKey(e, letters);
-                if (ch) { e.preventDefault(); setQuick(ch); return; }
+            // Nor is it the Logo's there (bibleKey).
+            if (env === "biblia" && !winOpen) {
+                const ref = bibleKey(e, letters, quick !== null || overConsole(over));
+                if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
+                if (ref) return;
             }
             const action = liveAction(e, letters);
             if (!action) return;

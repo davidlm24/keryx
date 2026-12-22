@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -332,6 +332,15 @@ test("a key is named only where it works: in the Bíblia, with the letters on, L
     assert.equal(keyHint("black", "on", bible), "B", "no book starts with B");
     assert.equal(keyHint("search", "on", bible), "/");
     assert.doesNotMatch(shortcutsFor("on").find((s) => s.action === "black").label, /Bíblia/);
+});
+
+test("with something open over the Bíblia a reference's letter does nothing: never the Logo, never the quick jump", () => {
+    const on = (key, letters, over) => bibleKey({ key, target: { tagName: "BODY", closest: () => null } }, letters, over);
+    assert.deepEqual(on("l", "on", false), { jump: "l" });
+    for (const k of ["l", "c", "j", "3"]) assert.deepEqual(on(k, "on", true), { held: true }, k);
+    // Tela preta passes over everything, there too; so does what is no letter.
+    for (const k of ["b", "Enter", "Escape", "ArrowRight", "/"]) assert.equal(on(k, "on", true), null, k);
+    assert.equal(bibleKey({ key: "L", shiftKey: true, target: { tagName: "BODY", closest: () => null } }, "shift", true), null, "com Shift it is the Logo's");
 });
 
 test("the shortcut list and the keys never drift apart, for every choice of the letter keys", () => {
