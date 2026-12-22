@@ -90,12 +90,12 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
 // (src/lib/console/firstSteps.js), each with the button that opens what it
 // names (`onGo(id)`). Its keys follow the church's Teclas de uma letra.
 export function FirstSteps({ open, setOpen, onGo }) {
-    const letters = usePrefs().letter_keys;
+    const { letter_keys: letters, double_click: dbl } = usePrefs();
     const box = useRef(null);
     useDialogFocus(box, open === "passos");
     useDialogStart(box, open === "passos");
     if (open !== "passos") return null;
-    const steps = firstSteps((action) => keyHint(action, letters));
+    const steps = firstSteps((action) => keyHint(action, letters), dbl);
     return (
         <div ref={box} className="dialog fs" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Primeiros passos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Primeiros passos</div>

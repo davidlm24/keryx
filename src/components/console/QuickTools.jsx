@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { dblSends } from "./dblSend";
+import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field } from "./kx";
@@ -26,11 +26,12 @@ function AlertSince({ since }) {
 
 // Aviso rápido: the field, Mostrar and the mensagens prontas (AlertPreset,
 // src/lib/console/alertPresets.js): a click puts one in the field to
-// complete it, a double click shows it at once; the star keeps what is in
-// the field. The one control that bypasses the Prévia. The ONE box of the
-// Aviso rápido in the console (2026-11-09, A3 = A): Painel › Avisos and the
-// menu's popover (Ferramentas › Aviso rápido…). 200 characters, as the phone
-// and the mensagens prontas.
+// complete it, a double click shows it at once (dblSend.js: not when the
+// church has it only prepare); the star keeps what is in the field. The one
+// control that bypasses the Prévia. The ONE box of the Aviso rápido in the
+// console (2026-11-09, A3 = A): Painel › Avisos and the menu's popover
+// (Ferramentas › Aviso rápido…). 200 characters, as the phone and the
+// mensagens prontas.
 export function QuickAlert({ c, data, autoFocus = false }) {
     const [alertText, setAlertText] = useState("");
     const showAlert = () => {
@@ -60,7 +61,7 @@ export function QuickAlert({ c, data, autoFocus = false }) {
                 {presets.map((p) => (
                     <span key={p.id} role="listitem" className={`kx-preset ${kept?.id === p.id ? "is-on" : ""}`}>
                         <button type="button" className="kx-t kx-preset-t" title={`${p.message}
-Clique coloca no campo · dois cliques mostram nas telas`} onClick={() => setAlertText(p.message)} onDoubleClick={() => sendPreset(p)}>{p.message}</button>
+Clique coloca no campo${dblWord(" · dois cliques mostram nas telas")}`} onClick={() => setAlertText(p.message)} onDoubleClick={!dblSends() ? undefined : () => sendPreset(p)}>{p.message}</button>
                         <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir a mensagem: ${p.message}`} title="Excluir esta mensagem pronta" onClick={() => dropPreset(p)}><Icon name="x" size={12} /></button>
                     </span>
                 ))}
@@ -111,7 +112,7 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
             <div className="kx-timer-presets" role="group" aria-label="Timers prontos">
                 {timers.map((t) => (
                     <span key={t.minutes} className={`kx-preset kx-timer-chip ${minutes === t.minutes ? "is-on" : ""}`}>
-                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia · dois cliques mostram nas telas`}
+                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia${dblWord(" · dois cliques mostram nas telas")}`}
                             onClick={() => { setMinutes(t.minutes); onPrepare(timerStage(t.minutes)); }}
                             onDoubleClick={!dblSends() ? undefined : () => { setMinutes(t.minutes); onGo ? onGo(timerStage(t.minutes)) : onPrepare(timerStage(t.minutes)); }}>{minutesLabel(t.minutes)}</button>
                         {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}

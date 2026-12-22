@@ -22,3 +22,10 @@ test("Primeiros passos: the keys follow the church's Teclas de uma letra", () =>
     // No English copy, no pt-PT forms (CLAUDE.md copy rules).
     assert.doesNotMatch(text("on"), /\b(ecrã|guardar|ficheiro|eliminar)\b/i);
 });
+
+test("Primeiros passos: no double click where the church has it only prepare", () => {
+    const text = (dbl) => firstSteps(() => null, dbl).map((s) => s.text).join(" ");
+    assert.match(text("send"), /Enter ou um duplo clique envia/);
+    assert.match(text("prepare"), /Enter envia o que está na Prévia/);
+    assert.doesNotMatch(text("prepare"), /duplo clique/);
+});
