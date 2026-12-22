@@ -41,6 +41,18 @@ export const DISCUSSION_MINUTES = [1, 2, 3, 5, 10, 15];
 // A fresh material, seeded with the class it is made from (the Material
 // page and the Escola's "Novo material" share it).
 export const blankMaterial = (classRow) => ({ title: "", type: "slides", subject: "", class_id: classRow?.id || "", class_name: classRow?.name || "", age_group: classRow?.age_group || "all", slides: [], quiz_questions: [], video_url: "", image_url: "", description: "", text_color: "#ffffff", background_color: "", background_image: "" });
+// A new material's draft once the turma it was made from is known (the turmas
+// load after the page opens): once only (`seeded`), and only the turma when
+// something was typed first. The list of turmas comes again at every presence,
+// and it used to put a blank material over the work (DEZ-328).
+// -> { draft, orig } (orig: what counts as nothing to save), null = leave it.
+export function seedMaterial({ draft, orig, classes, classId, seeded = false }) {
+    const k = !seeded && classId && classes.find((x) => x.id === classId);
+    if (!k) return null;
+    const blank = blankMaterial(k);
+    const { class_id, class_name, age_group } = blank;
+    return { draft: JSON.stringify(draft) === orig ? blank : draft.class_id ? draft : { ...draft, class_id, class_name, age_group }, orig: JSON.stringify(blank) };
+}
 // A new item of each list the editor builds.
 export const blankQuestion = (type) => (type === "truefalse" ? { question: "", correct: 0, explain: "", notes: "" } : { question: "", options: ["", ""], correct: 0, explain: "", notes: "" });
 export const blankVerse = (type) => ({ text: "", ref: "", notes: "", ...(type === "blanks" ? { blanks: [] } : type === "memorize" ? { rounds: 4 } : type === "discussion" ? { minutes: 5 } : {}) });

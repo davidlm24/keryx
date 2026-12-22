@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { blankMaterial, seedMaterial, materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -50,6 +50,26 @@ test("what saving says of the questions with no text (DEZ-349)", () => {
     assert.equal(leftOutSay({ type: "truefalse", quiz_questions: [{ question: "", correct: 1, notes: "ver" }] }), "1 afirmação sem texto fica de fora");
     assert.equal(leftOutSay({ type: "slides", quiz_questions: [q("", { notes: "x" })] }), "");
     assert.equal(leftOutSay({ type: "quiz", quiz_questions: null }), "");
+});
+
+test("a new material takes the turma it came from once, and never over what was typed (DEZ-328)", () => {
+    const jovens = { id: "t1", name: "Jovens", age_group: "youth" };
+    const blank = blankMaterial(null);
+    const orig = JSON.stringify(blank);
+    assert.equal(seedMaterial({ draft: blank, orig, classes: [], classId: "t1" }), null, "the turmas are still coming");
+    assert.equal(seedMaterial({ draft: blank, orig, classes: [jovens], classId: "" }), null, "from Todos: no turma");
+    const first = seedMaterial({ draft: blank, orig, classes: [jovens], classId: "t1" });
+    assert.deepEqual(first.draft, blankMaterial(jovens));
+    assert.equal(first.orig, JSON.stringify(first.draft), "nothing to save yet");
+    // Set to Todas as turmas and typed over: another presence, another list, the same draft.
+    const typed = { ...first.draft, class_id: "", title: "Quiz", quiz_questions: [{ question: "Quem?" }] };
+    assert.equal(seedMaterial({ draft: typed, orig: first.orig, classes: [{ ...jovens }], classId: "t1", seeded: true }), null);
+    // Typed before the turmas came: only the turma is filled in, and it still counts as not saved.
+    const early = seedMaterial({ draft: { ...blank, title: "Quiz" }, orig, classes: [jovens], classId: "t1" });
+    assert.deepEqual(early.draft, { ...blankMaterial(jovens), title: "Quiz" });
+    assert.notEqual(JSON.stringify(early.draft), early.orig);
+    const chosen = { ...blank, title: "Quiz", class_id: "t2" };
+    assert.equal(seedMaterial({ draft: chosen, orig, classes: [jovens], classId: "t1" }).draft, chosen, "the turma chosen meanwhile stays");
 });
 
 test("a material or a class out of shape shows what it can and never breaks a list (DEZ-265)", () => {

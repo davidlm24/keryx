@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, seedMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -45,13 +45,13 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const [draft, setDraft] = useState(() => (isNew ? blankMaterial(null) : null));
     const orig = useRef(isNew ? JSON.stringify(blankMaterial(null)) : null);
     // A new material seeded with the class it came from, once the classes load.
+    const seeded = useRef(false);
     useEffect(() => {
-        if (!isNew || !classId || draft?.class_id) return;
-        const k = classes.find((x) => x.id === classId);
-        if (!k) return;
-        const d = blankMaterial(k);
-        setDraft(d);
-        orig.current = JSON.stringify(d);
+        const seed = isNew && seedMaterial({ draft, orig: orig.current, classes, classId, seeded: seeded.current });
+        if (!seed) return;
+        seeded.current = true;
+        orig.current = seed.orig;
+        setDraft(seed.draft);
     }, [classes, classId, isNew]); // eslint-disable-line react-hooks/exhaustive-deps
     // An existing one: the row as the list has it (realtime keeps it fresh).
     useEffect(() => {
