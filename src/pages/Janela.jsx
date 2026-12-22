@@ -63,6 +63,7 @@ import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
+import { copyingNow } from "@/lib/mediaImport";
 import { keryx } from "@/api/keryxClient";
 import { TRAINING_SAY } from "@/lib/console/training";
 
@@ -331,6 +332,13 @@ function DetachedPage() {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);
+
+    // What the operator has in hands here: the update's countdown is the
+    // console's, and asks before it restarts KERYX (closeGuard.cjs, DEZ-403).
+    const busyNow = useRef(null);
+    busyNow.current = () => Boolean(ctxMenu || confirmReq || ask || reporting || pkg.open || libReq || copyingNow().length)
+        || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
+    useEffect(() => { window.keryxBusy = () => busyNow.current(); return () => { delete window.keryxBusy; }; }, []);
 
     // A mouse click must not leave focus on the control it hit (the keys
     // would then be that control's), as in the console; a select gives it
