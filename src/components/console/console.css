@@ -440,6 +440,17 @@
 .console .ped-msg .ped-row { gap: var(--space-1); min-height: 18px; }
 .console .ped-x { display: inline-flex; margin: -3px -6px -3px 0; opacity: 0; }
 .console .ped-msg:is(:hover, :focus-within) .ped-x, .console .ped-msg:has(.ped-link) .ped-x { opacity: 1; }
+/* The Chat's strip: the culto of the GERAR that gets the message (owner
+   2026-12-22, mockup "Mesa e KERYX", quadro 5). */
+.console .ped-dest { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-bottom: 1px solid var(--line-soft); box-sizing: border-box; }
+.console .ped-dest-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.console .ped-dest-t b { font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .ped-dest-t small { font-size: var(--fs-meta); color: var(--fg-3); }
+.console .ped-dest .kx-tc-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--brand); }
+.console .ped-dest-act { display: block; margin-top: var(--space-3); }
+.console .ped-dest-foot { flex: none; display: flex; padding: var(--space-1) var(--space-3) var(--space-2); }
+.console .ped-dest-off { flex: none; margin: 0; padding: var(--space-1) var(--space-3) 0; color: var(--warn-fg); font-size: var(--fs-meta); }
+.console .ped-dest-off.is-quiet { color: var(--fg-3); }
 .console .ped-compose { flex: none; display: flex; gap: var(--space-1); padding: var(--space-1); }
 .console .ped-compose .kx-input { flex: 1; min-width: 0; color: var(--fg-1); background: var(--bg-3); }
 .console .ped-compose .kx-btn svg { width: 15px; height: 15px; }
@@ -3171,7 +3182,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* Planejar o culto's tabs: the one in front is chosen (a solid ring); the
      console's culto dot keeps a colour of the system. */
   .console .tabrow-close .kx-tc.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
-  .console .tabrow .kx-tc-dot { background: LinkText; }
+  .console .tabrow .kx-tc-dot, .console .ped-dest .kx-tc-dot { background: LinkText; }
   .console .cfg .cfg-fw { outline: 1px solid CanvasText; outline-offset: -1px; }
   /* The Setlist's title: its hover keeps an edge, the active culto's dot a colour of the system. */
   .console .setlist-head:hover { outline: 1px solid Highlight; }

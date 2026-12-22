@@ -63,7 +63,7 @@ test("the library line (C8): how many items, when; or who publishes it", () => {
 
 test("the Mídia's category Louvor is the one the GERAR lists: taking its files out of it says so (DEZ-170)", () => {
     const st = { configured: true, state: "on", device: { id: "d", name: "PC do som" }, receive: true };
-    const words = "No GERAR, a equipe deixa de ver estes arquivos: só a categoria \"Louvor\" vai para lá.";
+    const words = "No GERAR, a equipe deixa de ver estes arquivos, menos os que têm letra sincronizada: fora da categoria \"Louvor\", só eles vão para lá.";
     assert.equal(gerarCategoryNote("Louvor", "Playbacks", st), words);
     assert.equal(gerarCategoryNote("LOUVOR", "Outros", st), words, "as the GERAR reads it, whatever the case");
     assert.equal(gerarCategoryNote("Louvor", "louvor", st), "", "still the same one there");
@@ -72,5 +72,5 @@ test("the Mídia's category Louvor is the one the GERAR lists: taking its files 
     assert.equal(gerarCategoryNote("Louvor", "Playbacks", { ...st, receive: false }), "");
     assert.equal(gerarCategoryNote("Louvor", "Playbacks", { state: "off", device: null }), "");
     assert.equal(gerarCategoryNote("Louvor", "Playbacks", null), "", "a church without the GERAR reads nothing of it");
-    assert.equal(gerarLibraryLine({ ...st, library: { count: 0, at: "" } }), "Biblioteca no GERAR: 0 itens · só a categoria Louvor vai para o GERAR");
+    assert.equal(gerarLibraryLine({ ...st, library: { count: 0, at: "" } }), "Biblioteca no GERAR: 0 itens · só a categoria Louvor e os arquivos com letra sincronizada vão para o GERAR");
 });

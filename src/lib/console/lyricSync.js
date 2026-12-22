@@ -7,6 +7,7 @@
 import { sungLines, slidesFromLyrics, lineKey } from "../songImport.js";
 import { marksWithoutNames } from "../songParts.js";
 import { listOf } from "../rowShape.js";
+import { followModeOf } from "../../../shared/lyricMarks.mjs";
 
 export const STEP = 0.1;
 // The Fim's own step: a hundredth (Alt on its − / +, the flag's Alt + ← →).
@@ -361,11 +362,7 @@ export const FOLLOW_MODES = [["off", "Não"], ["marks", "Pelas marcas"], ["time"
 export const SLIDE_SECONDS = 8;
 export const SLIDE_SECONDS_RANGE = [1, 120];
 
-export function followModeOf(song, slides = song?.slides) {
-    const m = song?.follow_mode;
-    if (m === "off" || m === "marks" || m === "time") return m;
-    return listOf(slides).some((s) => isMark(s?.start)) ? "marks" : "off";
-}
+export { followModeOf };
 
 // Seconds a slide, by the song's time (the default 8 s, kept in range).
 export function slideSeconds(song) {
