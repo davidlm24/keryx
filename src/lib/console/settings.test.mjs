@@ -71,3 +71,15 @@ test("settings: every place a message names in Configurações is a section", ()
     assert.ok(read > 30, `only ${read} read`);
     assert.deepEqual(wrong, []);
 });
+
+// A note of the bell whose action has no word is drawn with no button.
+test("settings: the notes of the network and of a crash open a section, by a button with a word", () => {
+    const read = (f) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", f), "utf8");
+    const labels = /const ACTION_LABEL = \{(.*)\};/.exec(read("src/components/console/Popovers.jsx"))[1];
+    const opened = ["electron/network.cjs", "electron/main.cjs"].flatMap((f) => [...read(f).matchAll(/action: "settings:([a-z]+)"/g)].map((m) => m[1]));
+    assert.deepEqual([...new Set(opened)].sort(), ["backup", "conexoes", "rede"]);
+    for (const id of opened) {
+        assert.ok(SECTIONS.some((s) => s.id === id), id);
+        assert.match(labels, new RegExp(`"settings:${id}": "Abrir [^"]+"`), id);
+    }
+});

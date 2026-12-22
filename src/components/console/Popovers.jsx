@@ -762,7 +762,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
 
 const NOTE_ICON = { update: "download", warn: "warn", info: "check", pedido: "music", youtube: "youtube" };
 // "settings:dados" is what older versions saved (the section is Backup now).
-const ACTION_LABEL = { update: "Atualizar agora", whatsnew: "Ver novidades", "settings:backup": "Abrir Backup", "settings:dados": "Abrir Backup", "settings:sincronizacao": "Abrir Sincronização", "painel:pedidos": "Ver o pedido" };
+const ACTION_LABEL = { update: "Atualizar agora", whatsnew: "Ver novidades", "settings:backup": "Abrir Backup", "settings:dados": "Abrir Backup", "settings:sincronizacao": "Abrir Sincronização", "settings:conexoes": "Abrir Conexões", "settings:rede": "Abrir Telas na rede", "painel:pedidos": "Ver o pedido" };
 // A YouTube download's note opens the Mídia on its file (media:<id>).
 const actionLabel = (act) => ACTION_LABEL[act] || (act?.startsWith("media:") ? "Abrir na Mídia" : null);
 
