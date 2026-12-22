@@ -833,6 +833,7 @@ function createStore({ file, schema, log = console.warn }) {
         try {
             const tables = new Set(from.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
             const kept = tables.has(VERSIONS) ? from.prepare(`SELECT id, at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND (id = ? OR (id > ? AND id < ?))`) : null;
+            const others = tables.has(READ) ? from.prepare(`SELECT read FROM ${quote(READ)} WHERE entity = ? AND id = ?`) : null;
             const events = transaction(() => {
                 const made = [];
                 for (const entity of SYNC_ENTITIES) {
@@ -853,6 +854,7 @@ function createStore({ file, schema, log = console.warn }) {
                             else if (!field && x.at >= v.row.at) v.row = { at: x.at, pc: x.pc };
                         }
                         for (const f of unsaid) v.fields[f] = NEVER;
+                        v.read = joinRead(readHere(entity, id), JSON.parse(others?.get(entity, id)?.read || "{}"));
                         const deleted = prepare(`SELECT deleted_at FROM ${quote(TOMBSTONES)} WHERE entity = ? AND id = ?`).get(entity, id);
                         if (deleted && deleted.deleted_at >= v.row.at) continue;
                         const back = insert(entity, def, row, { keepSystem: true, replace: true });

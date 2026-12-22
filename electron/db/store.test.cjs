@@ -636,6 +636,34 @@ test("adoptFrom: each column keeps the version it had there, and the windows hea
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("adoptFrom: what was read from the row's earlier file comes along, here and in the line it sends (EXT-005)", async () => {
+    const { OWN_DATE_FIELDS } = require("./syncScope.cjs");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-adopt-"));
+    const file = path.join(dir, "keryx.db");
+    const before = createStore({ file, schema, log: () => {} });
+    const { id } = before.call("Media", "create", [{ title: "Playback", type: "video", file_url: "keryx-media://a.mp4" }]);
+    before.call("Media", "update", [id, { thumbnail_url: "keryx-media://a.webp" }]);
+    const [first] = before.outbox();
+    before.call("Media", "update", [id, { file_url: "keryx-media://b.mp4", thumbnail_url: "" }]);
+    before.close();
+
+    const s = fresh();
+    assert.equal(s.adoptFrom(file), 1);
+    const other = fresh();
+    other.applyRemote(s.outbox());
+    // Another computer, still with the first file and no still of it, renames the row later.
+    const at = new Date(Date.now() + 60_000).toISOString();
+    const late = { ...first, seq: 9, pc: "other", at, row: { ...first.row, title: "Playback em G" }, versions: { row: [at, "other"], fields: Object.fromEntries(OWN_DATE_FIELDS.Media.map((f) => [f, [first.at, first.pc]])) } };
+    for (const computer of [s, other]) {
+        computer.applyRemote([late]);
+        const row = computer.call("Media", "get", [id]);
+        assert.deepEqual([row.title, row.file_url, row.thumbnail_url], ["Playback em G", "keryx-media://a.mp4", "keryx-media://a.webp"]);
+    }
+    s.close();
+    other.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("parkedRows: one entry per row, whatever fields of it wait, and none for a row that is not here", () => {
     const { take_id, requested_by, ...columns } = schema.entities.ServiceItem.columns;
     assert.ok(take_id && requested_by);
