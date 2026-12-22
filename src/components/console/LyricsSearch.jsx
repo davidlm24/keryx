@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, Field, Row, Empty } from "./kx";
+import { useDialogFocus } from "./useDialogFocus";
 import LinesPicker from "./LinesPicker";
 import { songFromText, lrcMarks, withTimings, sungLines } from "@/lib/songImport";
 import { startsFromLines } from "@/lib/console/lyricSync";
@@ -26,6 +27,9 @@ export default function LyricsSearch({ c, initial = "", onClose, onImported }) {
     const [preview, setPreview] = useState({ loading: false, lyrics: "", synced: "", duration: null, error: "" });
     const [pasted, setPasted] = useState("");
     const inputRef = useRef(null);
+    // onEsc: in a detached Biblioteca no host holds it (PanelPage.jsx).
+    const boxRef = useRef(null);
+    useDialogFocus(boxRef, true, { onEsc: onClose });
     const call = async (op, args) => {
         if (!bridge.current) throw new Error("A busca na internet funciona no KERYX do computador.");
         const res = await bridge.current.call(op, args);
@@ -93,7 +97,7 @@ export default function LyricsSearch({ c, initial = "", onClose, onImported }) {
     };
 
     return (
-        <div className="lyr" role="dialog" aria-label="Procurar letra na internet">
+        <div ref={boxRef} className="lyr" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Procurar letra na internet">
             <div className="lyr-h">
                 <Icon name="search" />
                 <span className="kx-section" style={{ color: "var(--fg-1)" }}>Procurar letra na internet</span>

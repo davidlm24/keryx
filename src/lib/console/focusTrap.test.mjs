@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tabTarget, tabbables, firstControl, returnTarget, isTextField } from "./focusTrap.js";
+import { tabTarget, tabbables, firstControl, returnTarget, isTextField, dialogStart } from "./focusTrap.js";
 
 // Stand-in elements: what focusTrap reads (closest, getAttribute, disabled,
 // isConnected, tagName).
@@ -44,4 +44,12 @@ test("the focus goes back only to an opener still on screen", () => {
     assert.equal(returnTarget(pill), pill);
     assert.equal(returnTarget(el("gone", { connected: false })), null);
     assert.equal(returnTarget(el("under", { hidden: true })), null, "a page under the window's top");
+});
+
+test("a dialog that asks nothing starts on its first control from the keyboard, on itself with the mouse (DEZ-215)", () => {
+    const box = el("dialog", { tag: "DIV" });
+    const [field, close] = [el("busca", { text: true }), el("fechar")];
+    assert.equal(dialogStart(box, [field, close], true), close, "never a text field: B and L would type there");
+    assert.equal(dialogStart(box, [field, close], false), box, "the mouse: nothing that Enter would press");
+    assert.equal(dialogStart(box, [], true), box);
 });

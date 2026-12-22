@@ -47,6 +47,12 @@ export function firstControl(list, isInBar = () => false) {
 // mouse never starts in a field: B and L would type there).
 export const isTextField = (el) => Boolean(el?.closest?.(TEXT));
 
+// Where a dialog that asks nothing starts (a list, a library, a notice;
+// DEZ-215): opened from the keyboard, on its first control that is not a
+// text field; with the mouse, on the box itself, where Enter presses nothing
+// and B and L still reach the screens.
+export const dialogStart = (box, list, fromKeys) => (fromKeys && list.find((el) => !isTextField(el))) || box;
+
 // Who gets the focus back when a dialog closes: the element that opened it,
 // when it was opened from the keyboard and is still on screen; else nobody.
 export function returnTarget(opener) {
