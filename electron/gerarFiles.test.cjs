@@ -116,7 +116,8 @@ test("a transfer that goes silent ends by itself after a minute without a byte, 
     t.files.queue("r1");
     const run = t.files.run();
     // The first piece arrives and its wait goes; the next one never comes.
-    await new Promise((r) => setTimeout(r, 30));
+    // Waited for, not timed: a busy PC took more than the 30 ms this had.
+    for (let i = 0; i < 200 && !(n >= 2 && pending.size === 1); i++) await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual([...pending.values()].map((p) => p.ms), [60000]);
     [...pending.values()][0].fn();
     await run;
