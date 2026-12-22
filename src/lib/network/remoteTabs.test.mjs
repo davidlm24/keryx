@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { libraryRows, nextCommand, rowPlanArgs, scrollsToAir, stillAdded } from "./remoteTabs.js";
 import { libraryPage } from "../console/remote.js";
@@ -21,6 +22,13 @@ test("the strip's gold button sends the item whose title it shows, never the one
     const last = nextCommand({ items, airItemId: "c", nextItemId: null }, null);
     assert.equal(last.next, null);
     assert.equal(last.off, true);
+});
+
+test("an item that left the Setlist: the refusal reads the state again, so the strip never offers it for 20 s", () => {
+    const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    assert.equal(PROTOCOL.codes.not_found, 404, "what the console answers sendItem for an item gone");
+    assert.match(read("components/network/remote/usePhone.js"), /if \(r\.code === "not_found"\) refresh\(\);/);
+    assert.match(read("pages/RemoteView.jsx"), /useCommands\(\{ setGate, refresh \}\)/);
 });
 
 test("a list comes back to the item on air when its tab is opened, and as the air moves; never under a finger (DEZ-070)", () => {

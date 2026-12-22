@@ -54,7 +54,7 @@ export default function RemoteView() {
     const church = useChurch();
     const stale = useStale();
     const { state, gate, setGate, refresh } = usePhoneState(live);
-    const cmd = useCommands({ setGate });
+    const cmd = useCommands({ setGate, refresh });
     const awake = useKeepAwake();
     const [tab, setTab] = useState("library");
     const [telas, setTelas] = useState(false);
