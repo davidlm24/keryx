@@ -315,7 +315,9 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     return (
         <>
             <div className="scrim is-dim lib-scrim" onClick={() => done(null)} />
-            <div ref={boxRef} className="lib-dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label={title}>
+            {/* Ctrl+A and Delete anywhere in the library, not on a tile alone: the
+                marks bar's own buttons name them (UX-017). */}
+            <div ref={boxRef} className="lib-dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label={title} onKeyDown={selectable ? (e) => ms.keyDown(e, { onDelete: removeMany }) : undefined}>
                 <div className="win-bar kx-win-bar">
                     <span className="kx-section win-title kx-win-title">{title}</span>
                     <WinTabs label="Biblioteca de fundos" options={tabs} value={tab} onChange={setTab} />
@@ -369,10 +371,10 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                             <FilterChips options={[[ALL, "Todos"], ...cats.map((k) => [k, k])]} value={filter} onChange={setFilter} onEdit={() => setView("categories")}>
                                 {selectable && <SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />}
                             </FilterChips>
-                            {selectable && <SelBar count={picked.length} total={shownKeys.length} onAll={ms.all} onClear={ms.clear}>
+                            {selectable && <SelBar count={picked.length} total={shownKeys.length} onAll={() => { ms.all(); boxRef.current?.focus({ preventScroll: true }); }} onClear={ms.clear}>
                                 <Btn small onClick={() => removeMany()} title="Os de fábrica e os enviados do computador saem de vez · os da Mídia só saem dos fundos · Delete"><Icon name={pickedAction.icon} />{pickedAction.label}</Btn>
                             </SelBar>}
-                            <div className="lib-scroll"><div className={`lib-grid ${selectable && ms.picking ? "is-picking" : ""}`} onKeyDown={selectable ? (e) => ms.keyDown(e, { onDelete: removeMany }) : undefined}>
+                            <div className="lib-scroll"><div className={`lib-grid ${selectable && ms.picking ? "is-picking" : ""}`}>
                                 {shown.map((b) => {
                                     const on = sel?.kind === b.kind && sourceOf(sel.value) === b.source;
                                     const waiting = pending.has(b.url);

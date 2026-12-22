@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createSelectionStore } from "./selectionStore.js";
 
 test("Esc clears the list marked last, one per press, until none is left", () => {
@@ -57,4 +58,13 @@ test("a page's list takes the keys without counting for the console's Esc", () =
     assert.equal(s.keyDown({ key: "Delete" }), true);
     s.set("planner", null, null);
     assert.equal(s.keyDown({ key: "Delete" }), false);
+});
+
+// The background library runs its own keys (the window hands it none: it is a
+// dialog on top). They sat on the grid, so after Selecionar todos, whose
+// button goes off under the focus, Delete did nothing beside "· Delete".
+test("the background library takes them anywhere in it, its marks bar included", () => {
+    const src = readFileSync(new URL("../../components/console/library/BackgroundLibrary.jsx", import.meta.url), "utf8");
+    assert.match(src, /className="lib-dialog"[^\n]*onKeyDown=\{selectable \? \(e\) => ms\.keyDown\(e, \{ onDelete: removeMany \}\)/);
+    assert.match(src, /onAll=\{\(\) => \{ ms\.all\(\); boxRef\.current\?\.focus\(/, "the focus stays in the library");
 });
