@@ -657,9 +657,11 @@ function createStore({ file, schema, log = console.warn }) {
         const byAt = new Map();
         for (const field of churchFields(def, row)) {
             const value = row[field];
-            if (value === null || value === undefined) continue;
+            // Empty with a version of its own is a preference someone cleared
+            // here: it goes as cleared. With none, nobody ever set it.
             let at = getVersion("User", fieldKey(field))?.at;
             if (!at) {
+                if (value === null || value === undefined) continue;
                 const factory = field in PROFILE_DEFAULTS ? PROFILE_DEFAULTS[field] : def.columns[field].default;
                 if (factory !== undefined && JSON.stringify(factory) === JSON.stringify(value)) continue;
                 at = toIso(row.updated_date) || now;

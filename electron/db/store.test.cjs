@@ -653,3 +653,34 @@ test("two computers that add at the same place of the Setlist show one order, un
     assert.deepEqual(order(b), order(a));
     assert.deepEqual(a.call("ServiceItem", "filter", [{ serviceId: "culto" }, "-order"]).map((r) => r.title), ["Pregação", "Ofertório"]);
 });
+
+test("snapshot: a church preference cleared here goes as cleared, with recording off, waiting, or for a restore", async () => {
+    const a = fresh();
+    const b = fresh();
+    const colour = { kind: "color", value: "#405060" };
+    a.call("User", "update", [PROFILE_ID, { default_background: colour, text_theme_id: "t1" }]);
+    carry(a, b);
+    assert.deepEqual(b.call("User", "get", [PROFILE_ID]).default_background, colour);
+    await tick();
+    a.setRecording(false);
+    a.call("User", "update", [PROFILE_ID, { default_background: null }]);
+    a.setRecording(true);
+    a.snapshot();
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).default_background, null, "cleared before the join");
+    // Still waiting in the outbox when a snapshot takes its place.
+    await tick();
+    a.call("User", "update", [PROFILE_ID, { text_theme_id: null }]);
+    a.snapshot();
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).text_theme_id, null);
+    // A backup restored for everyone clears what it had cleared.
+    await tick();
+    b.call("User", "update", [PROFILE_ID, { default_background: colour }]);
+    await tick();
+    a.snapshot({ bump: true });
+    b.applyRemote(a.outbox());
+    assert.equal(b.call("User", "get", [PROFILE_ID]).default_background, null);
+    const never = a.outbox().filter((c) => c.entity === "User").flatMap((c) => Object.keys(c.row));
+    assert.equal(never.includes("alert_look"), false, "a field nobody ever set is not sent as empty");
+});
