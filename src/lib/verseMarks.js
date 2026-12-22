@@ -10,20 +10,20 @@
 // -> [{ n, text }]: n is the verse number, or null for text before any mark.
 export function verseSegments(text, label) {
     const s = String(text ?? "");
-    const found = [...s.matchAll(/(^|\s)(\d{1,3})(?=(\s+)\S)/g)].map((m) => ({ at: m.index, end: m.index + m[0].length + m[3].length, n: Number(m[2]) }));
-    const span = /^v\. (\d+)(?:\D(\d+))?/.exec(label);
-    const marks = [];
-    let n = Number(span ? span[1] : found[0]?.at === 0 ? found[0].n : NaN);
-    const to = span ? Number(span[2] || n) : Infinity;
-    for (const first = n; n <= to; n++) {
-        const mark = found.find((x) => x.n === n && (n > first ? x.at > (marks.at(-1)?.at ?? -1) : !x.at));
-        if (mark) marks.push(mark);
-        else if (!span) break;
+    const found = [...s.matchAll(/(^|\s)(\d{1,3})(?=(\s+)\S)/g)];
+    const [, from, to] = /^v\. (\d+)(?:\D(\d{1,3}))?/.exec(label) || [];
+    const out = [{ n: null, text: s }];
+    const first = Number(from || found[0]?.[2]);
+    let at = 0; // where the text of the last one begins
+    for (let n = first; n <= (from ? to || from : 999); n++) {
+        const m = found.find((x) => Number(x[2]) === n && (n > first ? x.index >= at : !x.index));
+        if (m) {
+            out.at(-1).text = s.slice(at, m.index);
+            at = m.index + m[0].length + m[3].length;
+            out.push({ n, text: s.slice(at) });
+        } else if (!from) break;
     }
-    if (!marks.length) return [{ n: null, text: s }];
-    const out = marks[0].at > 0 ? [{ n: null, text: s.slice(0, marks[0].at) }] : [];
-    marks.forEach((mk, i) => out.push({ n: mk.n, text: s.slice(mk.end, i + 1 < marks.length ? marks[i + 1].at : s.length) }));
-    return out;
+    return out[1] && !out[0].text ? out.slice(1) : out;
 }
 
 export const verseNumbers = (text, label) => verseSegments(text, label).filter((x) => x.n !== null).map((x) => x.n);

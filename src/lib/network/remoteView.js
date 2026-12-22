@@ -176,7 +176,7 @@ export function bibleOnAir(content, ref) {
         const from = Number(m[1]);
         const to = Number(m[2] || m[1]);
         for (let n = from; n <= to; n += 1) {
-            if (!of.has(n) || (n > from && has(i, n) && !has(of.get(n), n))) of.set(n, i);
+            if (!of.has(n) || (has(i, n) && !has(of.get(n), n))) of.set(n, i);
             if (i === at && of.get(n) <= at) on = n;
         }
     });

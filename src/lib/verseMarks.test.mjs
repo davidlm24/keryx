@@ -25,6 +25,8 @@ test("with the slide's label, a gap in the numbering keeps the marks after it", 
     assert.deepEqual(verseNumbers("10 Vieram 12 homens 11 Então 12 Disse", "v. 10–12"), [10, 11, 12], "the sequence comes first: 12 homens is text");
     assert.deepEqual(verseNumbers("5 Adão viveu ao todo 930 anos e morreu.", "v. 5"), [5]);
     assert.equal(withoutVerseMarks("5 Vieram 6 mil homens", "v. 5"), "Vieram 6 mil homens", "a number past the slide's verses is text");
+    assert.deepEqual(verseSegments("16 17 homens vieram 17 Depois", "v. 16–17"), [{ n: 16, text: "17 homens vieram" }, { n: 17, text: "Depois" }], "a verse that opens with a number");
+    assert.deepEqual(verseSegments("", "v. 5"), [{ n: null, text: "" }]);
     assert.deepEqual(verseNumbers("2 outra 3 mais", "v. 1–3"), [2, 3], "a second edition without the first verse");
 });
 
