@@ -1168,7 +1168,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      sender on an older version, which does not know a column, never
      erases it (a sender that knows a column always sends it, empty or
      not). Without this, an older computer would lose a newer one's values
-     and its next edit would erase them everywhere.
+     and its next edit would erase them everywhere. While something is
+     parked and another connected computer runs a newer version, the
+     status says `newer` ({ version, mine, kept }) and the bell once per
+     version (`sync-newer`; DEZ-419, 2026-12-22).
    What only the real thing can confirm (docs/checklist-pc-igreja.md, item
    8): two PCs on Google Drive para computador, the first join of the
    church PC copying every media file into Drive while it projects, a code

@@ -59,7 +59,7 @@ function computer(name, opts = {}) {
     const dir = opts.dir || tmp();
     const mediaDir = path.join(dir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
-    const store = createStore({ file: path.join(dir, "keryx.db"), schema, log: () => {} });
+    const store = createStore({ file: path.join(dir, "keryx.db"), schema: opts.schema || schema, log: () => {} });
     const settings = opts.settings || memorySettings();
     const bell = [];
     const google = opts.google || (opts.srv ? fakeGoogle(opts.srv) : null);
@@ -69,7 +69,7 @@ function computer(name, opts = {}) {
         mediaDir,
         settings,
         protect: opts.protect || fakeProtection(),
-        describe: () => ({ name, version: "0.2.22" }),
+        describe: () => ({ name, version: opts.version || "0.2.22" }),
         notify: (n) => bell.push(n),
         dismiss: (key) => bell.push({ dismissed: key }),
         log: () => {},
@@ -435,6 +435,38 @@ test("this computer's disk with no room: the bell says how much is missing, once
     assert.ok(fs.existsSync(path.join(b.mediaDir, "culto.mp4")));
     a.close();
     b.close();
+});
+
+test("what a newer KERYX sent and this one cannot use: the bell says so once, until this computer is updated", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    // 0.2.37 does not know the Setlist item's version of the playback.
+    const { take_id, ...columns } = schema.entities.ServiceItem.columns;
+    assert.ok(take_id);
+    const older = { entities: { ...schema.entities, ServiceItem: { ...schema.entities.ServiceItem, columns } } };
+    const casa = computer("CASA", { srv, version: "0.2.38" });
+    let igreja = computer("IGREJA", { srv, version: "0.2.37", schema: older });
+    await casa.call("googleSignIn");
+    await igreja.call("googleSignIn");
+    await settle([casa, igreja], 1);
+    const notes = () => igreja.bell.filter((n) => n.key === "sync-newer");
+    assert.equal(notes().length, 0, "a newer version alone says nothing");
+    const item = casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Hino", order: 1, take_id: "a-sem-back" }]);
+    await settle([casa, igreja, igreja], 1);
+    assert.equal(notes().length, 1);
+    assert.match(notes()[0].body, /KERYX 0\.2\.38.*\(0\.2\.37\)/);
+    assert.equal(notes()[0].action, "settings:backup");
+    assert.deepEqual((await igreja.call("status")).newer, { version: "0.2.38", mine: "0.2.37", kept: 1 });
+    assert.equal((await casa.call("status")).newer, null);
+
+    // Updated: what was kept is used, and the note goes.
+    igreja.close();
+    igreja = computer("IGREJA", { srv, version: "0.2.38", dir: igreja.dir, settings: igreja.settings, google: igreja.google });
+    await settle([igreja], 1);
+    assert.equal(igreja.store.call("ServiceItem", "get", [item.id]).take_id, "a-sem-back");
+    assert.ok(igreja.bell.some((n) => n.dismissed === "sync-newer"));
+    casa.close();
+    igreja.close();
 });
 
 test("a video half sent goes on in the next run; its session is sealed, and goes with the account", async (t) => {

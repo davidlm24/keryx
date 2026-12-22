@@ -53,6 +53,10 @@ const DUPLICATES_WATCH_MS = 15 * 60 * 1000;
 const GOOGLE_BELL = "sync-google";
 // The church's account full: the files wait, the bell says so once.
 const FULL_BELL = "sync-full";
+// The bell's note about data from a newer KERYX, and the version it told of
+// (settings.json).
+const NEWER_BELL = "sync-newer";
+const NEWER_KEY = "syncNewerTold";
 // The bell's note about this computer's disk having no room for what comes.
 const DISK_BELL = "sync-disk";
 // The upload sessions kept for the next run (drive.cjs): Drive forgets one
@@ -135,6 +139,13 @@ function stateIn(file) {
     } finally {
         if (db) db.close();
     }
+}
+
+// "0.2.38" after "0.2.9".
+function laterVersion(a, b) {
+    const [x, y] = [a, b].map((v) => String(v || "").split(".").map((n) => parseInt(n, 10) || 0));
+    for (let i = 0; i < Math.max(x.length, y.length); i += 1) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
 }
 
 // pt-BR for what updateRemoved answers.
@@ -274,6 +285,38 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (dismiss) dismiss(DISK_BELL);
         }
     }
+    // What the others, on a newer KERYX, sent and this version cannot use (the
+    // store keeps it, `_parked`, until this computer is updated): the version
+    // they are on, or null. One newer version alone says nothing yet.
+    function newerKeryx(computers) {
+        const mine = describe()?.version;
+        const top = (computers || [])
+            .filter((c) => c.verified && !c.removed && c.version && c.pc !== String(store.pcId).toLowerCase())
+            .map((c) => c.version)
+            .reduce((a, b) => (laterVersion(b, a) ? b : a), "");
+        if (!mine || !laterVersion(top, mine)) return null;
+        const kept = store.parkedCount();
+        return kept ? { version: top, mine, kept } : null;
+    }
+    // The bell says it once per version, even across restarts.
+    let newer = null;
+    function bellNewer(state) {
+        newer = newerKeryx(state.computers);
+        const told = settings.get(NEWER_KEY, null);
+        if (newer && notify && told !== newer.version) {
+            settings.set(NEWER_KEY, newer.version);
+            notify({
+                key: NEWER_BELL,
+                kind: "warn",
+                title: "Este KERYX é mais antigo que o dos outros computadores",
+                body: `Parte do que eles enviaram (KERYX ${newer.version}) só vale aqui depois de atualizar este computador (${newer.mine}). Atualize em Configurações › Backup e atualizações, fora do culto.`,
+                action: "settings:backup",
+            });
+        } else if (!newer && told) {
+            settings.set(NEWER_KEY, null);
+            if (dismiss) dismiss(NEWER_BELL);
+        }
+    }
     // Músicas repetidas after a join (shared/syncDuplicates.mjs): the bell
     // once, when the merged library has songs that look the same.
     let watchDuplicates = 0;
@@ -310,6 +353,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     function onStatus(state, done) {
         if (state.state === "ok") checkDuplicates();
         if (done) {
+            bellNewer(state);
             since.sent += state.sent || 0;
             for (const k of ["applied", "skipped", "failed"]) since[k] += state.received?.[k] || 0;
             since.rejected += state.rejected || 0;
@@ -493,6 +537,8 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             // name), and the media file coming now ({ name, size, got }):
             // the cloud's Esperando and Chegando.
             waiting: (store.outboxCount ? store.outboxCount() : 0) + (eng.unsentMedia || 0),
+            // What a newer KERYX sent and this one cannot use yet.
+            newer,
             arriving: engine.arriving ? engine.arriving() : null,
             engine: eng,
         };
