@@ -128,6 +128,8 @@ export function songContent(song, ref = {}, _themes = []) {
             bpm: song.bpm || null,
             chords: song.chords || "",
             musician_notes: song.musician_notes || "",
+            // Its size step, for a theme put on it while it is on air (themeOver).
+            ...(songStep(song) ? { size_step: songStep(song) } : {}),
             ...(built.chordedSlides ? { chordedSlides: built.chordedSlides } : {}),
         },
         ref: { songId: song.id || null, ...ref },

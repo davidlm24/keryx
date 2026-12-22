@@ -1,7 +1,6 @@
 import { keryx } from "@/api/keryxClient";
-import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy } from "@/lib/console/themes";
+import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy, themeAirOps } from "@/lib/console/themes";
 import { getPrefs, updateUser } from "@/hooks/useUser";
-import { STYLE_KEYS, layerLocked } from "@shared/live-state.mjs";
 
 // What clicking a theme does, shared by Camadas › Temas (ThemeStrip)
 // and Camadas' Restaurar. No rendering here.
@@ -14,13 +13,17 @@ export const themeSampleStage = (theme) => ({
     op: "content.show", args: { kind: "text", title: themeName(theme, ""), slides: SAMPLE_TEXT, style: themeStyle(theme), ...(themeBackgroundArgs(theme) ? { fundo: themeBackgroundArgs(theme) } : {}) },
 });
 
+// What is on air now, not when the caller was drawn: the library stays open
+// while the phone or the Autoplay sends (DEZ-405).
+const airNow = (c) => keryx.live.current() || c.cur;
+
 // A click on a theme: with text on air, it dresses it at once
 // (applyThemeOnAir); with nothing on air, an example goes to the Prévia so
 // the look can be seen before it is used (owner's request 2026-10-13);
 // Enviar ao ar then applies it.
 export function pickTheme(c, theme) {
     if (!theme) return;
-    if (c.cur?.content) applyThemeOnAir(c, theme);
+    if (airNow(c)?.content) applyThemeOnAir(c, theme);
     else { c.setThemeId(theme.id); c.setPrev(themeSampleStage(theme)); }
 }
 
@@ -33,15 +36,8 @@ export function pickTheme(c, theme) {
 export async function applyThemeOnAir(c, theme, { inUse = true } = {}) {
     if (!theme) return;
     if (inUse) c.setThemeId(theme.id);
-    const content = c.cur?.content;
-    const ops = [];
     try {
-        if (content) {
-            const style = { ...(content.style || {}), ...themeStyle(theme) };
-            ops.push(["content.update", { style: Object.fromEntries(Object.entries(style).filter(([k]) => STYLE_KEYS.includes(k))) }]);
-        }
-        const bg = themeBackgroundArgs(theme);
-        if (bg && !layerLocked(c.cur, "background")) ops.push(["background.set", bg]);
+        const ops = themeAirOps(airNow(c), theme);
         // One change: the words and what is under them (shared/live-batch.mjs).
         if (ops.length) await c.liveOps(ops);
     } catch { /* liveOps said why (the screens locked, say) */ }

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { ThemeThumb, NoBgMark, NO_BG_HINT, themePending, SYNC_WAIT_HINT } from "./library/BackgroundLibrary";
@@ -83,9 +83,12 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const menu = useContextMenu();
     const run = (p, message) => p.then(() => c.say(message)).catch((err) => c.say(err?.message || "Não foi possível."));
     const confirm = useConfirm();
+    // The console as it is after the question (DEZ-405).
+    const now = useRef(c);
+    now.current = c;
     const removeTheme = async (t) => {
         if (!(await confirm(deleteQuestion("o tema", themeName(t), "Quem usa este tema volta ao padrão.")))) return;
-        if (c.themeId === t.id) c.setThemeId(null);
+        if (now.current.themeId === t.id) c.setThemeId(null);
         run(keryx.entities.ProjectionTheme.delete(t.id), "Tema excluído.");
     };
     const themeMenu = (e, t) => menu(e, { title: themeName(t), items: [

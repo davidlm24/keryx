@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { songContent, passageContent } from "./content.js";
+import { sizeCqw } from "../textSize.js";
 
 test("themeStyle: classics defaulted, extras empty unless saved", () => {
     const t = { font_family: "serif", text_box: "band", transition: "slide", transition_ms: 300 };
@@ -361,4 +363,60 @@ test("a theme from a newer KERYX dresses a song whatever its new values are (DEZ
         const { style } = applyOp(emptyState(1), "content.show", args, 1).content;
         assert.equal(style.text_color, "#ffeecc", key);
     }
+});
+
+// An item sent as useStamp sends it, on air.
+const sent = (args, themes, ids = {}, inUse = null, live = emptyState(1)) => {
+    const { fundo, ...content } = withThemeDefaults("content.show", args, themeForKind(themes, args.kind, ids, inUse));
+    return applyOp(fundo ? applyOp(live, "background.set", fundo, 1) : live, "content.show", content, 1);
+};
+const after = (live, ops) => ops.reduce((s, [op, args]) => applyOp(s, op, args, 2), live);
+const NAVY = { id: "navy", font_family: "serif", font_size: "large", background: { kind: "color", value: "#001122" } };
+const BIG = { id: "big", font_family: "mono", font_size: "5.8", text_box: "band", background: { kind: "color", value: "#330000" } };
+
+test("a theme put on the air keeps the song's own size step, and the stepped song is not 'different' (DEZ-109)", () => {
+    for (const [font_size, step] of [["small", -2], ["", 0], ["xxlarge", 2]]) {
+        const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo", font_size }) };
+        const live = sent(song, [NAVY, BIG], {}, "navy");
+        const on = live.content;
+        assert.ok(sameLook(on.style, themeOver(NAVY, on)), `step ${step}: as its theme leaves it`);
+        const now = after(live, themeAirOps(live, BIG)).content;
+        const again = sent(song, [NAVY, BIG], {}, "big").content;
+        assert.equal(now.style.font_size, again.style.font_size, `step ${step}: the size the song goes out with over the new theme`);
+        assert.ok(sameLook(now.style, themeOver(BIG, now)));
+        // Salvar como novo: the theme gets the size before the step, or the song would take it twice.
+        assert.equal(sizeCqw(themeFromAir(BIG, now).font_size), 5.8);
+        assert.equal(themeFromAir(BIG, now).font_family, "mono");
+    }
+    assert.equal(themeOver(null, { stage: { size_step: 2 } }), null);
+});
+
+test("the theme on air is the one its kind goes out with: an untouched item is never 'different' (DEZ-110)", () => {
+    const themes = [NAVY, BIG];
+    const ids = { bible: "big", text: "" };
+    const passage = { kind: "bible", ...passageContent({ reference: "João 3:16", text: "Porque Deus" }) };
+    const text = { kind: "text", title: "Aviso", slides: [{ text: "Oi" }], inherit: { look: true, background: true } };
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo" }) };
+    for (const [args, id, own] of [[passage, "big", true], [text, "navy", false], [song, "navy", false]]) {
+        const { content } = sent(args, themes, ids, "navy");
+        const on = themeOnAir(themes, content, ids, "navy");
+        assert.deepEqual([on.theme.id, on.own], [id, own], args.kind);
+        assert.ok(sameLook(content.style, themeOver(on.theme, content)), args.kind);
+    }
+    assert.deepEqual(themeOnAir(themes, { kind: "bible" }, { bible: "none" }, "navy"), { theme: null, own: false }, "the factory look: nothing to go back to");
+    assert.deepEqual(themeOnAir(themes, { kind: "bible" }, { bible: "gone" }, "navy"), { theme: NAVY, own: false }, "a deleted one falls back to the songs'");
+    assert.deepEqual(themeOnAir(themes, { kind: "presentation", style: {} }, ids, "big"), { theme: null, own: false }, "a PDF wears no theme");
+    assert.equal(themeOnAir(themes, null, ids, "navy").theme.id, "navy", "nothing on air: the theme in use");
+});
+
+test("a theme dresses what is on air by now, never with the item before's choices (DEZ-405)", () => {
+    const style = { ...themeStyle(NAVY), ref_line: "none", pair: "stack" };
+    const live = applyOp(emptyState(1), "content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], style }, 1);
+    const [[op, args], fundo] = themeAirOps(live, BIG);
+    assert.equal(op, "content.update");
+    assert.deepEqual([args.style.ref_line, args.style.pair, args.style.font_family], ["none", "stack", "mono"]);
+    assert.deepEqual(fundo, ["background.set", themeBackgroundArgs(BIG)]);
+    const held = applyOp(live, "layers.lock", { layer: "background", locked: true }, 1);
+    assert.deepEqual(themeAirOps(held, BIG).map(([o]) => o), ["content.update"], "the Fundo's padlock holds");
+    assert.deepEqual(themeAirOps(emptyState(1), BIG).map(([o]) => o), ["background.set"], "nothing on air: the Fundo alone");
 });

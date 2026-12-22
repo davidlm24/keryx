@@ -9,6 +9,7 @@ import { SIZE_PRESETS, sameSize, sizeCqw } from "../textSize.js";
 import { TRANSITIONS, NATURAL_MS } from "./look.js";
 import { steppedSize } from "./songSize.js";
 import { textBudget } from "./textBudget.js";
+import { STYLE_KEYS, layerLocked } from "../../../shared/live-state.mjs";
 
 // The six size presets, smallest first: what a song or an aviso chooses,
 // and the shortcuts beside a theme's free size (a number in cqw since the
@@ -235,6 +236,48 @@ export function withThemeDefaults(op, args, theme) {
     if (typeof theme.show_item_title === "boolean" && !style.title) style.title = theme.show_item_title ? "show" : "hide";
     const fundo = inherit.background && !style.background_image && !rest.fundo ? themeBackgroundArgs(theme) : null;
     return { ...rest, style, ...(fundo ? { fundo } : {}) };
+}
+
+// ---- A theme and what is on air (Temas, Camadas › Texto principal) ----
+
+// A theme as the item on air wears it: a song keeps its size step from it
+// (content.stage.size_step, content.js).
+export const themeOver = (theme, content) => {
+    const step = content?.stage?.size_step;
+    return theme && step ? { ...theme, font_size: steppedSize(theme.font_size, step) } : theme;
+};
+
+// The theme that dresses what is on air, by its kind as the send does (stamp):
+// { theme, own }. own: the kind's own (the Bíblia's, Texto's), which never
+// becomes the theme in use. theme null: the factory look, or a PDF.
+export function themeOnAir(themes, content, ids = {}, inUse = null) {
+    const kind = content?.kind || "lyrics";
+    const theme = kind === "presentation" ? null : themeForKind(themes, kind, ids, inUse);
+    return { theme, own: Boolean(theme && KIND_FIELD[kind] && ids?.[kind] === theme.id) };
+}
+
+// The ops that put a theme on the air (`live`: as it is now): its text look on
+// the text on air (the item's other choices kept, its title's too), its
+// background on the Fundo unless Camadas' padlock holds it.
+export function themeAirOps(live, theme) {
+    const { content } = live || {};
+    const ops = [];
+    if (content) {
+        const style = { ...(content.style || {}), ...themeStyle(themeOver(theme, content)) };
+        ops.push(["content.update", { style: Object.fromEntries(Object.entries(style).filter(([k]) => STYLE_KEYS.includes(k))) }]);
+    }
+    const bg = themeBackgroundArgs(theme);
+    if (bg && !layerLocked(live, "background")) ops.push(["background.set", bg]);
+    return ops;
+}
+
+// The look on air as a new theme (Camadas' Salvar como novo), over `theme`:
+// its size without the song's step, which every send adds again.
+export function themeFromAir(theme, content) {
+    const style = content?.style || {};
+    const step = content?.stage?.size_step;
+    const size = !step ? style.font_size : sameSize(style.font_size, themeOver(theme || {}, content).font_size) ? theme?.font_size : steppedSize(style.font_size, -step);
+    return Object.fromEntries(Object.entries(themeStyle({ ...theme, ...style, font_size: size })).filter(([, v]) => v !== ""));
 }
 
 // ---- The Editor de temas' group summaries (Rodada HF3, owner 2026-10-20) ----
