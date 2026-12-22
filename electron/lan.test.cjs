@@ -1,16 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, REMOTE_ACTIONS } = require("./lan.cjs");
+const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, REMOTE_ACTIONS } = require("./lan.cjs");
 const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
-const { createDevices } = require("./phoneDevices.cjs");
+const { createDevices, hashOf } = require("./phoneDevices.cjs");
 
-async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false } = {}) {
+async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null, heartbeatMs, pairing = false, diskRefuses = false, onClients, now, onWrongCodes } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-lan-"));
     const dist = path.join(root, "dist");
     fs.mkdirSync(path.join(dist, "assets"), { recursive: true });
@@ -29,10 +30,27 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     const store = createStore({ file: ":memory:", schema, log: () => {} });
     const cfg = { ...config };
     // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
-    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { cfg.devices = rows; } }) : null;
+    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { if (diskRefuses) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); cfg.devices = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
-    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs });
-    return { lan, store, live, cfg, devices };
+    const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, onClients, now, onWrongCodes });
+    return { lan, store, live, cfg, devices, media };
+}
+
+// Waits for something to happen, never for a time to pass. -> whether it did.
+async function until(ok, ms = 2000) {
+    const end = Date.now() + ms;
+    while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+    return Boolean(ok());
+}
+
+// An event stream, kept until its test ends: a Response nobody holds is
+// garbage collected, its body cancelled, and the server loses that client.
+const held = new Set();
+async function listen(t, url, init) {
+    const res = await fetch(url, init);
+    held.add(res);
+    t.after(() => held.delete(res));
+    return res;
 }
 
 async function started(config, opts) {
@@ -78,18 +96,43 @@ test("static files: assets yes, nothing outside dist or media", async (t) => {
     assert.equal((await ranged.arrayBuffer()).byteLength, 10);
 });
 
+// A phone or a TV that leaves half-way must not keep the file open here, and
+// one device must not hold every file KERYX may open (DEZ-057).
+test("media: an abandoned file closes; one address gets so many at once, never all of them", async (t) => {
+    const f = await started();
+    t.after(() => f.lan.stop());
+    fs.writeFileSync(path.join(f.media, "clip.mp4"), Buffer.alloc(8 * 1024 * 1024, 7));
+    const open = new Set();
+    const real = fs.createReadStream;
+    t.after(() => { fs.createReadStream = real; });
+    fs.createReadStream = (...args) => { const s = real(...args); open.add(s); s.once("close", () => open.delete(s)); return s; };
+    const held = [];
+    const ask = () => new Promise((resolve, reject) => {
+        const req = http.get(`${f.base}/media/clip.mp4`, { agent: false }, (res) => { held.push(req); resolve(res.statusCode); });
+        req.on("error", (err) => (held.includes(req) ? undefined : reject(err)));
+    });
+    for (let i = 0; i < 32; i += 1) assert.equal(await ask(), 200);
+    assert.equal(await ask(), 503, "a browser asks for six at a time");
+    for (const req of held) req.destroy();
+    assert.ok(await until(() => open.size === 0), "every file closed when the device left");
+    assert.equal(await ask(), 200, "and it is served again");
+    for (const req of held) req.destroy();
+});
+
 test("the database is read-only from the network", async (t) => {
     const f = await started();
     t.after(() => f.lan.stop());
     const song = f.store.call("Song", "create", [{ title: "A" }]);
     const device = f.store.call("ProjectionDevice", "create", [{ name: "TV" }]);
+    const item = f.store.call("ServiceItem", "create", [{ title: "Hino", serviceId: "s1" }]);
 
-    const listed = await (await f.db({ entity: "Song", op: "list", args: [] })).json();
-    assert.equal(listed.data[0].title, "A");
-    const got = await (await f.db({ entity: "Song", op: "get", args: [song.id] })).json();
-    assert.equal(got.data.id, song.id);
+    const listed = await (await f.db({ entity: "ServiceItem", op: "filter", args: [{ serviceId: "s1" }] })).json();
+    assert.equal(listed.data[0].title, "Hino");
+    const got = await (await f.db({ entity: "ServiceItem", op: "get", args: [item.id] })).json();
+    assert.equal(got.data.id, item.id);
 
     for (const [entity, op, args] of [
+        ["ServiceItem", "update", [item.id, { title: "x" }]],
         ["Song", "create", [{ title: "x" }]],
         ["Song", "update", [song.id, { title: "x" }]],
         ["Song", "delete", [song.id]],
@@ -104,8 +147,57 @@ test("the database is read-only from the network", async (t) => {
     }
     assert.equal(f.store.call("Song", "get", [song.id]).title, "A");
 
-    const missing = await (await f.db({ entity: "Song", op: "get", args: ["nope"] })).json();
+    const missing = await (await f.db({ entity: "ServiceItem", op: "get", args: ["nope"] })).json();
     assert.equal(missing.error.status, 404);
+});
+
+// SEC-001: with no PIN (as the church starts) any device on the Wi-Fi is a
+// screen, so a screen reads only what its page draws from: never the team's
+// names, the children's classes, the chat or the songs.
+test("a screen reads only what the screens' pages use, and hears of nothing else", async (t) => {
+    const f = await started(undefined, { heartbeatMs: 50 });
+    t.after(() => f.lan.stop());
+    f.store.call("WorshipTeam", "create", [{ name: "Ana" }]);
+    for (const entity of ["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]) assert.equal((await f.db({ entity, op: "list", args: [] })).status, 200, entity);
+    assert.equal((await f.db({ entity: "User", op: "get", args: ["me"] })).status, 200);
+    for (const entity of ["WorshipTeam", "BibleSchoolClass", "ServiceMessage", "Service", "Song", "SongHistory", "BibleNote", "User", "toString", "__proto__"]) {
+        const res = await f.db({ entity, op: "list", args: [] });
+        assert.equal(res.status, 403, entity);
+        assert.match((await res.json()).error.message, /não lê isso/);
+    }
+    const events = await listen(t, `${f.base}/api/events?screen=%2FPastorView`);
+    f.store.call("WorshipTeam", "create", [{ name: "Segredo da equipe" }]);
+    f.store.call("ServiceMessage", "create", [{ serviceId: "s1", kind: "chat", sender: "Ana", text: "Segredo do chat", sentAt: "2026-12-20T22:00:00.000Z" }]);
+    f.store.call("Service", "create", [{ title: "Culto", operator_notes: "Segredo da mesa" }]);
+    f.store.call("ServiceItem", "create", [{ title: "Próximo hino", serviceId: "s1" }]);
+    f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
+    const text = await framesUntil(events, (x) => x.includes("Igreja do Teste") && x.includes("event: hb"));
+    assert.match(text, /Próximo hino/);
+    assert.match(text, /Igreja do Teste/);
+    assert.doesNotMatch(text, /Segredo/);
+});
+
+// Drift: every row a screen's page (and what it imports) reads is in that list.
+test("SCREEN_ENTITIES: what the outputs' code reads, and nothing it does not", () => {
+    const { OUTPUT_PAGES } = require("../scripts/bundle-budget.cjs");
+    const root = path.join(__dirname, "..");
+    const find = (from, to) => {
+        const base = to.startsWith("@/") ? path.join(root, "src", to.slice(2)) : to.startsWith(".") ? path.resolve(path.dirname(from), to) : null;
+        return base && ["", ".js", ".jsx", ".mjs"].map((x) => base + x).find((x) => /\.(m?js|jsx)$/.test(x) && fs.existsSync(x));
+    };
+    const seen = new Set();
+    const queue = [...Object.values(OUTPUT_PAGES), "src/hooks/useFonts.js"].map((x) => path.join(root, x));
+    const read = new Set();
+    while (queue.length) {
+        const file = queue.pop();
+        if (!file || seen.has(file)) continue;
+        seen.add(file);
+        const code = fs.readFileSync(file, "utf8");
+        for (const m of code.matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) queue.push(find(file, m[1]));
+        for (const m of code.matchAll(/entities\.([A-Z]\w+)(?:\?)?\.(?:list|filter|get)\b/g)) read.add(m[1]);
+    }
+    assert.ok(seen.size > 100, "the pages' code was walked");
+    assert.deepEqual([...read].sort(), [...SCREEN_ENTITIES].sort());
 });
 
 test("/api/db needs the custom header, valid JSON and a sane size", async (t) => {
@@ -124,36 +216,33 @@ test("a screen says which page it shows; unknown pages are not recorded", async 
     t.after(() => f.lan.stop());
     const a = new AbortController();
     const b = new AbortController();
-    await fetch(`${f.base}/api/events?screen=%2FStageView`, { signal: a.signal });
-    await fetch(`${f.base}/api/events?screen=%2FConsole`, { signal: b.signal });
-    await new Promise((r) => setTimeout(r, 100));
+    await listen(t, `${f.base}/api/events?screen=%2FStageView`, { signal: a.signal });
+    await listen(t, `${f.base}/api/events?screen=%2FConsole`, { signal: b.signal });
     const seen = f.lan.clients().map((c) => [c.screen, c.label]).sort();
     assert.deepEqual(seen, [["", ""], ["/StageView", "Palco"]]);
     a.abort();
     b.abort();
-    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(await until(() => f.lan.clients().length === 0), "a screen that leaves leaves the list");
 });
 
 test("store changes reach /api/events", async (t) => {
     const f = await started();
     t.after(() => f.lan.stop());
     const controller = new AbortController();
-    const res = await fetch(`${f.base}/api/events`, { signal: controller.signal });
+    const res = await listen(t, `${f.base}/api/events`, { signal: controller.signal });
     assert.equal(res.headers.get("content-type"), "text/event-stream");
     const reader = res.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     assert.equal(f.lan.clients().length, 1);
-    f.store.call("LyricSync", "create", [{ song_title: "Grande", slide_index: 2, timestamp: 1 }]);
+    f.store.call("ServiceItem", "create", [{ title: "Grande", serviceId: "s1", order: 2 }]);
     let text = "";
     while (!text.includes("Grande")) text += new TextDecoder().decode((await reader.read()).value);
     const frame = text.split("\n").find((l) => l.startsWith("data: "));
     const change = JSON.parse(frame.slice(6));
-    assert.equal(change.entity, "LyricSync");
+    assert.equal(change.entity, "ServiceItem");
     assert.equal(change.type, "create");
-    assert.equal(change.data.slide_index, 2);
+    assert.equal(change.data.order, 2);
     controller.abort();
-    await new Promise((r) => setTimeout(r, 100));
-    assert.equal(f.lan.clients().length, 0);
+    assert.ok(await until(() => f.lan.clients().length === 0));
 });
 
 test("the live state: readable at /api/live, streamed as 'live' events, never writable", async (t) => {
@@ -167,22 +256,27 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     assert.equal(data.content.slides[0].text, "Santo, santo, santo");
     assert.equal(data.content.style.background_image, "keryx-media://fundo.png", "the screen maps media URLs itself");
     assert.equal(typeof data.serverNow, "number");
+    // What was on air before stays on the computer: 9 passages in a row made
+    // each frame 104 kB instead of 12 (PERF-004).
+    assert.equal("history" in data, false);
     for (const method of ["POST", "PUT", "DELETE"]) {
         const refused = await fetch(`${f.base}/api/live`, { method, headers: { "x-keryx": "1" }, body: method === "DELETE" ? undefined : "{}" });
         assert.equal(refused.status, 405, method);
     }
 
     const controller = new AbortController();
-    const events = await fetch(`${f.base}/api/events`, { signal: controller.signal });
+    const events = await listen(t, `${f.base}/api/events`, { signal: controller.signal });
     const reader = events.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     f.live.call("content.show", { title: "Outro", slides: ["Aleluia"] });
     let text = "";
     while (!text.includes("Aleluia")) text += new TextDecoder().decode((await reader.read()).value);
     const lines = text.split("\n");
     const at = lines.indexOf("event: live");
     assert.ok(at >= 0, "named live event");
-    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, data.rev + 1);
+    const shown = JSON.parse(lines[at + 1].slice(6));
+    assert.equal(shown.rev, data.rev + 1);
+    assert.equal("history" in shown, false);
+    assert.equal(f.live.get().history.length, 1, "the console keeps it");
     controller.abort();
 });
 
@@ -192,8 +286,8 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     const redirect = await page(f.base, "/LyricProjection?ch=1");
     assert.equal(redirect.status, 303);
     assert.equal(redirect.headers.get("location"), "/lan/pin?next=%2FLyricProjection%3Fch%3D1");
-    assert.equal((await f.db({ entity: "Song", op: "list", args: [] })).status, 401);
-    assert.equal((await fetch(`${f.base}/api/events`)).status, 401);
+    assert.equal((await f.db({ entity: "Media", op: "list", args: [] })).status, 401);
+    assert.equal((await listen(t, `${f.base}/api/events`)).status, 401);
     assert.equal((await fetch(`${f.base}/api/live`)).status, 401);
     assert.equal((await fetch(`${f.base}/media/a.png`)).status, 401);
 
@@ -214,7 +308,7 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     const cookie = right.headers.get("set-cookie").split(";")[0];
     assert.match(right.headers.get("set-cookie"), /HttpOnly/);
     assert.equal((await page(f.base, "/StageView", { cookie })).status, 200);
-    assert.equal((await f.db({ entity: "Song", op: "list", args: [] }, { "x-keryx": "1", cookie })).status, 200);
+    assert.equal((await f.db({ entity: "Media", op: "list", args: [] }, { "x-keryx": "1", cookie })).status, 200);
 
     // Changing the PIN signs every screen out.
     f.cfg.pin = "9999";
@@ -235,15 +329,32 @@ test("five wrong PINs lock that address out for a while", async (t) => {
     assert.equal((await post("1234")).status, 429, "even the right PIN waits out the lockout");
 });
 
-test("stop closes the event streams and frees the port", async () => {
+test("stop closes the event streams and frees the port", async (t) => {
     const f = await started();
-    const res = await fetch(`${f.base}/api/events`);
+    const res = await listen(t, `${f.base}/api/events`);
     const reader = res.body.getReader();
-    await new Promise((r) => setTimeout(r, 100));
     f.lan.stop();
     let done = false;
     while (!done) ({ done } = await reader.read().catch(() => ({ done: true })));
     assert.equal(f.lan.running(), false);
+});
+
+// SEC-001: a site on the internet whose name is pointed at this computer (DNS
+// rebinding) would read as "the same site"; it always needs a name of its own.
+test("only an address or a name of the local network is answered", async (t) => {
+    for (const ok of ["192.168.1.20:7701", "127.0.0.1:7701", "10.0.0.5", "localhost:7701", "PC-DA-IGREJA", "pc-da-igreja:7701", "pc.local:7701", "pc.local.", "pc.lan", "pc.home.arpa", "pc.igreja.local:7701", "[::1]:7701", undefined]) assert.equal(lanHost(ok), true, String(ok));
+    for (const no of ["evil.example", "evil.example:7701", "192.168.1.20.evil.example", "local.evil.com", "evil.com.", "1.2.3.4.5", "", ".local", "pc..local", "pc.local@evil.com"]) assert.equal(lanHost(no), false, no);
+    const f = await started();
+    t.after(() => f.lan.stop());
+    const ask = (p, host, headers = {}) => new Promise((resolve, reject) => {
+        http.get(f.base + p, { headers: { ...headers, host }, agent: false }, (res) => {
+            let body = "";
+            res.setEncoding("utf8").on("data", (d) => { body += d; }).on("end", () => resolve({ status: res.statusCode, body }));
+        }).on("error", reject);
+    });
+    for (const p of ["/api/live", "/media/a.png", "/assets/app.js", "/lan/pin", "/"]) assert.equal((await ask(p, "evil.example")).status, 421, p);
+    assert.match((await ask("/", "evil.example", { accept: "text/html" })).body, /<h1>/);
+    assert.equal((await ask("/api/live", new URL(f.base).host)).status, 200);
 });
 
 test("lanAddresses: private IPv4 only, home/church Wi-Fi ranges first", () => {
@@ -503,6 +614,7 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     const db = (body, c = cookie) => f.db(body, { "x-keryx": "1", cookie: c });
     assert.equal((await db({ entity: "User", op: "get", args: ["me"] })).status, 200, "the church's profile");
     assert.equal((await db({ entity: "Song", op: "list", args: [] })).status, 403, "not the songs");
+    assert.equal((await db({ entity: "Media", op: "list", args: [] })).status, 403, "nor what the screens read");
     assert.equal((await db({ entity: "User", op: "list", args: [] })).status, 403, "not a list");
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie } })).status, 401);
     assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200);
@@ -510,8 +622,7 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     // Its event stream: the live state, the heartbeat and the profile only.
     const controller = new AbortController();
     t.after(() => controller.abort());
-    const events = await fetch(`${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
-    await new Promise((r) => setTimeout(r, 50));
+    const events = await listen(t, `${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
     f.store.call("Song", "create", [{ title: "Segredo", lyrics: "x" }]);
     f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
     f.live.call("screen.set", { mode: "black" });
@@ -523,20 +634,41 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     // With the PIN too, everything as before.
     const pin = await fetch(`${f.base}/lan/pin`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "pin=4321" });
     const both = `${cookie}; ${pin.headers.get("set-cookie").split(";")[0]}`;
-    assert.equal((await db({ entity: "Song", op: "list", args: [] }, both)).status, 200);
+    assert.equal((await db({ entity: "Media", op: "list", args: [] }, both)).status, 200);
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie: both } })).status, 200);
 });
 
-test("event streams: a client that stopped reading is dropped", () => {
-    let destroyed = false;
-    const written = [];
-    const slow = { res: { writableLength: 300 * 1024, destroy: () => { destroyed = true; }, write: (x) => written.push(x) } };
-    assert.equal(writeFrame(slow, "data: x\n\n"), false);
-    assert.equal(destroyed, true);
-    assert.deepEqual(written, []);
-    const fine = { res: { writableLength: 10, destroy: () => assert.fail("kept"), write: (x) => written.push(x) } };
-    assert.equal(writeFrame(fine, "data: y\n\n"), true);
-    assert.deepEqual(written, ["data: y\n\n"]);
+test("event streams: a client that stopped reading is dropped, not one with much to read", () => {
+    const client = (waiting) => ({ res: { writableLength: waiting, sent: 0, gone: false, write() { this.sent += 1; }, destroy() { this.gone = true; } } });
+    const MB = 1024 * 1024;
+    const slow = client(MB);
+    assert.equal(writeFrame(slow, "data: x\n\n", 1000), true, "a burst just went out");
+    assert.equal(writeFrame(slow, "data: x\n\n", 9000), true);
+    assert.equal(writeFrame(slow, "data: x\n\n", 11000), false, "10 s without catching up");
+    assert.equal(slow.res.gone, true);
+    assert.equal(slow.res.sent, 2);
+    // It caught up in between: a later burst starts the count again.
+    const fine = client(MB);
+    writeFrame(fine, "data: x\n\n", 1000);
+    fine.res.writableLength = 10;
+    assert.equal(writeFrame(fine, "data: y\n\n", 11000), true);
+    fine.res.writableLength = MB;
+    assert.equal(writeFrame(fine, "data: z\n\n", 12000), true);
+    assert.equal(writeFrame(client(17 * MB), "data: x\n\n", 1000), false, "never past 16 MB");
+});
+
+// DEZ-065: an import or a sync writes hundreds of rows in one go, and every
+// screen on the network fell at once ("Reconectando…" over the projection).
+test("event streams: hundreds of rows at once reach every screen, none is dropped", async (t) => {
+    const f = await started();
+    t.after(() => f.lan.stop());
+    const streams = [await listen(t, `${f.base}/api/events?screen=%2FPastorView`), await listen(t, `${f.base}/api/events?screen=%2FStageView`)];
+    f.store.call("ServiceItem", "bulkCreate", [Array.from({ length: 500 }, (_, i) => ({ title: `Item ${i}`, serviceId: "s1", notes: "x".repeat(3000) }))]);
+    for (const res of streams) {
+        const text = await framesUntil(res, (x) => x.includes('"Item 499"'));
+        assert.equal(text.match(/"title":"Item \d+"/g).length, 500);
+    }
+    assert.equal(f.lan.clients().length, 2);
 });
 
 test("remote: the phone's page is a home-screen app; the screens' pages are not", async (t) => {
@@ -732,8 +864,7 @@ test("equipe: with the screens' PIN it reads only its page's data, and hears its
     assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200);
     const controller = new AbortController();
     t.after(() => controller.abort());
-    const events = await fetch(`${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
-    await new Promise((r) => setTimeout(r, 50));
+    const events = await listen(t, `${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
     assert.deepEqual(f.lan.clients().map((c) => [c.screen, c.role, c.label]), [["/Remote", "team", "Equipe"]]);
     f.store.call("Song", "create", [{ title: "Segredo", lyrics: "x" }]);
     f.store.call("ServiceMessage", "create", [{ serviceId: "svc", kind: "chat", sender: "Ana", text: "Chegando", sentAt: "2026-10-23T22:00:00.000Z" }]);
@@ -797,9 +928,20 @@ test("parear: the QR's page never spends the ticket; Conectar does, once; a phon
     // Spent: the link and the button say so (board 3c).
     const again = await fetch(`${f.base}/lan/pair`, form(`t=${ticket}&name=x`));
     assert.equal(again.status, 410);
-    assert.match(await again.text(), /já foi usado ou venceu/);
+    const gone = await again.text();
+    assert.match(gone, /convite já foi usado ou venceu/);
+    // An invite lasts a day, a QR 5 minutes: the page says neither (DEZ-234).
+    assert.match(gone, /Configurações › Conexões › Conectar um aparelho…/);
+    assert.doesNotMatch(gone, /5 minutos/);
     assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 410);
     assert.equal((await page(f.base, "/lan/pair?t=nope")).status, 410);
+    // Five wrong tickets: a wait, never "já foi usado" about one that may be good.
+    for (let i = 0; i < 4; i += 1) await fetch(`${f.base}/lan/pair`, form("t=nope&name=x"));
+    const locked = await fetch(`${f.base}/lan/pair`, form(`t=${ticket}&name=x`));
+    assert.equal(locked.status, 429);
+    const wait = await locked.text();
+    assert.match(wait, /Aguarde um minuto/);
+    assert.doesNotMatch(wait, /já foi usado/);
     // In, as the Controle, and the state tells it its name (M5 = A).
     assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);
     const state = await (await send(f, { v: 2, action: "state" }, { cookie })).json();
@@ -845,7 +987,7 @@ test("parear: a new code keeps the paired phones (M1 = A); Desconectar ends that
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie: coded })).status, 401);
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
     // Its stream is listed with its device, then dropped alone.
-    const events = await fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
+    const events = await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
     const reader = events.body.getReader();
     await reader.read();
     const id = f.devices.list()[0].id;
@@ -872,6 +1014,170 @@ test("parear: a code typed later wins over the pairing, which stays underneath",
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
 });
 
+// SEC-006: five wrong codes and a minute out is per address, and one device
+// can have many on a Wi-Fi.
+test("wrong codes from every address together: 30 in 10 minutes close the form for 10", () => {
+    const MIN = 60000;
+    let now = 0;
+    const budget = createCodeBudget(() => now);
+    for (let i = 0; i < 40; i += 1) assert.equal(budget.missed("a", "111111"), false, "one address counts 10 at most");
+    for (let i = 0; i < 19; i += 1) assert.equal(budget.missed(`b${i}`, "111111"), false);
+    assert.equal(budget.closed("111111"), false);
+    assert.equal(budget.missed("c", "111111"), true, "the 30th closes it, said once");
+    assert.equal(budget.closed("111111"), true);
+    now += 10 * MIN - 1;
+    assert.equal(budget.closed("111111"), true);
+    now += 1;
+    assert.equal(budget.closed("111111"), false);
+    // Spread over time they never add up.
+    for (let i = 0; i < 100; i += 1) { now += MIN; assert.equal(budget.missed(`d${i}`, "111111"), false); }
+    // A new code: what was tried says nothing about it, and nobody waits.
+    for (let i = 0; i < 30; i += 1) budget.missed(`e${i}`, "111111");
+    assert.equal(budget.closed("111111"), true);
+    assert.equal(budget.closed("222222"), false);
+});
+
+test("wrong codes from many addresses close that sign-in alone; who is in, a QR and the other form go on", async (t) => {
+    const said = [];
+    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
+    t.after(() => f.lan.stop());
+    const inside = await remoteSignedIn(f);
+    // Every 127.x.y.z is this computer: an address each.
+    const post = (from, p, body) => new Promise((resolve, reject) => {
+        const req = http.request(f.base + p, { method: "POST", localAddress: from, agent: false, headers: { "content-type": "application/x-www-form-urlencoded" } }, (res) => {
+            let text = "";
+            res.setEncoding("utf8").on("data", (d) => { text += d; }).on("end", () => resolve({ status: res.statusCode, text }));
+        });
+        req.on("error", reject);
+        req.end(body);
+    });
+    const guess = async (p, body) => { for (let i = 2; i < 8; i += 1) for (let n = 0; n < 5; n += 1) assert.equal((await post(`127.0.0.${i}`, p, body)).status, 401); };
+    await guess("/lan/remote-code", "code=000000");
+    const closed = await post("127.0.0.9", "/lan/remote-code", "code=246813");
+    assert.equal(closed.status, 429, "the right code too, or the guessing would go on");
+    assert.match(closed.text, /Aguarde 10 minutos/);
+    assert.deepEqual(said, ["phones"]);
+    assert.equal((await send(f, { v: 2, action: "next" }, { cookie: inside })).status, 200);
+    assert.equal((await fetch(`${f.base}/lan/pair`, form(`t=${f.devices.ticket("control").ticket}&name=x`))).status, 303);
+    assert.equal((await post("127.0.0.9", "/lan/pin", "pin=4321")).status, 303, "the screens' PIN has its own count");
+    // A code changed on the computer opens it at once.
+    f.cfg.remote = { ...f.cfg.remote, code: "135791" };
+    assert.equal((await post("127.0.0.9", "/lan/remote-code", "code=135791")).status, 303);
+    await guess("/lan/pin", "pin=0000");
+    assert.match((await post("127.0.0.9", "/lan/pin", "pin=4321")).text, /Aguarde 10 minutos/);
+    assert.deepEqual(said, ["phones", "pin"]);
+});
+
+// DEZ-066: the streams already open outlived the new PIN, which the page says
+// every device will be asked for.
+test("a new PIN: the screens watching are asked for it; a phone comes back hearing only its own", async (t) => {
+    const f = await started({ ...REMOTE }, { onRemote: async () => ({ ok: true }), heartbeatMs: 50, pairing: true });
+    t.after(() => f.lan.stop());
+    const phone = await remoteSignedIn(f);
+    const watch = (screen, cookie) => listen(t, `${f.base}/api/events?screen=${encodeURIComponent(screen)}`, cookie ? { headers: { cookie } } : {});
+    const tv = await watch("/StageView");
+    const early = await watch("/Remote", phone);
+    f.cfg.pin = "4321";
+    f.lan.dropScreens();
+    assert.deepEqual(f.lan.clients(), [], "the phone's too: with no PIN it heard every screen's row");
+    for (const res of [tv, early]) await res.text(); // ends
+    assert.equal((await watch("/StageView")).status, 401);
+    const back = await watch("/Remote", phone);
+    const own = await watch("/StageView", phone);
+    assert.equal(back.status, 200);
+    f.store.call("ServiceItem", "create", [{ title: "Segredo", serviceId: "s1" }]);
+    f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
+    assert.doesNotMatch(await framesUntil(back, (x) => x.includes("Igreja do Teste") && x.includes("event: hb")), /Segredo/);
+    f.lan.dropScreens();
+    assert.equal(f.lan.clients().length, 2, "a phone signed in under the PIN stays");
+    // Desconectar todos takes that phone's stream on a screen's page too.
+    f.lan.dropRemotes("team");
+    assert.equal(f.lan.clients().length, 2);
+    f.lan.dropRemotes("control");
+    assert.deepEqual(f.lan.clients(), []);
+    await own.text();
+    // And Desconectar… of one phone paired by QR.
+    const { cookie } = await paired(f, "control");
+    const other = await watch("/StageView", cookie);
+    assert.equal(f.lan.clients().length, 1);
+    f.lan.dropDevice(f.devices.list()[0].id);
+    assert.deepEqual(f.lan.clients(), []);
+    await other.text();
+});
+
+// DEZ-321: Windows correcting the PC's clock in the middle of the service
+// refused every tap of the phone, Encerrar and Tela preta included, for as
+// long as the correction.
+test("the PC's clock set back never refuses a phone nor stretches a lockout", async (t) => {
+    let now = 500000;
+    const gate = createRemoteGate(() => now);
+    assert.equal(gate.take("a").ok, true);
+    assert.equal(gate.message("a", "chat.send").ok, true);
+    now -= 120000;
+    const again = gate.take("a");
+    assert.equal(again.ok, true);
+    again.done();
+    assert.equal(gate.message("a", "chat.send").ok, true);
+    // And the gate does not follow the PC's clock at all.
+    const wall = Date.now;
+    t.after(() => { Date.now = wall; });
+    const own = createRemoteGate();
+    own.take("a").done();
+    Date.now = () => wall() - 120000;
+    assert.equal(own.take("a").ok, true);
+    Date.now = wall;
+
+    let tick = 0;
+    const f = await started(REMOTE, { now: () => tick });
+    t.after(() => f.lan.stop());
+    const sign = async () => (await fetch(`${f.base}/lan/remote-code`, form("code=000000"))).status;
+    const pin = async () => (await fetch(`${f.base}/lan/pin`, form("pin=0000"))).status;
+    f.cfg.pin = "4321";
+    for (const ask of [sign, pin]) {
+        for (let i = 0; i < 5; i += 1) assert.equal(await ask(), 401);
+        assert.equal(await ask(), 429);
+        Date.now = () => wall() + 120000;
+        assert.equal(await ask(), 429, "the PC's clock says nothing here");
+        Date.now = wall;
+        tick += 61000;
+        assert.equal(await ask(), 401, "a minute later, again");
+        tick += 61000;
+    }
+});
+
+// DEZ-063: a phone paired by QR never had a code, so the way back from the
+// other side must not ask for one.
+test("parear: \"Controle…\" brings a paired phone back from the Equipe with no code; the plain page still asks", async (t) => {
+    const f = await started(TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
+    t.after(() => f.lan.stop());
+    const { cookie } = await paired(f, "control");
+    const both = `${cookie}; ${await teamSignedIn(f)}`;
+    const back = await page(f.base, "/lan/remote-code?role=control", { cookie: both });
+    assert.equal(back.status, 303);
+    assert.equal(back.headers.get("location"), "/Remote");
+    const set = back.headers.get("set-cookie");
+    assert.match(set, /keryx_remote=; Path=\/; Max-Age=0/);
+    assert.match(set, /keryx_team=; Path=\/; Max-Age=0/);
+    assert.match(set, /keryx_side=control/);
+    assert.doesNotMatch(set, /keryx_dev/, "its pairing is kept");
+    assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie })).json()).data.result.role, "control");
+    // Any other door asks for its code, and so does the page with no side.
+    const form = async (path, c) => { const res = await page(f.base, path, c ? { cookie: c } : {}); assert.equal(res.status, 200, path); assert.match(await res.text(), /name="code"/, path); };
+    await form("/lan/remote-code?role=team", both);
+    await form("/lan/remote-code", both);
+    await form("/lan/remote-code?role=control");
+    await form("/lan/remote-code?role=control", `keryx_dev=${"a".repeat(16)}.${"A".repeat(43)}`);
+    // The other way round too: paired as the Equipe, in as the Controle.
+    const team = await paired(f, "team", "Tablet");
+    assert.equal((await page(f.base, "/lan/remote-code?role=team", { cookie: `${team.cookie}; ${await remoteSignedIn(f)}` })).status, 303);
+    // Its door closed, or the phone disconnected: the code, as anyone.
+    f.cfg.remote = { ...f.cfg.remote, enabled: false };
+    await form("/lan/remote-code?role=control", both);
+    f.cfg.remote = { ...f.cfg.remote, enabled: true };
+    f.devices.removeRole("control");
+    await form("/lan/remote-code?role=control", both);
+});
+
 test("screens by their own id: the console sends one to a page, and it goes back there when it connects again (2026-11-15)", async (t) => {
     const { createScreens } = require("./screenDevices.cjs");
     const f = await fixture();
@@ -883,8 +1189,7 @@ test("screens by their own id: the console sends one to a page, and it goes back
     t.after(() => { lan.stop(); f.lan.stop(); });
     const ID = "tvdopalco0001";
     const a = new AbortController();
-    const res = await fetch(`${base}/api/events?screen=%2FLyricProjection&id=${ID}`, { signal: a.signal });
-    await new Promise((r) => setTimeout(r, 100));
+    const res = await listen(t, `${base}/api/events?screen=%2FLyricProjection&id=${ID}`, { signal: a.signal });
     const row = lan.clients().find((c) => c.screenId === ID);
     assert.equal(row.screen, "/LyricProjection");
     assert.equal(row.name, "");
@@ -897,27 +1202,27 @@ test("screens by their own id: the console sends one to a page, and it goes back
     a.abort();
     // Connecting again on another page (a TV turned on again): sent back.
     const b = new AbortController();
-    const again = await fetch(`${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
+    const again = await listen(t, `${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
     assert.match(await framesUntil(again, (s) => s.includes("event: nav")), /"path":"\/StageView"/);
     b.abort();
     // A page that throws while drawing says so (DEZ-263, src/lib/screenGuard.js).
     const e = new AbortController();
-    await fetch(`${base}/api/events?screen=%2FStageView&id=${ID}&failed=1`, { signal: e.signal });
+    await listen(t, `${base}/api/events?screen=%2FStageView&id=${ID}&failed=1`, { signal: e.signal });
     assert.equal(lan.clients().find((cl) => cl.screenId === ID && cl.failed)?.screen, "/StageView");
     e.abort();
     // A page picked on the device itself becomes the one kept; no nav.
     const c = new AbortController();
-    const picked = await fetch(`${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
+    const picked = await listen(t, `${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
     assert.doesNotMatch(await framesUntil(picked, (s) => s.includes("event: nav"), 300), /event: nav/);
     assert.equal(screens.get(ID).page, "/Projection");
     c.abort();
     // A phone never takes an id.
     const d = new AbortController();
-    await fetch(`${base}/api/events?screen=%2FRemote&id=${ID}`, { signal: d.signal });
+    await listen(t, `${base}/api/events?screen=%2FRemote&id=${ID}`, { signal: d.signal });
     await new Promise((r) => setTimeout(r, 100));
     assert.ok(!lan.clients().some((cl) => cl.screen === "/Remote" && cl.screenId));
     d.abort();
-    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(await until(() => lan.clients().length === 0));
 });
 
 // DEZ-293: a PC with two TVs opens two windows of one browser, which share
@@ -931,12 +1236,12 @@ test("two windows of one browser: no page of the other's, each its own row; a TV
     const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
     t.after(() => { lan.stop(); f.lan.stop(); });
     const ID = "pcdosalao0001";
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const open = async (screen, win, more = "") => {
         const c = new AbortController();
-        const res = await fetch(`http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${ID}&win=${win}${more}`, { signal: c.signal });
-        await wait(20);
-        return { res, close: async () => { c.abort(); await wait(40); } };
+        const before = lan.clients().length;
+        const res = await listen(t, `http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${ID}&win=${win}${more}`, { signal: c.signal });
+        assert.equal(lan.clients().length, before + 1);
+        return { res, close: async () => { const n = lan.clients().length; c.abort(); assert.ok(await until(() => lan.clients().length === n - 1)); } };
     };
     const nav = (s) => s.includes("event: nav");
     const [A, B, C] = ["janelaaaaaaa1", "janelabbbbbb2", "janelacccccc3"];
@@ -997,7 +1302,7 @@ test("two tabs of one page are one screen, with its name and its Mostra; a dupli
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const open = async (id, screen, win) => {
         const c = new AbortController();
-        await fetch(`http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${id}&win=${win}`, { signal: c.signal });
+        await listen(t, `http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${id}&win=${win}`, { signal: c.signal });
         return c;
     };
     const TABLET = "tabletdopalco1";
@@ -1013,15 +1318,39 @@ test("two tabs of one page are one screen, with its name and its Mostra; a dupli
     const PC = "pcdosalao0002";
     const copy = "janelaigual12";
     const open2 = [await open(PC, "/StageView", copy), await open(PC, "/LyricProjection", copy)];
-    await wait(400);
-    assert.ok(screens.shared(PC));
+    assert.ok(await until(() => screens.shared(PC)));
     assert.equal(lan.navigate(PC, "/Projection"), 0);
     // The mark ran out with both still there: said again.
     box.saved = { ...box.saved, [PC]: { ...box.saved[PC], shared: "2020-01-01T00:00:00.000Z" } };
-    await wait(100);
-    assert.ok(screens.shared(PC));
+    assert.ok(await until(() => screens.shared(PC)));
     for (const c of [...open1, ...open2]) c.abort();
-    await wait(60);
+    assert.ok(await until(() => lan.clients().length === 0));
+});
+
+// DEZ-293 with DEZ-321: how long two streams stayed together is time gone by,
+// never the PC's clock, which Windows corrects by hours or years.
+test("a TV turned on again while the PC's clock is corrected is still one screen", async (t) => {
+    const { createScreens } = require("./screenDevices.cjs");
+    const wall = Date.now;
+    t.after(() => { Date.now = wall; });
+    const f = await fixture();
+    const box = { saved: {} };
+    let tick = 0;
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: ["/StageView", "/LyricProjection"] });
+    const lan = createLanServer({ distDir: os.tmpdir(), mediaDir: os.tmpdir(), bundledDir: null, store: f.store, live: f.live, getConfig: () => f.cfg, screens, heartbeatMs: 20, sharedMs: 45000, now: () => tick });
+    const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
+    t.after(() => { lan.stop(); f.lan.stop(); });
+    const TV = "tvdopalco0009";
+    const open = (screen, win) => listen(t, `http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${TV}&win=${win}`);
+    await open("/StageView", "janelaaaaaaa1");
+    const last = await open("/LyricProjection", "janelabbbbbb2");
+    Date.now = () => wall() + 86400000;
+    const beats = await framesUntil(last, (s) => s.split("event: hb").length > 3);
+    assert.ok(beats.split("event: hb").length > 3);
+    assert.equal(screens.shared(TV), false);
+    Date.now = wall;
+    tick += 46000;
+    assert.ok(await until(() => screens.shared(TV)), "two that did stay");
 });
 
 // O Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired from the
@@ -1056,8 +1385,7 @@ test("púlpito: only the slides of the item on air, under the Controle's door", 
     // Listed as Púlpito.
     const events = new AbortController();
     t.after(() => events.abort());
-    fetch(`${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 100));
+    await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal });
     assert.ok(f.lan.clients().some((cl) => cl.role === "pulpit" && cl.label === "Púlpito"));
     // The Controle's door off: the Púlpito is out too, and its QR; the Equipe's door does not hold it.
     f.cfg.remote = { ...f.cfg.remote, enabled: false };
@@ -1084,4 +1412,39 @@ test("relayRole: control, team and pulpit go as they are; anything else is the C
     assert.equal(relayRole("team"), "team");
     assert.equal(relayRole("control"), "control");
     for (const odd of [undefined, null, "", "admin", "toString"]) assert.equal(relayRole(odd), "control", String(odd));
+});
+
+// DEZ-438: the full disk of a service day; the phone was paired weeks ago.
+test("parear: with a disk that refuses every save the paired phone still opens its page, watches and commands", async (t) => {
+    const secret = "k".repeat(43);
+    const at = new Date(Date.now() - 86400000).toISOString();
+    const row = { id: "0123456789abcdef", role: "control", name: "Celular do João", hash: hashOf(secret), createdAt: at, lastSeen: at, agent: "Android" };
+    const f = await started({ ...TEAM, devices: [row] }, { pairing: true, diskRefuses: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    const cookie = `keryx_dev=${row.id}.${secret}`;
+    assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);
+    const res = await fetch(`${f.base}/api/remote`, { method: "POST", headers: { "content-type": "application/json", "x-keryx": "1", cookie }, body: JSON.stringify({ v: 2, action: "next", args: {} }) });
+    assert.equal(res.status, 200);
+    const stream = await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie } });
+    assert.equal(stream.status, 200);
+    assert.equal(f.lan.clients()[0].deviceId, row.id);
+    await stream.body.cancel();
+});
+
+test("the server says how many screens and phones are connected as they come and go (DEZ-032)", async (t) => {
+    const counts = [];
+    const f = await started(undefined, { onClients: (n) => counts.push(n) });
+    t.after(() => f.lan.stop());
+    const open = async () => { const c = new AbortController(); const res = await listen(t, `${f.base}/api/events?screen=/StageView`, { signal: c.signal }); assert.equal(res.status, 200); return c; };
+    const now = async (n) => { await until(() => counts.at(-1) === n); return counts.at(-1); };
+    const a = await open();
+    const b = await open();
+    assert.deepEqual(counts, [1, 2]);
+    a.abort();
+    assert.equal(await now(1), 1);
+    b.abort();
+    assert.equal(await now(0), 0);
+    await open().catch(() => {});
+    f.lan.stop();
+    assert.equal(await now(0), 0, "turned off: nobody is connected");
 });

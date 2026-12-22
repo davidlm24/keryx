@@ -22,8 +22,20 @@ export function shouldOpenOnLaunch({ update, sinceMountMs, dismissed }) {
     return Boolean(update && update.auto && !dismissed && sinceMountMs <= LAUNCH_WINDOW_MS && ["available", "downloading", "downloaded"].includes(update.status));
 }
 
-// Install from the popup at once only when the download is done and nothing is on air.
-export const canInstallNow = ({ update, live }) => Boolean(update && update.status === "downloaded" && !onAir(live));
+// Install from the popup at once only when the download is done, nothing is
+// on air and no page of the console has unsaved changes (unsaved.js).
+export const canInstallNow = ({ update, live, unsaved = false }) => Boolean(update && update.status === "downloaded" && !onAir(live) && !unsaved);
+
+// Asks KERYX to install and restart. auto: the countdown ended, nobody
+// clicked. -> "kept" when a page with unsaved changes stayed open, "here" when
+// KERYX is still up `wait` ms after it let go: the restart did not happen. The
+// wait starts at the answer: a question may be on screen for minutes.
+export async function askInstall(call, { auto = false, wait = 20000 } = {}) {
+    const r = await call("updateInstall", { auto });
+    if (r?.kept) return "kept";
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    return "here";
+}
 
 const mb = (bytes) => (bytes / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: bytes < 1e7 ? 1 : 0 });
 

@@ -34,7 +34,9 @@ export function useFontRows() {
         queryKey: FONTS_KEY,
         queryFn: () => keryx.entities.Media?.filter?.({ category: FONT_CATEGORY }) ?? [],
         staleTime: 60_000,
-        retry: true, // a TV opened while the computer was busy drew Geist for good
+        // A TV opened while the computer was busy drew Geist for good; a phone
+        // with only its code is told no (403, lan.cjs) and asks once.
+        retry: (_n, err) => err?.status !== 403,
     });
     return q.data ?? EMPTY;
 }

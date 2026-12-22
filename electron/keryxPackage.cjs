@@ -35,13 +35,17 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
-const yazl = require("yazl");
 const yauzl = require("yauzl");
+const { writeZipLeaving } = require("./zipWrite.cjs");
 
 const FORMAT = "keryx-pacote";
 const VERSION = 1;
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const ENTRY = /^(manifest\.json|items\.json|media\/|fonts\/|(media|fonts)\/[A-Za-z0-9][A-Za-z0-9._-]*)$/;
+// Pages and scripts are never media: left out of what can be taken (the rest
+// of the package opens as always), so they never reach the media folder,
+// which is served on the app's own origin (DEZ-074, server.cjs mediaHeaders).
+const NOT_MEDIA = /\.(x?html?|xht|shtml|mht(ml)?|xml|xslt?|[cm]?js|css|json|wasm|map|webmanifest)\.*$/i;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_ITEMS_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 20000;
@@ -108,15 +112,26 @@ async function writePackage({ target, manifest = {}, items = {}, files = [], med
         files: sizes,
         left,
     };
+    // One that cannot be read after all (held, a bad sector) stays out like
+    // one that is not here.
+    const parts = (failed) => {
+        for (const entry of failed) {
+            const name = path.posix.basename(entry);
+            if (left[name]) continue;
+            left[name] = "missing";
+            missing.push(name);
+            delete sizes[entry];
+        }
+        return [
+            { entry: "manifest.json", buffer: Buffer.from(JSON.stringify(head, null, 2)) },
+            { entry: "items.json", buffer: Buffer.from(JSON.stringify(items)) },
+            ...add.filter(({ entry }) => !failed.includes(entry)).map(({ from, entry }) => ({ entry, file: from, compress: COMPRESSIBLE.has(path.extname(entry).toLowerCase()) })),
+        ];
+    };
     try {
-        const zip = new yazl.ZipFile();
-        zip.addBuffer(Buffer.from(JSON.stringify(head, null, 2)), "manifest.json");
-        zip.addBuffer(Buffer.from(JSON.stringify(items)), "items.json");
-        for (const { from, entry } of add) zip.addFile(from, entry, { compress: COMPRESSIBLE.has(path.extname(entry).toLowerCase()) });
-        zip.end();
-        await pipeline(zip.outputStream, fs.createWriteStream(partial));
+        const failed = await writeZipLeaving(partial, parts, () => true);
         fs.renameSync(partial, target);
-        return { file: target, bytes: fs.statSync(target).size, files: add.length, missing, tooBig };
+        return { file: target, bytes: fs.statSync(target).size, files: add.length - failed.length, missing, tooBig };
     } finally {
         fs.rmSync(partial, { force: true });
     }
@@ -197,7 +212,7 @@ async function readPackage({ zipFile, maxEntries = MAX_ENTRIES, maxFile = MAX_FI
             if (size > maxFile) throw new PackageError(`O pacote tem um arquivo grande demais (${name.slice(name.indexOf("/") + 1, 60)}). Abra apenas pacotes do KERYX.`);
             total += size;
             if (total > maxTotal) throw new PackageError("O pacote é grande demais para ser do KERYX.");
-            sizes[name] = size;
+            if (!NOT_MEDIA.test(name)) sizes[name] = size;
         }
         return false;
     }, { maxEntries });

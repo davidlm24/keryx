@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needsPoster, posterTime, posterTimes, posterSize, tileUrl, frameBrightness, DARK_FRAME } from "./mediaPoster.js";
+import { needsPoster, needsStillCheck, renewDarkStill, stillKey, posterTime, posterTimes, posterSize, tileUrl, frameBrightness, DARK_FRAME } from "./mediaPoster.js";
 
 const file = { type: "video", file_url: "http://127.0.0.1:7700/media/v.mp4" };
 
@@ -68,4 +68,56 @@ test("frameBrightness: black is dark, a picture is not", () => {
     assert.ok(Math.abs(frameBrightness(px(255, 255, 255)) - 255) < 0.001);
     assert.equal(frameBrightness(new Uint8ClampedArray(0)), 0);
     assert.equal(frameBrightness(null), 0);
+});
+
+test("needsStillCheck: a video with a still, once per file, not while either is coming", () => {
+    const row = { ...file, id: "m", thumbnail_url: "http://127.0.0.1:7700/media/p.jpg" };
+    const none = new Set();
+    assert.equal(needsStillCheck(row, none), true);
+    assert.equal(needsStillCheck({ ...row, thumbnail_url: "" }, none), false);
+    assert.equal(needsStillCheck({ ...row, posterSyncing: true }, none), false, "the still is coming");
+    assert.equal(needsStillCheck({ ...row, missing: true }, none), false);
+    assert.equal(needsStillCheck({ ...row, type: "image" }, none), false);
+    assert.equal(needsStillCheck({ ...row, file_url: "https://youtu.be/abc" }, none), false);
+    const checked = new Set([stillKey(row)]);
+    assert.equal(needsStillCheck({ ...row, thumbnail_url: "http://127.0.0.1:7700/media/outra.jpg" }, checked), false, "another still, the same file");
+    assert.equal(needsStillCheck({ ...row, file_url: "http://127.0.0.1:5173/media/v.mp4" }, checked), false, "the same file on another port");
+    assert.equal(needsStillCheck({ ...row, file_url: "http://127.0.0.1:7700/media/novo.mp4" }, checked), true, "Localizar… gives it another chance");
+});
+
+// Two computers in sync over one row, each with its own memory of what it
+// checked: how many times the row is written.
+async function rewrites(light, rounds = 10) {
+    let row = { ...file, id: "m", thumbnail_url: "http://127.0.0.1:7700/media/0.jpg" };
+    const brightness = new Map([[row.thumbnail_url, 2]]);
+    const computers = [new Set(), new Set()];
+    let writes = 0;
+    for (let i = 0; i < rounds; i += 1) {
+        for (const checked of computers) {
+            if (!needsStillCheck(row, checked)) continue;
+            await renewDarkStill(row, {
+                isDark: async (url) => brightness.get(url) < DARK_FRAME,
+                capture: async () => ({ light }),
+                save: async (old, shot) => {
+                    writes += 1;
+                    row = { ...old, thumbnail_url: `http://127.0.0.1:7700/media/${writes}.jpg` };
+                    brightness.set(row.thumbnail_url, shot.light);
+                },
+                done: () => checked.add(stillKey(row)),
+            });
+        }
+    }
+    return writes;
+}
+
+test("two computers never remake a dark video's still in turns", async () => {
+    assert.equal(await rewrites(7.5), 0, "dark at every place: the row is not touched");
+    assert.equal(await rewrites(60), 1, "a brighter frame: once, by one of them");
+});
+
+test("a still that cannot be read is not marked as checked", async () => {
+    let marked = false;
+    const made = await renewDarkStill({ ...file, id: "m", thumbnail_url: "x" }, { isDark: async () => null, capture: async () => ({ light: 90 }), save: async () => assert.fail("nothing to replace"), done: () => { marked = true; } });
+    assert.equal(made, false);
+    assert.equal(marked, false);
 });

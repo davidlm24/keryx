@@ -3,7 +3,7 @@ import { unsavedQuestion } from "@/lib/console/confirm";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "../console/Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split } from "../console/kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved } from "../console/kx";
 import { MenuButton } from "../console/Menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextBar from "./TextBar";
@@ -298,6 +298,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (askCtx && !(await askDiscard())) return;
         onSwitch?.(p);
     };
+    useUnsaved(dirty);
     useEffect(() => {
         if (!dirty) return undefined;
         const guard = (e) => { e.preventDefault(); e.returnValue = ""; };

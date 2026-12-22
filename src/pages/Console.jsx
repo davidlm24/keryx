@@ -24,6 +24,8 @@ import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages 
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
 import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
+import { pendingUrls } from "@/lib/pendingMedia";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -568,7 +570,7 @@ export default function Console() {
         (async () => {
             for (const id of plan.drop) {
                 const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }));
+                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
                 for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
                 for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
                 await keryx.entities.Service.delete(id);
@@ -603,18 +605,21 @@ export default function Console() {
     // The papel de parede with its own look from the library (dim, blur, fit,
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
-    // used to bring it back at the renderer's 45 % fallback).
+    // used to bring it back at the renderer's 45 % fallback). One the sync is
+    // still bringing waits for its file, the one before staying meanwhile: a
+    // screen that asked for it too early would not ask again.
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
     const padraoKey = JSON.stringify(fundoPadrao);
+    const padraoComing = pendingUrls(fundoPadrao, usePendingMedia()).length > 0;
     const padraoSent = useRef(undefined);
     const liveReady = Boolean(c.live);
     useEffect(() => {
-        if (!liveReady || padraoSent.current === padraoKey) return;
+        if (!liveReady || padraoComing || padraoSent.current === padraoKey) return;
         padraoSent.current = padraoKey;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const live = c.live;
         if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoKey, padraoComing]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -722,13 +727,13 @@ export default function Console() {
         if (!opts?.keepPrev) handoffToLiveKeys();
         // What is practised never counts: no Histórico, no times of the culto.
         if (c.training) return true;
-        // A song on air counts for Histórico, Estatísticas and the CCLI report.
+        // A song on air counts for Histórico, Estatísticas and the CCLI report:
+        // one SongHistory row, never a write on the Song (songCounters.test.mjs).
         const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
             const songId = sent.id.slice(5);
             const song = data.songs.find((x) => x.id === songId);
-            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), operator_name: "Operador", ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
-            if (song) keryx.entities.Song.update(songId, { play_count: (song.play_count || 0) + 1, last_played_at: new Date().toISOString() }).catch(() => {});
+            keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
         }
         const itemId = stage?.args?.ref?.serviceItemId ?? (opts?.keepPrev ? null : c.prev?.args?.ref?.serviceItemId);
         if (!itemId || !serviceId) return true;

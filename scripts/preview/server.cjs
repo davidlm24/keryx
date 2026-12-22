@@ -51,11 +51,12 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { pipeline } = require("node:stream");
 const crypto = require("node:crypto");
 const { createStore } = require("../../electron/db/store.cjs");
 const { createLive, loadLiveRules } = require("../../electron/live.cjs");
 const { OUTPUTS } = require("../../electron/outputs.cjs");
-const { within, sendFile } = require("../../electron/server.cjs");
+const { within, sendFile, mediaHeaders } = require("../../electron/server.cjs");
 const { remoteCommand, remoteReply, remoteTimeout } = require("../../electron/lan.cjs");
 const PROTOCOL = require("../../shared/remoteProtocol.json");
 const schema = require("../../electron/db/schema.json");
@@ -292,7 +293,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
                 const got = exported.get(url.searchParams.get("token"));
                 if (!got) return json(res, 404, { error: { message: "Pacote não encontrado.", status: 404 } });
                 res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${got.name}"`, "Cache-Control": "no-store" });
-                return fs.createReadStream(got.file).pipe(res);
+                return pipeline(fs.createReadStream(got.file), res, () => {});
             }
             if (route === "package-open" && req.method === "POST") {
                 const bytes = await readBody(req, MAX_FILE);
@@ -346,7 +347,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
         let stat;
         try { stat = fs.statSync(file); } catch { return res.writeHead(404).end(); }
         if (!stat.isFile()) return res.writeHead(404).end();
-        return sendFile(req, res, file, stat, { "Cache-Control": "no-store" });
+        return sendFile(req, res, file, stat, { ...mediaHeaders(file), "Cache-Control": "no-store" });
     }
 
     return {

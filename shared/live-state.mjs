@@ -316,12 +316,15 @@ function style(value) {
     for (const key of STYLE_KEYS) {
         const v = value[key];
         if (v === undefined || v === null || v === "") continue;
-        if (STYLE_RANGES[key]) out[key] = ranged(v, STYLE_RANGES[key], key);
-        else if (STYLE_CHOICES[key]) out[key] = oneOf(v, STYLE_CHOICES[key], key);
-        else if (key === "line_height") out[key] = LINE_HEIGHT_NAMES.includes(v) ? v : ranged(v, LINE_HEIGHT_RANGE, key);
-        else if (key === "text_box_color") { if (!HEX.test(String(v))) throw new LiveError("Cor da caixa inválida."); out[key] = String(v).toLowerCase(); }
-        else if (key === "text_outline_color") { if (!HEX.test(String(v))) throw new LiveError("Cor do contorno inválida."); out[key] = String(v).toLowerCase(); }
-        else out[key] = text(v, key, { max: key.startsWith("background") ? MAX_URL * 1024 : 200 });
+        // A value this KERYX does not know (a theme from a newer one) is as if
+        // it were not there: it never refuses the song it dresses (DEZ-267).
+        try {
+            if (STYLE_RANGES[key]) out[key] = ranged(v, STYLE_RANGES[key], key);
+            else if (STYLE_CHOICES[key]) out[key] = oneOf(v, STYLE_CHOICES[key], key);
+            else if (key === "line_height") out[key] = LINE_HEIGHT_NAMES.includes(v) ? v : ranged(v, LINE_HEIGHT_RANGE, key);
+            else if (key === "text_box_color" || key === "text_outline_color") { if (HEX.test(String(v))) out[key] = String(v).toLowerCase(); }
+            else out[key] = text(v, key, { max: key.startsWith("background") ? MAX_URL * 1024 : 200 });
+        } catch { /* the default for this one */ }
     }
     return out;
 }

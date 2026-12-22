@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { materialSlides, materialStage, materialMeta, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -20,6 +20,54 @@ test("a quiz question is one slide with its options as cards; the answer is reve
     // The live state takes it as it is.
     const live = applyOp(emptyState(0), "content.show", { kind: "text", slides: st.slides }, 0);
     assert.equal(activitySteps(live.content.slides[0]), 1);
+});
+
+test("the editor's draft keeps a question with no text yet, and an old question taken out stays out (DEZ-349)", () => {
+    const later = { question: "", options: ["Pedro", "Paulo"], correct: 1, notes: "Atos 9" };
+    const row = { id: "m", title: "Quiz", type: "quiz", quiz_questions: [{ question: "Quem negou?", options: ["Pedro", "João"], correct: 0 }, later], slides: null };
+    const d = materialDraft(row);
+    assert.deepEqual(d.quiz_questions, row.quiz_questions, "what was saved is what reopens");
+    assert.deepEqual([d.id, d.title, d.slides], ["m", "Quiz", []]);
+    assert.equal(materialSlides(d).length, 1, "the screens still show only the one with a text");
+    // An old row: its one question becomes the list's, and the old fields go
+    // with it, so taking it out and saving leaves the material with none.
+    const old = { id: "o", title: "Velho", type: "quiz", quiz_question: "Quem matou Golias?", quiz_options: ["Davi", "Saul"], quiz_correct: 0, quiz_questions: [] };
+    const od = materialDraft(old);
+    assert.deepEqual(od.quiz_questions, [{ question: "Quem matou Golias?", options: ["Davi", "Saul"], correct: 0 }]);
+    assert.deepEqual([od.quiz_question, od.quiz_options, od.quiz_correct], ["", [], null]);
+    assert.deepEqual(materialSlides(od), materialSlides(old), "untouched, it shows the same");
+    assert.equal(materialMeta({ ...od, quiz_questions: [] }), materialMeta({ type: "quiz" }));
+    assert.deepEqual(materialSlides({ ...od, quiz_questions: [] }), []);
+    assert.equal(materialSlides(old).length, 1, "an old row nobody opened still shows its question");
+    assert.equal(materialDraft({ ...row, title: null }).title, "", "a row with no title: Salvar asks for one");
+});
+
+test("what saving says of the questions with no text (DEZ-349)", () => {
+    const q = (question, extra) => ({ question, options: ["", ""], correct: 0, explain: "", notes: "", ...extra });
+    assert.equal(leftOutSay({ type: "quiz", quiz_questions: [q("Quem?"), q("")] }), "", "one nobody started says nothing");
+    assert.equal(leftOutSay({ type: "quiz", quiz_questions: [q("Quem?"), q(" ", { options: ["Pedro", ""] })] }), "1 pergunta sem texto fica de fora");
+    assert.equal(leftOutSay({ type: "quiz", quiz_questions: [q("", { notes: "Atos 9" }), q("", { explain: "Jo 1" })] }), "2 perguntas sem texto ficam de fora");
+    assert.equal(leftOutSay({ type: "truefalse", quiz_questions: [{ question: "", correct: 1, notes: "ver" }] }), "1 afirmação sem texto fica de fora");
+    assert.equal(leftOutSay({ type: "slides", quiz_questions: [q("", { notes: "x" })] }), "");
+    assert.equal(leftOutSay({ type: "quiz", quiz_questions: null }), "");
+});
+
+test("a material or a class out of shape shows what it can and never breaks a list (DEZ-265)", () => {
+    for (const bad of ["texto", 5, true, { a: 1 }, [null, 3], null]) {
+        for (const type of ["slides", "text", "blanks", "memorize", "discussion", "quiz", "truefalse", "video"]) {
+            const m = { type, slides: bad, quiz_questions: bad, quiz_options: bad };
+            assert.deepEqual(materialStage(m), { slides: [], slideNotes: [] }, `${type} ${JSON.stringify(bad)}`);
+            assert.equal(typeof materialMeta(m), "string");
+        }
+        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: 0 });
+        assert.equal(materialSlides({ type: "quiz", quiz_question: "Velha?", quiz_options: bad })[0].text, "Velha?");
+        assert.equal(materialSlides({ type: "blanks", slides: [{ text: "um dois", blanks: bad }] })[0].activity, undefined);
+        assert.equal(textFromSlides(bad), "");
+        assert.deepEqual(slidesFromEdit(bad, "a"), [{ text: "a" }]);
+        assert.equal(presentCount({ students: bad }, "2026-12-20"), 0);
+        assert.equal(attendanceNote({ attendance: bad }, "2026-12-20"), "sem presença");
+    }
+    assert.deepEqual(toggleAttendance({ name: "A", attendance: "sim" }, "2026-12-20").attendance, ["2026-12-20"]);
 });
 
 test("quiz options: up to eight, empty ones left out, the right one followed", () => {

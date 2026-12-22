@@ -156,5 +156,5 @@ test("familyFromFileName and faceFromFileName: the file's name says the family a
 test("a screen reads the church's fonts again when it comes back, and until a read answers", () => {
     const hook = read("src/hooks/useFonts.js").toString();
     assert.match(hook, /window\.addEventListener\("online", load\)/);
-    assert.match(hook, /\bretry: true\b/);
+    assert.match(hook, /\bretry: \(_n, err\) => err\?\.status !== 403,/, "for ever, but for a phone that may not read them");
 });

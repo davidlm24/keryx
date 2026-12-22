@@ -3,7 +3,7 @@ import { Btn, IconBtn } from "./kx";
 import Icon from "./Icon";
 import { useDialogFocus } from "./useDialogFocus";
 import { preparePackage, writePackage, writeLyrics, readPackage, closePackage, runImport } from "./packages";
-import { exportTitle, formatBytes, countOf, importSteps, importSay, packageSource, packageChips, SKIPPABLE } from "@/lib/keryxPackage";
+import { exportTitle, formatBytes, countOf, importSteps, importSay, packageSource, packageChips, lyricsJson, SKIPPABLE } from "@/lib/keryxPackage";
 
 // The KERYX package's two windows (owner 2026-10-21; the "Seleção múltipla"
 // mockup's M6 = A and the Rodada O mockup's O1, O1-1 = A, O1-2 = C), on the
@@ -53,7 +53,7 @@ function ExportPackageDialog({ request, onClose, onBusy, say }) {
             say(err?.message || "Não foi possível exportar.");
         }
     };
-    const size = est?.error ? `Não deu para preparar: ${est.error}` : est ? `Tamanho estimado: ${formatBytes(lyrics ? JSON.stringify(rows).length : est.bytes)} · Salva onde você escolher.` : "Calculando o tamanho…";
+    const size = est?.error ? `Não deu para preparar: ${est.error}` : est ? `Tamanho estimado: ${formatBytes(lyrics ? lyricsJson(rows).length : est.bytes)} · Salva onde você escolher.` : "Calculando o tamanho…";
     const tooBig = !lyrics && est?.tooBig ? `${est.tooBig} ${est.tooBig === 1 ? "arquivo passa" : "arquivos passam"} de 1 GB e ${est.tooBig === 1 ? "fica" : "ficam"} de fora.` : "";
     const missing = !lyrics && est?.missing ? `${est.missing} ${est.missing === 1 ? "arquivo não está" : "arquivos não estão"} neste computador (a sincronização ainda não ${est.missing === 1 ? "o trouxe" : "os trouxe"}) e ${est.missing === 1 ? "fica" : "ficam"} de fora.` : "";
     const what = { songs: "as letras, os temas, os fundos, os áudios e as fontes que elas usam", themes: "os fundos e as fontes que eles usam", notices: "os fundos, os sons e as fontes que eles usam", media: "os arquivos", materials: "as imagens e os vídeos que eles usam" }[kind];
@@ -76,7 +76,7 @@ function ExportPackageDialog({ request, onClose, onBusy, say }) {
                         <label className={`pkg-radio ${lyrics ? "is-on" : ""}`}>
                             <input type="radio" name="pkg-how" checked={lyrics} disabled={busy} onChange={() => setHow("lyrics")} />
                             <span className="pkg-radio-t">Só as letras</span>
-                            <span className="pkg-radio-s">O JSON de sempre, pequeno. Em outro computador as músicas ficam com o tema e o fundo padrão.</span>
+                            <span className="pkg-radio-s">O JSON de sempre, pequeno, sem o playback e os tempos. Em outro computador as músicas ficam com o tema e o fundo padrão.</span>
                         </label>
                     )}
                     <span className="pkg-note" aria-live="polite">{size}</span>

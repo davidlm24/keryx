@@ -45,10 +45,18 @@ function splitLink(url) {
     return yt ? { link: yt, rest: "" } : { link: "", rest: raw };
 }
 
+// When it was sent, in this PC's time: `skew` is the GERAR's clock less this
+// PC's (electron/gerarLink.cjs; 0 = the same, its own time kept). A PC some
+// minutes off took a new pedido for an old one: no toast, no bell (DEZ-324).
+function sentHere(at, skew) {
+    const ms = skew ? Date.parse(at || "") - skew : NaN;
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : at || new Date().toISOString();
+}
+
 const statusOf = (gerarStatus) => (gerarStatus === "completed" ? "done" : "open");
 
 // event_live_requests (with its culto) -> the ServiceMessage's fields.
-export function gerarRequestRow(req, ev = null) {
+export function gerarRequestRow(req, ev = null, skew = 0) {
     const category = GERAR_CATEGORY[req.category] ? req.category : "other";
     const { link, rest } = splitLink(req.resource_kind === "file" ? "" : req.resource_url);
     const who = clean(req.requester_name, 120);
@@ -70,12 +78,12 @@ export function gerarRequestRow(req, ev = null) {
         gerar_status: String(req.status || "new"),
         gerar_category: category,
         gerar_event: gerarEvent(ev || req.events || null),
-        sentAt: req.created_at || new Date().toISOString(),
+        sentAt: sentHere(req.created_at, skew),
     };
 }
 
 // event_live_messages (side team) -> a chat row.
-export function gerarMessageRow(msg, ev = null) {
+export function gerarMessageRow(msg, ev = null, skew = 0) {
     const { link, rest } = splitLink(msg.link);
     return {
         kind: "chat",
@@ -87,7 +95,7 @@ export function gerarMessageRow(msg, ev = null) {
         ...(link ? { link } : {}),
         status: "open",
         gerar_event: gerarEvent(ev || msg.events || null),
-        sentAt: msg.created_at || new Date().toISOString(),
+        sentAt: sentHere(msg.created_at, skew),
     };
 }
 

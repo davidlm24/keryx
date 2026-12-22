@@ -67,7 +67,7 @@ export function noticeLeft(item, elapsedMs) {
 // every screen computes the same file at the same moment. `count`: a file alone
 // never changes, so a video loops by itself (ScreenRenderer, DEZ-165).
 export function fileAt(files, elapsedMs) {
-    const list = (files || []).filter((f) => f && f.url && f.type !== "audio");
+    const list = (Array.isArray(files) ? files : []).filter((f) => f && f.url && f.type !== "audio");
     if (!list.length) return null;
     const lens = list.map((f) => 1000 * (Number(f.duration) > 0 ? Number(f.duration) : f.type === "video" ? 15 : 5));
     const total = lens.reduce((a, b) => a + b, 0);

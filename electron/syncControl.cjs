@@ -11,7 +11,9 @@
 //   { store: "drive", paused, drive: { email, id, key, joinedAt, accountNew },
 //     googleNoticed, folder }
 // key sealed by `protect` (Windows' own protection, DPAPI); it signs and
-// checks the lines. googleAuth.cjs keeps its own "google" entry.
+// checks the lines. googleAuth.cjs keeps its own "google" entry. Beside them,
+// "syncUploads": the videos half sent, for the next run to go on with them
+// (keptUploads).
 //
 // There is no church code (the owner's item 4, 27/10): entering with the
 // account joins this computer to the key in the account's hidden folder, or
@@ -31,9 +33,12 @@
 
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { createSyncEngine } = require("./sync.cjs");
+const { DatabaseSync } = require("node:sqlite");
+const { createSyncEngine, stateAfterRestore, STATE_KEY } = require("./sync.cjs");
 const { createDriveStore } = require("./syncStore/drive.cjs");
+const { formatSize } = require("./mediaImport.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
+const { diskIsFull } = require("./db/dbErrors.cjs");
 
 const KEY = "sync";
 // The bell's one entry for the sync (notifications.cjs keeps one per key).
@@ -47,6 +52,18 @@ const DUPLICATES_BELL = "sync-dups";
 const DUPLICATES_WATCH_MS = 15 * 60 * 1000;
 // The one notice for a computer that synced by the folder (G4).
 const GOOGLE_BELL = "sync-google";
+// The church's account full: the files wait, the bell says so once.
+const FULL_BELL = "sync-full";
+// The bell's note about data from a newer KERYX, and the version it told of
+// (settings.json).
+const NEWER_BELL = "sync-newer";
+const NEWER_KEY = "syncNewerTold";
+// The bell's note about this computer's disk having no room for what comes.
+const DISK_BELL = "sync-disk";
+// The upload sessions kept for the next run (drive.cjs): Drive forgets one
+// after a week.
+const UPLOADS_KEY = "syncUploads";
+const UPLOAD_KEEP_MS = 6 * 24 * 60 * 60 * 1000;
 // A join with the account's key that failed (Drive not answering) is tried
 // again by the passes, at most this often.
 const DRIVE_JOIN_RETRY_MS = 60 * 1000;
@@ -80,6 +97,58 @@ function sealWith(safeStorage) {
     };
 }
 
+// The upload sessions of one account (`key`) as drive.cjs asks for them (its
+// `kept`), in settings.json: { [file]: { key, at, url } }, the address sealed
+// (whoever has it can write that file) and dropped once Drive has forgotten it.
+function keptUploads({ settings, protect, key, now }) {
+    const all = () => {
+        const v = settings.get(UPLOADS_KEY, null);
+        const alive = Object.entries(v && typeof v === "object" ? v : {}).filter(([, u]) => u && now() - Date.parse(u.at || "") < UPLOAD_KEEP_MS);
+        return Object.fromEntries(alive);
+    };
+    const save = (next) => {
+        try {
+            settings.set(UPLOADS_KEY, Object.keys(next).length ? next : null);
+        } catch { /* not written: the session is good for this run */ }
+    };
+    return {
+        get(k) {
+            const u = all()[k];
+            return u && u.key === key ? protect.open(u.url) : null;
+        },
+        set(k, url) {
+            save({ ...all(), [k]: { key, at: now().toISOString(), url: protect.seal(url) } });
+        },
+        delete(k) {
+            const next = all();
+            if (!next[k]) return;
+            delete next[k];
+            save(next);
+        },
+    };
+}
+
+// The engine's state in a database that is not the one open (the one a restore
+// replaced), or null.
+function stateIn(file) {
+    let db = null;
+    try {
+        db = new DatabaseSync(file, { readOnly: true });
+        return JSON.parse(db.prepare("SELECT value FROM _meta WHERE key = ?").get(STATE_KEY)?.value || "null");
+    } catch {
+        return null;
+    } finally {
+        if (db) db.close();
+    }
+}
+
+// "0.2.38" after "0.2.9".
+function laterVersion(a, b) {
+    const [x, y] = [a, b].map((v) => String(v || "").split(".").map((n) => parseInt(n, 10) || 0));
+    for (let i = 0; i < Math.max(x.length, y.length); i += 1) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+}
+
 // pt-BR for what updateRemoved answers.
 function listMessage(result) {
     switch (result.error) {
@@ -109,7 +178,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         const email = String(google.email() || "").toLowerCase();
         const key = `drive:${email}`;
         if (!driveStore || driveStore.key !== key) {
-            driveStore = createDriveStore({ auth: google, key, where: email ? `Google Drive (${email})` : "Google Drive", ...driveOptions });
+            driveStore = createDriveStore({ auth: google, key, where: email ? `Google Drive (${email})` : "Google Drive", kept: keptUploads({ settings, protect, key, now }), ...driveOptions });
         }
         return driveStore;
     }
@@ -174,6 +243,83 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (dismiss) dismiss(BELL);
         }
     }
+    // The account has no room for the files waiting here (the texts go on
+    // while they fit): once, and gone when they went. null: not known yet in
+    // this run (a note of the last one may still be there).
+    let fullTold = null;
+    function bellFull(state) {
+        if (!notify) return;
+        if (state.full && !fullTold) {
+            fullTold = true;
+            notify({
+                key: FULL_BELL,
+                kind: "warn",
+                title: "A conta do Google Drive da igreja está cheia",
+                body: "Vídeos novos podem parar de chegar aos outros computadores. Libere espaço na conta da igreja (Gmail, Drive) ou apague vídeos que não usa mais na Mídia.",
+                action: "settings:sincronizacao",
+            });
+        } else if (state.state === "ok" && !state.full && fullTold !== false) {
+            fullTold = false;
+            if (dismiss) dismiss(FULL_BELL);
+        }
+    }
+    // This computer's disk with no room for the church's files, or for the
+    // database itself: the same, once and gone when they fit.
+    let diskTold = null;
+    function bellDisk(state) {
+        if (!notify) return;
+        const short = state.noRoom;
+        if ((short || state.diskFull) && !diskTold) {
+            diskTold = true;
+            const files = short && (short.files === 1 ? "Um arquivo da igreja espera" : `${short.files} arquivos da igreja esperam`);
+            notify({
+                key: DISK_BELL,
+                kind: "warn",
+                title: "Falta espaço no disco deste computador",
+                body: short
+                    ? `${files} para chegar aqui (${formatSize(short.need)}). Libere ${formatSize(short.lacks)} no disco: ${short.files === 1 ? "ele vem sozinho" : "eles vêm sozinhos"}.`
+                    : "O KERYX não consegue guardar o que muda. Libere espaço no disco.",
+                action: "settings:sincronizacao",
+            });
+        } else if (state.state === "ok" && short === null && diskTold !== false) {
+            diskTold = false;
+            if (dismiss) dismiss(DISK_BELL);
+        }
+    }
+    // What the others, on a newer KERYX, sent and this version cannot use (the
+    // store keeps it, `_parked`, until this computer is updated): the version
+    // they are on, or null. One newer version alone says nothing yet, nor do
+    // its new fields while they are empty (every row it edits carries them).
+    const given = (v) => !(v === null || v === undefined || v === "" || v === false || (typeof v === "object" && !Object.keys(v).length));
+    function newerKeryx(computers) {
+        const mine = describe()?.version;
+        const top = (computers || [])
+            .filter((c) => c.verified && !c.removed && c.version && c.pc !== String(store.pcId).toLowerCase())
+            .map((c) => c.version)
+            .reduce((a, b) => (laterVersion(b, a) ? b : a), "");
+        if (!mine || !laterVersion(top, mine)) return null;
+        const kept = store.parkedRows().filter((row) => Object.values(row || {}).some(given)).length;
+        return kept ? { version: top, mine, kept } : null;
+    }
+    // The bell says it once per version, even across restarts.
+    let newer = null;
+    function bellNewer(state) {
+        newer = newerKeryx(state.computers);
+        const told = settings.get(NEWER_KEY, null);
+        if (newer && notify && told !== newer.version) {
+            settings.keep(NEWER_KEY, newer.version); // never throws: the note goes out all the same
+            notify({
+                key: NEWER_BELL,
+                kind: "warn",
+                title: "Este KERYX é mais antigo que o dos outros computadores",
+                body: `Parte do que eles enviaram (KERYX ${newer.version}) só vale aqui depois de atualizar este computador (${newer.mine}). Atualize em Configurações › Backup e atualizações, fora do culto.`,
+                action: "settings:backup",
+            });
+        } else if (!newer && told) {
+            settings.keep(NEWER_KEY, null);
+            if (dismiss) dismiss(NEWER_BELL);
+        }
+    }
     // Músicas repetidas after a join (shared/syncDuplicates.mjs): the bell
     // once, when the merged library has songs that look the same.
     let watchDuplicates = 0;
@@ -206,9 +352,11 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
-    function onStatus(state) {
+    // done: the pass read everything (what it wrote may have been refused).
+    function onStatus(state, done) {
         if (state.state === "ok") checkDuplicates();
-        if (state.state === "ok") {
+        if (done) {
+            bellNewer(state);
             since.sent += state.sent || 0;
             for (const k of ["applied", "skipped", "failed"]) since[k] += state.received?.[k] || 0;
             since.rejected += state.rejected || 0;
@@ -221,6 +369,12 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         const rejoin = state.state === "unpaired" || state.state === "mismatch" || (state.state === "removed" && readmitPending);
         if (rejoin && onDrive() && google.status().signedIn) autoJoin();
         bell(state);
+        tell(state);
+    }
+    // After a pass, and as the files beside it go and come.
+    function tell(state) {
+        bellFull(state);
+        bellDisk(state);
         if (told) {
             try {
                 told(state);
@@ -234,6 +388,9 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     const syncing = () => Boolean(onDrive() && drivePairing());
     store.setRecording(syncing());
 
+    // Set while a restore's answer waits for the disk (start): tries it now.
+    let waiting = null;
+
     const engine = createSyncEngine({
         store,
         mediaDir,
@@ -243,6 +400,8 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         log,
         now,
         onStatus,
+        onFiles: () => tell(engine.status()),
+        held: () => Boolean(waiting),
         ...engineOptions,
     });
 
@@ -318,7 +477,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             return out ? [...rest, { pc: who, at: at.toISOString(), by: me }] : rest;
         }, { pc: me, now: now() });
         if (list.error) throw fail(listMessage(list));
-        await engine.pass({ flush: true });
+        await engine.pass({ flush: true, files: false });
         return status();
     }
 
@@ -381,9 +540,12 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             name: me.name || null,
             version: me.version || null,
             since: { ...since },
-            // The changes here still to go, and the media file coming now
-            // ({ name, size, got }): the cloud's Esperando and Chegando.
-            waiting: store.outboxCount ? store.outboxCount() : 0,
+            // What is here still to go (the changes and the files they
+            // name), and the media file coming now ({ name, size, got }):
+            // the cloud's Esperando and Chegando.
+            waiting: (store.outboxCount ? store.outboxCount() : 0) + (eng.unsentMedia || 0),
+            // What a newer KERYX sent and this one cannot use yet.
+            newer,
             arriving: engine.arriving ? engine.arriving() : null,
             engine: eng,
         };
@@ -443,11 +605,13 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (!onDrive()) throw fail("Entre com a conta da igreja primeiro.");
             save({ ...cur, paused: Boolean(paused) });
             if (!paused) engine.poke();
-            else await engine.pass({ flush: true });
+            else await engine.pass({ flush: true, files: false });
             return status();
         },
+        // The text: a video on its way does not hold the button.
         now: async () => {
-            await engine.pass({ flush: true });
+            if (waiting) waiting();
+            await engine.pass({ flush: true, files: false });
             return status();
         },
         // Entrar com Google: the system's browser on Google's page, waited
@@ -489,32 +653,44 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             if (!google) throw fail("O Google Drive não está disponível nesta versão.", 404);
             const out = await google.signOut();
             driveStore = null;
+            settings.set(UPLOADS_KEY, null);
             // A readmit still pending belonged to that sign-in.
             readmitPending = null;
-            if (onDrive()) await engine.pass();
+            if (onDrive()) await engine.pass({ files: false });
             return { ...status(), revoked: out.revoked };
         },
         // Sair da sincronização: this computer stops; nothing is deleted
         // here or in the account, and the others keep what it sent.
         leave: async () => {
             save(null);
+            settings.set(UPLOADS_KEY, null);
             forgetPairing();
             store.setRecording(false);
             store.pruneOutbox(Number.MAX_SAFE_INTEGER);
-            await engine.pass({ flush: true });
-            if (dismiss) dismiss(BELL);
+            await engine.pass({ flush: true, files: false });
+            if (dismiss) {
+                dismiss(BELL);
+                dismiss(FULL_BELL);
+                dismiss(DISK_BELL);
+            }
             belled = null;
+            fullTold = false;
+            diskTold = false;
             return status();
         },
     };
 
     // After a backup restored or an export imported here (system.cjs asked
     // before the restart): "all" sends every row as an edit made now, so the
-    // restored copies win on every computer (what was made after stays);
-    // "leave" takes this computer out of the sync.
-    function afterImport(mode) {
+    // restored copies win on every computer; "leave" takes this computer out
+    // of the sync. `archived`: the folder the replaced data went to
+    // (archive.cjs); from it come this computer's numbers on Drive and, for a
+    // backup restored (`kind` "restore": "O que foi criado depois continua"),
+    // the rows made after the backup, sent or not.
+    function afterImport(mode, { archived = null, kind = null } = {}) {
         if (mode === "leave") {
             save(null);
+            settings.set(UPLOADS_KEY, null);
             forgetPairing();
             store.setRecording(false);
             store.pruneOutbox(Number.MAX_SAFE_INTEGER);
@@ -523,10 +699,49 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
         if (mode === "all" && syncing()) {
             store.setRecording(true);
-            const n = store.snapshot({ bump: true });
+            const replaced = archived ? path.join(archived, "keryx.db") : null;
+            const next = replaced && stateAfterRestore(store.getMeta(STATE_KEY), stateIn(replaced), store.pcId);
+            if (next) store.setMeta(STATE_KEY, next);
+            let n = store.snapshot({ bump: true });
+            if (replaced && kind === "restore") {
+                try {
+                    const kept = store.adoptFrom(replaced);
+                    n += kept;
+                    if (kept) log(`[keryx-sync] ${kept} registros criados depois do backup continuam`);
+                } catch (err) {
+                    if (diskIsFull(err)) throw err; // there is room for it later: start asks again
+                    log(`[keryx-sync] o que foi criado depois do backup não pôde ser lido em ${archived}: ${err.message}`);
+                }
+            }
             log(`[keryx-sync] dados restaurados para todos os computadores: ${n} registros a enviar`);
             engine.poke();
         }
+    }
+
+    // answer: afterImport's { mode, archived, kind }, when KERYX restarted for
+    // one. It goes before any pass, which would bring the others' newer rows
+    // over the ones just restored. One the disk refuses (the whole church goes
+    // into the outbox) is tried again every minute, and no pass runs until it
+    // went (the engine's held): KERYX opens all the same. answered(): it went,
+    // and may be forgotten.
+    let again = null;
+    function start({ answer = null, answered = () => {}, retryMs = 60_000, ...opts } = {}) {
+        clearTimeout(again);
+        if (answer) {
+            try {
+                afterImport(answer.mode, answer);
+                answered();
+            } catch (err) {
+                if (!waiting) log(`[keryx-sync] a restauração ainda não foi para a sincronização, a tentar de novo: ${err.message}`);
+                waiting = () => start({ answer, answered, retryMs, ...opts });
+                again = setTimeout(waiting, retryMs);
+                again.unref?.();
+                return;
+            }
+        }
+        waiting = null;
+        noticeGoogle();
+        engine.start(opts);
     }
 
     return {
@@ -534,14 +749,14 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         ops,
         status,
         afterImport,
-        start: (opts) => {
-            noticeGoogle();
-            return engine.start(opts);
+        start,
+        stop: () => {
+            clearTimeout(again);
+            engine.stop();
         },
-        stop: () => engine.stop(),
         poke: () => engine.poke(),
         missing: () => engine.missing(),
     };
 }
 
-module.exports = { createSyncControl, sealWith, BELL };
+module.exports = { createSyncControl, sealWith, BELL, FULL_BELL, DISK_BELL };

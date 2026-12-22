@@ -40,6 +40,15 @@ function columnType(def) {
     }
 }
 
+// What a list column holds, for the store's reads (store.cjs asList): true for
+// a list of values; for a list of objects, what each declared field is — one
+// value ("value") or a list. A field declared as an object is not checked.
+const FIELD_KINDS = { string: "value", number: "value", integer: "value", boolean: "value", array: "list" };
+function listShape(def) {
+    if (def.items?.type !== "object") return true;
+    return Object.fromEntries(Object.entries(def.items.properties || {}).filter(([, p]) => FIELD_KINDS[p.type]).map(([name, p]) => [name, FIELD_KINDS[p.type]]));
+}
+
 function buildSchema(entitiesDir) {
     const entities = {};
     const files = fs.readdirSync(entitiesDir).filter((f) => f.endsWith(".jsonc")).sort();
@@ -48,6 +57,7 @@ function buildSchema(entitiesDir) {
         const columns = { ...SYSTEM_COLUMNS };
         for (const [name, def] of Object.entries(doc.properties || {})) {
             const column = { type: columnType(def) };
+            if (def.type === "array") column.list = listShape(def);
             if (def.default !== undefined) column.default = def.default;
             columns[name] = column;
         }

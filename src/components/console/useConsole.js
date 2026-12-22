@@ -309,14 +309,17 @@ export function useConsole() {
     // ociosa saves User.idle_look, which also syncs between computers): this
     // console puts it on the screens, with the church's name written in for
     // "Nome da igreja", so a rename, an edit from a detached window or from
-    // another computer reaches the screens. Not before the profile is read.
+    // another computer reaches the screens. Not before the profile is read,
+    // nor while the sync still brings its picture: a screen that asked for the
+    // file too early would not ask again (the look before stays until then).
     const idleUser = useUser();
     const idleWanted = idleUser ? JSON.stringify(liveIdleLook(idleUser.idle_look, idleUser.church_name || "")) : null;
     const idleOnAir = JSON.stringify(live?.idleLook ?? null);
+    const idleComing = pendingUrls(idleUser?.idle_look, pending).length > 0;
     useEffect(() => {
-        if (idleWanted === null || !live || idleWanted === idleOnAir) return;
+        if (idleWanted === null || !live || idleComing || idleWanted === idleOnAir) return;
         keryx.live.call("idle.look", { look: JSON.parse(idleWanted) }).catch(() => {});
-    }, [idleWanted, idleOnAir, Boolean(live)]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [idleWanted, idleOnAir, idleComing, Boolean(live)]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The Fundo on air follows its picture's settings (the library is the one
     // place to set dim, blur, fit and position, 2026-10-13): when they change,

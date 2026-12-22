@@ -46,6 +46,7 @@ test("sound and duration: what the menu says and what the projector must hear", 
     assert.equal(endsByItself({ type: "TEXT", duration: 0 }), false, "Sem duração");
     assert.equal(endsByItself({ type: "TEXT", duration: 60 }), true);
     assert.equal(endsByItself({ type: "SONG", duration: 0 }, { slides: [{ text: "a", start: 3 }] }), true, "letra automática");
+    for (const slides of ["texto", {}, 5, [null]]) assert.equal(endsByItself({ type: "SONG", duration: 0 }, { slides }), false, "slides out of shape (DEZ-266)");
 });
 
 test("a video ends when its output says so; Parar and Esc are not an end", () => {

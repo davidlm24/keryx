@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
-import { consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
 
 test("themeStyle: classics defaulted, extras empty unless saved", () => {
     const t = { font_family: "serif", text_box: "band", transition: "slide", transition_ms: 300 };
@@ -350,4 +351,14 @@ test("themeSlots: the themes the Temas panel shows and one empty slot, until the
     assert.equal(themeSlots(pinned(12)).length, 9);
     // The same themes consoleThemes picks, in its order.
     assert.deepEqual(themeSlots(pinned(3)).slice(0, 3), consoleThemes(pinned(3)));
+});
+
+test("a theme from a newer KERYX dresses a song whatever its new values are (DEZ-267)", () => {
+    for (const key of EXTRA_KEYS) {
+        const theme = { id: "t", font_size: "large", text_color: "#ffeecc", [key]: "novidade" };
+        const { fundo, ...args } = withThemeDefaults("content.show", { title: "X", slides: [{ text: "a" }], style: {}, inherit: { look: true, extras: true } }, theme);
+        assert.equal(fundo, undefined);
+        const { style } = applyOp(emptyState(1), "content.show", args, 1).content;
+        assert.equal(style.text_color, "#ffeecc", key);
+    }
 });

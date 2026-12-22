@@ -13,6 +13,7 @@ test("exportBlock: why the lyric video cannot be made, in the order to fix it", 
     assert.match(exportBlock({ ...song, audio_url: "https://youtu.be/x" }), /YouTube/);
     assert.match(exportBlock({ ...song, slides: [{ text: "a" }] }), /Marque os tempos/);
     assert.equal(exportBlock({ ...song, slides: [{ text: "a" }], line_starts: [null, 4] }), "", "marks by line count");
+    for (const bad of ["1,2", { 0: 4 }, 5, [null]]) assert.match(exportBlock({ ...song, slides: bad, line_starts: bad }), /Marque os tempos/, JSON.stringify(bad));
     assert.match(exportBlock({ ...song, duration: 0 }), /duração/);
     assert.equal(exportBlock({ ...song, duration: 0 }, { media: [{ file_url: song.audio_url, duration: 200 }] }), "", "the playback's length");
 });

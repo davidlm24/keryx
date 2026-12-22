@@ -309,7 +309,7 @@ test("a passage in two editions: each slide carries the second one's text and si
     assert.equal(s.content.style.pair, "stack");
     assert.equal(run([["content.show", { kind: "bible", slides: [{ text: "x", pair: { text: "y", version: "NVI" } }] }]]).content.style.pair, undefined, "no choice: the renderer puts them side by side");
     assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x", pair: "NVI" }] }]]), LiveError);
-    assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x" }], style: { pair: "grid" } }]]), LiveError);
+    assert.equal(run([["content.show", { kind: "bible", slides: [{ text: "x" }], style: { pair: "grid" } }]]).content.style.pair, undefined);
     assert.throws(() => run([["content.show", { kind: "bible", slides: [{ text: "x", pair: { text: "y", version: "SIGLA-LONGA-DEMAIS" } }] }]]), LiveError);
     // A live edit keeps it (content.update runs the same slide check).
     const up = applyOp(s, "content.update", { slides: [{ text: "3 a", pair: { text: "3 b", version: "ARA" } }] }, T0);
@@ -369,7 +369,7 @@ test("the item title: shown or hidden for this item, else the church's choice", 
     assert.equal(s.content.style.title, undefined, "unset: the church decides (Aparência)");
     s = applyOp(s, "content.update", { style: { ...s.content.style, title: "hide" } }, T0);
     assert.equal(s.content.style.title, "hide");
-    assert.throws(() => applyOp(s, "content.update", { style: { title: "maybe" } }, T0), LiveError);
+    assert.equal(applyOp(s, "content.update", { style: { title: "maybe" } }, T0).content.style.title, undefined, "not a choice: the church's");
 });
 
 test("the Fundo padrão: Esc puts it on the Fundo; none, the Fundo stays", () => {
@@ -693,12 +693,9 @@ test("playlist.goTo: Anterior / Próximo in the player keep the volume", () => {
     assert.throws(() => applyOp(single, "playlist.goTo", { layer: "media", index: 1 }, T0), LiveError);
 });
 
-test("Camadas text style: typed keys clamp or choose; bad values are errors; old keys stay text", () => {
+test("Camadas text style: typed keys clamp or choose; old keys stay text", () => {
     const s = run([["content.show", { ...song, style: { font_size: "large", text_opacity: 1.7, text_max_width: 10, line_height: "loose", text_case: "upper", text_box: "block", text_box_color: "#1A2B3C", text_box_opacity: 0.5, text_nudge: -50 } }]]);
     assert.deepEqual(s.content.style, { font_size: "large", text_opacity: 1, text_max_width: 40, line_height: "loose", text_case: "upper", text_box: "block", text_box_opacity: 0.5, text_nudge: -20, text_box_color: "#1a2b3c" });
-    assert.throws(() => run([["content.show", { ...song, style: { line_height: "huge" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { text_box_color: "red" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { text_opacity: "muito" } }]]), LiveError);
     // content.update keeps them too (Camadas edits what is on air).
     const u = applyOp(s, "content.update", { style: { ...s.content.style, text_case: "none" } }, T0);
     assert.equal(u.content.style.text_case, "none");
@@ -716,18 +713,28 @@ test("the theme's typography (Rodada HF2): a free size, bold, italic, spacing an
     assert.equal(run([["content.show", { ...song, style: { text_outline_px: 0 } }]]).content.style.text_outline_px, 0);
     // A theme's comment never reaches the screens.
     assert.equal("note" in run([["content.show", { ...song, style: { note: "só para o culto jovem" } }]]).content.style, false);
-    assert.throws(() => run([["content.show", { ...song, style: { font_weight: "black" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { font_style: "oblique" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { text_outline_color: "preto" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { letter_spacing: "largo" } }]]), LiveError);
 });
 
 test("the text bar's keys (Rodada P, P8-1): underline, justify and Primeira Maiúscula", () => {
     const s = run([["content.show", { ...song, style: { text_decoration: "underline", text_justify: "justify", text_case: "capitalize", text_align: "left" } }]]);
     assert.deepEqual(s.content.style, { text_align: "left", text_case: "capitalize", text_decoration: "underline", text_justify: "justify" });
-    assert.throws(() => run([["content.show", { ...song, style: { text_decoration: "line-through" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { text_justify: "yes" } }]]), LiveError);
-    assert.throws(() => run([["content.show", { ...song, style: { text_case: "lower" } }]]), LiveError);
+});
+
+// A theme saved by a newer KERYX (the sync, a .keryx) may name a choice this
+// one does not know: it refused every song the theme dressed (DEZ-267).
+test("a look value this KERYX does not know is left out; the rest of the look goes on air", () => {
+    const unknown = {
+        text_case: "lower", text_decoration: "line-through", text_justify: "yes", text_box: "card", verse_numbers: "big", ref_line: "big", title: "maybe",
+        font_weight: "black", font_style: "oblique", pair: "grid", line_height: "huge", text_box_color: "red", text_outline_color: "preto",
+        text_opacity: "muito", text_margin: "auto", letter_spacing: "largo", font_family: { a: 1 }, transition: "x".repeat(300),
+    };
+    for (const [key, v] of Object.entries(unknown)) {
+        const s = run([["content.show", { ...song, style: { text_color: "#ffffff", [key]: v } }]]);
+        assert.deepEqual(s.content.style, { text_color: "#ffffff" }, key);
+        assert.deepEqual(applyOp(s, "content.update", { style: { font_size: "large", [key]: v } }, T0).content.style, { font_size: "large" }, key);
+        assert.deepEqual(run([["content.show", { ...song, slides: [{ text: "x", style: { text_color: "#ffffff", [key]: v } }] }]]).content.slides[0].style, { text_color: "#ffffff" }, key);
+    }
+    assert.throws(() => run([["content.show", { ...song, style: "azul" }]]), LiveError, "a style that is no style is still refused");
 });
 
 test("Camadas logo: opacity, margin and free width, clamped; null resets; no change, no broadcast", () => {
@@ -755,7 +762,7 @@ test("the slide transition's length rides in the text style, kept between 120 an
     assert.equal(show(300).transition_ms, 300);
     assert.equal(show(5000).transition_ms, 600, "too long: 600");
     assert.equal(show(10).transition_ms, 120, "too short: 120");
-    assert.throws(() => show("depressa"), LiveError);
+    assert.equal(show("depressa").transition_ms, undefined, "not a time: the renderer's own");
 });
 
 test("an item's own background takes a dim and a blur (Fundos), kept in range", () => {
@@ -798,7 +805,6 @@ test("a passage's display choices are part of its style (verse numbers, referenc
     const s = applyOp(emptyState(T0), "content.show", { kind: "bible", title: "João 3:16 · NVI", slides: [{ text: "16 Porque" }], style: { verse_numbers: "hide", ref_line: "plain" } }, T0);
     assert.equal(s.content.style.verse_numbers, "hide");
     assert.equal(s.content.style.ref_line, "plain");
-    assert.throws(() => applyOp(emptyState(T0), "content.show", { kind: "bible", slides: [{ text: "x" }], style: { ref_line: "big" } }, T0));
 });
 
 test("tool.adjust gives or takes time on a timer on air", () => {
