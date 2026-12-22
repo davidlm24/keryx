@@ -814,4 +814,8 @@ test("the wait under a cover gives way to a send, and the hook asks all of it", 
     assert.match(hook, /covered: Boolean\(coverOn\(live\)\)/);
     assert.match(hook, /over: Boolean\(putOver\(live, item, watch\.current\)\)/);
     assert.match(hook, /mayGo/, "never after an Esc or a Limpar");
+    // The row says it whole at every width: in a narrow Setlist (a notebook's) on its second line, not cut in the chip.
+    const css = readFileSync(new URL("../../components/console/console.css", import.meta.url), "utf8");
+    assert.match(readFileSync(new URL("../../components/console/Rundown.jsx", import.meta.url), "utf8"), /className="rund-held">\{held\}/);
+    assert.match(css, /@container rund \(width < 300px\) \{[^\n]*\.rund-cd\.is-held[^\n]*display: none[^\n]*\.rund-held \{ display: inline; \}/);
 });

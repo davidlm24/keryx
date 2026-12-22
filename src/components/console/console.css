@@ -285,7 +285,9 @@
     .console .prog-pill .kx-btn.pp-wbtn { width: auto; gap: var(--space-1); padding: 0 var(--space-2) 0 6px; font-size: var(--fs-ui); font-weight: 500; }
     .console .prog-pill .kx-btn.pp-wbtn .pp-w { display: inline; }
 }
-@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .pp-title { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .prog-cap:not(:has(+ .pp-seq)) .pp-title { display: none; } }
+/* (A sequence's title is the one word "Avisos": a notebook's screen, 640 px and up, has the room for it.) */
+@container prog-screen (min-width: 580px) and (max-width: 640px) { .console .prog-pill .pp-title { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -1268,7 +1270,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rund-cd { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 22px; padding: 0 2px 0 var(--space-2); border-radius: var(--radius-round); background: var(--brand-tint); color: var(--brand); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .console .rund-cd > button { height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-round); background: var(--bg-3); color: var(--fg-1); font: inherit; font-weight: 500; cursor: pointer; }
 .console .rund-cd > button:hover { background: var(--line-strong); }
-.console .rund-cd.is-held { gap: 0; padding-right: var(--space-2); }
+.console .rund-cd.is-held { padding-right: var(--space-2); }
+.console .rund-held { display: none; color: var(--brand); }
 .console .rund-cd.is-warn { padding-right: var(--space-2); background: var(--warn-tint); color: var(--warn-fg); }
 /* A narrow Setlist keeps the next row's title in sight: "9 s · Cancelar". */
 .console .rund { container: rund / inline-size; }
@@ -1277,6 +1280,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    of the panel, always in sight while items are marked. */
 .console .setlist-panel .kx-selbar { position: sticky; bottom: var(--space-1); z-index: var(--z-screen); }
 @container rund (width < 300px) { .console .rund-cd-w { display: none; } }
+@container rund (width < 300px) { .console :is(.rund-cd.is-held, .rund-held + .rund-under) { display: none; } .console .rund-held { display: inline; } }
 .console .rund-menu-note { max-width: 260px; padding: 2px var(--space-2) var(--space-1) 32px; font-size: var(--fs-meta); line-height: 1.35; color: var(--fg-3); }
 
 /* Fields (C-21, owner 2026-10-16): one look, the design system's kx-input /

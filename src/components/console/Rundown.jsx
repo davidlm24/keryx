@@ -112,11 +112,12 @@ export function SetlistFooter({ autoplay, prev, next, onStep, count = "" }) {
 }
 
 // "Próximo em 5 s · Cancelar" on the next row while the pause counts down;
-// "Tela preta: o próximo espera" while the screens are covered; amber when
+// "Tela preta: o próximo espera" while the screens are covered (in a narrow
+// Setlist the row's second line says it whole, `rund-held`); amber when
 // the Setlist stopped instead (the projector window closed).
 function NextChip({ pending, onCancel }) {
     const now = useLiveNow(250, pending.kind === "count");
-    if (pending.kind === "held") return <span className="rund-cd is-held" title={`${heldSay(pending)}. A contagem recomeça quando as telas voltarem a mostrar`}>{pending.cover}<span className="rund-cd-w">{heldSay(pending).slice(pending.cover.length)}</span></span>;
+    if (pending.kind === "held") return <span className="rund-cd is-held" title={`${heldSay(pending)}. A contagem recomeça quando as telas voltarem a mostrar`}>{heldSay(pending)}</span>;
     if (pending.kind !== "count") return <span className="rund-cd is-warn" title="A Setlist parou: a janela do projetor está fechada. Abra a Projeção em Saídas e envie este item">Parou<span className="rund-cd-w">: projetor fechado</span></span>;
     const left = Math.max(1, Math.ceil((pending.until - (now || keryx.live.now())) / 1000));
     return (
@@ -296,6 +297,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 // The item on air says what it does at its end; the next one counts down.
                 const end = autoplay?.on && it.id === airItemId && airNow ? endChoice(it) : null;
                 const chip = autoplay?.pending?.nextId === it.id ? <NextChip pending={autoplay.pending} onCancel={autoplay.cancel} /> : null;
+                const held = chip && autoplay.pending.kind === "held" ? heldSay(autoplay.pending) : "";
                 const linked = it.contentId ? mediaById.get(it.contentId) : null;
                 const versions = syncedSongsForMedia(linked, songs);
                 const song = it.type === "SONG" ? songs.find((s) => s.id === it.contentId) : versions.length === 1 ? versions[0] : null;
@@ -303,13 +305,14 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const ytWarn = linkNote(linked) ? "não toca pelo YouTube · Baixar para a Mídia" : "";
                 // The versions of its playback (V3 = A): the tag only off the default, the choice in its menu.
                 const vers = itemTakes(it, { songs, media });
+                const under = ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ");
                 return (
                     <Row
                         key={it.id}
                         className={chip ? "has-cd" : ""}
                         icon={typeIcon(it.type)}
                         title={it.title || typeLabel(it.type)}
-                        meta={ytWarn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ")}
+                        meta={held ? <><span className="rund-held">{held}</span><span className="rund-under">{under}</span></> : under}
                         metaClass={ytWarn ? "kx-warn" : ""}
                         state={`${state} ${ms.has(it.id) ? "is-marked" : ""}`}
                         lead={ms.picking ? <RowMark /> : null}

@@ -84,4 +84,6 @@ test("the Programa's pill and the send use it", () => {
     const read = (f) => readFileSync(new URL(`../../components/console/${f}`, import.meta.url), "utf8");
     assert.match(read("CenterPanel.jsx"), /sequenceNow\(cur\)/);
     assert.match(read("useConsole.js"), /sequenceSay\(stage\)/);
+    // "Avisos ‹ 2/4 ›" on a notebook too, whose pill hides an item's title.
+    assert.match(read("console.css"), /max-width: 700px\) \{ \.console \.prog-pill \.prog-cap:not\(:has\(\+ \.pp-seq\)\) \.pp-title/);
 });
