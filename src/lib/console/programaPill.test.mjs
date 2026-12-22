@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+// The Programa's pill as the owner chose it (Rodada E1, and again on
+// 2026-12-22, mark 8 = A, after 0.2.37 changed it): Voltar ao anterior and
+// Camadas are buttons of it, and the "…" is only what a folded pill puts
+// them in — never beside the buttons its menu repeats. Read from the sources
+// as they ship: which one shows is CSS (container queries on the screen).
+const read = (p) => fs.readFileSync(new URL(`../../../${p}`, import.meta.url), "utf8");
+const css = read("src/components/console/console.css");
+const pill = read("src/components/console/CenterPanel.jsx").match(/export function ProgramaPill\([\s\S]*?\n}\n/)[0];
+const page = read("src/pages/Console.jsx");
+
+test("the pill's … shows only where the pill is folded (145)", () => {
+    const lines = css.split("\n").filter((l) => l.includes(".pp-more"));
+    const shown = lines.filter((l) => /\.pp-more \{ display: inline-flex; \}/.test(l));
+    assert.ok(lines.some((l) => l.trim() === ".console .prog-pill .pp-more { display: none; }"), "away by default");
+    assert.equal(shown.length, 2);
+    // With the same width that takes the buttons away, and over the Multiview.
+    assert.ok(shown.some((l) => l.startsWith("@container prog-screen (max-width: 480px)") && l.includes(".pp-full { display: none; }")));
+    assert.ok(shown.some((l) => l.startsWith(".console .mx .prog-pill")));
+    // A container query adds no weight: the default comes before what overrides it.
+    assert.ok(css.indexOf(".console .prog-pill .pp-more { display: none; }") < css.indexOf("@container prog-screen (max-width: 480px)"));
+});
+
+test("Voltar ao anterior and Camadas are in the pill, and fold with it (145)", () => {
+    const group = pill.match(/<span className="pp-btns[^"]*">[\s\S]*?<\/span>/)?.[0] || "";
+    assert.match(group, /pp-full/);
+    assert.match(group, /"aria-label": "Voltar ao anterior"/);
+    assert.match(group, /\{camadas && wordBtn\(/);
+    assert.match(group, /"aria-label": "Camadas"/);
+    // Order of the drawing: these two, Multiview, then the screen actions.
+    const at = (text) => pill.indexOf(text);
+    assert.ok(at("pp-btns") < at("mx-toggle") && at("mx-toggle") < at("<ScreenActions"));
+    // Only while Camadas is in the tray, and it opens the same drawer as the menu.
+    assert.match(page, /camadas=\{camadasOn \? null : \{ open: drawer, onToggle: \(\) => setDrawer\(\(d\) => !d\) \}\}/);
+});
+
+test("the training banner says the agreed sentence (145)", () => {
+    const banner = page.match(/train-banner"[\s\S]*?Sair do treino/)[0];
+    assert.match(banner, /<b className="train-tag">TREINO<\/b>/);
+    assert.match(banner, />as telas da igreja e os celulares não recebem nada</);
+});

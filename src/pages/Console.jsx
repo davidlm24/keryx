@@ -1705,6 +1705,8 @@ export default function Console() {
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
         <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
+            camadas={camadasOn ? null : { open: drawer, onToggle: () => setDrawer((d) => !d) }}
+            histOpen={open === "hist"} onHist={() => setOpen(open === "hist" ? null : "hist")}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
     );
     const livePanel = (
@@ -2078,7 +2080,7 @@ export default function Console() {
                 <div className="kx-banner is-warn train-banner" role="status">
                     <Icon name="play" className="kx-banner-i" />
                     <b className="train-tag">TREINO</b>
-                    <span className="kx-sub">Envios locais · telas e celulares preservados</span>
+                    <span className="kx-sub">as telas da igreja e os celulares não recebem nada</span>
                     {window.keryxDesktop && <SimulateMenu small onPick={openSimulation} />}
                     <span className="kx-spacer" />
                     <button type="button" className="kx-btn kx-banner-main kx-t" onClick={c.stopTraining}>Sair do treino</button>

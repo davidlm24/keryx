@@ -268,7 +268,7 @@
 .console .prog-pill .pp-alert { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: 999px; border: 1px solid var(--warn); color: var(--warn-fg); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
 .console .prog-pill .pp-alert:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
-.console .prog-pill .pp-more { display: inline-flex; }
+.console .prog-pill .pp-more { display: none; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
@@ -282,6 +282,11 @@
     .console .prog-pill .kx-btn.pp-wbtn .pp-w { display: inline; }
 }
 @container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .pp-title { display: none; } }
+/* Camadas (in the tray) says its name last: from 650 px, where every word fits
+   beside it. With an Aviso rápido in the pill the words give their room first. */
+@container prog-screen (min-width: 580px) and (max-width: 649px) { .console .prog-pill .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill .kx-btn.pp-camadas .pp-w { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 760px) { .console .prog-pill:has(.pp-alert) .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-alert) .kx-btn.pp-camadas .pp-w { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 640px) { .console .prog-pill:has(.pp-alert) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-alert) .kx-btn.pp-wbtn .pp-w { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
