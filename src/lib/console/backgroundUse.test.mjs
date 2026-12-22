@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backgroundUse, broughtBack, bringable } from "./backgroundUse.js";
 import { prefsAfterDelete } from "./bulkDelete.js";
-import { backgroundList, visibleBackgrounds, withBackgroundDefaults } from "./backgroundPrefs.js";
+import { backgroundList, visibleBackgrounds, categoriesOf, withBackgroundDefaults } from "./backgroundPrefs.js";
 
 const CLIP = "http://127.0.0.1:7700/media/clipe.mp4";
 const PIC = "http://127.0.0.1:7700/media/foto.webp";
@@ -42,6 +42,7 @@ test("the look of a background still in use stays when its file leaves the libra
     const hidden = { ...pref, hidden: true };
     assert.equal(withBackgroundDefaults("background.set", spec(CLIP), [hidden]).dim, 0.6);
     assert.deepEqual(visibleBackgrounds(backgroundList({ videos: [{ id: "m2", url: CLIP, title: "Clipe", origin: "media" }], prefs: [hidden] })), []);
+    assert.deepEqual(categoriesOf(backgroundList({ videos: [{ id: "m2", url: CLIP, title: "Clipe", origin: "media" }], prefs: [{ ...hidden, category: "Páscoa" }] })), [], "nor does its category stay as a chip with nothing in it");
 });
 
 test("Trazer da Mídia: a background taken out can come back, and shows again (DEZ-380)", () => {

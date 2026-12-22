@@ -96,9 +96,10 @@ export function backgroundActions(b) {
 
 // The categories in use, in a stable order: the church's list first (the
 // suggestions while it never edited one), then names in use that are not in
-// it, alphabetically, then its own images and videos.
+// it, alphabetically, then its own images and videos. One with only hidden
+// ones in it (taken out, their look kept: backgroundUse.js) is not in use.
 export function categoriesOf(list, stored = null) {
-    const used = new Set(list.map((b) => b.category));
+    const used = new Set(list.filter((b) => !b.hidden).map((b) => b.category));
     const lead = categoryList(stored);
     const extra = [...used].filter((c) => !lead.includes(c) && c !== OWN_IMAGES && c !== OWN_VIDEOS).sort((a, b) => a.localeCompare(b, "pt-BR"));
     return [...lead.filter((c) => used.has(c)), ...extra, ...(used.has(OWN_IMAGES) ? [OWN_IMAGES] : []), ...(used.has(OWN_VIDEOS) ? [OWN_VIDEOS] : [])];
