@@ -19,7 +19,7 @@ import {
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
-    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason,
+    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE,
     OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
@@ -58,6 +58,8 @@ const readGrid = () => { try { return cleanGrid(JSON.parse(localStorage.getItem(
 // seen where it appears. "No ar" is the real live state (else the example).
 // "PDF" (owner 2026-12-16, E2 = A): the Palco's Próxima página shows only with one on air.
 const SOURCES = [["sample", "Exemplo (letra)"], ["idle", "Sem nada no ar"], ["tool", "Timer"], ["video", "Vídeo"], ["pdf", "PDF"], ["auto", "No ar"]];
+// Cancelar on both tabs: the settings of Ajustes were saved as they changed (UX-102).
+const CANCEL_TIP = "Descarta só o desenho; os ajustes já valem";
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // The screens the Editor edits (every page with settings; Transmissão has
 // no canvas, only its settings). Each starts from its page's ready design
@@ -172,6 +174,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const drag = useRef(null);
     const dragFrame = useRef(0);
     const loaded = useRef(false);
+    const pageRef = useRef(null); // the page's own drawing the switches gave last
     useEffect(() => () => { if (dragFrame.current) cancelAnimationFrame(dragFrame.current); }, []);
 
     // The screen's design (its own, or the old layout_id's — designOf),
@@ -186,6 +189,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             const p = normalizePref(r);
             const { layout: base, own: mine } = screenDesign(path, p, legacy);
             loaded.current = true;
+            pageRef.current = pageDesign(path, p);
             const start = base && mine ? normalizeLayout({ ...base, factory: false }) : seedFor(path, p);
             setDraft(start);
             setSaved(start);
@@ -197,13 +201,17 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
 
     const dirty = useMemo(() => !sameJson(designFields(draft), designFields(saved)), [draft, saved]);
     // The Palco's and the Pastor's default drawing follows its switches
-    // (Ajustes › Conteúdo) while it is not its own and nothing was changed here.
+    // (Ajustes › Conteúdo) while it is not its own, whatever was changed here
+    // (DEZ-111: skipped, Salvar brought back the part turned off).
     const switches = path === "/StageView" ? JSON.stringify(stageOptions(pref)) : path === "/PastorView" ? JSON.stringify(pastorOptions(pref)) : "";
     useEffect(() => {
-        if (!loaded.current || own || dirty || !switches) return;
-        const seed = seedFor(path, pref);
-        if (sameJson(designFields(seed), designFields(saved))) return;
-        setDraft(seed); setSaved(seed); resetHistory(seed);
+        const was = pageRef.current;
+        const now = pageDesign(path, pref);
+        pageRef.current = now;
+        if (!loaded.current || own || !switches || !was) return;
+        const follow = (d) => followSwitches(d, was, now);
+        history.amend(follow);
+        setSaved(follow);
     }, [switches]); // eslint-disable-line react-hooks/exhaustive-deps
     const set = (patch) => { setConfirm(null); setDraft((d) => ({ ...d, ...patch })); };
     const setEl = (id, patch) => setDraft((d) => ({ ...d, elements: d.elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) }));
@@ -286,7 +294,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
         if (askCtx && dirty) {
-            const a = await askCtx(unsavedQuestion(`O desenho de ${name} tem mudanças não salvas.`));
+            const a = await askCtx(unsavedQuestion(`O desenho de ${name} tem mudanças não salvas. Os ajustes já valem.`));
             if (!a || (a === "save" && !(await save()))) return;
         }
         onClose(all);
@@ -886,7 +894,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <span className="k">Anotações</span><Switch on={selected.props.annotations} onChange={(on) => setProp(selected.id, "annotations", on)} label="Anotações no monitor" />
                                         <span className="k">Vídeo tocando</span><span className="nv-inline"><Switch on={selected.props.video} onChange={(on) => setProp(selected.id, "video", on)} label="Vídeo tocando no monitor" /><span className="kx-meta">mudo; parado, é a imagem</span></span>
                                     </>}
-                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><NumInput className="pl-input le-num" min={0} max={10} step={1} value={selected.props.count} onChange={(n) => setProp(selected.id, "count", Math.round(n))} aria-label="Quantos itens" /><span className="kx-meta">0 a 10 itens</span></span></>}
+                                        {selected.type === "next_items" && <><span className="k">Quantos</span><span className="nv-inline le-nums"><NumInput key={selected.id} className="pl-input le-num" min={COUNT_RANGE[0]} max={COUNT_RANGE[1]} step={1} value={selected.props.count || COUNT_RANGE[0]} onChange={(n) => setProp(selected.id, "count", Math.round(n))} aria-label="Quantos itens" /><span className="kx-meta">{COUNT_RANGE[0]} a {COUNT_RANGE[1]} itens</span></span></>}
                                         {selected.type === "text" && <><span className="k">Texto</span><textarea className="ed-text nv-sub" rows={2} value={selected.props.text} onChange={(e) => setProp(selected.id, "text", e.target.value.slice(0, 400))} aria-label="Texto fixo" /></>}
                                         {selected.type === "image" && <>
                                             <span className="k">Imagem</span>
@@ -910,7 +918,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                     </>}
                     {draft && !isStream && !hosted && (
                         <div className="nv-foot">
-                            <Btn onClick={leave}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
+                            <Btn onClick={leave} title={CANCEL_TIP}>{confirm === "discard" ? "Descartar mudanças" : "Cancelar"}</Btn>
                             <Btn kind="brand" disabled={busy || !dirty} onClick={save} title={dirty ? "Ctrl+S" : "Nada mudou"}>Salvar a tela</Btn>
                         </div>
                     )}
@@ -1031,7 +1039,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             <WinBar title="Editor da tela" sub={`${name}${dirty ? " · não salvo" : ""}`}
                 actions={!isStream && <>
                     <UndoRedo history={history} />
-                    <Btn small onClick={() => leave()}>Cancelar</Btn>
+                    <Btn small onClick={() => leave()} title={CANCEL_TIP}>Cancelar</Btn>
                     <Btn small kind="brand" disabled={busy || !draft || !dirty} onClick={save} title={dirty ? "Ctrl+S" : "Nada mudou"}>Salvar a tela</Btn>
                 </>}
                 detach={onDetach} />

@@ -24,8 +24,8 @@ import { useCodecBackfill } from "@/hooks/useCodecBackfill";
 import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
-import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits } from "@/lib/console/defaultFundo";
+import { useUser, userRead, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits, padraoAtOpen } from "@/lib/console/defaultFundo";
 import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
@@ -171,6 +171,8 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
 const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit, .lib-dialog";
 
+// This window's page has put the papel de parede on the screens (padraoAtOpen).
+const FUNDO_KEY = "keryx.console.fundo";
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
 
@@ -664,15 +666,24 @@ export default function Console() {
     const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
-    const padraoGiven = useRef({});
+    const padraoGiven = useRef(null);
     // One the sync is still bringing: the one before stays meanwhile, when
     // there is one the screens can draw (fundoWaits).
     const padraoWaits = fundoWaits(c.live, { service, user: churchRow, ...cultoFiles });
     const liveReady = Boolean(c.live);
     // One found gone while something was on air, or the telas travadas, goes as soon as it can.
     const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
+    // The first one waits for the culto, the profile and the settings to be
+    // read, or the church's went up before the culto's (DEZ-357).
+    const padraoRead = rundownLoaded && userRead() && c.bgPrefsAsked;
     useEffect(() => {
-        if (!liveReady || padraoWaits) return;
+        if (!liveReady || padraoWaits || (!padraoGiven.current && !padraoRead)) return;
+        if (!padraoGiven.current) {
+            // This window's page already ran: it opened again, not KERYX.
+            let again = false;
+            try { again = sessionStorage.getItem(FUNDO_KEY) === "1"; sessionStorage.setItem(FUNDO_KEY, "1"); } catch { /* as when KERYX opens */ }
+            padraoGiven.current = padraoAtOpen(keryx.live.current() || c.live, fundoPadrao, again);
+        }
         // In the modo treino it goes to the practice; leaving, one chosen
         // meanwhile goes to the church's screens too (DEZ-011).
         const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
@@ -681,7 +692,7 @@ export default function Console() {
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
         const now = fundoOpNow(keryx.live.current() || c.live, fundoPadrao, cultoFiles.gone);
         if (now) c.liveOp(...now).catch(() => {});
-    }, [liveReady, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [liveReady, padraoRead, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
     // This page opened again in the middle of a training (a crash, a reload):
     // the air is the church's again, the practised item still in the Prévia.
     // It asks as soon as the air is read, and no key sends before the answer
@@ -1697,7 +1708,7 @@ export default function Console() {
             onSend={() => sendStage()} onDropStage={dropStage}
             onShowKind={(page, kind) => outputRules.setRule(page, (r) => ruleWithKind(r, kind))}
             onPrevMenu={(e) => openMenu(e, { title: "Prévia", items: [
-                { label: "Limpar a prévia", icon: "x", disabled: !c.prev, onSelect: () => c.setPrev(null) },
+                { label: "Limpar a prévia", icon: "x", disabled: !c.prev, onSelect: () => c.setPrev(null, { back: true }) },
                 menuItem("enviarAoAr", { air: true, disabled: !c.prev || c.locked, onSelect: () => sendStage() }, letters),
             ] })} />
     );

@@ -13,14 +13,14 @@ import { codecHint, codecOfRow } from "@/lib/videoCodec";
 import { codecOf } from "@/lib/videoFiles";
 import GeneratorPanel, { GeneratorTiles } from "../GeneratorPanel";
 import { FundoDetail, useSaveBackgroundPref } from "../settings/FundosGallery";
-import { useBackgrounds, useLibrary, useThemes } from "../useConsoleData";
+import { useBackgroundPrefs, useBackgrounds, useLibrary, useThemes } from "../useConsoleData";
 import { SAMPLE_SLIDES } from "../settings/sample";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import { failureReason, importMediaFiles, mediaTypeOf, refusedSummary } from "@/lib/mediaImport";
 import { useDropTarget } from "../FileDrop";
 import { keryx } from "@/api/keryxClient";
 import { usePrefs } from "@/hooks/useUser";
-import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, backgroundActions, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
+import { visibleBackgrounds, categoriesOf, managedCategories, sourceOf, tileActions, withBackgroundDefaults, OWN_IMAGES, OWN_VIDEOS } from "@/lib/console/backgroundPrefs";
 import FundoCategories from "./FundoCategories";
 import FilterChips from "./FilterChips";
 import { cleanSpec, bgArgs, bgSpec, bgLabel, sameBg } from "@/lib/console/backgroundSpec";
@@ -109,6 +109,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const what = (b) => (b.kind === "video" ? "o vídeo de fundo" : "a imagem de fundo");
     const gone = (b) => { if (sel?.value === b.url) setSel(null); };
     const act = {
+        use: (b) => take({ kind: b.kind, value: b.url }),
         exclude: async (b) => {
             if (!(await confirm({ title: `Excluir ${what(b)}?`, text: `"${b.name}" vem com o KERYX e sai da biblioteca de vez. Para usar de novo, traga a imagem do computador.`, ok: "Excluir", danger: true }))) return;
             await save(b, { hidden: true, favorite: false }, "Fundo excluído.");
@@ -131,6 +132,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
         },
     };
     const ACTION = {
+        use: { label: "Usar", icon: "check" },
         exclude: { label: "Excluir…", icon: "trash" },
         delete: { label: "Excluir…", icon: "trash" },
         untrack: { label: "Tirar dos fundos (fica na Mídia)", icon: "x" },
@@ -142,8 +144,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
             return;
         }
         menu(e, { title: b.name, items: [
-            { label: "Usar", icon: "check", onSelect: () => take({ kind: b.kind, value: b.url }) },
-            ...backgroundActions(b).map((k) => ({ ...ACTION[k], onSelect: () => act[k](b) })),
+            ...tileActions(b, request).map((k) => ({ ...ACTION[k], onSelect: () => act[k](b) })),
         ] });
     };
     // A file the sync between the church's computers is still bringing: its
@@ -221,6 +222,8 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const take = (spec = sel) => {
         const s = cleanSpec(spec);
         if (!s) return;
+        // Opened to manage, a double click only shows it at the side (DEZ-181).
+        if (request.manage) { setSel(s); return; }
         // The background the request came with may be confirmed as it is.
         const bad = s.kind === "video" && !(start && sameBg(start, s)) && codecHint(codecOf(s.value));
         if (bad) { c.say(bad); return; }
@@ -290,9 +293,10 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
 
     const entry = sel && (sel.kind === "image" || sel.kind === "video") ? list.find((b) => b.source === sourceOf(sel.value)) || null : null;
 
-    // The sample: the choice as it goes on air (the picture's own dim and
-    // blur from its settings; a theme's text look on a theme).
-    const previewArgs = themeMode ? themeBackgroundArgs(selTheme) : sel ? { ...bgArgs(sel, ""), ...(entry && sel.dim === undefined && entry.dim !== null ? { dim: entry.dim } : {}), ...(entry && sel.blur === undefined && entry.blur !== null ? { blur: entry.blur } : {}) } : null;
+    // The sample: the choice as it goes on air (the picture's own settings
+    // where it says nothing; a theme's text look on a theme).
+    const bgPrefs = useBackgroundPrefs();
+    const previewArgs = withBackgroundDefaults("background.set", themeMode ? themeBackgroundArgs(selTheme) : sel ? bgArgs(sel, "") : null, bgPrefs);
     const doc = useMemo(() => sampleDoc(keryx.live.now(), previewArgs, themeMode && selTheme ? themeStyle(selTheme) : {}), [JSON.stringify(previewArgs), selTheme]); // eslint-disable-line react-hooks/exhaustive-deps
     // Gerados: the background alone, big and moving.
     const big = tab === "generator";
@@ -481,7 +485,8 @@ export function FactoryThumb() {
 
 export function ThemeThumb({ theme }) {
     const waiting = themePending(theme, usePendingMedia());
-    const doc = useMemo(() => (waiting ? null : sampleDoc(keryx.live.now(), themeBackgroundArgs(theme), themeStyle(theme))), [theme, waiting]);
+    const bgPrefs = useBackgroundPrefs();
+    const doc = useMemo(() => (waiting ? null : sampleDoc(keryx.live.now(), withBackgroundDefaults("background.set", themeBackgroundArgs(theme), bgPrefs), themeStyle(theme))), [theme, waiting, bgPrefs]);
     if (waiting) return <span className="lib-thumb is-wait"><SyncWait /></span>;
     return doc ? <span className="lib-thumb"><ScreenRenderer state={doc} preview /></span> : null;
 }

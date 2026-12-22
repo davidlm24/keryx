@@ -4,7 +4,7 @@ import { Btn, IconBtn, Seg } from "../kx";
 import { FormRow } from "./parts";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
-import { DIM_PCT, BLUR_PX } from "@/lib/console/backgroundPrefs";
+import { DIM_PCT, BLUR_PX, savePref } from "@/lib/console/backgroundPrefs";
 import { SAMPLE_SLIDES } from "./sample";
 
 const SAMPLE = SAMPLE_SLIDES.slice(0, 1);
@@ -16,23 +16,13 @@ const SAMPLE = SAMPLE_SLIDES.slice(0, 1);
 // Excluídos chip out). Drawn by the background library
 // (library/BackgroundLibrary.jsx); its door in Configurações is Temas e fundos.
 
-// One change to a background's settings (BackgroundPref): the row is
-// created the first time (once, even when two changes race), updated after.
+// One change to a background's settings (BackgroundPref; savePref).
 // Shared with the background library (library/BackgroundLibrary.jsx).
 export function useSaveBackgroundPref(say) {
     const creating = useRef(new Map());
     return useCallback(async (b, patch, message) => {
         try {
-            const pending = creating.current.get(b.source);
-            if (b.pref?.id) await keryx.entities.BackgroundPref.update(b.pref.id, patch);
-            else if (pending) await keryx.entities.BackgroundPref.update((await pending).id, patch);
-            else {
-                const made = keryx.entities.BackgroundPref.create({ source: b.source, ...patch });
-                creating.current.set(b.source, made);
-                // A failed create is forgotten: the next change tries again.
-                made.catch(() => { if (creating.current.get(b.source) === made) creating.current.delete(b.source); });
-                await made;
-            }
+            await savePref(keryx.entities.BackgroundPref, creating.current, b, patch);
             if (message) say(message);
             return true;
         } catch (err) { say(err?.message || "Não foi possível salvar o fundo."); return false; }

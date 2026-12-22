@@ -55,6 +55,25 @@ export function usePoll(fn, ms) {
     return [data, refresh, set, error];
 }
 
+// A colour of a page that saves as it changes: the picker calls React's
+// onChange at every step (the native input), and each one was a write, the
+// screens following it (DEZ-183). Every step is only drawn (onPick: the
+// sample follows); onChange comes once, when the picker closes — or the page
+// under it does.
+export function ColorField({ value, onChange, onPick, ...rest }) {
+    const [held, setHeld] = useState(null);
+    const ref = useRef(null);
+    const save = useRef(null);
+    save.current = (v) => { if (held === null) return; setHeld(null); onChange(v); };
+    useEffect(() => {
+        const el = ref.current;
+        const onClose = () => save.current(el.value);
+        el.addEventListener("change", onClose);
+        return () => { el.removeEventListener("change", onClose); onClose(); };
+    }, []);
+    return <input ref={ref} type="color" className="ed-color" value={held ?? value} onChange={(e) => { setHeld(e.target.value); onPick?.(e.target.value); }} {...rest} />;
+}
+
 // An on/off switch (design system: kx-switch; .sw2 is its old name), a real button.
 export function Switch({ on, onChange, label, disabled, small = false }) {
     return <button type="button" className={`sw2 kx-switch kx-t ${small ? "kx-switch-sm" : ""} ${on ? "is-on" : ""}`} role="switch" aria-checked={Boolean(on)} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!on)} />;

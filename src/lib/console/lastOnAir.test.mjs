@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airKey, lastFromEnd, lastStays, columnSource, prevAfterSend, holdsRestored, restoredSay } from "./lastOnAir.js";
+import { airKey, lastFromEnd, lastStays, columnSource, standsIn, behindPrev, prevAfterSend, holdsRestored, restoredSay } from "./lastOnAir.js";
 
 const song = { kind: "lyrics", title: "Santo", ref: { songId: "s1" }, slides: [{ text: "a" }, { text: "b" }, { text: "c" }], index: 1, startedAt: 100 };
 
@@ -103,4 +103,20 @@ test("the song that came back to the Prévia is not sent by the Enter meant for 
     assert.equal(holdsRestored(null, b, 1200), false, "prepared by hand: never");
     assert.equal(holdsRestored(air, hino("c"), 1200), false);
     assert.equal(restoredSay(b), "Hino b voltou para a Prévia · Enter de novo envia.");
+});
+
+test("a theme's example in the Prévia keeps the prepared item behind it, and gives it back (UX-009)", () => {
+    const item = { id: "song:b", title: "Hino b", slides: [{ text: "a" }] };
+    const sample = { id: "theme:t", theme: { id: "t" }, slides: [{ text: "x" }] };
+    const other = { id: "theme:u", theme: { id: "u" }, slides: [{ text: "x" }] };
+    const slide = { id: "song:c", airSlide: true };
+    assert.deepEqual([sample, slide, item, null].map(standsIn), [true, true, false, false]);
+    let behind = behindPrev(sample, item, null);
+    assert.equal(behind, item);
+    behind = behindPrev(other, sample, behind);
+    assert.equal(behind, item, "another theme clicked: still that item");
+    assert.equal(prevAfterSend(other, { sent: other, was: other, behind }), item, "Usar o tema");
+    assert.equal(behindPrev(item, other, behind), null, "another item prepared: nothing behind");
+    assert.equal(behindPrev(slide, item, null), item, "a slide no ar, as before");
+    assert.equal(prevAfterSend(item, { sent: item, was: item, behind: sample }), null, "an item sent leaves the Prévia empty");
 });

@@ -91,6 +91,33 @@ export function backgroundActions(b) {
     return [b.origin === "own" ? "delete" : b.origin === "media" ? "untrack" : "exclude"];
 }
 
+// The whole right click: Usar first, but not in the library opened to manage
+// (Fundos), where nothing waits for the answer: it closed and applied nothing.
+export const tileActions = (b, { manage = false } = {}) => [...(manage ? [] : ["use"]), ...backgroundActions(b)];
+
+// One change to a background's settings: its BackgroundPref row is created
+// the first time (once, even when two changes race: `creating` keeps the
+// promise by source), updated after. The row made here may be gone since
+// (Excluir…, Tirar dos fundos, another computer): a 404 makes it again
+// (DEZ-448).
+export async function savePref(store, creating, b, patch) {
+    if (b.pref?.id) return store.update(b.pref.id, patch);
+    const pending = creating.get(b.source);
+    if (pending) {
+        const { id } = await pending;
+        try { return await store.update(id, patch); } catch (err) {
+            if (err?.status !== 404) throw err;
+            if (creating.get(b.source) === pending) creating.delete(b.source);
+            return savePref(store, creating, b, patch);
+        }
+    }
+    const made = store.create({ source: b.source, ...patch });
+    creating.set(b.source, made);
+    // A failed create is forgotten: the next change tries again.
+    made.catch(() => { if (creating.get(b.source) === made) creating.delete(b.source); });
+    return made;
+}
+
 // The categories in use, in a stable order: the church's list first (the
 // suggestions while it never edited one), then names in use that are not in
 // it, alphabetically, then its own images and videos.
@@ -181,6 +208,14 @@ export function backgroundLook(prefs, url) {
     return { dim, blur, fit, position };
 }
 
+// What a background's controls show (the Editor de temas) and what goes on
+// air with it: its own choice, else the picture's from the library
+// (withBackgroundDefaults), else the screens' own (ScreenRenderer bgLook).
+export function bgInForce(bg, prefs) {
+    const b = withBackgroundDefaults("background.set", bg, prefs) || {};
+    return { dim: b.dim ?? (b.kind === "image" ? 0.45 : 0), blur: b.blur ?? 0, fit: b.fit || "cover", position: b.position || "center" };
+}
+
 // The arguments of an op that puts a background on the screens, with that
 // background's dim and blur filled in where the item has none of its own:
 //   content.show   style.background_image  -> style.background_dim/_blur
@@ -232,4 +267,21 @@ export function withBackgroundDefaults(op, args, prefs) {
         return { ...args, dim, blur };
     }
     return args;
+}
+
+// The Fundo on air after its picture's settings changed in the library (`was`,
+// `now`: backgroundLook before and after), or null when nothing on it moves.
+// Only the settings that changed: what a theme brought of the others stays
+// (DEZ-281); one back to "padrão" (null) leaves the picture without it, so the
+// screens use their own default again.
+export function followLook(bg, was, now) {
+    if (!bg || (bg.kind !== "image" && bg.kind !== "video")) return null;
+    const next = { ...bg };
+    let changed = false;
+    for (const [k, v] of Object.entries(now)) {
+        if (v === was[k] || v === (bg[k] ?? null)) continue;
+        changed = true;
+        if (v === null) delete next[k]; else next[k] = v;
+    }
+    return changed ? next : null;
 }

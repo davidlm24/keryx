@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { explainLook } from "./lookExplain.js";
+import { explainLook, themeScreens, themeSavedSay, saveThemeTip } from "./lookExplain.js";
 import { normalizePref, ruleOf } from "../outputPrefs.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
@@ -46,4 +46,41 @@ test("a clip alone on the video channel is something on air (DEZ-287)", () => {
     const clip = applyOp(emptyState(T0), "video.show", { kind: "youtube", url: "https://youtu.be/abcdefghijk", title: "Pedido" }, T0);
     const r = row(explainLook({ page: "/Projection", live: clip, pref, rule: ruleOf(pref, "/Projection"), themes }));
     assert.match(r["Sem nada no ar"], /quando nada estiver no ar$/);
+});
+
+test("Sem item da lista › Tela preta or Logo: that is what the screen shows, not the papel de parede (DEZ-114)", () => {
+    const wall = { ...emptyState(T0), defaultBackground: { kind: "color", value: "#000000" }, background: { kind: "color", value: "#000000" } };
+    const at = (empty, live) => {
+        const pref = normalizePref({ screen_path: "/LyricProjection", content_rule: { kinds: ["lyrics"], top: { alert: true, logo: true }, empty } });
+        return row(explainLook({ page: "/LyricProjection", live, pref, rule: ruleOf(pref, "/LyricProjection"), themes }));
+    };
+    const black = at("black", wall);
+    assert.equal(black["Sem item da lista"], "a Tela preta (Ajustes › Conteúdo)");
+    assert.equal(black["Sem nada no ar"], undefined);
+    assert.equal(black.Fundo, "nenhum agora: a tela está preta");
+    const logo = at("logo", wall);
+    assert.equal(logo["Sem item da lista"], "o Logo (Ajustes › Conteúdo)");
+    assert.equal(logo.Fundo, "nenhum agora: a tela mostra o Logo");
+    const singing = at("black", { ...song, background: wall.background });
+    assert.equal(singing["Sem item da lista"], "a Tela preta (Ajustes › Conteúdo) — quando nada da lista estiver no ar");
+    assert.equal(singing.Fundo, "o Fundo no ar (Camadas › Fundo)");
+    assert.equal(at("wall", wall)["Sem nada no ar"], "o papel de parede (Configurações › Culto)");
+});
+
+test("saving a theme names the screens that wear it as their own: they change at once (DEZ-115)", () => {
+    const rows = [
+        { screen_path: "/LyricProjection", theme_id: "t1" },
+        { screen_path: "/VideoProjection", theme_id: "t1", name: "TV do hall" },
+        { screen_path: "/CommunicationProjection", theme_id: "t2" },
+        { screen_path: "/Projection", theme_id: "t1" },
+        { screen_path: "/StageView", theme_id: "t1" },
+        { screen_path: "/StreamView", theme_id: "t1" },
+    ];
+    assert.deepEqual(themeScreens("t1", rows), ["Letras", "TV do hall"], "never the main Projeção, the Palco or the Transmissão");
+    assert.deepEqual(themeScreens(null, rows), []);
+    assert.equal(themeSavedSay([]), "Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
+    assert.equal(themeSavedSay(["Letras"]), "Tema salvo. Letras usa este tema e já mudou; no resto, o que está no ar não muda.");
+    assert.equal(themeSavedSay(["Letras", "TV do hall"]), "Tema salvo. Letras e TV do hall usam este tema e já mudaram; no resto, o que está no ar não muda.");
+    assert.equal(saveThemeTip([]), "Ctrl+S");
+    assert.equal(saveThemeTip(["Letras", "Vídeo", "Avisos"]), "Ctrl+S · Letras, Vídeo e Avisos usam este tema e mudam ao salvar");
 });

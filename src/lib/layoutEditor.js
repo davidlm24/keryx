@@ -27,7 +27,7 @@ export const ELEMENT_HINTS = {
     chords: "o bloco de cifra da música, transponível",
     notes: "as notas da música para a banda",
     monitor: "o que o projetor mostra, em miniatura",
-    progress: "um ponto por slide, o do ar em vermelho",
+    progress: "um ponto por slide, o do ar em verde; com tempo marcado, cada slide vira um segmento que enche",
     logo: "o logo de Configurações › Igreja",
     text: "um texto seu, sempre o mesmo",
     image: "uma imagem da Mídia",
@@ -65,6 +65,27 @@ export function switchReason(el, path, own) {
     const k = Object.keys(page.parts).find((key) => page.parts[key].includes(el.id));
     return k ? `Desligado em Ajustes › Conteúdo › ${page.words[k]}. Ligue lá para ele voltar.` : "";
 }
+
+// The drawing with the switches of its Ajustes turned meanwhile (`was`, `now`:
+// the page's drawing before and after, outputPrefs pageDesign): only what the
+// switches moved, so a change not saved yet stays and the saved drawing has
+// what the screen already shows.
+export function followSwitches(design, was, now) {
+    const moved = new Map();
+    for (const e of now?.elements || []) {
+        const b = was?.elements.find((x) => x.id === e.id);
+        if (!b) continue;
+        const props = Object.fromEntries(Object.entries(e.props || {}).filter(([k, v]) => b.props?.[k] !== v));
+        const hidden = Boolean(b.hidden) !== Boolean(e.hidden) ? { hidden: Boolean(e.hidden) } : {};
+        if (Object.keys(props).length || "hidden" in hidden) moved.set(e.id, { hidden, props });
+    }
+    if (!design || !moved.size) return design;
+    return { ...design, elements: design.elements.map((e) => { const m = moved.get(e.id); return m ? { ...e, ...m.hidden, props: { ...e.props, ...m.props } } : e; }) };
+}
+
+// "Quantos" of Próximos itens: 1 to 10, since the screens draw at least one.
+// The field is NumInput (numberField.js), as every number field.
+export const COUNT_RANGE = [1, 10];
 
 // ---- The text bar (TextBar.jsx speaks the theme's keys) ----
 // What the bar shows for an element: its weight, align and colour under the

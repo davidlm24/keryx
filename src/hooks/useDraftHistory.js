@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { emptyHistory, record, undo as undoStep, redo as redoStep, breakGroup, canUndo, canRedo } from "@/lib/editorHistory";
+import { emptyHistory, record, amend, undo as undoStep, redo as redoStep, breakGroup, canUndo, canRedo } from "@/lib/editorHistory";
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // The typing in one field (or one slider's run) folds into one step while
@@ -71,6 +71,13 @@ export default function useDraftHistory(draft, setDraft) {
             // The next change only: folds with the last one of the same group
             // within `window` ms (a run of nudges).
             mark: (group, window = null) => { tag.current = { group, window, sticky: false }; },
+            // The draft and every step before and after it, changed alike
+            // from outside (amend): never a step of its own.
+            amend: (fn) => {
+                hist.current = amend(hist.current, fn);
+                seen.current = fn(latest.current);
+                put.current(seen.current);
+            },
             reset: (value) => {
                 hist.current = emptyHistory();
                 if (value !== undefined) seen.current = value;
