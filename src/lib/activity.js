@@ -70,6 +70,17 @@ export function memorizeOrder(text) {
     return order;
 }
 
+// A slide's words as the class sees them after `step` reveals, the hidden ones
+// as a gap, for what writes a slide as plain text (the Transmissão). "" once
+// not one is left.
+export function classText(slide, step = 0) {
+    const text = String(slide?.text || "");
+    const a = slide?.activity;
+    const runs = a?.kind === "blanks" ? blanksView(text, a.blanks, step) : a?.kind === "memorize" ? memorizeView(text, a.order, a.rounds, step) : null;
+    if (!runs) return text;
+    return runs.some((r) => r.word >= 0 && !r.blank) ? runs.map((r) => (r.blank ? "____" : r.text)).join("") : "";
+}
+
 // Discussão com timer: the time left (all of it until the timer starts —
 // the reveal — then counting down from the reveal's time) and whether it ran out.
 export function discussionTime(activity, reveal, now) {

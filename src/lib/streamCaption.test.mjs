@@ -41,6 +41,23 @@ test("a Bible slide: the text without its verse numbers, and the reference", () 
     assert.equal(streamCaption(years).text, "Adão viveu ao todo 930 anos");
 });
 
+test("an Escola's hidden words are hidden on the stream too, step by step (DEZ-330)", () => {
+    const at = (s) => streamCaption(s)?.text ?? null;
+    const reveal = (s) => applyOp(s, "content.reveal", {}, T + 1);
+    const frase = show({ kind: "text", title: "Aula", slides: [{ text: "Porque Deus amou o mundo.", activity: { kind: "blanks", blanks: [1, 4], explain: "João 3:16" } }] });
+    assert.equal(at(frase), "Porque ____ amou o ____.");
+    assert.equal(at(reveal(frase)), "Porque Deus amou o ____.");
+    assert.equal(at(reveal(reveal(frase))), "Porque Deus amou o mundo.");
+    assert.equal(streamCaption(reveal(frase)).key, streamCaption(frase).key, "the words change in place, the band does not fade");
+    const verso = show({ kind: "text", title: "Aula", slides: [{ text: "O Senhor é", activity: { kind: "memorize", order: [2, 0, 1], rounds: 3 } }] });
+    assert.equal(at(verso), "O Senhor é");
+    assert.equal(at(reveal(verso)), "O Senhor ____");
+    assert.equal(at(reveal(reveal(reveal(verso)))), null, "not a word left: no band");
+    // A quiz's caption is its question, as before.
+    const quiz = show({ kind: "text", title: "Aula", slides: [{ text: "Quem negou Jesus?", activity: { kind: "choice", options: ["João", "Pedro"], correct: 1 } }] });
+    assert.equal(at(quiz), "Quem negou Jesus?");
+});
+
 test("Tela preta, Logo and Limpar clear the stream; the text comes back after", () => {
     const s = show({ kind: "text", title: "Boas-vindas", slides: [{ text: "Sejam bem-vindos" }] });
     assert.equal(streamCaption(applyOp(s, "screen.set", { mode: "black" }, T + 1)), null);
