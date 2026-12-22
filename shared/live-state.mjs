@@ -385,7 +385,7 @@ function revealedFor(revealed, items) {
 }
 
 // Where a Bible slide's verse numbers are: [[n, place], …] (src/lib/verseMarks.js).
-const marksOf = (value) => list(value, "Versículos").map((m) => list(m, "Versículos", 2).map((x) => count(x, "Versículos")));
+const marksOf = (value, name = "Versículos") => list(value, name).map((m) => list(m, name, 2).map((x) => count(x, name)));
 
 function slide(value) {
     if (typeof value === "string") return { text: text(value, "Texto do slide") };
