@@ -756,6 +756,48 @@ test("timeline accepts automatic poster updates and rejects conflicting cuts", (
     assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
 });
 
+// Separar versão, Juntar como versões, Tirar and Localizar… (takeWrites.js):
+// a stop between separate writes left one file in two places (DEZ-446).
+test("one edit makes, changes and deletes rows of the Mídia and of what points at them, or nothing", () => {
+    const store = fresh();
+    const make = (entity, data) => store.call(entity, "create", [data]);
+    const media = make("Media", { title: "Santo", type: "audio", file_url: "g.mp3" });
+    const gone = make("Media", { title: "Santo A", type: "audio", file_url: "a.mp3" });
+    const item = make("ServiceItem", { serviceId: "s", type: "AUDIO", title: "Santo A", contentId: gone.id });
+    const model = make("ServiceTemplate", { name: "Domingo", items: [{ type: "AUDIO", contentId: gone.id }] });
+    const asked = make("ServiceMessage", { serviceId: "s", kind: "pedido", mediaId: gone.id });
+    const seen = [];
+    const from = store.outbox().at(-1).seq;
+    store.onChange((e) => seen.push([e.entity, e.type, e.id]));
+    const at = (entity, row, more) => ({ entity, id: row.id, stamp: row.updated_date, ...more });
+    const rows = [
+        { entity: "Media", op: "create", id: "novo", patch: { title: "Santo B", type: "audio", file_url: "b.mp3" } },
+        at("ServiceItem", item, { patch: { contentId: "novo" } }),
+        at("ServiceTemplate", model, { patch: { items: [{ type: "AUDIO", contentId: "novo" }] } }),
+        at("ServiceMessage", asked, { patch: { mediaId: "novo" } }),
+        at("Media", gone, { op: "delete" }),
+    ];
+    const lists = () => ["Media", "ServiceItem", "ServiceTemplate", "ServiceMessage"].map((e) => store.call(e, "list", []));
+    const before = lists();
+    // Whatever fails, the last one included, nothing is written, told or sent.
+    for (const last of [{ entity: "Media", id: "nenhum", stamp: "x", patch: { title: "x" } }, { ...rows[4], id: "nenhum" }, at("Media", media, { stamp: "old", op: "delete" }), { ...rows[0] }, { entity: "User", id: "local", patch: {} }, at("Media", media, { op: "drop", patch: {} })]) {
+        assert.throws(() => store.call("Media", "saveTimeline", [[...rows, last]]));
+        assert.deepEqual(lists(), before);
+        assert.equal(seen.length, 0);
+        assert.equal(store.outbox(from).length, 0);
+    }
+    assert.throws(() => store.call("Media", "saveTimeline", [[{ entity: "Media", op: "create", id: "", patch: { title: "sem id" } }]]));
+    const saved = store.call("Media", "saveTimeline", [rows]);
+    assert.equal(saved[0].data.id, "novo");
+    assert.deepEqual(seen, [["Media", "create", "novo"], ["ServiceItem", "update", item.id], ["ServiceTemplate", "update", model.id], ["ServiceMessage", "update", asked.id], ["Media", "delete", gone.id]]);
+    assert.deepEqual(store.outbox(from).map((c) => [c.entity, c.op]), [["Media", "upsert"], ["ServiceItem", "upsert"], ["ServiceTemplate", "upsert"], ["ServiceMessage", "upsert"], ["Media", "delete"]]);
+    // The other computer ends with the same rows.
+    const other = fresh();
+    other.applyRemote(store.outbox());
+    assert.deepEqual(other.call("Media", "list", ["title"]).map((m) => m.title), ["Santo", "Santo B"]);
+    assert.equal(other.call("ServiceItem", "get", [item.id]).contentId, "novo");
+});
+
 test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {
     const a = fresh();
     const b = fresh();

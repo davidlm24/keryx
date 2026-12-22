@@ -434,6 +434,17 @@ function createStore({ file, schema, log = console.warn }) {
         return row;
     }
 
+    // A delete made here, of the row as it is (`old`): inside a transaction.
+    function remove(entity, def, old) {
+        const id = String(old.id);
+        const at = afterAll(versionsHere(entity, id, old));
+        prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(id);
+        if (!isSynced(entity)) return;
+        prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`)
+            .run(entity, id, at);
+        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {} });
+    }
+
     // -- Reads ----------------------------------------------------------------
 
     function inList(sqlCol, col, values, params, negate) {
@@ -569,6 +580,9 @@ function createStore({ file, schema, log = console.warn }) {
         }
     }
 
+    // What one edit may hold together (saveTimeline).
+    const TOGETHER = new Set(["Song", "Media", "ServiceItem", "ServiceTemplate", "ServiceMessage"]);
+
     const ops = {
         list(entity, def, [sort, limit, skip]) {
             return read(entity, def, undefined, sort, limit, skip);
@@ -605,11 +619,22 @@ function createStore({ file, schema, log = console.warn }) {
             emit([event(entity, "update", row)]);
             return row;
         },
+        // One edit of several rows, all or nothing: a file with its songs, and
+        // what points at a file that becomes another row (takeWrites.js). A
+        // row is refused when it changed since it was read (`stamp`). `op`:
+        // "create" (with the id its maker chose, so the others can name it),
+        // "delete", else an update.
         saveTimeline(entity, def, [rows]) {
             if (entity !== "Media" || !Array.isArray(rows)) throw new StoreError("Edição inválida.", 400);
-            const events = transaction(() => rows.map(({ entity: kind, id, stamp, expected, patch }) => {
-                if (!["Song", "Media"].includes(kind) || !isPlainObject(patch)) throw new StoreError("Item de edição inválido.", 400);
+            const events = transaction(() => rows.map(({ entity: kind, id, op = "update", stamp, expected, patch }) => {
+                if (!TOGETHER.has(kind) || !["create", "update", "delete"].includes(op) || (op !== "delete" && !isPlainObject(patch))) throw new StoreError("Item de edição inválido.", 400);
                 const target = entityDef(kind);
+                if (op === "create") {
+                    if (typeof id !== "string" || !id) throw new StoreError("Item de edição inválido.", 400);
+                    const row = insert(kind, target, { ...patch, id }, { keepSystem: true });
+                    record(kind, target, "upsert", row, row.updated_date);
+                    return event(kind, "create", row);
+                }
                 if (kind === "Song" && id === null) {
                     const row = insert(kind, target, patch);
                     record(kind, target, "upsert", row, row.updated_date);
@@ -621,6 +646,10 @@ function createStore({ file, schema, log = console.warn }) {
                         && ["file_url", "title", "description", "category", "source_url", "start_at", "end_at", "end_fade", ...Object.keys(patch)]
                             .every((field) => (before[field] ?? null) === (expected[field] ?? null));
                     if (!unchanged) throw new StoreError("O arquivo ou a música mudou. Confira a edição antes de salvar.", 409);
+                }
+                if (op === "delete") {
+                    remove(kind, target, before);
+                    return event(kind, "delete", before);
                 }
                 return event(kind, "update", edit(kind, target, id, patch));
             }));
@@ -640,15 +669,7 @@ function createStore({ file, schema, log = console.warn }) {
         delete(entity, def, [id]) {
             const old = getRow(def, id);
             if (old) {
-                transaction(() => {
-                    const at = afterAll(versionsHere(entity, String(id), old));
-                    prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(String(id));
-                    if (isSynced(entity)) {
-                        prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`)
-                            .run(entity, String(id), at);
-                        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {} });
-                    }
-                });
+                transaction(() => remove(entity, def, old));
                 emit([event(entity, "delete", old)]);
             }
             return { success: true };
