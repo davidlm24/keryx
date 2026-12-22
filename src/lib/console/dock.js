@@ -442,6 +442,8 @@ export function pathOf(tree, id, path = []) {
     return null;
 }
 
+// A path as a key (Dock.jsx's cells, the tab shown in a joined group).
+export const pathKey = (path) => JSON.stringify(path);
 const firstGroupPath = (node, path = []) => (isSplit(node) ? firstGroupPath(node.children[0], [...path, 0]) : path);
 
 // One flexible child per split: the one holding the Programa when there is a

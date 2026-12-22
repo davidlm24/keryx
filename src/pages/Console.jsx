@@ -87,7 +87,8 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
+import { frontModules, revealPanel } from "@/lib/console/panelFront";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -329,11 +330,12 @@ export default function Console() {
         const keys = new Set(win.map((e) => e.key));
         for (const k of [...winRefs.current.keys()]) if (!keys.has(k)) winRefs.current.delete(k);
     }, [win]);
-    // ⧉ Destacar em janela (Rodada F5, owner 2026-10-16: every page): a
-    // detach under way — the levels still to leave (top last) and where they
-    // go (nav.js detachSpec). Each level leaves through its own guard
-    // (winCloser below); a "Continuar" anywhere drops it.
-    const detaching = useRef(null);
+    // Levels leaving through their own guards (nav.js createLeaving), top
+    // first: ⧉ Destacar em janela (Rodada F5, owner 2026-10-16: every page),
+    // the (x) over several pages, what a toast or a detached window asks for
+    // while a page is open. A "Continuar" anywhere drops it.
+    const askLevel = useRef(null);
+    const [winLeaving] = useState(() => createLeaving((key) => askLevel.current?.(key)));
     // What a page's guard calls once leaving is allowed: pop (or close, at
     // the first level); all = the (x), the whole stack.
     const leaveTop = useCallback((all = false) => setWin((s) => (all || s.length <= 1 ? [] : winPop(s))), []);
@@ -342,10 +344,16 @@ export default function Console() {
     const winEsc = useCallback((mode = "esc") => {
         const t = winTopOf(winStateRef.current);
         if (!t) return;
-        if (mode !== "detach") detaching.current = null;
+        // The pages under the top one may hold changes too: each is asked.
+        if (mode === "all" && winStateRef.current.length > 1) { winLeaving.start(winStateRef.current.map((e) => e.key)); return; }
+        winLeaving.drop();
         const fn = winRefs.current.get(t.key)?.current;
         if (fn) fn(mode); else leaveTop(mode === "all");
-    }, [leaveTop]);
+    }, [leaveTop, winLeaving]);
+    // Something that needs the console, or another page in the window's
+    // place, asked while pages are open: they leave first, then `run` —
+    // never setWin over a draft (DEZ-174).
+    const leaveWin = useCallback((run) => winLeaving.start(winStateRef.current.map((e) => e.key), { run }), [winLeaving]);
     const setEnv = useCallback((v) => { setWin([]); setEnvState(typeof v === "function" ? v(env) : v); }, [env]);
     // Configurações: a window over whatever is on screen (the console or a
     // view), with its section (and Aparência's tab); ?config=<section> opens
@@ -404,10 +412,10 @@ export default function Console() {
     const openReport = useCallback((mail) => setReporting(mail?.subject ? mail : true), []);
     const askConfirm = useCallback((opts) => new Promise((resolve) => setConfirmReq((prev) => { prev?.resolve(false); return { ...opts, resolve }; })), []);
     const answerConfirm = useCallback((yes) => {
-        // "Continuar" to an unsaved guard: a detach under way stays here.
-        if (!yes) detaching.current = null;
+        // "Continuar" to an unsaved guard: what was leaving stays here.
+        if (!yes) winLeaving.drop();
         setConfirmReq((prev) => { prev?.resolve(yes === "save" ? "save" : Boolean(yes)); return null; });
-    }, []);
+    }, [winLeaving]);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
     // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
@@ -453,9 +461,10 @@ export default function Console() {
         const spec = theme ? { page: "theme", props: { id: theme } } : { page: "screen", props: { path: screen || "/Projection" } };
         setOpen(null);
         closeLibrary(null);
-        setWin((s) => (from && s.length ? winPush(s, spec, from) : openStack(spec)));
+        if (from) setWin((s) => (s.length ? winPush(s, spec, from) : openStack(spec)));
+        else leaveWin(() => setWin(openStack(spec)));
         return true;
-    }), [closeLibrary]);
+    }), [closeLibrary, leaveWin]);
     // The Escola bíblica sends through the KERYX environment's Prévia.
     const openSchool = useCallback(() => { setOpen(null); setEnvState("culto"); setWin(openStack({ page: "school" })); }, []);
     const openReports = useCallback(() => { setOpen(null); setWin(openStack({ page: "reports" })); }, []);
@@ -1288,6 +1297,11 @@ export default function Console() {
         away: away ? away.split(",") : [],
     }), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]);
     const idleSlot = idlePlayerIn(dockFrame);
+    // The tab in front of a group the window's size joined (DockView), and
+    // the layout, dock and frame as they are when a late answer comes.
+    const [dockShown, setDockShown] = useState({});
+    const dockNow = useRef(null);
+    dockNow.current = { layout, dock, frame: dockFrame };
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1296,13 +1310,23 @@ export default function Console() {
         const next = ids.reduce((list, id) => showTab("panel", list, id), tabLists.panel);
         if (next.length !== tabLists.panel.length) setTabList("panel", next);
     };
-    const panelVisible = env === "culto" && onScreen("abas") && !layout.folded?.abas && !isDetached(layout, "abas");
+    // On screen for the operator: not folded, nor behind another tab, nor
+    // under THE window — a pedido there is not read and has its toast (DEZ-364).
+    const panelVisible = env === "culto" && !winOpen && !isDetached(layout, "abas") && frontModules(dockFrame, dockShown).includes("abas");
     const pedidosReachable = onScreen("abas");
     const focusTeamTab = (id) => {
-        setOpen(null); showPanelTabs([id]); setPanelTab(id);
+        setOpen(null); setPanelTab(id);
         // The Painel in a window of its own: that window, on the tab.
-        if (isDetached(layout, "abas")) { openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
-        setEnvState("culto");
+        if (isDetached(layout, "abas")) { showPanelTabs([id]); openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
+        // Whatever hides it: THE window's pages leave (each may ask), then
+        // the fold, the tab, the group's tab in one layout (DEZ-365).
+        leaveWin(() => {
+            setEnvState("culto");
+            const now = dockNow.current;
+            const to = revealPanel(now.layout, { dock: now.dock, frame: now.frame, id: "abas", row: "panel", tab: id });
+            if (to.layout !== now.layout) setLayout(to.layout);
+            if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
+        });
     };
     const { unread: teamUnread } = usePedidos({ c, messages, open: { pedidos: panelVisible && panelTabNow === "pedidos", chat: panelVisible && panelTabNow === "chat" },
         reachable: pedidosReachable, show: showPanelTabs, focus: focusTeamTab,
@@ -1312,13 +1336,14 @@ export default function Console() {
     // again if it was unchecked; with the Painel in the tray the toast says
     // where (S9 = B: the dock never moves by itself).
     const openNotices = () => {
-        setWin([]); focusTeamTab("avisos");
+        focusTeamTab("avisos");
         if (!pedidosReachable) c.say("Avisos: veja em Ver › Painel.");
     };
     // A YouTube link the player refused on air (live.refused): say why, offer the download.
     useYouTubeRefused({ c, media: data.media, askText });
     // A file that would not play on air: say why, open the Mídia on it.
-    useFileRefused({ c, media: data.media, openMedia });
+    // Its toast shows over THE window too: a page open there leaves first.
+    useFileRefused({ c, media: data.media, openMedia: (intent) => leaveWin(() => openMedia(intent)) });
     const playerDocked = !onScreen("player");
     const setDock = (next) => setLayout({ ...layout, dock: next });
     // Ver's and Configurações' module switches: the culto's tray on this
@@ -1806,43 +1831,37 @@ export default function Console() {
         sendStage: goStage,
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
-        cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
+        cfg, setCfg, uiLayout, openPanels: () => leaveWin(() => setOpen("ver")), openScreen, openWhatsNew,
         plannerFocus,
     };
-    // A page's guard calls this once leaving is allowed. While a detach is
-    // under way, the level leaves (pop) and the next one asks; after the
-    // last, the page opens in its own window (/Janela) — only after every
-    // guard said yes, so "Descartar as mudanças?" comes first (it used to
-    // detach the editors without asking).
-    const winCloser = (entry) => (all = false) => {
-        const d = detaching.current;
-        if (d && d.keys[d.keys.length - 1] === entry.key) {
-            d.keys.pop();
-            leaveTop(false);
-            if (d.keys.length) { leaveVia(d.keys[d.keys.length - 1]); return; }
-            detaching.current = null;
-            const w = window.open(`${window.location.origin}/Janela?${d.spec.query}`, janelaName(d.spec.page), "width=1280,height=820");
-            if (!w) { c.say("O navegador bloqueou a janela: permita pop-ups para destacar a página."); return; }
-            try { w.focus(); } catch { /* another window may refuse focus */ }
-            return;
-        }
-        detaching.current = null;
-        leaveTop(Boolean(all));
-    };
-    // One level leaves through its own request (mode "detach": the page's
-    // guard asks, then calls its onClose, winCloser above).
-    const leaveVia = (key) => {
+    // A page's guard calls this once leaving is allowed: a step of what was
+    // leaving (the level goes and the next one is asked), else the page itself.
+    const winCloser = (entry) => (all = false) => { if (!winLeaving.left(entry.key, () => leaveTop(false))) leaveTop(Boolean(all)); };
+    // One level asked to leave (mode "detach": the page's guard asks, then
+    // calls its onClose, winCloser above).
+    askLevel.current = (key) => {
         const fn = winRefs.current.get(key)?.current;
-        // A page that answers and stays ends the request (nav.js staysPut).
-        const d = detaching.current;
-        if (fn) staysPut(d, key, fn("detach")).then((stays) => { if (stays && detaching.current === d) detaching.current = null; }).catch(() => {});
-        else { const e = win.find((x) => x.key === key); if (e) winCloser(e)(false); }
+        if (fn) return fn("detach");
+        const e = win.find((x) => x.key === key);
+        if (e) winCloser(e)(false);
+        return undefined;
     };
+    // After the last level, the page opens in its own window (/Janela) — only
+    // after every guard said yes, so "Descartar as mudanças?" comes first (it
+    // used to detach the editors without asking).
     const detachTop = () => {
         const spec = detachSpec(win, { section: cfg });
         if (!spec) return;
-        detaching.current = { spec, keys: win.slice(-spec.pop).map((e) => e.key) };
-        leaveVia(detaching.current.keys[detaching.current.keys.length - 1]);
+        winLeaving.start(win.slice(-spec.pop).map((e) => e.key), { run: () => {
+            const w = window.open(`${window.location.origin}/Janela?${spec.query}`, janelaName(spec.page), "width=1280,height=820");
+            if (!w) { c.say("O navegador bloqueou a janela: permita pop-ups para destacar a página."); return; }
+            try { w.focus(); } catch { /* another window may refuse focus */ }
+        } });
+    };
+    // Configurações asked from a detached window (console.open).
+    const settingsFromOutside = (section) => {
+        const { leave, stack } = configFromOutside(winStateRef.current);
+        winLeaving.start(leave, { run: () => { setOpen(null); setCfg(section); if (!leave.length) setWin(stack); } });
     };
 
     // The detached pages (Rodada F5, src/lib/janelaRelay.js): what they put
@@ -1869,7 +1888,7 @@ export default function Console() {
             }
             case "setlist.material": addMaterial(m.material); break;
             case "setlist.notice": addRowToSetlist(noticeItem(m.notice)); break;
-            case "console.open": if (m.what === "novidades") openWhatsNew(); else openSettings(m.section || "console"); break;
+            case "console.open": if (m.what === "novidades") openWhatsNew(); else settingsFromOutside(m.section || "console"); break;
             case "simulation.open": openSimulation(m.path); break;
             case "simulation.ready": publishSimulation(); break;
             // What a training window itself changes (its screen keys, a video's
@@ -2004,7 +2023,7 @@ export default function Console() {
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
-                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} />}
+                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} />}
             </main>
 
             {/* THE window (Rodada C): one dialog, its pages stacked by

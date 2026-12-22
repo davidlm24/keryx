@@ -158,6 +158,58 @@ export async function staysPut(request, key, answer) {
     await answer;
     return request.keys[request.keys.length - 1] === key;
 }
+// Levels of the window leaving one at a time, top first, each through its
+// own guard (mode "detach"): Destacar, the (x) over several pages, what is
+// asked from outside while a page is open (a toast's button, a detached
+// window). `ask(key)` runs that page's guard and gives back its answer; the
+// guard, once the page may leave, calls `left`: true when that was a step of
+// the request (`gone` pops the page, the next one is asked). `run` comes
+// after the last one; `stay` when a page stays (Continuar, a save that
+// failed, Esc, another request), and then nothing runs later by surprise.
+export function createLeaving(ask) {
+    let now = null;
+    const end = (d, how) => { if (d && now === d) { now = null; d[how]?.(); } };
+    const step = () => {
+        const d = now;
+        const key = d.keys[d.keys.length - 1];
+        staysPut(d, key, ask(key)).then((stays) => { if (stays) end(d, "stay"); }).catch(() => {});
+    };
+    return {
+        // `keys`: the levels to leave, the top one last.
+        start(keys, { run = null, stay = null } = {}) {
+            end(now, "stay");
+            if (!keys.length) { run?.(); return; }
+            now = { keys: [...keys], run, stay };
+            step();
+        },
+        left(key, gone) {
+            const d = now;
+            if (!d || d.keys[d.keys.length - 1] !== key) { end(d, "stay"); return false; }
+            d.keys.pop();
+            gone();
+            if (d.keys.length) step(); else end(d, "run");
+            return true;
+        },
+        drop() { end(now, "stay"); },
+    };
+}
+
+// Configurações asked from a detached window while this one may hold a page
+// being edited (DEZ-174). -> { leave, stack }: the pages that must leave
+// first, each through its guard, and the stack then. Over any other page it
+// is a level above it (Voltar goes back to the draft); there is never a
+// second one, since both would share the one section.
+export function configFromOutside(stack) {
+    const at = stack.findIndex((e) => e.page === "config");
+    if (at >= 0) return { leave: stack.slice(at + 1).map((e) => e.key), stack: stack.slice(0, at + 1) };
+    return { leave: [], stack: stack.length ? push(stack, { page: "config" }) : openStack({ page: "config" }) };
+}
+
+// A dock panel's window told that the panel went back to the console: it
+// closes, unless a page is open over the panel (a new aviso half written),
+// which leaves through its guard first (DEZ-175).
+export const panelClosing = (stack) => (stack.length > 1 ? "ask" : "close");
+
 // The detached page's window: one per kind of page (opening it again
 // navigates that one, whose unsaved guard still asks).
 export const janelaName = (page) => `keryx-janela-${page}`;

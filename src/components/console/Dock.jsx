@@ -2,7 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Icon, { iconSvg } from "./Icon";
 import { Split, onTabsKey, DockEditCtx } from "./kx";
-import { MODULES, moveModules, hideModule, setActive, resizeChild, defaultSize, canTray, isPinned, rebaseDock, snapPct, dockMotion, easesBetween, PANEL_HEAD, dockLocked, resizeExact, evenExact } from "@/lib/console/dock";
+import { MODULES, moveModules, hideModule, setActive, resizeChild, defaultSize, canTray, isPinned, rebaseDock, snapPct, dockMotion, easesBetween, PANEL_HEAD, dockLocked, resizeExact, evenExact, pathKey } from "@/lib/console/dock";
+import { frontOf } from "@/lib/console/panelFront";
 import { canDetach } from "@/lib/console/detach";
 
 // Ver › Editar painéis for the culto environment (2026-10-13; the
@@ -25,7 +26,7 @@ import { canDetach } from "@/lib/console/detach";
 //     must never start from a layout move). A drop on a group's middle makes
 //     tabs, on a side splits; on the tray ([data-dock-tray]) hides.
 
-const key = (path) => JSON.stringify(path);
+const key = pathKey;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const nameOf = (id) => MODULES[id]?.name || id;
 // The first module in a frame: a stable React key for its cell.
@@ -339,10 +340,14 @@ export function DockPresetsBar({ preset, changed, onSave, onSaveAs, onDelete, pr
 // while editing); `onPickSplit(path)`: a splitter touched while editing
 // (the split the banner's 50 · 50, 33 · 33 · 34, 25 · 50 · 25 act on,
 // Rodada P4-2).
-export default function DockView({ frame, dock, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null }) {
+// `shown`/`onShown`: the tab in front of each group the window's size joined,
+// kept by the host when it asks which panels are on screen (panelFront.js).
+export default function DockView({ frame, dock, onDock, render, editing, dnd, onChipMenu, playerDocked, onFold, onPickSplit, away = [], onDetach = null, onAttach = null, shown: hostShown = null, onShown = null }) {
     // The tab in front of a group made of a split that does not fit (it is
     // not in the dock: a bigger screen splits it again).
-    const [shown, setShown] = useState({});
+    const [ownShown, setOwnShown] = useState({});
+    const shown = hostShown || ownShown;
+    const setShown = onShown || setOwnShown;
     const box = useRef(null);
     useDockEase(box, frame, editing);
     useKeyingFlag();
@@ -386,7 +391,7 @@ export default function DockView({ frame, dock, onDock, render, editing, dnd, on
 
     const group = (f) => {
         const k = key(f.path);
-        const active = f.collapsed ? (f.tabs.includes(shown[k]) ? shown[k] : f.active) : f.active;
+        const active = frontOf(f, shown);
         const pick = (id) => (f.collapsed ? setShown((s) => ({ ...s, [k]: id })) : onDock(setActive(dock, f.path, id)));
         const live = f.tabs.includes("previa") || f.tabs.includes("abas");
         const tabs = f.tabs.length > 1;

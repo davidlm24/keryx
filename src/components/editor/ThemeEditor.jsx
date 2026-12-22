@@ -210,7 +210,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // leaveRef is the detached footer's guarded Fechar. Anything over the
     // editor (the library, a confirm) takes the keys first.
     // Esc on the focused box only takes the focus off it (the arrows stop).
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else leave(mode === "all"); };
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else return leave(mode === "all"); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
