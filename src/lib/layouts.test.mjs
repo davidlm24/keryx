@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyOp, emptyState } from "../../shared/live-state.mjs";
+import { stageLines } from "./activity.js";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
     findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, whenLabel, ghostReason, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
@@ -31,6 +32,36 @@ test("the Palco's waiting line only with the screen empty; what is on air in its
     assert.ok(up.elements.some((e) => e.id === air.id));
     assert.equal(upgradeDesign("/StageView", saved, DESIGN_V), saved);
     assert.equal(up.elements.some((e) => e.when === "video"), false, "v 2's video is not brought back");
+});
+test("a public screen's own drawing shows an activity as the class sees it; the Palco and the Pastor, the answer (DEZ-343)", () => {
+    const lesson = (slides) => applyOp(emptyState(T0), "content.show", { kind: "text", title: "Aula", ref: { materialId: "m1" }, slides, stage: { notes: "Falar baixo", musician_notes: "Falar baixo", slide_notes: ["Ler Atos 9", ""] } }, T0);
+    const reveal = (live) => applyOp(live, "content.reveal", {}, T0);
+    const at = (live, teacher) => layoutContext({ live, now: T0, ...(teacher === undefined ? {} : { teacher }) });
+    const lines = (ctx) => stageLines(ctx.current?.activity, ctx.step);
+    const quiz = lesson([{ text: "Quem negou Jesus?", activity: { kind: "choice", options: ["João", "Pedro"], correct: 1 } }, { text: "Porque Deus amou", activity: { kind: "blanks", blanks: [1] } }]);
+    assert.deepEqual(lines(at(quiz)), ["A) João", "B) Pedro"], "nobody answered yet");
+    assert.deepEqual(lines(at(reveal(quiz))), ["A) João", "✓ B) Pedro"]);
+    assert.deepEqual(lines(at(quiz, true)), ["A) João", "✓ B) Pedro"]);
+    const tf = lesson([{ text: "Choveu 7 dias.", activity: { kind: "truefalse", correct: 1 } }]);
+    assert.deepEqual(lines(at(tf)), []);
+    assert.deepEqual(lines(at(reveal(tf))), ["Resposta: Falso"]);
+    assert.deepEqual(lines(at(tf, true)), ["Resposta: Falso"]);
+    // The words: Letra atual and Próximo slide, each at its own slide's step.
+    const next = { type: "next", props: { show: "both" } };
+    assert.equal(elementText(next, at(quiz)), "Porque ____ amou");
+    assert.equal(elementText(next, at(quiz, true)), "Porque Deus amou");
+    const words = applyOp(quiz, "content.goTo", { index: 1 }, T0);
+    assert.equal(at(words).current.text, "Porque ____ amou");
+    assert.equal(at(reveal(words)).current.text, "Porque Deus amou");
+    assert.equal(at(words, true).current.text, "Porque Deus amou");
+    // The teacher's notes are promised to the console and the Palco alone.
+    const notes = { type: "notes", props: {} };
+    assert.equal(elementText(notes, at(quiz)), "");
+    assert.equal(elementText(notes, at(quiz, true)), "Falar baixo\nLer Atos 9");
+    // The Projeção and the Monitor inside a drawing get the live state as it is.
+    assert.equal(at(words).live, words);
+    // A song is the same everywhere, its notes included.
+    assert.deepEqual(at(song()), { ...at(song(), true), step: 0 });
 });
 const song = (now = T0) => applyOp(emptyState(now), "content.show", {
     kind: "lyrics", title: "Grande é o Senhor", artist: "Adhemar", slides: [{ text: "Grande é o Senhor" }, { text: "e mui digno" }],

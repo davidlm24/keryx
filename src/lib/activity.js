@@ -71,8 +71,8 @@ export function memorizeOrder(text) {
 }
 
 // A slide's words as the class sees them after `step` reveals, the hidden ones
-// as a gap, for what writes a slide as plain text (the Transmissão). "" once
-// not one is left.
+// as a gap, for what writes a slide as plain text (the Transmissão, a drawing's
+// Letra atual). "" once not one is left.
 export function classText(slide, step = 0) {
     const text = String(slide?.text || "");
     const a = slide?.activity;
@@ -91,11 +91,12 @@ export function discussionTime(activity, reveal, now) {
     return { left, started: true, done: left === 0, endsAt };
 }
 
-// The Palco is the teacher's screen: the answer is always there.
-export function stageLines(activity) {
+// The Palco is the teacher's screen: the answer is always there. On any other
+// (`step`: how far the slide was revealed) only once revealed (DEZ-343).
+export function stageLines(activity, step = 1) {
     if (!activity) return [];
-    if (activity.kind === "choice") return (activity.options || []).map((o, k) => `${k === activity.correct ? "✓ " : ""}${LETTERS[k]}) ${o}`);
-    if (activity.kind === "truefalse") return [`Resposta: ${TRUE_FALSE[activity.correct] || TRUE_FALSE[0]}`];
+    if (activity.kind === "choice") return (activity.options || []).map((o, k) => `${step && k === activity.correct ? "✓ " : ""}${LETTERS[k]}) ${o}`);
+    if (activity.kind === "truefalse") return step ? [`Resposta: ${TRUE_FALSE[activity.correct] || TRUE_FALSE[0]}`] : [];
     if (activity.kind === "discussion") return [`Discussão · ${activity.minutes} min`];
     return [];
 }

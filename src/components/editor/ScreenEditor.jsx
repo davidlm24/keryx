@@ -513,7 +513,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // Why each element is drawn or faint in this state (elementState: the
     // eye, the Aparece rule, nothing to say), as the canvas computes it.
     // The rules read no clock: the time now is enough (the canvas ticks its own).
-    const elCtx = layoutContext({ live, now: keryx.live.now(), upcoming: SAMPLE_ITEMS, hasService: true, church, elements: draft?.elements || [] });
+    const elCtx = layoutContext({ live, now: keryx.live.now(), upcoming: SAMPLE_ITEMS, hasService: true, church, elements: draft?.elements || [], teacher: !renderer });
     const stateOf = (el) => elementState(el, elCtx, { logoUrl: church.logo, elements: draft?.elements || [] });
     // A part of the Palco's default drawing switched off in its Ajustes says so.
     const reasonOf = (el, st) => switchReason(el, path, own) || ghostReason(el, st);
@@ -959,7 +959,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                 onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-keryx-element")) e.preventDefault(); }}
                                 onDrop={(e) => { const type = e.dataTransfer.getData("application/x-keryx-element"); if (typeOf(type)) { e.preventDefault(); add(type, pct(e)); } }}>
                                 <div className={`le-fill ${renderer ? prefClass(pref) : ""}`} style={renderer ? prefVars(pref) || undefined : undefined}>
-                                    <LayoutRenderer layout={preview ? { ...draft, elements: preview.elements } : draft} live={live} screenState={screenState} alert={canvasAlert} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} scale={!renderer ? pref.scale : undefined} embed ghost />
+                                    <LayoutRenderer teacher={!renderer} layout={preview ? { ...draft, elements: preview.elements } : draft} live={live} screenState={screenState} alert={canvasAlert} logoUrl={church.logo} upcoming={SAMPLE_ITEMS} hasService church={church} scale={!renderer ? pref.scale : undefined} embed ghost />
                                 </div>
                                 <div className={`le-over ${grid.on ? "has-grid" : ""}`} style={grid.on ? { "--le-grid": `${grid.step}%` } : undefined} onPointerMove={onMove} onPointerUp={(e) => endDrag(false, e)} onPointerCancel={(e) => endDrag(true, e)} onLostPointerCapture={(e) => endDrag(true, e)}>
                                     {preview && <i className="le-safe" style={{ left: "5%", top: "5%", width: "90%", height: "90%", pointerEvents: "none" }} aria-hidden="true" />}

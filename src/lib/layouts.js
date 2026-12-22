@@ -10,7 +10,8 @@
 // w, h), each with a rule for when it shows, a text look (size in cqmin,
 // font, weight, colour, alignment) and the options of its type. Pure (no
 // React, tested in layouts.test.mjs): the renderer and the editor only draw.
-import { toolTime, slideProgress, mainLayer, livePosition } from "../../shared/live-state.mjs";
+import { toolTime, slideProgress, mainLayer, livePosition, revealStep } from "../../shared/live-state.mjs";
+import { classText } from "./activity.js";
 import { captionParts, airFor } from "./console/caption.js";
 
 export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["publico", "Público"], ["outro", "Outros"]];
@@ -407,8 +408,11 @@ export function videoOnAir(live) {
 // 2026-11-15, V2 = A): what is on air reads as the video (its title, how
 // far it played, the Setlist's next item as the Próximo), so the lyrics,
 // chords and parts leave and the strip and the bar stay.
-export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null } = {}) {
-    const base = baseContext({ live, now, upcoming, hasService, church });
+// `teacher`: the Palco's and the Pastor's drawing. Any other is the class's: an
+// Escola item with the words its activity still hides as gaps, `step` for its
+// answer (stageLines) and none of the teacher's notes (DEZ-343).
+export function layoutContext({ live, now, upcoming = [], hasService, church = null, elements = null, teacher = false } = {}) {
+    const base = baseContext({ live, now, upcoming, hasService, church, teacher });
     const video = videoOnAir(live);
     const videoTakes = Boolean(video) && (elements || []).some((e) => e.when === "video" && !e.hidden);
     if (!videoTakes) return { ...base, video };
@@ -422,8 +426,10 @@ export function layoutContext({ live, now, upcoming = [], hasService, church = n
     };
 }
 
-function baseContext({ live, now, upcoming, hasService, church }) {
-    const content = live?.content || null;
+const forClass = (c) => (c?.ref?.materialId || c?.slides?.some((s) => s.activity) ? { ...c, stage: {}, slides: c.slides.map((s, i) => ({ ...s, text: classText(s, revealStep(c, i)) })) } : c);
+
+function baseContext({ live, now, upcoming, hasService, church, teacher }) {
+    const content = (teacher ? live?.content : forClass(live?.content)) || null;
     const slides = content ? (content.slides?.length ? content.slides : [{ text: "" }]) : [];
     const index = content ? Math.min(content.index || 0, slides.length - 1) : 0;
     const song = content ? { title: content.title, artist: content.artist, background_image: content.style?.background_image, ...(content.stage || {}) } : null;
@@ -434,6 +440,7 @@ function baseContext({ live, now, upcoming, hasService, church }) {
     const intro = Boolean(content?.intro);
     return {
         live, now, content, slides, index, song, intro,
+        step: teacher ? 1 : revealStep(content),
         // How far the slide on air is through its time (null: nothing says).
         progress: slideProgress(live, now),
         presentation: content?.kind === "presentation",
