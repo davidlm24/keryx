@@ -7,6 +7,7 @@ import { takesCount } from "./mediaTakes.js";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { captionParts } from "./caption.js";
 import { noticeLabel } from "./notice.js";
+import { noticeGone } from "./noticeFiles.js";
 import { fold } from "../bibleSearch.js";
 import { findSongs } from "./rowSearch.js";
 import { presentationBlock, pagesLabel } from "../presentation.js";
@@ -251,7 +252,7 @@ export function libraryPage({ tab, q = "", kind = null, fav = false, skip = 0, l
     } else if (tab === "pieces") {
         ready = loaded.pieces !== false;
         all = pieces.filter((p) => !fav && has(p.title, p.text))
-            .map((p) => ({ id: p.id, title: p.title || p.text || "", sub: noticeLabel(p.type), dur: p.duration || null, fav: false, st: "ok", thumb: null }));
+            .map((p) => ({ id: p.id, title: p.title || p.text || "", sub: noticeLabel(p.type), dur: p.duration || null, fav: false, st: noticeGone(p) ? "missing" : "ok", thumb: null }));
     } else {
         all = materials.filter((m) => !fav && has(m.title, m.class_name))
             .map((m) => ({ id: m.id, title: m.title || "", sub: m.class_name || "", dur: null, fav: false, st: "ok", thumb: null }));

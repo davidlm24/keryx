@@ -748,7 +748,7 @@ export default function Console() {
     // The library's rows, decorated with missing/syncing, so a Setlist item
     // whose file is gone is refused like the Biblioteca's (FLOW-003), and a
     // song goes without the playback that is not here (songStage.js).
-    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, materialMedia: data.materialMedia });
+    const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, pieces: data.pieces, materialMedia: data.materialMedia });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.

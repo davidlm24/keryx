@@ -3,6 +3,7 @@ import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
 import { materialUrl } from "@/lib/console/materialFile";
 import { pageFile, pagesGone } from "@/lib/presentation";
 import { isLocalMedia, askedWhile, comingFiles, markLost } from "@/lib/console/cultoFiles";
+import { markNotices, noticeFiles } from "@/lib/console/noticeFiles";
 import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere, stillComing } from "@/lib/console/cultoLooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,21 +152,22 @@ export function useLibrary() {
     const mediaQ = useList("Media", ["-created_date"]);
     const piecesQ = useList("CommunicationVideo", ["title"]);
     const allMedia = useMediaFiles(mediaQ.data);
-    // Older songs can point to an imported local file without a Media row, and
-    // a material's "Do computador…" makes none.
+    // Older songs can point to an imported local file without a Media row, a
+    // material's "Do computador…" makes none, and an aviso's picture may outlive its row.
     // Probe the actual file without adding phantom entries to the library.
     const orphanFiles = useMemo(() => {
         const known = new Set(allMedia.flatMap((m) => filesOfMedia(m)));
-        const urls = new Set([...songsQ.data.map((s) => s.audio_url), ...materials.map(materialUrl)].filter((url) => isLocalMedia(url) && !known.has(url)));
+        const urls = new Set([...songsQ.data.map((s) => s.audio_url), ...materials.map(materialUrl), ...piecesQ.data.flatMap(noticeFiles)].filter((url) => isLocalMedia(url) && !known.has(url)));
         return [...urls].map((file_url) => ({ file_url }));
-    }, [songsQ.data, materials, allMedia]);
+    }, [songsQ.data, materials, piecesQ.data, allMedia]);
     const checkedFiles = useMediaFiles(orphanFiles);
     const songs = useMemo(() => songsForPlayback(songsQ.data, [...allMedia, ...checkedFiles]), [songsQ.data, allMedia, checkedFiles]);
     const media = useMemo(() => songsQ.isPending ? EMPTY : allMedia.filter((m) => !isBackgroundMedia(m) && !isFontMedia(m)), [allMedia, songsQ.isPending]);
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     // Where the Escola's materials find their file (materialFile.js).
     const materialMedia = useMemo(() => [...media, ...backgroundMedia, ...checkedFiles], [media, backgroundMedia, checkedFiles]);
-    const pieces = piecesQ.data;
+    // An aviso naming a picture or a clip that is gone says so (noticeFiles.js).
+    const pieces = useMemo(() => markNotices(piecesQ.data, fileStates([...allMedia, ...checkedFiles])), [piecesQ.data, allMedia, checkedFiles]);
     const themes = useList("ProjectionTheme", ["name"]).data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;
     const timerPresets = useList("TimerPreset", ["minutes"]).data;

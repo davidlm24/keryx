@@ -15,6 +15,7 @@ import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
 import { mmss } from "@/lib/console/libraryRows";
 import { stageFromPiece, stageFromPieceList, liveStageId } from "@/lib/console/stage";
+import { noticeGone } from "@/lib/console/noticeFiles";
 import { noticeLabel, noticeIcon } from "@/lib/console/notice";
 
 // Searching shows only past this many avisos (the palette, /, finds them too).
@@ -125,7 +126,7 @@ export default function AvisosTab({ c, data, alertLeft, onPrepare, onGo, onEditN
             <div ref={listRef} className="kx-acts-list avisos-list" role="list" onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) }))}>
                 {!shown.length && data.loaded?.pieces !== false && <Empty icon="megaphone" title={ql ? `Nenhum aviso com "${q}"` : "Nenhum aviso"}>{ql ? "Procure pelo título ou pelo texto." : "Use Novo aviso para criar contagens, anúncios e avisos."}</Empty>}
                 {shown.map((p) => (
-                    <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={[noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")}
+                    <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={noticeGone(p) ? "Arquivo não encontrado · edite o aviso" : [noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")} metaClass={noticeGone(p) ? "kx-warn" : ""}
                         state={`${state(`piece:${p.id}`)} ${marked(p.id)}`} lead={ms.picking ? <RowMark /> : null}
                         onClick={rowClick(p.id, () => onPrepare(stageFromPiece(p)))}
                         onDoubleClick={!dblSends() ? undefined : onGo && (() => { if (!ms.picking) onGo(stageFromPiece(p)); })}

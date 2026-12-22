@@ -3,7 +3,7 @@
 // would only reach it when picked again. These say when it is built again
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
-import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
+import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList } from "./stage.js";
 import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
@@ -101,20 +101,34 @@ export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } 
         const stage = stageFromPiece(row);
         return { ...stage, args: { ...prev.args, ...stage.args } };
     }
-    const list = prev.kind === "piece" ? prev.args?.playlist : null;
+    const list = prev.kind === "piece" && prev.args?.playlist ? prev.from || prev.args.playlist : null;
     if (!list?.some((p) => p.id === row.id)) return prev;
-    return { ...prev, args: { ...prev.args, playlist: list.map((p) => (p.id === row.id ? row : p)) } };
+    return listAgain(prev, list.map((p) => (p.id === row.id ? row : p)));
+}
+// Tocar todos with these rows in place of its own.
+function listAgain(prev, rows) {
+    const stage = stageFromPieceList(rows);
+    return { ...stage, args: { ...prev.args, ...stage.args } };
 }
 
 // The same from the list, when another computer saved it: only a row newer
 // than the copy (one saved here is in the Prévia before the list is read again).
+// And its files as the list knows them now: one gone, or back (noticeFiles.js).
 function pieceAgain(prev, pieces) {
-    let stage = prev;
-    for (const had of prev.args?.playlist || [prev.args?.item]) {
-        const row = had && pieces.find((p) => p.id === had.id);
-        if (row && String(row.updated_date || "") > String(had.updated_date || "")) stage = prevAfterNoticeSave(stage, row);
-    }
-    return stage === prev ? null : { stage, ready: false, lyric: false };
+    const had = prev.from || prev.args?.playlist || [prev.args?.item];
+    const rows = had.map((p) => {
+        const row = p && pieces.find((x) => x.id === p.id);
+        if (!row) return p;
+        if (String(row.updated_date || "") > String(p.updated_date || "")) return row;
+        const older = String(row.updated_date || "") < String(p.updated_date || "");
+        if (older || String(row.gone || "") === String(p.gone || "")) return p;
+        const { gone: _was, ...copy } = p;
+        return row.gone ? { ...copy, gone: row.gone } : copy;
+    });
+    if (rows.every((r, i) => r === had[i])) return null;
+    const one = prev.args?.playlist ? null : stageFromPiece(rows[0]);
+    const stage = one ? { ...one, args: { ...prev.args, ...one.args } } : listAgain(prev, rows);
+    return { stage, ready: Boolean(prev.missing && !stage.missing), lyric: false };
 }
 
 // Is that aviso on the screens (alone, or in the sequence playing)?
