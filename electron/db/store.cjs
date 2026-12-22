@@ -1040,8 +1040,14 @@ function createStore({ file, schema, log = console.warn }) {
             setVersions(entity, id, { row: { at, pc }, fields: {}, read: joinRead(old ? readAfter(old, mine, apart, file) : mine.read, sent.read) });
             return { event: old ? event(entity, "delete", old) : null };
         }
-        // An edit made here is later than the delete; what it says was read
-        // from the row's files still counts.
+        // An edit is later than the delete, and brings the row back there. An
+        // older KERYX that does not know a column of OWN_DATE_FIELDS did not keep
+        // what it was at: the edit's line may hold an older one, so the row goes
+        // again as it is here, at its own versions (no edit, and nothing answers it).
+        if (gone && old && apart.some((f) => !Object.values(sent.read).some((cells) => f in cells))) {
+            record(entity, def, "upsert", old, afterAll(mine), old, mine);
+        }
+        // What the delete says was read from the row's files still counts.
         if (gone && !Object.keys(sent.read).length) return false;
 
         if (!gone && !isPlainObject(change.row)) return false;
@@ -1099,7 +1105,8 @@ function createStore({ file, schema, log = console.warn }) {
     // Changes from the other computers (their outbox entries). Last edit wins
     // per row against the local row's date or delete, the computer's id
     // breaking ties; what is taken emits its change event so open windows
-    // refresh, and is never recorded in this computer's outbox (no echo).
+    // refresh, and is never recorded in this computer's outbox (no echo; the
+    // one exception is a row an older KERYX deleted without its place, applyOne).
     // A change that fails is rolled back alone and counted; the disk's own
     // fault (full, unreadable) stops them all, and the transport asks again.
     function applyRemote(changes) {

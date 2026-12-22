@@ -111,6 +111,58 @@ test("a Setlist numbered again never brings back an item taken out elsewhere, no
     for (const s of [a, b, c]) assert.deepEqual([get(s, "ServiceItem", um.id).order, get(s, "ServiceItem", um.id).end_action], [2, "stop"]);
 });
 
+// A KERYX up to 0.2.39 does not know that the place has its own date: its delete
+// says nothing of where the row was, and an edit made after it, from a list not
+// told of the last move, brought the row back there in the old place for good.
+test("an item an older KERYX moved and deleted, edited here after that, is in one place on every computer", () => {
+    const a = fresh();
+    const c = fresh();
+    const old = fresh();
+    const net = link(a, c, old);
+    const before = (fn) => {
+        const { ServiceItem } = OWN_DATE_FIELDS;
+        delete OWN_DATE_FIELDS.ServiceItem;
+        try { return fn(); } finally { OWN_DATE_FIELDS.ServiceItem = ServiceItem; }
+    };
+    const all = () => { net.send(a, c); net.send(c, a); net.send(old, a); net.send(old, c); before(() => { net.send(a, old); net.send(c, old); }); };
+    const [, dois] = ["um", "dois", "tres"].map((title, order) => a.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title, order }]));
+    all();
+    later();
+    before(() => old.call("ServiceItem", "update", [dois.id, { order: 7, serviceId: "outro" }]));
+    later();
+    before(() => old.call("ServiceItem", "delete", [dois.id]));
+    later();
+    const edited = a.call("ServiceItem", "update", [dois.id, { title: "dois, tom de sol" }]);
+    all();
+    all();
+    for (const s of [a, c, old]) {
+        const row = get(s, "ServiceItem", dois.id);
+        assert.deepEqual([row.title, row.order, row.serviceId], ["dois, tom de sol", 7, "outro"], ["a", "c", "old"][[a, c, old].indexOf(s)]);
+        assert.equal(row.updated_date, edited.updated_date, "sent again is no edit");
+    }
+    // It is sent once, and nobody answers it.
+    const lines = () => [a, c, old].map((s) => s.outbox().length);
+    const sent = lines();
+    all();
+    assert.deepEqual(lines(), sent);
+    // Between computers that know, a delete says where the row was: nothing goes again.
+    const x = fresh();
+    const y = fresh();
+    const two = link(x, y);
+    const row = x.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "um", order: 0 }]);
+    two.all();
+    later();
+    y.call("ServiceItem", "update", [row.id, { order: 3 }]);
+    later();
+    y.call("ServiceItem", "delete", [row.id]);
+    later();
+    x.call("ServiceItem", "update", [row.id, { title: "um, tom de ré" }]);
+    two.all();
+    two.all();
+    for (const s of [x, y]) assert.deepEqual([get(s, "ServiceItem", row.id).title, get(s, "ServiceItem", row.id).order], ["um, tom de ré", 3]);
+    assert.equal(x.outbox().length, 2);
+});
+
 test("a computer that joins later gets the whole row from a line KERYX wrote by itself, and an older KERYX too", () => {
     const a = fresh();
     const video = a.call("Media", "create", [{ title: "Clipe", type: "video", file_url: "keryx-media://v.mp4" }]);
