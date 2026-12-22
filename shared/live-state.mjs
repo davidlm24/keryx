@@ -512,13 +512,15 @@ const endedMark = (layer, item, now) => ({ ended: { layer, id: item?.id || null,
 // when it went up: one that arrives after the item changed (a late one,
 // another window's) changes nothing. The operator's own ops name none.
 const isAbout = (item, a) => ["url", "shownAt"].every((k) => a[k] === undefined || a[k] === item?.[k]);
+// The same of a list, which is still at the item that ended (`fromIndex`).
+const isAt = (list, a) => list.playlist && Number(a.fromIndex) === list.playlistIndex && isAbout(list, a);
 // The `refused` mark (emptyState): `code` as the player reported it.
-const refusedPatch = (layer, item, { refused: code }, now) => (code === undefined ? {} : { refused: { layer, kind: item.kind, id: item.id || null, url: item.url, title: item.title, code: Number.isInteger(code) ? code : 0, at: now } });
+const refusedPatch = (layer, item, { refused: code }, now) => (code !== undefined && { refused: { layer, kind: item.kind, id: item.id || null, url: item.url, title: item.title, code: Number.isInteger(code) ? code : 0, at: now } });
 
 // A playback that starts now: from the top and playing, or (Desfazer of
 // Esc, Rodada G3) from `position`, paused or not, its volume rising from 0
 // over `fadeIn` ms (playback.ramp; never while paused).
-function freshPlayback(now, volume = 1, { position = 0, paused = false, fadeIn = 0 } = {}) {
+function freshPlayback(now, volume = 1, { position = 0, paused, fadeIn } = {}) {
     const pb = { paused: Boolean(paused), position, at: now, volume };
     return fadeIn && !paused ? { ...pb, ramp: { at: now, ms: fadeIn, from: 0, to: 1 } } : pb;
 }
@@ -531,8 +533,9 @@ const startOf = (a, now) => ({
 const playbackFor = (a, now) => freshPlayback(now, startVolume(a), startOf(a, now));
 // Item `i` of the list on a layer, from the top at the same volume. Only what
 // is its own: the still, the length and the id of the one before stay behind
-// (audit DEZ-384).
-const listItem = (cur, i, now) => ({ ...cur.playlist[i], playlist: cur.playlist, playlistIndex: i, shownAt: now, playback: freshPlayback(now, cur.playback.volume) });
+// (audit DEZ-384). A list that goes on by itself while it is paused stays paused
+// (its file is gone, KERYX just opened): only the operator makes a sound.
+const listItem = (cur, i, now, { paused } = cur.playback) => ({ ...cur.playlist[i], playlist: cur.playlist, playlistIndex: i, shownAt: now, playback: freshPlayback(now, cur.playback.volume, { paused }) });
 
 // What can move between the projector and the audio channel (media.toAudio).
 const SOUND_KINDS = ["video", "audio"];
@@ -964,15 +967,14 @@ const OPS = {
     // the same way, and marked; once every item was refused in a row the list
     // leaves, as one that ended (audit DEZ-016).
     "media.advance": (s, a, now) => {
-        const { fromIndex, fade } = a;
         const media = need(s.media, "em reprodução");
-        if (!media.playlist || Number(fromIndex) !== media.playlistIndex || !isAbout(media, a)) return null;
+        if (!isAt(media, a)) return null;
         const i = (media.playlistIndex + 1) % media.playlist.length;
         const next = listItem(media, i, now);
         if (a.refused !== undefined) next.refusals = (media.refusals || 0) + 1;
         if (next.refusals >= media.playlist.length) return OPS["media.clear"](s, { ...a, ended: true }, now);
         // Back to the first: the list went past its last item (ended).
-        return { ...leaveTrack(s, "media", next, soundMs(a), now), media: next, fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
+        return { ...leaveTrack(s, "media", next, soundMs(a), now), media: next, fade: exitFade(a.fade, now), ...(i === 0 && endedMark("media", media, now)), ...refusedPatch("media", media, a, now) };
     },
     // Parar in the player: `fade` as Esc's (Ao tirar do ar, Rodada G3); a
     // single video that ends by itself is cleared by the projector with the
@@ -1008,11 +1010,14 @@ const OPS = {
     },
     "audio.advance": (s, a, now) => {
         const audio = need(s.audio, "tocando");
-        if (!audio.playlist || Number(a.fromIndex) !== audio.playlistIndex || !isAbout(audio, a)) return null;
+        if (!isAt(audio, a)) return null;
         const ms = soundMs(a);
         const i = audio.playlistIndex + 1;
+        const pb = audio.playback;
         // The end of the list: it stops there (music does not wrap by itself).
-        if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, ms ? { at: now, ms, from: playbackGain(audio.playback, now), to: 0 } : null) }, ...endedMark("audio", audio, now), ...refusedPatch("audio", audio, a, now) };
+        // Refused while stopped, nothing changes: the player loads a failed
+        // file again at every change, and refused it again without end.
+        if (!audio.playlist[i]) return pb.paused && a.refused !== undefined ? null : { audio: { ...audio, playback: ramped({ ...pb, paused: true, position: livePosition(pb, now), at: now }, ms ? { at: now, ms, from: playbackGain(pb, now), to: 0 } : null) }, ...endedMark("audio", audio, now), ...refusedPatch("audio", audio, a, now) };
         const next = listItem(audio, i, now);
         return { ...leaveTrack(s, "audio", next, ms, now), audio: next, ...refusedPatch("audio", audio, a, now) };
     },
@@ -1079,7 +1084,7 @@ const OPS = {
         const i = clampIndex(index, current.playlist.length);
         if (i === current.playlistIndex) return null;
         const t = soundTransition(transition);
-        const next = listItem(current, i, now);
+        const next = listItem(current, i, now, {}); // asked for: it plays
         return { ...leaveTrack(s, layer, next, t?.mode === "fade" && t.ms, now), [layer]: next };
     },
 

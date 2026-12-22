@@ -14,9 +14,9 @@ const { importMedia } = require("./mediaImport.cjs");
 
 const CONFIG = { url: "https://gerar.example", anonKey: "anon" };
 
-function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [], answer = () => ({ results: [] }), body = null, timers = undefined, token = async () => "tok" } = {}) {
+function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [], answer = () => ({ results: [] }), body = null, timers = undefined, token = async () => "tok", refuses = false } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
-    const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; if (refuses) throw new Error("EPERM: operation not permitted, rename"); }, keep: (k, v) => { data[k] = v; } };
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-gerar-files-"));
     const mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-gerar-media-"));
     const items = [];
@@ -322,4 +322,13 @@ test("of the pedidos of an older version, only the ones still open ask for their
     const row = (external_id, extra = {}) => ({ external_id, gerar_file: "failed", status: "", gerar_status: "in_review", ...extra });
     assert.deepEqual(withoutFile([row("a"), row("b", { gerar_file: "downloading" }), row("c", { gerar_file: "" }), row("d", { status: "done" }), row("e", { gerar_status: "completed" }), row("f", { gerar_status: "cancelled" }), row(""), null]), ["a", "b"]);
     assert.deepEqual(withoutFile(null), []);
+});
+
+test("a disk that refuses settings.json never stops the files, nor leaves the card at \"baixando…\" (EXT-002)", async () => {
+    const t = setup({ atts: [att("a1", "um.mp3"), att("a2", "dois.mp3")], storage: { "u1/live_request/r1/um.mp3": "1", "u1/live_request/r1/dois.mp3": "2" }, refuses: true });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.deepEqual(t.items.filter((i) => i.type === "file").map((i) => i.attachmentId), ["a1", "a2"]);
+    assert.equal(t.items.at(-1).state, "");
+    assert.equal(t.files.pending(), 0);
 });

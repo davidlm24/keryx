@@ -27,7 +27,7 @@
   Uma auditoria anterior já viu o KERYX ficar sem memória num computador de
   8 GB (corrigido), por isso 8 GB é o piso.
 - **Vídeo:** os fundos gerados (Aurora, Fluido…) são desenhados pela placa de
-  vídeo (WebGL, até 30 quadros por segundo e 960 px de largura). Sem
+  vídeo (WebGL, até 30 quadros por segundo e 1920 px de largura). Sem
   aceleração eles caem para uma versão parada, e os vídeos pesam no
   processador.
 - **Telas:** o console precisa de pelo menos 960 × 600 e se arruma em
@@ -37,7 +37,7 @@
   o espaço que falta depende dos vídeos da igreja.
 - **Rede:** o KERYX funciona sem internet. A internet só serve para instalar
   Bíblias (ou lê-las online), atualizar o KERYX e sincronizar os computadores
-  pela pasta do Google Drive. As telas na rede e o controle remoto usam a
+  pela conta Google da igreja. As telas na rede e o controle remoto usam a
   rede local (porta 7701).
 
 ## Como medir (o teste de 3 horas)

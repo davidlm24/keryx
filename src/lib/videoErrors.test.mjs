@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { watchErrors, reloadFailed, AGAIN_MS } from "./videoErrors.js";
+import { applyOp, emptyState } from "../../shared/live-state.mjs";
 
 // A <video> as far as an error goes: load() starts over, fail() is the player giving up.
 function fakeVideo() {
@@ -67,6 +68,31 @@ test("the same file asked for again after it failed (twice in a list, sent again
     assert.deepEqual(said, [4, 4], "an element that failed raises no error by itself: the second one stayed black");
     reloadFailed(Object.assign(fakeVideo(), { load: () => assert.fail("one that plays is left alone") }));
     reloadFailed(null);
+});
+
+// A list of audios stops at its last track, broken or not, and the player loads
+// a failed file again at every change of its playback: refusing the last one was
+// such a change, so it was loaded, refused and said again without end.
+test("the last audio of a list that will not open is refused once, and again only when Tocar asks for it", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    const items = ["a", "b"].map((n) => ({ kind: "audio", url: `keryx-media://${n}.mp3`, title: n }));
+    let live = applyOp(emptyState(1), "audio.playlist", { items, index: 1 }, 1);
+    // LiveVideo's effect: any change of the playback comes through here.
+    const change = (op, args) => { const was = live; live = applyOp(was, op, args, at.now += 30); if (live !== was) reloadFailed(el); };
+    watchErrors(el, (refused) => { // projection.refuse
+        const { url, shownAt, playlistIndex: fromIndex } = live.audio;
+        change("audio.advance", { fromIndex, refused, url, shownAt });
+    }, () => at.now);
+    // It fails each time it is loaded; -> how many changes that made on air.
+    const settle = () => { const { rev } = live; for (let i = 0; i < 50 && !el.error; i += 1) el.fail(); return live.rev - rev; };
+    assert.equal(settle(), 1);
+    assert.deepEqual([live.audio.playlistIndex, live.audio.playback.paused, live.refused.url], [1, true, items[1].url]);
+    change("transport", { layer: "audio", action: "volume", volume: 40 });
+    assert.equal(settle(), 0, "the volume moved: nothing new to say");
+    const said = live.refused.at;
+    change("transport", { layer: "audio", action: "play" });
+    assert.equal(settle(), 1);
+    assert.ok(live.refused.at > said && live.audio.playback.paused, "Tocar: tried again, and said again");
 });
 
 // Every window plays the file and every one fails with it: only the window

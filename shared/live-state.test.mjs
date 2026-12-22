@@ -1691,6 +1691,26 @@ test("refused: a file that does not play leaves its layer, marked as a file (FUN
     assert.deepEqual([end.audio.playback.paused, end.ended.id, end.refused.id], [true, "a2", "a2"]);
 });
 
+// KERYX opens with the list paused, the screens black, and the file it stopped
+// on is gone: the next one sounded in the church with nobody pressing Tocar.
+test("a paused list goes on paused: past a file that does not play, and past a picture", () => {
+    const reopened = (s) => restoreState(JSON.parse(JSON.stringify(s)), T0 + 50);
+    for (const [layer, kind] of [["audio", "audio"], ["media", "video"]]) {
+        const items = ["a", "b", "c"].map((id) => ({ kind, url: `keryx-media://${id}`, id }));
+        const back = reopened(run([[`${layer}.playlist`, { items }, T0]]));
+        const refuse = (s) => applyOp(s, `${layer}.advance`, { fromIndex: s[layer].playlistIndex, refused: 4, url: s[layer].url, shownAt: s[layer].shownAt }, T0 + 70);
+        const play = (s) => applyOp(s, "transport", { layer, action: "play" }, T0 + 60);
+        const next = refuse(back);
+        assert.deepEqual([next[layer].id, next[layer].playback.paused, next.refused.id], ["b", true, "a"], layer);
+        assert.equal(play(next)[layer].playback.paused, false, "Tocar plays it");
+        assert.equal(refuse(play(back))[layer].playback.paused, false, "one that was playing goes on playing");
+        assert.equal(applyOp(back, "playlist.goTo", { layer, index: 2 }, T0 + 60)[layer].playback.paused, false, "Próximo plays the one asked for");
+    }
+    const pictures = reopened(run([["media.playlist", { items: [{ kind: "image", url: "keryx-media://p.jpg" }, CLIP] }, T0]]));
+    const clip = applyOp(pictures, "media.advance", { fromIndex: 0 }, T0 + 9000);
+    assert.deepEqual([clip.media.url, clip.media.playback.paused], [CLIP.url, true], "a picture's time runs out all the same");
+});
+
 test("refused: a list nothing of which plays leaves the screens instead of going round (DEZ-016)", () => {
     const yt = (n) => ({ kind: "youtube", url: `https://youtu.be/${String(n).repeat(11)}`, id: `y${n}` });
     const refuse = (s, now) => applyOp(s, "media.advance", { fromIndex: s.media.playlistIndex, refused: 150, url: s.media.url }, now);

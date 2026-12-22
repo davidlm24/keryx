@@ -42,8 +42,8 @@ function useMediaFiles(rows) {
     // Every file of a row: one that holds several versions (mediaTakes.js)
     // gets each of them marked, so a Setlist item on a version not here yet
     // is refused like any missing file (a song's lyrics go without it).
-    const urls = [...new Set(rows.flatMap((m) => filesOfMedia(m)))];
-    const key = urls.join("|");
+    const urls = useMemo(() => [...new Set(rows.flatMap((m) => filesOfMedia(m)))], [rows]);
+    const key = useMemo(() => urls.join("|"), [urls]);
     const pending = usePendingMedia();
     const client = useQueryClient();
     // A file that arrives is on disk now: ask again.

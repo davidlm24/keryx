@@ -9,8 +9,7 @@ import { stageFromSong, stageFromYouTube, stageFromMedia } from "@/lib/console/s
 import { mediaIcon } from "@/lib/console/libraryRows";
 import { mediaFromYouTube } from "@/lib/mediaImport";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
-import { setDragStage, clearDragStage, STAGE_MIME } from "@/lib/console/dragStage";
-import { setDragGhost, stageGhost } from "./dragGhost";
+import { stageDragProps } from "./dragGhost";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, pedidoThumb, pedidoMediaTag, pedidoMediaWarn, pedidoBy, operatorPedido, pickRows, PICK_TABS, pedidoItem, PEDIDO_MAX, withPedido, pedidoYouTube, isGerar, gerarClosed, gerarNotMusic, gerarGlyph, gerarEventLabel } from "@/lib/console/pedidos";
 
@@ -50,7 +49,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
         try {
             await keryx.entities.ServiceMessage.update(r.id, { status: done ? "done" : "open" });
             // From the GERAR: Atendido = completed there, Desfazer = in_review (wave 3).
-            pushToGerar(statusBack(r, done));
+            pushToGerar(statusBack(r, done), c.say);
             if (done) c.say("Pedido atendido.", { label: "Desfazer", run: () => setDone(r, false) });
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
     };
@@ -85,19 +84,10 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const ready = closed ? null : song || media;
                                 const yt = closed ? null : pedidoYouTube(r);
                                 const ytStage = yt ? stageFromYouTube(yt.url, yt.title) : null;
-                                const stage = withPedido(song ? stageFromSong(song, {}, data.themes) : media ? stageFromMedia(media, { songs: data.songs, themes: data.themes }) : ytStage, r);
+                                const makeStage = () => withPedido(song ? stageFromSong(song, {}, data.themes) : media ? stageFromMedia(media, { songs: data.songs, themes: data.themes }) : ytStage, r);
                                 const thumb = pedidoThumb(r, media);
                                 const glyph = ask ? gerarGlyph(r) : media ? mediaIcon(media) : !ready && yt ? "youtube" : "music";
-                                const drag = !quiet && stage ? {
-                                    draggable: true,
-                                    onDragStart: (e) => {
-                                        setDragStage(stage);
-                                        e.dataTransfer.setData(STAGE_MIME, stage.id || "1");
-                                        e.dataTransfer.effectAllowed = "copyMove";
-                                        setDragGhost(e, stageGhost(stage));
-                                    },
-                                    onDragEnd: () => clearDragStage(),
-                                } : {};
+                                const drag = !quiet && (song || media || ytStage) ? stageDragProps(makeStage) : {};
                                 return (
                                     <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""}`} {...drag}>
                                         <PedidoPic url={thumb} glyph={glyph} />
@@ -124,7 +114,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                             {!done && yt && song && <IconBtn name="youtube" small title="Pôr o vídeo do link na prévia" aria-label={`Pôr o vídeo do link de ${what} na prévia`} onClick={() => onPrepare(ytStage)} />}
                                             {!done && !ready && yt && <>
                                                 <IconBtn name="prev" small title="Pôr o vídeo na prévia" aria-label={`Pôr ${yt.title} na prévia`} onClick={() => onPrepare(ytStage)} />
-                                                {onAddStage && <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${yt.title} à setlist`} onClick={() => onAddStage(stage)} />}
+                                                {onAddStage && <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${yt.title} à setlist`} onClick={() => onAddStage(makeStage())} />}
                                                 <IconBtn name="media" small title="Adicionar à Mídia" aria-label={`Guardar ${yt.title} na Mídia`} onClick={() => tools.saveLink(r)} />
                                             </>}
                                             {!quiet && !ask && !ready && !yt && r.song && <IconBtn name="search" small title="Procurar a letra na internet…" aria-label={`Procurar a letra de ${r.song} na internet`} onClick={() => onLyricsSearch(r.song)} />}
@@ -290,7 +280,7 @@ export function useMessageTools(c, data) {
             const ids = new Set([r.id, ...(Array.isArray(copies) ? copies.map((x) => x.id) : [])]);
             for (const id of ids) await keryx.entities.ServiceMessage.delete(id);
             // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
-            pushToGerar(removeBack(r));
+            pushToGerar(removeBack(r), c.say);
         } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
     };
     const saveLink = async (r) => {

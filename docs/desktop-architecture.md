@@ -145,8 +145,8 @@ Decided 2026-10-06. Built in steps; the app runs end to end after each.
 the pages and node:test):
 
 ```
-{ version, rev, updatedAt,            // rev: a newer snapshot always wins
-  screen: "show" | "black" | "logo",  // overrides everything; Esc = black
+{ version, rev, updatedAt,            // rev: the newest wins, inside one `run`
+  screen: "show" | "black" | "logo",  // covers the screens, the sound goes on; Esc takes it off
   session: { id, serviceId, startedAt },
   background: { kind: image|video|color, value },     // under everything
   content: { kind: lyrics|bible|text, ref, title, artist,
@@ -240,7 +240,8 @@ runs the same rules in the browser (`backends/localLive.js`, localStorage +
    on the screens' fade (`live.leaving`), and Desfazer brings it back at
    the second it stopped. The player's Parar (`audio.clear` with the same
    `fade`) stops it on its own; Pausar and Tocar fade over Ao pausar o som
-   (`transport` `fade` → `playback.ramp`, `playbackGain`). Only the desktop's own `/Projection` window plays it, so a TV on
+   (`transport` `fade` → `playback.ramp`, `playbackGain`). Only the hidden sound engine
+   (`/Som`, `electron/soundEngine.cjs`) plays it, never `/Projection`, so a TV on
    the network showing that page stays silent. Media rows may be `audio`.
    **Tirar o vídeo · o som continua (2026-10-13, as in Holyrics):** the
    player's eye button moves a video file on the projector into the audio
@@ -253,8 +254,8 @@ runs the same rules in the browser (`backends/localLive.js`, localStorage +
    and the hidden audio player takes the same one in the same React
    commit, still playing; detached and attached again inside one task, it
    never pauses or reloads. One let go and not taken back is paused at
-   once (Tela preta, an aviso over it: silent, as before) and thrown away
-   after a few seconds. The picture fades (Rodada G4, see §3).
+   once (an aviso or a timer over it; Tela preta and Logo silence nothing)
+   and thrown away after a few seconds. The picture fades (Rodada G4, see §3).
    **Level meters:** the console reads the computer's own output (system
    loopback, `meterStore.js`); nothing taps an element. Where sound plays
    (`LiveVideo` with a `meter` layer: the projector's media and audio, the
@@ -337,12 +338,12 @@ the times; the top bar's service clock stays.)
   = `overlays.set`, Texto principal = `content.update { style }`, Fundo =
   `background.set/clear`. A theme is a `ProjectionTheme` row; the panel
   shows "Modificado" when the style on air differs from it.
-- The **Setlist** is `ServiceItem` rows of the service in hand (today's by
-  default); drag reorders by writing `order`. The timeline's real lane is
+- The **Setlist** is `ServiceItem` rows of the church's active culto, else
+  of the shared Setlist (`consoleSetlist.js`); drag reorders by writing `order`. The timeline's real lane is
   the console's own log of when each item went on air (localStorage per
   service); the planned lane is `Service.startTime` plus durations.
 - **Saídas** = the main process's output windows (`keryx:displays:list`,
-  polled) plus network `ProjectionDevice` heartbeats. The quick alert is the
+  polled) plus the network screens connected right now (`electron/lan.cjs`). The quick alert is the
   one control that bypasses the Prévia (`alert.show`).
 - The layout (module sizes, collapsed, hidden) is saved per profile in
   localStorage (`src/lib/console/layout.js`); "Restaurar layout" resets it.
@@ -365,17 +366,16 @@ the times; the top bar's service clock stays.)
   `"logo" | "black" | "background"`, and the image is `idleUrl`, so old
   saves and every `idle === "black"` check keep working; in the live state
   so every screen renders the same emptiness). Logo or Preto keep the last
-  wallpaper, so Fundo brings it back. Picking a service applies its
-  `standby_background` (Planejar o culto › Fundo de espera), else the
-  church's `User.standby_background` (set from the Aparência page, still to
-  come); an operator's choice in Saídas wins until the next service is
-  picked. The url goes through the live client like every media URL
+  wallpaper, so Fundo brings it back. With nothing on air the Fundo
+  shows the papel de parede (`defaultFundo.js`): the culto's, else the
+  church's, each only while its file is here; with none, the idle screen. The
+  url goes through the live client like every media URL
   (`keryx-media://` in the document), so network screens load it too.
 - **Tela preta and Mostrar logo always act on the real screens**, in every
-  view and mode: they are the emergency actions. A failing output is a banner
-  under the top bar in every view, never over a monitor.
+  view and mode: they are the emergency actions. A failing output is a pill
+  in the top bar in every view, never over a monitor.
 - **Selection vs. on air (Holyrics, 2026-10-07):** the slide or verse on
-  air is red, the selection is green. ←/→ move the air; ↑/↓ move the
+  air is green, the selection is gold. ←/→ move the air; ↑/↓ move the
   selection (`selUp`/`selDown` in `keys.js`) without touching the screens;
   Enter or a double click projects it. In the Bible a single verse goes out
   as the **whole chapter**, one verse per slide, starting there (each slide
@@ -397,8 +397,8 @@ the times; the top bar's service clock stays.)
 - **Bíblia environment, the rest** (phase 6): the centre panel reads
   (Ler), searches (Buscar) or compares (Comparar). Buscar is `searchBible`
   over the installed Bíblia: every word and "quoted phrase", accents and
-  case ignored (`src/lib/bibleSearch.js`, tested; the store's `$regex` is a
-  folded substring match, so no pattern reaches it), whole Bíblia / AT / NT /
+  case ignored (`src/lib/bibleSearch.js`, tested; the main process
+  looks, a book per turn: `electron/bibleSearch.cjs`), whole Bíblia / AT / NT /
   this book, canonical order, the hits marked; ↑/↓ walk the results, Enter
   or a double click projects from that verse (its chapter, as in Ler); the
   top field and the palette ("Buscar … na Bíblia") start a search when the
@@ -407,8 +407,9 @@ the times; the top bar's service clock stays.)
   column), each with Enviar and Usar. Notes on one verse and favourites are
   `BibleNote` rows (`useBibleNotes`; the old local favourites move there
   once); a verse with a note is marked in Ler; notes never reach the
-  screens. Bible slides mark only verse numbers in sequence
-  (`src/lib/verseMarks.js`): "930 anos" stays text on the screen. On the
+  screens. A Bible slide says where its verse numbers are
+  (`slide.marks`, else its label, else in sequence: `src/lib/verseMarks.js`):
+  "930 anos" stays text on the screen. On the
   desktop `/Bible` redirects to `/Console?env=biblia`.
 - **Escola bíblica** is a view inside the console (`SchoolView.jsx`, canvas
   artboard "Escola bíblica"): turmas (`BibleSchoolClass`) with their data
@@ -452,10 +453,12 @@ the times; the top bar's service clock stays.)
   back to the console and never ends the projection from there. On the
   desktop `/Settings` redirects to `/Console?config=telas`.
 - **Setlist without a service:** the first item added (drop, "Adicionar",
-  the Bible's "Adicionar à setlist") creates a draft Service "Setlist de
-  dd/mm" for today. Today's service is matched by the local date.
+  the Bible's "Adicionar à setlist") makes the church's shared Setlist, one
+  Service of `service_type: "console"` (`ensureService`; until 2026-10-29 it
+  was a draft of the day).
 - **"+" beside every search** (`AddMenu`): Letras — "Do computador…" (txt,
-  ChordPro, cifra, the JSON export; parsers in `src/lib/songImport.js`) and
+  ChordPro, cifra, the JSON export; `songsFromFile` in `src/lib/songImport.js`,
+  the text ones in `src/lib/songFormats/text.js`) and
   "Na internet…" (`LyricsSearch`, main process `electron/lyrics.cjs`:
   LRCLIB first (lrclib.net, open API, no key, full lyrics; duplicates folded
   by title and artist), plus the letras.mus.br search index (Vagalume was
@@ -583,27 +586,28 @@ those keys.
   numbers are primary display first. Unit tests cover the placement rules
   (`electron/outputs.test.cjs`), and the smoke run opens a real output
   (`KERYX_SMOKE_FULLSCREEN=1` also tests an explicit assignment).
-- **Keyboard and safety:** outputs ignore input; Esc in the operator window
-  blanks all outputs; outputs survive the operator window being closed and
-  reopened.
+- **Keyboard and safety:** outputs take the screen keys (`screenKeyOp`, by the
+  church's letter and Esc choices); Esc in the console ends what is on air;
+  closing the console closes every output.
 - **Per-output settings and layouts (2026-10-12).** Each output page has one
   `OutputPref` row (name, icon, Conteúdo, Mostrar, scale, margins, logo,
   theme, page options) shared by its window and the network screens on that
-  path. The Palco and Pastor pages can also draw a **layout**: a
-  `ScreenLayout` row (or a factory one, `factory:palco` / `factory:pastor`)
-  describing a 16:9 canvas of elements in % of the screen — the pure model is
+  path. Each screen draws its own **design** (`OutputPref.design`, else a
+  factory one: `factory:palco`, `factory:pastor`…):
+  a 16:9 canvas of elements in % of the screen — the pure model is
   `src/lib/layouts.js`, drawn by `src/components/screen/LayoutRenderer.jsx`
-  on the output, the network screen (`?layout=<id>` overrides the pref), the
-  console's Prévia rail and the editor (`LayoutEditor.jsx`, a console view).
-  Outputs stay the fixed list: what the operator creates and categorizes is
-  the layout. `""` keeps the page's own screen.
+  on the output, the network screen, the console's previews and
+  the editor (`ScreenEditor.jsx`, a page of THE window). Outputs stay the
+  fixed list; `ScreenLayout` rows are only the church's templates to start a
+  design from.
 
 - **Generated backgrounds (2026-10-12).** The live `background` layer can be
   `{ kind: "generator", value: <id>, gen: { speed, scale, intensity, detail,
   spacing, persistence, contrast, colors } }`: `shared/generators.mjs` says
   what the numbers are (the main process checks them in `background.set`),
-  `src/lib/generators.js` holds the WebGL 1 shaders and the presets, and
-  `GeneratorBackground.jsx` draws one on a canvas inside the renderer. A
+  `src/lib/generators.js` holds the names and the presets,
+  `generatorShaders.js` the WebGL 1 shaders, and `GeneratorBackground.jsx` draws
+  one on a canvas inside the renderer. A
   theme keeps one in `ProjectionTheme.background_generator`.
 
 - **The eye's picture fades (Rodada G4, owner 2026-10-17).** "Tirar o
@@ -612,13 +616,13 @@ those keys.
   a single video that ends by itself (the projector's `media.clear`), so
   every output ghosts the screen before over the one now
   (`screenExitMs`). What each window shows during the fade:
-  - **the desktop `/Projection`:** the hidden audio player mounts before the
+  - **the sound engine (`/Som`):** the hidden audio player mounts before the
     screen and takes the `<video>` from the pool in the same commit, so the
     sound never stops; the ghost's `LiveVideo` finds the file held
     (`mediaPool.held`) and fades out a canvas still of the frame it took
     over (object-contain on black; the poster when the frame cannot be
     drawn) — one element, no reload, no echo;
-  - **TVs on the network and the console's Programa monitor** (no audio
+  - **the output windows, TVs and the console's Programa monitor** (no audio
     player): the ghost takes the element and the video fades out playing,
     its volume coming down with it (the Programa's is muted anyway);
   - **Mostrar o vídeo:** the screen it covers fades out over the video,
@@ -719,8 +723,8 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   on** in Settings (`electron/network.cjs`; Windows asks for firewall
   permission the first time). It is a separate server from the loopback one.
 - It serves `index.html` only for `/` and the network screens
-  (`NETWORK_SCREENS`: Letras, Palco, Vídeo, Material bíblico, Anúncios, Saída
-  configurada), injecting `window.keryxLan = true`. Operator pages get a 404.
+  (`NETWORK_SCREENS`: Projeção, Letras, Palco, Vídeo, Avisos, Pastor,
+  Transmissão), injecting `window.keryxLan = true`. Operator pages get a 404.
   Assets and media are served; nothing outside `dist/` and `media/`.
 - `/api/db` is read-only and answers only the rows the screens' pages draw
   from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,
@@ -740,10 +744,10 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
 - In the browser, `src/api/backends/network.js` gives the desktop adapter the
   same bridge shape over HTTP/SSE, so pages are unchanged; `App.jsx` routes a
   network screen to the screen pages and a picker (`NetworkHome`).
-- `StageView` now follows the live `LyricSync` when it has no operator
-  window; `PastorView` (fed by `ProjectionState`, which nothing writes),
-  `Projection`, `CommunicationProjection` and `BannerProjection` (fed only by
-  `postMessage`) are not offered on the network until the live-state engine.
+- Every screen page renders the live state (`GET /api/live`, then the
+  `live` events of `/api/events`), `Projection`, `PastorView` and
+  `CommunicationProjection` included; none follows `LyricSync` or
+  `postMessage`.
 - QR codes and copied screen links use the network address
   (`useLanBaseUrl`); with network screens off they say how to turn them on.
 - The smoke run opens plain browser windows against the LAN server and checks
@@ -768,7 +772,7 @@ Original plan, for reference:
 
 - **Backups** (`electron/backup.cjs`): `VACUUM INTO` a consistent copy of
   `keryx.db` on launch and on close, one file per day
-  (`keryx-YYYY-MM-DD.db`), the newest 14 kept, written under a temporary name
+  (`keryx-YYYY-MM-DD-<pc_id>.db`), this computer's newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
   than skipping. **Which copies go and where** (2026-12-22): this computer's
@@ -835,8 +839,8 @@ Original plan, for reference:
   bar (MB, speed, time left): opened by "Atualizar agora", or by itself when
   auto is on and an update turns up in the first 3 minutes after opening.
   Installing (a silent `quitAndInstall`, about 30 s with the outputs closed)
-  is the console's call, never the main process's: with nothing on air it
-  counts down 5 s (Cancelar stops it), with something on air it waits for
+  is the console's call, never the main process's: with nothing on air and
+  no page unsaved it counts down 5 s (Cancelar stops it), with something on air it waits for
   "Instalar mesmo assim". Rules in `src/lib/console/updates.js` (tested).
 - **Notifications** (`electron/notifications.cjs`, tested): the console's
   bell, red dot while unread, kept in settings.json (30 at most, one per
@@ -1254,7 +1258,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      a backup); once the write returns it is confirmed (`out.whole`, as
      ranges) and only then is the outbox pruned. A number kept and never
      confirmed (KERYX closed mid-write, Drive locked the file) is removed
-     at the next pass and its entries go again; it never counts as whole.
+     at the next pass and its entries go again, unless it is there whole:
+     then it is confirmed and stays.
      **A burst is one object**: the outbox waits until its first entry has
      waited 20 s (`writeWaitMs`), or a batch is full, or the pass is asked
      to flush (Sincronizar agora, a join, leaving: `pass({ flush: true })`);
@@ -1470,8 +1475,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     entrada no navegador, the account (Andamento, Espaço da conta,
     Dispositivos conectados with Desconectar…), its problems on top, and
     the migration banner for a computer that synced by the folder. The
-    status adds `waiting` (the outbox) and `arriving` (the file coming
-    down) and `googleStatus().quota.mine` (the hidden folder's bytes).
+    status adds `waiting` (the outbox and the files still to go up) and
+    `arriving` (the file coming down) and `googleStatus().quota.mine` (the hidden folder's bytes).
 11. **The folder mode goes (2026-10-27, PR 4; the plan's "migração sem
     volta", merged only after the owner's test on two real PCs):**
     - Gone: the `folder` adapter (`syncStore/folder.cjs`), the church's
@@ -1522,7 +1527,14 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          row keeps its date (`updated_date` too), only those columns move.
          Before, the whole row went with a new date and undid a rename or a
          cut made elsewhere moments before. They go with their file
-         (`READ_FROM`): where the file was swapped, the old file's still loses.
+         (`READ_FROM`): the row shows the newest read from the file it has,
+         whoever knew it. What its other files gave is kept in `_read` and rides
+         in its lines (`versions.read` = `{ <file>: { <column>: [value, at, pc] } }`),
+         for a later edit made on an older copy brings the old file back, and its
+         still with it, on every computer and in whatever order the lines arrive;
+         the engine then owes or waits for that still's file (`noteBrought`).
+         A swap made here says these columns of the new file. A deleted row
+         keeps its own there too, until its tombstone is pruned.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is
@@ -1612,7 +1624,7 @@ development time, not calendar time.
 | 2 | Outputs | **Done** (opening at launch came with phase 6, section 3). Display placement of the windows pages open, hot-plug re-placement, "Telas e saídas" settings, identify, test/close | 2–3 days |
 | 3 | Media + Bible | **Done** (thumbnails skipped, Bibles installed rather than bundled; sections 4–5). Media library on disk, offline verse lookup and search, bundled backgrounds and logo | 2–3 days |
 | 4 | Ship it | **Built.** Backups, export/import, updater (off until a release repo exists), unsigned NSIS installer, logs and diagnostics. Not yet done: install on the booth PC and run a service with it | 2 days |
-| 5 | Network screens | **Built.** LAN server (off until enabled), screen routes only, read-only API, PIN, QR code in Settings, auto-reconnect, StageView fed from the database | 2–3 days |
+| 5 | Network screens | **Built.** LAN server (off until enabled), screen routes only, read-only API, PIN, QR code in Settings, auto-reconnect, StageView fed from the live state | 2–3 days |
 | 6 | Redesign | Live-state projection engine (section 2; engine and outputs built), one control module, then the UI/UX work | separate plan |
 
 Phases 1 and 2 are the risk; after them, nothing depends on the internet.

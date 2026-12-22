@@ -168,7 +168,9 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         const c = settings.get(KEY, null);
         return c && typeof c === "object" ? c : {};
     };
-    const save = (next) => settings.set(KEY, next && Object.keys(next).length ? next : null);
+    // `by`: "set" throws when the disk refuses it (settings.cjs), for what the
+    // operator asked; "keep" never does, for what the passes and the start write.
+    const save = (next, by = "set") => settings[by](KEY, next && Object.keys(next).length ? next : null);
     const onDrive = () => config().store === "drive" && Boolean(google);
 
     // The store in use, made again when the account changes (another account
@@ -352,10 +354,26 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
+    // The church's active culto, activated on one computer while another
+    // deleted it: the pointer goes, as when it is deleted in the planner. The
+    // consoles see that it is gone and show the shared Setlist; the Pastor and
+    // the Palco cannot look a culto up, and listed an empty one. Only one known
+    // to be deleted: one merely not here may still be on its way.
+    function dropDeletedCulto() {
+        try {
+            const id = store.call("User", "get", ["local"]).active_service_id;
+            if (!id || store.call("Service", "filter", [{ id }]).length) return;
+            if (store.tombstones().some((t) => t.entity === "Service" && t.id === id)) store.call("User", "update", ["local", { active_service_id: "" }]);
+        } catch (err) {
+            log(`[keryx-sync] culto ativo: ${err.message}`);
+        }
+    }
+
     // done: the pass read everything (what it wrote may have been refused).
     function onStatus(state, done) {
         if (state.state === "ok") checkDuplicates();
         if (done) {
+            dropDeletedCulto();
             bellNewer(state);
             since.sent += state.sent || 0;
             for (const k of ["applied", "skipped", "failed"]) since[k] += state.received?.[k] || 0;
@@ -441,10 +459,12 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
                 alone = !(await where.list("computers/")).some((o) => !o.name.toLowerCase().includes(me));
             } catch { /* unknown: said as new */ }
         }
+        // keep: a throw here left the key in memory and nothing sent, and the
+        // next pass took this computer for one that already had joined.
         save({
             ...config(),
             drive: { email, id: got.id, key: protect.seal(got.key.toString("hex")), joinedAt: now().toISOString(), accountNew: alone },
-        });
+        }, "keep");
         forgetPairing();
         watchDuplicates = now().getTime();
         store.setRecording(true);
@@ -564,7 +584,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             body: "Entre com a conta da igreja em Configurações › Sincronização. Até entrar, este computador não sincroniza com os outros.",
             action: "settings:sincronizacao",
         });
-        save({ ...cur, googleNoticed: true });
+        save({ ...cur, googleNoticed: true }, "keep");
     }
 
     // Google's sign-in, then this computer on Drive with the account's key
@@ -651,22 +671,35 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         // (the store stays chosen) until someone enters again.
         googleSignOut: async () => {
             if (!google) throw fail("O Google Drive não está disponível nesta versão.", 404);
-            const out = await google.signOut();
-            driveStore = null;
-            settings.set(UPLOADS_KEY, null);
-            // A readmit still pending belonged to that sign-in.
-            readmitPending = null;
-            if (onDrive()) await engine.pass({ files: false });
+            let out;
+            // The disk refusing it (googleAuth.cjs): out all the same, then said.
+            try { out = await google.signOut(); } finally {
+                driveStore = null;
+                settings.keep(UPLOADS_KEY, null);
+                // A readmit still pending belonged to that sign-in.
+                readmitPending = null;
+                if (onDrive()) await engine.pass({ files: false });
+            }
             return { ...status(), revoked: out.revoked };
         },
         // Sair da sincronização: this computer stops; nothing is deleted
         // here or in the account, and the others keep what it sent.
         leave: async () => {
-            save(null);
-            settings.set(UPLOADS_KEY, null);
+            let refused = null;
+            try { save(null); } catch (err) {
+                // Settings read only inside this save still sync: nothing done.
+                if (config().store) throw err;
+                refused = err;
+            }
+            settings.keep(UPLOADS_KEY, null);
             forgetPairing();
-            store.setRecording(false);
-            store.pruneOutbox(Number.MAX_SAFE_INTEGER);
+            // The changes are let go only with the leaving on the disk: KERYX
+            // opened again before that, or the file read late, still syncs,
+            // and one dropped here would never reach the others.
+            if (!refused) {
+                store.setRecording(false);
+                store.pruneOutbox(Number.MAX_SAFE_INTEGER);
+            }
             await engine.pass({ flush: true, files: false });
             if (dismiss) {
                 dismiss(BELL);
@@ -676,6 +709,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
             belled = null;
             fullTold = false;
             diskTold = false;
+            if (refused) throw refused;
             return status();
         },
     };

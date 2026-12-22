@@ -91,3 +91,21 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - **A quarta rodada ainda achou 49 defeitos.** A busca parou no limite combinado de quatro rodadas, não por ter secado: há mais a achar, sobretudo em combinações raras.
 - **Nenhum achado foi derrubado na conferência**, só dois ficaram sem prova. Quem procurou já tinha ordem de trazer só o que provasse, mas uma conta tão limpa pede cuidado. Por isso cada correção volta a conferir o defeito antes de mexer no código, e o que se mostrar errado é fechado no registro com a prova.
 - **Os dados eram de exemplo**, com poucas músicas. O peso de uma biblioteca grande foi calculado, não medido.
+
+## 6. O que já foi feito (22/12)
+
+**A primeira leva está no master: 255 achados corrigidos em 22 grupos**, cada um corrigido por um agente e revisado por outro, juntados em quatro frentes e revisados de novo juntos.
+
+| PR | Frente |
+|---|---|
+| #546 | dados, sincronização, rede e GERAR |
+| #547 | o que a igreja vê e ouve |
+| #548 | músicas e Bíblia |
+| #549 | console e celular |
+
+- **Um achado caiu ao ser medido:** as letras L e R do player parado não estão cortadas (DEZ-459).
+- **As regras novas** ficaram em `docs/invariants.md`, conferidas uma a uma no código, e o `CLAUDE.md` foi corrigido onde a auditoria o deixou errado.
+- **As marcas do dono:** 35 pontos do mockup, todas A, menos 22 B (uma música com marcas toca o vídeo só com o som, como hoje) e 26 B (cada computador com a sua versão da Bíblia). Depois, 36 A e 37 A, sobre os alertas com onda; a 36 já entrou (#550).
+- **Duas versões (ponto 1 A):** a 0.2.39 leva os graves e os vizinhos; a segunda leva de correções e as marcas vão na 0.2.40.
+
+**Os graves que faltavam (#552):** o vídeo que não abre (FUNC-003), os Próximos do Pastor e do Palco (DEZ-235), a Biblioteca com muitas músicas (PERF-001), e três que os revisores da primeira leva acharam fora do registro: a capa diferente em dois computadores (EXT-005), a resposta ao GERAR e as portas do celular com o disco recusando gravar (EXT-002, EXT-003). Entraram junto o Desfazer durante o fade do Fim (EXT-001, 004 e 006).

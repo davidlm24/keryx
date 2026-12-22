@@ -20,7 +20,10 @@ const CONFIG = {
 
 function memorySettings() {
     const data = {};
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    const keep = (k, v) => { data[k] = v; };
+    // As settings.cjs: refused by the disk, the value is in memory all the same.
+    const made = { data, refuses: false, get: (k, d) => (data[k] === undefined ? d : data[k]), keep, set: (k, v) => { keep(k, v); if (made.refuses) throw new Error("EPERM: operation not permitted, rename"); } };
+    return made;
 }
 
 const protection = (available = true) => sealWith({
@@ -382,4 +385,24 @@ test("emailOf: only this client's, only a verified address", () => {
     assert.equal(emailOf(idToken({ aud: "outro", email: "a@b.c" }), CONFIG.clientId), null);
     assert.equal(emailOf(idToken({ aud: CONFIG.clientId, email: "a@b.c", email_verified: false }), CONFIG.clientId), null);
     assert.equal(emailOf("lixo", CONFIG.clientId), null);
+});
+
+test("a disk that refuses settings.json: Sair still forgets here and revokes at Google, then says it (EXT-003)", async () => {
+    const { a, settings, google } = auth();
+    await a.signIn();
+    settings.refuses = true;
+    await assert.rejects(a.signOut(), /EPERM/);
+    assert.equal(a.status().signedIn, false);
+    assert.equal(google.calls.filter((c) => c.url === CONFIG.revokeUrl).length, 1);
+    await assert.rejects(a.accessToken(), { code: "auth" });
+});
+
+test("a disk that refuses settings.json: an entry Google refused still asks to enter again (EXT-002)", async () => {
+    const { a, settings, google, advance } = auth();
+    await a.signIn();
+    settings.refuses = true;
+    advance(2 * 3600 * 1000);
+    google.next(400, { error: "invalid_grant" });
+    await assert.rejects(a.accessToken(), { code: "auth", message: /Entre de novo/ });
+    assert.equal(a.status().refused, true);
 });

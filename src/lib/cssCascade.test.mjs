@@ -223,6 +223,23 @@ test("the slide's state ring survives a resting pointer while the keys walk", ()
     }
 });
 
+// PERF-001: a row of the Biblioteca not drawn yet has the height its lines
+// will have; taken at two lines, a library of imported songs (no key, no
+// length) shrank by a fifth as it was scrolled.
+test("a row of the Biblioteca off screen is as tall as it will be, in both densities", () => {
+    assert.match(jsx("Library"), /className=\{`\$\{className\} \$\{meta \? "" : "lib-line"\}`\}/);
+    assert.equal(jsx("Library").match(/className="kx-acts-list lib-list"/g)?.length, 2, "Letras and the media tabs");
+    for (const [density, two] of [["is-compact", "auto 40px"], ["is-comfortable", "auto 46px"]]) {
+        const list = inside("html", `div.kx.console.${density}`, "div.kx-acts-list.lib-list");
+        assert.equal(won(elem("div.kx-row", list), "content-visibility"), "auto");
+        assert.equal(won(elem("div.kx-row", list), "contain-intrinsic-size"), two);
+        assert.equal(won(elem("div.kx-row.lib-line", list), "contain-intrinsic-size"), "auto 0px");
+        assert.match(won(elem("div.kx-row.lib-line", list), "min-height"), /^var\(--row/);
+    }
+    // The Setlist's rows stay whole: they are sorted by their heights.
+    assert.equal(won(elem("div.kx-row", inside(...CONSOLE, "div.rund.kx-acts-list")), "content-visibility"), undefined);
+});
+
 // DEZ-460: a closed group's title is read before its summary: the summary
 // takes only the room the title and the actions leave.
 test("a group's summary never takes room from its title", () => {

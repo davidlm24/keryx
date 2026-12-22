@@ -20,7 +20,9 @@ test("splash: centred in the console's box, never larger than it", () => {
 });
 
 test("splash: the steps move forward, in pt-BR, ending before the console", () => {
-    const order = ["data", "backup", "live", "network", "sync", "console"];
+    // The order main.cjs runs them in (the opening backup waits for the outputs, 2026-11-30): out of it, the bar goes back.
+    const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
+    const order = [...main.matchAll(/splash\.step\("(\w+)"\)/g)].map((m) => m[1]);
     assert.deepEqual(Object.keys(STEPS), order);
     let last = 0;
     for (const id of order) {

@@ -75,7 +75,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
     const setCursor = (at) => {
         const c = cfg();
         if (!at || !c.device || (c.msgCursor && c.msgCursor >= at)) return;
-        settings.set("gerar", { ...c, msgCursor: at });
+        settings.keep("gerar", { ...c, msgCursor: at }); // never throws: the pass goes on (EXT-002)
     };
     const wanted = () => {
         const s = link.status();

@@ -104,7 +104,7 @@
 .console .topbar .tb-alert-act { height: 20px; padding: 0 var(--space-2); border-radius: var(--radius-round); background: var(--st); color: var(--st-on); font-weight: 600; }
 .console .topbar .tb-alert-act:hover { background: color-mix(in srgb, var(--st) 85%, var(--fg-1)); }
 .console .topbar .tb-alert-act:active { background: color-mix(in srgb, var(--st) 85%, var(--bg-0)); }
-.console .topbar .tb-alert-wave { position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px var(--st); opacity: 0; pointer-events: none; animation: kx-toast-wave calc(var(--dur-fold) * 9) linear 3 both; }
+.console .topbar .tb-alert-wave { position: absolute; inset: 0; border-radius: inherit; outline: 2px solid var(--st); outline-offset: -1px; opacity: 0; pointer-events: none; animation: kx-toast-wave calc(var(--dur-fold) * 9) ease-out 3 both; }
 .console .topbar .tb-alert-wave.is-2 { animation-delay: calc(var(--dur-fold) * 2); }
 @media (prefers-reduced-motion: reduce) { .console .topbar .tb-alert-wave { display: none; } }
 /* Narrow: the glyph and the button stay, the title goes to the tooltip. */
@@ -1342,6 +1342,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .lib-folder-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .console .lib-folder-c { flex: none; font-weight: 400; white-space: nowrap; }
 .console .kx-row.in-folder { padding-left: calc(var(--space-2) + 20px); }
+/* Only the rows in view are laid out and painted (PERF-001: a church's
+   thousand songs); the height is what one off screen is taken to have (two
+   lines), then the one it had. A song with nothing under its title is as
+   tall as its min-height: imported songs have neither key nor length, and at
+   two lines each the scrollbar ran ahead of the hand. Nothing looks different. */
+.console .lib-list > .kx-row { content-visibility: auto; contain-intrinsic-size: auto 40px; }
+.console.is-comfortable .lib-list > .kx-row { contain-intrinsic-size: auto 46px; }
+.console .lib-list > .kx-row.lib-line { contain-intrinsic-size: auto 0px; }
 .console .addmenu { position: relative; flex: none; }
 /* A row holding a control (AddMenu's node) wraps rather than run wide. */
 .console .addmenu-row { flex-wrap: wrap; height: auto; min-height: var(--control-sm); }

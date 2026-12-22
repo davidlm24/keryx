@@ -17,8 +17,10 @@ const CONFIG = { configured: true, url: "https://gerar.example", anonKey: "anon-
 
 function memorySettings() {
     const data = {};
-    const set = (k, v) => { if (v === null) delete data[k]; else data[k] = v; };
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set, keep: set };
+    const keep = (k, v) => { if (v === null) delete data[k]; else data[k] = v; };
+    // As settings.cjs: refused by the disk, the value is in memory all the same.
+    const made = { data, refuses: false, get: (k, d) => (data[k] === undefined ? d : data[k]), keep, set: (k, v) => { keep(k, v); if (made.refuses) throw new Error("EPERM: operation not permitted, rename"); } };
+    return made;
 }
 const protection = (available = true) => sealWith({
     isEncryptionAvailable: () => available,
@@ -482,4 +484,63 @@ test("a PC with the clock slow never uses a token the GERAR already ended (a dow
     t.tick(10 * 60_000 + 30_000); // ended there 30 s ago; by this PC's own clock it has 2 min 30 s more
     assert.equal(await t.link.token(), jwt(2e9));
     assert.deepEqual(t.g.calls.map((c) => c.kind), ["link", "refresh"]);
+});
+
+test("a disk that refuses settings.json never costs the session: renewed, on, and precisa de você said once (EXT-002)", async () => {
+    const t = make({
+        link: [LINKED(1_700_000_100)],
+        refresh: [{ status: 200, body: { access_token: jwt(2e9), refresh_token: "r2", expires_in: 3600 } }],
+        touch_keryx_device: [{ status: 200, body: "2026-11-18T19:00:00Z" }, { status: 403, body: { code: "42501", message: "Dispositivo KERYX não autorizado" } }],
+    });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.settings.refuses = true;
+    t.tick(200_000);
+    await t.timers.fire();
+    assert.deepEqual(t.g.calls.map((c) => c.kind), ["link", "refresh", "touch_keryx_device"]);
+    assert.equal(t.link.status().state, "on");
+    assert.equal(t.link.status().lastSeen, "2026-11-18T19:00:00Z");
+    assert.equal(t.protect.open(t.settings.data.gerar.refresh), "r2");
+    await t.timers.fire();
+    assert.equal(t.link.status().state, "needs");
+    assert.equal(t.bell.length, 1);
+    assert.equal(t.settings.data.gerar.noticed, true);
+});
+
+test("the code is spent once the GERAR takes it: a disk that refuses the session still connects, and says it (EXT-002)", async () => {
+    const t = make({ link: [LINKED()] });
+    t.settings.refuses = true;
+    await assert.rejects(t.link.ops.link({ code: "K7M-4QX" }), /EPERM/);
+    const s = t.link.status();
+    assert.equal(s.state, "on");
+    assert.equal(s.device.name, "PC do som");
+    assert.equal(t.timers.next().ms, TOUCH_MS);
+});
+
+test("the settings file read only as the code is taken: connected over what it held, with nothing to try again (EXT-002)", async () => {
+    const t = make({ link: [LINKED()] });
+    // As settings.cjs: the first save reads the file, whose values win, and says so.
+    const { set } = t.settings;
+    t.settings.set = (k) => {
+        t.settings.set = set;
+        t.settings.data[k] = { device: { id: "old", name: "PC antigo" }, refresh: "old", needs: "revoked", msgCursor: "2026-11-18T18:00:00Z" };
+        throw Object.assign(new Error("Os ajustes deste computador só foram lidos agora. Confira e tente de novo."), { status: 503 });
+    };
+    const s = await t.link.ops.link({ code: "K7M-4QX" });
+    assert.deepEqual([s.state, s.device.name], ["on", "PC do som"]);
+    assert.equal(t.settings.data.gerar.msgCursor, "2026-11-18T18:00:00Z", "where the chat was read up to stays");
+    assert.equal(t.settings.data.gerar.needs, undefined);
+});
+
+test("Desconectar and Receber, with a disk that refuses them: done here, then the error (EXT-002)", async () => {
+    const t = make({ link: [LINKED()] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.settings.refuses = true;
+    const told = [];
+    const heard = createGerarLink({ settings: t.settings, protect: t.protect, config: CONFIG, fetchImpl: t.g.fetchImpl, timers: t.timers, log: () => {}, onStatus: (s) => told.push([s.state, s.receive]) });
+    assert.throws(() => heard.ops.setReceive({ on: false }), /EPERM/);
+    assert.deepEqual(told.at(-1), ["offline", false], "the search for pedidos hears it, and stops");
+    assert.throws(() => heard.ops.forget(), /EPERM/);
+    assert.equal(heard.status().state, "off");
+    assert.equal(heard.status().device, null);
+    assert.equal(told.at(-1)[0], "off");
 });

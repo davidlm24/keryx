@@ -67,7 +67,8 @@ function usePeek() {
         };
     }, [peek, hide]);
     useEffect(() => () => clearTimeout(timer.current), []);
-    const rowProps = (m) => {
+    // The same function at every render: MediaRow asks for it as a prop.
+    const rowProps = useCallback((m) => {
         const src = peekOf(m);
         if (!src) return {};
         return {
@@ -84,7 +85,7 @@ function usePeek() {
                 if (shown.current) timer.current = setTimeout(hide, PEEK_HANDOVER_MS);
             },
         };
-    };
+    }, [hide]);
     return { peek, rowProps };
 }
 
@@ -139,6 +140,66 @@ function FolderHead({ folder, tab, open, onToggle }) {
     );
 }
 
+// The rows are drawn again only when something they show changed (React.memo,
+// audit PERF-001: a slide, a volume step or a toast drew the whole library
+// again, slides and all). So every prop is a row of the data, a word or a
+// yes/no, and what a row does is asked of `acts` (a ref the Biblioteca writes
+// at each render) as it is done, never of the render the row was drawn in.
+const SongRow = React.memo(function SongRow({ s, acts, state, marked, picking, className, playback, duplicate, syncing, showArtist, showKey, showLength, dbl, canEdit, canAdd }) {
+    const r = songRow(s, { duplicate, syncing, showArtist, showKey, showLength, tagged: Boolean(state) });
+    const meta = [playbackSummary(s), r.meta].filter(Boolean).join(" · ");
+    return (
+        <Row
+            className={`${className} ${meta ? "" : "lib-line"}`}
+            title={s.title}
+            tip={[r.tip, playbackSummary(s), playback].filter(Boolean).join(" · ")}
+            meta={meta}
+            state={`${state} ${marked ? "is-marked" : ""}`}
+            lead={picking ? <RowMark /> : null}
+            onClick={(e) => acts.current.click(s, e)}
+            onDoubleClick={dbl ? () => acts.current.go(s) : undefined}
+            onContextMenu={(e) => acts.current.menu(s, e)}
+            dragProps={dragProps(() => acts.current.stage(s), s.duration ? mmss(s.duration) : "", () => acts.current.many(s))}
+            actions={<>
+                <IconBtn name="star" small on={s.is_favorite} title={s.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label={`Favorita: ${s.title}`} onClick={(e) => { e.stopPropagation(); acts.current.fav(s); }} />
+                {canEdit && <Btn onClick={(e) => { e.stopPropagation(); acts.current.edit(s); }} title="Abrir no editor de música" aria-label={`Editar ${s.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
+                {canAdd && <Btn onClick={(e) => { e.stopPropagation(); acts.current.add(s); }} title="Adicionar à setlist" aria-label={`Adicionar ${s.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
+            </>}
+        >
+            {r.badges.length > 0 && <span className="lib-badges">{r.badges.map((b) => <span key={b.id} className={`lib-badge ${b.warn ? "is-warn" : ""}`} title={b.label} aria-label={b.label} role="img"><Icon name={b.icon} size={12} /></span>)}</span>}
+        </Row>
+    );
+});
+
+// `songs`: the library (the lyrics that use the file); `job`: its download.
+const MediaRow = React.memo(function MediaRow({ m, songs, job, acts, state, marked, picking, className, dbl, canEdit, canAdd, peekProps }) {
+    const linked = syncedSongsForMedia(m, songs);
+    const jobLine = jobMeta(job);
+    return (
+        <Row
+            className={className}
+            icon={mediaIcon(m)}
+            title={m.title}
+            tip={takesTip(m) ? `${m.title} · ${takesTip(m)}` : undefined}
+            meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), takesCount(m), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
+            metaClass={job?.phase === "failed" || (!jobLine && m.missing && !m.syncing) ? "kx-warn" : ""}
+            state={`${state} ${marked ? "is-marked" : ""}`}
+            lead={picking ? <RowMark /> : null}
+            onClick={(e) => acts.current.click(m, e)}
+            onDoubleClick={dbl ? () => acts.current.go(m) : undefined}
+            onContextMenu={(e) => acts.current.menu(m, e)}
+            dragProps={dragProps(() => acts.current.stage(m), m.duration ? mmss(m.duration) : "", () => acts.current.many(m))}
+            {...peekProps(m)}
+            item
+            actions={(m.type === "video" || canAdd || canEdit) && <>
+                {m.type === "video" && <Btn onClick={(e) => { e.stopPropagation(); acts.current.toVideo(m); }} title="Pôr na prévia para as telas de vídeo" aria-label={`${m.title}: pôr na prévia para as telas de vídeo`}><span className="kx-act-i"><Icon name="tv" /></span><span className="kx-act-l">Telas de vídeo</span></Btn>}
+                {canAdd && <Btn onClick={(e) => { e.stopPropagation(); acts.current.add(m); }} title="Adicionar à setlist" aria-label={`Adicionar ${m.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
+                {canEdit && <Btn onClick={(e) => { e.stopPropagation(); acts.current.edit(m); }} title="Editar: o nome, o corte e a letra" aria-label={`Editar ${m.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
+            </>}
+        >{m.type === "pdf" && <PagesBar id={m.id} />}{jobFraction(job) != null && <RowBar value={jobFraction(job)} />}</Row>
+    );
+});
+
 const NONE = [];
 const NO_OPEN = {};
 // The Biblioteca is songs and media only (owner 2026-11-09): the avisos and
@@ -149,6 +210,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const [q, setQ] = useState("");
     const [favOnly, setFavOnly] = useState(false);
     const { peek, rowProps } = usePeek();
+    const acts = useRef(null); // what the rows do (SongRow, MediaRow)
     const ql = q.trim().toLowerCase();
     const airId = liveStageId(c.cur);
     const prevId = c.prev?.id;
@@ -233,12 +295,6 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
             : { entity: "Media", kind: "media", nameOf: (m) => m.title || "sem título", text: rows.length === 1 ? "O arquivo continua na pasta de mídia do computador." : "Os arquivos continuam na pasta de mídia do computador." };
         return deleteSeveral({ confirm, say: c.say, rows, ...spec }).catch((err) => c.say(err?.message || "Não foi possível excluir."));
     };
-    // A row's click: a selection click marks (and prepares nothing); a
-    // plain one clears what was marked and prepares, as always.
-    const rowClick = (id, prepare) => (e) => { if (!ms.click(id, e)) prepare(); };
-    const rowGo = (go) => onGo && (() => { if (!ms.picking) go(); });
-    const marked = (id) => (ms.has(id) ? "is-marked" : "");
-    const mark = ms.picking ? <RowMark /> : null;
     // The right click on a marked row, with several marked: it acts on all.
     const rowMenu = (id, single) => (e) => {
         if (picked.length > 1 && ms.has(id)) {
@@ -255,9 +311,56 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const listKeys = ms.keysFor(listBox, (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) }));
     const exportRows = (rows) => exportItems(tab === "letras" ? "songs" : "media", rows);
     const openItem = menuItem("abrirPacote", { onClick: () => openPackage() });
-    // Dragging a marked row with others marked takes them all (Rodada O2).
     const stageOfRow = tab === "letras" ? (s) => stageFromSong(s, {}, data.themes) : (m) => stageFromMedia(m, { songs: data.songs, themes: data.themes });
-    const dragOf = (id, stage, time) => dragProps(stage, time, () => (picked.length > 1 && ms.has(id) ? picked.map(stageOfRow) : null));
+    // The right click of one row.
+    const songMenu = (s) => rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
+        menuItem("porNaPrevia", { onSelect: () => onPrepare(stageOfRow(s)) }),
+        onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
+        onEditSong && menuItem("editar", { label: "Editar letra", onSelect: () => onEditSong(s.id) }),
+        onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(s.id, { sync: true }) },
+        menuItem("exportarVideo", { title: exportVideo.block(s) || undefined, onSelect: () => exportVideo.open(s) }),
+        menuItem(s.is_favorite ? "tirarDosFavoritos" : "favoritar", { onSelect: () => toggleFav(s) }),
+        dupIds?.has(s.id) && onDuplicates && { label: "Ver as repetidas…", icon: "copy", onSelect: onDuplicates },
+        menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(s.id) }),
+        menuItem("exportar", { onSelect: () => exportRows([s]) }),
+        menuItem("excluir", { onSelect: () => removeRows([s]) }),
+        onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageOfRow(s)) }),
+    ] }));
+    const mediaMenu = (m) => rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
+        menuItem("porNaPrevia", { onSelect: () => onPrepare(stageOfRow(m)) }),
+        m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },
+        // Só o som, and Esc leaves it playing (owner 2026-12-01).
+        onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
+        canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageOfRow(m)) }),
+        onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
+        // A video or an audio: Editar vídeo, its one window (name, cut, lyric;
+        // owner 2026-12-07). A picture or a PDF: the Mídia with it chosen.
+        onEditMedia && editsInWindow(m) ? menuItem("editar", { onSelect: () => onEditMedia(m.id) })
+            : onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${m.id}`) }),
+        isYouTubeRow(m) && menuItem("baixarParaMidia", { onSelect: () => downloadToMedia(m, { askText, say: c.say }) }),
+        menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(m.id) }),
+        menuItem("exportar", { onSelect: () => exportRows([m]) }),
+        menuItem("excluir", { onSelect: () => removeRows([m]) }),
+        onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageOfRow(m)) }),
+    ] }));
+    // What the rows do, always this render's (they keep only the ref).
+    acts.current = {
+        stage: stageOfRow,
+        // A selection click marks (and prepares nothing); a plain one clears
+        // what was marked and prepares, as always.
+        click: (row, e) => { if (!ms.click(row.id, e)) onPrepare(stageOfRow(row)); },
+        go: (row) => { if (!ms.picking) onGo(stageOfRow(row)); },
+        menu: (row, e) => (tab === "letras" ? songMenu : mediaMenu)(row)(e),
+        // Dragging a marked row with others marked takes them all (Rodada O2).
+        many: (row) => (picked.length > 1 && ms.has(row.id) ? picked.map(stageOfRow) : null),
+        fav: toggleFav,
+        edit: (row) => (tab === "letras" ? onEditSong : onEditMedia)(row.id),
+        add: (row) => (tab === "letras" ? onAddSong(row) : onAddStage(stageOfRow(row))),
+        toVideo: (m) => onPrepare(stageFromMedia(m, { toVideo: true })),
+    };
+    const dbl = Boolean(onGo) && dblSends();
+    // The file each song names, for its tooltip.
+    const mediaTitles = useMemo(() => new Map([...data.media].reverse().map((m) => [m.file_url, m.title])), [data.media]);
     const addItems = tab === "letras"
         ? [
             menuItem("novaMusica", { onClick: () => onEditSong?.("new") }),
@@ -307,46 +410,18 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
             {tab === "letras" && (() => {
                 const songs = songsShown;
                 return (
-                    <div ref={listBox} className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                    <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                         {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${q}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
                             <span className="lib-empty-actions">
                                 {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
                                 {onLyricsWeb && <Btn small onClick={() => onLyricsWeb()}>Buscar na internet</Btn>}
                             </span></Empty>}
-                        {listOf(songs, (s) => { const r = songRow(s, { duplicate: Boolean(dupIds?.has(s.id)), syncing: Boolean(s.audio_url && pending.has(s.audio_url)), showArtist: songLine.artist === true, showKey: songLine.key !== false, showLength: songLine.length !== false, tagged: Boolean(state(`song:${s.id}`)) }); return (
-                            <Row
-                                key={s.id}
-                                className={inFolder}
-                                title={s.title}
-                                tip={[r.tip, playbackSummary(s), s.audio_url && data.media.find((m) => m.file_url === s.audio_url)?.title].filter(Boolean).join(" · ")}
-                                meta={[playbackSummary(s), r.meta].filter(Boolean).join(" · ")}
-                                state={`${state(`song:${s.id}`)} ${marked(s.id)}`}
-                                lead={mark}
-                                onClick={rowClick(s.id, () => onPrepare(stageFromSong(s, {}, data.themes)))}
-                                onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromSong(s, {}, data.themes)))}
-                                onContextMenu={rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
-                                    menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromSong(s, {}, data.themes)) }),
-                                    onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
-                                    onEditSong && menuItem("editar", { label: "Editar letra", onSelect: () => onEditSong(s.id) }),
-                                    onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(s.id, { sync: true }) },
-                                    menuItem("exportarVideo", { title: exportVideo.block(s) || undefined, onSelect: () => exportVideo.open(s) }),
-                                    menuItem(s.is_favorite ? "tirarDosFavoritos" : "favoritar", { onSelect: () => toggleFav(s) }),
-                                    dupIds?.has(s.id) && onDuplicates && { label: "Ver as repetidas…", icon: "copy", onSelect: onDuplicates },
-                                    menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(s.id) }),
-                                    menuItem("exportar", { onSelect: () => exportRows([s]) }),
-                                    menuItem("excluir", { onSelect: () => removeRows([s]) }),
-                                    onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageFromSong(s, {}, data.themes)) }),
-                                ] }))}
-                                dragProps={dragOf(s.id, stageFromSong(s, {}, data.themes), s.duration ? mmss(s.duration) : "")}
-                                actions={<>
-                                    <IconBtn name="star" small on={s.is_favorite} title={s.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label={`Favorita: ${s.title}`} onClick={(e) => { e.stopPropagation(); toggleFav(s); }} />
-                                    {onEditSong && <Btn onClick={(e) => { e.stopPropagation(); onEditSong(s.id); }} title="Abrir no editor de música" aria-label={`Editar ${s.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
-                                    {onAddSong && <Btn onClick={(e) => { e.stopPropagation(); onAddSong(s); }} title="Adicionar à setlist" aria-label={`Adicionar ${s.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
-                                </>}
-                            >
-                                {r.badges.length > 0 && <span className="lib-badges">{r.badges.map((b) => <span key={b.id} className={`lib-badge ${b.warn ? "is-warn" : ""}`} title={b.label} aria-label={b.label} role="img"><Icon name={b.icon} size={12} /></span>)}</span>}
-                            </Row>
-                        ); })}
+                        {listOf(songs, (s) => (
+                            <SongRow key={s.id} s={s} acts={acts} className={inFolder} state={state(`song:${s.id}`)} marked={ms.has(s.id)} picking={ms.picking}
+                                playback={(s.audio_url && mediaTitles.get(s.audio_url)) || ""} duplicate={Boolean(dupIds?.has(s.id))} syncing={Boolean(s.audio_url && pending.has(s.audio_url))}
+                                showArtist={songLine.artist === true} showKey={songLine.key !== false} showLength={songLine.length !== false}
+                                dbl={dbl} canEdit={Boolean(onEditSong)} canAdd={Boolean(onAddSong)} />
+                        ))}
                     </div>
                 );
             })()}
@@ -358,50 +433,13 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                 const copies = copyingRows(copying, data.media, { kinds: mediaKinds, q: ql });
                 const audios = media.filter((m) => m.type === "audio" && !m.missing);
                 const mediaRow = (m) => {
-                    const job = ytJobs.get(m.id);
                     const linked = syncedSongsForMedia(m, data.songs);
                     const songAir = linked.some((song) => airId === `song:${song.id}`);
                     const songPrev = linked.some((song) => prevId === `song:${song.id}`);
-                    const jobLine = jobMeta(job);
                     return (
-                    <Row
-                        key={m.id}
-                        className={inFolder}
-                        icon={mediaIcon(m)}
-                        title={m.title}
-                        tip={takesTip(m) ? `${m.title} · ${takesTip(m)}` : undefined}
-                        meta={jobLine ? jobLine : m.syncing ? `${MEDIA_LABEL[m.type] || m.type} · Baixando…` : m.missing ? "Arquivo não encontrado · Localizar… na biblioteca" : m.type === "pdf" || m.type === "powerpoint" ? <PagesMeta row={m} kind={m.type === "pdf" ? "PDF" : "PowerPoint"} /> : <>{[MEDIA_LABEL[m.type] || m.type, m.duration && mmss(m.duration), takesCount(m), linked.length === 1 ? `${playbackSummary(linked[0])} · ${linked[0].title || "Sem título"}` : linked.length > 1 ? `${linked.length} letras sincronizadas` : ""].filter(Boolean).join(" · ")}{m.type === "video" && <> <CodecMark row={m} /></>}</>}
-                        metaClass={job?.phase === "failed" || (!jobLine && m.missing && !m.syncing) ? "kx-warn" : ""}
-                        state={`${songAir || c.cur?.audio?.id === m.id ? "is-air" : state(`media:${m.id}`) || (songPrev ? "is-prev" : "")} ${marked(m.id)}`}
-                        lead={mark}
-                        onClick={rowClick(m.id, () => onPrepare(stageFromMedia(m, { songs: data.songs, themes: data.themes })))}
-                        onDoubleClick={!dblSends() ? undefined : rowGo(() => onGo(stageFromMedia(m, { songs: data.songs, themes: data.themes })))}
-                        onContextMenu={rowMenu(m.id, (e) => menu(e, { title: m.title, items: [
-                            menuItem("porNaPrevia", { onSelect: () => onPrepare(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
-                            m.type === "video" && { label: "Pôr na prévia para as telas de vídeo", icon: "tv", onSelect: () => onPrepare(stageFromMedia(m, { toVideo: true })) },
-                            // Só o som, and Esc leaves it playing (owner 2026-12-01).
-                            onGo && !m.missing && !m.syncing && stageAsBed(m) && menuItem("fundoMusical", { onSelect: () => onGo(stageAsBed(m)) }),
-                            canAdd(m) && menuItem("adicionarSetlist", { onSelect: () => onAddStage(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
-                            onOpenMedia && { label: "Abrir a Mídia", icon: "media", onSelect: () => onOpenMedia() },
-                            // A video or an audio: Editar vídeo, its one window (name, cut, lyric;
-                            // owner 2026-12-07). A picture or a PDF: the Mídia with it chosen.
-                            onEditMedia && editsInWindow(m) ? menuItem("editar", { onSelect: () => onEditMedia(m.id) })
-                                : onOpenMedia && menuItem("editar", { onSelect: () => onOpenMedia(`select:${m.id}`) }),
-                            isYouTubeRow(m) && menuItem("baixarParaMidia", { onSelect: () => downloadToMedia(m, { askText, say: c.say }) }),
-                            menuItem("selecionarVarios", { onSelect: () => ms.pickFrom(m.id) }),
-                            menuItem("exportar", { onSelect: () => exportRows([m]) }),
-                            menuItem("excluir", { onSelect: () => removeRows([m]) }),
-                            onGo && menuItem("enviarAoAr", { air: true, onSelect: () => onGo(stageFromMedia(m, { songs: data.songs, themes: data.themes })) }),
-                        ] }))}
-                        dragProps={dragOf(m.id, stageFromMedia(m, { songs: data.songs, themes: data.themes }), m.duration ? mmss(m.duration) : "")}
-                        {...rowProps(m)}
-                        item
-                        actions={(m.type === "video" || canAdd(m) || (onEditMedia && editsInWindow(m))) && <>
-                            {m.type === "video" && <Btn onClick={(e) => { e.stopPropagation(); onPrepare(stageFromMedia(m, { toVideo: true })); }} title="Pôr na prévia para as telas de vídeo" aria-label={`${m.title}: pôr na prévia para as telas de vídeo`}><span className="kx-act-i"><Icon name="tv" /></span><span className="kx-act-l">Telas de vídeo</span></Btn>}
-                            {canAdd(m) && <Btn onClick={(e) => { e.stopPropagation(); onAddStage(stageFromMedia(m, { songs: data.songs, themes: data.themes })); }} title="Adicionar à setlist" aria-label={`Adicionar ${m.title} à setlist`}><span className="kx-act-i"><Icon name="plus" /></span><span className="kx-act-l">Adicionar</span></Btn>}
-                            {onEditMedia && editsInWindow(m) && <Btn onClick={(e) => { e.stopPropagation(); onEditMedia(m.id); }} title="Editar: o nome, o corte e a letra" aria-label={`Editar ${m.title}`}><span className="kx-act-i"><Icon name="edit" /></span><span className="kx-act-l">Editar</span></Btn>}
-                        </>}
-                    >{m.type === "pdf" && <PagesBar id={m.id} />}{jobFraction(job) != null && <RowBar value={jobFraction(job)} />}</Row>
+                        <MediaRow key={m.id} m={m} songs={data.songs} job={ytJobs.get(m.id)} acts={acts} className={inFolder}
+                            state={songAir || c.cur?.audio?.id === m.id ? "is-air" : state(`media:${m.id}`) || (songPrev ? "is-prev" : "")}
+                            marked={ms.has(m.id)} picking={ms.picking} dbl={dbl} canEdit={Boolean(onEditMedia) && editsInWindow(m)} canAdd={canAdd(m)} peekProps={rowProps} />
                     );
                 };
                 return (
@@ -410,7 +448,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         {audios.length > 1 && (
                             <div className="listhead"><span className="kx-section">Áudios <span className="kx-count">· {audios.length}</span></span><span style={{ flex: 1 }} /><Btn small onClick={() => onPrepare(stageFromAudioList(audios))} title="Preparar uma sequência no canal de áudio, sem as letras">Só áudio · todos</Btn></div>
                         )}
-                        <div ref={listBox} className="kx-acts-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
+                        <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
                             {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${q}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
                                 {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}

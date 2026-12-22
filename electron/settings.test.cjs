@@ -173,6 +173,16 @@ test("a file that opens only inside a change: the change goes in when it was mad
     assert.equal(onDisk(file).zoom, 1.25, "the copy said the same as the file");
     fresh.set("lastVersion", "0.2.39");
     assert.equal(onDisk(file).lastVersion, "0.2.39", "the file had nothing under it");
+    // The same for what the program keeps by itself (the GERAR's renewed
+    // session, EXT-002), but for the error.
+    held = true;
+    const kept = createSettings(file, () => {}, slow);
+    const lost = createSettings(file, () => {}, slow);
+    held = false;
+    kept.keep("zoom", 1.5);
+    assert.equal(onDisk(file).zoom, 1.5, "the copy said the same as the file");
+    lost.keep("zoom", 1.1);
+    assert.equal(lost.get("zoom"), 1.5, "what the file holds wins over a change made over something else");
 });
 
 test("the bell says what happened to the settings, once there is something to say", () => {

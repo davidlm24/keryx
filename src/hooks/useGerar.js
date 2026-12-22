@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pushWords } from "@/lib/console/gerarBack";
 
 // The GERAR on this computer (electron/gerarLink.cjs; owner 2026-11-18):
 // its status, asked once and then pushed by the main process on every
@@ -31,12 +32,14 @@ export function useGerar() {
 }
 
 // Something for the GERAR's way back (src/lib/console/gerarBack.js makes the
-// entry; electron/gerarOutbox.cjs keeps and sends it). Quiet, and the console
-// never waits for it. -> whether it is in the queue (false: a computer not
+// entry; electron/gerarOutbox.cjs keeps and sends it). Quiet but for an entry
+// the disk refused to keep (`say`), and the console never waits for it. -> whether it is in the queue (false: a computer not
 // connected to the GERAR keeps nothing).
-export async function pushToGerar(entry) {
+export async function pushToGerar(entry, say = null) {
     const g = typeof window !== "undefined" ? window.keryxDesktop?.gerar : null;
     if (!entry || !g) return false;
     const res = await g.call("push", entry).catch(() => null);
+    const words = pushWords(res?.data);
+    if (words && say) say(words);
     return Boolean(res?.data?.queued);
 }
