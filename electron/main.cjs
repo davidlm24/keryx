@@ -1119,7 +1119,9 @@ app.whenReady().then(async () => {
     fatal("KERYX não conseguiu iniciar", `A abertura parou no meio: ${err && err.message ? err.message : err}\n\nAbra o KERYX de novo.`);
 });
 
-app.on("window-all-closed", () => app.quit());
+// Before the console's window exists the only one is the opening window's, and
+// its going is not the operator closing KERYX.
+app.on("window-all-closed", () => { if (consoleMade) app.quit(); });
 app.on("will-quit", () => {
     // One that fails never keeps what is on air, the marker or the backup
     // below from being put away.

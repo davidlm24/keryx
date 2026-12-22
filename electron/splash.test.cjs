@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { SIZE, STEPS, splashEnabled, splashBounds, stepOf, fontFile } = require("./splash.cjs");
+const { SIZE, STEPS, splashEnabled, splashBounds, stepOf, fontFile, createSplash, GIVE_UP_MS } = require("./splash.cjs");
 
 test("splash: off in a smoke run and with KERYX_NO_SPLASH=1, on otherwise", () => {
     assert.equal(splashEnabled({}), true);
@@ -57,4 +57,28 @@ test("splash: the page's colours are the design system's tokens", () => {
         assert.ok(colors[name], `token ${name}`);
         assert.ok(html.includes(`--${name}: ${colors[name]};`), `splash.html --${name} = ${colors[name]}`);
     }
+});
+
+// DEZ-031: a slow start (a big database, a slow disk) passed the minute, the
+// splash went away and, being the only window, took KERYX with it.
+test("splash: it gives up only on a console that never shows, never on a long step before it", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let destroyed = false;
+    class FakeWindow {
+        constructor() { this.webContents = { once() {}, executeJavaScript: async () => true }; }
+        once() {}
+        loadFile() { return Promise.resolve(); }
+        isDestroyed() { return destroyed; }
+        destroy() { destroyed = true; }
+    }
+    const splash = createSplash({ BrowserWindow: FakeWindow, box: { x: 0, y: 0, width: 1920, height: 1040 }, version: "0.2.38", appPath: os.tmpdir() });
+    splash.step("data");
+    splash.step("backup");
+    t.mock.timers.tick(10 * GIVE_UP_MS);
+    assert.equal(destroyed, false, "still saying what KERYX is busy with");
+    splash.step("console");
+    t.mock.timers.tick(GIVE_UP_MS - 1);
+    assert.equal(destroyed, false);
+    t.mock.timers.tick(1);
+    assert.equal(destroyed, true);
 });
