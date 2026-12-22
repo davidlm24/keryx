@@ -123,8 +123,9 @@ export function useToast() {
     const [clock] = useState(() => createToastClock(done));
     // The toast showing goes now, if it is this one (a countdown overtaken).
     const unsay = useCallback((text) => setToasts((s) => dropToast(s, text)), []);
-    // Something new went on air: Esc's Desfazer is over (toastQueue.js).
-    const forgetAirUndo = useCallback(() => setToasts(dropAirUndo), []);
+    // Something new went on air, or another air began (`training`): Esc's
+    // Desfazer is over (toastQueue.js).
+    const forgetAirUndo = useCallback((opts) => setToasts((s) => dropAirUndo(s, opts)), []);
     const cur = toasts.cur;
     // The important toast's wave: how many times it started (Toast.jsx
     // restarts the rings on each), and whether its time waits to be seen.
@@ -285,7 +286,7 @@ export function useConsole() {
     // What the last Encerrar can put back (the phone and a panel in its own
     // window ask for it by undoAir; the toast's Desfazer is the same).
     const [airUndo] = useState(() => createAirUndo());
-    const forgetAirUndo = useCallback(() => { airUndo.forget(); dropAirToast(); }, [airUndo, dropAirToast]);
+    const forgetAirUndo = useCallback((opts) => { airUndo.forget(); dropAirToast(opts); }, [airUndo, dropAirToast]);
     const undoAir = useCallback(() => { const ran = airUndo.run(); if (ran) dropAirToast(); return ran; }, [airUndo, dropAirToast]);
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
@@ -517,7 +518,7 @@ export function useConsole() {
         clearPrev();
         forgetAirUndo();
         const gone = videoLeftSay(left, stage, live);
-        if (gone) say(gone, { label: "Desfazer", undo: true, run: () => undoVideo(live, shown) });
+        if (gone) say(gone, { label: "Desfazer", undo: true, sent: true, run: () => undoVideo(live, shown) });
         // A song whose playback is not here went with its lyrics alone (songStage.js).
         // An aviso that never ends stayed out of the sequence (noticeList.js).
         const told = noPlaybackSay(stage, { sent: true }) || sequenceSay(stage);
@@ -613,7 +614,7 @@ export function useConsole() {
     const startTraining = useCallback(() => {
         if (!keryx.live.train?.(withBatch(applyOp))) { say("O treino começa quando o console terminar de abrir."); return false; }
         asks.drop();
-        forgetAirUndo();
+        forgetAirUndo({ training: true });
         trainingFrom.current ||= settingsMark(getPrefs());
         writePrev(trainingFrom.current, TRAINING_KEY);
         setLostTraining(null);
@@ -624,7 +625,7 @@ export function useConsole() {
     const stopTraining = useCallback(() => {
         keryx.live.untrain?.();
         asks.drop();
-        forgetAirUndo();
+        forgetAirUndo({ training: true });
         setTraining(false);
         say("Treino encerrado: nada dele ficou nas telas.");
         for (const [op, args] of owedSettings(trainingFrom.current, getPrefs())) liveOp(op, args).catch(() => {});

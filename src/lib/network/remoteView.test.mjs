@@ -334,7 +334,7 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
     // A song sent with its own clip (the video channel first): its lyrics are what is on air, as on the Palco.
     const clip = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "http://x/c.mp4", title: "Tu és digno" }, T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno" }], index: 0 }, T);
     assert.equal(coverOf(clip), "");
-    // A verse sent under a clip already playing: the church goes on seeing the clip (underClipSay).
+    // A verse on air under a clip already playing: the church goes on seeing the clip (the console's own send takes it off: videoLeaves).
     const under = applyOp(clip, "content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], index: 0 }, T + 5);
     assert.equal(coverOf(under), "Vídeo");
     // Nothing with slides under it: nothing is covered.
