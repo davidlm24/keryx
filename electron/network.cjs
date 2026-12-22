@@ -22,7 +22,7 @@ function builtAt() {
     try { return fs.statSync(process.execPath).mtimeMs; } catch { return 0; }
 }
 
-function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null }) {
+function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, logger, port, onRemote = null, createServer = createLanServer }) {
     if (port === undefined || Number.isNaN(port)) port = DEFAULT_PORT;
     const config = () => {
         const saved = settings.get(SETTINGS_KEY, {}) || {};
@@ -51,7 +51,7 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         load: () => config().screens || {}, save: (map) => save({ screens: map }),
         pages: NETWORK_SCREENS.map((s) => s.path),
     });
-    const lan = createLanServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m) });
+    const lan = createServer({ distDir, mediaDir, bundledDir, store, live, getConfig: () => config(), devices, screens, onRemote, log: (m) => logger.warn(m) });
     // Whether Windows lets the phones in on this network (firewall.cjs).
     const firewall = createFirewall({ log: (m) => logger.warn(m) });
     // The controle remoto's settings ("network".remote): on/off, its code and
@@ -210,7 +210,9 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
                 if (value && !PIN.test(value)) {
                     throw Object.assign(new Error("O PIN deve ter de 4 a 8 números."), { status: 400 });
                 }
+                const was = config().pin || "";
                 save({ pin: value });
+                if (value && value !== was) lan.dropScreens();
                 return info();
             },
         },

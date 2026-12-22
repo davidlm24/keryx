@@ -459,6 +459,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const media = path.resolve(mediaDir);
     const bundled = bundledDir ? path.resolve(bundledDir) : null;
     const clients = new Set();
+    const drop = (which) => { for (const client of [...clients]) if (which(client)) { client.res.end(); clients.delete(client); } };
     const sending = new Map(); // ip -> files on their way out
     const attempts = new Map(); // ip -> { count, until }
     const gate = createRemoteGate(now);
@@ -683,7 +684,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const phone = screen === REMOTE_PATH;
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
-        const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
+        const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req), signedAs: who.role, signedBy: who.device?.id || null };
         clients.add(client);
         req.on("close", () => clients.delete(client));
         if (screenId) {
@@ -900,12 +901,18 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             }
             return told;
         },
+        // A new PIN: every stream opened without it closes now, and its page
+        // comes back to the form. A phone that connected while there was none
+        // heard what a screen hears: it comes back with its own cookie, to
+        // its own rows. One that was already only a phone stays.
+        dropScreens() { drop((client) => !client.remoteOnly); },
+        // One phone paired by QR, disconnected alone (its key is gone too);
+        // on whatever page its sign-in opened.
+        dropDevice(id) { drop((client) => Boolean(id) && (client.deviceId === id || (client.remoteOnly && client.signedBy === id))); },
         // Desconectar todos: the phones' event streams close now (their
         // cookie stops working with the new key the caller saves). role:
         // only the Controle's ("control") or only the Equipe's ("team").
-        // One phone paired by QR, disconnected alone (its key is gone too).
-        dropDevice(id) { for (const client of [...clients]) if (client.deviceId && client.deviceId === id) { client.res.end(); clients.delete(client); } },
-        dropRemotes(role = "control") { for (const client of [...clients]) if (client.screen === REMOTE_PATH && (client.role || "control") === role) { client.res.end(); clients.delete(client); } },
+        dropRemotes(role = "control") { drop((client) => (client.screen === REMOTE_PATH && (client.role || "control") === role) || (client.remoteOnly && client.signedAs === role)); },
     };
 }
 

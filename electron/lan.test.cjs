@@ -1011,6 +1011,43 @@ test("parear: a code typed later wins over the pairing, which stays underneath",
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
 });
 
+// DEZ-066: the streams already open outlived the new PIN, which the page says
+// every device will be asked for.
+test("a new PIN: the screens watching are asked for it; a phone comes back hearing only its own", async (t) => {
+    const f = await started({ ...REMOTE }, { onRemote: async () => ({ ok: true }), heartbeatMs: 50, pairing: true });
+    t.after(() => f.lan.stop());
+    const phone = await remoteSignedIn(f);
+    const watch = (screen, cookie) => fetch(`${f.base}/api/events?screen=${encodeURIComponent(screen)}`, cookie ? { headers: { cookie } } : {});
+    const tv = await watch("/StageView");
+    const early = await watch("/Remote", phone);
+    f.cfg.pin = "4321";
+    f.lan.dropScreens();
+    assert.deepEqual(f.lan.clients(), [], "the phone's too: with no PIN it heard every screen's row");
+    for (const res of [tv, early]) await res.text(); // ends
+    assert.equal((await watch("/StageView")).status, 401);
+    const back = await watch("/Remote", phone);
+    const own = await watch("/StageView", phone);
+    assert.equal(back.status, 200);
+    f.store.call("ServiceItem", "create", [{ title: "Segredo", serviceId: "s1" }]);
+    f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
+    assert.doesNotMatch(await framesUntil(back, (x) => x.includes("Igreja do Teste") && x.includes("event: hb")), /Segredo/);
+    f.lan.dropScreens();
+    assert.equal(f.lan.clients().length, 2, "a phone signed in under the PIN stays");
+    // Desconectar todos takes that phone's stream on a screen's page too.
+    f.lan.dropRemotes("team");
+    assert.equal(f.lan.clients().length, 2);
+    f.lan.dropRemotes("control");
+    assert.deepEqual(f.lan.clients(), []);
+    await own.text();
+    // And Desconectar… of one phone paired by QR.
+    const { cookie } = await paired(f, "control");
+    const other = await watch("/StageView", cookie);
+    assert.equal(f.lan.clients().length, 1);
+    f.lan.dropDevice(f.devices.list()[0].id);
+    assert.deepEqual(f.lan.clients(), []);
+    await other.text();
+});
+
 // DEZ-321: Windows correcting the PC's clock in the middle of the service
 // refused every tap of the phone, Encerrar and Tela preta included, for as
 // long as the correction.

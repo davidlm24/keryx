@@ -2,11 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createNetwork } = require("./network.cjs");
 
-function net(initial = {}) {
+function net(initial = {}, extra = {}) {
     const saved = { ...initial };
     const settings = { get: (k, d) => (k in saved ? saved[k] : d), set: (k, v) => { saved[k] = v; } };
     const quiet = { info() {}, warn() {}, error() {} };
-    const n = createNetwork({ store: null, live: null, settings, distDir: "", mediaDir: "", bundledDir: "", logger: quiet, port: 0 });
+    const n = createNetwork({ store: null, live: null, settings, distDir: "", mediaDir: "", bundledDir: "", logger: quiet, port: 0, ...extra });
     n.saved = saved;
     return n;
 }
@@ -18,6 +18,22 @@ test("the PIN is shown only on demand, never in info()", async () => {
     assert.ok(!JSON.stringify(info).includes("4821"), "info() never carries the PIN");
     assert.deepEqual(await n.ops.revealPin(), { pin: "4821" });
     assert.deepEqual(await net({ network: { secret: "s" } }).ops.revealPin(), { pin: "" });
+});
+
+test("a new PIN asks every screen again; the same one or none leaves them (DEZ-066)", async () => {
+    let dropped = 0;
+    const lan = { running: () => false, port: () => 0, clients: () => [], stop() {}, dropRemotes() {}, dropScreens: () => { dropped += 1; } };
+    const n = net({ network: { secret: "s" } }, { createServer: () => lan });
+    await n.ops.setPin(null, "4821");
+    assert.equal(dropped, 1);
+    await n.ops.setPin(null, "4821");
+    assert.equal(dropped, 1, "nothing changed");
+    await n.ops.setPin(null, "");
+    assert.equal(dropped, 1, "no PIN: nobody has to leave");
+    await n.ops.setPin(null, "1357");
+    assert.equal(dropped, 2);
+    await assert.rejects(n.ops.setPin(null, "12"), /4 a 8/);
+    assert.equal(dropped, 2);
 });
 
 test("controle remoto: off by default; on makes a code and a key; a new code or Desconectar todos signs phones out", async () => {
