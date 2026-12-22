@@ -719,11 +719,17 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   (`NETWORK_SCREENS`: Letras, Palco, Vídeo, Material bíblico, Anúncios, Saída
   configurada), injecting `window.keryxLan = true`. Operator pages get a 404.
   Assets and media are served; nothing outside `dist/` and `media/`.
-- `/api/db` is read-only except `ProjectionDevice.update` and
-  `VideoSync.update` (the writes screens make), needs an `X-Keryx` header
-  (blocks cross-site form posts), and caps the body. `/api/events` is
-  Server-Sent Events carrying every store change; `EventSource` reconnects
-  by itself and the page refetches on reconnect (it fires `online`).
+- `/api/db` is read-only and answers only the rows the screens' pages draw
+  from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,
+  ProjectionTheme, ServiceItem, Media, and the User row by `get`; a new one
+  goes there, `lan.test.cjs` checks it against the pages' code), needs an
+  `X-Keryx` header (blocks cross-site form posts), and caps the body.
+  `/api/events` is Server-Sent Events carrying those rows' changes only;
+  `EventSource` reconnects by itself and the page refetches on reconnect (it
+  fires `online`).
+- A request whose `Host` is a domain of the internet is refused (421,
+  `lanHost`): addresses, names with no domain and `.local`/`.lan`/`.home`
+  endings only, so a site cannot read this server by DNS rebinding.
 - Optional 4–8 digit PIN: a form at `/lan/pin`, an HMAC cookie for a year,
   five wrong tries lock that address out for a minute, changing the PIN signs
   every screen out.

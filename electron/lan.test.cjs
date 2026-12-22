@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
-const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, REMOTE_ACTIONS } = require("./lan.cjs");
+const { createLanServer, lanAddresses, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, lanHost, SCREEN_ENTITIES, REMOTE_ACTIONS } = require("./lan.cjs");
 const PROTOCOL = require("../shared/remoteProtocol.json");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { createDevices } = require("./phoneDevices.cjs");
@@ -114,13 +114,15 @@ test("the database is read-only from the network", async (t) => {
     t.after(() => f.lan.stop());
     const song = f.store.call("Song", "create", [{ title: "A" }]);
     const device = f.store.call("ProjectionDevice", "create", [{ name: "TV" }]);
+    const item = f.store.call("ServiceItem", "create", [{ title: "Hino", serviceId: "s1" }]);
 
-    const listed = await (await f.db({ entity: "Song", op: "list", args: [] })).json();
-    assert.equal(listed.data[0].title, "A");
-    const got = await (await f.db({ entity: "Song", op: "get", args: [song.id] })).json();
-    assert.equal(got.data.id, song.id);
+    const listed = await (await f.db({ entity: "ServiceItem", op: "filter", args: [{ serviceId: "s1" }] })).json();
+    assert.equal(listed.data[0].title, "Hino");
+    const got = await (await f.db({ entity: "ServiceItem", op: "get", args: [item.id] })).json();
+    assert.equal(got.data.id, item.id);
 
     for (const [entity, op, args] of [
+        ["ServiceItem", "update", [item.id, { title: "x" }]],
         ["Song", "create", [{ title: "x" }]],
         ["Song", "update", [song.id, { title: "x" }]],
         ["Song", "delete", [song.id]],
@@ -135,8 +137,57 @@ test("the database is read-only from the network", async (t) => {
     }
     assert.equal(f.store.call("Song", "get", [song.id]).title, "A");
 
-    const missing = await (await f.db({ entity: "Song", op: "get", args: ["nope"] })).json();
+    const missing = await (await f.db({ entity: "ServiceItem", op: "get", args: ["nope"] })).json();
     assert.equal(missing.error.status, 404);
+});
+
+// SEC-001: with no PIN (as the church starts) any device on the Wi-Fi is a
+// screen, so a screen reads only what its page draws from: never the team's
+// names, the children's classes, the chat or the songs.
+test("a screen reads only what the screens' pages use, and hears of nothing else", async (t) => {
+    const f = await started(undefined, { heartbeatMs: 50 });
+    t.after(() => f.lan.stop());
+    f.store.call("WorshipTeam", "create", [{ name: "Ana" }]);
+    for (const entity of ["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]) assert.equal((await f.db({ entity, op: "list", args: [] })).status, 200, entity);
+    assert.equal((await f.db({ entity: "User", op: "get", args: ["me"] })).status, 200);
+    for (const entity of ["WorshipTeam", "BibleSchoolClass", "ServiceMessage", "Service", "Song", "SongHistory", "BibleNote", "User", "toString", "__proto__"]) {
+        const res = await f.db({ entity, op: "list", args: [] });
+        assert.equal(res.status, 403, entity);
+        assert.match((await res.json()).error.message, /não lê isso/);
+    }
+    const events = await fetch(`${f.base}/api/events?screen=%2FPastorView`);
+    f.store.call("WorshipTeam", "create", [{ name: "Segredo da equipe" }]);
+    f.store.call("ServiceMessage", "create", [{ serviceId: "s1", kind: "chat", sender: "Ana", text: "Segredo do chat", sentAt: "2026-12-20T22:00:00.000Z" }]);
+    f.store.call("Service", "create", [{ title: "Culto", operator_notes: "Segredo da mesa" }]);
+    f.store.call("ServiceItem", "create", [{ title: "Próximo hino", serviceId: "s1" }]);
+    f.store.call("User", "create", [{ church_name: "Igreja do Teste" }]);
+    const text = await framesUntil(events, (x) => x.includes("Igreja do Teste") && x.includes("event: hb"));
+    assert.match(text, /Próximo hino/);
+    assert.match(text, /Igreja do Teste/);
+    assert.doesNotMatch(text, /Segredo/);
+});
+
+// Drift: every row a screen's page (and what it imports) reads is in that list.
+test("SCREEN_ENTITIES: what the outputs' code reads, and nothing it does not", () => {
+    const { OUTPUT_PAGES } = require("../scripts/bundle-budget.cjs");
+    const root = path.join(__dirname, "..");
+    const find = (from, to) => {
+        const base = to.startsWith("@/") ? path.join(root, "src", to.slice(2)) : to.startsWith(".") ? path.resolve(path.dirname(from), to) : null;
+        return base && ["", ".js", ".jsx", ".mjs"].map((x) => base + x).find((x) => /\.(m?js|jsx)$/.test(x) && fs.existsSync(x));
+    };
+    const seen = new Set();
+    const queue = [...Object.values(OUTPUT_PAGES), "src/hooks/useFonts.js"].map((x) => path.join(root, x));
+    const read = new Set();
+    while (queue.length) {
+        const file = queue.pop();
+        if (!file || seen.has(file)) continue;
+        seen.add(file);
+        const code = fs.readFileSync(file, "utf8");
+        for (const m of code.matchAll(/(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g)) queue.push(find(file, m[1]));
+        for (const m of code.matchAll(/entities\.([A-Z]\w+)(?:\?)?\.(?:list|filter|get)\b/g)) read.add(m[1]);
+    }
+    assert.ok(seen.size > 100, "the pages' code was walked");
+    assert.deepEqual([...read].sort(), [...SCREEN_ENTITIES].sort());
 });
 
 test("/api/db needs the custom header, valid JSON and a sane size", async (t) => {
@@ -174,14 +225,14 @@ test("store changes reach /api/events", async (t) => {
     const reader = res.body.getReader();
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(f.lan.clients().length, 1);
-    f.store.call("LyricSync", "create", [{ song_title: "Grande", slide_index: 2, timestamp: 1 }]);
+    f.store.call("ServiceItem", "create", [{ title: "Grande", serviceId: "s1", order: 2 }]);
     let text = "";
     while (!text.includes("Grande")) text += new TextDecoder().decode((await reader.read()).value);
     const frame = text.split("\n").find((l) => l.startsWith("data: "));
     const change = JSON.parse(frame.slice(6));
-    assert.equal(change.entity, "LyricSync");
+    assert.equal(change.entity, "ServiceItem");
     assert.equal(change.type, "create");
-    assert.equal(change.data.slide_index, 2);
+    assert.equal(change.data.order, 2);
     controller.abort();
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(f.lan.clients().length, 0);
@@ -223,7 +274,7 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     const redirect = await page(f.base, "/LyricProjection?ch=1");
     assert.equal(redirect.status, 303);
     assert.equal(redirect.headers.get("location"), "/lan/pin?next=%2FLyricProjection%3Fch%3D1");
-    assert.equal((await f.db({ entity: "Song", op: "list", args: [] })).status, 401);
+    assert.equal((await f.db({ entity: "Media", op: "list", args: [] })).status, 401);
     assert.equal((await fetch(`${f.base}/api/events`)).status, 401);
     assert.equal((await fetch(`${f.base}/api/live`)).status, 401);
     assert.equal((await fetch(`${f.base}/media/a.png`)).status, 401);
@@ -245,7 +296,7 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     const cookie = right.headers.get("set-cookie").split(";")[0];
     assert.match(right.headers.get("set-cookie"), /HttpOnly/);
     assert.equal((await page(f.base, "/StageView", { cookie })).status, 200);
-    assert.equal((await f.db({ entity: "Song", op: "list", args: [] }, { "x-keryx": "1", cookie })).status, 200);
+    assert.equal((await f.db({ entity: "Media", op: "list", args: [] }, { "x-keryx": "1", cookie })).status, 200);
 
     // Changing the PIN signs every screen out.
     f.cfg.pin = "9999";
@@ -275,6 +326,24 @@ test("stop closes the event streams and frees the port", async () => {
     let done = false;
     while (!done) ({ done } = await reader.read().catch(() => ({ done: true })));
     assert.equal(f.lan.running(), false);
+});
+
+// SEC-001: a site on the internet whose name is pointed at this computer (DNS
+// rebinding) would read as "the same site"; it always needs a name of its own.
+test("only an address or a name of the local network is answered", async (t) => {
+    for (const ok of ["192.168.1.20:7701", "127.0.0.1:7701", "10.0.0.5", "localhost:7701", "PC-DA-IGREJA", "pc-da-igreja:7701", "pc.local:7701", "pc.local.", "pc.lan", "pc.home.arpa", "[::1]:7701", undefined]) assert.equal(lanHost(ok), true, String(ok));
+    for (const no of ["evil.example", "evil.example:7701", "192.168.1.20.evil.example", "local.evil.com", "evil.com.", "1.2.3.4.5", "", "pc.local@evil.com"]) assert.equal(lanHost(no), false, no);
+    const f = await started();
+    t.after(() => f.lan.stop());
+    const ask = (p, host, headers = {}) => new Promise((resolve, reject) => {
+        http.get(f.base + p, { headers: { ...headers, host }, agent: false }, (res) => {
+            let body = "";
+            res.setEncoding("utf8").on("data", (d) => { body += d; }).on("end", () => resolve({ status: res.statusCode, body }));
+        }).on("error", reject);
+    });
+    for (const p of ["/api/live", "/media/a.png", "/assets/app.js", "/lan/pin", "/"]) assert.equal((await ask(p, "evil.example")).status, 421, p);
+    assert.match((await ask("/", "evil.example", { accept: "text/html" })).body, /<h1>/);
+    assert.equal((await ask("/api/live", new URL(f.base).host)).status, 200);
 });
 
 test("lanAddresses: private IPv4 only, home/church Wi-Fi ranges first", () => {
@@ -534,6 +603,7 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     const db = (body, c = cookie) => f.db(body, { "x-keryx": "1", cookie: c });
     assert.equal((await db({ entity: "User", op: "get", args: ["me"] })).status, 200, "the church's profile");
     assert.equal((await db({ entity: "Song", op: "list", args: [] })).status, 403, "not the songs");
+    assert.equal((await db({ entity: "Media", op: "list", args: [] })).status, 403, "nor what the screens read");
     assert.equal((await db({ entity: "User", op: "list", args: [] })).status, 403, "not a list");
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie } })).status, 401);
     assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200);
@@ -554,7 +624,7 @@ test("remote: a phone with only the remote's code reads only what its page uses"
     // With the PIN too, everything as before.
     const pin = await fetch(`${f.base}/lan/pin`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "pin=4321" });
     const both = `${cookie}; ${pin.headers.get("set-cookie").split(";")[0]}`;
-    assert.equal((await db({ entity: "Song", op: "list", args: [] }, both)).status, 200);
+    assert.equal((await db({ entity: "Media", op: "list", args: [] }, both)).status, 200);
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie: both } })).status, 200);
 });
 

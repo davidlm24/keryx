@@ -4,9 +4,12 @@
 //
 //   - it serves the app only for the screen pages (NETWORK_SCREENS) and "/";
 //     the operator pages are never reachable from the network
-//   - /api/db is read-only: screens never write
+//   - /api/db is read-only: screens never write, and read only the rows
+//     their pages draw from (SCREEN_ENTITIES), which is also all they hear of
+//   - a request under a name that is not the local network's is refused
+//     (lanHost: a site on the internet pointed at this address)
 //   - an optional PIN, remembered by a cookie, rate-limited per address
-//   - /api/events (Server-Sent Events) pushes every store change, and the
+//   - /api/events (Server-Sent Events) pushes those rows' changes, and the
 //     whole live state as "live" events, which is what keeps screens in step;
 //     EventSource reconnects by itself
 //   - /api/live is the live state (electron/live.cjs), read-only from here
@@ -77,8 +80,23 @@ function screenLabels(store) {
     } catch { return {}; }
 }
 
-// A screen may only read.
+// A screen may only read, and only the rows its page draws from (with no PIN
+// any device on the Wi-Fi is a screen): the church's profile (User, one row,
+// by get) and these. lan.test.cjs holds the list to what the pages read.
 const READ_OPS = new Set(["list", "filter", "get"]);
+const SCREEN_ENTITIES = new Set(["OutputPref", "ScreenLayout", "ProjectionTheme", "ServiceItem", "Media"]);
+const screenReads = (entity, op) => (entity === "User" ? op === "get" : SCREEN_ENTITIES.has(entity));
+
+// Whether a request's Host names this computer the way the church's network
+// does: an address, a name with no domain, or one of the endings nobody can
+// own on the internet. A site that points its own domain at this address (DNS
+// rebinding) always arrives with that domain. No Host = not a browser.
+function lanHost(host) {
+    if (host === undefined) return true;
+    const name = String(host).toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+    if (/^\[[0-9a-f:.]+\]$/.test(name) || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return true;
+    return /^[\w-]+(\.(local|localdomain|localhost|lan|home|internal|home\.arpa))?$/.test(name);
+}
 
 // The controle remoto: its page, and what a phone may ask the console — the
 // contract every side codes against (shared/remoteProtocol.json).
@@ -396,6 +414,7 @@ const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este ap
 const pairGonePage = (error = "") => page("KERYX", `<h1>Este QR já foi usado ou venceu</h1><p>Cada QR conecta um aparelho só, por 5 minutos. Peça um novo no computador: Configurações › Telas na rede › Conectar um aparelho…</p>
 ${error ? `<p class="err">${error}</p>` : ""}<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
 
+const wrongHostPage = page("KERYX", "<h1>Endereço não reconhecido</h1><p>Abra o KERYX pelo endereço que aparece no computador, em Configurações › Telas na rede.</p>");
 const notFoundPage = page("KERYX", `<h1>Página não disponível</h1><p>Esta tela só mostra as saídas do KERYX. Os painéis de controle ficam no computador do operador.</p><button onclick="location.href='/'">Voltar ao início</button>`);
 
 function readBody(req, limit = MAX_BODY) {
@@ -682,6 +701,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const allowed = READ_OPS.has(op);
         if (!allowed) return json(res, 403, { error: { message: "Esta tela só pode ler os dados.", status: 403 } });
         if (remoteOnly(req) && !(entity === "User" && op === "get")) return json(res, 403, { error: { message: "O controle remoto não lê isso.", status: 403 } });
+        if (!screenReads(entity, op)) return json(res, 403, { error: { message: "Esta tela não lê isso.", status: 403 } });
         try {
             return json(res, 200, { data: store.call(entity, op, args) });
         } catch (err) {
@@ -715,6 +735,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     }
 
     async function handler(req, res) {
+        if (!lanHost(req.headers.host)) {
+            return String(req.headers.accept || "").includes("text/html") ? html(res, 421, wrongHostPage) : json(res, 421, { error: { message: "Endereço não reconhecido.", status: 421 } });
+        }
         let url;
         try {
             url = new URL(req.url, "http://lan");
@@ -800,9 +823,11 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 for (const client of [...clients]) if (to(client) && !writeFrame(client, frame)) clients.delete(client);
             };
             unsubscribe = store.onChange((change) => {
-                // A phone signed in only by its code hears only the profile;
-                // the Equipe's, its messages too (Rodada Q).
-                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => !client.remoteOnly || change.entity === "User" || (client.role === "team" && change.entity === "ServiceMessage"));
+                // A screen hears what it may read; a phone signed in only by
+                // its code, only the profile; the Equipe's, its messages too
+                // (Rodada Q).
+                const { entity } = change;
+                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (client.role === "team" && entity === "ServiceMessage") || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
             });
             if (live) {
                 unsubscribeLive = live.onChange((snapshot) => broadcast(`event: live\ndata: ${JSON.stringify(snapshot)}\n\n`));
@@ -871,4 +896,4 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     };
 }
 
-module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
+module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
