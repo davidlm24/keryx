@@ -57,13 +57,15 @@ const CHECK_PS = [
 // made Block rules for the program, and a Block wins over any Allow: so
 // KERYX's rule is made for private, public and domain, then this program's
 // inbound Block rules and older "KERYX" ones go. In that order: a rule that
-// could not be made takes nothing away. The path is embedded (the environment
+// could not be made takes nothing away (Stop: any error ends the script;
+// -ErrorAction alone lets some go on to the next line). The path is embedded (the environment
 // does not reach an elevated process) between single quotes, which PowerShell
 // also closes at a curly one, so each is doubled; no double quote anywhere,
 // since the whole script is one quoted argument.
 function allowArgs(exe) {
     if (/["\r\n]/.test(exe)) throw Object.assign(new Error("Caminho do programa inválido."), { status: 400 });
     const script = [
+        "$ErrorActionPreference = 'Stop'",
         `$exe = '${exe.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`,
         "$new = New-NetFirewallRule -DisplayName 'KERYX' -Direction Inbound -Action Allow -Enabled True -Profile Private,Public,Domain -Program $exe -ErrorAction Stop",
         "Get-NetFirewallApplicationFilter -Program $exe -ErrorAction SilentlyContinue | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { [string]$_.Direction -eq 'Inbound' -and $_.Name -ne $new.Name -and ([string]$_.Action -eq 'Block' -or $_.DisplayName -eq 'KERYX') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue",

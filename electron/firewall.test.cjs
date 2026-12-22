@@ -27,6 +27,7 @@ test("allowArgs: one elevated step — KERYX's rule for every network, then away
     const args = allowArgs("C:\\Program Files\\KERYX\\KERYX.exe");
     assert.match(args, /^-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "[^"]+"$/, "the script is one argument");
     assert.match(args, /\$exe = 'C:\\Program Files\\KERYX\\KERYX\.exe';/);
+    assert.match(args, /-Command "\$ErrorActionPreference = 'Stop'; /, "any error ends it before the line that removes");
     assert.match(args, /New-NetFirewallRule -DisplayName 'KERYX' -Direction Inbound -Action Allow .*-Profile Private,Public,Domain -Program \$exe -ErrorAction Stop;/);
     // Only this program's, only what comes in, and never the rule just made.
     assert.match(args, /-Program \$exe .*\| Where-Object \{[^}]*Direction -eq 'Inbound'[^}]*\$_\.Name -ne \$new\.Name[^}]*Action -eq 'Block' -or \$_\.DisplayName -eq 'KERYX'[^}]*\} \| Remove-NetFirewallRule/);
