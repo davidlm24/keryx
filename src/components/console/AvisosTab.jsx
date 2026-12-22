@@ -61,7 +61,7 @@ export function StageCueBox({ c, autoFocus = false }) {
     );
 }
 
-export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
+export default function AvisosTab({ c, data, alertLeft, onPrepare, onGo, onEditNotice }) {
     const [q, setQ] = useState("");
     const [picking, setPicking] = useState(false);
     const menu = useContextMenu();
@@ -110,7 +110,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
     return (
         <div className="avisos-tab">
             <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
-            <QuickAlert c={c} data={data} />
+            <QuickAlert c={c} data={data} alertLeft={alertLeft} />
             <div className="listhead"><span className="kx-section">Para o palco <span className="kx-count">· só o Palco, o Pastor e o Púlpito veem</span></span></div>
             <StageCueBox c={c} />
             <div className="listhead">

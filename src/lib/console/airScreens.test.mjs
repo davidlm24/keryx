@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "./airScreens.js";
 import { outputHealth, remember } from "./outputs.js";
 import { pillState } from "./caption.js";
+import { alertCovered } from "./airActions.js";
+import { emptyToasts, pushToast, dropToast } from "./toastQueue.js";
 import { defaultRule, normalizePref, prefState, ruleWithShortcut } from "../outputPrefs.js";
 import { applyOp, emptyState, mainLayer } from "../../../shared/live-state.mjs";
 import { RULE_KIND_IDS, TEXT_KINDS } from "../contentKinds.js";
@@ -148,17 +151,40 @@ test("a screen with a drawing of its own shows what the drawing has a place for 
     assert.equal(pagesOfAir(run([clip]), videos)["/StageView"].shows, false);
 });
 
-test("the screens left out of an aviso are said once: by the phone's line, else by the console (DEZ-298)", () => {
+test("the screens left out of an aviso are said once: by the line that tells of it already, else by the console (DEZ-298)", () => {
     let now = 100000;
     const teller = alertTeller(() => now);
     assert.equal(teller.console("Projeção não recebe o Aviso rápido", 20), "Projeção não recebe o Aviso rápido.");
     assert.equal(teller.console("", 20), "");
     assert.equal(teller.console("Projeção não recebe o Aviso rápido", 60000), "", "one found already up");
-    assert.equal(teller.phone("Letras não recebe o Aviso rápido"), "Letras não recebe o Aviso rápido");
+    assert.equal(teller.inLine("Letras não recebe o Aviso rápido"), "Letras não recebe o Aviso rápido");
     now += 40;
     assert.equal(teller.console("Letras não recebe o Aviso rápido", 40), "", "the phone's line is not taken off by it");
     now += 6000;
     assert.equal(teller.console("Letras não recebe o Aviso rápido", 10), "Letras não recebe o Aviso rápido.");
+});
+
+test("an aviso under Tela preta or the Logo is one toast, which names them too (DEZ-298, DEZ-390)", () => {
+    const left = "Projeção não recebe o Aviso rápido";
+    const line = { text: `${alertCovered({ screen: "logo" }).say} ${left}.`, action: { label: "Tirar o logo" } };
+    // As Console.jsx does it: its own toast on the change of the air, the box's
+    // on the answer, whichever comes first, over a toast that keeps its place.
+    for (const start of [emptyToasts, pushToast(emptyToasts, { text: "Tema aplicado.", action: { label: "Desfazer" } })]) {
+        for (const airFirst of [true, false]) {
+            const teller = alertTeller(() => 1000);
+            let toasts = start;
+            const air = () => { const text = teller.console(left, 20); if (text) toasts = pushToast(toasts, { text }); };
+            const box = () => { toasts = dropToast(toasts, `${left}.`); assert.equal(teller.inLine(left), left); toasts = pushToast(toasts, line); };
+            for (const step of airFirst ? [air, box] : [box, air]) step();
+            assert.equal(toasts.cur.text, line.text);
+            assert.deepEqual(toasts.queue, []);
+        }
+    }
+    const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const page = read("pages/Console.jsx");
+    assert.equal((page.match(/alertLeft(=\{|: )alertLeftInLine/g) || []).length, 3, "the phone, Painel › Avisos and Ferramentas › Aviso rápido…");
+    assert.match(read("components/console/TabsPanel.jsx"), /<AvisosTab [^>]*alertLeft=\{alertLeft\}/);
+    assert.match(read("components/console/AvisosTab.jsx"), /<QuickAlert [^>]*alertLeft=\{alertLeft\}/);
 });
 
 test("a TV still on the network's start page shows nothing of the air", () => {

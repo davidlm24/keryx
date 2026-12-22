@@ -1,12 +1,14 @@
 import React, { useState } from "react";
-import { dblSends } from "./dblSend";
+import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Btn, IconBtn, Field } from "./kx";
+import { Btn, IconBtn, Field, NumInput } from "./kx";
+import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { stageFromTool } from "@/lib/console/stage";
 import { clockOf } from "@/lib/console/notice";
 import { cleanPreset, canKeep, presetOf, orderPresets } from "@/lib/console/alertPresets";
 import { timerChoices, canKeepTimer, cleanMinutes, minutesLabel, ADJUST_STEPS } from "@/lib/console/timerPresets";
+import { alertCovered } from "@/lib/console/airActions";
 import { toolTime } from "@shared/live-state.mjs";
 import { useLiveNow } from "@/hooks/useLiveState";
 
@@ -26,17 +28,28 @@ function AlertSince({ since }) {
 
 // Aviso rápido: the field, Mostrar and the mensagens prontas (AlertPreset,
 // src/lib/console/alertPresets.js): a click puts one in the field to
-// complete it, a double click shows it at once; the star keeps what is in
-// the field. The one control that bypasses the Prévia. The ONE box of the
-// Aviso rápido in the console (2026-11-09, A3 = A): Painel › Avisos and the
-// menu's popover (Ferramentas › Aviso rápido…). 200 characters, as the phone
-// and the mensagens prontas.
-export function QuickAlert({ c, data, autoFocus = false }) {
+// complete it, a double click shows it at once (dblSend.js: not when the
+// church has it only prepare); the star keeps what is in the field. The one
+// control that bypasses the Prévia. The ONE box of the Aviso rápido in the
+// console (2026-11-09, A3 = A): Painel › Avisos and the menu's popover
+// (Ferramentas › Aviso rápido…). 200 characters, as the phone and the
+// mensagens prontas.
+// alertLeft() -> the console's words for the open screens that leave the
+// aviso out by their rule ("" none), told in this line so they are said once.
+export function QuickAlert({ c, data, alertLeft, autoFocus = false }) {
     const [alertText, setAlertText] = useState("");
+    // Under Tela preta or the Logo nobody sees it yet: it says so, with the
+    // button that uncovers the screens (DEZ-390).
+    const show = (message) => c.callOp("alert.show", { message, type: "message" }).then(() => {
+        const under = alertCovered(keryx.live.current() || c.cur);
+        if (!under) return;
+        const left = alertLeft?.();
+        c.say(left ? `${under.say} ${left}.` : under.say, { label: under.off, run: () => { if ((keryx.live.current() || c.cur)?.screen === under.by) c.callOp("screen.set", { mode: "show" }).catch(() => {}); } });
+    });
     const showAlert = () => {
         const text = alertText.trim();
         if (!text) return;
-        c.callOp("alert.show", { message: text, type: "message" }).then(() => setAlertText("")).catch(() => {});
+        show(text).then(() => setAlertText("")).catch(() => {});
     };
     const presets = orderPresets(data.alertPresets);
     const kept = presetOf(alertText, presets);
@@ -45,8 +58,12 @@ export function QuickAlert({ c, data, autoFocus = false }) {
         if (!keep.ok) { c.say(keep.why); return; }
         keryx.entities.AlertPreset.create({ message: cleanPreset(alertText) }).then(() => c.say("Mensagem salva.")).catch((err) => c.say(err?.message || "Não foi possível salvar a mensagem."));
     };
-    const dropPreset = (p) => keryx.entities.AlertPreset.delete(p.id).catch((err) => c.say(err?.message || "Não foi possível excluir a mensagem."));
-    const sendPreset = (p) => c.callOp("alert.show", { message: p.message, type: "message" }).catch(() => {});
+    const confirm = useConfirm();
+    const dropPreset = async (p) => {
+        if (!(await confirm(deleteQuestion("a mensagem", p.message)))) return;
+        keryx.entities.AlertPreset.delete(p.id).catch((err) => c.say(err?.message || "Não foi possível excluir a mensagem."));
+    };
+    const sendPreset = (p) => show(p.message).catch(() => {});
     const alert = c.cur?.alert;
     return (
         <>
@@ -60,15 +77,15 @@ export function QuickAlert({ c, data, autoFocus = false }) {
                 {presets.map((p) => (
                     <span key={p.id} role="listitem" className={`kx-preset ${kept?.id === p.id ? "is-on" : ""}`}>
                         <button type="button" className="kx-t kx-preset-t" title={`${p.message}
-Clique coloca no campo · dois cliques mostram nas telas`} onClick={() => setAlertText(p.message)} onDoubleClick={() => sendPreset(p)}>{p.message}</button>
-                        <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir a mensagem: ${p.message}`} title="Excluir esta mensagem pronta" onClick={() => dropPreset(p)}><Icon name="x" size={12} /></button>
+Clique coloca no campo${dblWord(" · dois cliques mostram nas telas")}`} onClick={() => setAlertText(p.message)} onDoubleClick={!dblSends() ? undefined : () => sendPreset(p)}>{p.message}</button>
+                        <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir a mensagem: ${p.message}`} title="Excluir esta mensagem pronta…" onClick={() => dropPreset(p)}><Icon name="x" size={12} /></button>
                     </span>
                 ))}
             </div>
             {alert && (
                 <div className="kx-alert">
                     <Icon name="megaphone" className="kx-banner-i" />
-                    <span className="kx-alert-t">{alert.message}</span>
+                    <span className="kx-alert-t" title={alertCovered(c.cur)?.say}>{alert.message}</span>
                     <AlertSince since={alert.since} />
                     <Btn onClick={() => c.callOp("alert.clear").catch(() => {})}>Tirar</Btn>
                 </div>
@@ -104,23 +121,27 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
         if (!keepTimer.ok) { c.say(keepTimer.why); return; }
         keryx.entities.TimerPreset.create({ minutes: cleanMinutes(minutes) }).then(() => c.say(`${minutesLabel(cleanMinutes(minutes))} salvo.`)).catch((err) => c.say(err?.message || "Não foi possível salvar o tempo."));
     };
-    const dropTimer = (t) => keryx.entities.TimerPreset.delete(t.id).catch((err) => c.say(err?.message || "Não foi possível excluir o tempo."));
+    const confirm = useConfirm();
+    const dropTimer = async (t) => {
+        if (!(await confirm(deleteQuestion("o tempo", minutesLabel(t.minutes))))) return;
+        keryx.entities.TimerPreset.delete(t.id).catch((err) => c.say(err?.message || "Não foi possível excluir o tempo."));
+    };
     const timerStage = (m) => stageFromTool("timer", { minutes: m });
     return (
         <>
             <div className="kx-timer-presets" role="group" aria-label="Timers prontos">
                 {timers.map((t) => (
                     <span key={t.minutes} className={`kx-preset kx-timer-chip ${minutes === t.minutes ? "is-on" : ""}`}>
-                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia · dois cliques mostram nas telas`}
+                        <button type="button" className="kx-t kx-preset-t" title={`${minutesLabel(t.minutes)} · clique põe na prévia${dblWord(" · dois cliques mostram nas telas")}`}
                             onClick={() => { setMinutes(t.minutes); onPrepare(timerStage(t.minutes)); }}
                             onDoubleClick={!dblSends() ? undefined : () => { setMinutes(t.minutes); onGo ? onGo(timerStage(t.minutes)) : onPrepare(timerStage(t.minutes)); }}>{minutesLabel(t.minutes)}</button>
-                        {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}
+                        {t.id && <button type="button" className="kx-t kx-preset-x" aria-label={`Excluir o tempo ${minutesLabel(t.minutes)}`} title="Excluir este tempo salvo…" onClick={() => dropTimer(t)}><Icon name="x" size={12} /></button>}
                     </span>
                 ))}
             </div>
             <div className="kx-tool-pick">
                 <span className="kx-meta">Minutos</span>
-                <input type="number" min="1" max="180" value={minutes} onChange={(e) => setMinutes(Math.max(1, Math.min(180, Number(e.target.value) || 1)))} aria-label="Minutos" className="qt-min" />
+                <NumInput min={1} max={180} value={minutes} onChange={setMinutes} aria-label="Minutos" className="qt-min" />
                 <IconBtn name="star" small disabled={!keepTimer.ok} title={keepTimer.ok ? "Salvar este tempo na lista" : keepTimer.why} onClick={keepTimerNow} />
                 <Btn onClick={() => { onPrepare(timerStage(minutes)); onPrepared?.(); }}>Pôr na prévia</Btn>
             </div>

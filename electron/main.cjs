@@ -142,6 +142,9 @@ let youtube = null;
 let soundEngine = null;
 let videoCuts = null; // "Achar os cortes da letra" (electron/videoCuts.cjs)
 let lyricVideo = null; // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs)
+// When this KERYX opened, and whether a crash came just before: the update
+// popup opens by itself only in the first minutes of a normal start (updates.js).
+const launch = { launchedAt: Date.now(), afterCrash: false };
 // running.json while KERYX runs (electron/runMarker.cjs): found at start, the
 // last run died instead of quitting.
 let runMarker = null;
@@ -462,6 +465,8 @@ const keptOpen = () => {
     for (const m of panelsClosedForQuit) panelBack(m);
     panelsClosedForQuit.clear();
 };
+// Something the church sees or hears right now (isOnAir), whoever asks.
+const airNow = () => Boolean(liveRules?.isOnAir && live && liveRules.isOnAir(live.get()));
 // Whether KERYX may close or restart now: every page with unsaved changes
 // answers first, "Continuar editando" keeps it open (closeGuard.letGo).
 const letGo = (opts) => closeGuard.letGo({ ...opts, dialog, win: mainWindow, others: otherWindows, closing: () => { consoleClosing = true; }, keptOpen });
@@ -527,7 +532,7 @@ function createMainWindow(settings) {
         keepConsolePlacement(mainWindow, settings);
         if (quitting) return; // a quit already decided closes every window
         const enabled = closeGuard.machinePrefs(appSettings?.get(closeGuard.MACHINE_KEY, {})).confirmClose;
-        const onAir = Boolean(liveRules?.isOnAir && live && liveRules.isOnAir(live.get()));
+        const onAir = airNow();
         const asked = closeGuard.shouldConfirmClose({ enabled, quitting }) ? closeGuard.askClose(dialog, mainWindow, onAir) : Promise.resolve(true);
         asked.then((close) => (close ? letGo() : false))
             .then((closed) => { if (closed) app.quit(); })
@@ -704,7 +709,7 @@ app.whenReady().then(async () => {
         log: (m) => logger.info(m),
         isAuto: autoUpdates,
         onChange: (state, before) => {
-            broadcast("keryx:update", { ...state, auto: autoUpdates() });
+            broadcast("keryx:update", { ...state, auto: autoUpdates(), ...launch });
             const v = state.version;
             if (state.status === "available" && before.status !== "available") {
                 notifications.add({ key: `update:${v}`, kind: "update", title: `Nova versão do KERYX: ${v}`, body: autoUpdates() ? "Baixando automaticamente." : "Atualize pelo menu do KERYX (Atualizar agora) ou em Configurações.", action: "update" });
@@ -732,7 +737,7 @@ app.whenReady().then(async () => {
         settings.keep("lastVersion", version);
         settings.keep("pendingNotes", null);
     }
-    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall });
+    system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null), letGo: letGoToInstall, launch: () => launch, onAir: airNow });
     // Relatar um problema: the reports a computer offline kept go now, every
     // 10 min while any waits, and when the PC wakes (electron/reportQueue.cjs).
     if (!SMOKE) {
@@ -790,6 +795,7 @@ app.whenReady().then(async () => {
     }
     runMarker.start(() => outputs.list().outputs.filter((o) => o.open).map((o) => o.key));
     if (crash && crash.lit) {
+        launch.afterCrash = true;
         notify({ key: "keryx-crashed", kind: "warn", title: "O KERYX fechou sozinho e abriu de novo", body: "As telas voltaram como estavam. O som e os vídeos estão pausados: dê play no player para continuar." });
     }
     // If main itself dies, the watchdog opens KERYX again (electron/watchdog.cjs).

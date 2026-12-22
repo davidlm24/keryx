@@ -68,3 +68,18 @@ export function jobLine(job) {
     if (job.phase === "failed") return job.error || "Não foi possível fazer o vídeo.";
     return "";
 }
+
+// Being made now (main keeps the finished ones in its list too).
+export const jobRuns = (job) => job?.phase === "frames" || job?.phase === "encode";
+
+// Of main's list, the one still being made: the export goes on when the
+// console's page loads again, or the window that asked for it closes. null.
+export const jobToResume = (list) => listOf(list).filter(jobRuns).at(-1) || null;
+
+// What the console says of one no dialog here is showing (DEZ-362).
+export function jobNews(job) {
+    if (jobRuns(job)) return `O vídeo com a letra de “${job.title}” continua sendo feito.`;
+    if (job?.phase === "done") return `Vídeo com a letra salvo: ${job.out}`;
+    if (job?.phase === "canceled") return "Vídeo com a letra cancelado.";
+    return `Vídeo com a letra de “${job?.title}”: ${jobLine(job)}`;
+}

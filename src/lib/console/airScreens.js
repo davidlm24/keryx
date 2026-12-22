@@ -132,13 +132,14 @@ export function alertLeftWords(outs) {
     return names.length === 1 ? `${names[0]} não recebe o Aviso rápido` : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]} não recebem o Aviso rápido`;
 }
 
-// Who names them when an aviso goes on air, once: the console's line for an
-// aviso of a phone names them itself (remoteRunner.js), so the console's own
+// Who names them when an aviso goes on air, once: a line that already says
+// something of that aviso names them itself (a phone's, remoteRunner.js; the
+// box's under Tela preta or the Logo, QuickTools.jsx), so the console's own
 // toast stays out of its way — the last one said takes the other's place.
 export function alertTeller(now = Date.now) {
     let told = -Infinity;
     return {
-        phone: (words) => { told = now(); return words; },
+        inLine: (words) => { told = now(); return words; },
         // `age` (ms): never for an aviso found already up (KERYX opening, a reload).
         console: (words, age) => (words && age < 5000 && now() - told > 5000 ? `${words}.` : ""),
     };

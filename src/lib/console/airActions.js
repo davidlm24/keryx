@@ -72,6 +72,16 @@ export function movedUnder(before, after) {
     return over ? `O slide mudou por baixo: ${over} está por cima.` : "";
 }
 
+// Tela preta and the Logo cover an Aviso rápido too, and sending one takes
+// neither off (DEZ-390): whoever sent it hears that it waits, and what to
+// take off for it to be seen. null = it shows now.
+//   -> { by: "black" | "logo", when, say, off }  `off`: the button that uncovers
+const ALERT_WAITS = {
+    black: { by: "black", when: "quando a tela preta sair", say: "As telas mostram a tela preta: o aviso aparece quando ela sair.", off: "Tirar a tela preta" },
+    logo: { by: "logo", when: "quando o logo sair", say: "As telas mostram o logo: o aviso aparece quando ele sair.", off: "Tirar o logo" },
+};
+export const alertCovered = (live) => ALERT_WAITS[live?.screen] || null;
+
 // Encerrar's question, in two sentences: what goes, what stays.
 export const END_GOES = "Texto, mídia, avisos, timer e a música do player saem agora.";
 export const END_STAYS = "O fundo, o logo no canto, as sobreposições, o Aviso rápido e um fundo musical ficam.";

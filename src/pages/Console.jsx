@@ -65,7 +65,7 @@ import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
 import { useSetlistPlace } from "@/components/console/useSetlistPlace";
 import { itemEndsAlone, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
-import { useExportVideo } from "@/components/console/ExportVideoDialog";
+import { useExportVideo, useExportWatch } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
 import ReportDialog, { ReportContext, DIAGNOSTIC_SAVED } from "@/components/console/ReportDialog";
 import BibleSetupDialog from "@/components/console/BibleSetupDialog";
@@ -114,7 +114,8 @@ import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
 import { useFileRefused } from "@/components/console/useFileRefused";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab, showTab } from "@/lib/console/panelTabs";
 import { useUpdates } from "@/components/console/useUpdates";
-import { shouldOpenOnLaunch, hasUpdate } from "@/lib/console/updates";
+import { shouldOpenOnLaunch, launchMemory, screensUsed, hasUpdate } from "@/lib/console/updates";
+import { copyingNow } from "@/lib/mediaImport";
 import { onPopoverDismiss } from "@/lib/console/whatsNew";
 import { layersSummary } from "@/lib/console/layersSummary";
 import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODULES, tierFor, shownDensity, panelHead, restoreEnv, switchTier, toggleFolded, foldedList, layoutPatched } from "@/lib/console/layout";
@@ -848,6 +849,7 @@ export default function Console() {
     // Setlist, Painel or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
+    const exporting = useExportWatch(c.say);
     const { ensureService, setAutoplay, setAutoplayGap, pickServiceFundo, saveOperatorNotes, addStageToSetlist, addMaterial, addSong, writeMessage, addRowToSetlist: addRowAt, insertRow, saidAdded, saveToCulto } = useSetlistWrites({ say: c.say, serviceId, service, services, items, pickFromLibrary, afterId: prevItemId });
 
     // A library row dropped on the Prévia prepares it, on the Programa sends
@@ -884,6 +886,13 @@ export default function Console() {
         const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - alertAt) : "";
         if (text) c.say(text);
     }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    // For a line that names them itself (a phone's; the box's under Tela preta
+    // or the Logo): the console's own toast goes, already said or not yet.
+    const alertLeftInLine = () => {
+        if (c.training) return "";
+        if (alertLeft) c.unsay(`${alertLeft}.`);
+        return tellAlert.inLine(alertLeft);
+    };
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
         const r = e.currentTarget.getBoundingClientRect();
@@ -893,18 +902,28 @@ export default function Console() {
     // Updates (electron/updater.cjs): with Atualizar automaticamente a version
     // found right after opening shows its popup by itself, once; later it only
     // rings the bell. "Atualizar agora" (menu, bell) opens it any time.
+    // What it remembers outlives a reload of the page (launchMemory, DEZ-355);
+    // the screens are the church's, whatever is being practised (realAir).
     const upd = useUpdates();
-    const mountedAt = useRef(Date.now());
-    const [updDismissed, setUpdDismissed] = useState(false);
+    const launch = useRef(null);
+    if (!launch.current) { let store = null; try { store = window.sessionStorage; } catch { /* this page only */ } launch.current = launchMemory(store); }
+    const screensOpen = outputs.some((o) => o.open) || network.some((n) => n.online);
+    useEffect(() => { if (screensUsed(realAir, screensOpen)) launch.current.use(); }, [realAir, screensOpen]);
     const lastOpen = useRef(open);
     useEffect(() => {
-        if (lastOpen.current === "update" && open !== "update") setUpdDismissed(true);
+        if (lastOpen.current === "update" && open !== "update") launch.current.dismiss(upd.update?.version);
         lastOpen.current = open;
-    }, [open]);
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
-        if (open || winOpen) return;
-        if (shouldOpenOnLaunch({ update: upd.update, sinceMountMs: Date.now() - mountedAt.current, dismissed: updDismissed })) setOpen("update");
-    }, [upd.update, open, winOpen, updDismissed]);
+        const opens = (busy) => shouldOpenOnLaunch({ update: upd.update, dismissed: launch.current.dismissed(), used: launch.current.used(), busy });
+        if (open || winOpen || !opens(false)) return undefined;
+        // Not while the operator types or has something going: it looks again,
+        // until the first minutes are over.
+        const look = () => { if (opens(busyNow.current() || copyingNow().length > 0 || exporting())) setOpen("update"); else if (!opens(false)) clearInterval(id); };
+        const id = setInterval(look, 2000);
+        look();
+        return () => clearInterval(id);
+    }, [upd.update, open, winOpen, exporting]);
     const updateNow = useCallback(() => {
         const u = upd.update;
         if (!hasUpdate(u)) return;
@@ -1071,7 +1090,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: () => tellAlert.phone(alertLeft) });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: alertLeftInLine });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1112,6 +1131,10 @@ export default function Console() {
     const busyNow = useRef(null);
     busyNow.current = () => Boolean(openRef.current || winOpen || ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || editing || quick !== null || c.lostTraining)
         || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
+    // The same with the update's popup on screen, which is a popover and a
+    // layer of its own: its countdown waits for what is over it (DEZ-403).
+    const updBusy = () => Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || copyingNow().length || exporting())
+        || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
@@ -1553,7 +1576,7 @@ export default function Console() {
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
             items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
-            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
+            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} />
     );
     const libraryPanel = (
         // Its row on air takes the covered look too (no tag: the header is full).
@@ -2050,7 +2073,7 @@ export default function Console() {
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
                     <div className="listhead"><span className="kx-section">Aviso rápido <span className="kx-count">· vai direto às telas</span></span></div>
-                    <QuickAlert c={c} data={data} autoFocus />
+                    <QuickAlert c={c} data={data} alertLeft={alertLeftInLine} autoFocus />
                 </div>
             )}
             {open === "stagecue" && (
@@ -2075,7 +2098,7 @@ export default function Console() {
             <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
-            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} training={c.training} call={upd.call} />
+            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} screens={screensOpen} training={c.training} isBusy={updBusy} announce={announce} call={upd.call} />
             <ReadyPop open={open} ready={ready} byItself={readyByItself} onClose={() => setOpen(null)} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />

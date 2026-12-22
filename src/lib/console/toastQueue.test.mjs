@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -126,4 +126,90 @@ test("the way back of Encerrar is kept apart from the toast: the phone's Desfaze
     now += 8000 + 2001;
     assert.equal(back.run(), false);
     assert.deepEqual(ran, ["air"]);
+});
+
+// The clock on a time of the test's own: `pass(ms)` runs what is due.
+function clockRig() {
+    let t = 0;
+    let due = null;
+    let gone = 0;
+    const clock = createToastClock(() => { gone += 1; }, { now: () => t, later: (fn, ms) => (due = { fn, at: t + ms }), drop: (d) => { if (d && d === due) due = null; } });
+    return {
+        clock,
+        gone: () => gone,
+        pass(ms) { const end = t + ms; while (due && due.at <= end) { const d = due; due = null; t = d.at; d.fn(); } t = end; },
+    };
+}
+
+test("a toast's time stands still while the pointer or the focus is on it", () => {
+    const r = clockRig();
+    r.clock.show({ ms: 8000 });
+    r.pass(3000);
+    r.clock.hold(true);
+    r.pass(60_000);
+    assert.equal(r.gone(), 0);
+    r.clock.hold(false);
+    r.pass(4999);
+    assert.equal(r.gone(), 0);
+    r.pass(1);
+    assert.equal(r.gone(), 1);
+    // Let go at its last moment: long enough to read it again.
+    r.clock.show({ ms: 3000 });
+    r.pass(2900);
+    r.clock.hold(true);
+    r.clock.hold(false);
+    r.pass(1499);
+    assert.equal(r.gone(), 1);
+    r.pass(1);
+    assert.equal(r.gone(), 2);
+});
+
+// DEZ-022: Tab to Desfazer and Enter. Its element goes with no blur and no
+// mouse leaving, and the one waiting behind it never left the screen.
+test("a toast that takes the place of one being held leaves in its own time", () => {
+    const r = clockRig();
+    r.clock.show({ ms: 8000 });
+    r.clock.hold(true);
+    r.clock.show({ ms: 3000 });
+    r.pass(3000);
+    assert.equal(r.gone(), 1);
+    // The pointer is on the new one: its own element says so.
+    r.clock.show({ ms: 3000 });
+    r.clock.hold(true);
+    r.pass(10_000);
+    assert.equal(r.gone(), 1);
+});
+
+test("a hold on the element of a toast that is over never holds the next one", () => {
+    const r = clockRig();
+    r.clock.show({ ms: 3000 });
+    r.pass(3000);
+    r.clock.show(null);
+    r.clock.hold(true); // it is still fading out under the pointer
+    r.clock.show({ ms: 3000 });
+    r.pass(3000);
+    assert.equal(r.gone(), 2);
+    r.clock.show(null);
+    r.clock.hold(true);
+    r.clock.hold(false);
+    r.pass(10_000);
+    assert.equal(r.gone(), 2, "nothing shows, nothing to end");
+});
+
+test("an important toast counts from the first sign of someone at the console", () => {
+    const r = clockRig();
+    r.clock.show({ ms: 6000, waits: true });
+    r.pass(60_000);
+    r.clock.hold(true);
+    r.clock.seen();
+    r.pass(60_000);
+    assert.equal(r.gone(), 0, "seen by the pointer that is on it");
+    r.clock.hold(false);
+    r.pass(6000);
+    assert.equal(r.gone(), 1);
+    r.clock.show({ ms: 6000, waits: true });
+    r.clock.seen();
+    r.clock.seen();
+    r.pass(6000);
+    assert.equal(r.gone(), 2);
 });

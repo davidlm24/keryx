@@ -372,9 +372,16 @@ test("alert: a message or a ready one; alertClear needs one on air and works loc
     await run(d, "alert", { presetId: "ap" });
     assert.deepEqual(d.calls.at(-1), ["callOp", "alert.show", { message: "Carro com farol aceso", type: "message" }]);
     assert.equal((await run(d, "alert", { presetId: "zz" })).code, "not_found");
-    // A screen that leaves the aviso out by its rule is named (DEZ-298).
+    // Under the Logo nobody sees it: "no ar" was not true (DEZ-390).
+    assert.equal((await run(d, "alert", { message: "Culto às 19h" })).message, "Celular: aviso rápido no ar.");
+    const covered = fakeConsole();
+    covered.cur = { ...covered.cur, screen: "logo" };
+    assert.equal((await run(covered, "alert", { message: "Culto às 19h" })).message, "Celular: aviso rápido enviado, aparece quando o logo sair.");
+    // A screen that leaves the aviso out by its rule is named (DEZ-298), under a cover too.
     d.alertLeft = () => "Projeção não recebe o Aviso rápido";
     assert.equal((await run(d, "alert", { message: "Carro" })).message, "Celular: aviso rápido no ar · Projeção não recebe o Aviso rápido.");
+    covered.alertLeft = d.alertLeft;
+    assert.equal((await run(covered, "alert", { message: "Carro" })).message, "Celular: aviso rápido enviado, aparece quando o logo sair · Projeção não recebe o Aviso rápido.");
     const l = lock(fakeConsole());
     assert.equal((await run(l, "alertClear")).code, "nothing");
     l.cur = { ...l.cur, alert: { message: "x" } };

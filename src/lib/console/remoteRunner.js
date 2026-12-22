@@ -26,6 +26,7 @@ import { lookDefaults } from "./lookDefaults.js";
 import { formatReference, BIBLE_VERSIONS } from "../bibleBooks.js";
 import { timerChoices } from "./timerPresets.js";
 import { orderPresets } from "./alertPresets.js";
+import { alertCovered } from "./airActions.js";
 
 const M = PROTOCOL.messages;
 const STATUS = PROTOCOL.codes;
@@ -298,8 +299,9 @@ export const REMOTE_HANDLERS = {
                 message = preset.message;
             }
             await d.callOp("alert.show", { message, type: "message" });
+            const under = alertCovered(d.live());
             const left = d.alertLeft?.();
-            return ok(remoteSay("alert", `aviso rápido no ar${left ? ` · ${left}` : ""}`));
+            return ok(remoteSay("alert", `${under ? `aviso rápido enviado, aparece ${under.when}` : "aviso rápido no ar"}${left ? ` · ${left}` : ""}`));
         },
     },
     alertClear: {

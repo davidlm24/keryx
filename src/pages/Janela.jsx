@@ -63,6 +63,7 @@ import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
+import { copyingNow } from "@/lib/mediaImport";
 import { keryx } from "@/api/keryxClient";
 import { TRAINING_SAY } from "@/lib/console/training";
 
@@ -98,7 +99,7 @@ function useJanelaConsole() {
     const live = useLiveState();
     const [themeId, setThemeId] = useThemeInUse();
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
-    const { toast, toastAction, say, holdToast } = useToast();
+    const { toast, toastId, toastAction, say, holdToast } = useToast();
     const ops = useLiveOps(live, say, bgPrefs);
     const pending = usePendingMedia();
     const [prev, setPrevMirror] = useState(null);
@@ -138,7 +139,7 @@ function useJanelaConsole() {
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
         else say("Não foi possível pôr na Prévia do console.");
     }, [say, pending]);
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastId, toastAction, say, holdToast, detached: true };
 }
 
 // The stack this window opens with: its params (nav.js stackFromParams), or,
@@ -331,6 +332,13 @@ function DetachedPage() {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);
+
+    // What the operator has in hands here: the update's countdown is the
+    // console's, and asks before it restarts KERYX (closeGuard.cjs, DEZ-403).
+    const busyNow = useRef(null);
+    busyNow.current = () => Boolean(ctxMenu || confirmReq || ask || reporting || pkg.open || libReq || copyingNow().length)
+        || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
+    useEffect(() => { window.keryxBusy = () => busyNow.current(); return () => { delete window.keryxBusy; }; }, []);
 
     // A mouse click must not leave focus on the control it hit (the keys
     // would then be that control's), as in the console; a select gives it

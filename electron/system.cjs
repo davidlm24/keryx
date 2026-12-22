@@ -99,11 +99,13 @@ function syncQuestion(kind, { day = "", others = 0 } = {}) {
 
 // syncInfo() -> the sync's status (syncControl.status), or null: whether
 // this computer syncs, and with how many others. letGo() -> whether KERYX may
-// restart now (main.cjs).
-function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null, letGo = null }) {
+// restart now (main.cjs). launch() -> { launchedAt, afterCrash }: when this
+// KERYX opened, for the update popup that opens by itself (updates.js).
+// onAir() -> whether the church sees or hears something now.
+function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications = null, consoleZoom = null, syncInfo = null, net = null, fetch = null, letGo = null, launch = null, onAir = null }) {
     const dataSize = cachedSize();
     const autoUpdates = () => Boolean((settings.get(UPDATES_KEY, {}) || {}).auto);
-    const updateState = () => ({ ...updater.state(), auto: autoUpdates() });
+    const updateState = () => ({ ...updater.state(), auto: autoUpdates(), ...launch?.() });
     const notify = (n) => { try { notifications?.add(n); } catch (err) { logger.warn(`[keryx-notifications] ${err.message}`); } };
     const defaultBackupDir = path.join(dataDir, "backups");
     const prefs = () => backup.backupPrefs(settings.get(SETTINGS_KEY, {}) || {});
@@ -713,8 +715,10 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             updateDownload: async () => { updater.download(); return info(); },
             // The restart closes every window: the pages with unsaved changes
             // answer first (closeGuard.letGo). kept: one of them stayed, and
-            // so did KERYX. auto: the popup's countdown, not a click.
+            // so did KERYX. auto: the popup's countdown, not a click: never
+            // over the air, whatever the page had seen of it (DEZ-323).
             updateInstall: async (_event, { auto = false } = {}) => {
+                if (auto === true && onAir?.()) return { ...info(), kept: true };
                 if (letGo && updater.state().status === "downloaded" && !(await letGo({ quiet: auto === true }))) return { ...info(), kept: true };
                 updater.installAndRestart();
                 return info();

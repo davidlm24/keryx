@@ -4,7 +4,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { keryx } from "@/api/keryxClient";
 import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, useUnloadGuard } from "./kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, useUnloadGuard, NumInput } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { NOTICE_TYPES, newNotice, noticeLabel } from "@/lib/console/notice";
 import { parseDuration, formatDuration } from "@/lib/songImport";
@@ -253,7 +253,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
                             {(draft.files || []).map((f, i) => (
                                 <div key={`${f.url}${i}`} className="nv-chip">
                                     <Icon name={f.type === "video" ? "film" : "image"} /><span>{i + 1}. {nameOf(f.url)}</span>
-                                    {f.type !== "video" && <input className="pl-input nv-secs" value={f.duration || 5} aria-label="Segundos" title="Segundos na tela" onChange={(e) => set({ files: draft.files.map((x, k) => (k === i ? { ...x, duration: Math.max(1, Number(e.target.value) || 5) } : x)) })} />}
+                                    {f.type !== "video" && <NumInput type="text" inputMode="numeric" className="pl-input nv-secs" min={1} value={f.duration || 5} aria-label="Segundos" title="Segundos na tela" onChange={(n) => set({ files: draft.files.map((x, k) => (k === i ? { ...x, duration: n } : x)) })} />}
                                     <IconBtn name="x" small title="Tirar da sequência" onClick={() => set({ files: draft.files.filter((_, k) => k !== i) })} />
                                 </div>
                             ))}

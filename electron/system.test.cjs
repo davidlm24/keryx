@@ -561,3 +561,27 @@ test("Instalar e reiniciar: only after every page with unsaved changes let go", 
     await sys({}, { updater: updater("idle"), letGo }).system.ops.updateInstall(null, {});
     assert.deepEqual(calls, ["install"]);
 });
+
+// DEZ-323: the popup's countdown is a guess of the page; main knows the air.
+test("the update's countdown never restarts KERYX over the air; a click still does", async () => {
+    const calls = [];
+    let air = true;
+    const updater = { state: () => ({ status: "downloaded" }), enabled: () => true, installAndRestart: () => calls.push("install") };
+    const { system, store } = sys({}, { updater, letGo: async () => true, onAir: () => air });
+    assert.equal((await system.ops.updateInstall(null, { auto: true })).kept, true);
+    assert.deepEqual(calls, []);
+    await system.ops.updateInstall(null, {});
+    assert.deepEqual(calls, ["install"], "Instalar mesmo assim");
+    air = false;
+    await system.ops.updateInstall(null, { auto: true });
+    assert.deepEqual(calls, ["install", "install"]);
+    store.close();
+});
+
+// DEZ-355: the popup's first minutes are KERYX's, not the console page's.
+test("the update's state says when this KERYX opened, and whether after a crash", async () => {
+    const { system, store } = sys({ updates: { auto: true } }, { launch: () => ({ launchedAt: 1000, afterCrash: true }) });
+    assert.deepEqual(await system.ops.updateState(), { status: "disabled", auto: true, launchedAt: 1000, afterCrash: true });
+    assert.equal((await system.ops.updateSetAuto(null, { on: false })).launchedAt, 1000);
+    store.close();
+});

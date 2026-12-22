@@ -1,12 +1,12 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
 import { undoEndOps } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
-import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
+import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, createToastClock, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundPrefs, useThemes } from "./useConsoleData";
@@ -108,10 +108,6 @@ export function useStamp(themeId) {
 export function useToast() {
     const [toasts, setToasts] = useState(emptyToasts);
     const ids = useRef(0);
-    const timer = useRef(null);
-    const held = useRef(false);
-    const left = useRef(0);
-    const since = useRef(0);
     // opts: { ms } how long it shows, when not toastMs's (the Setlist
     // automática's countdown lasts its pause); { replace } a plain toast that
     // takes an action toast's place (its Cancelar answered another way);
@@ -119,6 +115,7 @@ export function useToast() {
     // round it, and a plain toast never takes its place.
     const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}) })), []);
     const done = useCallback(() => setToasts(nextToast), []);
+    const [clock] = useState(() => createToastClock(done));
     // The toast showing goes now, if it is this one (a countdown overtaken).
     const unsay = useCallback((text) => setToasts((s) => dropToast(s, text)), []);
     // Something new went on air: Esc's Desfazer is over (toastQueue.js).
@@ -127,28 +124,25 @@ export function useToast() {
     // The important toast's wave: how many times it started (Toast.jsx
     // restarts the rings on each), and whether its time waits to be seen.
     const [wave, setWave] = useState(0);
-    const unseen = useRef(false);
+    // Before the paint: the pointer already over the new one holds it after.
+    useLayoutEffect(() => {
+        clock.show(cur ? { ms: cur.ms, waits: waitsToBeSeen(cur) } : null);
+        return clock.stop;
+    }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
-        clearTimeout(timer.current);
-        unseen.current = false;
         setWave(0);
-        if (!cur) { held.current = false; return undefined; }
-        left.current = cur.ms;
-        const start = () => { if (!held.current) { since.current = Date.now(); timer.current = setTimeout(done, left.current); } };
-        if (!waitsToBeSeen(cur)) { start(); return undefined; }
+        if (!waitsToBeSeen(cur)) return undefined;
         // Someone at the console when it arrives: the wave plays at once.
         let playedAt = 0;
         const here = () => document.visibilityState === "visible" && document.hasFocus();
         if (here()) { playedAt = Date.now(); setWave(1); }
         // Its time starts at the first sign of someone after it arrived;
         // the wave plays again then if it ran out unseen (toastQueue.js).
-        unseen.current = true;
         const seen = () => {
             if (document.visibilityState !== "visible") return;
             off();
-            unseen.current = false;
             if (replaysWave(playedAt, Date.now())) setWave((n) => n + 1);
-            start();
+            clock.seen();
         };
         const kinds = ["focus", "pointermove", "pointerdown", "keydown"];
         const off = () => { kinds.forEach((k) => window.removeEventListener(k, seen, true)); document.removeEventListener("visibilitychange", seen); };
@@ -156,16 +150,7 @@ export function useToast() {
         document.addEventListener("visibilitychange", seen);
         return off;
     }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-    const holdToast = useCallback((on) => {
-        if (Boolean(on) === held.current) return;
-        held.current = Boolean(on);
-        clearTimeout(timer.current);
-        if (unseen.current) return; // not counting yet: it waits to be seen
-        if (on) left.current = Math.max(0, left.current - (Date.now() - since.current));
-        // Let go: what was left, never less than a moment to read it again.
-        else { since.current = Date.now(); left.current = Math.max(left.current, 1500); timer.current = setTimeout(done, left.current); }
-    }, [done]);
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const holdToast = clock.hold;
     const toastAction = useMemo(() => (cur?.action ? { ...cur.action, run: () => { done(); cur.action.run(); } } : null), [cur, done]);
     return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
 }
