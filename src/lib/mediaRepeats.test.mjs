@@ -27,6 +27,28 @@ test("a row whose size is not known yet counts by its title", () => {
     assert.equal(repeatedFiles([file("Abertura.mp4", 1000)], media, typeOf).repeated.length, 1);
 });
 
+// A playback with versions (mediaTakes.js) is one row with several files: the
+// folder dropped again a week later found only the default (DEZ-154).
+test("a file that is already a version of a playback is in the Mídia too", () => {
+    const kind = (f) => (/\.mp3$/i.test(f.name) ? "audio" : "video");
+    const takes = [{ id: "g", title: "Santo G", file_url: "keryx-media://g.mp3", size: 100 }, { id: "a", title: "Santo A", file_url: "keryx-media://a.mp3", size: 200 }, { id: "bb", file_url: "keryx-media://bb.mp3", size: 300 }, { id: "c", file_url: "keryx-media://c.mp3", size: 0, missing: true }];
+    const santo = row("s", "Santo", "audio", 100, { takes, take_id: "g", file_url: "keryx-media://g.mp3" });
+    const look = (...files) => { const { fresh, repeated } = repeatedFiles(files, [santo], kind); return [fresh.map((f) => f.name), repeated.map((r) => [r.file.name, r.row?.id, r.version])]; };
+    // Its own name, kept as it was added or joined, and its size.
+    assert.deepEqual(look(file("Santo G.mp3", 100), file("santo a.mp3", 200)), [[], [["Santo G.mp3", "s", "name"], ["santo a.mp3", "s", "name"]]]);
+    assert.deepEqual(look(file("Santo A.mp3", 201)), [["Santo A.mp3"], []], "another size is another file");
+    // One saved before the name was kept: its exact size alone.
+    assert.deepEqual(look(file("Santo Bb.mp3", 300), file("Outra.mp3", 301), file("Vazio.mp3", 0)), [["Outra.mp3", "Vazio.mp3"], [["Santo Bb.mp3", "s", "size"]]]);
+    assert.deepEqual(look(file("Santo.mp3", 100)), [[], [["Santo.mp3", "s", undefined]]], "the row itself, as always");
+    // Every key of a playback is as long, so as big: a name in another key is a new version, not the one here.
+    const wav = row("w", "Santo", "audio", 900, { take_id: "g", file_url: "keryx-media://g.wav", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.wav", size: 900 }, { id: "c", key: "C#", file_url: "keryx-media://c.wav", size: 900 }] });
+    const found = (name) => repeatedFiles([file(name, 900)], [wav], () => "audio").repeated.map((r) => r.version);
+    assert.deepEqual([found("Santo - Bb.wav"), found("Santo - G.wav"), found("Santo - Db.wav"), found("Playback do Santo.wav")], [[], ["size"], ["size"], ["size"]]);
+    // A row's own name wins over a version found by its size alone.
+    const other = row("o", "Hino", "audio", 300);
+    assert.equal(repeatedFiles([file("Hino.mp3", 300)], [santo, other], kind).repeated[0].row.id, "o");
+});
+
 test("the same file twice in one pick: the first goes in", () => {
     const { fresh, repeated } = repeatedFiles([file("A.mp4", 5), file("A.mp4", 5)], [], typeOf);
     assert.equal(fresh.length, 1);
@@ -59,6 +81,10 @@ test("the question adds anyway on its action, skips on Cancelar, and opens on sk
     assert.equal(focusesCancel(q), true, "Enter answers skip");
     assert.equal(repeatQuestion(["a", "b"]).no, "Pular as repetidas");
     assert.match(repeatQuestion(["x"], { link: true }).text, /YouTube/);
+    // A version: the row that holds it is named, and only what matched is said.
+    assert.equal(repeatQuestion(["Santo A.mp3"], { version: "Santo" }).text, 'Este arquivo parece já estar na Mídia, como uma versão de "Santo" (mesmo nome e tamanho). Adicionar outra cópia?');
+    assert.equal(repeatQuestion(["Santo A.mp3"], { version: "Santo", bySize: true }).text, 'Este arquivo parece já estar na Mídia, como uma versão de "Santo" (mesmo tamanho). Adicionar outra cópia?');
+    assert.match(repeatQuestion(["a", "b"], { bySize: true }).text, /\(mesmo nome e tamanho, ou o tamanho de uma versão\)/);
 });
 
 test("words", () => {

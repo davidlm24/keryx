@@ -793,7 +793,7 @@ test("Localizar…: everything that named the lost file names the one found, in 
     const media = add("Media", { title: "Campanha", type: "video", file_url: from, thumbnail_url: "keryx-media://still.webp", video_codec: "hevc" });
     // A copy brought to the backgrounds, and a playback with the file among its versions.
     const copy = add("Media", { title: "Campanha", type: "video", category: "background", file_url: from, thumbnail_url: "keryx-media://still.webp", video_codec: "hevc", duration: 30 });
-    const takes = add("Media", { title: "Playback", type: "video", file_url: "keryx-media://g.mp4", take_id: "g", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.mp4" }, { id: "a", key: "A", file_url: from }] });
+    const takes = add("Media", { title: "Playback", type: "video", file_url: "keryx-media://g.mp4", take_id: "g", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.mp4", title: "Santo G" }, { id: "a", key: "A", file_url: from, title: "Campanha" }] });
     const song = add("Song", { title: "Hino", audio_url: from, lyrics: `Uma letra que diz ${from}` });
     const notice = add("CommunicationVideo", { title: "Campanha", type: "announcement", background_video: from, files: [{ url: from, name: "x" }] });
     const material = add("BibleMaterial", { title: "Lição", type: "video", video_url: from });
@@ -815,7 +815,7 @@ test("Localizar…: everything that named the lost file names the one found, in 
     assert.deepEqual(moved, { BackgroundPref: 1, BibleMaterial: 1, CommunicationVideo: 1, Media: 2, OutputPref: 1, ProjectionTheme: 1, Service: 1, ServiceTemplate: 1, Song: 1, User: 1 });
     const back = get("Media", copy);
     assert.deepEqual([back.file_url, back.thumbnail_url, back.video_codec, back.duration], [to, "", null, 30], "its still and its codec were the lost file's");
-    assert.deepEqual(get("Media", takes).takes.map((t) => t.file_url), ["keryx-media://g.mp4", to]);
+    assert.deepEqual(get("Media", takes).takes, [{ id: "g", key: "G", file_url: "keryx-media://g.mp4", title: "Santo G" }, { id: "a", key: "A", file_url: to }], "the lost file's name goes with it (DEZ-154)");
     assert.equal(get("Media", takes).file_url, "keryx-media://g.mp4");
     assert.equal(get("Song", song).audio_url, to);
     assert.equal(get("Song", song).lyrics, `Uma letra que diz ${from}`, "only an address is one");
@@ -838,6 +838,30 @@ test("Localizar…: everything that named the lost file names the one found, in 
     assert.throws(() => store.call("Media", "relocate", ["nobody", { file_url: "keryx-media://z.mp4" }, { from: to, to: "keryx-media://z.mp4" }]), /não encontrado/);
     assert.equal(get("Song", song).audio_url, to);
     assert.deepEqual(store.call("Media", "relocate", [media, { title: "Vídeo" }, { from: "", to }]).moved, {}, "an empty address is in every row: it moves none");
+});
+
+test("Localizar… that fails in the middle writes none of its rows (DEZ-446)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-locate-"));
+    const file = path.join(dir, "keryx.db");
+    const store = createStore({ file, schema, log: () => {} });
+    const from = "keryx-media://g.mp3";
+    const media = store.call("Media", "create", [{ title: "Santo", type: "audio", file_url: from }]);
+    const song = store.call("Song", "create", [{ title: "Santo", audio_url: from }]);
+    const other = new DatabaseSync(file);
+    other.exec(`CREATE TRIGGER full BEFORE UPDATE ON "${schema.entities.Song.table}" BEGIN SELECT RAISE(ABORT, 'disco cheio'); END`);
+    const sent = store.outbox().length;
+    const heard = [];
+    store.onChange((e) => heard.push(e));
+    const locate = () => store.call("Media", "relocate", [media.id, { file_url: "keryx-media://b.mp3" }, { from, to: "keryx-media://b.mp3", stamp: media.updated_date }]);
+    assert.throws(locate, /disco cheio/);
+    assert.deepEqual([store.call("Media", "get", [media.id]).file_url, store.call("Song", "get", [song.id]).audio_url], [from, from]);
+    assert.deepEqual([heard.length, store.outbox().length], [0, sent]);
+    other.exec("DROP TRIGGER full");
+    other.close();
+    assert.deepEqual(locate().moved, { Song: 1 });
+    assert.throws(locate, (err) => err.status === 409, "a row that changed since it was read");
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("Localizar… on a PDF that two rows of the Mídia have: the other one's pages were the lost file's too (DEZ-375)", () => {
@@ -874,6 +898,55 @@ test("Localizar… and what was read from the lost file: it stays with that file
         assert.deepEqual(here(s, ids[0]), ["Vídeo", to, "", "h264"]);
         s.close();
     }
+});
+
+// Separar versão, Juntar como versões and Tirar da mídia… (takeWrites.js):
+// a stop between separate writes left one file in two places (DEZ-446).
+test("one edit makes, changes and deletes rows of the Mídia and of what points at them, or nothing", () => {
+    const store = fresh();
+    const make = (entity, data) => store.call(entity, "create", [data]);
+    const media = make("Media", { title: "Santo", type: "audio", file_url: "g.mp3" });
+    const gone = make("Media", { title: "Santo A", type: "audio", file_url: "a.mp3" });
+    const item = make("ServiceItem", { serviceId: "s", type: "AUDIO", title: "Santo A", contentId: gone.id });
+    const model = make("ServiceTemplate", { name: "Domingo", items: [{ type: "AUDIO", contentId: gone.id }] });
+    const asked = make("ServiceMessage", { serviceId: "s", kind: "pedido", mediaId: gone.id });
+    const seen = [];
+    const from = store.outbox().at(-1).seq;
+    store.onChange((e) => seen.push([e.entity, e.type, e.id]));
+    const at = (entity, row, more) => ({ entity, id: row.id, stamp: row.updated_date, ...more });
+    const rows = [
+        { entity: "Media", op: "create", id: "novo", patch: { title: "Santo B", type: "audio", file_url: "b.mp3" } },
+        at("ServiceItem", item, { patch: { contentId: "novo" } }),
+        at("ServiceTemplate", model, { patch: { items: [{ type: "AUDIO", contentId: "novo" }] } }),
+        at("ServiceMessage", asked, { patch: { mediaId: "novo" } }),
+        at("Media", gone, { op: "delete" }),
+    ];
+    const lists = () => ["Media", "ServiceItem", "ServiceTemplate", "ServiceMessage"].map((e) => store.call(e, "list", []));
+    const before = lists();
+    // Whatever fails, the last one included, nothing is written, told or sent.
+    for (const last of [{ entity: "Media", id: "nenhum", stamp: "x", patch: { title: "x" } }, { ...rows[4], id: "nenhum" }, at("Media", media, { stamp: "old", op: "delete" }), { ...rows[0] }, { entity: "User", id: "local", patch: {} }, at("Media", media, { op: "drop", patch: {} })]) {
+        assert.throws(() => store.call("Media", "saveTimeline", [[...rows, last]]));
+        assert.deepEqual(lists(), before);
+        assert.equal(seen.length, 0);
+        assert.equal(store.outbox(from).length, 0);
+    }
+    assert.throws(() => store.call("Media", "saveTimeline", [[{ entity: "Media", op: "create", id: "", patch: { title: "sem id" } }]]));
+    const saved = store.call("Media", "saveTimeline", [rows]);
+    assert.equal(saved[0].data.id, "novo");
+    assert.deepEqual(seen, [["Media", "create", "novo"], ["ServiceItem", "update", item.id], ["ServiceTemplate", "update", model.id], ["ServiceMessage", "update", asked.id], ["Media", "delete", gone.id]]);
+    assert.deepEqual(store.outbox(from).map((c) => [c.entity, c.op]), [["Media", "upsert"], ["ServiceItem", "upsert"], ["ServiceTemplate", "upsert"], ["ServiceMessage", "upsert"], ["Media", "delete"]]);
+    // The other computer ends with the same rows.
+    const other = fresh();
+    other.applyRemote(store.outbox());
+    assert.deepEqual(other.call("Media", "list", ["title"]).map((m) => m.title), ["Santo", "Santo B"]);
+    assert.equal(other.call("ServiceItem", "get", [item.id]).contentId, "novo");
+    // A row deleted in the edit leaves what was read from its file, as one deleted alone does (EXT-005).
+    const lines = ["saveTimeline", "delete"].map((op) => {
+        const row = make("Media", { title: "Vídeo", type: "video", file_url: "v.mp4", video_codec: "h264" });
+        store.call("Media", op, op === "delete" ? [row.id] : [[at("Media", row, { op: "delete" })]]);
+        return store.outbox().at(-1).versions.read["v.mp4"].video_codec[0];
+    });
+    assert.deepEqual(lines, ["h264", "h264"]);
 });
 
 test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {

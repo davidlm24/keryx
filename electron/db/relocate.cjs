@@ -25,7 +25,8 @@ function swapped(value, file, to) {
 
 // What changes in a row, or null. A Mídia row that played the lost file loses
 // what was read from it (the still, the codec, a PDF's pages: the console reads
-// the new one).
+// the new one), and a version that had it loses its name (`title`: the file
+// picked again is then known by its size, src/lib/mediaRepeats.js).
 function relocated(entity, row, file, to) {
     const patch = {};
     for (const [k, v] of Object.entries(row)) {
@@ -34,6 +35,7 @@ function relocated(entity, row, file, to) {
     }
     if (!Object.keys(patch).length) return null;
     if (entity === "Media" && patch.file_url) Object.assign(patch, { thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null, ...(row.pages?.length ? { pages: [] } : {}) });
+    if (entity === "Media" && Array.isArray(patch.takes)) patch.takes = patch.takes.map((t, i) => (t === row.takes[i] ? t : { ...t, title: undefined }));
     return patch;
 }
 

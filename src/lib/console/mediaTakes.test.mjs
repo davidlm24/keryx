@@ -67,6 +67,8 @@ test("a row whose file was changed by a KERYX that knows no versions: its defaul
     const patch = setTake(was, "a", { key: "Bb" });
     assert.equal(patch.file_url, undefined);
     assert.deepEqual(patch.takes, [{ ...G, file_url: novo }, { ...A, key: "Bb" }, Ano]);
+    // Nor its name: picked again, the new one is known by its size (mediaRepeats.js, DEZ-154).
+    assert.deepEqual(setTake({ ...was, takes: [{ ...G, title: "Santo G" }, { ...A, title: "Santo A" }] }, "a", {}).takes.map((t) => t.title), [undefined, "Santo A"]);
     // Nobody looked at the new file yet: nothing is said of it.
     assert.equal(defaultTake({ ...row, file_url: novo, takes: [{ ...G, missing: true }, A] }).missing, undefined);
     // Its length was never read: the version's stays.
@@ -290,6 +292,21 @@ test("Juntar: with a lyric on the main row, a lyric on another is left with no p
     // The main row has none: the other's lyric becomes the row's.
     assert.deepEqual(joinSongs([R1, R2], "r1", [sOther]), { keep: [sOther], lose: [] });
     assert.deepEqual(joinSongs([R1, R2], "r1", []), { keep: [], lose: [] });
+});
+
+// The file's name is what tells it from a new one when it is picked again
+// (mediaRepeats.js): a joined row's went with the row (DEZ-154).
+test("each version keeps its file's name: added, joined, located, and as the default changes", () => {
+    const one = { id: "m", title: "Santo G", type: "audio", file_url: "keryx-media://g.mp3", duration: 200 };
+    const added = { ...one, ...addTake(one, { file_url: "keryx-media://a.mp3", key: "A", title: "Santo A" }) };
+    assert.deepEqual(added.takes.map((t) => t.title), ["Santo G", "Santo A"]);
+    const [, second] = added.takes;
+    assert.deepEqual(setDefaultTake(added, second.id).takes.map((t) => t.title), ["Santo G", "Santo A"]);
+    assert.equal(setTake(added, second.id, { file_url: "keryx-media://b.mp3", title: "Santo A novo" }).takes[1].title, "Santo A novo");
+    assert.equal(setTake(added, second.id, { key: "Bb" }).takes[1].title, "Santo A");
+    // Joined: each row's name; one that already had versions brings theirs, and its own for the default saved with none.
+    const old = { id: "o", title: "Santo antigo", type: "audio", file_url: "keryx-media://d.mp3", take_id: "d", takes: [{ id: "c", key: "C", file_url: "keryx-media://c.mp3" }, { id: "d", key: "D", file_url: "keryx-media://d.mp3" }] };
+    assert.deepEqual(joinTakes([one, R2, added, old], "m").patch.takes.map((t) => t.title), ["Santo G", R2.title, "Santo A", undefined, "Santo antigo"]);
 });
 
 test("Separar versão: the take becomes a row of its own and leaves the first", () => {

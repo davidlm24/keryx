@@ -4,8 +4,9 @@
 // menu (Localizar…, Separar versão, Tirar da mídia…) — and "Adicionar
 // versão…". The same list in the Mídia's side panel and in Editar vídeo.
 // Every change is written at once, through the patches of mediaTakes.js (which
-// keep Media.file_url the default's file), on the row read fresh. The join of
-// rows that already exist is JoinTakesDialog, below.
+// keep Media.file_url the default's file), on the row read fresh; one that
+// moves files or versions about writes everything that names them in one edit
+// (takeWrites.js). The join of rows that already exist is JoinTakesDialog, below.
 import React, { useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
@@ -13,13 +14,15 @@ import { Btn, IconBtn } from "./kx";
 import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { useDialogFocus } from "./useDialogFocus";
-import { uploadFile } from "@/lib/mediaImport";
+import { uploadFile, pickRepeats } from "@/lib/mediaImport";
+import { titleOfFile } from "@/lib/mediaRepeats";
 import { locatedSay } from "@/lib/console/mediaLocate";
 import { mmss } from "@/lib/console/libraryRows";
 import {
-    TAKE_KEYS, TAKE_VOCALS, takesOf, defaultTake, takeLabel, guessTake, canHaveTakes,
-    addTake, setTake, setDefaultTake, removeTake, splitTake, joinRows, joinTakes, joinSongs, filesOfMedia,
+    TAKE_KEYS, TAKE_VOCALS, takesOf, defaultTake, takeLabel, takesCount, guessTake, canHaveTakes,
+    addTake, setTake, setDefaultTake, joinRows, filesOfMedia,
 } from "@/lib/console/mediaTakes";
+import { fileReset, locateEdit, removeEdits, removeQuestion, splitEdits, splitQuestion, joinEdits, writeTogether } from "@/lib/console/takeWrites";
 
 // A file's length, read from the file itself (0 when it cannot be read).
 export const lengthOf = (url) => new Promise((resolve) => {
@@ -33,11 +36,22 @@ export const lengthOf = (url) => new Promise((resolve) => {
     setTimeout(() => end(0), 8000);
     el.src = url;
 });
-// A video's still and codec are its file's: a new default's are made again
-// (usePosterBackfill, useCodecBackfill).
-const fileReset = (m, patch) => (m.type === "video" && patch.file_url ? { thumbnail_url: "", video_codec: null, video_bit_depth: null, video_chroma: null } : {});
 const songsOn = async (url) => (url ? keryx.entities.Song.filter({ audio_url: url }) : []);
-const repoint = (songs, audio_url) => Promise.all(songs.map((s) => keryx.entities.Song.update(s.id, { audio_url })));
+// Who names these rows, one of their files or versions, as the store has it now (takeWrites.js).
+async function usesOf(rows) {
+    const db = keryx.entities;
+    const ids = rows.map((r) => r.id);
+    const songs = await db.Song.filter({ audio_url: rows.flatMap(filesOfMedia) });
+    const [items, templates, messages, services] = await Promise.all([
+        db.ServiceItem.filter({ contentId: [...ids, ...songs.map((s) => s.id)] }), db.ServiceTemplate.list(), db.ServiceMessage.filter({ mediaId: ids }), db.Service.list(),
+    ]);
+    return { songs, items, templates, messages, services };
+}
+// One edit, all or nothing. -> (id) => the Media row as saved, or null when there was nothing to do.
+async function together(build) {
+    const saved = await writeTogether(build, keryx.entities.Media.saveTimeline);
+    return saved && ((id) => saved.find((x) => x.entity === "Media" && x.data.id === id)?.data);
+}
 
 // What the screens do with a row's takes. Each reads the row again first, so
 // two quick changes never write over each other. -> the row as saved, or null.
@@ -48,6 +62,8 @@ export function useTakeActions({ say }) {
     const write = (m, patch) => keryx.entities.Media.update(m.id, { ...patch, ...fileReset(m, patch) });
     return {
         add: (m, file) => run(async () => {
+            // One of this row's own files asks first, before it is copied (`m`: as the lists have it, with the sizes).
+            if (!(await pickRepeats([file], [m], confirm)).list.length) return null;
             const { file_url } = await uploadFile(file);
             const duration = await lengthOf(file_url);
             const row = await fresh(m);
@@ -57,7 +73,7 @@ export function useTakeActions({ say }) {
                 first = guessTake(row.title);
                 if (!first.key) first = { ...first, key: (await songsOn(row.file_url)).find((s) => s.song_key)?.song_key || "" };
             }
-            const take = { file_url, duration, ...guessTake(file.name) };
+            const take = { file_url, duration, title: titleOfFile(file), ...guessTake(file.name) };
             const patch = addTake(row, take, first);
             if (!patch) { say("Esse arquivo já é uma versão desta mídia."); return null; }
             const saved = await write(row, patch);
@@ -75,67 +91,43 @@ export function useTakeActions({ say }) {
         locate: (m, takeId, file) => run(async () => {
             const { file_url } = await uploadFile(file);
             const duration = await lengthOf(file_url);
-            const row = await fresh(m);
-            const t = takesOf(row).find((x) => x.id === takeId);
-            if (!t) return null;
-            const patch = setTake(row, takeId, { file_url, duration: duration || t.duration });
-            const { row: saved, moved } = await keryx.entities.Media.relocate(row.id, { ...patch, ...fileReset(row, patch) }, { from: t.file_url, to: file_url });
-            say(locatedSay(row.title, moved));
-            return saved;
+            const found = { file_url, duration, title: titleOfFile(file) };
+            const done = await writeTogether(async () => locateEdit(await fresh(m), takeId, found), (args) => keryx.entities.Media.relocate(...args));
+            if (!done) return null;
+            say(locatedSay(done.row.title, done.moved));
+            return done.row;
         }),
         // Tirar da mídia…: the take leaves the row (its file stays in the folder).
         remove: (m, takeId) => run(async () => {
-            const t = takesOf(m).find((x) => x.id === takeId);
-            if (!t) return null;
-            if (!(await confirm({ title: "Tirar esta versão?", text: `${takeLabel(t) ? `"${takeLabel(t)}"` : "A versão"} sai de "${m.title || "Arquivo"}". O arquivo continua na pasta de mídia do computador.`, ok: "Tirar" }))) return null;
-            const row = await fresh(m);
-            const patch = removeTake(row, takeId);
-            const saved = await write(row, patch);
-            await repoint(await songsOn(t.file_url), patch.file_url || row.file_url);
+            if (!takesOf(m).some((x) => x.id === takeId)) return null;
+            if (!(await confirm(removeQuestion(m, takeId, await usesOf([m]))))) return null;
+            const saved = await together(async () => { const row = await fresh(m); return removeEdits(row, takeId, await usesOf([row])); });
+            if (!saved) return null;
             say("Versão tirada.");
-            return saved;
+            return saved(m.id);
         }),
-        // Separar versão: the take is a Media row of its own again.
+        // Separar versão: the take is a Media row of its own again, the file's
+        // own Setlist items that picked it following it.
         split: (m, takeId) => run(async () => {
-            const row = await fresh(m);
-            const t = takesOf(row).find((x) => x.id === takeId);
-            const plan = splitTake(row, takeId);
-            if (!t || !plan) return null;
-            const made = await keryx.entities.Media.create(plan.row);
-            const saved = await write(row, plan.patch);
-            await repoint(await songsOn(t.file_url), plan.patch.file_url || row.file_url);
-            // The Setlist items that picked it go on playing its file.
-            const items = (await keryx.entities.ServiceItem.filter({ contentId: row.id })).filter((it) => it.take_id === takeId);
-            await Promise.all(items.map((it) => keryx.entities.ServiceItem.update(it.id, { contentId: made.id, take_id: "" })));
-            say(`"${made.title}" voltou a ser uma mídia própria.`);
-            return saved;
+            const ask = splitQuestion(m, takeId, await usesOf([m]));
+            if (ask && !(await confirm(ask))) return null;
+            const id = crypto.randomUUID();
+            const saved = await together(async () => { const row = await fresh(m); return splitEdits(row, takeId, await usesOf([row]), id); });
+            if (!saved) return null;
+            say(`"${saved(id).title}" voltou a ser uma mídia própria.`);
+            return saved(m.id);
         }),
         // Juntar como versões… (the dialog below gives the main row and each file's marks).
         join: (rows, mainId, marks) => run(async () => {
-            const list = await Promise.all(rows.map(fresh));
-            const plan = joinTakes(list, mainId, marks);
-            if (!plan) return null;
-            const main = list.find((r) => String(r.id) === String(mainId));
-            const songs = (await Promise.all([...new Set(list.flatMap(filesOfMedia))].map(songsOn))).flat();
-            const { keep, lose } = joinSongs(list, mainId, songs);
-            // A file whose length was never read gets it now.
-            const takes = await Promise.all((plan.patch.takes || []).map(async (t) => (t.duration ? t : { ...t, duration: await lengthOf(t.file_url) })));
-            const saved = await write(main, { ...plan.patch, takes });
-            await repoint(lose, "");
-            for (const id of plan.remove) {
-                const items = await keryx.entities.ServiceItem.filter({ contentId: id });
-                await Promise.all(items.map((it) => keryx.entities.ServiceItem.update(it.id, { contentId: main.id, take_id: plan.moves[id][it.take_id || ""] || plan.moves[id][""] })));
-                await keryx.entities.Media.delete(id);
-            }
-            // A lyric that came with another file: its Setlist items go on playing that file.
-            for (const s of keep.filter((x) => x.audio_url !== main.file_url)) {
-                const takeId = takesOf(saved).find((t) => t.file_url === s.audio_url)?.id;
-                if (!takeId) continue;
-                const items = (await keryx.entities.ServiceItem.filter({ contentId: s.id })).filter((it) => String(it.type).toUpperCase() === "SONG" && !it.take_id);
-                await Promise.all(items.map((it) => keryx.entities.ServiceItem.update(it.id, { take_id: takeId })));
-            }
-            say(`${takesOf(saved).length} versões em "${saved.title || "Arquivo"}". Separar versão desfaz.`);
-            return saved;
+            // A file whose length was never read gets it now, before anything is written.
+            const unread = joinRows(await Promise.all(rows.map(fresh)), mainId).filter((x) => !x.duration);
+            const lengths = Object.fromEntries(await Promise.all(unread.map(async (x) => [x.file_url, await lengthOf(x.file_url)])));
+            const saved = await together(async () => { const list = await Promise.all(rows.map(fresh)); return joinEdits(list, mainId, marks, await usesOf(list), lengths); });
+            if (!saved) return null;
+            const row = saved(mainId);
+            // Two rows of one file are one version: a plain row.
+            say(takesCount(row) ? `${takesCount(row)} em "${row.title || "Arquivo"}". Separar versão desfaz.` : `"${row.title || "Arquivo"}": ficou uma.`);
+            return row;
         }),
     };
 }
