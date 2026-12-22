@@ -63,7 +63,7 @@ test("what an older TV, tablet or phone lacks is refused in what it loads, by na
     for (const code of ['s.split(new RegExp("(?<=\\s)(?=\\S)"))', "s.split(/(?<!a)b/)", "structuredClone(a)", "a.at(-1)", "a.findLast(f)", "a.findLastIndex(f)", "a.toSorted()", "Object.groupBy(a,f)"]) {
         assert.equal(at("assets/StageView.js", code).length, 1, code);
     }
-    assert.deepEqual(at("assets/index.js", "a[a.length-1];Object.prototype.hasOwnProperty.call(a,b);s.match(/(?<nome>a)(?=b)/);format(x)"), []);
+    assert.deepEqual(at("assets/index.js", "a[a.length-1];Object.prototype.hasOwnProperty.call(a,b);s.match(/(?<nome>a)(?=b)/);format(x);[...at(x)]"), []);
     assert.deepEqual(at("assets/Console.js", "Object.hasOwn(a,b)"), [], "the console runs in KERYX's own Chromium");
     // What an output fetches only when it draws it, and the phone's sections.
     const later = [...bundle(), { ...chunk("assets/BibleTab.js", 9, { modules: ["src/components/network/remote/BibleTab.jsx"] }), code: "a.at(-1)" }];

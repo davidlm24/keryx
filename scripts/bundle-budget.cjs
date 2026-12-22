@@ -38,7 +38,7 @@ const TOO_NEW = [
     ["Object.hasOwn", /\bObject\.hasOwn\b/],
     ["a lookbehind", /\(\?<[=!]/],
     ["structuredClone", /\bstructuredClone\b/],
-    [".at()", /\.at\(/],
+    [".at()", /(?<!\.\.)\.at\(/], // never a spread of a call Vite named "at": [...at(x)]
     [".findLast()", /\.findLast(Index)?\(/],
     [".toSorted() and the like", /\.to(Sorted|Reversed|Spliced)\(/],
     [".groupBy()", /\b(Object|Map)\.groupBy\b/],
