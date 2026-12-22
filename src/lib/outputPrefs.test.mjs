@@ -463,9 +463,11 @@ test("what goes over a screen's own drawing: the same on its page and in the con
     assert.deepEqual(designProps("/Projection", on, noAlert, prefState("/Projection", on, noAlert)), { alert: null });
     // A Palco an old Conteúdo turned into a renderer view is drawn as one.
     assert.deepEqual(designProps("/StageView", on, none, on), { alert });
-    // Every place that draws a screen's own drawing takes them from here.
+    // Every place that draws a screen's own drawing takes them from here: the
+    // pages, the Multiview, the cards and the Prévia, which drew the plain
+    // screen over a Projeção with a drawing of its own (DEZ-296).
     const { readFileSync } = await import("node:fs");
-    for (const f of ["../pages/StageView.jsx", "../pages/PastorView.jsx", "../components/screen/OutputScreen.jsx", "../components/console/MultiView.jsx", "../components/console/settings/OutputPreview.jsx"]) {
+    for (const f of ["../pages/StageView.jsx", "../pages/PastorView.jsx", "../components/screen/OutputScreen.jsx", "../components/console/MultiView.jsx", "../components/console/CenterPanel.jsx", "../components/console/settings/OutputPreview.jsx"]) {
         const src = readFileSync(new URL(f, import.meta.url), "utf8");
         const drawn = src.match(/<LayoutRenderer\b.*?\/>/gs) || [];
         assert.ok(drawn.length && drawn.every((d) => d.includes("{...designProps(")), f);

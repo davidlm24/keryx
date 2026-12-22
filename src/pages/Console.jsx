@@ -1623,7 +1623,7 @@ export default function Console() {
     // The Prévia: its screen, then the teacher notes (unless the Notas tab
     // is on screen). Enter, a double click or its menu send it.
     const previaPanel = (
-        <PreviaPanel c={c} logoUrl={logoUrl} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
+        <PreviaPanel c={c} logoUrl={logoUrl} items={kept} notesInTab={panelOnScreen && tabLists.panel.includes("notas")}
             onSend={() => sendStage()} onDropStage={dropStage}
             onShowKind={(page, kind) => outputRules.setRule(page, (r) => ruleWithKind(r, kind))}
             onPrevMenu={(e) => openMenu(e, { title: "Prévia", items: [

@@ -9,8 +9,12 @@ import { stageOp } from "@/lib/console/stage";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
 import { captionParts, pillState } from "@/lib/console/caption";
-import { OUTPUT_VIEWS } from "@/lib/network/views";
-import { prefState, prefVars, prefClass, alertOf } from "@/lib/outputPrefs";
+import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
+import LayoutRenderer from "@/components/screen/LayoutRenderer";
+import { clipOver } from "@/lib/clipOver";
+import { useScreenDesign } from "@/hooks/useLayout";
+import { useChurch } from "@/hooks/useChurch";
+import { prefState, prefVars, prefClass, alertOf, designProps } from "@/lib/outputPrefs";
 import { outputsNotShowing } from "@/lib/console/airScreens";
 import { useOutputPref, useOutputPrefRows } from "@/hooks/useOutputPref";
 import "@/components/screen/output-prefs.css";
@@ -255,7 +259,7 @@ function PreviaPill({ prev, block, onSend }) {
 // pill's style (owner 2026-10-20, Rodada N5; PreviaPill), plus Enter, a
 // double click on it or its right-click menu send. Where it goes is the
 // dock's (Dock.jsx).
-export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onShowKind = null, notesInTab = false, className = "" }) {
+export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPrevMenu, onShowKind = null, notesInTab = false, className = "" }) {
     // A file the sync has not brought yet: said over the Prévia, not drawn broken.
     const pending = usePendingMedia();
     const { cur, prev, locked, stamp } = c;
@@ -277,6 +281,13 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
     const { pref: railPref, theme: railTheme } = useOutputPref(railOut);
     const railDoc = useMemo(() => prefState(railOut, pdoc, railPref, railTheme), [railOut, pdoc, railPref, railTheme]);
     const railVars = prefVars(railPref);
+    // A Projeção with a drawing of its own (Editor de telas) shows the stage in
+    // it: the same here, by its page's rules (OutputScreen; a clip covers it
+    // whole), a still frame as ever. Its Próximos follow the prepared item.
+    const { layout } = useScreenDesign(railOut, railPref);
+    const church = useChurch();
+    const drawn = useMemo(() => (layout && railDoc && !clipOver(railDoc).box ? { ...pdoc, session: previewSession(cur?.session || null, prev?.args?.ref) } : null), [layout, railDoc, pdoc, cur?.session, prev]);
+    const upcoming = useMemo(() => (drawn ? nextItems(items, drawn.session, 10) : []), [drawn, items]);
     // Every output that normally shows the prepared kind and, by what it
     // receives (Ajustes › O que esta tela recebe), will not: an amber band
     // each, with the fix (owner 2026-10-27, P1 = A; onShowKind adds the kind
@@ -303,7 +314,8 @@ export function PreviaPanel({ c, logoUrl, onSend, onDropStage, onPrevMenu, onSho
     };
     return (
         <Panel bare className={`prev-panel ${className}`}>
-            <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
+            <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={drawn ? null : railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
+                {drawn && <LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed />}
                 {prevCap}
                 {dropOn && <div className="kx-drop-hint"><span>{dropOn > 1 ? "Só o primeiro vai para a prévia" : "Solte para preparar"}</span></div>}
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}
