@@ -3,6 +3,7 @@
 import { fundoOps } from "./backgroundSpec.js";
 import { airKey } from "./lastOnAir.js";
 import { sessionFor } from "./liveSession.js";
+import { soundBack } from "./songBack.js";
 import { startArgs } from "./songEnd.js";
 import { soundOf, videoLeaves } from "./videoSound.js";
 import { stillOf } from "../videoFiles.js";
@@ -14,6 +15,7 @@ import { stillOf } from "../videoFiles.js";
 // culto too (DEZ-268); `optional`: that mark never holds an item back.
 // `op`/`args`: the stage's own, stamped. A video on the screens leaves them
 // for it, its sound going on when the item has none (videoLeaves);
+// a song brought back goes on where its sound is, or at its slide (soundBack);
 // `serviceId`: the culto the console shows, `now`: the live clock.
 export function sendOps(stage, { op, args, live, serviceId = null, now = 0 }) {
     const ref = stage.args?.ref || {};
@@ -23,11 +25,13 @@ export function sendOps(stage, { op, args, live, serviceId = null, now = 0 }) {
     if (start) list.push({ op: "session.start", args: start });
     const left = videoLeaves(op, stage, live);
     if (left?.sound) list.push(left.layer === "media" ? { op: "media.toAudio", args: {} } : soundOf(live.video, now));
+    const own = stage.back ? soundBack(stage, live, now) : { args: startArgs(starts, stage.video || stage.playback) };
+    if (own?.from) list.push({ op: `${own.from}.clear`, args: { fade: 0 } });
     // Its still (Media.thumbnail_url) rides along, for the previews.
-    if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(starts, stage.video) } });
+    if (stage.video && own) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...own.args } });
     // A song's playback: the audio channel, with the player (Rodada D4); a
     // video there when the song plays only its sound.
-    if (stage.playback) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(starts, stage.playback) } });
+    if (stage.playback && own) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...own.args } });
     for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a });
     // After the item's own sound, which has already taken off (with its fade)
     // the clip it hushes: this is the one it does not.

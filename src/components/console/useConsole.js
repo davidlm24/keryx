@@ -31,6 +31,7 @@ import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
 import { LOCKED_SAY, PENDING_SKIP, preparedSay, sendBlock } from "@/lib/console/sendBlock";
+import { withItsSound } from "@/lib/console/songBack";
 import { noPlaybackSay } from "@/lib/console/songStage";
 
 // The console's own state around the live state. One console, always live:
@@ -393,8 +394,12 @@ export function useConsole() {
     }, [bgPrefs, bgPrefsRead, training]);
 
     // back: clearing a stand-in (null) gives back the item behind it.
+    // `library`: the songs and the Mídia as the lists have them (Console.jsx
+    // fills it): a song brought back finds its sound there (songBack.js).
+    const library = useRef({});
     const setPrev = useCallback(async (stage, { back = false } = {}) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
+        stage = withItsSound(stage, library.current);
         const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
@@ -484,6 +489,7 @@ export function useConsole() {
             say(themeName(stage.theme, "") ? `Tema ${themeName(stage.theme)} em uso.` : "Tema em uso.");
             return true;
         }
+        stage = withItsSound(stage, library.current);
         const [op, stageArgs] = stageOp(stage);
         const args = stamp(op, stageArgs);
         // The theme that dresses it may bring a background still coming.
@@ -629,5 +635,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

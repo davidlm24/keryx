@@ -8,6 +8,7 @@ import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
+import { withItsSound } from "./songBack.js";
 import { playbackCameBack } from "./songStage.js";
 import { isLocalMedia } from "./cultoFiles.js";
 import { presentationBlock } from "../presentation.js";
@@ -29,6 +30,7 @@ const SONG = "song:";
 // `materialMedia`: where an Escola material finds its file (useLibrary).
 export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [], materials = [], materialMedia = media } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
+    if (prev.back) return backAgain(prev, { songs, media });
     if (prev.kind === "piece") return pieceAgain(prev, pieces);
     if (String(prev.id || "").startsWith("material:")) return materialAgain(prev, { materials, media: materialMedia });
     return String(prev.id || "").startsWith(SONG) ? songAgain(prev, { songs, media, themes }) : mediaAgain(prev, { songs, media, themes });
@@ -87,6 +89,13 @@ function songAgain(prev, { songs, media, themes }) {
     return { stage: atSameWords(prev, stage), ready, lyric: wordsOf(stage) !== wordsOf(prev) };
 }
 
+// A song brought back (songBack.js) stays as it was on air: only its playback,
+// not here when it was picked, is still waited for.
+function backAgain(prev, { songs, media }) {
+    const stage = withItsSound(prev, { songs, media });
+    return playbackCameBack(prev, stage, songs, media) ? { stage, ready: true, lyric: false } : null;
+}
+
 // What the console says of a Prévia that was waiting and can go now (`ready`).
 export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlayback.word} de “${stage.title}” chegou e está pronto na Prévia.` : `${stage.title || "Arquivo"} chegou e está pronto na Prévia.`);
 
@@ -139,9 +148,10 @@ function savedStage(row, { media, themes, ref, take, alone = false }) {
     return stageFromSong(alone ? { ...plays, mediaMissing: true } : plays, ref || {}, themes);
 }
 
-// The Prévia's song saved again, on the same words.
+// The Prévia's song saved again, on the same words (one brought back still is).
 export function songSavedPreview(prev, row, { media = [], themes = [] } = {}) {
-    return atSameWords(prev, savedStage(row, { media, themes, ref: prev.args?.ref, take: (file) => (holds(file, prev.takeId) ? prev.takeId : "") }));
+    const stage = atSameWords(prev, savedStage(row, { media, themes, ref: prev.args?.ref, take: (file) => (holds(file, prev.takeId) ? prev.takeId : "") }));
+    return prev.back ? { ...stage, back: true } : stage;
 }
 
 // The song on air saved again: the version playing now, whichever the item

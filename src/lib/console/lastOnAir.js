@@ -29,7 +29,8 @@ function idOf(content, at) {
 // `before`: the live state just before Esc / Limpar; `after`: the state they
 // made. Null when no slides were on air (a video or a picture alone does not
 // count) or the text is still there. -> a stage (as stageFromHistory builds
-// one: sending it puts the item back at that slide) plus `stopped`, the slide
+// one: sending it puts the item back at that slide, a song with its sound,
+// songBack.js) plus `stopped`, the slide
 // it left on, and `key`, airKey(after).
 export function lastFromEnd(before, after) {
     const content = before?.content;
@@ -45,7 +46,7 @@ export function lastFromEnd(before, after) {
     const own = bg && JSON.stringify(bg) !== JSON.stringify(before.defaultBackground ?? null);
     const args = own ? { ...restored, fundo: { ...bg } } : restored;
     const stopped = Math.max(0, Math.min(content.slides.length - 1, content.index || 0));
-    return { kind: content.kind, id: idOf(content, at), title: content.title || "", meta: "Saiu do ar", slides: content.slides, index: stopped, op, args, stopped, key: airKey(after) };
+    return { kind: content.kind, id: idOf(content, at), title: content.title || "", meta: "Saiu do ar", slides: content.slides, index: stopped, op, args, back: true, stopped, key: airKey(after) };
 }
 
 // Whether the kept item still stands: not once something new is on air (the
