@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, outputsNotShowing, pagesOfAir } from "./airScreens.js";
+import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords } from "./airScreens.js";
 import { outputHealth, remember } from "./outputs.js";
 import { pillState } from "./caption.js";
 import { defaultRule, normalizePref, prefState, ruleWithShortcut } from "../outputPrefs.js";
@@ -129,4 +129,26 @@ test("the Palco, the Pastor and the Transmissão count by what they draw", () =>
 test("a TV still on the network's start page shows nothing of the air", () => {
     const h = healthOf(run([song]), [PROJ], [], [{ ip: "192.168.0.7", screen: "" }]);
     assert.deepEqual([h.connected, h.onAir.short, h.rows[1].shows], [2, "1 tela", "página inicial"]);
+});
+
+test("the open screens whose rule leaves the Aviso rápido out are named (DEZ-298)", () => {
+    const off = (page, more = {}) => ({ screen_path: page, content_rule: { kinds: RULE_KIND_IDS, top: { alert: false, logo: true }, empty: "wall" }, ...more });
+    const rowsOf = (outputs, clients = []) => healthOf(run([song]), outputs, [], clients).rows;
+    const all = [off("/Projection"), off("/StageView"), off("/PastorView"), off("/StreamView")];
+    const names = (live, rows, open) => outputsLeavingAlert(live, rows, open).map((o) => o.name);
+    const obs = [{ ip: "192.168.0.8", screen: "/StreamView", label: "Transmissão" }];
+    // The Pastor and the Transmissão never show it: nothing to say of them.
+    assert.deepEqual(names(run([song]), all, rowsOf([PROJ, LETRAS, PALCO, PASTOR], obs)), ["Projeção", "Palco"]);
+    // The Palco shows it only while a song is on air.
+    assert.deepEqual(names(run([picture]), all, rowsOf([PROJ, PALCO])), ["Projeção"]);
+    // Only what is open or connected, once however many screens show the page.
+    const tv = [{ ip: "192.168.0.9", screen: "/Projection", label: "TV" }];
+    assert.deepEqual(names(run([song]), [off("/Projection", { name: "Telão" })], rowsOf([PROJ], tv)), ["Telão"]);
+    assert.deepEqual(names(run([song]), all, rowsOf([local("/Projection", "Projeção", false), LETRAS])), []);
+    assert.deepEqual(names(run([song]), [], rowsOf([PROJ, PALCO])), [], "no row: every screen as ever");
+    // The old Mostrar left it out the same way.
+    assert.deepEqual(names(run([song]), [{ screen_path: "/Projection", hidden_kinds: ["alert"] }], rowsOf([PROJ])), ["Projeção"]);
+    assert.equal(alertLeftWords([]), "");
+    assert.equal(alertLeftWords([{ name: "Projeção" }]), "Projeção não recebe o Aviso rápido");
+    assert.equal(alertLeftWords([{ name: "Telão" }, { name: "Letras" }, { name: "Palco" }]), "Telão, Letras e Palco não recebem o Aviso rápido");
 });

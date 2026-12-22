@@ -97,7 +97,7 @@ const wordBtn = ({ className = "", ...props }, icon, word) => <button type="butt
 // there has its name in the player; `airInPlayer`) —, the slide (2/6), on
 // how many screens and the live actions. The menu holds the history,
 // Camadas, and the screen actions that do not fit on a narrow monitor.
-export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview, onMore, onEnd }) {
+export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
@@ -113,8 +113,9 @@ export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview
             </span>
             {/* An Aviso rápido on air (owner 2026-11-09, A5 = A): Esc and Limpar
                 leave it, so it stays in sight here, and a click takes it off
-                (it works locked). Never folded into the "…". */}
-            {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}” · clique para tirar`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
+                (it works locked). Never folded into the "…". Its tooltip names the
+                open screens that leave it out by their rule (`alertLeft`). */}
+            {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}” · clique para tirar${alertLeft ? `\n${alertLeft}` : ""}`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
             {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
             {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Mais ações do Programa" }, "more")}
             {btn({ className: `mx-toggle ${multiviewOn ? "is-on" : ""}`, onClick: onMultiview, "aria-label": "Multiview", "aria-pressed": multiviewOn, title: multiviewOn ? "Voltar a ver só o Programa" : "Multiview: várias saídas ao mesmo tempo, com o que está no ar" }, "grid")}

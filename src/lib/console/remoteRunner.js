@@ -298,7 +298,7 @@ export const REMOTE_HANDLERS = {
                 message = preset.message;
             }
             await d.callOp("alert.show", { message, type: "message" });
-            return ok(remoteSay("alert", "aviso rápido no ar"));
+            return ok(remoteSay("alert", `aviso rápido no ar${d.alertLeft ? ` · ${d.alertLeft}` : ""}`));
         },
     },
     alertClear: {

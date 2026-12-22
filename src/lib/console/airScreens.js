@@ -8,7 +8,7 @@ import { ruleKind, ruleKindOf, stageRuleKind, TEXT_KINDS } from "../contentKinds
 import { OUTPUT_NAMES } from "../network/views.js";
 import { covered } from "../clipOver.js";
 import { videoOnAir } from "../layouts.js";
-import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, screenDesign, outputLook, ruleLabel } from "../outputPrefs.js";
+import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, screenDesign, outputLook, ruleLabel, showsAlert } from "../outputPrefs.js";
 import { mainLayer } from "../../../shared/live-state.mjs";
 import { captionParts } from "./caption.js";
 
@@ -103,6 +103,26 @@ export function pagesOfAir(live, rows = []) {
         }
     }
     return out;
+}
+
+// The screens open or connected now that would show an Aviso rápido and, by
+// their rule's Por cima de tudo, leave it out (DEZ-298): the Palco only with a
+// song on air, never the Pastor or the Transmissão. `rows` are the OutputPref
+// rows, `open` outputHealth's. It says nothing of the item's count.
+// -> [{ page, name }]
+export function outputsLeavingAlert(live, rows = [], open = []) {
+    const pages = new Set(open.filter((r) => r.state === "connected").map((r) => (r.local ? r.key : r.screen)));
+    return Object.keys(OUTPUT_NAMES).filter((page) => pages.has(page)).flatMap((page) => {
+        const row = rowFor(rows, page);
+        const pref = normalizePref(row);
+        const draws = showsAlert(page, pref) && (page !== "/StageView" || Boolean(pref.content || live?.content));
+        return draws && !ruleOf(pref, page).top.alert ? [{ page, name: outputLook(page, row).name }] : [];
+    });
+}
+export function alertLeftWords(outs) {
+    const names = outs.map((o) => o.name);
+    if (!names.length) return "";
+    return names.length === 1 ? `${names[0]} não recebe o Aviso rápido` : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]} não recebem o Aviso rápido`;
 }
 
 // The outputs that normally show what is prepared and, by their rule, will
