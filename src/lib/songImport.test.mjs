@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseChords, songFromText, songsFromFile, songsFromJson, isChordLine, slidesFromLyrics, songSlidesFor, linesLimit, reflowLyrics, sungLines, isNoLyrics, sniffSongFile, decodeSongBytes, splitRepeated, importSummary, readSongFile, importPlan, importedItems, importRowMeta, importRowSize, importSource, importCounts, insertParts } from "./songImport.js";
 
-test("ChordPro: directives give title/artist, sections and no inline chords", () => {
+test("ChordPro: directives give title/artist and sections; the chords stay in the lyrics, never in the slides", () => {
     const raw = "{title: Algo Novo}\n{artist: Kemuel}\n{sov 1}\n[G]Vem me visitar [D]hoje aqui\n{eov}\n{soc}\nEspírito, [C]vem\n{eoc}";
     const s = songFromText(raw, { name: "algo.chordpro" });
     assert.equal(s.title, "Algo Novo");
     assert.equal(s.artist, "Kemuel");
     assert.deepEqual(s.slides.map((x) => x.text), ["Vem me visitar hoje aqui", "Espírito, vem"]);
     assert.equal(s.slides[1].is_chorus, true);
-    assert.equal(s.lyrics, "Vem me visitar hoje aqui\n\nEspírito, vem");
+    assert.equal(s.lyrics, "[Verso 1]\n[G]Vem me visitar [D]hoje aqui\n\n[Refrão]\nEspírito, [C]vem");
+    assert.deepEqual(s.slides.map((x) => [x.label, x.chorded]), [["Verso 1", "[G]Vem me visitar [D]hoje aqui"], ["Refrão", "Espírito, [C]vem"]]);
 });
 
 test("plain cifra: chord-only lines go, section markers split", () => {

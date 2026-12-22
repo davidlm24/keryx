@@ -1,123 +1,40 @@
 // Songs from text: cifra/ChordPro and plain lyrics files from the computer,
 // lyrics pasted or brought from the web. Pure (no React, no I/O), so node
 // --test checks it; the console's "+ › Letras" and ChordImporter use it.
-import { isChordLine, stripChords, hasInlineChords, isNoteLine, hasNotes } from "./chords.js";
+import { stripChords, hasInlineChords, isNoteLine, hasNotes, notesOnly } from "./chords.js";
 import { CHORUS_RE, isNoLyrics, sungText, readBlocks, hasParts, withoutPartRows } from "./songParts.js";
 import { generateSlides } from "../utils/songSections.js";
 import { isOpenLyrics, parseOpenLyrics } from "./songFormats/openlyrics.js";
 import { isHolyrics, parseHolyrics } from "./songFormats/holyrics.js";
+import { isChordPro, parseSongText } from "./songFormats/text.js";
 import { songKey } from "../../shared/syncDuplicates.mjs";
-
-// ChordPro uses directives in braces: {title:}, {c:}, {soc}, {eoc}, {sov}, {eov}.
-export const isChordPro = (raw) => /\{(title|t|artist|c|soc|eoc|sov|eov|comment|start_of_chorus|end_of_chorus|start_of_verse|end_of_verse)(:|\})\s*/i.test(raw);
 
 export { NO_LYRICS_RE, isNoLyrics } from "./songParts.js";
 
+export { isChordLine } from "./chords.js";
+export { isChordPro } from "./songFormats/text.js";
+
+// The words of a cifra for the editor's "Só a letra": each stanza with the
+// name of its part ("" = none), no chords, the musicians' notes where they
+// were (parseSongText). A part with no lyrics ([Solo]) has no text.
 // -> [{ section, text }]
-export function parseChordPro(raw) {
-    const lines = String(raw).split(/\r?\n/);
-    const sections = [];
-    let currentSection = "Verso 1";
-    let currentLines = [];
-    let inChorus = false;
-    let inVerse = false;
-    const flush = () => {
-        if (currentLines.length > 0) sections.push({ section: currentSection, text: currentLines.join("\n").trim() });
-        currentLines = [];
-    };
-    for (const line of lines) {
-        const trimmed = line.trim();
-        const directive = trimmed.match(/^\{(\w+):?\s*(.*?)\}$/i);
-        if (directive) {
-            const key = directive[1].toLowerCase();
-            const val = directive[2] || "";
-            if (key === "soc" || key === "start_of_chorus") { flush(); currentSection = "Refrão"; inChorus = true; continue; }
-            if (key === "eoc" || key === "end_of_chorus") { inChorus = false; flush(); currentSection = "Verso"; continue; }
-            if (key === "sov" || key === "start_of_verse") { flush(); currentSection = val ? `Verso ${val}` : "Verso"; inVerse = true; continue; }
-            if (key === "eov" || key === "end_of_verse") { inVerse = false; flush(); currentSection = "Verso"; continue; }
-            if (key === "c" || key === "comment") { flush(); currentSection = val || "Comentário"; continue; }
-            continue; // title, artist, key… are read by songFromText
-        }
-        if (trimmed === "" && !inChorus && !inVerse && currentLines.length === 0) continue;
-        currentLines.push(line.replace(/\[([^\]]+)\]/g, "")); // inline chords [C] [G] out
-    }
-    flush();
-    return sections.filter((s) => s.text);
-}
+export const parseChords = (raw, known) => slidesFromLyrics(parseSongText(raw, known).lyrics, { chorded: true })
+    .map((s) => ({ section: s.label, text: notesOnly(s.chorded) }));
 
-// A line that is only chords ("C   G/B   Am7   F") is dropped from lyrics.
-export { isChordLine };
-
-const SECTION_MARKERS = /^\s*\[?\s*(verso|refr[ãa]o|coro|ponte|intro|introdu[çc][ãa]o|outro|solo|pr[ée]-?refr[ãa]o|pr[ée]-?coro|bridge|chorus|verse|interlude|interl[úu]dio|final)\s*\d*\s*\]?\s*[:\-)]?\s*$/i;
-
-// Plain text with optional section markers ("Refrão:", "[Verso 2]"); else
-// blocks split by blank lines. -> [{ section, text }]
-export function parseChords(raw) {
-    if (isChordPro(raw)) return parseChordPro(raw);
-    const lines = String(raw).split(/\r?\n/).filter((l) => !isChordLine(l));
-    const sections = [];
-    let currentSection = null;
-    let currentLines = [];
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed === "" && currentLines.length === 0) continue;
-        if (SECTION_MARKERS.test(trimmed) && trimmed.length < 40) {
-            if (currentSection && currentLines.length > 0) sections.push({ section: currentSection, text: currentLines.join("\n").trim() });
-            currentSection = trimmed.replace(/^\[|\]$|[:\-)]$/g, "").trim();
-            currentLines = [];
-        } else {
-            currentLines.push(line);
-        }
-    }
-    if (currentSection && currentLines.length > 0) sections.push({ section: currentSection, text: currentLines.join("\n").trim() });
-    if (!currentSection && currentLines.length > 0) sections.push({ section: "Verso 1", text: currentLines.join("\n").trim() });
-    if (sections.length <= 1) {
-        // No sections found: blank lines split the slides.
-        return lines.join("\n").split(/\n\s*\n/).filter((b) => b.trim()).map((b, i) => ({ section: `Parte ${i + 1}`, text: b.trim() }));
-    }
-    // A section longer than a slide splits on its own blank lines.
-    return sections.flatMap((s) => s.text.split(/\n\s*\n/).filter((b) => b.trim()).map((b) => ({ section: s.section, text: b.trim() })));
-}
-
-const directive = (raw, ...keys) => {
-    for (const k of keys) {
-        const m = new RegExp(`\\{${k}:\\s*(.*?)\\}`, "i").exec(raw);
-        if (m) return m[1].trim();
-    }
-    return "";
-};
-
-// Long stanzas cut into slides of at most n lines (the "Ao importar" preference, Configurações › Bíblia e músicas,
-// "Ao importar"); 0 keeps each stanza whole.
-export function splitLines(sections, n) {
-    if (!n) return sections;
-    return sections.flatMap((s) => {
-        const lines = s.text.split("\n");
-        if (lines.length <= n) return [s];
-        const out = [];
-        for (let i = 0; i < lines.length; i += n) out.push({ section: s.section, text: lines.slice(i, i + n).join("\n") });
-        return out;
-    });
-}
-
-// A Song row (Song entity: title and lyrics required) from one text.
-// name: the file name, the fallback title; lines: see splitLines.
-// -> { title, artist, lyrics, slides }
+// A Song row (Song entity: title and lyrics required) from one text: a
+// file, a lyric from the web. name: the file name, the title when the text
+// gives none; lines: the "Ao importar" preference (Configurações › Bíblia e
+// músicas), 0 keeps each stanza whole. -> { title, artist, lyrics, slides, … }
 export function songFromText(raw, { name = "", title = "", artist = "", lines = 0 } = {}) {
-    const text = String(raw || "").replace(/\r\n/g, "\n").trim();
-    const stanzas = parseChords(text);
-    const sections = splitLines(stanzas, lines);
-    const lyrics = stanzas.map((s) => s.text).join("\n\n");
-    const baseName = String(name).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
-    return {
-        title: title || directive(text, "title", "t") || baseName || (lyrics.split("\n")[0] || "Sem título").slice(0, 80),
-        artist: artist || directive(text, "artist", "subtitle", "st"),
-        ...(directive(text, "copyright") ? { copyright: directive(text, "copyright") } : {}),
-        lyrics,
-        slides: sections.map((s) => ({ text: s.text, duration: 0, ...(CHORUS_RE.test(s.section) ? { is_chorus: true } : {}) })),
-        // The editor redoes the slides with the same split when the lyrics change.
-        lines_per_slide: linesLimit(lines),
-    };
+    const known = title || fileTitle(name);
+    const parsed = parseSongText(raw, { title: known, artist });
+    const row = songRow({
+        ...parsed,
+        title: title || parsed.title || known,
+        artist: artist || parsed.artist,
+    }, { lines });
+    const first = row.slides.find((s) => s.text)?.text.split("\n")[0];
+    return parsed.title || known || !first ? row : { ...row, title: first.slice(0, 80) };
 }
 
 // The JSON the songs page exports ({ songs: [...] } or a bare list): rows
@@ -165,15 +82,16 @@ export function sniffSongFile(name, text) {
     return "text";
 }
 
+const fileTitle = (name) => String(name).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+
 // A parsed song (title, artist, lyrics with [Parte] labels and inline
 // chords…) as a Song row: its slides from the lyrics, with the Palco's
 // chorded twins when there are chords.
 export function songRow(parsed, { name = "", lines = 0 } = {}) {
     const n = linesLimit(lines);
-    const baseName = String(name).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
     return {
         ...parsed,
-        title: parsed.title || baseName || "Sem título",
+        title: parsed.title || fileTitle(name) || "Sem título",
         slides: slidesFromLyrics(parsed.lyrics, { lines: n, chorded: hasInlineChords(parsed.lyrics) }),
         lines_per_slide: n,
     };
@@ -195,7 +113,7 @@ export function readSongFile(name, raw, { lines = 0 } = {}) {
     }
     if (kind === "openlyrics") return { format: "OpenLyrics", rows: parseOpenLyrics(text).map((s) => songRow(s, { name, lines })) };
     const song = songFromText(text, { name, lines });
-    return { format: isChordPro(text) ? "ChordPro" : "texto", rows: song.lyrics ? [song] : [] };
+    return { format: isChordPro(text) ? "ChordPro" : "texto", rows: song.slides.length ? [song] : [] };
 }
 
 // -- Importar músicas (ImportSongsDialog) ---------------------------------------

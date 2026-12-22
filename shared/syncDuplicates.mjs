@@ -14,9 +14,10 @@ const fold = (text) => String(text ?? "")
 
 const words = (text) => fold(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-// The text a song is compared by.
+// The text a song is compared by: a part's name alone on its row goes, and a
+// chord leaves the word it is in whole ("Se[G]nhor" is "Senhor").
 export function songKey(song) {
-    const lyrics = String(song?.lyrics ?? "").replace(/\[[^\]\n]{1,12}\]/g, " ");
+    const lyrics = String(song?.lyrics ?? "").replace(/^\s*\[[^\][\n]+\]\s*$/gm, "\n").replace(/\[[^\]\n]{1,12}\]/g, "");
     return `${words(song?.title)}\u0000${words(lyrics)}`;
 }
 

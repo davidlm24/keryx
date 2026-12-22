@@ -7,6 +7,9 @@ const song = (id, title, lyrics, updated = "2026-10-01T00:00:00.000Z") => ({ id,
 
 test("the same title and lyrics, whatever the case, accents, punctuation, chords and spacing", () => {
     assert.equal(songKey(song("a", "Grande é o Senhor", "Grande é o Senhor\ne mui digno")), songKey(song("b", "  GRANDE E O SENHOR! ", "[G]Grande é o [D]Senhor,\n\ne mui  digno.")));
+    // A chord inside a word, a long part's name: the same song brought in
+    // again with its cifra (FUNC-009).
+    assert.equal(songKey(song("a", "Santo", "Santo é o Senhor\n\nDigno")), songKey(song("b", "Santo", "[Primeira Parte]\nSan[G]to é o Se[D/F#]nhor[C]\n[Refrão]\n[G]Digno")));
     assert.notEqual(songKey(song("a", "Santo", "Santo, santo")), songKey(song("b", "Santo", "Santo, santo, santo")));
     assert.notEqual(songKey(song("a", "Santo", "x")), songKey(song("b", "Santo Espírito", "x")));
 });

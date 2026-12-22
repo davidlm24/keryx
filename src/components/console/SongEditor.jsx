@@ -17,7 +17,8 @@ import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
 import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
 import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
-import { chordLinesToInline, keyChords } from "@/lib/cifra";
+import { keyChords } from "@/lib/cifra";
+import { parseSongText } from "@/lib/songFormats/text";
 import { withoutPartRows } from "@/lib/songParts";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
@@ -321,13 +322,20 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         if (!String(song?.lyrics || "").trim()) return true;
         return ask({ title: "Trocar a letra pela cifra?", text: "A letra que está no editor será substituída pelo texto importado. Os outros dados da música ficam como estão.", ok: "Trocar a letra", danger: true });
     };
+    // The cifra as KERYX writes lyrics: the parts under [Name], the chords
+    // inline (songFormats/text.js). The text goes whole, never trimmed first:
+    // the spaces before the first chord are its column. A "Tom: G" above it
+    // fills an empty Tom.
+    const readCifra = (raw) => {
+        const got = parseSongText(raw, { title: song.title, artist: song.artist });
+        return { lyrics: got.lyrics, tom: got.song_key && !String(song.song_key || "").trim() ? { song_key: got.song_key } : {} };
+    };
     const importCifra = async () => {
-        const raw = cifraText.trim();
-        if (!raw) return;
+        if (!cifraText.trim()) return;
         if (!(await confirmCifraReplace())) return;
-        const sections = parseChords(raw);
-        const lyrics = sections.map((s) => (s.section && !/^Parte \d+$/.test(s.section) ? `[${s.section}]\n${s.text}` : s.text)).join("\n\n");
-        set({ chords: raw, lyrics });
+        const sections = parseChords(cifraText, { title: song.title, artist: song.artist });
+        const lyrics = sections.map((s) => [s.section && `[${s.section}]`, s.text].filter(Boolean).join("\n")).join("\n\n");
+        set({ chords: cifraText.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd(), lyrics, ...readCifra(cifraText).tom });
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
@@ -336,12 +344,11 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
     const importCifraInline = async () => {
-        // Never trimmed first: the spaces before the first chord are its column.
         if (!cifraText.trim()) return;
-        const inline = chordLinesToInline(cifraText);
+        const { lyrics: inline, tom } = readCifra(cifraText);
         if (!hasInlineChords(inline)) { c.say("Nenhum acorde sobre a letra encontrado; use Só a letra."); return; }
         if (!(await confirmCifraReplace())) return;
-        set({ lyrics: inline, chords: "" });
+        set({ lyrics: inline, chords: "", ...tom });
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
@@ -355,7 +362,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         if (hasInlineChords(song.lyrics || "")) { c.say("A letra já tem acordes ([G]) · apague a cifra separada se ela sobrou."); return; }
         const hasLyricLines = raw.split("\n").some((l) => l.trim() && !isChordLine(l));
         if (!hasLyricLines) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
-        set({ lyrics: unCR(chordLinesToInline(raw)), chords: "" });
+        const { lyrics, tom } = readCifra(raw);
+        set({ lyrics, chords: "", ...tom });
         setResplit(true);
         setCifraKept(false);
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
