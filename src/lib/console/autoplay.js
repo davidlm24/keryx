@@ -179,6 +179,18 @@ export function endedAt({ live, item, now, reported = null, song = null }) {
 }
 export const itemEnded = (o) => endedAt(o) !== null;
 
+// The live state without what was put over the item, while it is still there
+// under it: a length that runs out there is an end too (putOver holds it), so
+// taking the aviso off does not set the Setlist going (mark 20).
+function uncovered(live, item) {
+    let l = live;
+    for (const k of ["tool", "communication", "media"]) {
+        if (itemOnAir(l, [item])) return l;
+        l = { ...l, [k]: null };
+    }
+    return itemOnAir(l, [item]) ? l : live;
+}
+
 // The console's watcher (useSetlistAutoplay.js), a step at a time: an end
 // counts only when it happens while the console watches (DEZ-270, DEZ-354).
 // Autoplay turned on, or a length shortened, over an item already past its
@@ -222,7 +234,7 @@ export function watchStep(before, { live, item, now, reported = null, song = nul
     else armed = false;
     if (armed) w.done = false;
     if (watch && now - watch.seen > AWAY_MS) w.from = Math.max(w.from, now - FRESH_MS);
-    const end = w.done ? null : endedAt({ live, item, now, reported, song });
+    const end = w.done ? null : endedAt({ live, item, now, reported, song }) ?? endedAt({ live: uncovered(live, item), item, now, reported, song });
     if (end === null) return { watch: w, act: false, late: false };
     // Answered either way: one that waits stays so when its output reports the end after this.
     w.done = true;

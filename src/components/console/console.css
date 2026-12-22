@@ -1268,7 +1268,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rund-cd { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 22px; padding: 0 2px 0 var(--space-2); border-radius: var(--radius-round); background: var(--brand-tint); color: var(--brand); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .console .rund-cd > button { height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-round); background: var(--bg-3); color: var(--fg-1); font: inherit; font-weight: 500; cursor: pointer; }
 .console .rund-cd > button:hover { background: var(--line-strong); }
-.console .rund-cd.is-held { padding-right: var(--space-2); }
+.console .rund-cd.is-held { gap: 0; padding-right: var(--space-2); }
 .console .rund-cd.is-warn { padding-right: var(--space-2); background: var(--warn-tint); color: var(--warn-fg); }
 /* A narrow Setlist keeps the next row's title in sight: "9 s · Cancelar". */
 .console .rund { container: rund / inline-size; }

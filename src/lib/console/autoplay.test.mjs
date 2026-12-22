@@ -395,14 +395,18 @@ test("put back by Desfazer past its end, with something under it: the Setlist go
             }
         }
     }
-    // A music put on by hand while a clock covered the passage is new: it holds the Setlist, as before.
+    // A passage whose time runs out under a clock put over it ends there, once,
+    // and the Setlist waits for a send (putOver, mark 20): taking the clock off
+    // moves nothing, with a music put on meanwhile or not.
     const on = passageOn();
     const covered = applyOp(on, "tool.show", { mode: "clock" }, T0 + 50_000);
     const played = applyOp(covered, "audio.show", { url: "keryx-media://a.mp3" }, T0 + 61_000);
     const bare = applyOp(played, "tool.clear", {}, T0 + 70_000);
     const air = (music) => (now) => ({ live: now < T0 + 50_000 ? on : now < T0 + 61_000 ? covered : now < T0 + 70_000 ? (music ? played : covered) : music ? bare : on, item: bible });
-    assert.deepEqual(watched(air(true), T0, T0 + 5 * MIN).did, []);
-    assert.deepEqual(watched(air(false), T0, T0 + 5 * MIN).did, [["act", 70_000]]);
+    for (const music of [true, false]) {
+        assert.deepEqual(watched(air(music), T0, T0 + 5 * MIN).did, [["act", MIN]]);
+        assert.equal(putOver(air(music)(T0 + MIN).live, bible, { sent: T0, base: {} }), "tool");
+    }
 });
 
 // The hook itself needs React: what it owes watchStep is read in its source.
@@ -694,6 +698,32 @@ test("with a verse, an aviso, a timer or a picture put over it, the Setlist wait
     const url = "keryx-media://v.mp4";
     const under = atItsEnd(clip, null, [["media.show", { kind: "video", url, id: "m2" }], onAir("i1")], [["media.toAudio", {}, T0 + 90_000], [...VERSE, T0 + 90_000]], ["audio.ended", { url }, T0 + 180_000]);
     assert.deepEqual([under.step.act, under.over], [true, "content"]);
+});
+
+test("a length that runs out under an aviso or a timer is an end there: taking it off sends nothing", () => {
+    const notice = ["communication.show", { item: { id: "n", title: "Almoço" } }];
+    const clock = ["tool.show", { mode: "clock" }];
+    const song = { id: "i1", type: "SONG", contentId: "s1", duration: 240 };
+    const passage = { id: "i1", type: "BIBLE", contentId: "p1", duration: 240 };
+    const read = ["content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], ref: { passageId: "p1" } }];
+    for (const [item, shown] of [[song, lyricsOf()], [passage, read]]) {
+        for (const [cover, off, layer] of [[notice, ["communication.clear", {}], "communication"], [clock, ["tool.clear", {}], "tool"]]) {
+            const on = run([shown, onAir("i1")]);
+            const under = applyOp(on, ...cover, T0 + 60_000);
+            const seen = [];
+            let watch = null;
+            for (let now = T0; now <= T0 + 400_000; now += 1000) {
+                const live = now < T0 + 60_000 ? on : now < T0 + 300_000 ? under : applyOp(under, ...off, T0 + 300_000);
+                const step = watchStep(watch, { live, item, song: item === song ? {} : null, now });
+                watch = step.watch;
+                if (step.act) seen.push([(now - T0) / 1000, putOver(live, item, watch)]);
+            }
+            assert.deepEqual(seen, [[240, layer]]);
+        }
+        // Gone (Esc, another item): no end.
+        const gone = applyOp(run([shown, onAir("i1")]), "clear", {}, T0 + 60_000);
+        assert.equal(watchStep(watchStep(null, { live: run([shown, onAir("i1")]), item, song: {}, now: T0 }).watch, { live: gone, item, song: {}, now: T0 + 300_000 }).act, false);
+    }
 });
 
 test("nothing over it: a video, a Fim, a file and a duration that end go on as always", () => {
