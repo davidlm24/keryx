@@ -432,7 +432,8 @@ the times; the top bar's service clock stays.)
   Memorizar, Discussão; Rodada E4) as slides carrying `activity`, revealed
   on the same slide (`content.reveal`, → / ←; `content.revealed`), video
   and image through the media layer. The teacher's notes travel in
-  `content.stage` (the stage screen's notes banner) and show in the
+  `content.stage` (a picture's or a video's in `media.notes`; the stage
+  screen's notes banner) and show in the
   console's Prévia column; the projector never draws them. Materials join
   the Setlist (ServiceItem type `MATERIAL`; planner "EBD"; "Setlist" in the
   view) and the palette. (The live state's old `school` layer and
@@ -482,12 +483,12 @@ the times; the top bar's service clock stays.)
   "Enviar arquivos" (several, with progress), YouTube links, rename (F2),
   recategorise, "Tocar em sequência" (`media.playlist` for pictures and
   videos, the audio channel for audio; PowerPoint is said to be skipped),
-  Delete asks twice and only takes the row out (the file stays in the media
+  Delete asks once (`deleteSeveral`) and only takes the row out (the file stays in the media
   folder). A Media row whose file is gone is flagged `missing` by
   `useLibrary` from `integrations.Core.FileInfo` (desktop:
   `keryx:media-info`, a stat in the media folder; network screens report
   nothing) and offers "Localizar…"; the console refuses to send it. A
-  file's duration is read from the file the first time its thumbnail loads.
+  file's duration is read by the console, once (`usePosterBackfill`).
 - **Avisos** (CommunicationVideo) go on air as `communication.show` (one, or
   a playlist with "Tocar todos"). `ScreenRenderer` draws them in full on
   every output: the five kinds (Contagem regressiva, Cronômetro, Chamar
@@ -658,10 +659,11 @@ those keys.
 - Thumbnails (2026-10-14): a video's still is `Media.thumbnail_url`, a JPEG
   in the media folder like any file (`keryx-media://`). The console takes
   it (`usePosterBackfill` in Console.jsx: one video at a time, those just
-  sent and the ones from before; `src/lib/mediaPosterCapture.js` draws a
+  sent and the ones from before, never while something is on air; `src/lib/mediaPosterCapture.js` draws a
   frame of a never-shown `<video>` to a canvas and sends it through
   `UploadFile`), filling the duration when the row has none. "Localizar…"
-  clears it so a new one is taken. It rides in the live item as `poster`
+  (`Media.relocate`, `electron/db/relocate.cjs`: every row that named the lost
+  file names the new one) clears it so a new one is taken. It rides in the live item as `poster`
   (`stageFromMedia`), so the Prévia shows the frame instead of a black box;
   the Biblioteca's Imagens and Vídeos show the picture on hover, and the
   media library's grid uses it instead of opening each file.
@@ -848,11 +850,12 @@ Original plan, for reference:
   checks at once on launch and downloads what it finds. Every state change is
   pushed to the console (`keryx:update`), which shows a popup with a progress
   bar (MB, speed, time left): opened by "Atualizar agora", or by itself when
-  auto is on and an update turns up in the first 3 minutes after opening.
+  auto is on and an update turns up in KERYX's first 3 minutes (never after a
+  crash, nor once the screens were used).
   Installing (a silent `quitAndInstall`, about 30 s with the outputs closed)
-  is the console's call, never the main process's: with nothing on air and
-  no page unsaved it counts down 5 s (Cancelar stops it), with something on air it waits for
-  "Instalar mesmo assim". Rules in `src/lib/console/updates.js` (tested).
+  is the console's call, never the main process's: with nothing on the screens
+  since the popup opened and no page unsaved it counts down 10 s (Cancelar stops it), else it waits for
+  the operator's click ("Instalar mesmo assim" with something on air). Rules in `src/lib/console/updates.js` (tested).
 - **Notifications** (`electron/notifications.cjs`, tested): the console's
   bell, red dot while unread, kept in settings.json (30 at most, one per
   key). Today: an update found, downloaded or failed, "KERYX atualizado para
@@ -971,7 +974,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    this computer's fields (`LOCAL_USER_FIELDS`) records nothing, and
    remote copies never touch them. What is taken emits the usual change
    event (windows refresh); nothing applied from elsewhere is recorded in
-   the outbox (no echo). Returns `{ applied, skipped, failed }`; a change
+   the outbox (no echo), except a row an older KERYX deleted without its place
+   (`OWN_DATE_FIELDS`), which goes again at its own versions. Returns `{ applied, skipped, failed }`; a change
    that fails is rolled back alone (a savepoint). What a newer version
    sends that this one cannot store is kept (PR 6).
 3. **The folder, main-process side (done; its format changed with the store seam, item 7):** `electron/sync.cjs`
@@ -1220,7 +1224,9 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      tested; `usePagesBackfill`): the computer a PDF was sent on makes its
      pages at once (`madeHere` in `mediaImport.js`); every other one waits
      5 minutes from the row's date for those pages to arrive with the row,
-     and makes them itself only if they do not (old rows go at once).
+     and makes them itself only if they do not (old rows go at once; pages
+     whose pictures are gone here, `pagesGone`, wait from when they were
+     missed).
    - **Computers on different versions** (`_parked` in `store.cjs`,
      tested): a change of an entity this version does not know, and the
      fields of a row its table lacks, are kept as they came (the newest of
