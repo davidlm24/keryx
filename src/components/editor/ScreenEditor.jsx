@@ -16,14 +16,14 @@ import OutputAjustes from "../console/settings/ajustes/OutputAjustes";
 import { emptyState } from "@shared/live-state.mjs";
 import { onAirDoc } from "@/lib/console/caption";
 import {
-    ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, WHEN, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
-    normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, snapRect, resizeRect, moveRect, FACTORY_LAYOUTS, seedLayoutId,
+    ELEMENT_TYPES, ELEMENT_GROUPS, LOOK_TYPES, FONTS, ALIGNS, VALIGNS, SIZE_RANGE, MAX_ELEMENTS, typeOf,
+    normalizeLayout, newLayout, newElement, duplicateLayout, findLayout, layoutFields, FACTORY_LAYOUTS, seedLayoutId,
     layoutContext, elementState, designRow, NEXT_SHOWS, IMAGE_FITS, CORNERS, FILL_CLEAR,
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
     churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE,
-    OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, whenLabel, ghostReason,
+    OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, snapRect, resizeRect, moveRect, WHEN, whenLabel, ghostReason,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";

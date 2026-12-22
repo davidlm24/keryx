@@ -55,6 +55,7 @@ const path = require("node:path");
 const { MEDIA_PREFIX, BUNDLED_PREFIX, within, sendFile, mediaHeaders } = require("./server.cjs");
 const { deviceName, NAME_MAX } = require("./phoneDevices.cjs");
 const { airOnly } = require("./live.cjs");
+const { headScript } = require("./oldBrowser.cjs");
 
 // Pages that work from the live state and the database alone (no
 // window.opener to talk to), under the outputs' factory names
@@ -762,7 +763,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
         const win = String((screenId && url.searchParams.get("win")) || "");
-        const client = { res, win, picked: Boolean(url) && url.searchParams.get("picked") === "1", waiting: false, failed: Boolean(url) && url.searchParams.get("failed") === "1", ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), at: now(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req), signedAs: who.role, signedBy: who.device?.id || null };
+        const client = { res, win, picked: Boolean(url) && url.searchParams.get("picked") === "1", waiting: false, failed: Boolean(url) && url.searchParams.get("failed") === "1", old: url ? ["1", "2"].indexOf(url.searchParams.get("old")) + 1 : 0, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), at: now(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req), signedAs: who.role, signedBy: who.device?.id || null };
         clients.add(client);
         onClients(clients.size);
         // Every way a stream ends comes here: the screen left, it was dropped, the server stopped.
@@ -820,15 +821,16 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
     }
 
-    function serveIndex(req, res, { remote = false } = {}) {
+    function serveIndex(req, res, route) {
         let body;
         try {
             body = fs.readFileSync(path.join(dist, "index.html"), "utf8");
         } catch {
             return html(res, 500, page("KERYX", "<h1>Aplicativo não encontrado</h1>"));
         }
-        // Tells the app to talk to this server instead of picking the cloud backend.
-        body = body.replace("<head>", `<head><script>window.keryxLan=true;</script>${remote ? REMOTE_META : ""}`);
+        // Tells the app to talk to this server instead of picking the cloud
+        // backend, and a browser too old for it to say so (oldBrowser.cjs).
+        body = body.replace("<head>", () => `<head><script>${headScript(route)}</script>${route === REMOTE_PATH ? REMOTE_META : ""}`);
         return html(res, 200, body, { "Cache-Control": "no-cache" });
     }
 
@@ -869,7 +871,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (routeNow === REMOTE_PATH && req.method === "GET") {
             if (!phonesOn()) return html(res, 404, notFoundPage);
             if (!roleOf(req)) return res.writeHead(303, { Location: "/lan/remote-code" }).end();
-            return serveIndex(req, res, { remote: true });
+            return serveIndex(req, res, REMOTE_PATH);
         }
 
         // A signed-in phone also reads what the screens read (the live
@@ -911,7 +913,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
 
         const route = pathname.replace(/\/+$/, "") || "/";
-        if (route === "/" || SCREEN_PATHS.has(route)) return serveIndex(req, res);
+        if (route === "/" || SCREEN_PATHS.has(route)) return serveIndex(req, res, route);
         return html(res, 404, notFoundPage);
     }
 
@@ -978,13 +980,16 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         clients: () => {
             const names = screenLabels(store);
             const kept = screens ? screens.list() : {};
-            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId, failed }) => ({
+            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId, failed, old }) => ({
                 ip: ip.replace(/^::ffff:/, ""), agent, since, screen, ...(role ? { role } : {}), ...(deviceId ? { deviceId } : {}),
                 // A screen's own id and the name the operator gave it (R2);
                 // one that two windows say is neither's.
                 ...(!screenId ? {} : screens.shared(screenId) ? { sharedId: screenId } : { screenId, name: kept[screenId]?.name || "" }),
                 // Its page throws while drawing (src/lib/screenGuard.js).
                 ...(failed ? { failed } : {}),
+                // Its browser is below the minimum: 1 it draws, 2 it is covered
+                // by the notice (oldBrowser.cjs).
+                ...(old ? { old } : {}),
                 label: screen === REMOTE_PATH ? roleName(role) : names[screen] || NETWORK_SCREENS.find((s) => s.path === screen)?.label || "",
             }));
         },

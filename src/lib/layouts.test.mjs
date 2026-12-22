@@ -6,14 +6,15 @@ import { stageLines } from "./activity.js";
 import { stageFromMaterial } from "./console/stage.js";
 import { restoreArgs } from "./console/restore.js";
 import { streamCaption } from "./streamCaption.js";
+import { clockOf } from "./console/notice.js";
 import {
     ELEMENT_TYPES, TEXT_TYPES, LOOK_TYPES, ELEMENT_GROUPS, FACTORY_LAYOUTS, normalizeElement, normalizeLayout, newElement, newLayout, duplicateLayout,
-    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, snapRect, resizeRect, moveRect, reorderElement, moveElement, formatSpan, FONTS,
+    findLayout, layoutChoices, layoutContext, videoOnAir, elementVisible, elementText, elementItems, noItemsText, elementHasContent, elementState, slidePage, layoutHasTimer, seedLayoutId, NEXT_SHOWS, PALCO_PARTS, oneLine, elementLabel, grownRect, alertDock, reorderElement, moveElement, formatSpan, FONTS,
 } from "./layouts.js";
-import { upgradeDesign, DESIGN_V, coversDrawing } from "./layouts.js";
+import { upgradeDesign, DESIGN_V, WHEN_IDS, coversDrawing } from "./layouts.js";
 import { prefState } from "./outputPrefs.js";
 import { shift } from "../../electron/liveClock.cjs";
-import { whenLabel, ghostReason } from "./layoutEditor.js";
+import { WHEN, whenLabel, ghostReason, snapRect, resizeRect, moveRect } from "./layoutEditor.js";
 
 const T0 = Date.UTC(2026, 9, 12, 19, 30, 0);
 
@@ -39,6 +40,51 @@ test("the Palco's waiting line only with the screen empty; what is on air in its
     assert.equal(upgradeDesign("/StageView", saved, DESIGN_V), saved);
     assert.equal(up.elements.some((e) => e.when === "video"), false, "v 2's video is not brought back");
 });
+test("the Palco with a timer, a clock, a stopwatch or a text on air and no lyrics: it big, the time under it (DEZ-290)", () => {
+    const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
+    const tool = (args, live = emptyState(T0)) => applyOp(live, "tool.show", args, T0);
+    const drawn = (live, elements = palco) => {
+        const ctx = layoutContext({ live, now: T0 + 1000, elements, teacher: true });
+        return Object.fromEntries(elements.filter((e) => elementState(e, ctx, { elements }) === "shown").map((e) => [e.id, elementText(e, ctx)]));
+    };
+    const timer = drawn(tool({ mode: "timer", durationMs: 273_000 }));
+    assert.deepEqual(Object.keys(timer), ["palco_timer", "palco_now"], "before, nothing at all: a black screen");
+    assert.equal(timer.palco_timer, "4:32", "the projector's 04:32, one digit less");
+    assert.match(timer.palco_now, /^\d\d:\d\d$/);
+    const now = palco.find((e) => e.id === "palco_now");
+    assert.deepEqual([now.label, now.inline], ["Agora", true]);
+    assert.equal(drawn(tool({ mode: "timer", durationMs: 3_726_000 })).palco_timer, "1:02:05");
+    assert.equal(drawn(tool({ mode: "timer", durationMs: 1000 })).palco_timer, "0:00");
+    for (const ms of [272_400, 272_600, 599_500, 754_000, 3_600_000, 36_061_000]) assert.equal(`${drawn(tool({ mode: "timer", durationMs: ms + 1000 })).palco_timer}`, clockOf(ms).replace(/^0/, ""), `${ms}: the second the projector shows`);
+    assert.equal(drawn(tool({ mode: "stopwatch" })).palco_timer, "0:01");
+    assert.match(drawn(tool({ mode: "clock" })).palco_timer, /^\d\d:\d\d:\d\d$/);
+    assert.equal(drawn(tool({ mode: "freetext", text: "Silêncio" })).palco_timer, "Silêncio");
+    // With a song under it the band keeps the lyrics, whole.
+    const over = drawn(tool({ mode: "timer", durationMs: 273_000 }, song()));
+    assert.ok("palco_current" in over && !("palco_timer" in over) && !("palco_now" in over));
+    assert.deepEqual(Object.keys(over), Object.keys(drawn(song())));
+    // Any other design's timer reads as it did.
+    assert.equal(elementText(normalizeElement({ type: "timer" }), layoutContext({ live: tool({ mode: "timer", durationMs: 273_000 }), now: T0 + 1000 })), "00:04:32");
+});
+
+test("a Palco saved before gets the timer when it is read (DEZ-290)", () => {
+    const palco = FACTORY_LAYOUTS.find((l) => l.id === "factory:palco").elements;
+    const ids = (d) => d.elements.map((e) => e.id);
+    const before = { elements: palco.filter((e) => !["palco_timer", "palco_now"].includes(e.id)) };
+    assert.deepEqual(ids(upgradeDesign("/StageView", before, 3)).slice(-2), ["palco_timer", "palco_now"]);
+    assert.equal(upgradeDesign("/StageView", before, DESIGN_V), before, "taken out and saved: it stays out");
+    assert.equal(upgradeDesign("/PastorView", before, 3), before);
+    // One that already shows the timer somewhere is left alone: an element of
+    // its own, or the congregation's screen in it.
+    for (const own of [{ type: "timer" }, { type: "monitor" }, { type: "screen" }]) {
+        const d = { elements: [...before.elements, normalizeElement({ id: "meu", ...own })] };
+        assert.equal(upgradeDesign("/StageView", d, 3), d, own.type);
+    }
+    // What the operator chose since the last upgrade is not chosen again.
+    const waiting = { elements: before.elements.map((e) => (e.when === "blank" ? { ...e, when: "idle" } : e)) };
+    assert.equal(upgradeDesign("/StageView", waiting, 3).elements.find((e) => e.id === "f_text_20_56").when, "idle");
+});
+
 test("a public screen's own drawing shows an activity as the class sees it; the Palco and the Pastor, the answer (DEZ-343)", () => {
     const lesson = (slides) => applyOp(emptyState(T0), "content.show", { kind: "text", title: "Aula", ref: { materialId: "m1" }, slides, stage: { notes: "Falar baixo", musician_notes: "Falar baixo", slide_notes: ["Ler Atos 9", ""] } }, T0);
     const reveal = (live) => applyOp(live, "content.reveal", {}, T0);
@@ -335,6 +381,9 @@ test("elementState tells the editor's three ghosts apart (Rodada G2)", () => {
     assert.equal(whenLabel("idle"), "Sem letra nem timer");
     assert.equal(whenLabel("blank"), "Com a tela vazia");
     assert.equal(whenLabel("tool"), "Com relógio ou timer no ar");
+    assert.equal(whenLabel("tool_only"), "Com relógio ou timer, sem letra");
+    for (const id of WHEN_IDS) assert.ok(id === "always" || whenLabel(id), id);
+    assert.equal(WHEN.length, WHEN_IDS.length);
     assert.equal(whenLabel("content"), "Com algo no ar");
     // The tooltip says the cause and the way out.
     const hora = idle.find((e) => e.type === "clock");
@@ -380,6 +429,7 @@ test("each screen starts in the Editor from its page as it draws itself (Rodada 
 test("layoutHasTimer and the screen element", () => {
     assert.ok(layoutHasTimer(findLayout("factory:projecao")));
     assert.ok(!layoutHasTimer(findLayout("factory:pastor")));
+    assert.ok(!layoutHasTimer(findLayout("factory:palco")), "over a song the Palco's is not drawn: a Projeção put there keeps the timer");
     assert.ok(elementHasContent(normalizeElement({ type: "screen" }), layoutContext({ live: null, now: T0 })));
 });
 

@@ -4,7 +4,7 @@ import Icon from "../Icon";
 import { Btn, Field, Empty } from "../kx";
 import { Switch, desktopOnly, CfgKey, CfgGroup, Reading } from "./parts";
 import { useNetworkInfo } from "./useDisplays";
-import { byGroup, screenClients, netName } from "@/lib/console/outputs";
+import { byGroup, screenClients, netName, netState, BROWSER_MIN } from "@/lib/console/outputs";
 import { NetShow } from "../Popovers";
 import { useOutputLooks, useOutputPrefRows } from "@/hooks/useOutputPref";
 import OutputPreview from "./OutputPreview";
@@ -136,6 +136,8 @@ export default function RedeSection({ c, askText = null }) {
                                 {i > 0 && <span className="kx-meta">{u.name}</span>}
                             </div>
                         ))}
+                        {/* The minimum beside the QR (owner 2026-12-22, mark 12). */}
+                        <span className="kx-meta">O navegador precisa ser de 2023 para cá: {BROWSER_MIN}.</span>
                     </div>
                 </div>
             )}
@@ -162,7 +164,9 @@ export default function RedeSection({ c, askText = null }) {
             {!clients.length && <div className="listhead"><span className="kx-meta">{info.running ? "Nenhuma agora." : "Ligue as telas na rede para os aparelhos se conectarem."}</span></div>}
             {clients.map((cl) => {
                 const path = cl.screen || "";
-                const pref = path ? normalizePref(prefRows.find((r) => r.screen_path === path) || null) : null;
+                // One behind the notice of a browser too old draws no page.
+                const pref = path && cl.old !== 2 ? normalizePref(prefRows.find((r) => r.screen_path === path) || null) : null;
+                const st = netState(cl);
                 return (
                     <div key={`${cl.ip}-${cl.since}`} className="kx-row cfg-net-row">
                         {/* A still of what this screen draws right now: the same
@@ -170,7 +174,7 @@ export default function RedeSection({ c, askText = null }) {
                         {pref
                             ? <span className="cfg-net-thumb"><OutputPreview path={path} pref={pref} design={designOf(pref, layoutRows)} themes={themes} live={c.live} church={church} /></span>
                             : <span className="kx-glyph"><Icon name="tv" /></span>}
-                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta">{cl.ip}{cl.screenId && !cl.name ? " · ainda sem nome" : ""} · conectada desde {new Date(cl.since).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div></div>
+                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta" title={st.hint || undefined}><i className="kx-dot" style={{ background: st.warn ? "var(--warn)" : "var(--ok)", marginRight: "var(--space-1)" }} /><span className={st.warn ? "kx-warn" : ""}>{st.text}</span> · {st.rest}</div></div>
                         {/* A screen with its own id (owner 2026-11-15, R1 = A, R2 = A):
                             what it shows, chosen here, and its name. */}
                         {cl.screenId && (
