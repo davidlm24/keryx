@@ -411,9 +411,12 @@ const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este ap
 <button type="submit">Conectar</button></form>
 <p class="after">Este aparelho fica conectado: da próxima vez abre direto, sem código. No computador ele aparece em Aparelhos e pode ser desconectado a qualquer hora.</p>
 <p class="after">Dica: adicione à tela de início para abrir como um app.</p>`, pairCss);
-// Board 3c: the QR spent, expired, or its door closed.
-const pairGonePage = (error = "") => page("KERYX", `<h1>Este QR já foi usado ou venceu</h1><p>Cada QR conecta um aparelho só, por 5 minutos. Peça um novo no computador: Configurações › Telas na rede › Conectar um aparelho…</p>
-${error ? `<p class="err">${error}</p>` : ""}<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
+// Board 3c: the QR or the invite link spent, expired, or its door closed
+// (the two last differently: no time is said). locked: too many tries here.
+const pairGonePage = (locked = false) => page("KERYX", `${locked
+    ? "<h1>Muitas tentativas</h1><p>Aguarde um minuto e abra o convite de novo.</p>"
+    : "<h1>Este convite já foi usado ou venceu</h1><p>Cada convite conecta um aparelho só e tem prazo. Peça um novo no computador: Configurações › Conexões › Conectar um aparelho…</p>"}
+<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
 
 const wrongHostPage = page("KERYX", "<h1>Endereço não reconhecido</h1><p>Abra o KERYX pelo endereço que aparece no computador, em Configurações › Telas na rede.</p>");
 const notFoundPage = page("KERYX", `<h1>Página não disponível</h1><p>Esta tela só mostra as saídas do KERYX. Os painéis de controle ficam no computador do operador.</p><button onclick="location.href='/'">Voltar ao início</button>`);
@@ -559,7 +562,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `pair:${req.socket.remoteAddress}`;
-        if (tooMany(key)) return html(res, 429, pairGonePage("Muitas tentativas. Aguarde um minuto."));
+        if (tooMany(key)) return html(res, 429, pairGonePage(true));
         const form = new URLSearchParams(await readBody(req, 2048));
         const ticket = form.get("t") || "";
         const open = devices.peek(ticket);

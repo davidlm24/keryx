@@ -213,7 +213,7 @@ function recoverFromCrashes(win) {
             logger.error(`[keryx-crash] ${who} reiniciou 3 vezes em 1 minuto; não vai reiniciar de novo (${details.reason})`);
             const key = outputKeyForUrl(webContents.getURL(), appOrigin);
             if (key) outputs?.markFailed(key, details.reason);
-            notify({ key: `crash:${who}`, kind: "warn", title: `${who} reiniciou 3 vezes`, body: "Veja o diagnóstico em Configurações › Dados e backup." });
+            notify({ key: `crash:${who}`, kind: "warn", title: `${who} reiniciou 3 vezes`, body: "Salve o diagnóstico em Configurações › Backup e atualizações.", action: "settings:backup" });
             return;
         }
         logger.error(`[keryx-crash] ${who} caiu (${details.reason}); reiniciando`);

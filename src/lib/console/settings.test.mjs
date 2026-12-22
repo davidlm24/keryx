@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { SECTIONS, resolveSection, sectionOf } from "./settings.js";
+import { SETTINGS_INDEX } from "./settingsSearch.js";
 
 test("settings: every section has an id, an icon and a name, none repeated", () => {
     assert.equal(new Set(SECTIONS.map((s) => s.id)).size, SECTIONS.length);
@@ -38,4 +42,32 @@ test("settings: unknown or empty ids open Telas e saídas", () => {
         const r = resolveSection(raw);
         assert.ok(SECTIONS.some((s) => s.id === r.id), raw);
     }
+});
+
+// DEZ-234: a message that sends someone to "Configurações › X" names a
+// section that is there (KERYX no celular moved to Conexões on 08/12 and the
+// phone's page kept saying Telas na rede). Comments are not read.
+test("settings: every place a message names in Configurações is a section", () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+    const files = ["src", "electron", "shared"].flatMap((dir) => fs.readdirSync(path.join(root, dir), { recursive: true }).map((f) => path.join(dir, String(f))))
+        .filter((f) => /\.(js|jsx|mjs|cjs|html)$/.test(f) && !/\.test\.|smoke\.cjs$/.test(f));
+    const isComment = (line, at) => /^\s*(\*|\/\*|\{\/\*)/.test(line) || /(^|[\s;,{}()])\/\//.test(line.slice(0, at));
+    const wrong = [];
+    let read = 0;
+    for (const file of files) {
+        fs.readFileSync(path.join(root, file), "utf8").split("\n").forEach((line, i) => {
+            for (const m of line.matchAll(/Configurações › /g)) {
+                if (isComment(line, m.index)) continue;
+                read += 1;
+                const rest = line.slice(m.index + m[0].length);
+                const section = SECTIONS.find((s) => rest.startsWith(s.name) && !/^[\p{L}\d]/u.test(rest.slice(s.name.length)));
+                // The row it names next is on that page, when the search knows it.
+                const row = section && / › ([^›….,;:"'`<]+)/.exec(rest.slice(section.name.length))?.[1].trim();
+                const known = SETTINGS_INDEX.filter((e) => e.label === row);
+                if (!section || (known.length && !known.some((e) => e.section === section.id))) wrong.push(`${file}:${i + 1} ${rest.slice(0, 60)}`);
+            }
+        });
+    }
+    assert.ok(read > 30, `only ${read} read`);
+    assert.deepEqual(wrong, []);
 });

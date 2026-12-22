@@ -904,9 +904,20 @@ test("parear: the QR's page never spends the ticket; Conectar does, once; a phon
     // Spent: the link and the button say so (board 3c).
     const again = await fetch(`${f.base}/lan/pair`, form(`t=${ticket}&name=x`));
     assert.equal(again.status, 410);
-    assert.match(await again.text(), /já foi usado ou venceu/);
+    const gone = await again.text();
+    assert.match(gone, /convite já foi usado ou venceu/);
+    // An invite lasts a day, a QR 5 minutes: the page says neither (DEZ-234).
+    assert.match(gone, /Configurações › Conexões › Conectar um aparelho…/);
+    assert.doesNotMatch(gone, /5 minutos/);
     assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 410);
     assert.equal((await page(f.base, "/lan/pair?t=nope")).status, 410);
+    // Five wrong tickets: a wait, never "já foi usado" about one that may be good.
+    for (let i = 0; i < 4; i += 1) await fetch(`${f.base}/lan/pair`, form("t=nope&name=x"));
+    const locked = await fetch(`${f.base}/lan/pair`, form(`t=${ticket}&name=x`));
+    assert.equal(locked.status, 429);
+    const wait = await locked.text();
+    assert.match(wait, /Aguarde um minuto/);
+    assert.doesNotMatch(wait, /já foi usado/);
     // In, as the Controle, and the state tells it its name (M5 = A).
     assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);
     const state = await (await send(f, { v: 2, action: "state" }, { cookie })).json();
