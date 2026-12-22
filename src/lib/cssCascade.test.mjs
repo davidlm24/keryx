@@ -152,3 +152,32 @@ test("Marcar os tempos: a class the timeline draws as a mark is no row's", () =>
     const rows = new Set([...jsx("SyncView").matchAll(/className=(?:"([^"]+)"|\{`([^`]+)`\})/g)].flatMap((m) => (m[1] || m[2]).replace(/\$\{[^}]*\}/g, " ").trim().split(/\s+/)));
     assert.deepEqual([...marks].filter((c) => rows.has(c)), []);
 });
+
+// DEZ-394: 0.2.37 gave the lists a container of their own, and on the Setlist
+// (`rund kx-acts-list`) it took the name the countdown's short form asks for.
+test("an element two rules make a container keeps every name a query asks for", () => {
+    const asked = new Set();
+    for (const file of ["docs/design-system/components/bundle.css", "src/components/console/console.css"]) {
+        postcss.parse(read(file)).walkAtRules("container", (r) => { const name = r.params.match(/^(?!not\b|style\b)([\w-]+)\s/)?.[1]; if (name) asked.add(name); });
+    }
+    assert.ok(asked.has("rund") && asked.has("console-items"));
+    const names = (value) => value.split("/")[0].trim().split(/\s+/).filter((n) => asked.has(n));
+    const lost = [], seen = new Set();
+    const dir = path.join(root, "src/components");
+    for (const file of fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".jsx"))) {
+        for (const m of fs.readFileSync(path.join(dir, file), "utf8").matchAll(/className=(?:"([^"]+)"|\{`([^`]+)`\})/g)) {
+            const cls = (m[1] || m[2]).replace(/\$\{[^}]*\}/g, " ").trim().split(/\s+/).filter((c) => /^[a-z][\w-]*$/i.test(c));
+            const key = [...cls].sort().join(".");
+            if (!cls.length || seen.has(key)) continue;
+            seen.add(key);
+            const all = givers(inside(...CONSOLE, `div.${cls.join(".")}`), "container");
+            if (all.length < 2) continue;
+            const kept = names(all.at(-1).value);
+            // The kit's own name gives way to the console's on purpose (kx-acts → console-items): only names of the same weight must both stay.
+            for (const r of all) for (const n of names(r.value)) if (!kept.includes(n) && !higher(all.at(-1).spec, r.spec)) lost.push(`${file}: .${cls.join(".")} loses "${n}" (${r.at}) to ${all.at(-1).at}`);
+        }
+    }
+    assert.deepEqual(lost, []);
+    const rund = givers(inside(...CONSOLE, "div.rund.kx-acts-list"), "container").at(-1).value;
+    assert.deepEqual(names(rund).sort(), ["console-items", "rund"]);
+});

@@ -3294,6 +3294,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    beside the state tag), and so does the line under it (owner
    2026-12-20: "Música · Na / prévia" made the card taller). */
 .console .kx-acts-list { container: console-items / inline-size; }
+/* The Setlist's list is both: `rund` is the name its countdown shortens by
+   (this rule comes later and would take it away). */
+.console .rund.kx-acts-list { container: rund console-items / inline-size; }
 .console .kx-row .kx-row-more { display: none; }
 @container console-items (max-width: 260px) {
     .console .kx-acts-list .kx-row { min-height: var(--row-comfortable); height: auto; gap: 4px; }
