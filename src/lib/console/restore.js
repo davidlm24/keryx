@@ -45,7 +45,7 @@ function musicBack(a, endedAt) {
     const pb = a.playback || {};
     const paused = Boolean(pb.paused);
     const start = { position: paused ? pb.position || 0 : livePosition(pb, endedAt ?? pb.at), paused, fadeIn: true };
-    const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster });
+    const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster, notes: it.notes });
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
 }
