@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertionIndex, quickAddKind } from "./plannerAdd.js";
+import { insertionIndex, quickAddKind, exactFirst } from "./plannerAdd.js";
 
 const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
 
@@ -44,4 +44,19 @@ test("quickAddKind: reference, timer, link, lyrics and a search", () => {
     assert.deepEqual(quickAddKind("Tu és fiel", songs), { kind: "search", query: "Tu és fiel" });
     assert.deepEqual(quickAddKind("   ", songs), { kind: "empty" });
     assert.equal(quickAddKind("999 min", songs).kind, "search", "past three hours is not a timer");
+});
+
+test("quickAddKind: two songs with the same title open the list to choose, one goes straight in (DEZ-160)", () => {
+    const same = [...songs, { id: "a", title: "Santo", artist: "Ana" }, { id: "b", title: "SANTO", artist: "Bento" }];
+    assert.deepEqual(quickAddKind("santo", same), { kind: "search", query: "santo" });
+    assert.equal(quickAddKind("salmo 91", same).song.id, "s1", "one song with that title still wins over the psalm");
+    assert.equal(quickAddKind("Salmo 91", [...songs, { id: "x", title: "Salmo 91" }]).kind, "search", "nor the psalm when there are two");
+});
+
+test("the songs whose title is what was typed come first: the list is cut at 30 (DEZ-160)", () => {
+    const found = [...Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, title: `Ao Santo ${i}` })), { id: "a", title: "Santo" }, { id: "b", title: "santo" }, { id: "z", title: "Santo Espírito" }];
+    const list = exactFirst(found, "Santo");
+    assert.deepEqual(list.slice(0, 3).map((s) => s.id), ["a", "b", "c0"]);
+    assert.equal(list.length, found.length);
+    assert.equal(exactFirst(found, ""), found, "nothing typed: the list as it is");
 });

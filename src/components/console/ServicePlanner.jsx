@@ -42,7 +42,7 @@ import { useServices } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
-import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
+import { insertionIndex, quickAddKind, exactFirst } from "@/lib/console/plannerAdd";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
@@ -289,23 +289,24 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
 
     // -- Items ------------------------------------------------------------------
     // note: what else its toast has to say (the edition that came instead).
-    const add = async (row, note = "") => {
+    // name: how the toast calls it, when the title alone does not say which.
+    const add = async (row, note = "", name = row.title) => {
         closeAdder();
         // It comes in closed (owner 2026-11-17: "o item já arrasta aberto");
         // a click on it opens its details.
         const over = insertionIndex(items, anchor);
         const created = over < items.length
-            ? await addAt(row, over, note)
-            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(row, note));
+            ? await addAt(row, over, note, name)
+            : await run(keryx.entities.ServiceItem.create({ serviceId, order: items.length, enabled: true, ...row }), addedWords(name, note));
         if (anchor && created?.id) setAnchor(created.id);
         return created;
     };
     // A row of the Adicionar list dropped at a slot of the setlist (owner
     // 2026-11-17): it goes there, closed; the list stays open for the next.
-    const addedWords = (row, note) => [`${row.title} na setlist.`, note].filter(Boolean).join(" ");
-    const addAt = async (row, over, note = "") => {
+    const addedWords = (name, note) => [`${name} na setlist.`, note].filter(Boolean).join(" ");
+    const addAt = async (row, over, note = "", name = row.title) => {
         const list = items.slice();
-        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), addedWords(row, note));
+        const created = await run(keryx.entities.ServiceItem.create({ serviceId, order: over, enabled: true, ...row }), addedWords(name, note));
         if (!created?.id) return null;
         list.splice(over, 0, created);
         await run(renumber(list));
@@ -500,7 +501,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
 
     const anchorItem = anchor ? items.find((it) => it.id === anchor) : null;
     const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
-    const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
+    const songMatches = adding === "SONG" ? exactFirst(data.songs.filter((s) => match(pick, s.title, s.artist)), pick) : [];
     const pickList = !adding ? [] : adding === "SONG"
         ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: itemDuration("SONG", s.duration, getPrefs()) } }))
         : adding === "MATERIAL"
@@ -519,7 +520,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const k = quickAddKind(quickAdd, data.songs);
         if (k.kind === "empty") return;
         setQuickAdd("");
-        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) });
+        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) }, "", [k.song.title, k.song.artist].filter(Boolean).join(" · "));
         if (k.kind === "bible") return addBible(k.reference);
         if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
         if (k.kind === "youtube") {
