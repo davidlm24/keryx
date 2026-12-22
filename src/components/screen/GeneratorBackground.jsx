@@ -32,7 +32,7 @@ import { getLevel, listenSystemLevel, follow } from "@/lib/audioLevel";
 // console shows many previews at once. Without WebGL a still gradient of
 // the colours stands in.
 const FPS = 30;
-const GeneratorGrain = React.lazy(() => import("./GeneratorGrain"));
+const GeneratorGrain = React.lazy(() => import("./GeneratorGrain").catch(() => ({ default: () => null })));
 // The WebGL with its shaders (src/lib/generatorRenderer.js) and the canvas's
 // sizing (src/lib/generatorCanvas.js), once loaded (one import per window,
 // shared by every canvas).
@@ -117,7 +117,7 @@ export default function GeneratorBackground({ gen, animate = true }) {
             if (ts - last < 1000 / FPS - 4) return;
             if (last) pace.add(ts - last);
             last = ts;
-            draw(clock.at(ts));
+            draw(clock.time(ts));
         };
         const start = () => { if (!raf && !document.hidden) { last = 0; pace.reset(); raf = requestAnimationFrame(frame); } };
         const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
@@ -130,11 +130,11 @@ export default function GeneratorBackground({ gen, animate = true }) {
         if (gen.audio) listenSystemLevel();
         const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
             resize();
-            draw(clock.at(performance.now()));
+            draw(clock.time(performance.now()));
         }) : null;
         if (canvas.parentElement) observer?.observe(canvas.parentElement);
         resize();
-        draw(clock.at(performance.now()));
+        draw(clock.time(performance.now()));
         start();
         return () => {
             stop();

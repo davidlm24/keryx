@@ -60,3 +60,20 @@ test("normalizeScreens: bad rows, unknown pages and stale screens go; 30 at most
     assert.equal(Object.keys(normalizeScreens(many, pages, now)).length, MAX_SCREENS);
     assert.deepEqual(normalizeScreens(["x"], pages, now), {});
 });
+
+test("an id two windows share: no page is kept for it, the name stays; forgotten two weeks after they were last seen together", () => {
+    const { screens, box, tick } = fixture();
+    screens.rename(ID, "TV do palco");
+    screens.setPage(ID, "/StageView");
+    assert.equal(screens.shared(ID), false);
+    screens.share(ID);
+    assert.equal(screens.shared(ID), true);
+    assert.deepEqual([screens.get(ID).name, screens.get(ID).page], ["TV do palco", ""]);
+    tick(8 * 86400000);
+    screens.seen(ID);
+    assert.equal(screens.shared(ID), true, "the next Sunday");
+    assert.equal(createScreens({ load: () => box.saved, save: () => {}, pages: PAGES, now: () => Date.parse(box.saved[ID].lastSeen) }).shared(ID), true, "kept through a restart");
+    tick(8 * 86400000);
+    assert.equal(screens.shared(ID), false);
+    assert.equal(screens.shared("bad id"), false);
+});

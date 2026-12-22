@@ -176,19 +176,19 @@ test("a window's moving backgrounds share one clock: a copy goes on where the fi
     const { makeClock } = await import("./generatorCanvas.js");
     const clock = makeClock();
     clock.take(5_000);
-    assert.equal(clock.at(5_000), 0, "the first one starts at 0");
-    assert.equal(clock.at(605_000), 600);
+    assert.equal(clock.time(5_000), 0, "the first one starts at 0");
+    assert.equal(clock.time(605_000), 600);
     // A picture goes on air: the screen's canvas leaves and the fading copy's comes, in one commit.
     clock.release(605_000);
     clock.take(605_002);
-    assert.equal(clock.at(605_002), 600.002);
+    assert.equal(clock.time(605_002), 600.002);
     // The monitor beside the Prévia: a second canvas, the same moment.
     clock.take(610_000);
     clock.release(611_000);
-    assert.equal(clock.at(611_000), 606);
+    assert.equal(clock.time(611_000), 606);
     // Gone for more than a moment: the next one starts over, so the number never grows for a whole day.
     clock.release(612_000);
     clock.take(700_000);
-    assert.equal(clock.at(700_000), 0);
-    assert.equal(clock.at(699_990), 0, "a frame's time may be a little before its mount");
+    assert.equal(clock.time(700_000), 0);
+    assert.equal(clock.time(699_990), 0, "a frame's time may be a little before its mount");
 });

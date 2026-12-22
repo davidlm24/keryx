@@ -161,7 +161,7 @@ export const ICON_NODES = {
 export const ICON_NAMES = Object.keys(ICON_NODES);
 
 // The node for a name, or null (an unknown name draws nothing).
-export const iconNode = (name) => (Object.hasOwn(ICON_NODES, name) ? ICON_NODES[name] : null);
+export const iconNode = (name) => (Array.isArray(ICON_NODES[name]) ? ICON_NODES[name] : null);
 
 // The stroke in the box at a given size: STROKE at 16 px, scaled so the
 // line keeps the same width on screen at any size (a 12 px mark at 1.5

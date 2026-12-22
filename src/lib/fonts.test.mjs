@@ -151,3 +151,10 @@ test("familyFromFileName and faceFromFileName: the file's name says the family a
     assert.deepEqual(faceFromFileName("Roboto-Light.ttf"), { weight: "300", style: "normal" });
     assert.deepEqual(faceFromFileName("Roboto.ttf"), { weight: "400", style: "normal" });
 });
+
+// DEZ-294: the rows of the church's fonts, on a TV that was off when one came.
+test("a screen reads the church's fonts again when it comes back, and until a read answers", () => {
+    const hook = read("src/hooks/useFonts.js").toString();
+    assert.match(hook, /window\.addEventListener\("online", load\)/);
+    assert.match(hook, /\bretry: true\b/);
+});

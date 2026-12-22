@@ -291,6 +291,8 @@ const COOKIE = "keryx_lan";
 const MAX_BODY = 1024 * 1024;
 const MAX_CLIENTS = 50;
 const HEARTBEAT_MS = 10000;
+// Past what a dead stream takes to be noticed (a heartbeat unanswered).
+const SHARED_AFTER_MS = 60000;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 60000;
 
@@ -414,7 +416,7 @@ function readBody(req, limit = MAX_BODY) {
 // devices: the phones paired by QR (phoneDevices.cjs createDevices), or null.
 // `screens`: the network screens by their own id (screenDevices.cjs): their
 // names and the page the operator chose for each (R1–R3, 2026-11-15).
-function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS }) {
+function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, getConfig, devices = null, screens = null, onRemote = null, log = () => {}, heartbeatMs = HEARTBEAT_MS, sharedMs = SHARED_AFTER_MS }) {
     // NETWORK_SCREENS with the operator's names on them (NetworkHome, Rede).
     const screensOf = () => { const names = screenLabels(store); return NETWORK_SCREENS.map((sc) => ({ ...sc, label: names[sc.path] || sc.label })); };
     const dist = path.resolve(distDir);
@@ -622,6 +624,34 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     const navFrame = (to) => `event: nav\ndata: ${JSON.stringify({ path: to })}\n\n`;
     const navigable = (to) => to === "/" || SCREEN_PATHS.has(to);
 
+    // Two windows of one browser (a PC with two TVs) say the same id, each
+    // with a window of its own (&win=, network.js). A TV turned on again looks
+    // the same for a moment, its dead stream not noticed yet: so the page kept
+    // waits until the other goes (settle), and only two that stay together for
+    // sharedMs on different pages are two screens (screens.share: no page kept,
+    // no order for both). A tablet with two tabs of one page is still one
+    // screen, with its name and its "Mostra"; a duplicated tab copies the
+    // first one's &win= too, so there the pages alone tell.
+    const twins = (a) => [...clients].some((b) => b.screenId && b.screenId === a.screenId && a.win && b.win && a.win !== b.win);
+    const settle = (client) => {
+        const { screenId, screen, picked } = client;
+        client.waiting = false;
+        const free = !screens.shared(screenId);
+        if (picked && screen && free) return screens.setPage(screenId, screen);
+        screens.seen(screenId);
+        const kept = (free && screens.get(screenId)?.page) || "";
+        if (kept && kept !== screen && SCREEN_PATHS.has(kept)) writeFrame(client, navFrame(kept));
+        return undefined;
+    };
+    const findShared = () => {
+        const settled = [...clients].filter((c) => c.screenId && c.screen && Date.now() - Date.parse(c.since) >= sharedMs);
+        for (const c of settled) {
+            // Said once a connection (it is written down), or again when it ran out.
+            if (c.told && screens.shared(c.screenId)) continue;
+            if (settled.some((o) => o.screenId === c.screenId && o.screen !== c.screen)) { c.told = true; screens.share(c.screenId); }
+        }
+    };
+
     // Each screen says which page it shows (?screen=/StageView): the
     // console lists the screens connected right now from this. A screen
     // also says its own id (&id=, kept by its page): with a page chosen for
@@ -639,16 +669,16 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const phone = screen === REMOTE_PATH;
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
-        const client = { res, ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
+        const win = String((screenId && url.searchParams.get("win")) || "");
+        const client = { res, win, picked: Boolean(url) && url.searchParams.get("picked") === "1", waiting: false, failed: Boolean(url) && url.searchParams.get("failed") === "1", ip: req.socket.remoteAddress, agent: String(req.headers["user-agent"] || "").slice(0, 120), since: new Date().toISOString(), screen, role: phone ? role : null, deviceId: phone ? who.device?.id || null : null, screenId, remoteOnly: remoteOnly(req) };
         clients.add(client);
-        req.on("close", () => clients.delete(client));
+        req.on("close", () => {
+            clients.delete(client);
+            for (const c of clients) if (c.waiting && !twins(c)) settle(c);
+        });
         if (screenId) {
-            if (url.searchParams.get("picked") === "1" && screen) screens.setPage(screenId, screen);
-            else {
-                screens.seen(screenId);
-                const kept = screens.get(screenId)?.page || "";
-                if (kept && kept !== screen && SCREEN_PATHS.has(kept)) writeFrame(client, navFrame(kept));
-            }
+            client.waiting = twins(client);
+            if (!client.waiting) settle(client);
         }
     }
 
@@ -791,7 +821,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             // The heartbeat (a named event): pages tell a quiet service from a
             // dead link by it (network.js lastEventAt; the remote is stale
             // after 25 s without any frame).
-            keepalive = setInterval(() => broadcast(`event: hb\ndata: {"t":${Date.now()}}\n\n`), heartbeatMs);
+            keepalive = setInterval(() => { broadcast(`event: hb\ndata: {"t":${Date.now()}}\n\n`); findShared(); }, heartbeatMs);
             keepalive.unref();
             return new Promise((resolve, reject) => {
                 server.once("error", (err) => {
@@ -821,10 +851,13 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         clients: () => {
             const names = screenLabels(store);
             const kept = screens ? screens.list() : {};
-            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId }) => ({
+            return [...clients].map(({ ip, agent, since, screen, role, deviceId, screenId, failed }) => ({
                 ip: ip.replace(/^::ffff:/, ""), agent, since, screen, ...(role ? { role } : {}), ...(deviceId ? { deviceId } : {}),
-                // A screen's own id and the name the operator gave it (R2).
-                ...(screenId ? { screenId, name: kept[screenId]?.name || "" } : {}),
+                // A screen's own id and the name the operator gave it (R2);
+                // one that two windows say is neither's.
+                ...(!screenId ? {} : screens.shared(screenId) ? { sharedId: screenId } : { screenId, name: kept[screenId]?.name || "" }),
+                // Its page throws while drawing (src/lib/screenGuard.js).
+                ...(failed ? { failed } : {}),
                 label: screen === REMOTE_PATH ? roleName(role) : names[screen] || NETWORK_SCREENS.find((s) => s.path === screen)?.label || "",
             }));
         },
@@ -834,6 +867,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         // null when the id or the page is not one.
         navigate(id, to) {
             if (!screens || !screens.validId(id) || !navigable(to)) return null;
+            if (screens.shared(id)) return 0;
             screens.setPage(id, to === "/" ? "" : to);
             let told = 0;
             for (const client of [...clients]) {

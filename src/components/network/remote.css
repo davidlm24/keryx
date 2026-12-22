@@ -533,9 +533,9 @@ button.rm-vrow:active { background: var(--bg-2); }
    (lists and text stay solid). In portrait the dock and the tab bar float
    over the lists, which pad by their heights (--rm-tabs, --rm-dock, kept by
    useBottomBars); landscape keeps its rail in the flow. A device that
-   reduces transparency, or a browser with no backdrop-filter, gets the
-   solid ground. */
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+   reduces transparency, or a browser with no backdrop-filter or no
+   color-mix (its ground), gets the solid ground. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (color: color-mix(in srgb, red, blue)) {
     .rm-head, .rm-strip, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top {
         background: color-mix(in srgb, var(--bg-1) 62%, transparent);
         -webkit-backdrop-filter: blur(22px) saturate(160%);
@@ -551,6 +551,14 @@ button.rm-vrow:active { background: var(--bg-2); }
 @media (prefers-reduced-transparency: reduce) {
     .rm-head, .rm-strip, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top { background: var(--bg-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
     .rm-sheet { background: var(--bg-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Chrome before 111, Safari before 16.2: a color-mix is no colour there, so
+   what says something has a plain one (the verses marked, the hold's fill). */
+@supports not (color: color-mix(in srgb, red, blue)) {
+    .rm-hold-fill { background: var(--brand); opacity: .3; }
+    .rm-hold.is-end .rm-hold-fill, .rm-b.rm-act.is-end .rm-hold-fill { background: var(--danger); opacity: .5; }
+    .rm-vrow.is-in { background: var(--prev-tint); }
+    .rm-stage { background: var(--bg-1); }
 }
 @container rm (max-width: 599px) {
     .rm-body { position: relative; }

@@ -18,6 +18,7 @@ Use o **KERYX instalado**, não o modo de desenvolvimento: alguns itens só exis
 3. Em Telas na rede › Transmissão › **Ajustes**, mude a cor da faixa para algo bem visível (por exemplo, vermelho) e a posição para **Em cima**. A prévia deve mudar na hora.
 4. No OBS, adicione uma **Fonte de navegador** com o endereço de Transmissão, 1920 × 1080. Escreva algo num slide do console (uma letra, por exemplo).
 5. **Transparência:** a legenda deve aparecer sobre a imagem da câmera, com o fundo ao redor transparente. Se o fundo aparecer preto ou branco, anote: é o item "OBS transparency (#51)" ainda por confirmar.
+6. **Tamanho e lugar da faixa:** o texto deve sair grande, na faixa, embaixo (ou onde você escolheu), como na prévia. Anote a versão do OBS (Ajuda › Sobre). A Transmissão desenha em qualquer OBS a partir do 28; uma Fonte de navegador com a **Projeção** ou as **Letras** precisa do OBS 31 ou mais novo.
 
 ## 3. Bíblia sem internet (ARA)
 

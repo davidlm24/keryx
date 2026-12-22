@@ -1,20 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { designOf, screenDesign } from "@/lib/outputPrefs";
+import { liveRead } from "@/lib/liveRead";
 
 // The ScreenLayout rows, kept current: only for designOf's lazy migration
 // (an old save whose layout_id still names a row). Nothing writes them.
 export function useLayoutRows() {
     const [rows, setRows] = useState([]);
-    useEffect(() => {
-        let on = true;
-        const load = () => keryx.entities.ScreenLayout?.list()
-            .then((r) => { if (on) setRows(r || []); })
-            .catch(() => {});
-        load();
-        const off = keryx.entities.ScreenLayout?.subscribe?.(() => load());
-        return () => { on = false; off?.(); };
-    }, []);
+    useEffect(() => liveRead(() => keryx.entities.ScreenLayout.list(), setRows, (load) => keryx.entities.ScreenLayout.subscribe(load)), []);
     return rows;
 }
 

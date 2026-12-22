@@ -117,3 +117,13 @@
    body, never its label; the label keeps its own small caps look. */
 .kl-el.is-u > :not(.kl-lab) { text-decoration: underline; }
 .kl-lab { font-style: normal; -webkit-text-stroke: 0; }
+
+/* An old tablet with no color-mix (Chrome before 111, Safari before 16.2):
+   the same grounds, plain. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+    .kl-bg::after { background: var(--bg-0); opacity: var(--kl-dim, 0.72); }
+    .kl-el.is-box, .kl-el.kl-band { background: var(--bg-1); }
+    .kl-prog.is-line .kl-seg { background: var(--line-strong); }
+    .kl-prog.is-line .kl-seg.is-cur:not(.is-lit) { background: var(--air-tint); }
+    .kl-prog.is-line .kl-seg.is-warn { background: var(--warn-tint); }
+}

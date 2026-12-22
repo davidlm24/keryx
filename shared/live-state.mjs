@@ -1249,7 +1249,7 @@ const OPS = {
         // the media layer too when one of them plays it (owner 2026-11-14: a
         // song played from a video cut or took Tirar's fade instead).
         const going = off.filter((k) => k === "audio" || a.soundFade != null);
-        const layer = url && off.at(-1);
+        const layer = url && off[off.length - 1];
         return { ...(covered ? {} : remember(s, now)), ...without(s, "content"), ...fundo, ...leave(s, going, sound, now), ...(layer ? endedMark(layer, s[layer], now) : {}), ...(url ? {} : reveal(["tool", "communication"])), ...Object.fromEntries(off.map((k) => [k, null])), content: null, fade };
     },
 };

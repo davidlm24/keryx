@@ -163,7 +163,7 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     const res = await fetch(`${f.base}/api/live`);
     assert.equal(res.status, 200);
     const { data } = await res.json();
-    assert.equal(data.rev, 1);
+    assert.equal(data.rev, f.live.get().rev);
     assert.equal(data.content.slides[0].text, "Santo, santo, santo");
     assert.equal(data.content.style.background_image, "keryx-media://fundo.png", "the screen maps media URLs itself");
     assert.equal(typeof data.serverNow, "number");
@@ -182,7 +182,7 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     const lines = text.split("\n");
     const at = lines.indexOf("event: live");
     assert.ok(at >= 0, "named live event");
-    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, 2);
+    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, data.rev + 1);
     controller.abort();
 });
 
@@ -888,6 +888,7 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const row = lan.clients().find((c) => c.screenId === ID);
     assert.equal(row.screen, "/LyricProjection");
     assert.equal(row.name, "");
+    assert.equal(row.failed, undefined);
     assert.equal(lan.navigate(ID, "/Console"), null, "only a page the network serves");
     assert.equal(lan.navigate("bad id", "/StageView"), null);
     assert.equal(lan.navigate(ID, "/StageView"), 1);
@@ -899,6 +900,11 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const again = await fetch(`${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });
     assert.match(await framesUntil(again, (s) => s.includes("event: nav")), /"path":"\/StageView"/);
     b.abort();
+    // A page that throws while drawing says so (DEZ-263, src/lib/screenGuard.js).
+    const e = new AbortController();
+    await fetch(`${base}/api/events?screen=%2FStageView&id=${ID}&failed=1`, { signal: e.signal });
+    assert.equal(lan.clients().find((cl) => cl.screenId === ID && cl.failed)?.screen, "/StageView");
+    e.abort();
     // A page picked on the device itself becomes the one kept; no nav.
     const c = new AbortController();
     const picked = await fetch(`${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });
@@ -912,6 +918,110 @@ test("screens by their own id: the console sends one to a page, and it goes back
     assert.ok(!lan.clients().some((cl) => cl.screen === "/Remote" && cl.screenId));
     d.abort();
     await new Promise((r) => setTimeout(r, 100));
+});
+
+// DEZ-293: a PC with two TVs opens two windows of one browser, which share
+// the id kept in localStorage; each says its own &win= too.
+test("two windows of one browser: no page of the other's, each its own row; a TV turned on again is still sent back", async (t) => {
+    const { createScreens } = require("./screenDevices.cjs");
+    const f = await fixture();
+    const box = { saved: {} };
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: ["/Projection", "/StageView", "/LyricProjection"] });
+    const lan = createLanServer({ distDir: os.tmpdir(), mediaDir: os.tmpdir(), bundledDir: null, store: f.store, live: f.live, getConfig: () => f.cfg, screens, heartbeatMs: 30, sharedMs: 300 });
+    const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
+    t.after(() => { lan.stop(); f.lan.stop(); });
+    const ID = "pcdosalao0001";
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const open = async (screen, win, more = "") => {
+        const c = new AbortController();
+        const res = await fetch(`http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${ID}&win=${win}${more}`, { signal: c.signal });
+        await wait(20);
+        return { res, close: async () => { c.abort(); await wait(40); } };
+    };
+    const nav = (s) => s.includes("event: nav");
+    const [A, B, C] = ["janelaaaaaaa1", "janelabbbbbb2", "janelacccccc3"];
+
+    // One screen: the page picked is kept, and the same window reconnecting
+    // while its old stream is still open is still one screen.
+    let a = await open("/StageView", A, "&picked=1");
+    assert.equal(screens.get(ID).page, "/StageView");
+    const twice = await open("/Projection", A);
+    assert.match(await framesUntil(twice.res, nav), /"path":"\/StageView"/);
+    await twice.close();
+
+    // The TV turned on again before its dead stream was noticed: sent back
+    // to its page as soon as that one goes.
+    const rebooted = await open("/", B);
+    assert.doesNotMatch(await framesUntil(rebooted.res, nav, 100), /event: nav/);
+    await a.close();
+    await rebooted.close();
+    a = await open("/StageView", A);
+    const again = await open("/", B);
+    const told = framesUntil(again.res, nav, 1000);
+    await a.close();
+    assert.match(await told, /"path":"\/StageView"/);
+    await again.close();
+
+    // Two that stay: the second is never sent to the first's page.
+    a = await open("/StageView", A);
+    let b = await open("/LyricProjection", C, "&picked=1");
+    assert.equal(screens.get(ID).page, "/StageView", "nor is its page kept for both");
+    assert.doesNotMatch(await framesUntil(b.res, nav, 500), /event: nav/);
+    const rows = () => lan.clients().map((c) => [c.screen, c.screenId, c.sharedId]).sort();
+    assert.deepEqual(rows(), [["/LyricProjection", undefined, ID], ["/StageView", undefined, ID]], "each by its address and page");
+    assert.equal(screens.get(ID).page, "", "the page kept is nobody's");
+    assert.equal(lan.navigate(ID, "/Projection"), 0, "one order never moves both");
+    assert.equal(screens.get(ID).page, "");
+    // The browser reopened: whichever window comes first stays where it is.
+    await a.close();
+    await b.close();
+    b = await open("/LyricProjection", "janeladddddd4", "&picked=1");
+    a = await open("/StageView", "janelaeeeeee5");
+    assert.doesNotMatch(await framesUntil(b.res, nav, 100), /event: nav/);
+    assert.doesNotMatch(await framesUntil(a.res, nav, 100), /event: nav/);
+    assert.equal(screens.get(ID).page, "");
+    assert.equal(rows().length, 2);
+    await a.close();
+    await b.close();
+});
+
+// Two tabs are not two screens: a tablet opens a new one at every link or QR.
+test("two tabs of one page are one screen, with its name and its Mostra; a duplicated tab on another page is not", async (t) => {
+    const { createScreens } = require("./screenDevices.cjs");
+    const f = await fixture();
+    const box = { saved: {} };
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: ["/Projection", "/StageView", "/LyricProjection"] });
+    const lan = createLanServer({ distDir: os.tmpdir(), mediaDir: os.tmpdir(), bundledDir: null, store: f.store, live: f.live, getConfig: () => f.cfg, screens, heartbeatMs: 30, sharedMs: 200 });
+    const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
+    t.after(() => { lan.stop(); f.lan.stop(); });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const open = async (id, screen, win) => {
+        const c = new AbortController();
+        await fetch(`http://127.0.0.1:${port}/api/events?screen=${encodeURIComponent(screen)}&id=${id}&win=${win}`, { signal: c.signal });
+        return c;
+    };
+    const TABLET = "tabletdopalco1";
+    screens.rename(TABLET, "Tablet do palco");
+    screens.setPage(TABLET, "/StageView");
+    const open1 = [await open(TABLET, "/StageView", "janelaaaaaaa1"), await open(TABLET, "/StageView", "janelabbbbbb2"), await open(TABLET, "/", "janelacccccc3")];
+    await wait(400);
+    assert.ok(!screens.shared(TABLET));
+    assert.deepEqual(lan.clients().map((c) => c.name), ["Tablet do palco", "Tablet do palco", "Tablet do palco"]);
+    assert.equal(screens.get(TABLET).page, "/StageView");
+    assert.equal(lan.navigate(TABLET, "/Projection"), 3);
+    // "Duplicar guia" copies the window's own id with the page.
+    const PC = "pcdosalao0002";
+    const copy = "janelaigual12";
+    const open2 = [await open(PC, "/StageView", copy), await open(PC, "/LyricProjection", copy)];
+    await wait(400);
+    assert.ok(screens.shared(PC));
+    assert.equal(lan.navigate(PC, "/Projection"), 0);
+    // The mark ran out with both still there: said again.
+    box.saved = { ...box.saved, [PC]: { ...box.saved[PC], shared: "2020-01-01T00:00:00.000Z" } };
+    await wait(100);
+    assert.ok(screens.shared(PC));
+    for (const c of [...open1, ...open2]) c.abort();
+    await wait(60);
 });
 
 // O Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired from the

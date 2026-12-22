@@ -60,12 +60,14 @@ export const pacer = (onSlower) => {
 // first frame as soon as something covered it: the copy fading out over the
 // new screen is another canvas (DEZ-205). It starts over only once none has
 // been on the screen for gapMs, so the number never grows for a whole day.
+// (`time`, never `at`: the build takes `.at(` for the array's, which an older
+// TV does not have: scripts/bundle-budget.cjs.)
 export const makeClock = (gapMs = 1000) => {
     let t0 = 0, users = 0, left = -Infinity;
     return {
         take(now) { if (!users && now - left > gapMs) t0 = now; users += 1; },
         release(now) { users -= 1; left = now; },
-        at: (now) => Math.max(0, now - t0) / 1000,
+        time: (now) => Math.max(0, now - t0) / 1000,
     };
 };
 export const clock = makeClock();
