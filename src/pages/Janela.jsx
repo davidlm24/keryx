@@ -98,7 +98,7 @@ function useJanelaConsole() {
     const live = useLiveState();
     const [themeId, setThemeId] = useThemeInUse();
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
-    const { toast, toastAction, say, holdToast } = useToast();
+    const { toast, toastId, toastAction, say, holdToast } = useToast();
     const ops = useLiveOps(live, say, bgPrefs);
     const pending = usePendingMedia();
     const [prev, setPrevMirror] = useState(null);
@@ -138,7 +138,7 @@ function useJanelaConsole() {
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
         else say("Não foi possível pôr na Prévia do console.");
     }, [say, pending]);
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastId, toastAction, say, holdToast, detached: true };
 }
 
 // The stack this window opens with: its params (nav.js stackFromParams), or,

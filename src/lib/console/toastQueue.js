@@ -49,6 +49,50 @@ export function pushToast(state, toast) {
     return { cur: t, queue: s.queue };
 }
 
+// The time of the toast showing (useToast). It stands still while the pointer
+// or the focus is on it, and an important one waits to be seen.
+//   show({ ms, waits }) a new one shows (null: none does)
+//   seen()              someone is at the console: a waiting one counts now
+//   hold(on)            the pointer or the focus came on it, or left
+export function createToastClock(done, { now = Date.now, later = setTimeout, drop = clearTimeout } = {}) {
+    let timer = null;
+    let showing = false;
+    let held = false;
+    let waits = false;
+    let left = 0;
+    let since = 0;
+    const count = () => { since = now(); timer = later(done, left); };
+    return {
+        show(toast) {
+            drop(timer);
+            showing = Boolean(toast);
+            // The hold was on the element before, which left with no blur and
+            // no mouse leaving it (DEZ-022): the new one says its own.
+            held = false;
+            waits = Boolean(toast?.waits);
+            if (!toast) return;
+            left = toast.ms;
+            if (!waits) count();
+        },
+        seen() {
+            if (!waits) return;
+            waits = false;
+            if (showing && !held) count();
+        },
+        hold(on) {
+            // With none showing it is on the one still fading out.
+            if (!showing || Boolean(on) === held) return;
+            held = Boolean(on);
+            drop(timer);
+            if (waits) return;
+            if (held) left = Math.max(0, left - (now() - since));
+            // Let go: what was left, never less than a moment to read it again.
+            else { left = Math.max(left, 1500); count(); }
+        },
+        stop: () => drop(timer),
+    };
+}
+
 // Something new went on air (FUNC-010): a Desfazer that would put back what
 // Esc took off (`action.air`) is over — Ctrl+Z then put the old item back
 // over the new one. It leaves the screen and the line.
