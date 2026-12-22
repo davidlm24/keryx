@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
-import { gerarRequestRow, gerarMessageRow, gerarStatusPatch, gerarMediaRow } from "@/lib/console/gerarImport";
+import { gerarRequestRow, gerarMessageRow, gerarStatusPatch } from "@/lib/console/gerarImport";
+import { importGerarFile } from "@/lib/console/gerarFile";
 import { codecFields, rangeReader, readVideoCodec } from "@/lib/videoCodec";
 
 // What the GERAR sends (electron/gerarInbox.cjs; owner 2026-11-18, wave 2):
@@ -32,15 +33,14 @@ export function useGerarImport({ ensureService }) {
                     continue;
                 }
                 if (it?.type === "file" && it.requestId && it.fileName) {
-                    const pedidos = await here("pedido", it.requestId);
-                    const fileUrl = `${window.keryxDesktop?.mediaBaseUrl || ""}${it.fileName}`;
-                    const fields = gerarMediaRow({ name: it.name, fileUrl }, pedidos[0]);
-                    if (!fields) continue;
-                    // A video's codec, as on every import (a HEVC one wears its mark).
-                    const codec = fields.type === "video" ? await readVideoCodec(rangeReader(fileUrl)).catch(() => null) : null;
-                    const media = await keryx.entities.Media.create({ ...fields, ...(codec ? codecFields(codec) : {}) });
-                    const playable = fields.type === "video" || fields.type === "audio";
-                    for (const local of pedidos) if (playable && media?.id && !local.mediaId && !local.songId) await db.update(local.id, { mediaId: media.id });
+                    const got = await importGerarFile(it, {
+                        base: window.keryxDesktop?.mediaBaseUrl || "",
+                        pedidos: await here("pedido", it.requestId),
+                        media: keryx.entities.Media,
+                        tie: (local, mediaId) => db.update(local.id, { mediaId }),
+                        codecOf: async (url) => { const codec = await readVideoCodec(rangeReader(url)); return codec ? codecFields(codec) : null; },
+                    });
+                    if (got) results.push(got);
                     continue;
                 }
                 if (it?.type === "status" && it.request?.id) {

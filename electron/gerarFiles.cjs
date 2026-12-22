@@ -7,19 +7,25 @@
 // video or audio to the pedido (useGerarImport). The card says "baixando…"
 // meanwhile.
 //
-// Kept in settings.json "gerar".files ([{ requestId, done: [attachment ids] }]):
-// a download cut short (KERYX closed, no internet) goes on at the next pass,
-// never twice the same attachment.
+// Kept in settings.json "gerar".files ([{ requestId, done: [attachment ids],
+// got: { id: the file already copied }, tries: { id: n }, failed }]): a
+// download cut short (KERYX closed, no internet, a transfer that broke or
+// went silent) is done again at the next pass, and a file the console did not
+// answer for is only handed over again. Never twice the same attachment.
 
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
-const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 
 const KEY = "gerar";
 const MAX_BYTES = 1024 * 1024 * 1024; // 1 GB, as the .keryx package
 const MAX_QUEUE = 100;
+// A transfer with no byte for this long is over (the connection stalled).
+const IDLE_MS = 60 * 1000;
+// A file that breaks (or that the console cannot write) this many times is a
+// failure: it never holds the queue, nor comes down for ever.
+const MAX_TRIES = 5;
 const enc = encodeURIComponent;
 // What the Mídia takes (a video, an audio, a picture, a PDF); any other
 // attachment stays in the GERAR (src/lib/console/gerarImport.js gerarMediaType).
@@ -27,7 +33,7 @@ const MEDIA_EXT = /\.(mp4|mov|m4v|webm|mkv|mp3|m4a|wav|ogg|aac|flac|jpe?g|png|we
 // A storage path, each segment encoded, its slashes kept.
 const storagePath = (p) => String(p || "").split("/").map(enc).join("/");
 
-function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn }) {
+function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn, timers = { setTimeout, clearTimeout } }) {
     let running = null;
 
     const cfg = () => {
@@ -46,15 +52,36 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     // Say the pedido's file state on its card ("downloading" | "failed" | "").
     const tell = (requestId, state) => deliver({ items: [{ type: "fileState", requestId, state }] }).catch(() => null);
 
+    // offline = the GERAR cannot be reached (the queue stops); again = this
+    // file broke (tried again later, the queue goes on).
+    const offline = () => Object.assign(new Error("O GERAR não respondeu."), { code: "offline" });
+    const broke = () => Object.assign(new Error("O arquivo parou no meio do caminho."), { code: "again" });
+    // What `work` answers, or `late` when it says nothing for IDLE_MS.
+    const within = (work, late) => new Promise((resolve, reject) => {
+        const t = timers.setTimeout(() => reject(late()), IDLE_MS);
+        work.then(resolve, () => reject(late())).finally(() => timers.clearTimeout(t));
+    });
+    // The body piece by piece: an error here is the network's; one of the
+    // disk comes from the file being written, and is a failure.
+    async function* pieces(body) {
+        const reader = body.getReader();
+        try {
+            for (;;) {
+                const { done, value } = await within(reader.read(), broke);
+                if (done) return;
+                yield value;
+            }
+        } finally {
+            reader.cancel().catch(() => {});
+        }
+    }
+
     async function download(att) {
         const token = await link.token();
         const url = `${config.url}/storage/v1/object/authenticated/${enc(att.bucket_id || "service-attachments")}/${storagePath(att.storage_path)}`;
-        let res;
-        try {
-            res = await fetchImpl(url, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` } });
-        } catch {
-            throw Object.assign(new Error("O GERAR não respondeu."), { code: "offline" });
-        }
+        const ctrl = new AbortController();
+        const res = await within(fetchImpl(url, { headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` }, signal: ctrl.signal }), offline)
+            .catch((err) => { ctrl.abort(); throw err; });
         if (res.status === 401 || res.status === 403) throw Object.assign(new Error("O GERAR recusou o arquivo."), { status: res.status, code: "refused" });
         if (res.status === 404 || res.status === 400) throw Object.assign(new Error("O arquivo não está mais no GERAR."), { status: res.status, code: "gone" });
         if (res.status !== 200 || !res.body) throw Object.assign(new Error("O GERAR não respondeu."), { status: res.status, code: "offline" });
@@ -63,7 +90,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         await fsp.mkdir(tmpDir, { recursive: true });
         const tmp = path.join(tmpDir, `${att.id}.part`);
         try {
-            await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
+            await pipeline(pieces(res.body), fs.createWriteStream(tmp));
             const name = att.file_name || path.basename(att.storage_path || "arquivo");
             // importMedia answers { data: { fileName } } | { error }.
             const out = await importFile({ sourcePath: tmp, name });
@@ -97,30 +124,51 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         if (cfg().device) settings.set(KEY, { ...cfg(), filesAgain: true });
     }
 
-    async function one(entry) {
-        const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(entry.requestId)}&order=created_at.asc`);
-        const todo = (Array.isArray(atts) ? atts : []).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !(entry.done || []).includes(a.id));
-        if (!todo.length) {
-            if ((entry.done || []).length) await tell(entry.requestId, "");
-            remove(entry.requestId);
-            return true;
-        }
-        await tell(entry.requestId, "downloading");
-        let failed = false;
+    // One request's files. true = the queue goes on; false = nobody is there
+    // (the GERAR, or the console): it stops, and starts here at the next pass.
+    async function one({ requestId }) {
+        const now = () => list().find((e) => e.requestId === requestId) || {};
+        const note = (key, id, value) => update(requestId, (e) => ({ ...e, [key]: { ...e[key], [id]: value } }));
+        const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(requestId)}&order=created_at.asc`);
+        const todo = (Array.isArray(atts) ? atts : []).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !(now().done || []).includes(a.id));
+        if (todo.length) await tell(requestId, "downloading");
+        let waits = false;
         for (const att of todo) {
+            let failure = null;
+            let file = (now().got || {})[att.id];
             try {
-                const file = await download(att);
-                await deliver({ items: [{ type: "file", requestId: entry.requestId, attachmentId: att.id, ...file }] });
+                if (!file) {
+                    file = await download(att);
+                    note("got", att.id, file);
+                }
+                const res = await deliver({ items: [{ type: "file", requestId, attachmentId: att.id, ...file }] }).catch(() => null);
+                // Closed, or no answer in time: kept, handed over again.
+                if (!res || (res.error && res.error !== "refused")) return false;
+                if (res.error) throw Object.assign(new Error("O console não guardou o arquivo."), { code: "again" });
             } catch (err) {
-                if (err.code === "offline") return false; // stays, tried again on the next pass
-                if (err.pg === "42501") throw err;
-                log(`[gerar] anexo ${att.id}: ${err.message}`);
-                failed = true;
+                if (err.code === "offline") return false;
+                if (err.code === "needs" || err.pg === "42501") throw err;
+                failure = err;
             }
-            update(entry.requestId, (e) => ({ ...e, done: [...(e.done || []), att.id] }));
+            if (failure) {
+                const tries = ((now().tries || {})[att.id] || 0) + 1;
+                if (failure.code === "again" && tries < MAX_TRIES) {
+                    note("tries", att.id, tries);
+                    waits = true;
+                    continue;
+                }
+                log(`[gerar] anexo ${att.id}: ${failure.message}`);
+                update(requestId, (e) => ({ ...e, failed: true }));
+            }
+            update(requestId, (e) => ({ ...e, done: [...(e.done || []), att.id] }));
         }
-        await tell(entry.requestId, failed ? "failed" : "");
-        remove(entry.requestId);
+        if (waits) return true;
+        // The card's last word: with no answer it is said again at the next pass.
+        if ((now().done || []).length) {
+            const said = await tell(requestId, now().failed ? "failed" : "");
+            if (!said || (said.error && said.error !== "refused")) return false;
+        }
+        remove(requestId);
         return true;
     }
 
@@ -149,4 +197,4 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     };
 }
 
-module.exports = { createGerarFiles, MAX_BYTES };
+module.exports = { createGerarFiles, MAX_BYTES, IDLE_MS, MAX_TRIES };

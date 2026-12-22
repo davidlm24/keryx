@@ -14,7 +14,7 @@ const { importMedia } = require("./mediaImport.cjs");
 
 const CONFIG = { url: "https://gerar.example", anonKey: "anon" };
 
-function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [] } = {}) {
+function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [], answer = () => ({ results: [] }), body = null, timers = undefined, token = async () => "tok" } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
     const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-gerar-files-"));
@@ -25,7 +25,7 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
     const asked = [];
     let offline = offlineFirst;
     const link = {
-        token: async () => "tok",
+        token,
         rest: async (method, p) => {
             asked.push(p);
             if (p.startsWith("keryx_request_links?")) return links;
@@ -37,6 +37,7 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
         fetched.push({ url, auth: init.headers.Authorization });
         if (offline) { offline = false; throw new TypeError("fetch failed"); }
         const key = decodeURIComponent(url.split("/service-attachments/")[1] || "");
+        if (body) { const b = body(key, fetched.length); if (b) return new Response(b, { status: 200 }); }
         if (!(key in storage)) return new Response("not found", { status: 404 });
         return new Response(storage[key], { status: 200, headers: { "content-length": String(Buffer.byteLength(storage[key])) } });
     };
@@ -44,8 +45,8 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
         imported.push({ name, bytes: fs.readFileSync(sourcePath, "utf8") });
         return importMedia({ mediaDir, sourcePath, name });
     };
-    const deliver = async (p) => { items.push(...p.items); return { results: [] }; };
-    const files = createGerarFiles({ link, settings, config: CONFIG, deliver, importFile, tmpDir, failedBefore, fetchImpl, log: () => {} });
+    const deliver = async (p) => { items.push(...p.items); return answer(p.items[0], items.length); };
+    const files = createGerarFiles({ link, settings, config: CONFIG, deliver, importFile, tmpDir, failedBefore, fetchImpl, timers, log: () => {} });
     const inMedia = (name) => fs.readFileSync(path.join(mediaDir, name), "utf8");
     return { files, data, items, imported, fetched, asked, tmpDir, mediaDir, inMedia };
 }
@@ -73,6 +74,111 @@ test("no internet mid-way: the request stays, and the next pass goes on without 
     assert.equal(t.imported.length, 0);
     await t.files.run();
     assert.equal(t.imported.length, 1);
+    assert.equal(t.files.pending(), 0);
+});
+
+// A body that sends `first` and then breaks, or (silent) never says more.
+const broken = (first, silent = false) => new ReadableStream({
+    start(ctrl) { ctrl.enqueue(new TextEncoder().encode(first)); if (!silent) setTimeout(() => ctrl.error(new TypeError("terminated")), 5); },
+});
+const says = (t) => t.items.map((i) => (i.type === "file" ? `file:${i.requestId}:${i.name}` : `${i.requestId}:${i.state}`));
+
+test("the internet blinks in the middle of a file: it stays queued, and the next pass brings it whole (DEZ-076)", async () => {
+    const t = setup({ atts: [att("a1", "a.mp4")], storage: { "u1/live_request/r1/a.mp4": "VIDEO INTEIRO" }, body: (_key, n) => (n === 1 ? broken("VID") : null) });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.equal(t.files.pending(), 1);
+    assert.deepEqual(says(t), ["r1:downloading"], "never \"arquivo não veio\"");
+    assert.deepEqual(fs.readdirSync(t.tmpDir), [], "the half file is gone");
+    await t.files.run();
+    assert.deepEqual(t.imported, [{ name: "a.mp4", bytes: "VIDEO INTEIRO" }]);
+    assert.equal(t.items.at(-1).state, "");
+    assert.equal(t.files.pending(), 0);
+});
+
+test("a file that always breaks: the others behind it still come, and after five times the card says it did not", async () => {
+    const t = setup({ atts: [att("a1", "a.mp4")], body: () => broken("VID") });
+    t.files.queue("r1");
+    t.files.queue("r2");
+    await t.files.run();
+    assert.equal(t.fetched.length, 2, "r1 did not hold r2");
+    for (let i = 0; i < 4; i += 1) await t.files.run();
+    assert.equal(t.files.pending(), 0);
+    assert.deepEqual(says(t).filter((x) => x.endsWith("failed")), ["r1:failed", "r2:failed"]);
+    assert.equal(t.fetched.length, 10);
+});
+
+test("a transfer that goes silent ends by itself after a minute without a byte, and stays queued (DEZ-083)", async () => {
+    const pending = new Map();
+    let n = 0;
+    const timers = { setTimeout: (fn, ms) => { n += 1; pending.set(n, { fn, ms }); return n; }, clearTimeout: (id) => pending.delete(id) };
+    const t = setup({ atts: [att("a1", "a.mp4")], body: () => broken("VID", true), timers });
+    t.files.queue("r1");
+    const run = t.files.run();
+    // The first piece arrives and its wait goes; the next one never comes.
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual([...pending.values()].map((p) => p.ms), [60000]);
+    [...pending.values()][0].fn();
+    await run;
+    assert.equal(t.files.pending(), 1);
+    assert.deepEqual(says(t), ["r1:downloading"]);
+});
+
+test("the session refused in the middle: the file waits for the new code", async () => {
+    const t = setup({ atts: [att("a1", "a.mp4")], token: async () => { throw Object.assign(new Error("recusada"), { code: "needs" }); } });
+    t.files.queue("r1");
+    await assert.rejects(t.files.run(), (err) => err.code === "needs");
+    assert.equal(t.files.pending(), 1);
+    assert.deepEqual(says(t), ["r1:downloading"]);
+});
+
+test("a disk that refuses the file is a failure, not a wait", async () => {
+    const t = setup({ atts: [att("a1", "a.mp4")], storage: { "u1/live_request/r1/a.mp4": "VID" } });
+    fs.mkdirSync(path.join(t.tmpDir, "a1.part"));
+    fs.writeFileSync(path.join(t.tmpDir, "a1.part", "x"), "x");
+    t.files.queue("r1");
+    await t.files.run();
+    assert.equal(t.items.at(-1).state, "failed");
+    assert.equal(t.files.pending(), 0);
+});
+
+test("the console did not answer for a file: kept, and handed over again without a second download (DEZ-082)", async () => {
+    let mute = true;
+    const t = setup({ atts: [att("a1", "a.mp3")], storage: { "u1/live_request/r1/a.mp3": "MP3" }, answer: (it) => (it.type === "file" && mute ? { error: "timeout" } : { results: [] }) });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.equal(t.files.pending(), 1);
+    mute = false;
+    await t.files.run();
+    const files = t.items.filter((i) => i.type === "file");
+    assert.equal(files.length, 2);
+    assert.equal(files[0].fileName, files[1].fileName, "the same copy: the console knows it by its file");
+    assert.equal(t.fetched.length, 1);
+    assert.equal(fs.readdirSync(t.mediaDir).length, 1, "no copy left over");
+    assert.equal(t.files.pending(), 0);
+    assert.equal(t.items.at(-1).state, "");
+});
+
+test("the card's last word had no answer: said again at the next pass, never \"baixando…\" for good", async () => {
+    let mute = true;
+    const t = setup({ atts: [att("a1", "sumiu.mp3")], answer: (it) => (it.state === "failed" && mute ? { error: "closed" } : { results: [] }) });
+    t.files.queue("r1");
+    await t.files.run();
+    assert.equal(t.files.pending(), 1);
+    mute = false;
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "r1:failed", "r1:failed"]);
+    assert.equal(t.fetched.length, 1);
+    assert.equal(t.files.pending(), 0);
+});
+
+test("a file the console refuses to write is tried five times, then said", async () => {
+    const t = setup({ atts: [att("a1", "a.mp3")], storage: { "u1/live_request/r1/a.mp3": "MP3" }, answer: (it) => (it.type === "file" ? { error: "refused" } : { results: [] }) });
+    t.files.queue("r1");
+    for (let i = 0; i < 6; i += 1) await t.files.run();
+    assert.equal(t.items.filter((i) => i.type === "file").length, 5);
+    assert.equal(t.fetched.length, 1);
+    assert.equal(t.items.at(-1).state, "failed");
     assert.equal(t.files.pending(), 0);
 });
 
