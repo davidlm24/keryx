@@ -119,6 +119,32 @@ test("media: an abandoned file closes; one address gets so many at once, never a
     for (const req of held) req.destroy();
 });
 
+// A TV that asked for a church font still coming down the sync was told 404 and
+// drew Geist until somebody loaded its page again (audit DEZ-277).
+test("a church font is a screen's only when its file is here, and the screens hear of it when it comes", async (t) => {
+    const f = await started({ pin: "", secret: "s3cret" }, { heartbeatMs: 20 });
+    t.after(() => f.lan.stop());
+    const font = (title, file) => f.store.call("Media", "create", [{ title, type: "font", category: "font", file_url: `keryx-media://${file}`, font: { family: title } }]);
+    fs.writeFileSync(path.join(f.media, "lora.ttf"), "font");
+    font("Lora", "lora.ttf");
+    const coming = font("Montserrat", "mont.ttf");
+    f.store.call("Media", "create", [{ title: "Clipe", type: "video", file_url: "keryx-media://longe.mp4" }]);
+    const fonts = async () => (await (await f.db({ entity: "Media", op: "filter", args: [{ category: "font" }] })).json()).data.map((m) => m.title);
+    assert.deepEqual(await fonts(), ["Lora"]);
+    assert.equal((await (await f.db({ entity: "Media", op: "list", args: [] })).json()).data.length, 2, "only a font waits for its file");
+    const res = await listen(t, `${f.base}/api/events?screen=/Projection`);
+    let heard = "";
+    (async () => { for await (const chunk of res.body) heard += Buffer.from(chunk).toString(); })().catch(() => {});
+    assert.ok(await until(() => heard.includes("event: hb")));
+    assert.ok(!heard.includes(coming.id), "nothing said while it is not here");
+    fs.writeFileSync(path.join(f.media, "mont.ttf"), "font");
+    assert.ok(await until(() => heard.includes(coming.id)), "said once it came");
+    assert.deepEqual(await fonts(), ["Lora", "Montserrat"]);
+    const once = heard.split(coming.id).length;
+    await until(() => heard.split("event: hb").length > 6, 500);
+    assert.equal(heard.split(coming.id).length, once, "and only once");
+});
+
 test("the database is read-only from the network", async (t) => {
     const f = await started();
     t.after(() => f.lan.stop());

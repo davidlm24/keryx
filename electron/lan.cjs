@@ -777,6 +777,24 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
     }
 
+    // A church font is a screen's once its file is here: a browser told 404 by
+    // a @font-face never asks again, and the TV draws Geist until its page is
+    // loaded again (audit DEZ-277). The ones left out are looked for at every
+    // heartbeat, and the screens hear of the row when its file comes.
+    const awaited = new Set();
+    const fileHere = (row) => fs.existsSync(path.join(media, path.basename(String(row.file_url || ""))));
+    const drawable = (entity, rows) => (entity !== "Media" || !Array.isArray(rows) ? rows : rows.filter((m) => {
+        if ((m.category !== "font" && m.type !== "font") || fileHere(m)) return true;
+        awaited.add(m.id);
+        return false;
+    }));
+    const fontsCame = () => [...awaited].flatMap((id) => {
+        const [row] = store.call("Media", "filter", [{ id }]);
+        if (row && !fileHere(row)) return [];
+        awaited.delete(id);
+        return row ? [{ entity: "Media", type: "update", id, data: row, timestamp: new Date().toISOString() }] : [];
+    });
+
     async function handleDb(req, res) {
         if (req.method !== "POST") return res.writeHead(405).end();
         // A custom header makes this a non-simple request, so a page on another
@@ -794,7 +812,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (remoteOnly(req) && !(entity === "User" && op === "get")) return json(res, 403, { error: { message: "O controle remoto não lê isso.", status: 403 } });
         if (!screenReads(entity, op)) return json(res, 403, { error: { message: "Esta tela não lê isso.", status: 403 } });
         try {
-            return json(res, 200, { data: store.call(entity, op, args) });
+            return json(res, 200, { data: drawable(entity, store.call(entity, op, args)) });
         } catch (err) {
             if (err && err.status) return json(res, 200, { error: { message: err.message, status: err.status } });
             log(`[keryx-lan] ${entity}.${op}: ${err && err.stack}`);
@@ -913,14 +931,15 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             const broadcast = (frame, to = () => true) => {
                 for (const client of [...clients]) if (to(client) && !writeFrame(client, frame)) clients.delete(client);
             };
-            unsubscribe = store.onChange((change) => {
+            const tell = (change) => {
                 // A screen hears what it may read; a phone signed in only by
                 // its code, only the profile; the Equipe's, its messages too
                 // (Rodada Q).
                 const { entity } = change;
                 if (!clients.size) return;
                 broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (client.role === "team" && entity === "ServiceMessage") || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
-            });
+            };
+            unsubscribe = store.onChange(tell);
             if (live) {
                 unsubscribeLive = live.onChange((snapshot) => {
                     if (clients.size) broadcast(`event: live\ndata: ${JSON.stringify(airOnly(snapshot))}\n\n`);
@@ -929,7 +948,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             // The heartbeat (a named event): pages tell a quiet service from a
             // dead link by it (network.js lastEventAt; the remote is stale
             // after 25 s without any frame).
-            keepalive = setInterval(() => { broadcast(`event: hb\ndata: {"t":${Date.now()}}\n\n`); findShared(); }, heartbeatMs);
+            keepalive = setInterval(() => { broadcast(`event: hb\ndata: {"t":${Date.now()}}\n\n`); findShared(); fontsCame().forEach(tell); }, heartbeatMs);
             keepalive.unref();
             return new Promise((resolve, reject) => {
                 server.once("error", (err) => {
