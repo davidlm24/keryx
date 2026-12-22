@@ -77,8 +77,6 @@ export const projection = {
 
     startSession: (serviceId = null) => keryx.live.call("session.start", { serviceId }),
     endSession: op("session.end"),
-    // Where the service is in its rundown (a ServiceItem id and its position).
-    setItem: (itemId, index = null) => keryx.live.call("session.item", { itemId, index }),
 };
 
 // "Voltar ao anterior": src/lib/console/restore.js (pure, tested).
