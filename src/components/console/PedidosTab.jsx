@@ -92,7 +92,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const glyph = ask ? gerarGlyph(r) : media ? mediaIcon(media) : !ready && yt ? "youtube" : "music";
                                 const drag = !quiet && (song || media || ytStage) ? stageDragProps(makeStage) : {};
                                 return (
-                                    <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""}`} {...drag}>
+                                    <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""} ${noFile ? "is-nofile" : ""}`} {...drag}>
                                         <PedidoPic url={thumb} glyph={glyph} />
                                         <span className="ped-c-l1" title={line}>{ask ? <><span className="ped-c-who">{asker} pede: </span><b>{what}</b></> : r.singer ? <><span className="ped-c-who">{r.singer} canta </span><b>{what}</b></> : <b>{what}</b>}</span>
                                         <span className="ped-c-meta">
@@ -110,7 +110,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                         </span>
                                         <span className="ped-c-l2" title={noFile ? `Arquivo não veio · ${sub}` : sub}>{noFile && <><span className="kx-warn">Arquivo não veio</span>{" · "}</>}{sub}</span>
                                         <span className="ped-c-acts">
-                                            {noFile && <Btn small onClick={() => retryGerarFile(r.external_id, c.say)} title="Buscar de novo no GERAR o arquivo deste pedido" aria-label={`Tentar de novo o arquivo do pedido de ${what}`}>Tentar de novo</Btn>}
+                                            {noFile && <Btn small kind="outline" onClick={() => retryGerarFile(r.external_id, c.say)} title="Buscar de novo no GERAR o arquivo deste pedido" aria-label={`Tentar de novo o arquivo do pedido de ${what}`}>Tentar de novo</Btn>}
                                             {!done && ready && <>
                                                 <IconBtn name="prev" small title={`Pôr ${ready.title} na prévia`} onClick={() => onPrepare(song ? stageFromSong(song, {}, data.themes) : stageFromMedia(media, { songs: data.songs, themes: data.themes }))} />
                                                 <IconBtn name="plus" small title={r.singer ? `Adicionar à setlist, com ${r.singer}` : "Adicionar à setlist"} aria-label={`Adicionar ${ready.title} à setlist`} onClick={() => (song ? onAddSong(song, pedidoItem(r)) : onAddMedia(media, pedidoItem(r)))} />

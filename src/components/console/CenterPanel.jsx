@@ -315,7 +315,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
                     ? <div className="kx-screen-hatch kx-pdf-wait"><div>{blockedMessage}<small>{prev.title}</small>{pagesProgress?.error?.retryable && <button type="button" onClick={() => retryPages(prev.args?.id)}>Tentar de novo</button>}</div></div>
                     : prev && pendingUrls(prev, pending, { skip: ["poster", "thumbnail_url"] }).length > 0
                     ? <div className="kx-screen-hatch"><div>Baixando…<small>{prev.title} · da sincronização</small></div></div>
-                    : prev?.missing && <div className="kx-screen-hatch"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
+                    : prev?.missing && <div className="kx-screen-hatch is-gone"><div>Arquivo não encontrado<small>{prev.title}</small></div></div>}
             </Monitor>
             {!notesInTab && <TeacherNotes prev={prev} cur={cur} />}
         </Panel>

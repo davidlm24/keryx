@@ -486,6 +486,8 @@
 .console .ped-c-time { font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .ped-c-l2 { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .ped-c-acts { grid-column: 3; display: flex; justify-content: flex-end; gap: 2px; }
+/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px Painel). */
+.console .ped-card.is-nofile :is(.ped-c-l2, .ped-c-acts) { grid-column: 2 / -1; }
 .console .ped-song { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-content-lg); line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; }
 .console .ped-song > svg { flex: none; align-self: center; width: 15px; height: 15px; color: var(--brand); }
 .console .ped-song > span { min-width: 0; }
@@ -1061,6 +1063,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .meters .kx-meter { height: 20px; }
 .console .hatchbtn { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); z-index: var(--z-handle); background: var(--bg-1); }
 .console .kx-screen-hatch { z-index: var(--z-hatch); }
+/* Over an aviso with its words (mark 35b): the message is read, not both. */
+.console .kx-screen-hatch.is-gone { opacity: 1; }
 .console .kx-screen-hatch > div { background: var(--bg-1); padding: 6px 12px; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--warn); }
 .console .svcpick { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); height: var(--row); }
 .console .svcpick select { flex: 1; min-width: 0; height: var(--control-sm); background: var(--bg-2); color: var(--fg-1); border: 0; border-radius: var(--radius-control); padding: 0 6px; font: inherit; }
