@@ -128,9 +128,11 @@ const isProgress = (v) => isObj(v) && (v.error !== undefined ? isFailure(v.error
 // The pages map: at most 200 PDFs at a time, each id → its progress.
 const isPagesMap = (v) => isObj(v) && Object.keys(v).length <= 200 && Object.entries(v).every(([id, p]) => isId(id) && isProgress(p));
 // A stage (src/lib/console/stage.js): an id, a kind, a title and, when it
-// has them, its slides.
+// has them, its slides. A sequence's id names every row it plays, so only
+// MAX_BYTES holds it (at 200 characters six files were already refused,
+// DEZ-422).
 const isOutputPath = (v) => typeof v === "string" && /^\/[A-Za-z]+$/.test(v);
-const isStage = (v) => isObj(v) && isId(v.id) && typeof v.kind === "string" && (v.title === undefined || typeof v.title === "string") && (v.slides === undefined || Array.isArray(v.slides));
+const isStage = (v) => isObj(v) && typeof v.id === "string" && v.id.length > 0 && typeof v.kind === "string" && (v.title === undefined || typeof v.title === "string") && (v.slides === undefined || Array.isArray(v.slides));
 
 // A message as it arrived -> the message (a fresh copy) when it is one of
 // the list, sent by `from`'s side; else null.

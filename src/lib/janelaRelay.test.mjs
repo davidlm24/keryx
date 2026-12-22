@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JANELA_MESSAGES, MAX_BYTES, checkMessage } from "./janelaRelay.js";
+import { stageFromAudioList, stageFromMediaList, stageFromPieceList } from "./console/stage.js";
 
 const stage = { id: "media:v1", kind: "media", title: "Vídeo", args: { url: "keryx-media://v.mp4" } };
 
@@ -25,6 +26,20 @@ test("a detached page sends what goes to the Prévia or on air; the console runs
     // The console answers with its Prévia.
     assert.ok(checkMessage({ type: "console.prev", stage }, "console"));
     assert.ok(checkMessage({ type: "console.prev", stage: null }, "console"));
+});
+
+test("a sequence crosses the relay whatever its size: its id names every row (DEZ-422)", () => {
+    const uuid = (i) => `3f2b8c1e-5a0d-4a47-9d13-${String(i).padStart(12, "0")}`;
+    const rows = (n, type) => Array.from({ length: n }, (_, i) => ({ id: uuid(i), type, title: `Arquivo ${i}`, file_url: `http://127.0.0.1:7700/media/${i}.${type === "audio" ? "mp3" : "jpg"}` }));
+    for (const n of [2, 6, 50]) {
+        for (const list of [stageFromAudioList(rows(n, "audio")), stageFromMediaList(rows(n, "image")), stageFromPieceList(rows(n, "announcement"))]) {
+            assert.ok(checkMessage({ type: "stage.send", stage: list }, "janela"), `${n} × ${list.op}: Enviar ao ar`);
+            assert.ok(checkMessage({ type: "prev.set", stage: list }, "janela"), `${n} × ${list.op}: Pôr na prévia`);
+            assert.ok(checkMessage({ type: "console.prev", stage: list }, "console"), `${n} × ${list.op}: the console's Prévia`);
+        }
+    }
+    assert.equal(checkMessage({ type: "stage.send", stage: { ...stage, id: "" } }, "janela"), null, "a stage still has an id");
+    assert.equal(checkMessage({ type: "pages.retry", id: "x".repeat(201) }, "janela"), null, "a row's id stays short");
 });
 
 test("the list is closed: an unknown type, or one from the wrong side, is dropped", () => {
