@@ -628,7 +628,10 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     // with a window of its own (&win=, network.js). A TV turned on again looks
     // the same for a moment, its dead stream not noticed yet: so the page kept
     // waits until the other goes (settle), and only two that stay together for
-    // sharedMs are two windows (screens.share: no page kept, no order for both).
+    // sharedMs on different pages are two screens (screens.share: no page kept,
+    // no order for both). A tablet with two tabs of one page is still one
+    // screen, with its name and its "Mostra"; a duplicated tab copies the
+    // first one's &win= too, so there the pages alone tell.
     const twins = (a) => [...clients].some((b) => b.screenId && b.screenId === a.screenId && a.win && b.win && a.win !== b.win);
     const settle = (client) => {
         const { screenId, screen, picked } = client;
@@ -641,7 +644,12 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         return undefined;
     };
     const findShared = () => {
-        for (const c of clients) if (c.waiting && Date.now() - Date.parse(c.since) >= sharedMs) { c.waiting = false; screens.share(c.screenId); }
+        const settled = [...clients].filter((c) => c.screenId && c.screen && Date.now() - Date.parse(c.since) >= sharedMs);
+        for (const c of settled) {
+            // Said once a connection (it is written down), or again when it ran out.
+            if (c.told && screens.shared(c.screenId)) continue;
+            if (settled.some((o) => o.screenId === c.screenId && o.screen !== c.screen)) { c.told = true; screens.share(c.screenId); }
+        }
     };
 
     // Each screen says which page it shows (?screen=/StageView): the
