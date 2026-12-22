@@ -7,7 +7,8 @@ import Icon from "../Icon";
 import { FormRow, Switch, CfgGroup } from "./parts";
 import { useUser, usePrefs, updateUser } from "@/hooks/useUser";
 import { WEEKDAYS, TEAM_ROLES, teamRole } from "@/lib/console/serviceDefaults";
-import { parseDuration, formatDuration } from "@/lib/songImport";
+import { formatDuration } from "@/lib/songImport";
+import { defaultDuration } from "@/lib/console/durationEdit";
 import BgChip from "../library/BgChip";
 import ThemeChip from "../library/ThemeChip";
 import { lookOf, templateLookFields } from "@/lib/console/serviceLook";
@@ -43,9 +44,9 @@ export default function CultoSection({ c }) {
     const [newMember, setNewMember] = useState({ name: "", role: "vocalist" });
     const confirmAsk = useConfirm();
     const setDuration = (key, text, label) => {
-        const s = parseDuration(text);
-        if (s === null || s < 10) { c.say("Use minutos:segundos, como 4:00."); return; }
-        save({ [key]: s }, `${label}: ${formatDuration(s)}.`);
+        const d = defaultDuration(key, text);
+        if (d.error) { c.say(d.error); return false; }
+        return save({ [key]: d.value }, `${label}: ${formatDuration(d.value)}.`);
     };
     const addMember = () => {
         const name = newMember.name.trim();

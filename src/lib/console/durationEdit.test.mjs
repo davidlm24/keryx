@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { durationEdit, DURATION_HINT } from "./durationEdit.js";
+import { durationEdit, defaultDuration, DURATION_HINT } from "./durationEdit.js";
+import { prefsOf } from "../prefs/schema.js";
 
 const read = (path) => readFileSync(new URL(`../../components/console/${path}`, import.meta.url), "utf8");
 
@@ -27,4 +28,20 @@ test("Planejar o culto and the Editor de música read it here", () => {
     const editor = read("SongEditor.jsx");
     assert.match(editor, /const length = durationEdit\(durationText, song\.duration\);\s*if \(length\.bad\) \{ c\.say\(DURATION_HINT\); return false; \}/, "never 'Música salva.' over a length that was not read");
     assert.doesNotMatch(editor, /parseDuration\(durationText\) \?\? song\.duration/);
+});
+
+test("a default length that is accepted is the one read back; past 60:00 it is refused (DEZ-436)", () => {
+    for (const key of ["duration_song", "duration_other"]) {
+        for (const text of ["0:09", "0:10", "4:00", "2:00", "45", "60:00", "60:01", "75:00", "", "x"]) {
+            const d = defaultDuration(key, text);
+            assert.equal("value" in d, !("error" in d));
+            if ("value" in d) assert.equal(prefsOf({ [key]: d.value })[key], d.value, `${key} ${text}`);
+        }
+        assert.deepEqual(defaultDuration(key, "60:00"), { value: 3600 });
+        assert.deepEqual(defaultDuration(key, "75:00"), { error: "Use até 60:00." });
+        assert.deepEqual(defaultDuration(key, "0:09"), { error: "Use minutos:segundos, como 4:00." });
+        assert.deepEqual(defaultDuration(key, ""), { error: "Use minutos:segundos, como 4:00." });
+    }
+    // Refused: the field goes back to what is kept (InlineField, onCommit false).
+    assert.match(read("settings/CultoSection.jsx"), /if \(d\.error\) \{ c\.say\(d\.error\); return false; \}/);
 });
