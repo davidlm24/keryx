@@ -163,7 +163,7 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     const res = await fetch(`${f.base}/api/live`);
     assert.equal(res.status, 200);
     const { data } = await res.json();
-    assert.equal(data.rev, 1);
+    assert.equal(data.rev, f.live.get().rev);
     assert.equal(data.content.slides[0].text, "Santo, santo, santo");
     assert.equal(data.content.style.background_image, "keryx-media://fundo.png", "the screen maps media URLs itself");
     assert.equal(typeof data.serverNow, "number");
@@ -182,7 +182,7 @@ test("the live state: readable at /api/live, streamed as 'live' events, never wr
     const lines = text.split("\n");
     const at = lines.indexOf("event: live");
     assert.ok(at >= 0, "named live event");
-    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, 2);
+    assert.equal(JSON.parse(lines[at + 1].slice(6)).rev, data.rev + 1);
     controller.abort();
 });
 
