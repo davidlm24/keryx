@@ -39,6 +39,7 @@ test("the editor's draft keeps a question with no text yet, and an old question 
     assert.equal(materialMeta({ ...od, quiz_questions: [] }), materialMeta({ type: "quiz" }));
     assert.deepEqual(materialSlides({ ...od, quiz_questions: [] }), []);
     assert.equal(materialSlides(old).length, 1, "an old row nobody opened still shows its question");
+    assert.equal(materialDraft({ ...row, title: null }).title, "", "a row with no title: Salvar asks for one");
 });
 
 test("what saving says of the questions with no text (DEZ-349)", () => {

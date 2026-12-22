@@ -56,7 +56,7 @@ const oldQuestion = (m) => (m?.quiz_question ? [{ question: m.quiz_question, opt
 // into the list, its own fields emptied — taken out there, it came back.
 export function materialDraft(m) {
     const qs = listOf(m.quiz_questions).filter(Boolean);
-    return { ...blankMaterial(null), ...m, slides: listOf(m.slides), quiz_questions: qs.length ? qs : oldQuestion(m), quiz_question: "", quiz_options: [], quiz_correct: null };
+    return { ...blankMaterial(null), ...m, title: m.title || "", slides: listOf(m.slides), quiz_questions: qs.length ? qs : oldQuestion(m), quiz_question: "", quiz_options: [], quiz_correct: null };
 }
 // What saving says of the questions somebody started and gave no text.
 export function leftOutSay(m) {

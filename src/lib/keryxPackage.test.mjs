@@ -142,7 +142,7 @@ test("readItems: a row comes in shape whatever the package says (DEZ-086, 261, 2
     assert.deepEqual(items.songs, [
         { id: "a", title: "A", lyrics: "um\n\ndois" },
         { id: "b", title: "B", lyrics: "um" },
-        { id: "c", lyrics: "um\n\ndois", slides: [{ text: "um" }, { text: "dois" }] },
+        { id: "c", title: "", lyrics: "um\n\ndois", slides: [{ text: "um" }, { text: "dois" }] },
         { id: "d", title: "D" },
     ]);
     assert.deepEqual(items.notices, [{ id: "n", title: "N" }, { id: "n2", title: "N2", files: [{ url: "keryx-media://a.jpg" }] }]);

@@ -65,6 +65,9 @@ test("cleanSongRow: a song with no lyrics keeps its slides and stays a song", ()
     assert.deepEqual(cleanSongRow({ ...row, slides: [{ text: "" }] }).slides, [{ text: "" }]);
     const synced = { title: "A", lyrics: "a\n\nb", slides: [{ text: "a", chorded: "[C]a", start: 1 }, { text: "b" }], line_starts: [1, 2] };
     assert.deepEqual(cleanSongRow(synced), synced);
+    // A package's song may have no title: an empty one, never null (the
+    // editor's Salvar reads it as text and says "Dê um título à música").
+    for (const title of [undefined, null, { a: 1 }, ["x"]]) assert.equal(cleanSongRow({ title, lyrics: "a" }).title, "", String(title));
 });
 
 test("what is on screen never breaks on a row with slides out of shape", () => {

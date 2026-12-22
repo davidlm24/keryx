@@ -142,8 +142,8 @@ function slideFrom(s) {
 }
 export function cleanSongRow(row) {
     const out = shapeRow("Song", row);
-    out.title = slideText(row.title);
-    if (out.title === null) delete out.title;
+    // No title is an empty one: the editor asks for it (null broke its Salvar).
+    out.title = slideText(row.title) ?? "";
     if (Array.isArray(row.lyrics) && row.lyrics.every((v) => typeof v === "string")) out.lyrics = row.lyrics.join("\n\n");
     else if (out.lyrics != null && typeof out.lyrics !== "string") delete out.lyrics;
     if (row.slides != null) {
