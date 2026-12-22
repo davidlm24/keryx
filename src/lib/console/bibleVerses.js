@@ -35,7 +35,7 @@ export function numsFromLabel(label) {
 // reference, which may be picked apart ("João 3:3,5": a reference typed by
 // hand has one range only), else the row's own verse.
 export function notePassage(row) {
-    const [, head, label] = /^(.*?)(?::([^:]*))?$/.exec(String(row?.reference || "").trim());
+    const [, head, label] = /^(.*?)(?::([^:]*))?$/.exec(String(row?.reference || "").trim()) || [];
     const r = (row?.book && row.chapter && parseReference(`${row.book} ${row.chapter}`)) || parseReference(head);
     if (!r) return null;
     const nums = numsFromLabel(label);

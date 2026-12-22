@@ -275,6 +275,9 @@ test("a favourite opens on its own verses, picked apart or not (DEZ-197)", () =>
     assert.deepEqual(notePassage({ reference: "?", book: "João", chapter: 3, verse: 7 }), { book: "João", chapter: 3, nums: [7] });
     assert.equal(notePassage({ reference: "nada disso" }), null);
     assert.equal(notePassage(null), null);
+    // Pasted with a line break: the row's own fields still open it.
+    assert.deepEqual(notePassage({ reference: "João 3:3\nnota", book: "João", chapter: 3, verse: 3 }), { book: "João", chapter: 3, nums: [3] });
+    assert.equal(notePassage({ reference: "nada\ndisso" }), null);
 });
 
 test("copying a verse names the edition it was read in (DEZ-198)", () => {
