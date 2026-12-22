@@ -131,7 +131,10 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         const note = (key, id, value) => update(requestId, (e) => ({ ...e, [key]: { ...e[key], [id]: value } }));
         const atts = await link.rest("GET", `attachments?select=id,file_name,storage_path,bucket_id,kind&owner_type=eq.live_request&owner_id=eq.${enc(requestId)}&order=created_at.asc`);
         const todo = (Array.isArray(atts) ? atts : []).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && !(now().done || []).includes(a.id));
-        if (todo.length) await tell(requestId, "downloading");
+        if (todo.length) {
+            await tell(requestId, "downloading");
+            update(requestId, (e) => ({ ...e, told: true }));
+        }
         let waits = false;
         for (const att of todo) {
             let failure = null;
@@ -164,7 +167,7 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         }
         if (waits) return true;
         // The card's last word: with no answer it is said again at the next pass.
-        if ((now().done || []).length) {
+        if (now().told || (now().done || []).length) {
             const said = await tell(requestId, now().failed ? "failed" : "");
             if (!said || (said.error && said.error !== "refused")) return false;
         }

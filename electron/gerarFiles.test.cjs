@@ -172,6 +172,17 @@ test("the card's last word had no answer: said again at the next pass, never \"b
     assert.equal(t.files.pending(), 0);
 });
 
+test("a file taken out of the GERAR after the card said \"baixando…\": the card stops saying it", async () => {
+    const atts = [att("a1", "a.mp4")];
+    const t = setup({ atts, body: () => broken("VID") });
+    t.files.queue("r1");
+    await t.files.run();
+    atts.length = 0;
+    await t.files.run();
+    assert.deepEqual(says(t), ["r1:downloading", "r1:"]);
+    assert.equal(t.files.pending(), 0);
+});
+
 test("a file the console refuses to write is tried five times, then said", async () => {
     const t = setup({ atts: [att("a1", "a.mp3")], storage: { "u1/live_request/r1/a.mp3": "MP3" }, answer: (it) => (it.type === "file" ? { error: "refused" } : { results: [] }) });
     t.files.queue("r1");
