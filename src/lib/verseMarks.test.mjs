@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verseSegments, verseNumbers } from "./verseMarks.js";
+import { verseSegments, verseNumbers, withoutVerseMarks } from "./verseMarks.js";
 
 test("verse marks follow the sequence; other numbers stay text", () => {
     assert.deepEqual(verseSegments("16 Porque Deus amou o mundo 17 Porque Deus enviou"), [
@@ -12,4 +12,26 @@ test("verse marks follow the sequence; other numbers stay text", () => {
     assert.deepEqual(verseNumbers("1 a 2 b 3 c"), [1, 2, 3]);
     assert.deepEqual(verseSegments("Sem número aqui"), [{ n: null, text: "Sem número aqui" }]);
     assert.deepEqual(verseNumbers("Salmo 23 O Senhor"), [], "a mark must open the text");
+    assert.deepEqual(verseSegments("1 Eram 40 2 Depois"), [{ n: 1, text: "Eram 40" }, { n: 2, text: "Depois" }], "a verse that ends in a number");
+});
+
+// A Bíblia slide says its verses in its label ("v. 20–22", a cut one
+// "v. 16–17 (2/3)"): with it a gap in the edition's numbering or a piece that
+// starts mid-verse still shows its marks (audit 2026-12-20, DEZ-185/186).
+test("with the slide's label, a gap in the numbering keeps the marks after it", () => {
+    assert.deepEqual(verseNumbers("20 Por causa da fé 22 Reunidos na Galileia", "v. 20–22"), [20, 22], "an edition with no verse 21");
+    assert.equal(withoutVerseMarks("20 Por causa da fé 22 Reunidos", "v. 20–22"), "Por causa da fé Reunidos", "números ocultos hides it too");
+    assert.deepEqual(verseNumbers("20 Por causa da fé 22 Reunidos na Galileia"), [20], "no label: in sequence only, as before");
+    assert.deepEqual(verseNumbers("10 Vieram 12 homens 11 Então 12 Disse", "v. 10–12"), [10, 11, 12], "the sequence comes first: 12 homens is text");
+    assert.deepEqual(verseNumbers("5 Adão viveu ao todo 930 anos e morreu.", "v. 5"), [5]);
+    assert.deepEqual(verseNumbers("2 outra 3 mais", "v. 1–3"), [2, 3], "a second edition without the first verse");
+});
+
+test("a later piece of a cut slide marks the verse that starts inside it", () => {
+    assert.deepEqual(verseSegments("para que todo o que nele crê 17 Porque Deus enviou", "v. 16–17 (2/3)"), [
+        { n: null, text: "para que todo o que nele crê" },
+        { n: 17, text: "Porque Deus enviou" },
+    ]);
+    assert.deepEqual(verseNumbers("e ficaram ali 16 homens", "v. 16 (2/2)"), [], "the verse it goes on from is no mark");
+    assert.deepEqual(verseNumbers("Sem número aqui", "v. 16 (2/2)"), []);
 });

@@ -5,7 +5,7 @@
 // length ("auto"), the church's Versículos por slide (owner 2026-10-22: the
 // chapter too). Pure, no I/O; tested in bibleVerses.test.mjs. The stage
 // around it is stageFromVerses in stage.js.
-import { verseNumbers } from "../verseMarks.js";
+import { verseSegments } from "../verseMarks.js";
 import { chunkText } from "./textBudget.js";
 
 // [3, 4, 5, 9] -> "3-5,9"
@@ -58,11 +58,12 @@ const slideOf = (run, second) => {
     return { text: run.map((v) => `${v.number} ${v.text}`).join(" "), label: run.length > 1 ? `v. ${run[0].number}–${run[run.length - 1].number}` : `v. ${run[0].number}`, ...(p ? { pair: p } : {}) };
 };
 // A run -> its slides: one, or (split) the pieces of one too long, each
-// labelled "(1/2)".
+// labelled "(1/2)". A verse's number is never cut from its first word: NUL
+// holds the two together while the text is cut.
 function slidesOf(run, second, fit, limit) {
     const slide = slideOf(run, second);
     if (!fit?.split || second || slide.text.length <= limit) return [slide];
-    const parts = chunkText(slide.text, limit);
+    const parts = chunkText(run.map((v) => `${v.number}\0${v.text}`).join(" "), limit).map((t) => t.replaceAll("\0", " "));
     return parts.length < 2 ? [slide] : parts.map((text, i) => ({ ...slide, text, label: `${slide.label} (${i + 1}/${parts.length})` }));
 }
 
@@ -137,29 +138,67 @@ export const chapterOnAir = (onAir, { book, chapter, version, version2 = null, h
 // -- The bar under the Bíblia's No ar screen, on what is on air (owner
 // 2026-10-22, as in Holyrics: its changes reach the screens at once).
 
-// The verse the slide on air starts with: its first verse mark, else null.
-export const airVerse = (content) => verseNumbers(content?.slides?.[content?.index]?.text)[0] ?? null;
+// What each slide shows: `begins`, the verses its text marks (read with the
+// slide's label, verseMarks.js), and `on`, those and, on a later piece of a
+// verse cut in pieces ("v. 16 (2/3)"), the one that goes on from the piece
+// before. The live state keeps no list of verses on a slide, but keeps its
+// label and its text.
+function versesOn(slides) {
+    let last = null;
+    return (slides || []).map((s) => {
+        const segs = verseSegments(s?.text, s?.label);
+        const begins = segs.filter((x) => x.n !== null).map((x) => x.n);
+        const goesOn = last !== null && segs[0].n === null && /\(([2-9]|\d\d+)\/\d+\)$/.test(s?.label || "");
+        const on = goesOn ? [last, ...begins] : begins;
+        last = on.at(-1) ?? null;
+        return { on, begins };
+    });
+}
+
+// The verses on the slide on air (the reading and Versículos mark them).
+export const airVerses = (content) => versesOn(content?.slides)[content?.index]?.on ?? [];
+
+// The verse the slide on air starts with: its first verse mark, else the
+// verse it goes on with (a later piece), else null.
+export const airVerse = (content) => {
+    const s = versesOn(content?.slides)[content?.index];
+    return s?.begins[0] ?? s?.on[0] ?? null;
+};
 
 // What the Bíblia can rebuild of the passage on air: a whole chapter, or a
 // range the Bíblia sent (its ref keeps the verses, nums) — { book, chapter,
-// nums (null = the chapter), verse }; null for anything else (a passage of
-// the Setlist keeps its slides).
+// version, nums (null = the chapter), verse }; null for anything else (a
+// passage of the Setlist keeps its slides).
 export function airPassage(content) {
     const r = content?.kind === "bible" ? content.ref : null;
     if (!r?.book || !r.chapter || !r.version) return null;
     const nums = r.wholeChapter ? null : Array.isArray(r.nums) && r.nums.length ? r.nums.map(Number) : undefined;
     if (nums === undefined) return null;
-    return { book: r.book, chapter: Number(r.chapter), nums, verse: airVerse(content) ?? nums?.[0] ?? 1 };
+    return { book: r.book, chapter: Number(r.chapter), version: r.version, nums, verse: airVerse(content) ?? nums?.[0] ?? 1 };
 }
 
-// The slide holding verse n (by its marks), else the first one past it,
-// else the last.
+// The slide verse n starts on, else the one whose label spans it (a number
+// the edition leaves out), else the first one past it, else the last.
+const spans = (slide, n) => { const m = /^v\. (\d+)(?:\D(\d+))?/.exec(slide?.label || ""); return Boolean(m) && n >= Number(m[1]) && n <= Number(m[2] || m[1]); };
 export function slideWithVerse(slides, n) {
-    const marks = slides.map((s) => verseNumbers(s?.text));
+    const marks = versesOn(slides).map((x) => x.begins);
     const at = marks.findIndex((m) => m.includes(n));
     if (at >= 0) return at;
+    const held = slides.findIndex((s) => spans(s, n));
+    if (held >= 0) return held;
     const past = marks.findIndex((m) => m.length && m[0] > n);
     return past >= 0 ? past : Math.max(0, slides.length - 1);
+}
+
+// The passage on air rebuilt as `slides`: the slide of `verse`, and as many
+// pieces into it as the screen was (its last piece when it takes fewer now),
+// so a verse cut in pieces does not start again when only the bar changed.
+export function rebuiltIndex(content, slides, verse) {
+    let i = slideWithVerse(slides, verse);
+    if (airVerse(content) !== verse) return i;
+    const on = versesOn(slides);
+    for (let left = content.index - slideWithVerse(content.slides, verse); left > 0 && on[i + 1]?.on[0] === verse; left--) i++;
+    return i;
 }
 
 // The verse of a chapter to start from: n, else the first one past it (an

@@ -157,7 +157,7 @@ export function presentRows(content) {
 // Controls on the page (owner 2026-11-08, "mais simples" N7 = A): the
 // passage on air controls itself from the Bíblia — the chapter open on the
 // phone is the one on air, so each verse knows its slide (the slides' "v. 14"
-// / "v. 14–16" labels, a split "(1/2)" counting as its first verse) and a tap
+// / "v. 14–16" labels, a cut one's verse on the "(2/3)" it starts on) and a tap
 // goes there. null when another chapter (or nothing of the Bíblia) is on air.
 //   -> null | { at, slideOf(n), stateOf(n) -> "air" | "next" | null }
 const VERSE_LABEL = /^v\.\s*(\d+)(?:\s*[–-]\s*(\d+))?/;
@@ -166,18 +166,23 @@ export function bibleOnAir(content, ref) {
     if (!r || !ref?.chapter || content?.kind !== "bible") return null;
     if (String(r.book || "") !== String(ref.book || "") || Number(r.chapter) !== Number(ref.chapter)) return null;
     const slides = content.slides || [];
+    const at = content.index || 0;
     const of = new Map();
+    let on = null; // the last verse begun by the slide on air: a later piece goes on with it
+    const has = (i, n) => new RegExp(`(^|\\s)${n}\\s`).test(slides[i].text);
     slides.forEach((sl, i) => {
         const m = VERSE_LABEL.exec(String(sl?.label || ""));
         if (!m) return;
         const from = Number(m[1]);
         const to = Number(m[2] || m[1]);
-        for (let n = from; n <= to; n += 1) if (!of.has(n)) of.set(n, i);
+        for (let n = from; n <= to; n += 1) {
+            if (!of.has(n) || (n > from && has(i, n) && !has(of.get(n), n))) of.set(n, i);
+            if (i === at && of.get(n) <= at) on = n;
+        }
     });
     if (!of.size) return null;
-    const at = content.index || 0;
     const slideOf = (n) => (of.has(n) ? of.get(n) : null);
-    return { at, slideOf, stateOf: (n) => (slideOf(n) === at ? "air" : slideOf(n) === at + 1 ? "next" : null) };
+    return { at, slideOf, stateOf: (n) => (slideOf(n) === at || n === on ? "air" : slideOf(n) === at + 1 ? "next" : null) };
 }
 // What the dock's arrows say: the verses of a passage ("v. 14" / "v. 16"),
 // else Anterior / Próximo.

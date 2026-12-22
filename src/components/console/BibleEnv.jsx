@@ -24,8 +24,7 @@ import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/cons
 import { restoreArgs } from "@/lib/console/restore";
 import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
-import { verseNumbers } from "@/lib/verseMarks";
+import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airVerses, airStyle } from "@/lib/console/bibleVerses";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
@@ -270,8 +269,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const fitWith = useCallback((two) => (fitFor ? fitFor("bible", two ? look.pair || "side" : null) : null), [fitFor, look]);
     const fit = useMemo(() => fitWith(Boolean(pair)), [fitWith, pair]);
     const airHere = Boolean(onAir && (airIsChapter || String(onAir.ref?.reference || onAir.title).startsWith(`${book} ${chapter}:`)));
-    const airSlideText = onAir ? String(onAir.slides[onAir.index]?.text || "") : "";
-    const airVerseNums = useMemo(() => verseNumbers(airSlideText), [airSlideText]);
+    // A later piece of a verse cut in pieces is still that verse (DEZ-185).
+    const airOn = useMemo(() => airVerses(onAir).join(","), [onAir]);
+    const airVerseNums = useMemo(() => (airOn ? airOn.split(",").map(Number) : []), [airOn]);
     // The verse on air follows ←/→ in the list and in the grid (0.2.18): the
     // list moves at the next-to-last verse, as the Slides column does
     // (useKeepInView; several verses on one slide count as one span).

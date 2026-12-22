@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOf, chapterOnAir, airVerse, airPassage, slideWithVerse, verseNear, airStyle } from "./bibleVerses.js";
+import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOf, chapterOnAir, airVerse, airVerses, airPassage, slideWithVerse, rebuiltIndex, verseNear, airStyle } from "./bibleVerses.js";
 
 const verses = [1, 2, 3, 4, 5].map((n) => ({ number: n, text: `texto ${n}` }));
 const at = { version: "NVI", book: "João", chapter: 3 };
@@ -127,10 +127,10 @@ test("what is on air: the verse its slide starts with, and what can be rebuilt",
     const ch = chapterOf({ verses: ten, n: 4, how: "2", ...at });
     const content = { kind: "bible", ref: { reference: "João 3 · NVI", passageId: null, ...ch.ref }, slides: ch.passage.slides, index: 2 };
     assert.equal(airVerse(content), 4);
-    assert.deepEqual(airPassage(content), { book: "João", chapter: 3, nums: null, verse: 4 });
+    assert.deepEqual(airPassage(content), { book: "João", chapter: 3, version: "NVI", nums: null, verse: 4 });
     assert.deepEqual(airPassage({ ...content, index: 3 }).verse, 6);
     const range = { kind: "bible", ref: { book: "João", chapter: 3, version: "NVI", how: "1", nums: [2, 3] }, slides: [{ text: "2 a" }, { text: "3 b" }], index: 1 };
-    assert.deepEqual(airPassage(range), { book: "João", chapter: 3, nums: [2, 3], verse: 3 });
+    assert.deepEqual(airPassage(range), { book: "João", chapter: 3, version: "NVI", nums: [2, 3], verse: 3 });
     assert.equal(airPassage({ kind: "bible", ref: { reference: "João 3:16 · NVI", passageId: "p1" }, slides: [{ text: "16 a" }], index: 0 }), null, "a Setlist passage keeps its slides");
     assert.equal(airPassage({ kind: "lyrics", ref: ch.ref, slides: [], index: 0 }), null);
 });
@@ -184,4 +184,79 @@ test("fit in a chapter: the verse chosen still starts the slide shown; a new mea
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 90, split: true } }), true);
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 200, split: true } }), false, "another theme: sent again");
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 90, split: false } }), false);
+});
+
+// -- What a slide shows, when its verse is cut in pieces or the edition
+// leaves a number out (audit 2026-12-20, DEZ-185/186).
+const cutFit = { limit: 200, split: true };
+const words = (n, len) => { let t = `Verso${n}`; for (let i = 0; t.length < len; i++) t += i % 9 === 8 ? ". Depois" : " palavra"; return `${t}.`; };
+const longOnes = Array.from({ length: 24 }, (_, i) => ({ number: i + 1, text: words(i + 1, 60 + ((i * 97) % 330)) }));
+const onAirOf = (ch, index = ch.index) => ({ kind: "bible", ref: ch.ref, slides: ch.passage.slides, index });
+
+test("a verse cut in pieces: every piece is that verse on air, never verse 1", () => {
+    const vs = longOnes.map((v) => (v.number === 16 ? { ...v, text: words(16, 520) } : v));
+    const ch = chapterOf({ verses: vs, n: 16, how: "1", ...at, fit: cutFit });
+    const pieces = ch.passage.slides.filter((s) => s.label.startsWith("v. 16 ("));
+    assert.ok(pieces.length >= 3, "cut in three at least");
+    for (let i = 0; i < pieces.length; i++) {
+        const on = onAirOf(ch, ch.index + i);
+        assert.equal(airVerse(on), 16, pieces[i].label);
+        assert.equal(airPassage(on).verse, 16);
+        assert.deepEqual(airVerses(on), [16], "marked in the reading");
+    }
+    // A range the Bíblia sent, on its last verse's second piece.
+    const p = passageOf({ verses: vs, nums: [15, 16], how: "1", ...at, fit: cutFit });
+    const index = p.slides.findIndex((s) => s.label.startsWith("v. 16 (2/"));
+    assert.equal(airPassage({ kind: "bible", ref: { ...at, how: "1", nums: [15, 16] }, slides: p.slides, index }).verse, 16);
+});
+
+test("a piece holding the end of a verse and the start of the next shows both", () => {
+    const vs = [{ number: 16, text: words(16, 260) }, { number: 17, text: words(17, 260) }];
+    const slides = groupVerses(vs, "2", null, cutFit);
+    assert.ok(slides.length >= 3);
+    const begins17 = slides.findIndex((s) => s.text.includes("Verso17"));
+    assert.ok(begins17 > 0 && !slides[begins17].text.startsWith("17 "), "17 starts inside a piece");
+    assert.ok(slides[begins17].text.includes("17 Verso17"), "the number stays with its verse");
+    assert.deepEqual(airVerses({ slides, index: begins17 }), [16, 17]);
+    assert.equal(airVerse({ slides, index: begins17 }), 17);
+    assert.equal(airVerse({ slides, index: slides.length - 1 }), 17, "the last piece is 17's");
+});
+
+test("every verse of the chapter is sent to a slide that has it", () => {
+    const chapters = {
+        whole: longOnes,
+        "no verse 21": longOnes.filter((v) => v.number !== 21),
+        "17-18 and 5 merged": longOnes.filter((v) => ![18, 5].includes(v.number)),
+    };
+    for (const [name, vs] of Object.entries(chapters)) for (const how of ["1", "2", "3", "auto"]) for (const fit of [null, cutFit, { limit: 300, split: true }, { limit: 130, split: true }]) for (const n of [1, 2, 7, 16, 18, 20].filter((x) => vs.some((v) => v.number === x))) {
+        const { slides } = chapterOf({ verses: vs, n, how, ...at, fit }).passage;
+        for (const v of vs) {
+            const s = slides[slideWithVerse(slides, v.number)];
+            assert.ok(s.text.includes(`${v.number} Verso${v.number}`), `${name}, how ${how}, limit ${fit?.limit}, from ${n}: ${v.number} went to ${s.label}`);
+        }
+    }
+    // Verses picked apart: 5 is on "v. 3–5", not on "v. 9".
+    const apart = groupVerses(ten.filter((v) => [3, 5, 9].includes(v.number)), "2");
+    assert.equal(slideWithVerse(apart, 5), 0);
+    assert.deepEqual(airVerses({ slides: apart, index: 0 }), [3, 5]);
+    // A verse the edition does not have: the slide that spans it.
+    assert.equal(slideWithVerse(groupVerses(ten.filter((v) => v.number !== 4), "3"), 4), 1);
+});
+
+test("rebuilt, the passage stays at the same verse and as far into it", () => {
+    const vs = longOnes.map((v) => (v.number === 16 ? { ...v, text: words(16, 700) } : v));
+    const ch = chapterOf({ verses: vs, n: 16, how: "1", ...at, fit: cutFit });
+    const on = onAirOf(ch, ch.index + 1);
+    // Another edition, where it takes two pieces.
+    const other = vs.map((v) => (v.number === 16 ? { ...v, text: words(16, 380) } : v));
+    for (const how of ["1", "2", "3", "auto"]) {
+        const next = chapterOf({ verses: other, n: 16, how, ...at, version: "ARA", fit: cutFit }).passage.slides;
+        const i = rebuiltIndex(on, next, 16);
+        assert.ok(airVerses({ slides: next, index: i }).includes(16), `how ${how}: ${next[i].label}`);
+        assert.equal(i, slideWithVerse(next, 16) + 1, `how ${how}: the second piece again`);
+        assert.ok(airVerses({ slides: next, index: rebuiltIndex(onAirOf(ch, ch.index + 3), next, 16) }).includes(16), "fewer pieces: its last one, never the next verse");
+    }
+    const whole = chapterOf({ verses: other, n: 16, how: "1", ...at }).passage.slides;
+    assert.equal(whole[rebuiltIndex(on, whole, 16)].label, "v. 16", "not cut any more: its slide");
+    assert.equal(rebuiltIndex(on, whole, 17), slideWithVerse(whole, 17), "another verse (this edition lacks the first): from its start");
 });

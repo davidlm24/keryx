@@ -536,6 +536,12 @@ test("N7: the passage on air controls itself from the Bíblia; the arrows name i
     assert.equal(air.slideOf(16), 2, "a split verse goes to its first part");
     assert.equal(air.slideOf(20), null);
     assert.deepEqual([13, 14, 15, 16].map(air.stateOf), [null, "air", "air", "next"]);
+    // Two verses cut in pieces: 17 is on the piece it starts on, and a piece
+    // with no number of its own is still the verse it goes on with (DEZ-185).
+    const cut = { ...content, index: 2, slides: [{ text: "16 Porque Deus", label: "v. 16–17 (1/3)" }, { text: "o mundo 17 Porque Deus", label: "v. 16–17 (2/3)" }, { text: "seja salvo", label: "v. 16–17 (3/3)" }, { text: "18 Quem crê", label: "v. 18" }] };
+    const parts = bibleOnAir(cut, { book: "Mateus", chapter: 5 });
+    assert.deepEqual([16, 17, 18].map(parts.slideOf), [0, 1, 3]);
+    assert.deepEqual([16, 17, 18].map(parts.stateOf), [null, "air", "next"]);
     assert.equal(bibleOnAir(content, { book: "Mateus", chapter: 6 }), null, "another chapter");
     assert.equal(bibleOnAir({ ...content, kind: "song" }, { book: "Mateus", chapter: 5 }), null);
     assert.equal(bibleOnAir(content, null), null);
