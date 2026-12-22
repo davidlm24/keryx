@@ -11,14 +11,20 @@
 const SETTINGS_KEY = "notifications";
 const KEEP = 30;
 
-function createNotifications({ settings, now = () => new Date(), onChange = () => {} }) {
+function createNotifications({ settings, now = () => new Date(), onChange = () => {}, log = console.warn }) {
     const load = () => {
         const list = settings.get(SETTINGS_KEY, []);
         return Array.isArray(list) ? list.filter((n) => n && n.id && n.title) : [];
     };
     let list = load();
+    // The windows are told whatever happens to the file: a full disk is what
+    // the note is often about, and whoever adds one never fails for it.
     const save = () => {
-        settings.set(SETTINGS_KEY, list);
+        try {
+            settings.set(SETTINGS_KEY, list);
+        } catch (err) {
+            log(`[keryx-notifications] não foi possível gravar: ${err.message}`);
+        }
         onChange(list);
     };
 

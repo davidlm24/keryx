@@ -166,6 +166,192 @@ test("a fallback backup tells it again every time, and the note goes once the fo
     store.close();
 });
 
+// Restaurar: a backup folder, the question answered by `answer`, and the
+// restart recorded instead of done.
+function restoreRig({ answer = 0, picked = null, extra = {} } = {}) {
+    const usb = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const prompts = [];
+    const exits = [];
+    const staged = () => path.join(rig.dataDir, "pending-import");
+    const app = {
+        getVersion: () => "0.0.0", isPackaged: false,
+        relaunch: () => exits.push("relaunch"),
+        exit: () => exits.push(fs.existsSync(path.join(staged(), "confirmed.json")) ? JSON.parse(fs.readFileSync(path.join(staged(), "confirmed.json"), "utf8")) : null),
+    };
+    const dialog = {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [picked ? picked(usb) : usb] }),
+        // While the question is on screen nothing is confirmed yet.
+        showMessageBox: async (_parent, options) => { prompts.push({ ...options, confirmed: fs.existsSync(path.join(staged(), "confirmed.json")) }); return { response: answer }; },
+    };
+    const rig = sys({ backup: { dir: usb } }, { app, dialog, BrowserWindow: { getFocusedWindow: () => null }, ...extra });
+    return { ...rig, usb, prompts, exits, staged };
+}
+
+test("a restore is confirmed only after the operator's answer; cancelled, nothing stays staged", async () => {
+    const yes = restoreRig();
+    const { file } = yes.system.backupNow("manual");
+    await yes.system.ops.restoreBackup(null, { name: path.basename(file) });
+    assert.equal(yes.prompts[0].confirmed, false, "asked before it is confirmed");
+    assert.equal(yes.exits[0], "relaunch");
+    assert.deepEqual([yes.exits[1].kind, yes.exits[1].sync], ["restore", null]);
+    assert.match(yes.exits[1].day, /^\d{2}\/\d{2}\/\d{4}$/);
+    yes.store.close();
+
+    const no = restoreRig({ answer: 1 });
+    const made = no.system.backupNow("manual");
+    assert.deepEqual(await no.system.ops.restoreBackup(null, { name: path.basename(made.file) }), { cancelled: true });
+    assert.deepEqual(no.exits, []);
+    assert.equal(fs.existsSync(no.staged()), false);
+    no.store.close();
+});
+
+test("one import or restore at a time: another window's yes never takes in what this one staged", async () => {
+    const rig = restoreRig({ answer: 1 });
+    const { file } = rig.system.backupNow("manual");
+    const name = path.basename(file);
+    const first = rig.system.ops.restoreBackup(null, { name });
+    await assert.rejects(rig.system.ops.restoreBackup(null, { name }), /Já há uma importação ou restauração em andamento\./);
+    await assert.rejects(rig.system.ops.importAll(null), /em andamento/);
+    assert.deepEqual(await first, { cancelled: true });
+    assert.equal(rig.prompts.length, 1);
+    assert.deepEqual(await rig.system.ops.restoreBackup(null, { name }), { cancelled: true }, "free again after the answer");
+    rig.store.close();
+});
+
+test("on a computer that syncs, the choice rides with the swap, not in the settings", async () => {
+    const rig = restoreRig({ answer: 1, extra: { syncInfo: () => ({ store: "drive", paired: true, engine: { computers: [{ pc: "a" }] } }) } });
+    const { file } = rig.system.backupNow("manual");
+    await rig.system.ops.restoreBackup(null, { name: path.basename(file) });
+    assert.equal(rig.prompts.length, 1, "one question");
+    assert.equal(rig.exits[1].sync, "leave");
+    assert.equal(rig.saved.syncAfterImport, undefined);
+    rig.store.close();
+});
+
+test("Restaurar de um arquivo… asks about the day in the file's name, not the file's date (DEZ-047)", async () => {
+    const pick = (name) => async () => {
+        const rig = restoreRig({ answer: 1, picked: (usb) => path.join(usb, name) });
+        rig.store.backupTo(path.join(rig.usb, name)); // its date is now
+        await rig.system.ops.chooseRestoreBackupFile(null);
+        rig.store.close();
+        return rig.prompts[0];
+    };
+    const named = await pick("keryx-2026-11-02-abc.db")();
+    assert.equal(named.message, "Restaurar o backup de 02/11/2026 substitui os dados atuais.");
+    assert.doesNotMatch(named.detail, /data do arquivo/);
+    // Downloaded twice, or an Explorer copy.
+    assert.match((await pick("keryx-2026-11-02-abc (1).db")()).message, /02\/11\/2026/);
+    // No day in the name: the file's date, said as such.
+    const other = await pick("igreja.db")();
+    assert.match(other.message, new RegExp(new Date().toLocaleDateString("pt-BR")));
+    assert.match(other.detail, /O nome do arquivo não diz o dia do backup: esta é a data do arquivo\./);
+});
+
+test("a backup dated after today: the panel shows today's, the bell asks for the date, and stops when it is gone (DEZ-319)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const notes = [];
+    const notifications = {
+        list: () => notes,
+        add: (n) => { notifications.remove((o) => o.key === n.key); notes.push(n); },
+        remove: (p) => { for (let i = notes.length - 1; i >= 0; i -= 1) if (p(notes[i])) notes.splice(i, 1); },
+    };
+    const { system, store } = sys({ backup: { dir } }, { notifications, screen: { getAllDisplays: () => [] }, outputs: { list: () => ({ outputs: [] }) } });
+    const year = new Date().getFullYear() + 1;
+    const future = path.join(dir, `keryx-${year}-11-02-${store.pcId}.db`);
+    fs.writeFileSync(future, "x");
+    fs.writeFileSync(path.join(dir, `keryx-${year}-12-02-outro.db`), "x"); // another computer's clock is its own
+    const { file } = system.backupNow("manual");
+    assert.deepEqual(notes.filter((n) => n.key === "backup-date"), [{ key: "backup-date", kind: "warn", title: "Confira a data deste computador", body: `Há um backup com data de 02/11/${year}, que ainda não chegou. O dia de cada backup é o da data do Windows.`, action: "settings:backup" }]);
+    const now = await system.ops.info();
+    assert.equal(now.backup.last.name, path.basename(file));
+    assert.equal(now.backup.count, 2);
+    fs.rmSync(future);
+    system.backupNow("manual");
+    assert.deepEqual(notes.filter((n) => n.key === "backup-date"), []);
+    store.close();
+});
+
+test("a chosen folder with no room at all: today's copy goes to the default one, and the bell says why (DEZ-441)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-usb-"));
+    const notes = [];
+    const full = Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+    let everywhere = false;
+    const store = { pcId: "pc1", backupTo: (file) => { if (everywhere || file.startsWith(dir)) throw full; fs.writeFileSync(file, "db"); } };
+    const { system, dataDir } = sys({ backup: { dir } }, { store, notifications: { add: (n) => notes.push(n), remove() {} } });
+    const { file } = system.backupNow("ao fechar");
+    assert.equal(path.dirname(file), path.join(dataDir, "backups"));
+    assert.ok(fs.existsSync(file));
+    assert.deepEqual(notes, [{ key: "backup-fallback", kind: "warn", title: "Backup salvo na pasta padrão", body: `A pasta escolhida (${dir}) está sem espaço, então o backup foi para ${path.join(dataDir, "backups")}. Libere espaço nela ou escolha outra pasta.`, action: "settings:backup" }]);
+    // No room anywhere: said in Portuguese, not as SQLite says it.
+    notes.length = 0;
+    everywhere = true;
+    assert.throws(() => system.backupNow("ao fechar"), /Não há espaço no disco/);
+    assert.deepEqual(notes.map((n) => [n.key, n.body]), [["backup-failed", "Não há espaço no disco. Confira a pasta de backup e o espaço disponível."]]);
+});
+
+test("what the operator reads counts in Portuguese, never 'arquivo(s)' (DEZ-245)", async () => {
+    const source = fs.readFileSync(path.join(__dirname, "system.cjs"), "utf8");
+    assert.doesNotMatch(source, /\b(arquivo|copiado|registro|mídia|apagado)\(s\)/);
+    // The media copy with one file that will not go, then the restore's question.
+    const notes = [];
+    const rig = restoreRig({ answer: 1, extra: { notifications: { add: (n) => notes.push(n), remove() {} } } });
+    const mediaDir = path.join(rig.dataDir, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "a.mp4"), "a");
+    fs.mkdirSync(path.join(rig.usb, "media", "a.mp4", "ocupado"), { recursive: true });
+    const { file } = rig.system.backupNow("manual");
+    await rig.system.backupMedia("teste"); // the one running
+    assert.equal(notes.find((n) => n.key === "backup-media").body, `1 arquivo não copiado para ${rig.usb}. Veja se o pen drive ou o disco tem espaço.`);
+    fs.rmSync(path.join(rig.usb, "media"), { recursive: true });
+    fs.mkdirSync(path.join(rig.usb, "media"));
+    for (const n of ["b.mp4", "c.mp4"]) {
+        fs.writeFileSync(path.join(rig.usb, "media", n), "volta");
+        await rig.system.ops.restoreBackup(null, { name: path.basename(file) });
+    }
+    assert.match(rig.prompts[0].detail, / 1 arquivo de mídia apagado desde então volta da cópia no backup\./);
+    assert.match(rig.prompts[1].detail, / 2 arquivos de mídia apagados desde então voltam da cópia no backup\./);
+    rig.store.close();
+});
+
+test("Fazer backup agora copies the database off the main thread, and as before when it cannot (PERF-007)", async () => {
+    const { system, store, dataDir } = sys();
+    store.call("Song", "create", [{ title: "Hino" }]);
+    const real = store.backupTo;
+    let onMain = 0;
+    store.backupTo = (file) => { onMain += 1; real(file); };
+    await system.ops.backupNow(); // the button
+    assert.equal(onMain, 0, "main goes on serving the outputs");
+    const [a, b] = await Promise.all([system.backupSoon("manual"), system.backupSoon("manual")]);
+    assert.equal(onMain, 0);
+    assert.equal(a.file, b.file, "asked twice: one copy");
+    const copy = new (require("node:sqlite").DatabaseSync)(a.file, { readOnly: true });
+    assert.equal(copy.prepare("SELECT title FROM song").get().title, "Hino");
+    copy.close();
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, "backups")), [path.basename(a.file)]);
+    // No thread (or no database to open there): the copy is made as it was.
+    fs.rmSync(a.file);
+    const other = sys({}, { store: { pcId: store.pcId, backupTo: store.backupTo } });
+    const { file } = await other.system.backupSoon("manual");
+    assert.equal(onMain, 1);
+    assert.ok(fs.existsSync(file));
+    // Off: the opening one does not run.
+    const off = sys({ backup: { enabled: false } });
+    assert.equal(await off.system.backupSoon("ao abrir"), null);
+    off.store.close();
+    store.close();
+});
+
+test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
+    const bodies = [];
+    const failing = (message) => {
+        const { system } = sys({}, { store: { pcId: "x", backupTo: () => { throw new Error(message); } }, notifications: { add: (n) => bodies.push(n.body), remove() {} } });
+        assert.throws(() => system.backupNow("manual"));
+    };
+    failing("Acesso negado aos arquivos");
+    failing("Sem permissões. ");
+    assert.deepEqual(bodies, ["Acesso negado aos arquivos. Confira a pasta de backup e o espaço disponível.", "Sem permissões. Confira a pasta de backup e o espaço disponível."]);
+});
+
 test("Console: confirm on close is on unless turned off; login only when installed", async () => {
     const { system, saved, store } = sys();
     assert.deepEqual(await system.ops.machineGet(), { confirmClose: true, login: { available: false, on: false, blocked: false } });
@@ -261,6 +447,45 @@ test("Relatar um problema offline: queued, then the e-mail reserve takes it out"
     assert.ok(mail.body.includes(`Anexe o arquivo ${path.basename(mail.file)}`));
     assert.deepEqual(await system.ops.reportQueue(), [], "out of the queue: it never arrives twice");
     await assert.rejects(system.ops.reportMail(null, { id: out.id }), /já não está na fila/);
+    store.close();
+});
+
+test("the diagnostic comes out with a log that is gone (DEZ-044)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-logs-"));
+    const target = path.join(dir, "diag.zip");
+    fs.writeFileSync(path.join(dir, "hoje.log"), "linha\n");
+    const { system, store } = sys({}, {
+        app: { getVersion: () => "0.0.0", isPackaged: false, getName: () => "KERYX" },
+        dialog: { showSaveDialog: async () => ({ filePath: target }) }, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] },
+        screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ id: 0 }) }, outputs: { list: () => ({ outputs: [] }) },
+        logger: { info() {}, warn() {}, error() {}, recentFiles: () => [path.join(dir, "hoje.log"), path.join(dir, "apagado.log")] },
+    });
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("ainda esperando")), 8000); });
+    try {
+        assert.equal((await Promise.race([system.ops.diagnostics(null), late])).file, target);
+    } finally {
+        clearTimeout(timer);
+    }
+    const zip = fs.readFileSync(target);
+    assert.ok(zip.includes(Buffer.from("logs/hoje.log")) && !zip.includes(Buffer.from("apagado.log")));
+    store.close();
+});
+
+test("Exportar tudo names what stayed out as the Mídia does (DEZ-044)", async () => {
+    const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-out-")), "tudo.zip");
+    const { system, store, dataDir } = sys({}, { dialog: { showSaveDialog: async () => ({ filePath: target }) }, BrowserWindow: { getFocusedWindow: () => null } });
+    fs.mkdirSync(path.join(dataDir, "media"));
+    for (const n of ["x1.mp4", "x2.png"]) fs.writeFileSync(path.join(dataDir, "media", n), "preso");
+    store.call("Media", "create", [{ title: "Clipe de domingo", type: "video", file_url: "keryx-media://x1.mp4" }]);
+    const { open } = fs.promises;
+    fs.promises.open = async () => { throw Object.assign(new Error("EBUSY"), { code: "EBUSY" }); };
+    try {
+        const out = await system.ops.exportAll(null);
+        assert.deepEqual([out.media, out.left], [0, ["Clipe de domingo", "x2.png"]]);
+    } finally {
+        fs.promises.open = open;
+    }
     store.close();
 });
 

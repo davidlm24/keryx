@@ -115,6 +115,14 @@ export function machineSummary(machine) {
 
 // Backup e atualizações. `bytes`: the data folder's size, already formatted.
 export const dataSummary = (bytes) => `Pasta de dados${bytes ? ` ${bytes}` : ""} · exportar e importar · suporte`;
+// Exportar tudo's toast: what went, and what could not be read and stayed out.
+export function exportSaid(r, bytes) {
+    if (!r) return "";
+    const left = r.left || [];
+    const names = `${left.slice(0, 3).join(", ")}${left.length > 3 ? ` e mais ${left.length - 3}` : ""}`;
+    const out = left.length ? ` ${count(left.length, "não pôde ser lido e ficou", "não puderam ser lidos e ficaram")} de fora: ${names}.` : "";
+    return `Exportado: ${count(r.media, "arquivo", "arquivos")} de mídia, ${bytes}.${out}`;
+}
 export function updatesSummary(info) {
     const update = info?.update || {};
     if (update.status === "disabled") return `KERYX ${info?.version || ""} · atualização indisponível`.trim();

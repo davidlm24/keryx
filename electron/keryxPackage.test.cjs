@@ -65,6 +65,34 @@ test("write then read: the manifest, the rows and the declared sizes; no file is
     assert.equal(read.total, 10);
 });
 
+test("a file that cannot be read after all stays out of the package, which still comes out (DEZ-044)", async () => {
+    const root = tmp();
+    const mediaDir = path.join(root, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "a1.mp3"), "audio!");
+    fs.writeFileSync(path.join(mediaDir, "preso.mp4"), "video!");
+    const target = path.join(root, "louvor.keryx");
+    const { createReadStream } = fs;
+    fs.createReadStream = (file, ...rest) => {
+        if (!String(file).endsWith("preso.mp4")) return createReadStream(file, ...rest);
+        const stream = createReadStream(path.join(mediaDir, "não existe"));
+        return stream;
+    };
+    let timer;
+    try {
+        const run = writePackage({ target, mediaDir, files: [{ name: "a1.mp3", as: "media" }, { name: "preso.mp4", as: "media" }] });
+        const out = await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new Error("ainda esperando")), 8000); })]);
+        assert.deepEqual([out.files, out.missing], [1, ["preso.mp4"]]);
+    } finally {
+        clearTimeout(timer);
+        fs.createReadStream = createReadStream;
+    }
+    const read = await readPackage({ zipFile: target });
+    assert.deepEqual(read.manifest.left, { "preso.mp4": "missing" });
+    assert.deepEqual(read.manifest.files, { "media/a1.mp3": 6 });
+    assert.deepEqual(read.sizes, { "media/a1.mp3": 6 });
+});
+
 test("read refuses what is not a package, an entry out of the list, a newer version", async () => {
     const root = tmp();
     const zip = (name) => path.join(root, name);

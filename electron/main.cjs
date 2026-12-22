@@ -14,7 +14,8 @@ const { createVideoCuts, registerVideoCuts } = require("./videoCuts.cjs");
 const { registerSoundOut } = require("./soundOut.cjs");
 const { createLogger, captureConsole } = require("./logger.cjs");
 const { createRendererLog } = require("./rendererLog.cjs");
-const { applyPendingImport } = require("./archive.cjs");
+const { applyPendingImport, importWords } = require("./archive.cjs");
+const { cleanLeftovers } = require("./leftovers.cjs");
 const { createUpdater, installedNote } = require("./updater.cjs");
 const { createCheckSchedule } = require("./updateSchedule.cjs");
 const { createNotifications } = require("./notifications.cjs");
@@ -96,19 +97,24 @@ captureConsole(logger);
 process.on("uncaughtException", (err) => logger.error("uncaughtException:", err && err.stack ? err.stack : err));
 process.on("unhandledRejection", (reason) => logger.error("unhandledRejection:", reason && reason.stack ? reason.stack : reason));
 
-// An import prepared by Settings > Importar is swapped in now, before the
+// Only the first KERYX open holds it. Asked before the import below: a second
+// double click during "Importando…" must never touch what the KERYX already
+// open is preparing.
+const gotLock = app.requestSingleInstanceLock();
+
+// An import or a restore the operator confirmed is swapped in now, before the
 // database is opened (an open database file cannot be replaced on Windows).
 let importOutcome = null;
 try {
-    importOutcome = applyPendingImport(dataDir);
+    if (gotLock) importOutcome = applyPendingImport(dataDir, undefined, { log: (m) => logger.info(m) });
     if (importOutcome) logger.info(`[keryx-import] aplicado; dados anteriores em ${importOutcome.archived}; id de sincronização: ${importOutcome.pcId}`);
 } catch (err) {
     logger.error(`[keryx-import] não foi possível aplicar: ${err.stack || err.message}`);
-    importOutcome = { error: err.message };
+    importOutcome = { error: err.message, archived: err.archived || null };
 }
 
 const mediaDir = path.join(dataDir, "media");
-fs.mkdirSync(mediaDir, { recursive: true });
+if (gotLock) fs.mkdirSync(mediaDir, { recursive: true });
 
 let appUrl = "";
 let appOrigin = "";
@@ -162,7 +168,6 @@ const panelsClosedForQuit = new Set();
 const panelBack = (module) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("keryx:janela", { type: "panel.closed", module, from: "janela" }); };
 
 // Same database, same port: a second launch just focuses the first.
-const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 app.on("second-instance", () => {
     if (!mainWindow) return;
@@ -537,7 +542,7 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = "dark";
     logger.info(`KERYX ${app.getVersion()} iniciado (Electron ${process.versions.electron}, ${process.platform})`);
     if (importOutcome && importOutcome.error) {
-        dialog.showErrorBox("Importação não aplicada", `Os dados anteriores foram mantidos.\n\n${importOutcome.error}`);
+        dialog.showErrorBox("Importação não aplicada", importWords(importOutcome).body);
     }
 
     // This computer's settings (settings.json): read first, so the opening
@@ -545,6 +550,13 @@ app.whenReady().then(async () => {
     // on the primary monitor).
     const settings = createSettings(path.join(dataDir, "settings.json"), (m) => console.warn(m));
     appSettings = settings;
+    // The sync's answer came with the swap: kept until it is carried out
+    // (below), so a start that stops half-way still does it at the next one.
+    if (importOutcome?.sync) {
+        try {
+            settings.set("syncAfterImport", { mode: importOutcome.sync, swapped: true });
+        } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* it stays in memory */ }
+    }
     if (splashEnabled()) {
         try {
             const placement = consolePlacement(settings);
@@ -565,6 +577,9 @@ app.whenReady().then(async () => {
         fatal("KERYX não conseguiu abrir os dados", `Não foi possível abrir ${path.join(dataDir, "keryx.db")}:\n${err.message}`);
         return;
     }
+
+    // Copies and downloads cut short last time, before anything makes new ones.
+    cleanLeftovers({ dataDir, mediaDir, tmpDir: os.tmpdir(), log: (m) => logger.info(m) });
 
     // The loopback server runs in dev too: it serves the media library.
     let serverUrl;
@@ -646,6 +661,7 @@ app.whenReady().then(async () => {
     };
     const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list) });
     notify = (n) => notifications.add(n);
+    if (importOutcome && !importOutcome.error) notifications.add({ key: "import-applied", kind: "info", ...importWords(importOutcome), action: "settings:backup" });
     const autoUpdates = () => Boolean((settings.get("updates", {}) || {}).auto);
     const updater = createUpdater({
         app,
@@ -1024,7 +1040,7 @@ app.whenReady().then(async () => {
     // before anything of this session changes the data.
     if (splash) await splash.step("backup");
     try {
-        system.backupNow("ao abrir");
+        await system.backupSoon("ao abrir"); // off the main thread: the outputs' pages load meanwhile
     } catch { /* logged; the app still opens */ }
     if (!SMOKE) {
         bibleSetup.start().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
@@ -1033,11 +1049,14 @@ app.whenReady().then(async () => {
 
     // A backup restored, or an export imported, on a computer that syncs:
     // what the operator chose before the restart (system.cjs syncQuestion),
-    // now that the swapped-in database is open.
+    // now that the swapped-in database is open. Without `swapped` it is an
+    // older version's answer, whose swap is not known to have happened.
     const afterImport = settings.get("syncAfterImport", null);
     if (afterImport) {
-        settings.set("syncAfterImport", null);
-        if (importOutcome && !importOutcome.error) sync.afterImport(afterImport.mode);
+        try {
+            settings.set("syncAfterImport", null);
+        } catch (err) { logger.warn(`[keryx-import] ${err.message}`); /* a full disk never keeps KERYX from opening */ }
+        if (afterImport.swapped) sync.afterImport(afterImport.mode);
     }
     // The windows hear which media files rows name that have not come down
     // yet ("Baixando…", and the console refuses to send them): asked once,
