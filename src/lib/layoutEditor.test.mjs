@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE } from "./layoutEditor.js";
+import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE, fundoOf, withFundo } from "./layoutEditor.js";
 import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
 import { pageDesign, normalizePref } from "./outputPrefs.js";
@@ -281,4 +281,41 @@ test("a switch of Ajustes turned while the drawing has changes reaches it, and n
         assert.deepEqual(normalizeLayout(followSwitches(normalizeLayout(page(path)), page(path), page(path, options))).elements, fresh.elements, path);
     }
     assert.equal(followSwitches(null, null, page("/StageView")), null);
+});
+
+test("the drawing's Fundo speaks the background library's one spec (mark 13 = A, UX-105)", () => {
+    const bg = (b) => normalizeLayout({ elements: [], background: b }).background;
+    const PIC = "http://127.0.0.1:7700/media/bundled/backgrounds/a.webp";
+    assert.equal(fundoOf(bg({})), null);
+    assert.equal(fundoOf(undefined), null);
+    assert.deepEqual(fundoOf(bg({ color: "#101014" })), { kind: "color", value: "#101014" });
+    // A drawing from before keeps both: the picture is what the screen shows.
+    assert.deepEqual(fundoOf(bg({ color: "#101014", image: PIC })), { kind: "image", value: PIC });
+    // What is picked takes the other's place; the song's picture and Escurecer stay as they were.
+    const was = bg({ color: "#101014", song_image: false, dim: 0.4 });
+    const pic = withFundo(was, { kind: "image", value: PIC });
+    assert.deepEqual(pic, { color: "", image: PIC, song_image: false, dim: 0.4 });
+    assert.deepEqual(withFundo(pic, { kind: "color", value: "#223344" }), { color: "#223344", image: "", song_image: false, dim: 0.4 });
+    assert.deepEqual(withFundo(pic, null), { color: "", image: "", song_image: false, dim: 0.4 }, "the ×: the screen's own ground");
+    for (const spec of [{ kind: "image", value: PIC }, { kind: "color", value: "#223344" }, null]) {
+        assert.deepEqual(fundoOf(bg(withFundo(was, spec))), spec, "saved and read back");
+    }
+});
+
+test("the Editor da tela picks its Fundo in the library, and X, Y, L, A wait for the whole number (mark 13 = A)", () => {
+    const src = fs.readFileSync(new URL("../components/editor/ScreenEditor.jsx", import.meta.url), "utf8");
+    // UX-105: no colour input of its own nor a list of the Mídia for the Fundo.
+    assert.match(src, /<BgChip accept=\{\["image", "color"\]\}[^>]*value=\{fundoOf\(draft\.background\)\}/);
+    assert.ok(!/Cor de fundo|Imagem do fundo|pickBgImage/.test(src), "the old pickers are gone");
+    assert.ok(!/pictures\.slice\(/.test(src), "every picture of the Mídia is listed, not the first 40");
+    // UX-114: typed over 94 with "15", L was 2 at the "1" (its least) and ended at 25.
+    const box = src.match(/<NumBox [^\n]*\/>/g) || [];
+    assert.deepEqual(box.map((b) => b.match(/label="([^"]+)"/)[1]), ["Posição X", "Posição Y", "Largura", "Altura"]);
+    for (const b of box) for (const bit of ["step={NUDGE.step}", 'unit="%"', "key={selected.id}"]) assert.ok(b.includes(bit), `${bit} in ${b}`);
+    // What does not take the focus off the field settles the number first; after
+    // Ctrl+S the focus is still there, so the next arrow does not move the element.
+    assert.match(src, /=== "s"\) \{[^\n]*settleNumBox\(\{ keep: true \}\);[^\n]*save\(\)/, "Ctrl+S");
+    const theme = fs.readFileSync(new URL("../components/editor/ThemeEditor.jsx", import.meta.url), "utf8");
+    assert.match(theme, /=== "s"\) \{[^\n]*settleNumBox\(\{ keep: true \}\);[^\n]*saveNow\.current\(\)/, "the Editor de temas too");
+    assert.match(src, /onPointerDownCapture=\{\(e\) => \{\s*settleNumBox\(\);/, "a press on the canvas");
 });

@@ -6,10 +6,11 @@ import { useDraftQuestion } from "../console/useDraftRecovery";
 import { songRevision } from "@/lib/console/songRevision";
 import { movedQuestion } from "@/lib/console/rowSave";
 import Icon from "../console/Icon";
-import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved, NumInput } from "../console/kx";
+import { Panel, Btn, IconBtn, Field, Seg, Row, Empty, WinBar, Split, useUnsaved, NumInput, NumBox, settleNumBox } from "../console/kx";
 import { MenuButton } from "../console/Menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextBar from "./TextBar";
+import BgChip from "../console/library/BgChip";
 import { Switch } from "../console/settings/parts";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import OutputAjustes from "../console/settings/ajustes/OutputAjustes";
@@ -22,14 +23,14 @@ import {
 } from "@/lib/layouts";
 import {
     ELEMENT_HINTS, elementBar, barToElement, ALIGN_ACTIONS, alignElements, distributeElements, moveElements, gridRect, cleanGrid, GRID_STEPS,
-    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE,
+    churchModels, modelFields, modelNameTaken, categoryLabel, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE, fundoOf, withFundo,
     OTHERS_MODES, cleanCanvas, targetSource, inOtherState, rowChip, elementNames, dragMeasure, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, whenLabel, ghostReason,
 } from "@/lib/layoutEditor";
 import { clickSelection, EMPTY_SELECTION } from "@/lib/console/multiSelect";
 import { useOutputPrefRows } from "@/hooks/useOutputPref";
 import { PREF_OUTPUTS, outputLook, normalizePref, screenDesign, pageDesign, stageOptions, pastorOptions, prefState, prefVars, prefClass, ruleOf, noticeOnly, alertOf, churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { usePrefs } from "@/hooks/useUser";
-import { useBackgroundPrefs } from "../console/useConsoleData";
+import { useBackgroundPrefs, useBackgrounds } from "../console/useConsoleData";
 import { themeOnScreen } from "@/lib/console/backgroundPrefs";
 import { useChurch } from "@/hooks/useChurch";
 import { fold } from "@/lib/bibleSearch";
@@ -177,9 +178,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // each week); a click on the canvas goes to the drawing.
     const [tab, setTab] = useState("ajustes");
     const [starting, setStarting] = useState(null); // "model" | "copy": the pickers at the drawing's tail
-    const [pickBgImage, setPickBgImage] = useState(false);
     const fileRef = useRef(null);
-    const bgFileRef = useRef(null);
     const screenRef = useRef(null);
     const drag = useRef(null);
     const dragFrame = useRef(0);
@@ -435,7 +434,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     const [spaceOn, setSpaceOn] = useState(false);
     const overStage = useRef(false);
     const pan = useRef(null);
-    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") return leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (pickBgImage) setPickBgImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); return undefined; };
+    if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode !== "esc") return leave(mode === "all"); else if (adding) setAdding(false); else if (pickImage) setPickImage(false); else if (starting) setStarting(null); else if (sel) setSel(null); else leave(); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
     const keysRef = useRef(null);
     keysRef.current = (e) => {
@@ -448,7 +447,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (libScrim) { if (!escRef && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); libScrim.click(); } return; }
         if (document.querySelector(".console .ctx-scrim, .console .confirm-scrim")) return;
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); save(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); settleNumBox({ keep: true }); save(); return; }
         const hk = draft ? historyKey(e, hasOwnUndo(e.target)) : null;
         if (hk) { e.preventDefault(); e.stopPropagation(); setConfirm(null); history[hk](); return; }
         if (e.key === "Escape") {
@@ -602,6 +601,10 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
 
     const pictures = media.filter((m) => (m.type === "image" || m.type === "gif") && !m.missing);
     const nameOf = (url) => media.find((m) => m.file_url === url)?.title || decodeURIComponent(String(url).split("/").pop() || "imagem");
+    // The Fundo by its name in the library; a file from before, by the Mídia's or the file's own.
+    const backgrounds = useBackgrounds();
+    const ownFundo = draft?.background.image;
+    const fundoNames = ownFundo ? { [ownFundo]: backgrounds.find((b) => b.url === ownFundo)?.name || nameOf(ownFundo) } : {};
 
     const type = selected ? typeOf(selected.type) : null;
     const cLike = { say, live: liveState };
@@ -702,7 +705,6 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             <div className="col nv-l" style={colAjustes.style}>
                 <Panel caption={isStream ? "Ajustes" : tabs} actions={!isStream && !hosted && <span className="kx-count">{name}{dirty ? " · não salvo" : ""}</span>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <input ref={fileRef} type="file" hidden accept="image/*" onChange={(e) => { const el = selected; copies.copy(e.target.files?.[0], (url) => { if (el) setProp(el.id, "url", url); setPickImage(false); }); e.target.value = ""; }} />
-                    <input ref={bgFileRef} type="file" hidden accept="image/*" onChange={(e) => { copies.copy(e.target.files?.[0], (url) => { setDraft((d) => ({ ...d, background: { ...d.background, image: url } })); setPickBgImage(false); }); e.target.value = ""; }} />
                     {/* The text bar (Rodada P, P8-3 = A), fixed over the
                         column while an element that draws text is marked;
                         with several marked it dresses them all. */}
@@ -716,31 +718,16 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                         {!isStream && tab === "desenho" && draft && <>
                         <div className="listhead"><span className="kx-meta">As mudanças da composição entram na tela ao salvar.</span></div>
                         <div className="frm nv-frm">
+                            {/* The library's one chip (owner 2026-12-22, mark 13 = A),
+                                a picture or a colour behind everything; the
+                                song's picture wins while one is on air. */}
                             <span className="k">Fundo</span>
                             <span className="nv-inline">
-                                <input type="color" className="ed-color" value={draft.background.color || "#101014"} onChange={(e) => set({ background: { ...draft.background, color: e.target.value } })} aria-label="Cor de fundo" title="Cor de fundo" />
-                                {draft.background.color && <Btn small onClick={() => set({ background: { ...draft.background, color: "" } })}>Cor padrão</Btn>}
-                                <Switch on={draft.background.song_image} onChange={(on) => set({ background: { ...draft.background, song_image: on } })} label="Imagem da música no fundo" />
+                                <BgChip accept={["image", "color"]} title={`Fundo · ${name}`} noneLabel="Sem fundo próprio" value={fundoOf(draft.background)} names={fundoNames}
+                                    onPick={(spec) => set({ background: withFundo(latest.current.background, spec) })} />
                             </span>
-                            {/* A picture of its own behind everything — the
-                                renderer always drew background.image; no UI
-                                until Rodada C, fase d2. The song's picture
-                                wins while one is on air. */}
-                            <span className="k">Imagem no fundo</span>
-                            <span className="nv-inline">
-                                {draft.background.image ? <span className="nv-chip" style={{ flex: 1 }}><Icon name="image" /><span>{nameOf(draft.background.image)}</span><IconBtn name="x" small title="Tirar a imagem do fundo" onClick={() => set({ background: { ...draft.background, image: "" } })} /></span> : null}
-                                <Btn small on={pickBgImage} onClick={() => setPickBgImage(!pickBgImage)}><Icon name="image" />{draft.background.image ? "Trocar…" : "Escolher…"}</Btn>
-                            </span>
-                            {pickBgImage && (
-                                <>
-                                    <span className="k" />
-                                    <div className="nv-pick">
-                                        <div className="listhead"><span className="kx-section">Imagem do fundo</span><span style={{ flex: 1 }} /><Btn small onClick={() => bgFileRef.current?.click()}><Icon name="folder" />Do computador…</Btn></div>
-                                        {!pictures.length && <div className="listhead"><span className="kx-meta">Nada na Mídia ainda · use Do computador…</span></div>}
-                                        {pictures.slice(0, 40).map((m) => <Row key={m.id} single icon="image" title={m.title} onClick={() => { set({ background: { ...draft.background, image: m.file_url } }); setPickBgImage(false); }} />)}
-                                    </div>
-                                </>
-                            )}
+                            <span className="k">Imagem da música</span>
+                            <Switch on={draft.background.song_image} onChange={(on) => set({ background: { ...draft.background, song_image: on } })} label="Imagem da música no fundo" />
                             {(draft.background.song_image || draft.background.image) && <>
                                 <span className="k">Escurecer</span>
                                 <span className="nv-inline">
@@ -853,14 +840,14 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <Switch on={Boolean(selected.locked)} onChange={(on) => setEl(selected.id, { locked: on })} label="Bloquear posição e tamanho" />
                                         <span className="k">Posição</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>X<NumInput className="pl-input le-num" min={0} max={100 - selected.w} step={NUDGE.step} value={selected.x} onChange={(n) => setEl(selected.id, { x: n })} /></label>
-                                            <label>Y<NumInput className="pl-input le-num" min={0} max={100 - selected.h} step={NUDGE.step} value={selected.y} onChange={(n) => setEl(selected.id, { y: n })} /></label>
-                                            <span className="kx-meta">% da tela</span>
+                                            {/* The number counts on Enter or on leaving the field (mark 13 = A); another element, another field. */}
+                                            <span className="le-side">X<NumBox key={selected.id} label="Posição X" unit="%" min={0} max={100 - selected.w} step={NUDGE.step} value={selected.x} onChange={(n) => setEl(selected.id, { x: n })} /></span>
+                                            <span className="le-side">Y<NumBox key={selected.id} label="Posição Y" unit="%" min={0} max={100 - selected.h} step={NUDGE.step} value={selected.y} onChange={(n) => setEl(selected.id, { y: n })} /></span>
                                         </span>
                                         <span className="k">Tamanho</span>
                                         <span className="nv-inline le-nums" inert={selected.locked ? "" : undefined}>
-                                            <label>L<NumInput className="pl-input le-num" min={2} max={100 - selected.x} step={NUDGE.step} value={selected.w} onChange={(n) => setEl(selected.id, { w: n })} /></label>
-                                            <label>A<NumInput className="pl-input le-num" min={2} max={100 - selected.y} step={NUDGE.step} value={selected.h} onChange={(n) => setEl(selected.id, { h: n })} /></label>
+                                            <span className="le-side">L<NumBox key={selected.id} label="Largura" unit="%" min={2} max={100 - selected.x} step={NUDGE.step} value={selected.w} onChange={(n) => setEl(selected.id, { w: n })} /></span>
+                                            <span className="le-side">A<NumBox key={selected.id} label="Altura" unit="%" min={2} max={100 - selected.y} step={NUDGE.step} value={selected.h} onChange={(n) => setEl(selected.id, { h: n })} /></span>
                                         </span>
                                         <span className="kx-section le-prop-heading">Visibilidade</span>
                                         <span className="k">Aparece</span>
@@ -937,7 +924,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                                         <div className="nv-pick">
                                             <div className="listhead"><span className="kx-section">Imagem</span><span style={{ flex: 1 }} /><Btn small onClick={() => fileRef.current?.click()}><Icon name="folder" />Do computador…</Btn></div>
                                             {!pictures.length && <div className="listhead"><span className="kx-meta">Nada na Mídia ainda · use Do computador…</span></div>}
-                                            {pictures.slice(0, 40).map((m) => <Row key={m.id} single icon="image" title={m.title} onClick={() => { setProp(selected.id, "url", m.file_url); setPickImage(false); }} />)}
+                                            {pictures.map((m) => <Row key={m.id} single icon="image" title={m.title} onClick={() => { setProp(selected.id, "url", m.file_url); setPickImage(false); }} />)}
                                         </div>
                                     )}
                                 </>
@@ -982,6 +969,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
                         <div ref={setStageEl} className={`le-stage ${spaceOn ? "is-pan" : ""}`} style={{ overflow: "auto" }}
                             onPointerEnter={() => { overStage.current = true; }} onPointerLeave={() => { overStage.current = false; }}
                             onPointerDownCapture={(e) => {
+                                settleNumBox();
                                 if (!spaceRef.current || e.button !== 0) return;
                                 e.preventDefault(); e.stopPropagation();
                                 pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };

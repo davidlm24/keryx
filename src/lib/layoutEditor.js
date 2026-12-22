@@ -101,6 +101,13 @@ export function followSwitches(design, was, now) {
 // The field is NumInput (numberField.js), as every number field.
 export const COUNT_RANGE = [1, 10];
 
+// ---- The drawing's Fundo (owner 2026-12-22, mark 13 = A) ----
+// Picked in the background library like every other (BgChip), as its one spec:
+// a picture or a colour, the picture first in a drawing from before that keeps
+// both. The song's picture and Escurecer are not part of the pick.
+export const fundoOf = (bg) => (bg?.image ? { kind: "image", value: bg.image } : bg?.color ? { kind: "color", value: bg.color } : null);
+export const withFundo = (bg, spec) => ({ ...bg, image: spec?.kind === "image" ? spec.value : "", color: spec?.kind === "color" ? spec.value : "" });
+
 // ---- The text bar (TextBar.jsx speaks the theme's keys) ----
 // What the bar shows for an element: its weight, align and colour under the
 // theme's names, the rest as they are.
