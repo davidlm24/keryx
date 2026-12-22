@@ -266,17 +266,27 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
 
     // The same with the copy made off the main thread (backup.prepareBackup),
     // so the outputs go on being served: the opening one and the button.
-    // Closing cannot wait: it uses backupNow. Asked twice, one copy.
-    let soon = null;
+    // Closing cannot wait: it uses backupNow. Asked twice, one copy; the button
+    // during the opening copy waits for it and makes its own, with what was
+    // changed since KERYX opened.
+    let soon = null; // { reason, job }
     let closed = false; // the closing backup was made
     function backupSoon(reason) {
         if (AUTOMATIC.includes(reason) && !prefs().enabled) return Promise.resolve(backupNow(reason));
-        soon ||= (async () => {
-            const prepared = await backup.prepareBackup({ from: path.join(dataDir, "keryx.db"), dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
+        if (soon && soon.reason !== reason) return soon.job.then(() => {}, () => {}).then(() => backupSoon(reason));
+        soon ||= { reason, job: copySoon(reason).finally(() => { soon = null; }) };
+        return soon.job;
+    }
+    async function copySoon(reason) {
+        if (closed) return null;
+        const prepared = await backup.prepareBackup({ from: path.join(dataDir, "keryx.db"), dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
+        try {
             if (closed) return null; // KERYX closed meanwhile: this copy is older than the day's
             return backupNow(reason, prepared);
-        })().finally(() => { soon = null; });
-        return soon;
+        } finally {
+            // Not used (closed, or another folder chosen meanwhile): it does not stay there.
+            if (prepared) try { fs.rmSync(prepared, { force: true }); } catch { /* runBackup cleans it another day */ }
+        }
     }
 
     // A backup of this computer from a day still to come: its date is wrong

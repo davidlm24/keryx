@@ -354,6 +354,40 @@ test("closed during the opening copy: the closing backup stays the day's, never 
     assert.equal(copy.prepare("SELECT COUNT(*) AS n FROM song").get().n, 2);
     copy.close();
     assert.ok(fs.existsSync(path.join(dataDir, "backups", path.basename(file))));
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, "backups")), [path.basename(file)], "nor does the copy not used stay beside it");
+});
+
+test("Fazer backup agora during the opening copy makes its own, with what changed since KERYX opened", async (t) => {
+    const { system, store, dataDir } = sys();
+    store.call("Song", "create", [{ title: "Hino" }]);
+    // The opening copy made, and still on its way to a slow pen drive.
+    const backup = require("./backup.cjs");
+    const real = backup.prepareBackup;
+    let made;
+    let land;
+    const copied = new Promise((r) => { made = r; });
+    const landed = new Promise((r) => { land = r; });
+    let copies = 0;
+    t.mock.method(backup, "prepareBackup", async (args) => {
+        copies += 1;
+        const file = await real(args);
+        if (copies === 1) { made(); await landed; }
+        return file;
+    });
+    const opening = system.backupSoon("ao abrir");
+    await copied;
+    store.call("Song", "create", [{ title: "Feita agora" }]);
+    const asked = Promise.all([system.ops.backupNow(), system.ops.backupNow()]);
+    land();
+    await asked;
+    assert.ok((await opening).file);
+    assert.equal(copies, 2, "the button asked twice is still one copy");
+    const [file, ...others] = fs.readdirSync(path.join(dataDir, "backups"));
+    assert.deepEqual(others, []);
+    const copy = new (require("node:sqlite").DatabaseSync)(path.join(dataDir, "backups", file), { readOnly: true });
+    assert.equal(copy.prepare("SELECT COUNT(*) AS n FROM song").get().n, 2);
+    copy.close();
+    store.close();
 });
 
 test("the backup-failed notice keeps the error's own words (DEZ-426)", () => {
