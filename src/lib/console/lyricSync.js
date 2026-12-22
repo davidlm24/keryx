@@ -142,9 +142,11 @@ export function spliceMarks(lineStarts, first, oldRows, newRows) {
 // case or accents; a part with no lyrics by its name) as a longest common
 // sequence; between two matched lines, the lines that changed take the old
 // ones' marks in order (a typo fixed keeps its time), an added line comes
-// unmarked and a removed one takes its mark away. Lines nothing changed
-// return the marks as they were.
-export function remapMarks(oldLyrics, newLyrics, marks) {
+// unmarked and a removed one takes its mark away — or, with `firsts` (each
+// old slide's first line), hands it to the next line of its own slide still
+// there: a slide whose first line goes keeps its time (audit 2026-12-22,
+// DEZ-304). Lines nothing changed return the marks as they were.
+export function remapMarks(oldLyrics, newLyrics, marks, firsts = null) {
     const m = (marks || []).map((v) => (isMark(v) ? v : null));
     const key = (l) => (l.text ? lineKey(l.text) : `§${l.label}`);
     const a = sungLines(oldLyrics).map(key);
@@ -168,13 +170,23 @@ export function remapMarks(oldLyrics, newLyrics, marks) {
         }
     }
     const out = Array(k).fill(null);
+    const went = Array(n).fill(-1); // each old line's place now
+    const put = (i, j) => { out[j] = m[i] ?? null; went[i] = j; };
     let oi = 0, nj = 0;
     for (const [i, j] of [...pairs, [n, k]]) {
         // The gap before this match: changed lines keep the old marks in order.
-        for (let g = 0; g < Math.min(i - oi, j - nj); g++) out[nj + g] = m[oi + g] ?? null;
-        if (i < n) out[j] = m[i] ?? null;
+        for (let g = 0; g < Math.min(i - oi, j - nj); g++) put(oi + g, nj + g);
+        if (i < n) put(i, j);
         oi = i + 1; nj = j + 1;
     }
+    (firsts || []).forEach((first, s) => {
+        const end = firsts[s + 1] ?? n;
+        for (let i = first; i < end; i++) {
+            if (went[i] >= 0 || !isMark(m[i])) continue;
+            const next = went.slice(i, end).find((j) => j >= 0);
+            if (next !== undefined && !isMark(out[next])) out[next] = m[i];
+        }
+    });
     return out;
 }
 

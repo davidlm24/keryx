@@ -87,6 +87,24 @@ test("Por tempo keeps each slide's own seconds", () => {
     assert.equal(patch.slides[0].start, 1);
 });
 
+test("Por tempo: a part inserted or a split keeps each slide's own seconds with it (DEZ-166)", () => {
+    const timed = song({ follow_mode: "time", slides: saved().map((s, i) => (i === 2 ? { ...s, duration: 30 } : s)) });
+    const patch = marksPatch(timed, [null, null, null, null, null, null, null], { parts: [{ before: 2, label: "Ministração" }] });
+    assert.deepEqual(patch.slides.map((s) => s.duration), [undefined, undefined, undefined, 30]);
+    const one = "Linha um\nLinha dois\nLinha três\nLinha quatro";
+    const whole = song({ lyrics: one, follow_mode: "time", slides: [{ ...saved(one)[0], duration: 12 }] });
+    assert.deepEqual(marksPatch(whole, [1, null, 2, null], { split: 2 }).slides.map((s) => s.duration), [12, undefined]);
+});
+
+test("slides with rows the lyrics do not count: split on the page, each line keeps its time (DEZ-306)", () => {
+    const text = "[Estrofe 1]\na1\na2\na3\na4";
+    const s = { id: "s2", title: "Hino", lyrics: text, lines_per_slide: 0, slides: [{ text }] };
+    // Marked on the page by the slide's own five rows, in twos: [Estrofe 1] · a1 | a2 · a3 | a4.
+    const patch = marksPatch(s, [4, null, 9, null, 15], { split: 2 });
+    assert.deepEqual(patch.slides.map((x) => x.text), ["a1\na2", "a3\na4"]);
+    assert.deepEqual(patch.line_starts, [4, 9, null, 15]);
+});
+
 test("line_starts keeps one entry per line of the slides saved", () => {
     assert.deepEqual(linesMarkedOf([1, 2, 3, 4, 5, 6, 7, 8], saved()), [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(linesMarkedOf([], saved()), []);

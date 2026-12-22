@@ -4,8 +4,9 @@
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } from "../songImport.js";
-import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount } from "./lyricSync.js";
+import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount, remapMarks } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
+import { stripLine, stripNote } from "../chords.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -20,6 +21,43 @@ export const songBase = (song) => ((song?.slides || []).length
 export const lineMarksOf = (song, slides = songBase(song)) => (Array.isArray(song?.line_starts) && song.line_starts.length
     ? song.line_starts.map((v) => (isMark(v) ? v : null))
     : linesFromStarts(slides, slides.map((x) => (isMark(x.start) ? x.start : null))));
+
+// Whether the slides read the lyrics line for line: the marks, by the rows
+// of the slides, are then the marks of the sung lines. Not so for a letter
+// imported with its "[Estrofe 1]" or "// nota" rows inside the slides.
+export const readsLyrics = (slides, lyrics) => lineCount(slides) === sungLines(unCR(lyrics)).length;
+
+// Values kept by the ROWS of these slides, put on the sung lines of the
+// lyrics by their text (audit 2026-12-22, DEZ-306: the first word changed in
+// the editor moved every time to another slide). One on a heading or a note
+// row goes to the sung row after it, in its own slide. -> one per sung line.
+export function rowsToLines(slides, lyrics, byRow) {
+    const blocks = [];
+    const values = [];
+    const firsts = [];
+    let at = 0;
+    for (const s of slides || []) {
+        const text = String(s.text || "");
+        const block = text.trim() ? text : s.label ? `[${s.label}]` : "";
+        const sung = sungLines(block);
+        firsts.push(values.length);
+        let next = 0;
+        let waiting = null;
+        text.split("\n").forEach((row, i) => {
+            if (waiting === null && isMark(byRow?.[at + i])) waiting = byRow[at + i];
+            if (next < sung.length && sung[next].text && stripLine(stripNote(row)).trim() === sung[next].text.trim()) { values.push(waiting); waiting = null; next += 1; }
+        });
+        // A part with no lyrics: its one line.
+        for (; next < sung.length; next++) { values.push(waiting); waiting = null; }
+        at += text.split("\n").length;
+        blocks.push(block);
+    }
+    return remapMarks(blocks.join("\n\n"), unCR(lyrics), values, firsts);
+}
+
+// Por tempo, each slide's own seconds (its exception to the song's): by
+// slide. Another mode's durations are the gaps between its marks.
+export const secondsOf = (song, slides = songBase(song)) => (song?.follow_mode === "time" ? slides.map((s) => (s.duration > 0 ? s.duration : null)) : slides.map(() => null));
 
 // What Song.line_starts keeps: one entry per sung line of the slides saved,
 // or none when no line is marked.
@@ -59,6 +97,20 @@ export function syncInputFor(song, { duration = null, media = song?.audio_url ||
     });
 }
 
+// The slides' own seconds after the lyrics became `lyrics`, cut into `base`:
+// each with its slide's first sung line (audit 2026-12-22, DEZ-166: they were
+// by number, and a stanza on top gave the bridge's 30 s to the chorus). A
+// slide cut in two: its first half keeps them.
+export function secondsAfter(song, saved, base, lyrics) {
+    const own = secondsOf(song, saved);
+    if (!own.some((v) => v > 0)) return [];
+    const before = unCR(song?.lyrics);
+    const byRow = linesFromStarts(saved, own);
+    const byLine = readsLyrics(saved, before) ? byRow : rowsToLines(saved, before, byRow);
+    if (lyrics === before && base === saved) return own;
+    return startsFromLines(base, remapMarks(before, lyrics, byLine, slideFirstLines(saved)));
+}
+
 // The fields of `extra` (what the page's Aplicar gives back) that are the
 // song's own and go to it as they come.
 const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode", "follow_mode", "slide_seconds"];
@@ -79,10 +131,11 @@ export function marksPatch(song, lineStarts, extra = null, { total = null } = {}
     const saved = songBase(song);
     const rebuilt = lyrics !== before || lines !== linesWas;
     const base = rebuilt ? slidesFromLyrics(lyrics, { lines, chorded: true }) : saved;
-    const marks = fitMarks(lineStarts, lineCount(base));
-    // Por tempo: each slide's own duration stays while the count is the same.
+    const apart = rebuilt && !readsLyrics(saved, before);
+    const marks = fitMarks(apart ? rowsToLines(saved, before, lineStarts) : lineStarts, lineCount(base));
+    // Por tempo: each slide's own duration stays with its first line.
     const followMode = x.follow_mode ?? song?.follow_mode;
-    const secs = Array.isArray(x.durations) ? x.durations : followMode === "time" && song?.follow_mode === "time" && base.length === saved.length ? saved.map((s) => (s.duration > 0 ? s.duration : null)) : [];
+    const secs = Array.isArray(x.durations) ? x.durations : followMode === "time" ? secondsAfter(song, saved, base, lyrics) : [];
     const slides = timedSlides(base, startsFromLines(base, marks), { followMode, secs, total: total || song?.duration || null });
     const patch = { slides: slidesToSave(slides), line_starts: linesMarkedOf(marks, slides) };
     if (lyrics !== before) patch.lyrics = lyrics;

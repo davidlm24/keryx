@@ -312,7 +312,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
 
     // Every change of the marks can be undone (Backspace, Desfazer). Any
     // change ends the dashed marks (they are ordinary now) and the tap's note.
-    const snapshot = () => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned }]);
+    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { starts, end, endFade, start, lineRows, groupRows, aligned, ...more }]);
     // A mark touched while the adjustment runs cancels it, and says why; the
     // offer goes too ("A faixa fica até você ajustar … ou mexer numa marca").
     const marksTouched = () => {
@@ -379,6 +379,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (entry.endFade !== undefined) setEndFade(entry.endFade);
         if (entry.start !== undefined) setStart(entry.start);
         if (entry.lineRows !== undefined && entry.lineRows !== lineRows) { setLineRows(entry.lineRows); setGroupRows(entry.groupRows); setPicked(new Set()); }
+        if (entry.inserted !== undefined) setDurations((d) => (d ? d.filter((_, i) => i !== entry.inserted) : d));
         if (entry.aligned !== undefined) setAligned(entry.aligned);
         setUndo((u) => u.slice(0, -1));
         // The gold back on the slide whose mark changed (its first line).
@@ -860,7 +861,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const g = slideOf[k];
         if (!g || split > 0 || !lineRows) return;
         const at = g.end;
-        snapshot();
+        snapshot({ inserted: k + 1 });
+        // Por tempo, each slide's own seconds stay with it (DEZ-166).
+        setDurations((d) => { const now = d || savedDurations || []; return now.some((v) => v > 0) ? slideOf.flatMap((_, i) => (i === k ? [now[i] ?? null, null] : [now[i] ?? null])) : d; });
         setLineRows((rs) => [...rs.slice(0, at), { text: "", label, part: true }, ...rs.slice(at)]);
         setGroupRows((gs) => {
             const out = gs.map((x) => (x.first >= at ? { ...x, first: x.first + 1 } : x));

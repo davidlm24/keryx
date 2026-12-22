@@ -14,8 +14,9 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
-import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
+import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
+import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
+import { openMarks, carryMarks, draftMarks, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
 import { chordLinesToInline, hasInlineChords, isChordLine, keyChords, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
@@ -73,12 +74,11 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const [cifraKept, setCifraKept] = useState(false);
     // The marks are the sung LINES' times (Song.line_starts, owner
     // 2026-11-10): the slides take their first marked line (startsFromLines),
-    // so changing the split never loses them.
-    const [lineStarts, setLineStarts] = useState([]);
-    // Por tempo (Rodada P7): each slide's own time, its exception (null:
-    // the song's). Read from a song saved Por tempo only — another mode's
-    // durations are the gaps between its marks, not exceptions.
-    const [secs, setSecs] = useState([]);
+    // so changing the split never loses them. Por tempo (Rodada P7), a slide's
+    // own seconds go the same way, on its first line. This is the baseline,
+    // as the song was opened (songDraft.js): what they are now is read from
+    // it and the lyrics as they are.
+    const [base, setBase] = useState(null);
     const [busy, setBusy] = useState("");
     // One save at a time: a held Ctrl+S or a double click created a new
     // song twice before the page swapped "new" for its id.
@@ -90,14 +90,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirty);
     const recovery = useDraftRecovery(song && !draft ? `song:${songId}` : null, opened?.rev, dirty,
-        { opened, song, split, lineStarts, secs, durationText, resplit, cifraKept }, (d, { stamp }) => {
+        { opened, song, split, marks: base, durationText, resplit, cifraKept }, (d, { stamp }) => {
             // The revision it was made on stays: when the song changed since,
             // Salvar asks before writing over it.
             setOpened((now) => d.opened || (now && { ...now, rev: stamp }));
             setSong(d.song);
             setSplit(d.split);
-            setLineStarts(d.lineStarts);
-            setSecs(d.secs);
+            setBase(draftMarks(d));
             setDurationText(d.durationText);
             setResplit(d.resplit);
             setCifraKept(d.cifraKept);
@@ -138,6 +137,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             // A lyric pasted in Planejar o culto's quick add comes in as the draft.
             setSong({ ...NEW_SONG, ...(draft ? { title: String(draft.title || ""), lyrics: unCR(draft.lyrics || "") } : {}) });
             if (draft?.lyrics) setDirty(true);
+            setBase(openMarks({}));
             setResplit(true);
             setDurationText("");
             return undefined;
@@ -148,8 +148,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
-            setLineStarts(Array.isArray(row.line_starts) && row.line_starts.length ? row.line_starts.map((v) => (Number.isFinite(v) ? v : null)) : linesFromStarts(row.slides || [], (row.slides || []).map((x) => (Number.isFinite(x.start) ? x.start : null))));
-            setSecs(row.follow_mode === "time" ? (row.slides || []).map((s) => (s.duration > 0 ? s.duration : null)) : []);
+            setBase(openMarks(row));
             setResplit(!(row.slides || []).length);
         }).catch((err) => { if (alive) setError(err?.message || "Música não encontrada."); });
         return () => { alive = false; };
@@ -158,16 +157,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // The lyrics as they are now (a Desfazer made renders ago reads them here).
     const lyricsNow = useRef("");
     lyricsNow.current = song?.lyrics || "";
+    const openedNow = useRef("");
+    openedNow.current = opened?.rev || "";
     // Every change of the lyrics carries the marks with their lines (owner
     // 2026-11-14: typing, the chips, Duplicar estrofe, 2/4 linhas, Desfazer;
-    // remapMarks in lyricSync.js), so no other slide's time moves.
+    // carryMarks in songDraft.js), so no other slide's time moves.
     const set = (patch) => {
-        if (patch && "lyrics" in patch) {
-            const before = lyricsNow.current;
-            const after = patch.lyrics || "";
-            if (after !== before) setLineStarts((ls) => remapMarks(before, after, ls));
-            lyricsNow.current = after;
-        }
+        if (patch && "lyrics" in patch) lyricsNow.current = patch.lyrics || "";
         setSong((s) => ({ ...s, ...patch }));
         setDirty(true);
     };
@@ -179,13 +175,21 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // split change, then the live split of the lyrics (each with its chorded
     // twin, saved for the screens that show chords).
     // Por tempo, the marks stay (Pelas marcas again finds them) and the
-    // durations are the exceptions alone.
+    // durations are the exceptions alone. Saved slides that do not read the
+    // lyrics line for line keep their own marks until the letter is split.
+    const carried = useMemo(() => carryMarks(base, song?.lyrics), [base, song?.lyrics]);
+    const { starts: lineStarts, secs } = !resplit && base?.rows ? base.rows : carried;
+    useEffect(() => {
+        if (!resplit || !base?.lost) return;
+        c.say(lostWords(base.lost));
+        setBase((b) => ({ ...b, lost: 0 }));
+    }, [resplit, base]); // eslint-disable-line react-hooks/exhaustive-deps -- said once
     const baseSlides = useMemo(() => (!song ? [] : resplit ? slidesFromLyrics(song.lyrics, { lines: split, chorded: true }) : (song.slides || [])), [song, resplit, split]);
     const starts = useMemo(() => startsFromLines(baseSlides, lineStarts), [baseSlides, lineStarts]);
     const slides = useMemo(() => {
         if (!song) return [];
         // The same as "Editar este slide…" in the console (slideEdit.js).
-        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs, total: mediaOfFile(libMedia, song.audio_url)?.duration || song.duration || null });
+        return timedSlides(baseSlides, starts, { followMode: song.follow_mode, secs: startsFromLines(baseSlides, secs), total: mediaOfFile(libMedia, song.audio_url)?.duration || song.duration || null });
     }, [song, baseSlides, starts, secs, libMedia]);
 
     // 2/4 linhas / Outro rewrite the lyrics as the slides read (owner
@@ -194,29 +198,28 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // still what the last pick wrote, another pick starts from the text
     // before it (so typing 1 then 12 in Outro, or 2 then 4, never stacks)
     // and Estrofe gives it back; once edited by hand, the text is the new
-    // start. The toast has Desfazer. The marks stay on their lines (set →
-    // remapMarks); Por tempo's per-slide exceptions are by slide index, so
-    // when the count changes they are cleared.
+    // start. The toast has Desfazer, which gives back all there was — unless
+    // the text was edited since. The marks and a slide's own seconds stay on
+    // their lines (pickLines, undoPick: songDraft.js).
     const reflowBase = useRef(null);
     const pickSplit = (n) => {
-        const lines = linesLimit(n);
-        if (lines === split && resplit) return;
-        const now = song.lyrics || "";
-        const base = reflowBase.current?.to === now ? reflowBase.current : null;
-        const source = base ? base.from : now;
-        const next = lines > 0 ? reflowLyrics(source, lines) : source;
-        const count = slidesFromLyrics(next, { lines }).length;
-        const was = split;
-        setSplit(lines); setResplit(true); setDirty(true);
-        if (next !== now) {
-            reflowBase.current = next === source ? null : { from: source, to: next };
-            set({ lyrics: next });
-        }
-        // The marks belong to the lines (2026-11-10): a new split keeps them.
-        if (count !== slides.length) setSecs([]);
-        if (next !== now) {
-            c.say(lines > 0 ? `Letra dividida em blocos de ${lines} ${lines === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", {
-                label: "Desfazer", run: () => { set({ lyrics: now }); setSplit(was); reflowBase.current = base; },
+        const before = { lyrics: song.lyrics || "", split, resplit, reflow: reflowBase.current };
+        const after = pickLines(before, n);
+        if (!after) return;
+        const rev = openedNow.current;
+        const put = (s) => {
+            if (s.lyrics !== lyricsNow.current) set({ lyrics: s.lyrics });
+            setSplit(s.split); setResplit(s.resplit); setDirty(true);
+            reflowBase.current = s.reflow;
+        };
+        put(after);
+        if (after.lyrics !== before.lyrics) {
+            c.say(after.split > 0 ? `Letra dividida em blocos de ${after.split} ${after.split === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", {
+                label: "Desfazer", run: () => {
+                    const back = undoPick(before, after, lyricsNow.current);
+                    // Saved meanwhile, the saved slides are the new ones: split again.
+                    if (back) put({ ...back, resplit: back.resplit || openedNow.current !== rev }); else c.say("A letra mudou depois da divisão: ela fica como está.");
+                },
             });
         }
     };
