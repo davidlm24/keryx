@@ -388,7 +388,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                     {/* The search and the list's buttons, with the filters
                         (the bar keeps the window's: the kinds, adding). */}
                     <span className="mv-tools">
-                        <Field value={q} onChange={setQ} placeholder="Pesquisar na Mídia" style={{ width: 200 }} />
+                        <Field value={q} onChange={setQ} placeholder="Buscar na Mídia…" style={{ width: 200 }} />
                         <Btn small onClick={sequence} title="Toca os selecionados (ou todos os mostrados) um após o outro">Tocar todos</Btn>
                         <SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />
                         <IconBtn name="layers" small on={view === "grid"} title="Grade" onClick={() => setView("grid")} />

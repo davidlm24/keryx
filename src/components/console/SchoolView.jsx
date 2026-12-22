@@ -123,12 +123,12 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // to take it out and F2 renames (gridNav.js rowKey).
     const classItems = (k) => [
         { label: "Dados da turma", icon: "edit", onSelect: () => { setClassId(k.id); setGroupOpen("school.turma", true, false); } },
-        askText && menuItem("renomear", { onSelect: () => renameClass(k) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameClass(k) }),
         menuItem("excluir", { label: "Excluir turma…", kbd: keyHint("delete"), onSelect: () => removeClass(k) }),
     ];
     const studentItems = (i) => [
         { label: isPresent(cls.students[i], today) ? "Desmarcar a presença de hoje" : "Marcar presença hoje", icon: "check", onSelect: () => togglePresence(i) },
-        askText && menuItem("renomear", { onSelect: () => renameStudent(i) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameStudent(i) }),
         menuItem("tirar", { label: "Tirar da turma…", kbd: keyHint("delete"), onSelect: () => removeStudent(i) }),
     ];
     // A right click on a marked row, with others marked, acts on them all.
@@ -138,7 +138,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const materialItems = (m) => [
         menuItem("porNaPrevia", { onSelect: () => prepare(m) }),
         onEditMaterial && menuItem("editar", { onSelect: () => onEditMaterial(m.id) }),
-        askText && menuItem("renomear", { onSelect: () => renameMaterial(m) }),
+        askText && menuItem("renomearPergunta", { onSelect: () => renameMaterial(m) }),
         onAddToSetlist && menuItem("adicionarSetlist", { onSelect: () => onAddToSetlist(m) }),
         menuItem("excluir", { kbd: keyHint("delete"), onSelect: () => removeMaterial(m) }),
         menuItem("enviarAoAr", { air: true, onSelect: () => send(m) }),

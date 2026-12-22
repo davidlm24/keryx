@@ -115,3 +115,14 @@ test("an icon-only ⋯ opens a menu, never an action (Setlist's pencil)", () => 
     assert.ok(!/IconBtn name="more"/.test(rundown));
     assert.ok(/IconBtn name="edit" title="Editar no planejador"/.test(rundown));
 });
+
+// The Mídia renames in the list itself; every other door asks in a dialog
+// first, so its label ends in "…" (UX-111).
+test("Renomear… where a question opens, Renomear where the name is edited in place", () => {
+    const doors = files.filter((f) => /menuItem\("renomear"/.test(f.text));
+    assert.deepEqual(doors.map((f) => f.path), ["components/console/MediaView.jsx"]);
+    assert.match(doors[0].text, /menuItem\("renomear", \{ onSelect: \(\) => \{[^}]*setRenaming/);
+    assert.equal(labelOf("renomearPergunta"), "Renomear…");
+    assert.equal(menuItem("renomearPergunta").kbd, "F2");
+    assert.equal(menuItem("renomearPergunta", { kbd: undefined }).kbd, undefined, "a phone's row has no F2");
+});

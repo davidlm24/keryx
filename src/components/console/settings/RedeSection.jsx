@@ -176,7 +176,7 @@ export default function RedeSection({ c, askText = null }) {
                         {cl.screenId && (
                             <span className="cfg-net-acts">
                                 <NetShow row={{ ...cl, name: netName(cl), page: cl.label }} screens={screenNames} onShow={(id, to, name) => run("screenShow", { id, path: to }, `${name} vai mostrar ${to === "/" ? "a página inicial" : screenNames.find((s) => s.path === to)?.label || to}.`)} />
-                                {askText && <Btn small disabled={busy} onClick={async () => { const name = await askText({ title: "Nome desta tela", initial: cl.name || "", placeholder: "TV do palco", ok: "Salvar", hint: "Fica neste computador; aparece em Saídas e aqui" }); if (name != null) run("screenRename", { id: cl.screenId, name }, "Nome salvo."); }} title="Dar um nome a esta tela">Renomear…</Btn>}
+                                {askText && <Btn small disabled={busy} onClick={async () => { const name = await askText({ title: "Renomear a tela", initial: cl.name || "", placeholder: "TV do palco", ok: "Renomear", hint: "Fica neste computador; aparece em Saídas e aqui" }); if (name != null) run("screenRename", { id: cl.screenId, name }, "Nome salvo."); }} title="Dar um nome a esta tela">Renomear…</Btn>}
                             </span>
                         )}
                     </div>

@@ -161,7 +161,7 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
         e.preventDefault();
         menu(e, { title: dv.name, items: [
             // F2 does nothing here: no key in the menu (a key only where it works).
-            menuItem("renomear", { kbd: undefined, onSelect: () => rename(dv) }),
+            menuItem("renomearPergunta", { kbd: undefined, onSelect: () => rename(dv) }),
             { label: "Desconectar…", icon: "unplug", air: true, onSelect: () => disconnect(dv) },
         ] });
     };

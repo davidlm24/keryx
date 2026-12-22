@@ -87,6 +87,11 @@ export function ccliReport(songs, history, since) {
         .sort((a, b) => b.plays - a.plays || a.title.localeCompare(b.title, "pt-BR"));
 }
 
+// What a section with nothing to show says: that nothing was projected is
+// true only once its reads (react-query's results) came back.
+export const emptySay = (reads, nothing) => reads.some((r) => r.isError) ? "Não foi possível ler o histórico."
+    : reads.some((r) => r.isPending) ? "Carregando…" : nothing;
+
 // Tab-separated, for pasting into a spreadsheet or the CCLI site.
 export const ccliText = (rows) => ["Música\tArtista\tCCLI\tProjeções", ...rows.map((r) => [r.title, r.artist, r.ccli, r.plays].join("\t"))].join("\n");
 const csvCell = (v) => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));

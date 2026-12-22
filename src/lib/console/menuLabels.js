@@ -67,7 +67,10 @@ export const MENU_LABELS = {
     adicionarSetlist: { label: "Adicionar à setlist", icon: "plus" },
     favoritar: { label: "Favoritar", icon: "star" },
     tirarDosFavoritos: { label: "Tirar dos favoritos", icon: "star" },
+    // Renomear edits the name in the list (the Mídia); Renomear… asks for it
+    // in a dialog first (a turma, a student, a material, a phone).
     renomear: { label: "Renomear", icon: "edit", key: "rename" },
+    renomearPergunta: { label: "Renomear…", icon: "edit", key: "rename" },
     // A saved theme copied as a new one (owner 2026-11-17): it acts at once.
     duplicar: { label: "Duplicar", icon: "copy" },
     excluir: { label: "Excluir…", icon: "trash" },

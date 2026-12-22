@@ -128,3 +128,11 @@ test("Salvar, Tirar and Adicionar, each for its own thing (UX-110)", () => {
     ]), []);
     assert.doesNotMatch(read("src/components/editor/ThemeEditor.jsx"), /themeTitle = [^;]*Tema sem nome/, "never a caption: only menus, tooltips and a select");
 });
+
+// Procurar is the lyrics on the internet (LyricsSearch), another action.
+test("a list is searched with Buscar (UX-112)", () => {
+    assert.deepEqual(said([
+        [/placeholder="Pesquisar/, "Buscar"],
+        [/placeholder="Música, artista ou culto"/, "Buscar música, artista ou culto"],
+    ]), []);
+});

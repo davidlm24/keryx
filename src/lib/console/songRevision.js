@@ -49,7 +49,7 @@ export function songWrite(draft, starred) {
 
 // Saving over a song that may have moved: it is read again; the same content
 // as `opened` (songRevision, or the page's own `rev`) saves without a word, another asks (`overwrite`,
-// "Gravar por cima"). The store still refuses a row written between that read
+// "Salvar por cima"). The store still refuses a row written between that read
 // and the write (409: the song sent at this very second): once more, from the
 // read, and a yes is not asked twice. -> what `write` answers, or null when
 // the operator said no.
