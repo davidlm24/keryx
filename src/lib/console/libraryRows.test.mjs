@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { findCopies } from "./rowSearch.js";
 import { songRow, mmss, SONG_BADGES, mediaIcon, copyingRows, COPYING_SAY, QUEUED_SAY } from "./libraryRows.js";
 
 test("one glyph per kind of media, everywhere it is listed", () => {
@@ -65,7 +66,7 @@ test("a file being copied is a row of its own until its Media row arrives", () =
     ];
     assert.deepEqual(copyingRows(copying, []).map((r) => [r.title, r.meta]), [["Culto", COPYING_SAY], ["Fundo", QUEUED_SAY]], "a background never shows in these lists");
     assert.deepEqual(copyingRows(copying, [], { kinds: ["pdf", "powerpoint"] }).map((r) => r.key), ["1:0"], "a list shows only its kinds");
-    assert.deepEqual(copyingRows(copying, [], { q: "fun" }).map((r) => r.key), ["1:1"], "and follows the search");
+    assert.deepEqual(copyingRows(findCopies(copying, "fun"), []).map((r) => r.key), ["1:1"], "and follows the search");
     const done = [{ ...copying[0], rowId: "m1" }, copying[1]];
     assert.deepEqual(copyingRows(done, [{ id: "m9" }]).map((r) => r.key), ["1:0", "1:1"], "copied, its row not listed yet: still there");
     assert.deepEqual(copyingRows(done, [{ id: "m1" }]).map((r) => r.key), ["1:1"], "the real row takes its place");

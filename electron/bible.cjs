@@ -29,7 +29,7 @@
 // credited in Configurações › Sobre.
 
 const { withDeadline, TimeoutError } = require("./deadline.cjs");
-const { writeEdition, removeEdition, recoverInstalls, installedVersions } = require("./bibleWrite.cjs");
+const { writeEdition, removeEdition, recoverInstalls, installedVersions, installedSiglas } = require("./bibleWrite.cjs");
 const crypto = require("node:crypto");
 const formats = require("./bibleFormats.cjs");
 const { readBible, cleanVerse, FormatError } = formats;
@@ -356,5 +356,6 @@ module.exports = {
     cleanVerse,
     fetchOnlineChapter,
     installedVersions,
+    installedSiglas,
     recoverInstalls,
 };

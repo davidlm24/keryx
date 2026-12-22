@@ -84,3 +84,29 @@ test("splash: it gives up only on a console that never shows, never on a long st
     t.mock.timers.tick(1);
     assert.equal(destroyed, true);
 });
+
+// PERF-010: nobody could tell, from the church's log, which step of a slow
+// opening took the time.
+test("splash: as it goes, one line says how long each step took", async () => {
+    let ms = 1000;
+    class FakeWindow {
+        constructor() { this.webContents = { once() {}, executeJavaScript: async () => true }; }
+        once() {}
+        loadFile() { return Promise.resolve(); }
+        isDestroyed() { return false; }
+        destroy() {}
+    }
+    const lines = [];
+    const splash = createSplash({ BrowserWindow: FakeWindow, box: { x: 0, y: 0, width: 1920, height: 1040 }, version: "0.2.38", appPath: os.tmpdir(), took: (m) => lines.push(m), now: () => ms });
+    ms += 250; await splash.step("data");
+    ms += 640; await splash.step("live");
+    ms += 90; await splash.step("console");
+    ms += 2100;
+    splash.close();
+    splash.close();
+    assert.deepEqual(lines, ["[keryx-abertura] 3080 ms: data 640, live 90, console 2100"]);
+    await splash.step("console");
+    assert.equal(lines.length, 1);
+    const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
+    assert.match(main, /createSplash\(\{[^\n]*took: /, "main keeps it in the day's log");
+});

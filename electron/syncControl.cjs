@@ -161,6 +161,8 @@ function listMessage(result) {
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
 // onStatus: told after every pass, too (main pushes the media still coming).
+// describe(): the name and the version, asked by every status; the editions
+// installed only with { bibles: true }, what a pass writes for the others.
 // google: googleAuth.cjs (null: no Drive here); driveOptions: what the Drive
 // adapter is made with besides it (fetchImpl, the tests' endpoints).
 function createSyncControl({ store, mediaDir, settings, protect, describe = () => ({}), notify = null, dismiss = null, log = console.warn, now = () => new Date(), onStatus: told = null, engineOptions = {}, google = null, driveOptions = {} }) {

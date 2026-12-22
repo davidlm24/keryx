@@ -27,6 +27,7 @@ import { PENDING_SAY } from "@/lib/pendingMedia";
 import { useContextMenu } from "./ContextMenu";
 import { gridStep, columnsOf } from "@/lib/console/gridNav";
 import { mediaIcon, copyingRows } from "@/lib/console/libraryRows";
+import { rowSearch, findCopies } from "@/lib/console/rowSearch";
 import CodecMark from "@/components/console/CodecMark";
 import { keyHint } from "@/lib/console/keys";
 import { menuItem } from "@/lib/console/menuLabels";
@@ -53,7 +54,7 @@ const hasPoster = (m) => !m.missing && (m.type === "image" || m.type === "gif" |
 const isDoc = (m) => m.type === "pdf" || m.type === "powerpoint";
 const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1e3))} KB` : "");
-const match = (q, ...f) => !q || f.some((x) => String(x || "").toLowerCase().includes(q));
+const findFiles = rowSearch((m) => [m.title, m.description, KIND[m.type]]);
 
 // The media library as a page of THE window, a library window like the
 // backgrounds' (owner 2026-10-22, "Bibliotecas" B3): the kinds as tabs in
@@ -91,11 +92,11 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // Versões de um playback (mediaTakes.js): Juntar como versões… on the marked rows.
     const takeActs = useTakeActions({ say: c.say });
     const [joining, setJoining] = useState(null);
-    const ql = q.trim().toLowerCase();
+    const ql = q.trim();
     const airId = liveStageId(c.cur);
 
     useEffect(() => { try { localStorage.setItem("keryx.media.view", view); } catch { /* not remembered */ } }, [view]);
-    const shown = useMemo(() => media.filter((m) => inCat(m, cat) && (category === ALL || mediaCategoryOf(m) === category) && match(ql, m.title, m.description, KIND[m.type])), [media, cat, category, ql]);
+    const shown = useMemo(() => findFiles(media.filter((m) => inCat(m, cat) && (category === ALL || mediaCategoryOf(m) === category)), ql), [media, cat, category, ql]);
     // The selection (src/lib/console/multiSelect.js, the model every list
     // shares since 2026-10-21; it began here). A page of THE window: Esc
     // clears it through escRef, not the console's (register: false).
@@ -108,7 +109,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
     // upload list above stays: it says the queue and what failed.
     const copyingFiles = useCopyingFiles();
     const CAT_KINDS = { video: ["video"], image: ["image", "gif"], audio: ["audio"], doc: ["pdf", "powerpoint"] };
-    const copies = copyingRows(copyingFiles, media, { kinds: CAT_KINDS[cat] || null, q: ql });
+    const copies = copyingRows(findCopies(copyingFiles, ql), media, { kinds: CAT_KINDS[cat] || null });
     const totalSize = media.reduce((a, m) => a + (m.size || 0), 0);
     const hasDocs = media.some((m) => inCat(m, "doc"));
     // The chips: the categories that have a file; one that empties (a rename,
