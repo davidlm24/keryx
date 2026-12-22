@@ -483,6 +483,7 @@ test("the Bible question answered on a new computer never changes the church's v
     before.snapshot();
     church.applyRemote(before.outbox());
     assert.equal(me(church).bible_version, "NAA");
+    assert.ok(!me(church).bible_version_here, "one computer's answer stays on it");
     // …and the church's wins there once it comes.
     church.snapshot();
     before.applyRemote(church.outbox());
