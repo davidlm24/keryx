@@ -99,6 +99,16 @@ test("an activity's discussion time rings once as it runs out", () => {
     assert.equal(soundPlan(s, end - 1).bell, null);
     assert.equal(soundPlan(s, end).bell, end);
     assert.equal(soundPlan(s, end + BELL_MS + 1).bell, null);
+    // The groups talk under Tela preta or the Logo: the bell calls them back
+    // all the same, once (DEZ-350).
+    for (const mode of ["black", "logo"]) {
+        const covered = applyOp(s, "screen.set", { mode }, T0 + 5000);
+        assert.equal(soundPlan(covered, end - 1).bell, null);
+        assert.equal(soundPlan(covered, end).bell, end, mode);
+        assert.equal(soundPlan(applyOp(covered, "screen.set", { mode: "show" }, end + 1000), end + 1000).bell, end, "the same ring, not a second one");
+    }
+    // Another item over the question is what the class is on now: no bell.
+    assert.equal(soundPlan(applyOp(s, "media.show", video, T0 + 5000), end).bell, null);
 });
 
 // EXT-001: a song's Fim fades its clip out for up to 10 s, and a Desfazer
