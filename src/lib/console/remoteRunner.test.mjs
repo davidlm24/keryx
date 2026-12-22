@@ -18,15 +18,13 @@ function fakeConsole(over = {}) {
         { id: "t", type: "TEXT", title: "Avisos" },
     ];
     const d = {
-        cur: { screen: "show", locked: false, content: { kind: "lyrics", title: "Hino", slides: [{ text: "a" }, { text: "b" }], index: 0 }, history: [] },
+        cur: { screen: "show", locked: false, content: { kind: "lyrics", title: "Hino", slides: [{ text: "a" }, { text: "b" }], index: 0, ref: { serviceItemId: "a" } }, session: { itemId: "a" }, history: [] },
         live: () => d.cur,
         now: () => 1000,
         lockedSay: LOCKED_SAY,
         service: { id: "svc", title: "Culto", date: "2026-10-19" },
         items,
         rows: null,
-        airItemId: "a",
-        airNow: { id: "a" },
         prefs: { bible_verses_per_slide: "auto" },
         playerPick: null,
         songs: [{ id: "s1", title: "Hino", artist: "X" }],
@@ -67,12 +65,13 @@ function fakeConsole(over = {}) {
         },
         ...over,
     };
-    if (!("nextItem" in over)) d.nextItem = d.items[2];
     d.calls = calls;
     d.said = said;
     return d;
 }
 const run = (d, action, args, v = 2) => createRemoteRunner(d).run({ action, args, v });
+// The Setlist item sent last (null: none yet), still on air or not.
+const sent = (d, itemId, onAir = true) => { d.cur = { ...d.cur, session: { itemId }, content: onAir ? { ...d.cur.content, ref: { serviceItemId: itemId } } : null }; return d; };
 const lock = (d) => { d.cur = { ...d.cur, locked: true }; return d; };
 const playing = (d, extra = {}) => { d.cur = { ...d.cur, media: { kind: "video", url: "http://x/media/v.mp4", title: "Vinheta", playback: { paused: false, position: 30, at: 1000 }, shownAt: 5, ...extra } }; return d; };
 
@@ -81,7 +80,8 @@ test("there is a handler for every action of the contract, and nothing else", ()
 });
 
 test("state: v2 for a v2 page, the title string for a v1 page", async () => {
-    const d = fakeConsole({ cur: { screen: "show", content: null, history: [{ data: { ref: { serviceItemId: "t" } } }] } });
+    const d = fakeConsole();
+    d.cur.history = [{ data: { ref: { serviceItemId: "t" } } }];
     const r = await run(d, "state");
     assert.equal(r.ok, true);
     assert.equal(r.data.v, 2);
@@ -98,7 +98,7 @@ test("state: v2 for a v2 page, the title string for a v1 page", async () => {
     assert.equal(v1.data.service, "Culto");
     assert.equal(v1.data.serviceId, "svc");
     // Nothing of the Setlist on air: no item marked.
-    assert.equal((await run(fakeConsole({ airNow: null }), "state")).data.airItemId, null);
+    assert.equal((await run(sent(fakeConsole(), "a", false), "state")).data.airItemId, null);
 });
 
 test("library: a page of the console's own lists", async () => {
@@ -163,7 +163,7 @@ test("undo: the console's Desfazer, refused locked, 409 with nothing to undo", a
 
 test("a locked action that puts something on air gets 423 before any 404 or 409", async () => {
     // Nothing on air, no next item, an id that is not there: unlocked these are 404s and 409s.
-    const d = lock(fakeConsole({ nextItem: null }));
+    const d = lock(sent(fakeConsole(), "t"));
     d.cur = { ...d.cur, content: null };
     const cases = [["next"], ["prev"], ["goto", { index: 9 }], ["play"], ["sendNext"], ["sendItem", { itemId: "nope" }], ["sendMedia", { kind: "song", id: "nope" }],
         ["bibleSend", { ref: "xyz 3" }], ["player", { do: "toggle" }], ["follow", { do: "start" }], ["layer", { which: "text", on: true }],
@@ -191,7 +191,7 @@ test("sendNext: the next item, or 409 with none", async () => {
     const d = fakeConsole();
     assert.equal((await run(d, "sendNext")).message, 'Celular: enviou "Avisos".');
     assert.deepEqual(d.calls[0][1], { id: "t", title: "Avisos", index: 2 });
-    assert.equal((await run(fakeConsole({ nextItem: null }), "sendNext")).code, "nothing");
+    assert.equal((await run(sent(fakeConsole(), "t"), "sendNext")).code, "nothing");
 });
 
 test("sendMedia: by kind and id; a missing file and a file still syncing say so", async () => {
@@ -661,12 +661,12 @@ test("state: prevItemId is the playable item before the one sent last, in Setlis
         { id: "off", type: "TEXT", title: "Desligado", enabled: false },
         { id: "t", type: "TEXT", title: "Avisos" },
     ];
-    const d = fakeConsole({ items, airItemId: "t", airNow: { id: "t" } });
+    const d = sent(fakeConsole({ items }), "t");
     assert.equal((await run(d, "state")).data.prevItemId, "a", "the disabled one is skipped");
-    assert.equal((await run(fakeConsole({ items, airItemId: "a", airNow: { id: "a" } }), "state")).data.prevItemId, null, "the first has none before");
+    assert.equal((await run(sent(fakeConsole({ items }), "a"), "state")).data.prevItemId, null, "the first has none before");
     // As the console's footer: around the item sent last, even off the air (after Esc, a video).
-    assert.equal((await run(fakeConsole({ items, airItemId: "t", airNow: null }), "state")).data.prevItemId, "a", "the last sent, off the air");
-    assert.equal((await run(fakeConsole({ items, airItemId: null, airNow: null }), "state")).data.prevItemId, null, "nothing sent yet");
+    assert.equal((await run(sent(fakeConsole({ items }), "t", false), "state")).data.prevItemId, "a", "the last sent, off the air");
+    assert.equal((await run(sent(fakeConsole({ items }), null, false), "state")).data.prevItemId, null, "nothing sent yet");
 });
 
 test("player: the phone never seeks before the song's Início (2026-11-28)", async () => {
@@ -694,6 +694,17 @@ test("training: the phones read, every change is refused", async () => {
     assert.deepEqual(d.calls.filter((c) => c[0] !== "say"), [], "nothing ran");
 });
 
+test("training: the phones' Setlist follows the real air, never the item practised (DEZ-067)", async () => {
+    // `live` is what main holds (nothing sent yet); the console's own marks are of its copy.
+    const d = sent(planConsole({ airItemId: "t", airNow: true, nextItem: null }), null, false);
+    d.training = () => true;
+    const mine = (await run(d, "state")).data;
+    assert.equal(mine.airItemId, null);
+    assert.equal(mine.nextItemId, "a", "nothing on air: the first item is the next");
+    assert.equal(mine.prevItemId, null);
+    assert.equal((await asTeam(d, "state", {})).data.airItemId, null, "the Equipe's too");
+});
+
 // -- A slow command (DEZ-059, DEZ-060) ---------------------------------------
 // The clock and the timers are the test's: `wait` lets that long go by.
 const slowConsole = (t, over = {}) => {
@@ -704,7 +715,7 @@ const slowConsole = (t, over = {}) => {
     d.after = after;
     d.readMs = 4000;
     d.referenceVerses = () => after(d.readMs, { version: "NAA", verses });
-    d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 10 }, session: { itemId: "a" } };
+    d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 10 } };
     d.addPassage = async ({ ref }) => { d.calls.push(["addPassage"]); return { title: `${ref.book} ${ref.chapter}` }; };
     d.did = (name) => d.calls.some((c) => c[0] === name || c[1] === name);
     const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };

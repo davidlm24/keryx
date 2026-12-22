@@ -637,11 +637,9 @@ export default function Console() {
     const airItemId = c.cur?.session?.itemId || null;
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
-    const airIdx = items.findIndex((i) => i.id === airItemId);
     // Sections (Pré-culto, Culto…) are headers and disabled items are
-    // skipped: never prepared, never next (the phone's "Próximo" too).
+    // skipped: never prepared, never next (neighbours; the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
-    const nextItem = (airIdx >= 0 ? playableItems(items.slice(airIdx + 1)) : playable)[0] || null;
     const setPlan = useMemo(() => plan(service, items), [service, items]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
@@ -962,7 +960,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a

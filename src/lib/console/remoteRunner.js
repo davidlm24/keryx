@@ -17,7 +17,7 @@
 // (remoteRunner.test.mjs).
 import { pedidoMediaKind } from "./pedidos.js";
 import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, teamState, pulpitState, messageRow, sameMessage, requestsPage, songTextOf } from "./remote.js";
-import { isSection, neighbours } from "./setlist.js";
+import { isSection, itemOnAir, neighbours } from "./setlist.js";
 import { playerLayer, playerLayers, playerOp, videoSwap, followsItem, clockFollow } from "./player.js";
 import { followAction } from "./followWords.js";
 import { referenceNums } from "./bibleVerses.js";
@@ -134,16 +134,21 @@ async function reference(d, args, until = null) {
 export const REMOTE_HANDLERS = {
     state: {
         run: async ({ d, live, v, role }) => {
-            const { items, airItemId, airNow } = d;
+            // The Setlist around what is on air, from the same `live` as the
+            // rest: in training the console's own marks are its copy's (DEZ-067).
+            const { items } = d;
+            const airItemId = live?.session?.itemId || null;
+            const airNow = itemOnAir(live, items);
+            const nb = neighbours(items, airItemId);
             // The Púlpito: its role alone; the rest comes from the live state.
             if (role === "pulpit") return ok("", pulpitState({ app: d.app?.() || "" }));
             // The Equipe's phone: what is on air and the Setlist to read (Rodada Q).
             if (role === "team") return ok("", teamState({ app: d.app?.() || "", service: d.service, items, airItemId: airNow ? airItemId : null, live }));
             return ok("", remoteState({
                 v, app: d.app?.() || "", service: d.service, items, rows: d.rows, media: d.media, progressOf: d.progressOf,
-                airItemId: airNow ? airItemId : null, nextItemId: d.nextItem?.id || null, backItemId: backItemOf(live, items, airNow ? airItemId : null),
+                airItemId: airNow ? airItemId : null, nextItemId: nb.next?.id || null, backItemId: backItemOf(live, items, airNow ? airItemId : null),
                 // As the console's Setlist footer: around the item sent last, on air or not.
-                prevItemId: neighbours(items, airItemId).prev?.id || null,
+                prevItemId: nb.prev?.id || null,
                 live, bible: await d.bible?.().catch(() => null), timers: timerChoices(d.timerPresets), alerts: orderPresets(d.alertPresets),
             }));
         },
@@ -193,8 +198,9 @@ export const REMOTE_HANDLERS = {
         run: async ({ d, action }) => (d.undo() ? ok(remoteSay(action)) : fail("nothing", M.nothingToUndo)),
     },
     sendNext: {
-        run: async ({ d, send }) => {
-            const { nextItem, items } = d;
+        run: async ({ d, live, send }) => {
+            const { items } = d;
+            const nextItem = neighbours(items, live?.session?.itemId || null).next;
             if (!nextItem) return fail("nothing", "Não há próximo item na setlist.");
             return send(() => d.buildStage(nextItem, items.indexOf(nextItem), { interactive: false }), `enviou "${nextItem.title}"`);
         },
@@ -468,7 +474,7 @@ const MOVED = "Não foi ao ar: a projeção mudou enquanto carregava.";
 //   live()            what is on air now (keryx.live.current()); now() its clock
 //   locked            Travar telas is on (else live().locked)
 //   lockedSay         what a locked refusal says
-//   service, items, rows (setlist.js plan), airItemId, airNow, nextItem
+//   service, items, rows (setlist.js plan)
 //   songs, media, pieces, materials, themes, alertPresets, timerPresets, loaded   the library
 //   prefs, playerPick, reportedDuration(layer, url), app(), bible() → { version, installed }
 //   callOp, liveOp, clearText, say, end({ by }) → whether Desfazer is offered, undo() → whether it ran
