@@ -118,6 +118,16 @@ test("no English word but Autoplay, no layout for the console's panels (DEZ-243)
     ]), []);
 });
 
+// Owner 2026-11-10 and again 2026-12-22 (mark 27 = A): Sincronizar is the cloud
+// between the computers; a song's times are Marcar os tempos. The state words
+// stay ("Sincronizada", "letras sincronizadas").
+test("Sincronizar is only the cloud; the page of the times is Marcar os tempos (DEZ-232)", () => {
+    assert.deepEqual(said([
+        [/\bSincronizar\b(?! agora)/, "labelOf(\"marcarTempos\")"],
+        [/ortar e sincronizar|sincronizar com uma letra/, "marcar os tempos"],
+    ]), []);
+});
+
 // Salvar is the word; Gravar is recording (Marcar os tempos) and "Guardar no
 // culto…" the owner's own (U3). Remover is only for an output (saída).
 test("Salvar, Tirar and Adicionar, each for its own thing (UX-110)", () => {

@@ -319,7 +319,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
         menuItem("porNaPrevia", { onSelect: () => onPrepare(stageOfRow(s)) }),
         onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
         onEditSong && menuItem("editarLetra", { onSelect: () => onEditSong(s.id) }),
-        onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(s.id, { sync: true }) },
+        onEditSong && menuItem("marcarTempos", { onSelect: () => onEditSong(s.id, { sync: true }) }),
         menuItem("exportarVideo", { title: exportVideo.block(s) || undefined, onSelect: () => exportVideo.open(s) }),
         menuItem(s.is_favorite ? "tirarDosFavoritos" : "favoritar", { onSelect: () => toggleFav(s) }),
         dupIds?.has(s.id) && onDuplicates && { label: "Ver as repetidas…", icon: "copy", onSelect: onDuplicates },

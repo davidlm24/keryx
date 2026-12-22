@@ -123,7 +123,7 @@ export function draftToEdit(d) {
     return { song: d.song, marks: { lyrics, starts, secs: linesFromStarts(slides, d.secs), firsts: slideFirstLines(slides), rows: null, lost: 0 }, resplit: true };
 }
 
-export const lostWords = (n) => `${n === 1 ? "1 tempo marcado não achou o seu slide" : `${n} tempos marcados não acharam o seu slide`} na letra: confira em Sincronizar.`;
+export const lostWords = (n) => `${n === 1 ? "1 tempo marcado não achou o seu slide" : `${n} tempos marcados não acharam o seu slide`} na letra: confira em Marcar os tempos.`;
 
 // Estrofe / 2 / 4 linhas / Outro (owner 2026-11-10): the lyrics rewritten as
 // the slides read. `reflow` = { from, to }: while the text is still what the

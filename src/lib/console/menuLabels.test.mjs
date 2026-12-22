@@ -36,6 +36,7 @@ test("the table: pt-BR labels, mapped icons, a hint only where a key exists", ()
     assert.equal(labelOf("temasEFundos"), "Temas e fundos");
     assert.equal(labelOf("porNaPrevia"), "Pôr na prévia");
     assert.deepEqual(menuItem("editarLetra"), { label: "Editar letra", icon: "edit" });
+    assert.deepEqual(menuItem("marcarTempos"), { label: "Marcar os tempos", icon: "synced" });
     assert.equal(iconOf("excluir"), "trash");
     assert.equal(iconOf("tirar"), "x");
     assert.equal(iconOf("editarNoPlanejador"), "edit");
@@ -101,6 +102,7 @@ test("no menu spells a shared action its own way", () => {
         // A song's lyrics have a name of their own beside its video's Editar
         // (owner 2026-12-22, mark 28 = A); the table's names on a button too.
         [/label: "Editar letra"/, "menuItem(\"editarLetra\")"],
+        [/label: "Marcar os tempos/, "menuItem(\"marcarTempos\")"],
         [/Nova letra\b/, "Nova música"],
         [/>Abrir Mídia</, "Abrir a Mídia"],
         [/label: "Exportar vídeo/, "menuItem(\"exportarVideo\")"],

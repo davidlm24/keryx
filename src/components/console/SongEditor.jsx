@@ -33,7 +33,7 @@ import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
 import { useContextMenu } from "./ContextMenu";
-import { menuItem } from "@/lib/console/menuLabels";
+import { labelOf, menuItem } from "@/lib/console/menuLabels";
 import LinesPicker from "./LinesPicker";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
@@ -417,7 +417,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
     };
     const showCifra = cifraKept || Boolean((song?.chords || "").trim());
-    // `fileChanges`: the rows saved with it (Sincronizar's file and cut) and the
+    // `fileChanges`: the rows saved with it (the timeline's file and cut) and the
     // cut as the song takes it, made when the song is read again; null = no.
     const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
@@ -568,7 +568,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             return true;
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
-            host={{ recoveryId: `timeline:song:${songId}`, stamp: timelineStamp(media, opened?.rev, song.lyrics, split, cut), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
+            host={{ recoveryId: `timeline:song:${songId}`, stamp: timelineStamp(media, opened?.rev, song.lyrics, split, cut), title: labelOf("marcarTempos"), sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
             onApply={apply} onClose={leave} escRef={timelineEsc} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
@@ -586,7 +586,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         <>
             <WinBar title="Editor de música" sub={`${songId === "new" ? "Nova música" : song.title || "Música"}${dirty ? " · não salvo" : ""}`}
                 actions={<>
-                    <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync}>Sincronizar</Btn>
+                    <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync}>{labelOf("marcarTempos")}</Btn>
                     <Btn small onClick={() => close()}>Cancelar</Btn>
                     <Btn small kind="brand" disabled={busy === "save"} onClick={() => save()} title="Salvar · Ctrl+S">{busy === "save" ? "Salvando…" : "Salvar"}</Btn>
                 </>} />

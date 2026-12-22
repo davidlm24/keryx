@@ -29,6 +29,9 @@ export const MENU_LABELS = {
     // A song's lyrics, in the Editor de música: a name apart from the Editar of
     // its video (owner 2026-12-22, mark 28 = A).
     editarLetra: { label: "Editar letra", icon: "edit" },
+    // The page of a song's times (owner 2026-11-10 and 2026-12-22, mark 27 =
+    // A): "Sincronizar" is only the cloud between the computers.
+    marcarTempos: { label: "Marcar os tempos", icon: "synced" },
     editarNoPlanejador: { label: "Editar no planejador", icon: "edit" },
     // Files and links (they ask for a file or a link before acting)
     doComputador: { label: "Do computador…", icon: "folder" },

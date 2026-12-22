@@ -322,7 +322,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                             menuItem("porNaPrevia", { onSelect: () => onPrepare(it, i) }),
                             onPlan && menuItem("editarNoPlanejador", { onSelect: () => onPlan(it) }),
                             song && onEditSong && menuItem("editarLetra", { onSelect: () => onEditSong(song.id) }),
-                            song && onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(song.id, { sync: true }) },
+                            song && onEditSong && menuItem("marcarTempos", { onSelect: () => onEditSong(song.id, { sync: true }) }),
                             // A file of the Mídia: a video or an audio opens Editar vídeo (name, cut,
                             // lyric; owner 2026-12-07); a picture or a PDF, the Mídia with it chosen.
                             linked && onEditMedia && editsInWindow(linked) ? menuItem("editar", { onSelect: () => onEditMedia(linked.id) })
