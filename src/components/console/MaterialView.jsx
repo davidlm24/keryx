@@ -6,7 +6,7 @@ import { uploadFile } from "@/lib/mediaImport";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Field, Seg, WinBar, useUnloadGuard } from "./kx";
 import { stageFromMaterial } from "@/lib/console/stage";
-import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
+import { MATERIAL_TYPES, VERSE_TYPES, MAX_OPTIONS, MEMORIZE_ROUNDS, DISCUSSION_MINUTES, textFromSlides, slidesFromEdit, materialSlides, materialDraft, leftOutSay, rightEmptySay, blankMaterial, blankQuestion, blankVerse, moveItem, remapBlanks } from "@/lib/console/school";
 import { wordsOf, LETTERS } from "@/lib/activity";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
@@ -75,6 +75,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const saving = useRef(false);
     const save = async () => {
         if (!draft.title.trim()) { c.say("Dê um título ao material."); return; }
+        const noRight = rightEmptySay(draft);
+        if (noRight) { c.say(noRight); return; }
         if (saving.current) return;
         saving.current = true;
         setBusy(true);

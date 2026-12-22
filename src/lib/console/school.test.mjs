@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
+import { materialSlides, materialStage, materialMeta, materialDraft, leftOutSay, rightEmptySay, quizQuestions, cleanOptions, slidesFromText, textFromSlides, slidesFromEdit, seenContent, revealAction, revealNote, moveItem, remapBlanks, toggleAttendance, attendanceNote, presentCount, dayOf } from "./school.js";
 import { applyOp, emptyState, activitySteps } from "../../../shared/live-state.mjs";
 
 test("a quiz question is one slide with its options as cards; the answer is revealed on it", () => {
@@ -59,7 +59,7 @@ test("a material or a class out of shape shows what it can and never breaks a li
             assert.deepEqual(materialStage(m), { slides: [], slideNotes: [] }, `${type} ${JSON.stringify(bad)}`);
             assert.equal(typeof materialMeta(m), "string");
         }
-        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: 0 });
+        assert.deepEqual(cleanOptions({ options: bad === null ? bad : Array.isArray(bad) ? "x" : bad }), { options: [], correct: null });
         assert.equal(materialSlides({ type: "quiz", quiz_question: "Velha?", quiz_options: bad })[0].text, "Velha?");
         assert.equal(materialSlides({ type: "blanks", slides: [{ text: "um dois", blanks: bad }] })[0].activity, undefined);
         assert.equal(textFromSlides(bad), "");
@@ -72,8 +72,24 @@ test("a material or a class out of shape shows what it can and never breaks a li
 
 test("quiz options: up to eight, empty ones left out, the right one followed", () => {
     assert.deepEqual(cleanOptions({ options: ["a", "", "c", "d"], correct: 2 }), { options: ["a", "c", "d"], correct: 1 });
-    assert.deepEqual(cleanOptions({ options: ["a", "b", ""], correct: 2 }), { options: ["a", "b"], correct: 0 }, "the right one empty: the first");
+    assert.deepEqual(cleanOptions({ options: ["a", "b", ""], correct: 2 }), { options: ["a", "b"], correct: null }, "the right one empty: none is");
     assert.equal(cleanOptions({ options: Array.from({ length: 10 }, (_, i) => `o${i}`), correct: 0 }).options.length, 8);
+});
+
+test("the option marked right left empty: no other one is shown as the answer, and Salvar says which question (DEZ-329)", () => {
+    const q = (options, correct, question = "Quem negou Jesus?") => ({ question, options, correct });
+    const m = (...qs) => ({ type: "quiz", quiz_questions: qs });
+    const hole = q(["Pedro", "João", "", "Tiago"], 2);
+    const [s] = materialSlides(m(hole));
+    assert.equal(s.activity, undefined, "an open question: nothing to light");
+    assert.equal(s.text, "Quem negou Jesus?");
+    assert.equal(materialSlides(m(q(["Pedro", "João", ""], 1)))[0].activity.correct, 1, "another one empty changes nothing");
+    assert.equal(rightEmptySay(m(hole)), "A opção marcada como certa está vazia. Escreva essa opção ou marque outra.");
+    assert.equal(rightEmptySay(m(q(["a", "b"], 1), hole)), "Pergunta 2: a opção marcada como certa está vazia. Escreva essa opção ou marque outra.");
+    // Nothing to answer yet: an open question, or one the screens leave out.
+    assert.equal(rightEmptySay(m(q(["", ""], 0), q(["a", ""], 1), q(["a", "b", ""], 2, " "), q(["a", "b"], 0))), "");
+    assert.equal(rightEmptySay({ ...m(hole), type: "truefalse" }), "");
+    assert.equal(rightEmptySay({ type: "quiz", quiz_questions: null }), "");
 });
 
 test("Verdadeiro ou falso, Complete a frase, Memorizar and Discussão become activity slides", () => {

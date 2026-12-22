@@ -68,13 +68,22 @@ export function leftOutSay(m) {
 }
 const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
-// A question's options without the empty ones, the right one followed.
+// A question's options without the empty ones, the right one followed; the one
+// marked right left empty = null: no other one takes its place (DEZ-329).
 export function cleanOptions(q) {
     const all = listOf(q?.options).slice(0, MAX_OPTIONS).map((o) => String(o ?? "").trim());
     const right = Number(q?.correct) || 0;
     const options = all.filter(Boolean);
-    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : 0;
+    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : null;
     return { options, correct };
+}
+// Why Salvar refuses a quiz: a question with options to choose from whose right
+// one is empty ("" when none).
+export function rightEmptySay(m) {
+    const qs = m?.type === "quiz" ? listOf(m.quiz_questions) : [];
+    const i = qs.findIndex((q) => { if (!trim(q?.question)) return false; const { options, correct } = cleanOptions(q); return options.length >= 2 && correct === null; });
+    if (i < 0) return "";
+    return `${qs.length > 1 ? `Pergunta ${i + 1}: a` : "A"} opção marcada como certa está vazia. Escreva essa opção ou marque outra.`;
 }
 
 const trim = (v) => String(v ?? "").trim();
@@ -90,8 +99,8 @@ export function materialSlides(m) {
         return quizQuestions(m).map((q, i, all) => {
             const { options, correct } = cleanOptions(q);
             const slide = { text: trim(q.question), label: counted(all, i, "Pergunta") };
-            // Fewer than two options: an open question, plain text.
-            if (options.length >= 2) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
+            // Fewer than two options, or none marked right: an open question, plain text.
+            if (options.length >= 2 && correct !== null) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
             return withNotes(slide, q.notes);
         });
     }
