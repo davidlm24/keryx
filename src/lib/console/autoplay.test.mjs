@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyOp, emptyState, restoreState } from "../../../shared/live-state.mjs";
 import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, songOfItem, listsOn,
+    watchStep, FRESH_MS, AWAY_MS, songOfItem, listsOn,
 } from "./autoplay.js";
 
 const T0 = 1_000_000;
@@ -249,6 +250,62 @@ test("what is sent while watching is watched from there: a new item, the same on
     assert.deepEqual(watched((now) => ({ live: now <= T0 + MIN ? first : again, item: bible }), T0, T0 + 3 * MIN).did, [["act", MIN], ["act", 2 * MIN]]);
     // The training sent another item; back on the real air, the passage's end went by meanwhile.
     assert.deepEqual(watched((now) => (now > T0 + 30_000 && now < T0 + 90_000 ? { live: second, item: { ...text, duration: 600 } } : { live: first, item: bible }), T0, T0 + 3 * MIN).did, [["late", 90_000]]);
+});
+
+test("back from the training, or from a PC that slept, an end nobody saw moves nothing (DEZ-354)", () => {
+    // In the training the operator tried a verse; the real video ended meanwhile, the session is the same.
+    const copy = applyOp(clipOn, ...verse(T0 + 20_000));
+    const over = applyOp(clipOn, "media.clear", { ended: true }, T0 + MIN);
+    const inTraining = (now) => now >= T0 + 10_000 && now < T0 + 10 * MIN;
+    let watch = null;
+    const did = [];
+    for (let now = T0; now <= T0 + 12 * MIN; now += TICK) {
+        const live = !inTraining(now) ? (now < T0 + MIN ? clipOn : over) : now < T0 + 20_000 ? clipOn : copy;
+        const r = watchStep(watch, { live, item: clip, now, training: inTraining(now) });
+        watch = r.watch;
+        if (r.act || r.late) did.push(now - T0);
+    }
+    assert.deepEqual(did, []);
+    // Slept a night with a passage on air: it waits, and says so once.
+    const live = passageOn();
+    const before = watched(() => ({ live, item: bible }), T0, T0 + 30_000);
+    assert.deepEqual(watched(() => ({ live, item: bible }), T0 + 480 * MIN, T0 + 481 * MIN, before).did, [["late", 480 * MIN]]);
+    // A video: its file ends for good once the PC is back, and that is no news either.
+    const seen = watched(() => ({ live: clipOn, item: clip }), T0, T0 + 30_000, { reported: () => 60 });
+    const back = T0 + 480 * MIN;
+    const out = applyOp(clipOn, "media.clear", { ended: true }, back + 1000);
+    assert.deepEqual(watched((now) => ({ live: now < back + 1000 ? clipOn : out, item: clip }), back, back + MIN, { ...seen, reported: () => 60 }).did, [["late", 480 * MIN]]);
+    // Not at its end yet, it goes on; and a console busy for a moment missed nothing.
+    const long = { ...bible, duration: 600 };
+    const half = watched(() => ({ live, item: long }), T0, T0 + MIN);
+    assert.deepEqual(watched(() => ({ live, item: long }), T0 + 5 * MIN, T0 + 12 * MIN, half).did, [["act", 10 * MIN]]);
+    assert.deepEqual(watched(() => ({ live, item: bible }), T0 + 30_000 + AWAY_MS, T0 + 4 * MIN, before).did, [["act", 30_000 + AWAY_MS]]);
+});
+
+test("a timer or an aviso over \"Tocar todos\" ends by its own time", () => {
+    const pics = ["media.playlist", { items: [{ kind: "image", url: "keryx-media://a.jpg", id: "a" }, { kind: "image", url: "keryx-media://b.jpg", id: "b" }] }, T0];
+    const timer = run([pics, ["tool.show", { mode: "timer", durationMs: 60_000 }, T0], onAir("k1")]);
+    assert.ok(timer.media, "the pictures go on under it");
+    assert.deepEqual(watched(() => ({ live: timer, item: { id: "k1", type: "TIMER", duration: 60 } }), T0, T0 + 2 * MIN).did, [["act", MIN]]);
+    const told = run([pics, ["communication.show", { item: { id: "c1", title: "Retiro" } }, T0], onAir("n1")]);
+    assert.deepEqual(watched(() => ({ live: told, item: { id: "n1", type: "ANNOUNCEMENT", contentId: "c1", duration: 60 } }), T0, T0 + 2 * MIN).did, [["act", MIN]]);
+    // The picture itself, in its turn of the list: the list's end counts.
+    const inTurn = run([["media.show", { kind: "image", url: "keryx-media://a.jpg", id: "a" }, T0], onAir("p1"), pics]);
+    assert.deepEqual(watched(() => ({ live: inTurn, item: { id: "p1", type: "IMAGE", contentId: "a", duration: 60 } }), T0, T0 + 2 * MIN).did, []);
+});
+
+// The hook itself needs React: what it owes watchStep is read in its source.
+test("the watcher waits for the songs, and tells the training's air from the real one", () => {
+    // With the songs still being read, one with a playback of 5:00 looked like one that ends at its item's 4:00.
+    const item = { id: "i2", type: "SONG", contentId: "s1", duration: 240 };
+    const live = run([["audio.show", { url: "keryx-media://pb.mp3", duration: 300 }, T0], ["content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "um" }], ref: { songId: "s1", serviceItemId: "i2" } }, T0], onAir("i2")]);
+    assert.equal(itemEnded({ live, item, song: null, now: T0 + 245_000 }), true);
+    assert.equal(itemEnded({ live, item, song: { id: "s1", audio_url: "keryx-media://pb.mp3" }, now: T0 + 245_000 }), false);
+    const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+    const hook = src("../../components/console/useSetlistAutoplay.js");
+    assert.match(hook, /const watching = on && ready && /);
+    assert.match(hook, /watchStep\([^\n]*training: Boolean\(keryx\.live\.training/);
+    assert.match(src("../../pages/Console.jsx"), /useSetlistAutoplay\(\{[^}]*ready: data\.loaded\.songs && data\.loaded\.media/);
 });
 
 test("sent again from the Biblioteca or the search, a song counts from there (DEZ-012)", () => {

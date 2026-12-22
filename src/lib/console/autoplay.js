@@ -92,13 +92,17 @@ const songUrl = (live, song) => song?.audio_url || live?.content?.follow?.url ||
 // How close to the end counts as the end (a report can come a frame late).
 export const END_SLACK = 0.25;
 
+// The layer that shows the item (an audio's: that plays it); null while it is
+// not on air. What is under it does not count: "Tocar todos" goes on under a
+// timer or an aviso.
+const shownBy = (live, item) => (!itemOnAir(live, [item]) ? null : TYPE(item) === "AUDIO" ? live.audio : live.tool || live.communication || live.media || live.content);
+
 // When the item last went on air (the live clock, ms): sent from the Setlist
 // (session.itemAt), or shown again from the Biblioteca or the search, which
 // writes no session.item (DEZ-012). A list ("Tocar todos") coming round to
 // it is not a send. 0 = not known (restoreState).
 function sentAt(live, item, song) {
-    const top = !itemOnAir(live, [item]) ? null : TYPE(item) === "AUDIO" ? live.audio : live.tool || live.communication || live.media || live.content;
-    const starts = [top, itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? Number(l.startedAt ?? l.shownAt) || 0 : 0));
+    const starts = [shownBy(live, item), itemMedia(live, item, song)?.[1]].map((l) => (l && !l.playlist ? Number(l.startedAt ?? l.shownAt) || 0 : 0));
     return Math.max(Number(live.session.itemAt) || 0, ...starts);
 }
 // When something playing passed `length` seconds (the live clock, ms), or
@@ -146,8 +150,9 @@ export function endedAt({ live, item, now, reported = null, song = null }) {
     }
     const d = Number(item.duration) || 0;
     // No itemAt: found on air when KERYX opened (restoreState), it waits for
-    // the operator. A list over it ("Tocar todos") has an end of its own.
-    if (d <= 0 || !s.itemAt || !itemOnAir(live, [item]) || live.media?.playlist || live.communication?.playlist) return null;
+    // the operator. In its turn of a list ("Tocar todos") the list's end counts.
+    const top = shownBy(live, item);
+    if (d <= 0 || !s.itemAt || !top || top.playlist) return null;
     const end = since + d * 1000;
     return now >= end ? end : null;
 }
@@ -159,27 +164,32 @@ export const itemEnded = (o) => endedAt(o) !== null;
 // time, and an old end found by a page that has just reloaded move nothing.
 //   watch: what the last step returned (null: the watch begins);
 //   fresh: this page has just opened: an end of the last FRESH_MS, while it
-//          was away, still counts, unless something newer is on air.
+//          was away, still counts, unless something newer is on air. The same
+//          after AWAY_MS without a look: the PC slept with the item on air.
+//   training: the air is the training's copy; coming or going, it is another air.
 // -> { watch, act: it ended now, late: it is past its end and will wait (said once) }
 export const FRESH_MS = 10_000;
-export function watchStep(watch, { live, item, now, reported = null, song = null, fresh = false }) {
+export const AWAY_MS = 120_000;
+export function watchStep(watch, { live, item, now, reported = null, song = null, fresh = false, training = false }) {
     const itemAt = live.session.itemAt || null;
-    const same = watch?.id === item.id && watch.itemAt === itemAt;
+    const same = watch?.id === item.id && watch.itemAt === itemAt && watch.training === training;
     // Covered by something else, what was sent is not sent again when it is back.
     const sent = Math.max(sentAt(live, item, song), same ? watch.sent : 0);
     const duration = Number(item.duration) || 0;
-    const w = { id: item.id, itemAt, sent, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
+    const w = { id: item.id, itemAt, training, sent, duration, seen: now, lists: listsOn(live), from: watch?.from, done: Boolean(watch?.done) };
     let armed = true;
     if (!watch) w.from = fresh ? now - FRESH_MS : now;
-    // Sent (again), or another live state: the training left. Never back past what was seen.
+    // Sent (again), or another live state (the training). Never back past what was seen.
     else if (!same || sent > watch.sent) w.from = Math.max(sent, watch.seen);
     else if (watch.duration !== duration) w.from = now;
     else armed = false;
     if (armed) w.done = false;
+    if (watch && now - watch.seen > AWAY_MS) w.from = Math.max(w.from, now - FRESH_MS);
     const end = w.done ? null : endedAt({ live, item, now, reported, song });
     if (end === null) return { watch: w, act: false, late: false };
-    if (end < w.from) return { watch: w, act: false, late: armed && itemOnAir(live, [item]) };
+    // Answered either way: one that waits stays so when its output reports the end after this.
     w.done = true;
+    if (end < w.from) return { watch: w, act: false, late: itemOnAir(live, [item]) };
     return { watch: w, act: !newOnAir(live, end, watch?.lists || w.lists), late: false };
 }
 

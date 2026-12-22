@@ -17,8 +17,10 @@ import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound
 // An item taken out of the list during its wait gives way to the one after
 // it, and the one on air is watched from its place also after it left
 // (`kept`: the list with it, useSetlistPlace.js; DEZ-272).
+// `ready`: the songs and the media were read (a song not here yet looks like
+// one with no playback, which ends by its duration).
 // -> { pending: { kind: "count", nextId, until } | { kind: "paused", nextId, why } | null, cancel }
-export function useSetlistAutoplay({ c, service, items, kept = items, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
+export function useSetlistAutoplay({ c, service, items, kept = items, ready = true, songs, media, prefs, projectorOpen, buildStage, sendStage }) {
     const [pending, setPending] = useState(null);
     const on = Boolean(service?.autoplay);
     const latest = useRef(null);
@@ -75,7 +77,7 @@ export function useSetlistAutoplay({ c, service, items, kept = items, songs, med
     // and a loop starts a new watch. It begins again when the switch goes on
     // or the list comes back; a countdown only rests it.
     const airItemId = c.cur?.session?.itemId || null;
-    const watching = on && Boolean(airItemId) && kept.some((x) => x.id === airItemId);
+    const watching = on && ready && Boolean(airItemId) && kept.some((x) => x.id === airItemId);
     const resting = Boolean(pending);
     const watch = useRef(null);
     const opened = useRef(Date.now());
@@ -87,7 +89,7 @@ export function useSetlistAutoplay({ c, service, items, kept = items, songs, med
             const live = keryx.live.current() || d.c.cur;
             const item = live?.session ? d.kept.find((x) => x.id === live.session.itemId) : null;
             if (!item) return;
-            const step = watchStep(watch.current, { live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item), fresh: Date.now() - opened.current < 2 * FRESH_MS });
+            const step = watchStep(watch.current, { live, item, now: keryx.live.now(), reported: reportedDuration, song: songOf(item), fresh: Date.now() - opened.current < 2 * FRESH_MS, training: Boolean(keryx.live.training?.()) });
             watch.current = step.watch;
             if (step.act) ended(item);
             // Past its end before the watch began: it waits, and says so (after the switch's own toast).
