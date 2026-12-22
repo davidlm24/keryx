@@ -6,20 +6,25 @@
 // ending or activating a culto never touches it (its item may still be on
 // air, and the Setlist and the Autoplay read it). Pure; console only.
 
+import { airedAt } from "../../../shared/live-state.mjs";
+
 // A service with nothing sent for this long is over: the evening's, or next
 // week's, starts its own clock. Never the calendar day (a vigil goes past
 // midnight).
 export const SESSION_IDLE_MS = 4 * 60 * 60 * 1000;
 
 const STAMPS = (live) => [
-    live.session?.startedAt, live.session?.itemAt, live.history?.[0]?.at, live.content?.startedAt,
-    live.media?.shownAt, live.video?.shownAt, live.audio?.shownAt, live.tool?.startedAt, live.communication?.startedAt,
+    live.session?.startedAt, live.session?.itemAt, live.history?.[0]?.at,
+    ...["content", "media", "video", "audio", "tool", "communication"].map((k) => airedAt(live[k])),
 ];
+// A time still to come says nothing: the computer's clock went back since
+// (the history keeps its times, liveClock.cjs), or KERYX opened with it behind.
+const AHEAD_MS = 60_000;
 
 // Whether the session on the live state is of a service already over.
 export function sessionStale(live, now) {
     if (!live?.session) return false;
-    const last = Math.max(0, ...STAMPS(live).map(Number).filter(Number.isFinite));
+    const last = Math.max(0, ...STAMPS(live).map(Number).filter((t) => t <= now + AHEAD_MS));
     return now - last >= SESSION_IDLE_MS;
 }
 

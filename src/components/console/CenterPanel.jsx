@@ -21,6 +21,7 @@ import { usePrefs } from "@/hooks/useUser";
 import ClipTitle from "./ClipTitle";
 import { retryPages, usePagesProgress } from "@/hooks/usePagesBackfill";
 import { presentationPreviewStatus } from "@/lib/presentation";
+import { teacherNotes } from "@/lib/console/school";
 import { sendBlock } from "@/lib/console/sendBlock";
 
 // What the Prévia would look like on air: the stage applied with the live
@@ -55,16 +56,10 @@ export const captionOf = (doc, word) => {
 };
 
 // An Escola bíblica material's notes for the teacher: the Prévia's, else
-// what is on air (content.stage.notes). Only in the console and on the
+// what is on air (teacherNotes in school.js). Only in the console and on the
 // stage screen, never on the projector.
 export function TeacherNotes({ prev, cur }) {
-    // The material's notes, and the note of the question in hand (Rodada E4:
-    // content.stage.slide_notes, the Prévia's selected slide or the one on air).
-    const slideNote = (list, i, slides) => (list?.[i] ? { label: slides?.[i]?.label || `Slide ${i + 1}`, text: list[i] } : null);
-    const fromPrev = prev?.notes || prev?.slideNotes?.[prev.index] ? { title: prev.title, notes: prev.notes, slide: slideNote(prev.slideNotes, prev.index, prev.slides) } : null;
-    const st = cur?.content?.stage;
-    const air = st?.notes || st?.slide_notes?.[cur.content.index] ? { title: cur.content.title, notes: st.notes, slide: slideNote(st.slide_notes, cur.content.index, cur.content.slides) } : null;
-    const n = fromPrev || air;
+    const n = teacherNotes(prev, cur);
     if (!n) return null;
     return (
         <div className="tnotes">

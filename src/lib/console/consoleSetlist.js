@@ -7,8 +7,9 @@
 //
 // Two computers that make the shared row before they sync end up with two:
 // every console keeps the oldest (created_date, then id) and moves the
-// others' items and messages into it (mergePlan), the same choice on every
-// computer, so they converge. Pure; tested in consoleSetlist.test.mjs.
+// others' items and messages into it (mergePlan, joinSetlists.js), the same
+// choice on every computer, so they converge. Pure; tested in
+// consoleSetlist.test.mjs.
 
 export const CONSOLE_KIND = "console";
 

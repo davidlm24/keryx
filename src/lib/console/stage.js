@@ -6,13 +6,14 @@ import { passageContent } from "./content.js";
 import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
-import { materialStage, materialMeta } from "./school.js";
+import { materialStage, materialMeta, materialProblem } from "./school.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
 import { presentationStage, presentationBlock, pagesOf, playsInSequence } from "../presentation.js";
 import { chunkText } from "./textBudget.js";
 import { rowStart } from "./mediaEnd.js";
 import { START_FADE_MS } from "./songEnd.js";
 import { songForTake, takesOf, withTake } from "./mediaTakes.js";
+import { mmss } from "./libraryRows.js";
 
 // A Mídia file's own Início (Media.start_at, "Início e fim…", 2026-12-07):
 // its show op starts there with a short fade in, as a song's (songEnd.js
@@ -159,11 +160,16 @@ export function stageFromPieceList(list) {
     return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 } };
 }
 
-export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
-    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: `Timer ${minutes} min`, freetext: "Texto livre" };
+// A timer's name, the same in its Setlist row (plannerAdd.js timerRow), in the
+// Prévia and on air: "Timer 10 min", "Timer 5:30".
+export const timerTitle = (seconds) => `Timer ${seconds % 60 ? mmss(seconds) : `${seconds / 60} min`}`;
+// `seconds`: a Setlist timer's own length, which need not be whole minutes
+// (DEZ-432, DEZ-163: "Timer 1:30" counted from 2:00).
+export function stageFromTool(mode, { text = "", minutes = 5, seconds = minutes * 60 } = {}) {
+    const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: timerTitle(seconds), freetext: "Texto livre" };
     const args = { mode, text };
-    if (mode === "timer") args.durationMs = minutes * 60000;
-    return { kind: "tool", id: `tool:${mode}:${text}:${minutes}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
+    if (mode === "timer") args.durationMs = seconds * 1000;
+    return { kind: "tool", id: `tool:${mode}:${text}:${seconds / 60}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
 }
 
 // An Escola bíblica material (BibleMaterial, src/lib/console/school.js):
@@ -171,7 +177,8 @@ export function stageFromTool(mode, { text = "", minutes = 5 } = {}) {
 // options and answer, revealed on the same slide: content.reveal), video and
 // image through the media layer. The teacher's notes ride along for the
 // console and the stage screen (content.stage.notes, and each question's in
-// content.stage.slide_notes), never the projector.
+// content.stage.slide_notes; a video's or a picture's on the media item,
+// DEZ-340), never the projector.
 export function stageFromMaterial(m) {
     const notes = String(m.description || "").trim();
     const meta = materialMeta(m);
@@ -179,19 +186,27 @@ export function stageFromMaterial(m) {
         const url = m.type === "video" ? m.video_url : m.image_url;
         if (!url) return { ...stageFromText(m.title || "Material", m.title || ""), id: `material:${m.id}`, meta, notes, missing: true };
         const s = stageFromMedia({ id: m.id, type: m.type, file_url: url, title: m.title || "" });
-        return { ...s, id: `material:${m.id}`, meta, notes };
+        const args = notes ? { ...s.args, notes } : s.args;
+        const blocked = materialProblem(m, args, s.op);
+        return { ...s, args, id: `material:${m.id}`, meta, notes, ...(blocked ? { blocked } : {}) };
     }
     const { slides, slideNotes } = materialStage(m);
     const style = { text_color: m.text_color || "", background_image: m.background_image || "", background_color: m.background_image ? "" : (m.background_color || "") };
     // The Texto theme fills what the material leaves at the factory look.
     const ownBg = Boolean(m.background_image || m.background_color);
     const args = { kind: "text", ref: { materialId: m.id }, title: m.title || "", slides: slides.length ? slides : [{ text: m.title || "" }], style, stage: notes || slideNotes.length ? { notes, musician_notes: notes, material: m.title || "", ...(slideNotes.length ? { slide_notes: slideNotes } : {}) } : {}, inherit: { look: !m.text_color || m.text_color.toLowerCase() === "#ffffff", background: !ownBg } };
-    return { kind: "text", lesson: true, id: `material:${m.id}`, title: m.title || "", meta, slides: args.slides, index: 0, op: "content.show", args, notes, slideNotes };
+    // Too long for the live state: refused before the Fundo goes out, the Prévia says why.
+    const blocked = materialProblem(m, args);
+    return { kind: "text", lesson: true, id: `material:${m.id}`, title: m.title || "", meta, slides: args.slides, index: 0, op: "content.show", args, notes, slideNotes, ...(blocked ? { blocked } : {}) };
 }
 
-// A history entry (live.history[i]) back as a stage, for "Voltar ao anterior".
-export function stageFromHistory(entry, restoreArgs) {
-    const [op, args] = restoreArgs(entry);
+// A history entry (live.history[i]) back as a stage, for "Voltar ao anterior"
+// (restore.js historyStage, what the lists call). The Fundo it was over, when
+// it was not the papel de parede (entry.background, live-batch.mjs), goes back
+// with it as a send's does (fundoOps: the padlock holds).
+export function stageFromHistory(entry, restoreArgs, startOf) {
+    const [op, restored] = restoreArgs(entry, startOf);
+    const args = entry.background && (op === "content.show" || op === "tool.show") ? { ...restored, fundo: { ...entry.background } } : restored;
     const slides = entry.layer === "content" ? entry.data.slides : [];
     const kind = entry.layer === "content" ? entry.data.kind : entry.layer === "communication" ? "piece" : entry.layer;
     return { kind, id: `history:${entry.at}`, title: entry.title, meta: "Esteve no ar", slides, index: entry.layer === "content" ? entry.data.index : 0, op, args };

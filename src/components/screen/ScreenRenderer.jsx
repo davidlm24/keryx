@@ -4,7 +4,7 @@ import GeneratorBackground from "./GeneratorBackground";
 import VideoStill from "./VideoStill";
 import FundoVideo from "./FundoVideo";
 import AlertBar from "./AlertBar";
-import { mainLayer, currentSlide, nextSlide, toolTime, layerHidden, layerLocked, LAYER_ORDER } from "@shared/live-state.mjs";
+import { mainLayer, currentSlide, nextSlide, toolTime, airedAt, layerHidden, layerLocked, LAYER_ORDER } from "@shared/live-state.mjs";
 import { FONT_MAP, getTextEffect, typography } from "@/lib/deviceStyles";
 import { sizeCqw } from "@/lib/textSize";
 import { fontStack } from "@/lib/fonts";
@@ -592,7 +592,7 @@ const NOTICE_CQW = { small: "3.4cqw", medium: "4.2cqw", large: "5cqw", xlarge: "
 function Communication({ comm, now, logoUrl, preview, motion, audio }) {
     const item = comm.item || {};
     const boxRef = React.useRef(null);
-    const elapsed = Math.max(0, now - comm.startedAt);
+    const elapsed = Math.max(0, now - airedAt(comm));
     const t = noticeTime(item, elapsed);
     const urgent = item.type === "countdown" && t !== null && t > 0 && t <= 10_000;
     const file = fileAt(item.files, elapsed);

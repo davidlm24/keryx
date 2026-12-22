@@ -150,3 +150,24 @@ export const isGroupNoop = (n, idxs, over) => {
     const list = Array.from({ length: n }, (_, i) => i);
     return moveManyTo(list, g, over) === list;
 };
+
+// A list that changed between the grab and the landing (another computer,
+// the phone; audit DEZ-274): the places asked for are of the list as it was,
+// so the drop is asked again of the one there is now, by the rows' ids —
+// before the row that was at the slot, or the next one still here, else at
+// the end. `then` / `now`: the ids in order; no ids = as asked.
+// -> { from, over, group } for onDrop, or null: what was dragged is gone, or
+// is there already.
+export function remapDrop(then, now, from, over, group = null) {
+    if (!then || !now) return { from, over, group };
+    const held = new Set((group || (from >= 0 ? [from] : [])).map((i) => then[i]));
+    const next = then.slice(over).find((id) => !held.has(id) && now.includes(id));
+    const to = next === undefined ? now.length : now.indexOf(next);
+    if (group) {
+        const idxs = groupIdxs(group.map((i) => now.indexOf(then[i])), now.length);
+        return isGroupNoop(now.length, idxs, to) ? null : { from: now.indexOf(then[from]), over: to, group: idxs };
+    }
+    if (from < 0) return { from, over: to, group: null };
+    const at = now.indexOf(then[from]);
+    return at < 0 || isNoop(at, to) ? null : { from: at, over: to, group: null };
+}

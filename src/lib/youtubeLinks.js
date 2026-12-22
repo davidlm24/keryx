@@ -5,6 +5,13 @@
 
 import { getYouTubeId, YT_UNREACHABLE } from "../utils/youtube.js";
 
+// The one URL of the video a text names: its link in any form, or inside a
+// message (audit DEZ-168: the whole message was kept as the link). -> | null.
+export function videoLink(text) {
+    const id = getYouTubeId(String(text || ""));
+    return id ? `https://www.youtube.com/watch?v=${id}` : null;
+}
+
 // A link from the phone or the console's Novo pedido: only YouTube (youtube.com, youtu.be), kept as the
 // one URL rebuilt from its id, never what was typed. -> the URL | null.
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]);
@@ -12,8 +19,7 @@ export function youtubeLink(value) {
     let url;
     try { url = new URL(String(value || "").trim()); } catch { return null; }
     if (!/^https?:$/.test(url.protocol) || url.username || url.password || !YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return null;
-    const id = getYouTubeId(url.href);
-    return id ? `https://www.youtube.com/watch?v=${id}` : null;
+    return videoLink(url.href);
 }
 
 // A Media row that is a YouTube link (not a file downloaded from one).

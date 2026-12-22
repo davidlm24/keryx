@@ -266,6 +266,7 @@ function DetachedPage() {
         // Prévia holds goes, as Enter does — `stage: undefined` is no message.
         sendStage: (s) => (!s ? toConsole("prev.send", {}) : sendChosen(s)),
         songSaved: (row) => { if (row?.id) relaySend("janela", "song.saved", { song: row }); },
+        materialSaved: (row, restyled) => { if (row?.id) relaySend("janela", "material.saved", { material: row, restyled: Boolean(restyled) }); },
         addMediaToSetlist: (m) => toConsole("setlist.media", Array.isArray(m) ? { mediaIds: m.map((file) => file.id) } : { mediaId: m.id }),
         addMaterial: (m) => toConsole("setlist.material", { material: { id: m.id, title: m.title || "Material" } }),
         noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, type: row.type, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),

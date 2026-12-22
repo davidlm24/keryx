@@ -7,6 +7,7 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
+import { materialSavedOnAir } from "@/lib/console/materialSave";
 import { readySay, refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
 import { mediaOfFile } from "@/lib/console/mediaTakes";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
@@ -39,7 +40,8 @@ import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
 import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
-import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
+import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSetlist";
+import { createSetlistJoiner } from "@/lib/console/joinSetlists";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
 import TopBar from "@/components/console/TopBar";
@@ -87,7 +89,7 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, detachSaved, staysPut, janelaName } from "@/lib/console/nav";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -585,23 +587,19 @@ export default function Console() {
     const service = view.service;
     const serviceId = service?.id || null;
     useActiveServiceNews(active.activeId, services, c.say);
-    // Two computers that made the shared Setlist before they synced: every
-    // console keeps the oldest and moves the other's items and messages in
-    // (mergePlan: the same choice everywhere, so they converge).
-    const merging = useRef(false);
+    // Two computers that made the shared Setlist before they synced: what the
+    // newer rows hold goes into the oldest (joinSetlists.js), and so does
+    // what another computer still adds to them until it hears of it.
+    const joinSetlists = useRef(null);
+    joinSetlists.current ||= createSetlistJoiner(keryx.entities);
     useEffect(() => {
         const plan = mergePlan(services);
-        if (!plan || merging.current) return;
-        merging.current = true;
-        (async () => {
-            for (const id of plan.drop) {
-                const kept = await keryx.entities.ServiceItem.filter({ serviceId: plan.keep });
-                const moved = mergedOrders(kept, await keryx.entities.ServiceItem.filter({ serviceId: id }, "order"));
-                for (const it of moved) await keryx.entities.ServiceItem.update(it.id, { serviceId: plan.keep, order: it.order });
-                for (const m of await keryx.entities.ServiceMessage.filter({ serviceId: id })) await keryx.entities.ServiceMessage.update(m.id, { serviceId: plan.keep });
-                await keryx.entities.Service.delete(id);
-            }
-        })().catch(() => {}).finally(() => { merging.current = false; });
+        if (!plan) return undefined;
+        const join = () => { joinSetlists.current().catch(() => {}); };
+        const late = (change) => { if (plan.drop.includes(change?.data?.serviceId)) join(); };
+        join();
+        const offs = [keryx.entities.ServiceItem.subscribe(late), keryx.entities.ServiceMessage.subscribe(late)];
+        return () => offs.forEach((off) => off());
     }, [services]);
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
     // KERYX opens, or the culto changes, hours after the last thing sent: the
@@ -739,6 +737,17 @@ export default function Console() {
         // (never over an item prepared meanwhile).
         if (prev?.airSlide && prev.id === `song:${row.id}` && c.inHand().prev === prev) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
     }, [c, data.media, data.songs, data.themes]);
+    // A material of the Escola saved while it is on air: the same, on the
+    // question it was, with what was revealed (materialSave.js); the Prévia,
+    // where the editor just put it, waits on that question too.
+    const materialSaved = async (row, restyled) => {
+        const { prev, live } = c.inHand();
+        const change = materialSavedOnAir(live, row, { stamp: c.stamp, restyled });
+        if (!change) return;
+        if (prev?.id === `material:${row.id}`) c.setPrev({ ...prev, index: change.index });
+        if (live.locked) { c.say("Telas travadas · o material no ar muda quando for enviado de novo."); return; }
+        try { await c.liveOps(change.ops); } catch { /* liveOps said why */ }
+    };
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after
@@ -1801,10 +1810,14 @@ export default function Console() {
     const winHost = {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
-        replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
+        replaceTop: (props, opts) => {
+            const d = detaching.current;
+            if (d) d.spec = detachSaved(d.spec, props?.id);
+            setWin((s) => winReplaceTop(s, props, opts));
+        },
         sendNow: goStage,
         sendStage: goStage,
-        songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
+        songSaved, materialSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
         cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
         plannerFocus,
@@ -1859,6 +1872,7 @@ export default function Console() {
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
+            case "material.saved": materialSaved(m.material, m.restyled); break;
             case "setlist.media": {
                 const files = new Map(data.media.map((row) => [row.id, row]));
                 const stages = (m.mediaIds || [m.mediaId]).map((id) => files.get(id)).filter(Boolean)
@@ -1999,7 +2013,7 @@ export default function Console() {
             )}
             {/* Behind THE window nothing takes the focus (C-12); its keys still listen on window. */}
             <main className="main" ref={mainRef} inert={winOpen ? "" : undefined}>
-                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
+                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} media={data.media} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
                     dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
@@ -2069,7 +2083,7 @@ export default function Console() {
             <TabsMenu open={open} list={tabLists[open?.slice(5)]} onToggle={toggleTabIn} onRestore={(row) => setTabList(row, DEFAULT_TABS[row])} onClose={() => setOpen(null)}
                 songLine={songLine} onSongLine={(k, v) => setLayout({ ...layout, [SONG_LINE_KEYS[k]]: v })}
                 group={canGroup(libTabNow) ? layout.libGroup?.[libTabNow] === true : null} onGroup={(on) => setLibGroup(libTabNow, on)} />
-            <History open={open} setOpen={setOpen} history={c.live?.history || []} onPick={(s) => c.setPrev(s)} anchor={histAnchor} />
+            <History open={open} setOpen={setOpen} history={c.live?.history || []} media={data.media} onPick={(s) => c.setPrev(s)} anchor={histAnchor} />
             <EndDialog open={open} setOpen={setOpen} onEnd={c.end} />
             <PromptDialog ask={ask} onAnswer={answerAsk} />
             {exportVideo.dialog}

@@ -92,7 +92,8 @@ export const ghostStart = (view, rev) => ({ rev, prev: view, base: view, since: 
 // its settings): what fades out is what was there.
 export function ghostTrack(track, view, rev, msOf, now, enabled = true, drawn = track.prev) {
     if (rev === track.rev) return track;
-    const burst = now - track.since < GHOST_BURST_MS;
+    // Before `since`: the PC's clock went back, no burst.
+    const burst = now >= track.since && now - track.since < GHOST_BURST_MS;
     const base = burst ? track.base : drawn;
     const ms = enabled ? msOf(base, view) : 0;
     let ghost = track.ghost;

@@ -62,9 +62,10 @@ export function songStart(song, slides = song?.slides) {
 const introOf = (song, follow) => (follow?.url ? song.intro_mode || "blank" : undefined);
 
 // A song passed by hand starts as the church chose (User.manual_intro: ""
-// the first slide, "title", "blank"), stamped at send by the console.
+// the first slide, "title", "blank"), stamped at send by the console; never
+// on one put back that was past it (`intro` false, restore.js).
 export function withManualIntro(op, args, manual) {
-    if (op !== "content.show" || !manual || !args?.ref?.songId || args.follow?.url || args.introMode !== undefined) return args;
+    if (op !== "content.show" || !manual || !args?.ref?.songId || args.follow?.url || args.introMode !== undefined || args.intro === false) return args;
     return { ...args, introMode: manual };
 }
 

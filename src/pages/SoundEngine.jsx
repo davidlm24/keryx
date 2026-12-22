@@ -9,7 +9,9 @@ import { usePrefs } from "@/hooks/useUser";
 import { leavingAudio, screenExitMs, videoExitMs } from "@/lib/exitFade";
 import { soundPlan, mediaSoundOf, stillFading, heard, heardSince } from "@/lib/soundPlan";
 import { ringBell } from "@/lib/bell";
-import { applySink, setSoundSink } from "@/lib/soundSink";
+import { applySink, setSoundSink, soundSink } from "@/lib/soundSink";
+import { createSinkFollow, LOOK_MS } from "@/lib/console/soundFollow";
+import { DEVICE_SETTLE_MS } from "@/lib/console/meterRetry";
 
 /**
  * The sound engine (owner 2026-11-08: after the service of 07/11 a video's
@@ -87,7 +89,8 @@ export default function SoundEngine() {
 
 // Saída de som (electron/soundOut.cjs, owner 2026-11-08): every element
 // of this window goes to the device chosen on this computer, and follows a
-// new choice at once; Testar som rings the bell here, on it.
+// new choice at once, and the device itself when it comes on after the sound
+// or comes back (soundFollow.js); Testar som rings the bell here, on it.
 function useSoundOut() {
     const prefs = usePrefs();
     const volume = useRef(prefs.chime_volume);
@@ -99,7 +102,18 @@ function useSoundOut() {
         sound.get().then((r) => { if (alive && r?.data) setSoundSink(r.data.id); }).catch(() => {});
         const offChange = sound.onChange((choice) => setSoundSink(choice?.id || ""));
         const offTest = sound.onTest(() => ringBell({ on: true, volume: volume.current }));
-        return () => { alive = false; offChange(); offTest(); };
+        const media = navigator.mediaDevices;
+        const follow = createSinkFollow({ sink: soundSink, elements: () => document.querySelectorAll("video, audio"), devices: () => media.enumerateDevices() });
+        let settle = null;
+        const changed = () => {
+            follow.gone();
+            clearTimeout(settle);
+            settle = setTimeout(follow.look, DEVICE_SETTLE_MS);
+        };
+        changed();
+        media?.addEventListener?.("devicechange", changed);
+        const look = setInterval(follow.tick, LOOK_MS);
+        return () => { alive = false; offChange(); offTest(); clearTimeout(settle); clearInterval(look); media?.removeEventListener?.("devicechange", changed); };
     }, []);
 }
 

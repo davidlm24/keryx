@@ -85,6 +85,18 @@ test("fontFaceCss: one @font-face per row, format by extension, display block; r
     assert.match(fontFaceCss([{ category: "font", title: "X", file_url: "u.ttf", font: { weight: "bold" } }]), /font-weight:400/);
 });
 
+// A browser asks for a @font-face's file once: told 404, it draws the fallback
+// for good, even after the file is here (audit DEZ-277).
+test("fontFaceCss: a font the sync is still bringing is declared only when its file is here", () => {
+    const row = { category: "font", title: "Montserrat", file_url: "http://127.0.0.1:7700/media/m.ttf", font: { family: "Montserrat", weight: "700" } };
+    const here = { category: "font", title: "Lora", file_url: "http://127.0.0.1:7700/media/l.ttf", font: { family: "Lora" } };
+    const coming = fontFaceCss([row, here], new Set(["keryx-media://m.ttf", "http://127.0.0.1:7700/media/m.ttf"]));
+    assert.match(coming, /"Lora"/);
+    assert.doesNotMatch(coming, /Montserrat/);
+    assert.match(fontFaceCss([row, here], new Set()), /"Montserrat"/);
+    assert.match(String(read("src/hooks/useFonts.js")), /fontFaceCss\(rows, pending\)/);
+});
+
 test("fontKind: the magic bytes tell ttf, otf, woff, woff2 and a collection; anything else is not a font", () => {
     assert.equal(fontKind(new Uint8Array([0, 1, 0, 0, 0, 10])), "ttf");
     assert.equal(fontKind(Buffer.from("true0000")), "ttf");

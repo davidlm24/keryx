@@ -5,7 +5,21 @@
 // (ScreenLayout rows: "Salvar como modelo", beside the factory ones in
 // "Começar de um modelo…" — owner's choice 2026-10-22, the old catalog's rows
 // become the church's models). Pure (tested in layoutEditor.test.mjs).
-import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine, whenLabel } from "./layouts.js";
+import { normalizeLayout, layoutFields, clampRect, LAYOUT_CATEGORIES, PALCO_PARTS, PASTOR_PARTS, typeOf, oneLine, WHEN } from "./layouts.js";
+
+// The rule as the editor's list says it, "" for Sempre (the Aparece select's words).
+export const whenLabel = (when) => (when && when !== "always" ? WHEN.find(([k]) => k === when)?.[1] || "" : "");
+// The editor's "Mostrar com" state where a rule shows its element.
+export const WHEN_STATE = { content: "Exemplo (letra)", tool: "Timer", idle: "Sem nada no ar", blank: "Sem nada no ar", video: "Vídeo" };
+// Why the editor outlines an element instead of drawing it, and what to do
+// about it; "" when it is drawn (the canvas's tooltip and the line under it;
+// owner 2026-12-16, E1 = A: it was drawn faint).
+export function ghostReason(el, state) {
+    if (state === "off") return "Escondido pelo olho na lista. Ligue o olho para ele voltar.";
+    if (state === "rule") return `Fora deste estado: aparece só ${(whenLabel(el.when) || "").toLowerCase()}. Um clique no contorno mostra a tela em “${WHEN_STATE[el.when] || "No ar"}”, ou troque Aparece para Sempre.`;
+    if (state === "empty") return "Sem nada para mostrar neste estado (uma Cifra numa música sem cifra, o Logo sem logo da igreja). Na tela ele só aparece quando tiver o que mostrar.";
+    return "";
+}
 
 // One line per element type in the Adicionar picker.
 export const ELEMENT_HINTS = {

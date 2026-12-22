@@ -340,7 +340,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                             onClick={() => (themePending(t, pending) ? c.say(PENDING_SAY) : themeMode ? setSelTheme(t) : setSel(bgSpec(t)))}
                                             onDoubleClick={() => { if (!themePending(t, pending)) (themeMode ? takeTheme(t) : take(bgSpec(t))); }}
                                             onContextMenu={(e) => menu(e, { title: themeName(t), items: [
-                                                { label: t.pinned ? "Tirar do console" : "Fixar no console", icon: "pin", onSelect: () => keryx.entities.ProjectionTheme.update(t.id, { pinned: !t.pinned }).catch(() => {}) },
+                                                { label: t.pinned ? "Tirar do console" : "Fixar no console", icon: "pin", onSelect: () => keryx.entities.ProjectionTheme.update(t.id, { pinned: !t.pinned }).catch((err) => c.say(err?.message || "Não foi possível salvar.")) },
                                                 menuItem("duplicar", { onSelect: () => duplicateTheme(c, t) }),
                                             ] })}>
                                             <span className="fg-img"><ThemeThumb theme={t} />{themeMode && <NoBgMark theme={t} label />}</span>

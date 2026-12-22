@@ -11,9 +11,10 @@
 // → on air) walks the activity without changing slide. The teacher's notes
 // (the material's description, and each question's own) stay in the
 // console and on the stage screen, never on the projector.
-import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
+import { wordCount, wordsOf, LETTERS } from "../activity.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
+import { applyOp, emptyState, MAX_ACTIVITY_TEXT } from "../../../shared/live-state.mjs";
 
 export const AGE_GROUPS = [["children", "Crianças"], ["teens", "Adolescentes"], ["youth", "Jovens"], ["adults", "Adultos"], ["seniors", "Melhor idade"]];
 export const ageLabel = (g) => AGE_GROUPS.find(([k]) => k === g)?.[1] || "Turma";
@@ -41,6 +42,29 @@ export const DISCUSSION_MINUTES = [1, 2, 3, 5, 10, 15];
 // A fresh material, seeded with the class it is made from (the Material
 // page and the Escola's "Novo material" share it).
 export const blankMaterial = (classRow) => ({ title: "", type: "slides", subject: "", class_id: classRow?.id || "", class_name: classRow?.name || "", age_group: classRow?.age_group || "all", slides: [], quiz_questions: [], video_url: "", image_url: "", description: "", text_color: "#ffffff", background_color: "", background_image: "" });
+// A new material's draft once the turma it was made from is known (the turmas
+// load after the page opens): once only (`seeded`), and only the turma when
+// something was typed first. The list of turmas comes again at every presence,
+// and it used to put a blank material over the work (DEZ-328).
+// -> { draft, orig } (orig: what counts as nothing to save), null = leave it.
+export function seedMaterial({ draft, orig, classes, classId, seeded = false }) {
+    const k = !seeded && classId && classes.find((x) => x.id === classId);
+    if (!k) return null;
+    const blank = blankMaterial(k);
+    const { class_id, class_name, age_group } = blank;
+    return { draft: JSON.stringify(draft) === orig ? blank : draft.class_id ? draft : { ...draft, class_id, class_name, age_group }, orig: JSON.stringify(blank) };
+}
+// The turma of a material. One that is gone (deleted here or on another
+// computer) is as if none had been chosen: Todas as turmas, so its lessons
+// never vanish from every list (DEZ-345).
+export const turmaOf = (m, classes) => classes.find((k) => k.id === m?.class_id) || null;
+export const materialsOf = (materials, classes, classId) => materials.filter((m) => { const k = turmaOf(m, classes); return !k || k.id === classId; });
+// What a material is saved with of its turma ({}: the turmas were not read yet).
+export function turmaFields(m, classes) {
+    if (!classes) return {};
+    const k = turmaOf(m, classes);
+    return { class_id: k?.id || "", class_name: k?.name || "", age_group: k?.age_group || "all" };
+}
 // A new item of each list the editor builds.
 export const blankQuestion = (type) => (type === "truefalse" ? { question: "", correct: 0, explain: "", notes: "" } : { question: "", options: ["", ""], correct: 0, explain: "", notes: "" });
 export const blankVerse = (type) => ({ text: "", ref: "", notes: "", ...(type === "blanks" ? { blanks: [] } : type === "memorize" ? { rounds: 4 } : type === "discussion" ? { minutes: 5 } : {}) });
@@ -66,19 +90,56 @@ export function leftOutSay(m) {
     if (!n) return "";
     return n === 1 ? `1 ${one} sem texto fica de fora` : `${n} ${one === "pergunta" ? "perguntas" : "afirmações"} sem texto ficam de fora`;
 }
+// Why Salvar cannot run now ("" = it can): the file still being copied would
+// stay out of the material, and nothing would point at it (DEZ-334); a quiz
+// question whose right option is empty has no answer to light (DEZ-329).
+export function materialSaveBlock(draft, { copying = false } = {}) {
+    if (copying) return "O arquivo ainda está sendo copiado. Espere terminar para salvar.";
+    return trim(draft?.title) ? rightEmptySay(draft) : "Dê um título ao material.";
+}
+// The toast of a save. `stage`: what it became in the Prévia (stageFromMaterial).
+export function savedSay(m, stage) {
+    if (stage.missing) return `Material salvo sem o arquivo: escolha ${m.type === "video" ? "o vídeo" : "a imagem"} antes de projetar.`;
+    if (stage.blocked) return `Material salvo. ${stage.blocked}`;
+    return `${["Material salvo · está na Prévia", leftOutSay(m)].filter(Boolean).join(" · ")}.`;
+}
 const verses = (m) => listOf(m?.slides).filter((s) => s && String(s.text || "").trim());
 
-// A question's options without the empty ones, the right one followed.
+// A question's options without the empty ones, the right one followed; the one
+// marked right left empty = null: no other one takes its place (DEZ-329).
 export function cleanOptions(q) {
     const all = listOf(q?.options).slice(0, MAX_OPTIONS).map((o) => String(o ?? "").trim());
     const right = Number(q?.correct) || 0;
     const options = all.filter(Boolean);
-    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : 0;
+    const correct = all[right] ? all.slice(0, right).filter(Boolean).length : null;
     return { options, correct };
+}
+// Why Salvar refuses a quiz: a question with options to choose from whose right
+// one is empty ("" when none).
+export function rightEmptySay(m) {
+    const qs = m?.type === "quiz" ? listOf(m.quiz_questions) : [];
+    const i = qs.findIndex((q) => { if (!trim(q?.question)) return false; const { options, correct } = cleanOptions(q); return options.length >= 2 && correct === null; });
+    if (i < 0) return "";
+    return `${qs.length > 1 ? `Pergunta ${i + 1}: a` : "A"} opção marcada como certa está vazia. Escreva essa opção ou marque outra.`;
 }
 
 const trim = (v) => String(v ?? "").trim();
 const counted = (list, i, name) => `${name}${list.length > 1 ? ` ${i + 1}` : ""}`;
+
+// A fixed shuffle of a verse's words, the order they go away in: the same
+// verse always goes the same way (a small generator seeded by the text).
+export function memorizeOrder(text) {
+    const n = wordCount(text);
+    let seed = 7;
+    for (const ch of String(text || "")) seed = (Math.imul(seed, 31) + ch.codePointAt(0)) >>> 0;
+    const order = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+}
 
 // -> the slides a material shows ([{ text, label, image_url?, activity?,
 // notes? }]); [] for video and image. `notes` is the teacher's note of that
@@ -90,8 +151,8 @@ export function materialSlides(m) {
         return quizQuestions(m).map((q, i, all) => {
             const { options, correct } = cleanOptions(q);
             const slide = { text: trim(q.question), label: counted(all, i, "Pergunta") };
-            // Fewer than two options: an open question, plain text.
-            if (options.length >= 2) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
+            // Fewer than two options, or none marked right: an open question, plain text.
+            if (options.length >= 2 && correct !== null) slide.activity = { kind: "choice", options, correct, ...(trim(q.explain) ? { explain: trim(q.explain) } : {}) };
             return withNotes(slide, q.notes);
         });
     }
@@ -134,6 +195,23 @@ export function materialStage(m) {
     return { slides, slideNotes };
 }
 
+// Why a material's slides cannot go on air ("" = they can): the live state
+// takes all of them or none, and its own words do not say which question to
+// shorten, so that is said here with the number the editor shows (DEZ-342).
+// `args`: its content.show (stageFromMaterial; `op`: a video's or a picture's
+// own), tried for whatever else the live state refuses, in its words.
+export function materialProblem(m, args, op = "content.show") {
+    const quiz = QUESTION_TYPES.includes(m.type);
+    const items = quiz || VERSE_TYPES.includes(m.type) ? materialDraft(m)[quiz ? "quiz_questions" : "slides"] : [];
+    const long = (s) => String(s || "").length > MAX_ACTIVITY_TEXT;
+    for (const [i, item] of items.entries()) {
+        const [slide] = materialSlides({ type: m.type, [quiz ? "quiz_questions" : "slides"]: [item] });
+        const what = slide?.activity?.options?.some(long) ? "uma opção" : long(slide?.activity?.explain) ? (quiz ? "a explicação" : "a referência") : "";
+        if (what) return `${counted(items, i, slide.label)}: ${what} passa de ${MAX_ACTIVITY_TEXT} letras. Encurte antes de projetar.`;
+    }
+    try { applyOp(emptyState(0), op, args, 0); return ""; } catch (err) { return err.message; }
+}
+
 // The grey line under a material in a list.
 export function materialMeta(m) {
     const n = materialSlides(m).length;
@@ -151,6 +229,21 @@ export function materialMeta(m) {
 // The text on air while the class sees it: not under a video (the video
 // channel's too), a timer or an aviso (DEZ-331, EXT-004).
 export const seenContent = (live) => (live?.content && !live.tool && !live.communication && !live.media && !live.video ? live.content : null);
+
+// The notes for the teacher that the console shows (TeacherNotes): the Prévia's
+// material and its question in hand, else those of what is on air. A video or
+// a picture over the text brings its own, or none: never those of the lesson
+// it covers (DEZ-340). -> { title, notes, slide: { label, text } | null } | null
+export function teacherNotes(prev, live) {
+    const slide = (list, i, slides) => (list?.[i] ? { label: slides?.[i]?.label || `Slide ${i + 1}`, text: list[i] } : null);
+    const said = (title, notes, note) => (notes || note ? { title, notes, slide: note } : null);
+    const own = prev && said(prev.title, prev.notes, slide(prev.slideNotes, prev.index, prev.slides));
+    if (own) return own;
+    const over = live?.media || live?.video;
+    if (over) return said(over.title, over.notes, null);
+    const c = live?.content;
+    return c ? said(c.title, c.stage?.notes, slide(c.stage?.slide_notes, c.index, c.slides)) : null;
+}
 
 // The Escola's Revelar button for the slide on air: what a click does now
 // (`to`: the step it goes to) — one step on, and from the last back to the
@@ -176,9 +269,53 @@ export function revealNote(activity, step, max) {
     return "revelada";
 }
 
-// Complete a frase: the blanks chosen follow their words when the verse is
-// edited (the second "mundo" stays the second "mundo"); a word that is gone
-// takes its blank with it.
+// The longest run two lists have in common, in order: [[i, j], …].
+function commonRun(a, b) {
+    const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const pairs = [];
+    for (let i = 0, j = 0; i < a.length && j < b.length;) {
+        if (a[i] === b[j]) pairs.push([i++, j++]); else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    return pairs;
+}
+
+// Complete a frase, a verse corrected by hand: each blank stays on its word.
+// The words that did not change hold their places; between two of them, as
+// many words as before are the same words being corrected; a word moved
+// elsewhere takes its blank along, and one that is gone loses it (DEZ-348).
+export function editedBlanks(before, after, blanks) {
+    const a = wordsOf(before);
+    const b = wordsOf(after);
+    const pairs = commonRun(a, b);
+    const to = new Map(pairs);
+    const taken = new Set(to.values());
+    const bounds = [[-1, -1], ...pairs, [a.length, b.length]];
+    // With nothing in common it is another text, unless it is one word long.
+    if (pairs.length || a.length === 1) for (let k = 0; k + 1 < bounds.length; k++) {
+        const [i0, j0] = bounds[k];
+        const [i1, j1] = bounds[k + 1];
+        if (i1 - i0 === j1 - j0) for (let d = 1; i0 + d < i1; d++) { to.set(i0 + d, j0 + d); taken.add(j0 + d); }
+    }
+    for (const k of blanks || []) {
+        if (a[k] === undefined || to.has(k)) continue;
+        const j = b.findIndex((w, i) => w === a[k] && !taken.has(i));
+        if (j >= 0) { to.set(k, j); taken.add(j); }
+    }
+    return [...new Set((blanks || []).filter((k) => to.has(k)).map((k) => to.get(k)))].sort((x, y) => x - y);
+}
+// The same while it is typed: always from the phrase as it was before the
+// typing (`base`, what the last key answered), so a word wiped to be typed
+// again gets its blank back. `v`: the verse as drawn; anything else that
+// changed it (a word clicked, the Bíblia's text) starts from there.
+export function typedBlanks(base, v, text) {
+    const from = base && base.last === v.text && base.out === v.blanks ? base : { text: v.text, blanks: v.blanks };
+    return { text: from.text, blanks: from.blanks, last: text, out: editedBlanks(from.text, text, from.blanks) };
+}
+
+// Complete a frase, its whole text replaced (the Bíblia's): the blanks chosen
+// follow their words (the second "mundo" stays the second "mundo"); a word
+// that is gone takes its blank with it.
 export function remapBlanks(before, after, blanks) {
     const a = wordsOf(before);
     const b = wordsOf(after);
@@ -192,6 +329,16 @@ export function remapBlanks(before, after, blanks) {
         if (j >= 0) out.push(j);
     }
     return [...new Set(out)].sort((x, y) => x - y);
+}
+
+// The verse something was read for (its text, from the Bíblia), changed in the
+// list as it is now: the same one, or the one with its reference when it was
+// edited meanwhile. Taken out, or with another reference: nothing (DEZ-333).
+export function patchVerse(slides, was, change) {
+    const list = listOf(slides);
+    const same = list.indexOf(was);
+    const at = same >= 0 ? same : list.findIndex((v) => v?.ref && v.ref === was.ref);
+    return at < 0 ? list : list.map((v, i) => (i === at ? { ...v, ...change(v) } : v));
 }
 
 // An item of a list one place up (d -1) or down (d 1).
@@ -220,14 +367,9 @@ export function slidesFromEdit(old, text) {
     const textual = prior.filter((s) => String(s.text || "").trim());
     const a = textual.map((s) => String(s.text).trim());
     const b = blocks.map((s) => s.text);
-    // Longest common subsequence of the texts.
-    const L = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
     const match = new Array(b.length).fill(-1);
-    const pairs = [];
-    for (let i = 0, j = 0; i < a.length && j < b.length;) {
-        if (a[i] === b[j]) { match[j] = i; pairs.push([i, j]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
-    }
+    const pairs = commonRun(a, b);
+    for (const [i, j] of pairs) match[j] = i;
     // Between two matches, the changed blocks take the replaced slides in order.
     const bounds = [[-1, -1], ...pairs, [a.length, b.length]];
     for (let k = 0; k + 1 < bounds.length; k++) {
@@ -248,10 +390,39 @@ export function slidesFromEdit(old, text) {
     const out = [...(after.get(-1) || [])];
     blocks.forEach((blk, j) => {
         const was = match[j] >= 0 ? textual[match[j]] : null;
-        out.push(was ? { ...was, text: blk.text } : blk);
+        out.push(was ? { ...was, text: blk.text, ...(was.blanks ? { blanks: editedBlanks(was.text, blk.text, was.blanks) } : {}) } : blk);
         if (was) out.push(...(after.get(match[j]) || []));
     });
     return out;
+}
+
+// The pictures of the slides since the editor opened, [{ text, image, n }]
+// (n: on how many slides at once, an old lesson repeats one): a
+// block cut to be pasted elsewhere, or cut by mistake, took its picture for
+// good, and the editor cannot bring one back (DEZ-347). A piece of a text
+// already here is that text being typed or wiped, not a slide of its own.
+export function picturesSeen(pool, slides) {
+    let out = pool;
+    const list = listOf(slides).filter((s) => s?.image_url);
+    for (const { text: words, image_url: image } of list) {
+        const text = trim(words);
+        const had = out.filter((p) => p.image === image);
+        if (!text || had.some((p) => p.text.includes(text))) continue;
+        const n = Math.max(list.filter((s) => s.image_url === image).length, ...had.map((p) => p.n));
+        out = [...out.filter((p) => p.image !== image || !text.includes(p.text)), { text, image, n }];
+    }
+    return out;
+}
+// The slides after an edit, each text back with the picture it had, unless
+// that picture is already on as many slides as it was.
+export function picturesBack(slides, pool) {
+    const on = slides.map((s) => s.image_url);
+    return slides.map((s) => {
+        const image = !s.image_url && pool.find((p) => p.text === s.text && on.filter((x) => x === p.image).length < p.n)?.image;
+        if (!image) return s;
+        on.push(image);
+        return { ...s, image_url: image };
+    });
 }
 
 // -- Attendance ---------------------------------------------------------------

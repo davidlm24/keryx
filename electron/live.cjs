@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const OUTPUT_NAMES = require("../shared/outputNames.json");
+const { shift, hold, steadyWatch } = require("./liveClock.cjs");
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const SAVE_DELAY_MS = 300;
@@ -45,7 +46,9 @@ function snapshotFor(url, snapshot) {
     }
 }
 
-function createLive({ file, rules, log = console.warn, now = Date.now, saveDelayMs = SAVE_DELAY_MS, retryMs = RETRY_MS, afterCrash = false }) {
+// steady: a clock that only counts (performance.now), which tells when this
+// computer's own is put right (liveClock.cjs); none: nobody watches it.
+function createLive({ file, rules, log = console.warn, now = Date.now, steady = null, saveDelayMs = SAVE_DELAY_MS, retryMs = RETRY_MS, afterCrash = false }) {
     const listeners = new Set();
     let timer = null;
     let dirty = false;
@@ -69,6 +72,7 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
     // it is, for a PC whose clock went back. Never saved.
     state = { ...state, rev: Math.max(state.rev + 1, now()) };
     const run = randomUUID();
+    const clock = steady ? steadyWatch({ now, steady }) : null;
 
     function save() {
         timer = null;
@@ -98,18 +102,35 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
         return sizes.get(part);
     };
 
+    // The computer's clock was put right: what is on air goes on where it was,
+    // and every window hears the new time in the same change. `slept`: the PC
+    // just woke, so they hear the time again even with nothing changed.
+    function settle({ slept = false } = {}) {
+        const ms = clock?.jump();
+        if (ms) commit({ ...shift(state, ms, now() - ms), rev: state.rev + 1, updatedAt: now() });
+        else if (slept) tell(snapshot());
+    }
+
     function call(op, args) {
+        settle();
         const next = rules.applyOp(state, op, args, now());
         if (next === state) return snapshot();
         if (Object.values(next).reduce((sum, part) => sum + sizeOf(part), 0) > MAX_BYTES) {
             throw new rules.LiveError("Conteúdo grande demais para projetar.", 413);
         }
+        return commit(next);
+    }
+
+    function commit(next) {
         state = next;
         dirty = true;
         // After a refused save, a change does not wait for its turn.
         if (failures) clearTimeout(timer);
         if (!timer || failures) timer = setTimeout(save, saveDelayMs);
-        const snap = snapshot();
+        return tell(snapshot());
+    }
+
+    function tell(snap) {
         for (const listener of listeners) {
             try {
                 listener(snap);
@@ -122,8 +143,21 @@ function createLive({ file, rules, log = console.warn, now = Date.now, saveDelay
 
     return {
         fresh,
-        get: snapshot,
+        get() {
+            settle();
+            return snapshot();
+        },
         call,
+        settle,
+        // The PC goes to sleep (or went, at `at`): what plays waits, paused.
+        // Never an op: no window may ask for it, and it works with the
+        // screens locked. -> whether anything had to.
+        hold(at = now()) {
+            const next = hold(state, at, now(), rules);
+            if (next === state) return false;
+            commit({ ...next, rev: state.rev + 1, updatedAt: now() });
+            return true;
+        },
         onChange(listener) {
             listeners.add(listener);
             return () => listeners.delete(listener);

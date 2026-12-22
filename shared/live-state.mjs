@@ -85,6 +85,7 @@ export const SOUND_FADE_MS = [100, 5000];
 // theme's transition.
 export const EXIT_FADE_MS = [50, 3000];
 export const MAX_OPTIONS = 8;
+export const MAX_ACTIVITY_TEXT = 500;
 export const MEMORIZE_ROUNDS = [1, 12];
 export const DISCUSSION_MINUTES = [0.5, 60];
 // The text's look. The first ten are free text (as saved in songs and themes);
@@ -106,7 +107,7 @@ export function isOnAir(live) {
 // The music has played out: only the audio channel keeps its item after the
 // end (a single file on a clock that runs on, a list paused at its last), so
 // only there does live.ended say it. Played again, its playback is newer.
-const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
+export const audioOver = ({ audio, ended }) => Boolean(audio?.playback && ended?.layer === "audio" && ended.url === audio.url && ended.at >= audio.playback.at);
 
 // verse_numbers and ref_line: how a Bible passage shows its verse numbers
 // and its reference (Configurações › Bíblia e músicas, src/lib/bibleDisplay.js).
@@ -340,10 +341,10 @@ function activityOf(value) {
     if (!isPlainObject(value)) throw new LiveError("Atividade inválida.");
     const kind = oneOf(value.kind, ACTIVITY_KINDS, "Atividade");
     const out = { kind };
-    const explain = text(value.explain, "Explicação", { max: 500 });
+    const explain = text(value.explain, "Explicação", { max: MAX_ACTIVITY_TEXT });
     if (explain) out.explain = explain;
     if (kind === "choice") {
-        out.options = list(value.options ?? [], "Opções", MAX_OPTIONS).map((o) => text(o, "Opção", { max: 500 }));
+        out.options = list(value.options ?? [], "Opções", MAX_OPTIONS).map((o) => text(o, "Opção", { max: MAX_ACTIVITY_TEXT }));
         if (out.options.length < 2) throw new LiveError("O quiz precisa de pelo menos duas opções.");
         out.correct = clampIndex(value.correct, out.options.length);
     } else if (kind === "truefalse") {
@@ -381,13 +382,15 @@ function revealedWith(revealed, index, step, now) {
     else delete next[index];
     return next;
 }
-// After a live edit: only what still fits the slides now.
-function revealedFor(revealed, items) {
+// After a live edit, or put back with the item (content.show): only what fits
+// the slides now. `from`: which of the slides before each of them is, -1 a new
+// one (materialSave.js); none = by number.
+function revealedFor(revealed, items, from) {
     const out = {};
-    for (const [k, r] of Object.entries(revealed || {})) {
-        const max = activitySteps(items[Number(k)]);
-        if (max && r?.step > 0) out[k] = { ...r, step: Math.min(r.step, max) };
-    }
+    items.forEach((it, i) => {
+        const r = revealed?.[from ? from[i] : i], max = activitySteps(it);
+        if (max && r?.step > 0 && r.at > 0) out[i] = { ...r, step: Math.min(r.step, max) };
+    });
     return out;
 }
 
@@ -464,10 +467,11 @@ function introAt(items, follow, index, position = 0, mode = "") {
 }
 // content.show's intro and introMode keys, only when not the defaults: the
 // mode a sender asks ("" = blank); a song following its media by its marks
-// (introAt), any other with "blank" or "title", from slide 1.
-function introOn(items, follow, index, v) {
+// (introAt), any other with "blank" or "title", from slide 1. `was` false: a
+// song put back whose beginning was over (restore.js).
+function introOn(items, follow, index, v, was) {
     const m = v ? oneOf(v, ["blank", "title", "slide"], "Começo") : "";
-    const on = follow?.url ? introAt(items, follow, index, 0, m) : (m === "blank" || m === "title") && !index && items.length > 0;
+    const on = was !== false && (follow?.url ? introAt(items, follow, index, 0, m) : (m === "blank" || m === "title") && !index && items.length > 0);
     return { ...(on ? { intro: true } : {}), ...(m && m !== "blank" ? { introMode: m } : {}) };
 }
 const withIntro = (content, on) => {
@@ -493,6 +497,8 @@ function mediaItem(value) {
     if (value.id !== undefined && value.id !== null) out.id = text(value.id, "Id", { max: 200 });
     // A still of a video (Media.thumbnail_url), for previews that do not play it.
     if (value.poster) out.poster = text(value.poster, "Miniatura", { max: MAX_URL });
+    // An Escola material's notes: the console and the Palco, never the projector.
+    if (value.notes) out.notes = text(value.notes, "Notas", { max: MAX_LOOSE });
     return out;
 }
 
@@ -546,6 +552,7 @@ function carried(item, now) {
     if (item.duration != null) out.duration = item.duration;
     if (item.id != null) out.id = item.id;
     if (item.poster) out.poster = item.poster;
+    if (item.notes) out.notes = item.notes;
     const pb = item.playback;
     out.playback = { paused: Boolean(pb?.paused), position: livePosition(pb, now), at: now, volume: pb?.volume ?? 1 };
     out.shownAt = now;
@@ -811,7 +818,7 @@ const OPS = {
                 artist: text(a.artist, "Artista", { max: 500 }),
                 slides: items,
                 index,
-                ...introOn(items, follow, index, a.introMode),
+                ...introOn(items, follow, index, a.introMode, a.intro),
                 ...(a.ends ? { ends: loose(a.ends, "Fim") } : {}),
                 ...(a.starts ? { starts: loose(a.starts, "Início") } : {}),
                 style: style(a.style),
@@ -820,8 +827,9 @@ const OPS = {
                 // sent before Rodada D4; a playback now goes to the audio channel).
                 audio: text(a.audio, "Áudio", { max: MAX_URL }) || null,
                 follow,
-                // How far each slide's activity was revealed (content.reveal).
-                revealed: {},
+                // How far each slide's activity was revealed (content.reveal):
+                // nothing, but for an item put back (restore.js).
+                revealed: revealedFor(a.revealed, items),
                 startedAt: now,
             },
             fade: exitFade(a.fade, now),
@@ -841,7 +849,7 @@ const OPS = {
         if (a.audio !== undefined) next.audio = text(a.audio, "Áudio", { max: MAX_URL }) || null;
         for (const [k, w] of [["ends", "Fim"], ["starts", "Início"]]) if (a[k] !== undefined) { delete next[k]; if (a[k]) next[k] = loose(a[k], w); }
         next.index = clampIndex(a.index ?? current.index, next.slides.length);
-        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides);
+        if (a.slides !== undefined && current.revealed) next.revealed = revealedFor(current.revealed, next.slides, a.from);
         // New marks (the song saved while on air): a follow still running keeps
         // its clock and offset; one the song no longer has goes.
         if (a.follow !== undefined) {
@@ -1163,7 +1171,7 @@ const OPS = {
         const c = need(s.communication, "em exibição");
         if (!c.playlist || Number(fromIndex) !== c.playlistIndex) return null;
         const i = (c.playlistIndex + 1) % c.playlist.length;
-        return { communication: { ...c, item: c.playlist[i], playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
+        return { communication: { item: c.playlist[i], playlist: c.playlist, playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
     },
     "communication.clear": (s, a, now) => (s.communication ? { ...remember(s, now, "communication"), communication: null, fade: exitFade(a.fade, now) } : null),
     // Limpar texto (C): the timer, the aviso and the text go in ONE change, so
@@ -1305,10 +1313,11 @@ export function applyOp(state, op, args = {}, now = Date.now()) {
 // A document read back from disk after a restart: same content, screen
 // black (nothing reappears on the projector by itself), playback paused
 // where the last command left it (how far it played after that is unknown),
-// and the screens unlocked (a lock is for the session it was set in).
+// the screens unlocked (a lock is for the session it was set in) and the
+// Aviso rápido gone (it came back over the next service's first song).
 // `afterCrash` (owner 2026-10-20: KERYX died minutes ago, mid-service; main
 // decides it, electron/runMarker.cjs): the screen stays as the audience saw
-// it and the lock holds; playback is still paused.
+// it, the lock holds and the Aviso rápido is still on; playback is still paused.
 export function restoreState(saved, now = Date.now(), { afterCrash = false } = {}) {
     const base = emptyState(now);
     if (!isPlainObject(saved) || saved.version !== LIVE_VERSION || !Number.isInteger(saved.rev)) return base;
@@ -1330,7 +1339,7 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         tool: layer(saved.tool),
         communication: layer(saved.communication),
         overlays: Array.isArray(saved.overlays) ? saved.overlays.filter(isPlainObject) : [],
-        alert: layer(saved.alert),
+        alert: afterCrash ? layer(saved.alert) : null,
         logo: { ...base.logo, ...(layer(saved.logo) || {}) },
         ...restoreIdle(saved),
         hiddenLayers: hiddenOf(saved.hiddenLayers),
@@ -1376,6 +1385,10 @@ export function mainLayer(state) {
     for (const key of ["tool", "communication", "media", "content"]) if (state[key]) return key;
     return "none";
 }
+
+// When a layer went on air, on the clock as it is now: the computer's may have
+// been put right since (`moved`, electron/liveClock.cjs).
+export const airedAt = (l) => (l?.startedAt ?? l?.shownAt ?? l?.since ?? 0) + (l?.moved || 0);
 
 // Seconds into the media at time `now`.
 export function livePosition(playback, now) {

@@ -11,7 +11,7 @@ import { singerOf, PEDIDO_MAX } from "@/lib/console/pedidos";
 const SINGER_MAX = PEDIDO_MAX.singer;
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
-import { takeOutManyQuestion } from "@/lib/console/bulkDelete";
+import { takeOutManyQuestion, takenOutSay } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { useContextMenu } from "./ContextMenu";
 import useKeepInView from "./useKeepInView";
@@ -20,6 +20,7 @@ import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import Icon from "./Icon";
 import { plan, clockAt, span, total, isSection, typeIcon, typeLabel } from "@/lib/console/setlist";
 import { moveTo, moveManyTo } from "@/lib/console/dropOrder";
+import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 import useSortable from "./useSortable";
 import useRowStep from "./useRowStep";
 import { menuItem } from "@/lib/console/menuLabels";
@@ -163,8 +164,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
         if (!(await ask(takeOutManyQuestion(rows.map((it) => it.title || typeLabel(it.type)))))) return;
         try {
             const failed = await takeOutMany(rows);
-            ms.clear();
-            onSay?.(`${rows.length - failed} ${rows.length - failed === 1 ? "item tirado" : "itens tirados"} da setlist.`);
+            if (!failed) ms.clear();
+            onSay?.(takenOutSay(rows.length, failed));
         } catch (err) { onSay?.(err?.message || "Não foi possível tirar os itens."); }
     };
     // Quem canta (owner 2026-11-10): who sings an item is the item's own
@@ -203,7 +204,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // slot shows where the item lands and the rows around it make room — a
     // Setlist row moved, or a song from the Biblioteca (a stage, taken at
     // the drop) added there (useSortable; dropOrder.js, tested).
-    const renumber = (next) => Promise.all(next.map((x, i) => (x.order !== i ? keryx.entities.ServiceItem.update(x.id, { order: i }) : null)));
+    const renumber = (next) => savePlaces(keryx.entities.ServiceItem, placesOf(next)).catch((err) => onSay?.(err?.message || "Não foi possível salvar a ordem."));
     const reorder = (from, over) => renumber(moveTo(items, from, over));
     // Rodada O2: a marked row grabbed with others marked takes them all, in
     // the list's order (a section never goes with them: it is not marked).
