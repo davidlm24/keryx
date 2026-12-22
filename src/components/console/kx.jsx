@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Icon from "./Icon";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { tabStep, tabStop } from "@/lib/console/tablist";
@@ -269,6 +270,14 @@ export function NumBox({ value, onChange, min, max, step = 1, unit = "", label, 
             {unit && <span className="kx-num-u" aria-hidden="true">{unit}</span>}
         </span>
     );
+}
+
+// The number being typed in a NumBox counts now: for what is done without
+// leaving the field (Ctrl+S; a press on a canvas, which keeps the focus where
+// it is), that would go on with the number from before.
+export function settleNumBox() {
+    const el = document.activeElement;
+    if (el?.closest?.(".kx-num")) flushSync(() => el.blur());
 }
 
 // A plain number field (no − and +) that can be emptied to type another

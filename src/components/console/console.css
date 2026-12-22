@@ -2594,8 +2594,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .tb-box:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 3px; }
 .console .le-guide.x { top: 0; bottom: 0; width: 1px; } .console .le-guide.y { left: 0; right: 0; height: 1px; }
 .console .le-types { max-height: 320px; }
-.console .le-nums label { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--fg-3); }
+.console .le-side { display: inline-grid; grid-template-columns: 8px auto; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .le-num { width: 58px; }
+/* The four boxes of an element the same width, whatever their limits. */
+.console .le-side .kx-num input { width: 40px; }
 .console .le-range { flex: 1 1 80px; min-width: 60px; }
 /* Every settings slider (Escurecer, the generators, the Editor de temas and
    de telas, Igreja's logo) is the player's volume: a white dot on a thin
