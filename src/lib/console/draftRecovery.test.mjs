@@ -108,3 +108,16 @@ test("every page with an unsaved guard keeps a draft", () => {
     assert.ok(guarded.length >= 7, "the guard was renamed: this test sees no page");
     assert.deepEqual(guarded.filter(([name, code]) => !COVERED[name] && !/useDraft(Recovery|Question)\(/.test(code)).map(([name]) => name), []);
 });
+
+// Salvar reads the row and may ask or wait for a file: a second Ctrl+S meanwhile
+// made the row twice, or asked about the page's own save (DEZ-159, DEZ-279).
+test("every Salvar of an editor goes one at a time, over the row read again", () => {
+    const src = fileURLToPath(new URL("../../components", import.meta.url));
+    const read = (name) => fs.readFileSync(path.join(src, name), "utf8");
+    for (const name of ["console/NoticeEditor.jsx", "console/MaterialView.jsx", "console/SongEditor.jsx", "editor/ThemeEditor.jsx", "editor/ScreenEditor.jsx"]) assert.match(read(name), /saving\.current\) return|saving\.current \|\|/, name);
+    // Editar vídeo's two pages: the file's and the YouTube link's.
+    const media = read("console/MediaEditor.jsx");
+    assert.equal(media.match(/saving\.current\) return/g)?.length, 2);
+    assert.equal(media.match(/=> mediaChanges\(|await mediaChanges\(/g)?.length, 2);
+    assert.doesNotMatch(media, /entities\.Media\.update\(/);
+});

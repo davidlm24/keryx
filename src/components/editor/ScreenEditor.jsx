@@ -164,6 +164,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // one-question guard; a host without one (null) gets the two-step toast.
     const askCtx = useContext(ConfirmContext);
     const [busy, setBusy] = useState(false);
+    const saving = useRef(false);
     const [source, setSource] = useState("auto"); // SOURCES: "sample" | "idle" | "tool" | "video" | "auto"
     const [pickImage, setPickImage] = useState(false);
     // The middle column's two halves (Rodada C, fase d2): the drawing, and
@@ -262,15 +263,19 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
     // Save: the design on THIS screen's OutputPref (layout_id cleared — the
     // old pointer migrates into the row the first time it is saved).
     const save = async () => {
-        // Nothing changed: nothing written (opening the Editor never freezes a copy).
-        if (!draft || (!dirty && !copies.running())) return null;
+        // Nothing changed: nothing written (opening the Editor never freezes a
+        // copy). The drawing as it is now, not of the last render: a copy may
+        // have ended while leaving was asking. One save at a time: a second
+        // Ctrl+S while a file is copied made the screen's row twice.
+        if (!draft || saving.current || (sameJson(designFields(latest.current), designFields(saved)) && !copies.running())) return null;
+        saving.current = true;
         setBusy(true);
         try {
-            if (!(await copies.settle("a tela é salva"))) { setBusy(false); return null; }
+            if (!(await copies.settle("a tela é salva"))) return null;
             const drawn = latest.current;
             const fields = { design: designRow(drawn), layout_id: "" };
             const [had = null] = await keryx.entities.OutputPref.filter({ screen_path: path });
-            if (askCtx && !sameJson(had?.design || null, stored.current) && !(await askCtx(movedQuestion("O desenho", name)))) { setBusy(false); return null; }
+            if (askCtx && !sameJson(had?.design || null, stored.current) && !(await askCtx(movedQuestion("O desenho", name)))) return null;
             const next = had ? await keryx.entities.OutputPref.update(had.id, fields) : await keryx.entities.OutputPref.create({ screen_path: path, ...fields });
             stored.current = next.design || null;
             forget();
@@ -278,11 +283,9 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             history.reset();
             setOwn(true);
             say(`${name} salva. A janela e as telas na rede já mudaram.`);
-            setBusy(false);
             return next;
-        } catch (err) { say(err?.message || "Não foi possível salvar."); }
-        setBusy(false);
-        return null;
+        } catch (err) { say(err?.message || "Não foi possível salvar."); return null; }
+        finally { saving.current = false; setBusy(false); }
     };
     // Voltar à página padrão: the design goes, the page draws itself again
     // and the canvas starts over from its ready design.
@@ -298,17 +301,18 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
             say(`${name} voltou à página padrão.`);
         } catch (err) { say(err?.message || "Não foi possível."); }
     };
+    const leaving = () => (copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas.`);
     // The guard is the one question (Rodada C), in the console's window and
     // in a detached /Janela; with no provider, the two-step toast.
     const askDiscard = async () => {
-        if (!dirty) return true;
-        if (askCtx) return askCtx({ title: "Descartar as mudanças?", text: `O desenho de ${name} tem mudanças não salvas.`, ok: "Descartar" });
+        if (!dirty && !copies.running()) return true;
+        if (askCtx) return askCtx({ title: "Descartar as mudanças?", text: leaving(), ok: "Descartar" });
         return false;
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }
         if (askCtx && (dirty || copies.running())) {
-            const a = await askCtx(unsavedQuestion(copies.running() ? `Um arquivo do desenho de ${name} ainda está sendo copiado.` : `O desenho de ${name} tem mudanças não salvas.`));
+            const a = await askCtx(unsavedQuestion(leaving()));
             if (!a || (a === "save" && !(await save()))) return;
         }
         forget();
@@ -434,7 +438,7 @@ function OutputScreenEditor({ say, live: liveState, screenPath, media = [], them
         if (libScrim) { if (!escRef && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); libScrim.click(); } return; }
         if (document.querySelector(".console .ctx-scrim, .console .confirm-scrim")) return;
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft && dirty) save(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); save(); return; }
         const hk = draft ? historyKey(e, hasOwnUndo(e.target)) : null;
         if (hk) { e.preventDefault(); e.stopPropagation(); setConfirm(null); history[hk](); return; }
         if (e.key === "Escape") {

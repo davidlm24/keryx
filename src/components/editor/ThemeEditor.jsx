@@ -101,6 +101,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     const askCtx = useContext(ConfirmContext);
     const churchFonts = useChurchFonts();
     const [busy, setBusy] = useState(false);
+    const saving = useRef(false);
     // What is being dragged: "move" (the box), "width" (its handles),
     // "margin" (the safe area's corners), or false.
     const [dragging, setDragging] = useState(false);
@@ -168,6 +169,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         const name = (draft.name || "").trim();
         const data = { ...draft, name };
         if (!bgSpec(data)) { say(NEEDS_BG); chooseBg(); return null; }
+        // One save at a time: a held Ctrl+S made a new theme twice.
+        if (saving.current) return null;
+        saving.current = true;
         setBusy(true);
         try {
             const rows = keryx.entities.ProjectionTheme;
@@ -180,7 +184,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                 overwrite: () => ask(movedQuestion("O tema", themeName(saved))),
                 recreate: () => ask(goneQuestion("O tema", themeName(saved), "Os cultos que usavam o tema excluído continuam sem ele.")),
             });
-            if (!row) { setBusy(false); return null; }
+            if (!row) return null;
             forget();
             savedId.current = row.id;
             rowRef.current = row;
@@ -193,11 +197,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
             history.reset(next);
             say("Tema salvo. O que já está no ar não muda; o próximo envio sai com ele.");
             onSaved?.(row);
-            setBusy(false);
             return row;
-        } catch (err) { say(err?.message || "Não foi possível salvar o tema."); }
-        setBusy(false);
-        return null;
+        } catch (err) { say(err?.message || "Não foi possível salvar o tema."); return null; }
+        finally { saving.current = false; setBusy(false); }
     };
     // The guard is the one question (Rodada C, ConfirmDialog), in the
     // console's window and in a detached /Janela alike; with no provider the
