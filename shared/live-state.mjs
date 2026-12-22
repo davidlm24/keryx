@@ -609,6 +609,13 @@ function leave(s, layers, ms, now) {
     return leaving.length ? { leaving: [...(s.leaving || []), ...leaving] } : {};
 }
 
+// How long a sound that ends falls: a Fim's own fade (`soundFade`, up to
+// 10 s; the screens' `fade` is at most 3), else `ms` (none: a cut).
+const soundMs = (a, ms) => (a.soundFade == null ? ms : ranged(a.soundFade, [0, 1e4], "Fim"));
+// The current track of a list leaving under `next` (the same file starting
+// again has one player: nothing leaves).
+const leaveTrack = (s, layer, next, ms, now) => (next.url === s[layer].url ? {} : leave(s, [layer], ms, now));
+
 // One sound at a time (SOUND_MODES): `item` starts on `layer`, so every
 // layer that can be heard gives way — another layer goes (the media layer
 // into the history, like any change of the projector), the same layer is
@@ -933,7 +940,8 @@ const OPS = {
         if (!media.playlist || Number(fromIndex) !== media.playlistIndex || !refusedHere(media, a)) return null;
         const i = (media.playlistIndex + 1) % media.playlist.length;
         // Back to the first: the list went past its last item (ended).
-        return { media: listItem(media, i, now), fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
+        const next = listItem(media, i, now);
+        return { ...leaveTrack(s, "media", next, soundMs(a), now), media: next, fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
     },
     // Parar in the player: `fade` as Esc's (Ao tirar do ar, Rodada G3); a
     // single video that ends by itself is cleared by the projector with the
@@ -941,7 +949,7 @@ const OPS = {
     // Setlist automática's "it ended", never Parar's). A YouTube link the
     // player refused leaves the same way, with `refused` (its code) and
     // `url`: the screens show what is under it, never YouTube's error page.
-    "media.clear": (s, a, now) => (s.media && refusedHere(s.media, a) ? { ...remember(s, now, "media"), media: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("media", s.media, now) : {}), ...refusedPatch("media", s.media, a, now) } : null),
+    "media.clear": (s, a, now) => (s.media && refusedHere(s.media, a) ? { ...remember(s, now, "media"), ...leave(s, ["media"], soundMs(a), now), media: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("media", s.media, now) : {}), ...refusedPatch("media", s.media, a, now) } : null),
 
     // The video channel: video screens and tablets (VideoProjection). It does
     // not cover the main projector.
@@ -949,7 +957,7 @@ const OPS = {
         const video = { ...mediaItem(a), shownAt: now, playback: playbackFor(a, now) };
         return { ...hush(s, "video", video, a.transition, now), video, fade: exitFade(a.fade, now) };
     },
-    "video.clear": (s, a, now) => (s.video && refusedHere(s.video, a) ? { video: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("video", s.video, now) : {}), ...refusedPatch("video", s.video, a, now) } : null),
+    "video.clear": (s, a, now) => (s.video && refusedHere(s.video, a) ? { ...leave(s, ["video"], soundMs(a), now), video: null, fade: exitFade(a.fade, now), ...(a.ended === true ? endedMark("video", s.video, now) : {}), ...refusedPatch("video", s.video, a, now) } : null),
 
     // The audio channel (see emptyState): one file or a list, a video file
     // used for its sound included. `position`, `paused`, `fadeIn`: where and
@@ -965,13 +973,15 @@ const OPS = {
         const audio = { ...items[i], playlist: items, playlistIndex: i, shownAt: now, playback: playbackFor(a, now) };
         return startAudio(s, audio, a, now);
     },
-    "audio.advance": (s, { fromIndex }, now) => {
+    "audio.advance": (s, a, now) => {
         const audio = need(s.audio, "tocando");
-        if (!audio.playlist || Number(fromIndex) !== audio.playlistIndex) return null;
+        if (!audio.playlist || Number(a.fromIndex) !== audio.playlistIndex) return null;
+        const ms = soundMs(a);
         const i = audio.playlistIndex + 1;
         // The end of the list: it stops there (music does not wrap by itself).
-        if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, null) }, ...endedMark("audio", audio, now) };
-        return { audio: listItem(audio, i, now) };
+        if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, ms ? { at: now, ms, from: playbackGain(audio.playback, now), to: 0 } : null) }, ...endedMark("audio", audio, now) };
+        const next = listItem(audio, i, now);
+        return { ...leaveTrack(s, "audio", next, ms, now), audio: next };
     },
     // A single audio file played out (the projector reports it; several
     // reports of the same end change nothing). It keeps its place, as
@@ -983,7 +993,7 @@ const OPS = {
         return endedMark("audio", audio, now);
     },
     // Parar: the music stops, fading out over `fade` ms (live.leaving).
-    "audio.clear": (s, a, now) => (s.audio ? { audio: null, ...leave(s, ["audio"], exitFade(a.fade, now)?.ms, now) } : null),
+    "audio.clear": (s, a, now) => (s.audio ? { audio: null, ...leave(s, ["audio"], soundMs(a, exitFade(a.fade, now)?.ms), now) } : null),
 
     // "Tirar o vídeo · o som continua" (the player, as in Holyrics): the
     // video on the projector leaves the screen and its sound carries on in
@@ -1035,8 +1045,7 @@ const OPS = {
         if (i === current.playlistIndex) return null;
         const t = soundTransition(transition);
         const next = listItem(current, i, now);
-        const fades = t?.mode === "fade" && next.url !== current.url;
-        return { ...(fades ? leave(s, [layer], t.ms, now) : {}), [layer]: next };
+        return { ...leaveTrack(s, layer, next, t?.mode === "fade" && t.ms, now), [layer]: next };
     },
 
     // `fade` (ms, Ao pausar o som, Rodada G3): pause brings the volume down
@@ -1221,7 +1230,7 @@ const OPS = {
         // (A tool may stand on a Fundo of its own.)
         const fundo = !(url && s.tool) && s.defaultBackground && !layerLocked(s, "background") ? { background: { ...s.defaultBackground }, ...without(s, "background") } : {};
         const fade = exitFade(a.fade, now);
-        const sound = a.soundFade == null ? fade?.ms : ranged(a.soundFade, [0, 1e4], "Fim");
+        const sound = soundMs(a, fade?.ms);
         // The song's own fade (soundFade, the Fim) takes the video channel and
         // the media layer too when one of them plays it (owner 2026-11-14: a
         // song played from a video cut or took Tirar's fade instead).

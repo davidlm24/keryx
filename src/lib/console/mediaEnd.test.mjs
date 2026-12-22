@@ -126,14 +126,49 @@ test("a song's Fim holds when its text leaves the screens and the playback goes 
     assert.deepEqual([two({ url, title: "Outra" })?.at, two({ url, title: "Inteira" })], [150, null]);
 });
 
+// The page promises "sai do ar em Fim + fade", up to 10 s; the exit fade of
+// the screens stops at 3.
+test("the sound falls over the whole fade marked, in every layer and list (DEZ-433)", () => {
+    const end = { at: 200, fade: 8 };
+    const now = T0 + 200_000;
+    const v = { kind: "video", url: "keryx-media://v.mp4" };
+    const a = { kind: "audio", url: "keryx-media://a.mp3" };
+    const other = (k) => ({ kind: k, url: "keryx-media://outro" });
+    const ended = (layer, show, fade = end.fade) => {
+        const live = applyOp(emptyState(T0), show[0], show[1], T0);
+        return endOps({ layer, end: { ...end, fade }, item: live[layer] }).reduce((s, [op, args]) => applyOp(s, op, args, now), live);
+    };
+    const falls = (s) => (s.leaving || []).map((e) => [e.layer, e.item.url, e.until - e.at]);
+    for (const [layer, op, item] of [["audio", "audio.show", a], ["video", "video.show", v], ["media", "media.show", v]]) {
+        const s = ended(layer, [op, item]);
+        assert.equal(s[layer], null);
+        assert.equal(s.ended.layer, layer);
+        assert.deepEqual(falls(s), [[layer, item.url, 8000]], op);
+        assert.deepEqual(falls(ended(layer, [op, item], 0)), [], `${op}: Corte`);
+    }
+    // A list goes on: the one that ends falls under the next.
+    for (const [layer, op, item] of [["audio", "audio.playlist", a], ["media", "media.playlist", v]]) {
+        const s = ended(layer, [op, { items: [item, other(item.kind)] }]);
+        assert.equal(s[layer].playlistIndex, 1);
+        assert.deepEqual(falls(s), [[layer, item.url, 8000]], op);
+        assert.deepEqual(falls(ended(layer, [op, { items: [item, item] }])), [], "the same file starting again has one player");
+    }
+    // The last of an audio list stops there, falling over its fade too.
+    const last = ended("audio", ["audio.playlist", { items: [other("audio"), a], index: 1 }]);
+    assert.deepEqual([last.audio.playback.paused, last.audio.playback.position, last.ended.layer], [true, 200, "audio"]);
+    assert.deepEqual(last.audio.playback.ramp, { at: now, ms: 8000, from: 1, to: 0 });
+    assert.equal(ended("audio", ["audio.playlist", { items: [a] }], 0).audio.playback.ramp, undefined);
+});
+
 test("the ops: a single file leaves with its fade and ended, a list goes on", () => {
     const end = { at: 200, fade: 2 };
-    assert.deepEqual(endOps({ layer: "media", end, item: {} }), [["media.clear", { fade: 2000, ended: true }]]);
-    assert.deepEqual(endOps({ layer: "media", end, item: { playlist: [1, 2], playlistIndex: 1 } }), [["media.advance", { fromIndex: 1, fade: 2000 }]]);
-    assert.deepEqual(endOps({ layer: "video", end, item: {} }), [["video.clear", { fade: 2000, ended: true }]]);
-    assert.deepEqual(endOps({ layer: "audio", end, item: { url: "u" } }), [["audio.ended", { url: "u" }], ["audio.clear", { fade: 2000 }]]);
-    assert.deepEqual(endOps({ layer: "audio", end, item: { playlist: [1], playlistIndex: 0 } }), [["audio.advance", { fromIndex: 0 }]]);
-    assert.deepEqual(endOps({ layer: "video", end: { at: 1, fade: 0 }, item: {} }), [["video.clear", { fade: 0, ended: true }]], "Corte");
+    assert.deepEqual(endOps({ layer: "media", end, item: {} }), [["media.clear", { fade: 2000, soundFade: 2000, ended: true }]]);
+    assert.deepEqual(endOps({ layer: "media", end, item: { playlist: [1, 2], playlistIndex: 1 } }), [["media.advance", { fromIndex: 1, fade: 2000, soundFade: 2000 }]]);
+    assert.deepEqual(endOps({ layer: "video", end, item: {} }), [["video.clear", { fade: 2000, soundFade: 2000, ended: true }]]);
+    assert.deepEqual(endOps({ layer: "audio", end, item: { url: "u" } }), [["audio.ended", { url: "u" }], ["audio.clear", { soundFade: 2000 }]]);
+    assert.deepEqual(endOps({ layer: "audio", end, item: { playlist: [1], playlistIndex: 0 } }), [["audio.advance", { fromIndex: 0, soundFade: 2000 }]]);
+    assert.equal(endOps({ layer: "video", end: { at: 200, fade: 8 }, item: {} })[0][1].fade, 3000, "the screens' own fade is at most 3 s");
+    assert.deepEqual(endOps({ layer: "video", end: { at: 1, fade: 0 }, item: {} }), [["video.clear", { fade: 0, soundFade: 0, ended: true }]], "Corte");
 });
 
 test("the player's bar ends at the file's end", () => {

@@ -12,7 +12,7 @@
 // url ends where the song says. Pure and console only: the live state and the
 // outputs know nothing of it (the outputs' bundle stays as it was); the
 // watcher is useMediaEnds.
-import { livePosition } from "../../../shared/live-state.mjs";
+import { livePosition, EXIT_FADE_MS } from "../../../shared/live-state.mjs";
 import { filesOfMedia } from "./mediaTakes.js";
 import { songEnd } from "./content.js";
 import { crossedAway } from "./songEnd.js";
@@ -128,13 +128,16 @@ export function createEndWatch() {
 
 // The ops that end it, in order: a list goes on to its next item (as at the
 // file's natural end), a single file leaves with its fade and `ended` (the
-// audio channel's clear has none, so `audio.ended` marks it first).
+// audio channel's clear has none, so `audio.ended` marks it first). The sound
+// falls over the whole fade marked (`soundFade`, up to 10 s as the song's
+// Fim; audit DEZ-433); the screens' own `fade` is at most 3 s.
 export function endOps(e) {
-    const fade = Math.round(e.end.fade * 1000);
+    const soundFade = Math.round(e.end.fade * 1000);
+    const fades = { fade: Math.min(EXIT_FADE_MS[1], soundFade), soundFade };
     const { layer, item } = e;
-    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, fade }]] : [["media.clear", { fade, ended: true }]];
-    if (layer === "video") return [["video.clear", { fade, ended: true }]];
-    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex }]] : [["audio.ended", { url: item.url }], ["audio.clear", { fade }]];
+    if (layer === "media") return item.playlist ? [["media.advance", { fromIndex: item.playlistIndex, ...fades }]] : [["media.clear", { ...fades, ended: true }]];
+    if (layer === "video") return [["video.clear", { ...fades, ended: true }]];
+    return item.playlist ? [["audio.advance", { fromIndex: item.playlistIndex, soundFade }]] : [["audio.ended", { url: item.url }], ["audio.clear", { soundFade }]];
 }
 
 // The file's length on the player's bar: its end, when it has one.
