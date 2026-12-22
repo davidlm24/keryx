@@ -416,3 +416,33 @@ test("Realtime: a request that changed (a file attached to it) asks for its file
     assert.equal(ran, before + 1);
     inbox.stop();
 });
+
+// PERF-010: supabase-js (65 modules, a quarter of a second of main) was loaded
+// at every opening, before the projector's window, with or without the GERAR.
+test("supabase-js is loaded only when the GERAR's Realtime is first followed", async () => {
+    const Module = require("node:module");
+    const { supabaseRealtime } = require("./gerarInbox.cjs");
+    const load = Module._load;
+    const channel = { on: () => channel, subscribe: () => channel };
+    const client = { realtime: { setAuth: async () => {} }, channel: () => channel, removeChannel() {} };
+    const made = [];
+    let loads = 0;
+    Module._load = function (name, ...rest) {
+        if (name !== "@supabase/supabase-js") return load.call(this, name, ...rest);
+        loads += 1;
+        return { createClient: (...args) => { made.push(args.slice(0, 2)); return client; } };
+    };
+    try {
+        const realtime = supabaseRealtime({ config: { url: "https://gerar.test", anonKey: "anon" }, link: { token: async () => "t" } });
+        await realtime.reauth();
+        assert.equal(loads, 0, "opening KERYX, or a church with no GERAR");
+        await realtime.subscribe(() => {});
+        await realtime.subscribe(() => {});
+        assert.deepEqual(made, [["https://gerar.test", "anon"]], "one client");
+        assert.equal(loads, 1);
+    } finally {
+        Module._load = load;
+    }
+    const main = require("node:fs").readFileSync(require("node:path").join(__dirname, "main.cjs"), "utf8");
+    assert.doesNotMatch(main, /@supabase\//, "main never loads it by itself");
+});

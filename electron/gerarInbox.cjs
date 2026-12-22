@@ -361,7 +361,9 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
 
 // The GERAR's Realtime through supabase-js, only as transport: the session
 // is gerarLink's (its access token, renewed there), never supabase-js's.
-function supabaseRealtime({ config, link, createClient }) {
+// The library is loaded with the first subscription, never as KERYX opens: it
+// holds main for a quarter of a second, and most churches have no GERAR.
+function supabaseRealtime({ config, link, createClient = (...args) => require("@supabase/supabase-js").createClient(...args) }) {
     let client = null;
     return {
         async subscribe(onChange) {

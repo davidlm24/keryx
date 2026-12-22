@@ -1026,7 +1026,7 @@ app.whenReady().then(async () => {
         deliver: gerarDeliver,
         files: gerarFiles,
         settings,
-        realtime: gerarSettingsConfig.configured ? supabaseRealtime({ config: gerarSettingsConfig, link: gerar, createClient: require("@supabase/supabase-js").createClient }) : null,
+        realtime: gerarSettingsConfig.configured ? supabaseRealtime({ config: gerarSettingsConfig, link: gerar }) : null,
         log: (m) => logger.warn(m),
     });
     gerar.setCatchUp(() => (gerarInbox.running() ? gerarInbox.pass() : null));
