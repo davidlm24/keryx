@@ -59,6 +59,9 @@ test("keyChords: the chords of the song's key, for the editor's chips", () => {
     assert.deepEqual(keyChords("Bb"), ["Bb", "Cm", "Dm", "Eb", "F", "Gm"]);
     assert.deepEqual(keyChords("Dm"), ["Dm", "F", "Gm", "Am", "Bb", "C"]);
     assert.deepEqual(keyChords("F#m"), ["F#m", "A", "Bm", "C#m", "D", "E"]);
+    assert.deepEqual(keyChords("Dó"), ["C", "Dm", "Em", "F", "G", "Am"], "Dó is not D (audit DEZ-313)");
+    assert.deepEqual(keyChords("Sol menor"), ["Gm", "Bb", "Cm", "Dm", "Eb", "F"]);
+    assert.deepEqual(keyChords("Casa"), []);
     assert.deepEqual(keyChords("Cmaj7"), ["C", "Dm", "Em", "F", "G", "Am"], "maj is not minor");
     assert.deepEqual(keyChords(""), []);
     assert.deepEqual(keyChords("Verso"), []);

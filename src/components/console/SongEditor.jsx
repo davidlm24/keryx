@@ -16,7 +16,7 @@ import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
 import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
-import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeChord } from "@/lib/chords";
+import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
 import { keyChords } from "@/lib/cifra";
 import { parseSongText } from "@/lib/songFormats/text";
 import { withoutPartRows } from "@/lib/songParts";
@@ -237,14 +237,17 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setTimeout(() => { if (el) { el.focus(); el.setSelectionRange(p, p); } }, 0);
     };
     // Tom − / +: the whole song a semitone down or up (the chords in the
-    // lyrics, the old chords block and the key).
+    // lyrics, the old chords block and the key, which says how they are
+    // spelled). A Tom that is not a key stays, and the toast says so.
     const transpose = (steps) => {
-        const lyrics = transposeInline(song.lyrics || "", steps);
-        const chords = transposeChords(song.chords || "", steps);
-        const key = song.song_key ? transposeChord(song.song_key.trim(), steps) : "";
-        if (lyrics === (song.lyrics || "") && chords === (song.chords || "") && !key) { c.say("Sem acordes para transpor: escreva-os na letra, [G]Deus é fiel."); return; }
+        const tom = String(song.song_key || "").trim();
+        const lyrics = transposeInline(song.lyrics || "", steps, tom);
+        const chords = transposeChords(song.chords || "", steps, tom);
+        const key = transposeKey(tom, steps);
+        if (lyrics === (song.lyrics || "") && chords === (song.chords || "") && !readKey(tom)) { c.say("Sem acordes para transpor: escreva-os na letra, [G]Deus é fiel."); return; }
         set({ lyrics, chords, song_key: key });
         setResplit(true);
+        if (tom && key === tom) c.say(`O Tom “${tom}” não mudou: escreva como G, Am ou Sol.`);
     };
 
     // One rendered state, every thumbnail points at its slide (frameState:

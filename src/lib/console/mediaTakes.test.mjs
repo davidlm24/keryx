@@ -69,7 +69,8 @@ test("the distance between two keys, the short way round", () => {
     assert.equal(semitonesBetween("Em", "F#m"), 2, "a minor key by its root");
     assert.equal(semitonesBetween("Bb", "C"), 2);
     assert.equal(semitonesBetween("", "A"), null);
-    assert.equal(semitonesBetween("G", "Sol"), null);
+    assert.equal(semitonesBetween("Sol", "A"), 2, "Dó Ré Mi are keys too (audit DEZ-313)");
+    assert.equal(semitonesBetween("G", "Verso"), null);
 });
 
 test("the Palco gets the take's key and the chords transposed; slides and marks stay", () => {
@@ -85,9 +86,14 @@ test("the Palco gets the take's key and the chords transposed; slides and marks 
     // A song with no key of its own: only the take's key is shown.
     const noKey = { stage: { song_key: "", chords: "G  D" } };
     assert.deepEqual(contentInKey(noKey, "A").stage, { song_key: "A", chords: "G  D" });
-    // A key the song writes in words is left alone.
-    const odd = { stage: { song_key: "Sol", chords: "G" } };
+    // A key written as Dó Ré Mi moves with the chords; what is not a key is left alone.
+    assert.deepEqual(contentInKey({ stage: { song_key: "Sol", chords: "G  C" } }, "A").stage, { song_key: "Lá", chords: "A  D" });
+    const odd = { stage: { song_key: "Verso", chords: "G" } };
     assert.equal(contentInKey(odd, "A"), odd);
+    // Flats and sharps are the take's key's, and its own spelling wins.
+    assert.deepEqual(contentInKey(content, "F").stage.chordedSlides, ["[F]Santo [C/E]pra sempre", null]);
+    assert.equal(contentInKey(content, "F").stage.chords, "F  C  Dm  Bb");
+    assert.deepEqual(["C#", "Db"].map((k) => contentInKey({ stage: { song_key: "C", chords: "C  F  Am" } }, k).stage), [{ song_key: "C#", chords: "C#  F#  A#m" }, { song_key: "Db", chords: "Db  Gb  Bbm" }]);
 });
 
 test("a song plays the take's file, and knows its key", () => {

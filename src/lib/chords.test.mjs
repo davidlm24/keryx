@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isChordToken, isChordLine, hasInlineChords, stripLine, stripChords, transposeChord, transposeInline, transposeLine, transposeChords, parseChordLine } from "./chords.js";
+import { isChordToken, isChordLine, hasInlineChords, stripLine, stripChords, transposeInline, transposeChords, transposeKey, readKey, parseChordLine } from "./chords.js";
 
 test("chord tokens: real chords in, markers and words out", () => {
     for (const ok of ["G", "Am", "Am7", "A7", "G/B", "D/F#", "C#m", "Bb", "F#m7", "C7(9)", "Am7(b5)", "Gsus4", "Dsus", "Dadd9", "E7M", "Cº", "C°", "Em"]) {
@@ -42,18 +42,59 @@ test("stripping: chords out, markers and literal brackets stay", () => {
 });
 
 test("transpose: inline brackets only; slash chords; words untouched", () => {
-    assert.equal(transposeChord("G/B", 2), "A/C#", "root AND bass move");
-    assert.equal(transposeInline("[G]Deus é [D/F#]fiel", 1), "[G#]Deus é [D#/G]fiel");
+    assert.equal(transposeChords("G/B", 2), "A/C#", "root AND bass move");
+    assert.equal(transposeInline("[G]Deus é [D/F#]fiel", 1), "[Ab]Deus é [Eb/G]fiel");
     assert.equal(transposeInline("[Final]\n[G]fim", 2), "[Final]\n[A]fim", "[Final] is not a chord (the old regex corrupted it to [Ginal])");
-    assert.equal(transposeLine("Deus é fiel", 2), "Deus é fiel", "a lyric line in a legacy block is untouched (old bug: Deus -> Eeus)");
-    assert.equal(transposeLine("G  D  Em  C", 2), "A  E  F#m  D");
+    assert.equal(transposeChords("Deus é fiel", 2), "Deus é fiel", "a lyric line in a legacy block is untouched (old bug: Deus -> Eeus)");
+    assert.equal(transposeChords("G  D  Em  C", 2), "A  E  F#m  D");
     assert.equal(transposeChords("G  D\nDeus é fiel", 2), "A  E\nDeus é fiel");
     // Only notes move: an extension after the slash stays, the bass after it goes.
-    assert.equal(transposeChord("D7/9/F#", 2), "E7/9/G#");
-    assert.equal(transposeChord("E7/9/G#", -2), "D7/9/F#");
+    assert.equal(transposeChords("D7/9/F#", 2), "E7/9/G#");
+    assert.equal(transposeChords("E7/9/G#", -2), "D7/9/F#");
     assert.equal(transposeInline("[G]San[C7+]to [D7/9]é", 2), "[A]San[D7+]to [E7/9]é");
-    assert.equal(transposeLine("(G  D  Em) 2x", 2), "(A  E  F#m) 2x");
-    for (const c of BRAZILIAN) assert.equal(transposeChord(transposeChord(c, 2), -2), c.replace("Bb", "A#"), `${c} and back`);
+    assert.equal(transposeChords("(G  D  Em) 2x", 2), "(A  E  F#m) 2x");
+    for (const c of BRAZILIAN) assert.equal(transposeChords(transposeChords(c, 2, "D"), -2, "E"), c, `${c} and back`);
+});
+
+// Audit DEZ-313: the new key decides the spelling, not the old chord's own
+// accidental (G down to F gave A#, and a Tom "Sol" stayed behind).
+test("transpose: flats and sharps are the new key's", () => {
+    const inG = "[G]a [C]b [Am]c [D/F#]d [B7]e";
+    assert.equal(transposeInline(inG, -2, "G"), "[F]a [Bb]b [Gm]c [C/E]d [A7]e");
+    assert.equal(transposeInline(inG, 1, "G"), "[Ab]a [Db]b [Bbm]c [Eb/G]d [C7]e");
+    assert.equal(transposeInline(inG, -1, "G"), "[F#]a [B]b [G#m]c [C#/F]d [A#7]e");
+    assert.equal(transposeChords("G  C  Am\nDeus é fiel", -2, "G"), "F  Bb  Gm\nDeus é fiel");
+    // A chord from outside the key keeps what it is: a flat third, a raised fourth.
+    assert.equal(transposeInline("[C]a [Eb]b [Bb]c [D/F#]d", 2, "C"), "[D]a [F]b [C]c [E/G#]d");
+    assert.equal(transposeInline("[C]a [Eb]b [Bb]c [D/F#]d", -5, "C"), "[G]a [Bb]b [F]c [A/C#]d");
+    assert.equal(transposeInline("[Bb]a [Eb]b", -1, "Bb"), "[A]a [D]b");
+    // Written with the old A#, it comes out right.
+    assert.equal(transposeInline("[F]a [A#]b", 5, "F"), "[Bb]a [Eb]b");
+    // No Tom: the first chord says the key.
+    assert.equal(transposeInline("E [Em]a [C]b [D]c", -2), "E [Dm]a [Bb]b [C]c");
+});
+
+test("transpose: a semitone up and down gives back what was written", () => {
+    for (const [key, text] of [
+        ["Bb", "[Bb]a [Eb7M]b [F/A]c [Gm]d [Cm7]e"], ["Eb", "[Eb]a [Ab7M]b [Bb/D]c"], ["F", "[F]a [Bb]b [C/E]c [Dm]d"],
+        ["C", "[C]a [Bb]b [Fm]c [E/G#]d [D/F#]e"], ["E", "[E]a [B/D#]b [C#m]c [F#m]d [G#7]e"], ["F#m", "[F#m]a [D]b [C#7]c [E/G#]d"], ["Dm", "[Dm]a [Bb]b [A7/C#]c"],
+    ]) {
+        for (const n of [1, -1, 2, -2, 3, -3, 5]) assert.equal(transposeInline(transposeInline(text, n, key), -n, transposeKey(key, n)), text, `${key} ${n}`);
+        let [t, k] = [text, key];
+        for (let i = 0; i < 12; i += 1) [t, k] = [transposeInline(t, 1, k), transposeKey(k, 1)];
+        assert.deepEqual([t, k].map((x) => x.replace(/Gb/g, "F#")), [text, key], `${key} all the way round`);
+    }
+});
+
+test("the Tom, written with letters or as Dó Ré Mi, moves with the chords; what is not a key stays", () => {
+    const moved = (n, ...keys) => keys.map((k) => transposeKey(k, n));
+    assert.deepEqual(moved(2, "Sol", "Ré", "Dó", "do", "Fá#m", "Si b", "Sibm", "Lá menor", "Sol maior", "Mi"), ["Lá", "Mi", "Ré", "Ré", "Sol#m", "Dó", "Dóm", "Si menor", "Lá maior", "Fá#"]);
+    assert.deepEqual(moved(-2, "G", "Am", " D ", "g", "Cm7", "G/B"), ["F", "Gm", "C", "F", "Bbm7", "F/A"]);
+    assert.deepEqual(moved(2, "Verso", "Casa", "Domingo", "Si bemol", "x", "", null), ["Verso", "Casa", "Domingo", "Si bemol", "x", "", ""]);
+    assert.equal(transposeKey("G", 1, "#"), "G#", "a version whose own Tom is G#");
+    assert.equal(transposeKey("F", 1, "#"), "F#");
+    assert.equal(readKey("Verso"), null);
+    assert.deepEqual(["C", "Dó", "c", "Am", "Lám", "Cmaj7", "C7M"].map((k) => { const { root, minor } = readKey(k); return [root, minor]; }), [[0, false], [0, false], [0, false], [3, true], [3, true], [0, false], [0, false]]);
 });
 
 test("parseChordLine: segments with the chord riding the text after it", () => {

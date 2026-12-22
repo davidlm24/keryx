@@ -5,7 +5,7 @@
 // "{soc}") all become that one form, so the slides, the Palco and the marks
 // read them like any other song's. Lyrics with no name and no chord come out
 // as they came in. Pure; songImport.js turns it into Song rows.
-import { isChordLine, isChordToken, hasInlineChords } from "../chords.js";
+import { isChordLine, isChordToken, hasInlineChords, readKey } from "../chords.js";
 import { chordLinesToInline } from "../cifra.js";
 import { isNoLyrics, partRow, readBlocks, sungText, tidyName } from "../songParts.js";
 
@@ -121,13 +121,14 @@ export function parseSongText(raw, { title = "", artist = "" } = {}) {
         if (keep) label = isNoLyrics(name) ? "" : name;
     });
 
-    const key = own.key || heading.key || "";
+    // "G", "Sol", "Ré menor"; "a definir" is not one.
+    const key = /^[A-Z]\S*(?:\s+(?:menor|maior))?/.exec(own.key || heading.key || "")?.[0] || "";
     const copyright = directive(text, "copyright");
     return {
         title: own.title || heading.title || "",
         artist: own.artist || heading.artist || "",
         lyrics: out.join("\n\n"),
-        ...(isChordToken(key.split(/\s/)[0]) ? { song_key: key.split(/\s/)[0] } : {}),
+        ...(readKey(key) ? { song_key: key } : {}),
         ...(copyright ? { copyright } : {}),
     };
 }

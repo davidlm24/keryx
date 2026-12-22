@@ -2,23 +2,18 @@
 // output loads that one: a chords-over-lyrics block made inline (the files
 // brought in, the song editor's Cifra) and the chords of a key (its chips).
 // Pure, tested (cifra.test.mjs).
-import { isChordLine, isChordToken, isNoteLine, noteIndex, indexToNote } from "./chords.js";
+import { isChordLine, isChordToken, isNoteLine, noteAt, readKey } from "./chords.js";
 import { partRow } from "./songParts.js";
 
 // The chords of a key, for the song editor's chips: a major key's I ii iii
 // IV V vi ("D" -> D Em F#m G A Bm), a minor key's i III iv v VI VII
-// ("Am" -> Am C Dm Em F G). Flats where the key is written in flats (F, Bb,
-// Dm, Gm…). [] when the key is not one ("", "x", "Verso").
-const FLAT_MAJORS = new Set([5, 10, 3, 8, 1, 6]); // F Bb Eb Ab Db Gb
+// ("Am" -> Am C Dm Em F G), spelled as the key is written ("F", "Fá": Bb).
+// [] when the key is not one ("", "x", "Verso").
 export function keyChords(key) {
-    const m = /^([A-G])([#b]?)(m(?!aj))?/.exec(String(key || "").trim());
-    if (!m) return [];
-    const root = noteIndex(m[1], m[2]);
-    const minor = Boolean(m[3]);
-    const major = minor ? (root + 3) % 12 : root;
-    const flats = m[2] === "b" || (m[2] !== "#" && FLAT_MAJORS.has(major));
-    const steps = minor ? [[0, "m"], [3, ""], [5, "m"], [7, "m"], [8, ""], [10, ""]] : [[0, ""], [2, "m"], [4, "m"], [5, ""], [7, ""], [9, "m"]];
-    return steps.map(([s, q]) => indexToNote(root + s, flats) + q);
+    const k = readKey(key);
+    if (!k) return [];
+    const steps = k.minor ? [[0, "m"], [-3, ""], [-1, "m"], [1, "m"], [-4, ""], [-2, ""]] : [[0, ""], [2, "m"], [4, "m"], [-1, ""], [1, ""], [3, "m"]];
+    return steps.map(([f, q]) => noteAt(k.root + f) + q);
 }
 
 // A token of a chords row -> the chord in it ("" for a bar line or "2x"):

@@ -39,6 +39,7 @@ test("a cifra's heading never becomes a slide; what may be sung stays", () => {
     assert.deepEqual([song.title, song.artist, song.song_key], ["Hino de exemplo", "Fulano", "G"]);
     // Right above the first line, with no blank line between them.
     assert.deepEqual(read(file("Tom: Em\nEm    G\nlinha a")), [["linha a", "", false]]);
+    assert.deepEqual(["Sol", "Ré menor", "F#m (com capo)", "a definir"].map((tom) => file(`Tom: ${tom}\n\n[Refrão]\nlinha a`).song_key), ["Sol", "Ré menor", "F#m", undefined]);
     // The title and who sings it, as the file is named.
     assert.equal(file("Bondade\nFulano de Tal\n\nVerso 1:\nlinha a", "Bondade - Fulano de Tal.txt").slides.length, 1);
     // A first stanza that opens with the title is a stanza.

@@ -6,7 +6,7 @@ import { useLiveNow } from "@/hooks/useLiveState";
 import AlertBar from "./AlertBar";
 import ChordedLines, { twinFor, Transpose } from "@/components/network/ChordedLines";
 import { hasInlineChords } from "@/lib/chords";
-import { transposeChords, transposeChord } from "@/utils/chordTranspose";
+import { transposeChords, transposeKey } from "@/utils/chordTranspose";
 import { stageLines } from "@/lib/activity";
 import { typeLabel } from "@/lib/console/setlist";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
@@ -146,7 +146,7 @@ function Element({ el, rect = el, cut = "", kaH = 6, ctx, state, logoUrl, embed,
 function TextBody({ el, ctx, transpose }) {
     let text = elementText(el, ctx);
     // The Tom as the band plays it (the Cifra's transposition).
-    if (el.type === "song_key" && transpose) text = transposeChord(text, transpose);
+    if (el.type === "song_key" && transpose) text = transposeKey(text, transpose);
     if (!el.inline) return <div className="kl-v">{text}</div>;
     const [head, ...rest] = String(text).split("\n");
     return <div className="kl-v">{head}{rest.length > 0 && <span className="kl-sub">{rest.join(" · ")}</span>}</div>;
@@ -169,7 +169,7 @@ function CurrentBody({ el, ctx, song, embed, transpose, setTranspose, cut = "" }
     useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}`, true, oneLine);
     return (
         <>
-            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
+            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
             {withChords && !embed && <aside className="kl-trans ns-trans" aria-label="Transposição"><Transpose value={transpose} onChange={setTranspose} /></aside>}
         </>
     );
@@ -242,7 +242,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
             return (
                 <>
                     {!embed && <div className="kl-trans-row ns-chords-h"><Transpose value={transpose} onChange={setTranspose} /></div>}
-                    <pre className="kl-pre">{transposeChords(song.chords, transpose)}</pre>
+                    <pre className="kl-pre">{transposeChords(song.chords, transpose, song.song_key)}</pre>
                 </>
             );
         case "next_items": {
