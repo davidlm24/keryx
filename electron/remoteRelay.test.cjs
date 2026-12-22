@@ -135,7 +135,12 @@ test("main tells the relay when the console's page goes and when it listens", ()
     assert.match(crash, /render-process-gone[\s\S]*?remoteRelay\?\.gone\(\)[\s\S]*?limiter\.allow/, "before anything else is decided");
     assert.match(crash, /"unresponsive"[\s\S]*?remoteRelay\?\.hung\(true\)/);
     assert.match(crash, /"responsive"[\s\S]*?remoteRelay\?\.hung\(false\)/);
-    assert.match(main, /did-start-navigation[\s\S]{0,300}remoteRelay\?\.gone\(\)/);
+    // A navigation that is refused (will-navigate) starts all the same, and the
+    // page goes on listening: marked gone there, its phones would be told
+    // "reiniciando" until KERYX is opened again.
+    assert.match(main, /mainWindow\.webContents\.on\("did-navigate", \(\) => remoteRelay\?\.gone\(\)\)/);
+    const starts = main.slice(main.indexOf('"did-start-navigation"'), main.indexOf('"did-navigate"'));
+    assert.ok(starts && !starts.includes("remoteRelay"));
     assert.match(main, /ipcMain\.on\("keryx:remote:listening"/);
     const preload = fs.readFileSync(path.join(__dirname, "preload.cjs"), "utf8");
     const remote = preload.slice(preload.indexOf("remote: {"), preload.indexOf("janela: {"));

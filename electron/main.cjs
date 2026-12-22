@@ -528,8 +528,11 @@ function createMainWindow(settings) {
     guardWindow(mainWindow);
     // Its page opens again: the training it held is gone, its windows too.
     mainWindow.webContents.on("did-start-navigation", (details) => {
-        if (details.isMainFrame && !details.isSameDocument) { outputs?.closeTrainings(); remoteRelay?.gone(); }
+        if (details.isMainFrame && !details.isSameDocument) outputs?.closeTrainings();
     });
+    // For the phones it is gone only when another page takes its place: one that
+    // guardWindow refuses (a link dropped here) starts too, and this page stays.
+    mainWindow.webContents.on("did-navigate", () => remoteRelay?.gone());
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
         if (!cmd) return;
