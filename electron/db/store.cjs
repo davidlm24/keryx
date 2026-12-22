@@ -14,7 +14,7 @@
 const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM } = require("./syncScope.cjs");
-const { NEVER, newer, versionOf, advance, lineVersions, sentVersions, mergeRow } = require("./fieldVersions.cjs");
+const { NEVER, newer, versionOf, advance, fileOf, cellsOf, joinRead, readAfter, lineVersions, sentVersions, mergeRow } = require("./fieldVersions.cjs");
 const { dbProblem } = require("./dbErrors.cjs");
 
 // Deletes of synced entities leave a mark (entity, id, when) so the delete can
@@ -29,9 +29,12 @@ const TOMBSTONES = "_tombstone";
 //             is compared with the edit it would overwrite, the computer's id
 //             breaking ties; `<id>.<column>` where a column's is not the row's
 //             (fieldVersions.cjs), and every church field of the profile
+//   _read     what KERYX read from the files a row no longer has (a Mídia file
+//             swapped, a row deleted), for when one comes back (fieldVersions.cjs)
 const META = "_meta";
 const OUTBOX = "_outbox";
 const VERSIONS = "_version";
+const READ = "_read";
 // What a newer KERYX on another computer sends that this version cannot
 // store yet (an entity it does not know, fields its tables do not have),
 // kept as it came and filled in when a version that knows them opens this
@@ -214,6 +217,7 @@ function createStore({ file, schema, log = console.warn }) {
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(META)} (key TEXT PRIMARY KEY, value TEXT)`);
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(OUTBOX)} (seq INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, id TEXT NOT NULL, op TEXT NOT NULL, row TEXT, at TEXT NOT NULL, pc TEXT NOT NULL)`);
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(VERSIONS)} (entity TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, pc TEXT NOT NULL, PRIMARY KEY (entity, id))`);
+    db.exec(`CREATE TABLE IF NOT EXISTS ${quote(READ)} (entity TEXT NOT NULL, id TEXT NOT NULL, read TEXT NOT NULL, PRIMARY KEY (entity, id))`);
     db.exec(`CREATE TABLE IF NOT EXISTS ${quote(PARKED)} (entity TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, op TEXT, row TEXT, at TEXT NOT NULL, pc TEXT NOT NULL, PRIMARY KEY (entity, id, kind))`);
     if (!db.prepare(`PRAGMA table_info(${quote(OUTBOX)})`).all().some((c) => c.name === "versions")) db.exec(`ALTER TABLE ${quote(OUTBOX)} ADD COLUMN versions TEXT`);
     // A column that has just arrived is empty because nobody here knew it, not
@@ -324,13 +328,26 @@ function createStore({ file, schema, log = console.warn }) {
     // The versions of a row and of the columns apart from it (fieldVersions.cjs).
     function versionsHere(entity, id, row) {
         const own = prepare(`SELECT id, at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND id > ? AND id < ?`).all(entity, `${id}.`, `${id}/`);
-        return { row: localVersion(entity, id, row), fields: Object.fromEntries(own.map((v) => [v.id.slice(id.length + 1), { at: v.at, pc: v.pc }])) };
+        return { row: localVersion(entity, id, row), fields: Object.fromEntries(own.map((v) => [v.id.slice(id.length + 1), { at: v.at, pc: v.pc }])), read: readHere(entity, id) };
+    }
+
+    function readHere(entity, id) {
+        if (!OWN_DATE_FIELDS[entity]) return {};
+        const kept = prepare(`SELECT read FROM ${quote(READ)} WHERE entity = ? AND id = ?`).get(entity, id);
+        return kept ? JSON.parse(kept.read) : {};
+    }
+
+    function setRead(entity, id, read) {
+        if (!OWN_DATE_FIELDS[entity]) return;
+        if (Object.keys(read || {}).length) prepare(`INSERT OR REPLACE INTO ${quote(READ)} (entity, id, read) VALUES (?, ?, ?)`).run(entity, id, JSON.stringify(read));
+        else prepare(`DELETE FROM ${quote(READ)} WHERE entity = ? AND id = ?`).run(entity, id);
     }
 
     function setVersions(entity, id, v) {
         setVersion(entity, id, v.row.at, v.row.pc);
         prepare(`DELETE FROM ${quote(VERSIONS)} WHERE entity = ? AND id > ? AND id < ?`).run(entity, `${id}.`, `${id}/`);
         for (const [field, x] of Object.entries(v.fields)) setVersion(entity, `${id}.${field}`, x.at, x.pc);
+        setRead(entity, id, v.read);
     }
 
     // The columns a whole write leaves as they were unless it says them.
@@ -338,13 +355,20 @@ function createStore({ file, schema, log = console.warn }) {
 
     // The versions after a local write of `data` at `at` over `was` (none: a
     // new row). Only columns with a date of their own: the row stays at its own.
-    function written(entity, def, data, at, was) {
+    // `swapped`: the row as it was, when the write gives it another file: what
+    // was read from the old one stays with it, and what the row holds now is
+    // said of the new one.
+    function written(entity, def, data, at, was, swapped = null) {
         const me = { at, pc: pcId };
         const said = Object.keys(data).filter((f) => def.columns[f] && data[f] !== undefined && !SYSTEM_FIELDS.has(f));
         if (!was) return advance({ row: NEVER, fields: {} }, me, Object.keys(def.columns), apartOf(entity));
         const own = OWN_DATE_FIELDS[entity] || [];
+        if (swapped) {
+            const file = READ_FROM[entity];
+            return { ...advance(was, me, [...said, ...own], apartOf(entity)), read: readAfter(swapped, was, own, file, fileOf(data, file)) };
+        }
         if (!said.length || !said.every((f) => own.includes(f))) return advance(was, me, said, apartOf(entity));
-        return { row: was.row, fields: { ...was.fields, ...Object.fromEntries(said.map((f) => [f, me])) } };
+        return { row: was.row, fields: { ...was.fields, ...Object.fromEntries(said.map((f) => [f, me])) }, read: was.read };
     }
 
     // The row as it travels: never a column of a newer KERYX, which would go
@@ -352,7 +376,7 @@ function createStore({ file, schema, log = console.warn }) {
     const outgoing = (entity, def, row) => syncRow(entity, Object.fromEntries(Object.entries(row).filter(([f]) => def.columns[f])));
     const outgoingVersions = (def, v, line) => {
         const known = Object.fromEntries(Object.entries(v.fields).filter(([f]) => def.columns[f]));
-        return JSON.stringify(lineVersions({ row: v.row, fields: known }, line)) ?? null;
+        return JSON.stringify(lineVersions({ row: v.row, fields: known, read: v.read }, line)) ?? null;
     };
 
     // Whether local changes go to the outbox: only while this computer syncs
@@ -378,10 +402,8 @@ function createStore({ file, schema, log = console.warn }) {
                 setVersion(entity, fieldKey(field), at, pcId);
             }
         } else {
-            if (op === "upsert") {
-                body = outgoing(entity, def, row);
-                sent = outgoingVersions(def, versions, { at, pc: pcId });
-            }
+            if (op === "upsert") body = outgoing(entity, def, row);
+            sent = outgoingVersions(def, versions, { at, pc: pcId });
             setVersions(entity, String(row.id), versions);
         }
         if (!recording) return;
@@ -411,8 +433,8 @@ function createStore({ file, schema, log = console.warn }) {
     }
 
     // Every date of the row counts, a column's too: an older KERYX compares
-    // the lines' dates alone.
-    const afterAll = (v) => dateAfter([v.row, ...Object.values(v.fields)]);
+    // the lines' dates alone. And its other files': this write may bring one back.
+    const afterAll = (v) => dateAfter([v.row, ...Object.values(v.fields), ...Object.values(v.read).flatMap((cells) => Object.values(cells).map((c) => ({ at: c[1] })))]);
     // The date of the line that carries a row as it is: the latest of them.
     const latest = (v) => Object.values(v.fields).reduce((max, x) => (x.at > max ? x.at : max), v.row.at);
 
@@ -428,7 +450,9 @@ function createStore({ file, schema, log = console.warn }) {
         if (!here) throw new StoreError("Registro não encontrado.", 404);
         const was = versionsHere(entity, String(id), here);
         const at = afterAll(was);
-        const versions = written(entity, def, data, at, was);
+        const file = READ_FROM[entity];
+        const before = file && data[file] !== undefined ? getRow(def, id) : null;
+        const versions = written(entity, def, data, at, was, before && fileOf(before, file) !== fileOf(data, file) ? before : null);
         const row = update(entity, def, id, data, versions.row.at === at ? at : null);
         record(entity, def, "upsert", row, at, data, versions);
         return row;
@@ -641,12 +665,13 @@ function createStore({ file, schema, log = console.warn }) {
             const old = getRow(def, id);
             if (old) {
                 transaction(() => {
-                    const at = afterAll(versionsHere(entity, String(id), old));
+                    const was = versionsHere(entity, String(id), old);
+                    const at = afterAll(was);
                     prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(String(id));
                     if (isSynced(entity)) {
                         prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`)
                             .run(entity, String(id), at);
-                        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {} });
+                        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {}, read: readAfter(old, was, OWN_DATE_FIELDS[entity] || [], READ_FROM[entity]) });
                     }
                 });
                 emit([event(entity, "delete", old)]);
@@ -726,6 +751,7 @@ function createStore({ file, schema, log = console.warn }) {
     function pruneTombstones(before) {
         const until = toIso(before);
         if (!until) throw new StoreError("Data inválida.", 400);
+        prepare(`DELETE FROM ${quote(READ)} WHERE EXISTS (SELECT 1 FROM ${quote(TOMBSTONES)} t WHERE t.entity = ${quote(READ)}.entity AND t.id = ${quote(READ)}.id AND t.deleted_at < ?)`).run(until);
         return Number(prepare(`DELETE FROM ${quote(TOMBSTONES)} WHERE deleted_at < ?`).run(until).changes);
     }
 
@@ -788,7 +814,8 @@ function createStore({ file, schema, log = console.warn }) {
             }
             for (const mark of prepare(`SELECT entity, id, deleted_at FROM ${quote(TOMBSTONES)} ORDER BY deleted_at`).all()) {
                 if (!isSynced(mark.entity)) continue;
-                put.run(mark.entity, mark.id, "delete", null, mark.deleted_at, pcId, null);
+                const mine = { at: mark.deleted_at, pc: pcId };
+                put.run(mark.entity, mark.id, "delete", null, mark.deleted_at, pcId, outgoingVersions(schema.entities[mark.entity], { row: mine, fields: {}, read: readHere(mark.entity, mark.id) }, mine));
                 n += 1;
             }
             return n;
@@ -806,6 +833,7 @@ function createStore({ file, schema, log = console.warn }) {
         try {
             const tables = new Set(from.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name));
             const kept = tables.has(VERSIONS) ? from.prepare(`SELECT id, at, pc FROM ${quote(VERSIONS)} WHERE entity = ? AND (id = ? OR (id > ? AND id < ?))`) : null;
+            const others = tables.has(READ) ? from.prepare(`SELECT read FROM ${quote(READ)} WHERE entity = ? AND id = ?`) : null;
             const events = transaction(() => {
                 const made = [];
                 for (const entity of SYNC_ENTITIES) {
@@ -826,6 +854,7 @@ function createStore({ file, schema, log = console.warn }) {
                             else if (!field && x.at >= v.row.at) v.row = { at: x.at, pc: x.pc };
                         }
                         for (const f of unsaid) v.fields[f] = NEVER;
+                        v.read = joinRead(readHere(entity, id), JSON.parse(others?.get(entity, id)?.read || "{}"));
                         const deleted = prepare(`SELECT deleted_at FROM ${quote(TOMBSTONES)} WHERE entity = ? AND id = ?`).get(entity, id);
                         if (deleted && deleted.deleted_at >= v.row.at) continue;
                         const back = insert(entity, def, row, { keepSystem: true, replace: true });
@@ -917,6 +946,11 @@ function createStore({ file, schema, log = console.warn }) {
         }
     }
 
+    // What a line says was read from the row's other files, as this version keeps it.
+    const knownRead = (def, apart, read) => Object.fromEntries(Object.entries(read).map(([file, cells]) => [file, Object.fromEntries(Object.entries(cells)
+        .filter(([f]) => apart.includes(f))
+        .map(([f, [value, at, pc]]) => [f, [healed(def.columns[f], value), at, pc]]))]));
+
     // One remote change, inside applyRemote's transaction. Returns false when
     // it is not taken (unknown, ours, or not newer than what is here), else
     // { event } (null when a delete found nothing to delete). An entity this
@@ -944,34 +978,47 @@ function createStore({ file, schema, log = console.warn }) {
         const id = String(change.id);
         const old = getRow(def, id);
         const mine = versionsHere(entity, id, old);
+        const apart = (OWN_DATE_FIELDS[entity] || []).filter((f) => def.columns[f]);
+        const file = READ_FROM[entity];
+        sent.read = knownRead(def, apart, sent.read);
 
-        if (op === "delete") {
-            if (mine.row && !newer({ at, pc }, mine.row)) return false;
+        const gone = op === "delete";
+        if (gone && (!mine.row || newer({ at, pc }, mine.row))) {
             if (old) prepare(`DELETE FROM ${quote(def.table)} WHERE id = ?`).run(id);
             prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`).run(entity, id, at);
-            setVersions(entity, id, { row: { at, pc }, fields: {} });
+            setVersions(entity, id, { row: { at, pc }, fields: {}, read: joinRead(old ? readAfter(old, mine, apart, file) : mine.read, sent.read) });
             return { event: old ? event(entity, "delete", old) : null };
         }
+        // An edit made here is later than the delete; what it says was read
+        // from the row's files still counts.
+        if (gone && !Object.keys(sent.read).length) return false;
 
-        if (!isPlainObject(change.row)) return false;
-        if (!old && mine.row && !newer(sent.row, mine.row)) return false; // deleted here, later
+        if (!gone && !isPlainObject(change.row)) return false;
         // Over what is here, column by column: a sender on an older version
         // does not know every column, and what it does not mention stays (a
         // sender that knows a column always sends it, empty or not). What this
         // one does not know is kept even when the row here is newer: no edit
         // made here said anything of it (audit DEZ-417).
-        const incoming = syncRow(entity, change.row);
-        parkFields(entity, id, incoming, unknownFields(def, incoming), sent);
+        const incoming = gone ? {} : syncRow(entity, change.row);
+        const asSent = { ...incoming };
         // Kept, not taken: the column, when this table has it (a newer KERYX was
         // here), stays at the version of what it holds until it is filled in.
         for (const [f, value] of Object.entries(incoming)) {
             if (def.columns[f]) incoming[f] = healed(def.columns[f], value);
             else delete incoming[f];
         }
+        if (!old && mine.row && !newer(sent.row, mine.row)) { // deleted here, later
+            setRead(entity, id, joinRead(mine.read, sent.read, { [fileOf(incoming, file)]: cellsOf(incoming, sent, apart) }));
+            return false;
+        }
+        parkFields(entity, id, asSent, unknownFields(def, asSent), sent);
         if (!toIso(incoming.created_date)) delete incoming.created_date;
         const columns = [...Object.keys(def.columns), ...(strangers[entity] || [])].filter((f) => f !== "id" && f !== "updated_date");
-        const { taken, versions, rowNewer } = mergeRow({ columns, old, mine, incoming, sent, apart: OWN_DATE_FIELDS[entity], file: READ_FROM[entity] });
-        if (!rowNewer && !Object.keys(taken).length) return false;
+        const { taken, versions, rowNewer } = mergeRow({ columns, old, mine, incoming, sent, apart, file });
+        if (!rowNewer && !Object.keys(taken).length) {
+            setRead(entity, id, versions.read);
+            return false;
+        }
         const row = old
             ? update(entity, def, id, taken, rowNewer ? sent.row.at : null, true)
             : insert(entity, def, { ...taken, id, updated_date: sent.row.at }, { keepSystem: true, replace: true });

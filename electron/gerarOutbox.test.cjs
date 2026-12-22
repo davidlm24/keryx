@@ -7,9 +7,20 @@ const { createGerarOutbox } = require("./gerarOutbox.cjs");
 
 const pgError = (pg, status = 409) => Object.assign(new Error(`pg ${pg}`), { pg, status });
 
-function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), touchRpc = () => "2026-11-18T19:00:00Z", on = true } = {}) {
+function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), touchRpc = () => "2026-11-18T19:00:00Z", on = true, disk = {} } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
-    const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    // As settings.cjs: refused by the disk, a value is kept in memory all the
+    // same; `set` says it, `keep` never does. disk.reads: what the file held,
+    // read only inside a save, wins over that value (said too).
+    const settings = {
+        get: (k, d) => (data[k] === undefined ? d : data[k]),
+        set: (k, v) => {
+            if (disk.reads) { data[k] = disk.reads; disk.reads = null; throw Object.assign(new Error("Os ajustes só foram lidos agora."), { status: 503 }); }
+            data[k] = v;
+            if (disk.refuses) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+        },
+        keep: (k, v) => { data[k] = v; },
+    };
     const calls = [];
     const updates = [];
     const state = { on, refused: null };
@@ -209,4 +220,38 @@ test("a reply refused because this computer is out: precisa de você, kept; the 
         assert.equal(t.outbox.pending(), 1);
         assert.deepEqual(t.updates, []);
     }
+});
+
+test("a disk that refuses settings.json: the reply goes all the same, and the console hears it could not be kept (EXT-002)", async () => {
+    const t = setup({ requests: { r1: { id: "r1", status: "in_review", version: 4 } }, disk: { refuses: true } });
+    assert.deepEqual(t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Subindo agora", rowId: "row-9" }), { queued: true, unsaved: true });
+    assert.deepEqual(t.outbox.add({ type: "status", requestId: "r1", status: "completed" }), { queued: true, unsaved: true });
+    await t.outbox.flush();
+    assert.deepEqual(t.calls, ["RPC send_event_live_message", "GET event_live_requests", "RPC set_event_live_request_status"]);
+    assert.deepEqual(t.updates, [["ServiceMessage", "update", "row-9", { external_id: "gm-1" }]], "sent: never said \"não foi ao GERAR\"");
+    assert.equal(t.outbox.pending(), 0, "what went never goes again");
+});
+
+test("the disk refuses it with no internet: kept in memory, it goes once the GERAR is back; a disk that takes it says nothing (EXT-002)", async () => {
+    const disk = { refuses: true };
+    const t = setup({ on: false, disk });
+    assert.equal(t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Oi", rowId: "row-1" }).unsaved, true);
+    disk.refuses = false;
+    assert.deepEqual(t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-2", text: "Tudo pronto", rowId: "row-2" }), { queued: true });
+    await t.outbox.flush();
+    assert.equal(t.outbox.pending(), 2);
+    t.state.on = true;
+    await t.outbox.flush();
+    assert.equal(t.outbox.pending(), 0);
+    assert.deepEqual(t.updates.map((u) => u[2]), ["row-1", "row-2"]);
+});
+
+test("the settings read from the disk only as the answer is kept: it goes after what they already held (EXT-002)", async () => {
+    const waiting = { type: "chat", eventId: "ev-1", clientMessageId: "c-0", text: "De antes", rowId: "row-0", id: "old" };
+    const t = setup({ on: false, disk: { reads: { device: { id: "dev-1" }, outbox: [waiting] } } });
+    assert.deepEqual(t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Agora", rowId: "row-1" }), { queued: true });
+    assert.deepEqual(t.data.gerar.outbox.map((e) => e.clientMessageId), ["c-0", "c-1"]);
+    // Not connected after all, says the file: nothing is kept, and the row says so.
+    const out = setup({ on: false, disk: { reads: { } } });
+    assert.deepEqual(out.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Agora", rowId: "row-1" }), { queued: false });
 });

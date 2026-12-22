@@ -1200,7 +1200,7 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const { createScreens } = require("./screenDevices.cjs");
     const f = await fixture();
     const box = { saved: {} };
-    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; }, pages: ["/Projection", "/StageView", "/LyricProjection"] });
+    const screens = createScreens({ load: () => box.saved, save: (m) => { box.saved = m; if (box.refuse) throw new Error("EPERM: operation not permitted, rename"); }, pages: ["/Projection", "/StageView", "/LyricProjection"] });
     const lan = createLanServer({ distDir: path.join(path.dirname(f.live.file || os.tmpdir()), "dist"), mediaDir: os.tmpdir(), bundledDir: null, store: f.store, live: f.live, getConfig: () => f.cfg, screens });
     const { port } = await lan.start({ port: 0, host: "127.0.0.1" });
     const base = `http://127.0.0.1:${port}`;
@@ -1218,6 +1218,15 @@ test("screens by their own id: the console sends one to a page, and it goes back
     const text = await framesUntil(res, (s) => s.includes("event: nav"));
     assert.match(text, /event: nav\ndata: \{"path":"\/StageView"\}/);
     a.abort();
+    // The disk refuses to keep the page: the screen goes there all the same, then the error (EXT-003).
+    const g = new AbortController();
+    const kept = await listen(t, `${base}/api/events?screen=%2FStageView&id=${ID}`, { signal: g.signal });
+    box.refuse = true;
+    assert.throws(() => lan.navigate(ID, "/Projection"), /EPERM/);
+    box.refuse = false;
+    assert.match(await framesUntil(kept, (s) => s.includes("event: nav")), /"path":"\/Projection"/);
+    g.abort();
+    screens.setPage(ID, "/StageView");
     // Connecting again on another page (a TV turned on again): sent back.
     const b = new AbortController();
     const again = await listen(t, `${base}/api/events?screen=%2F&id=${ID}`, { signal: b.signal });

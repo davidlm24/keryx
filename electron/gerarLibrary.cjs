@@ -92,7 +92,7 @@ function createGerarLibrary({ link, store, settings, log = console.warn, timers 
         }
         await link.rpc("prune_keryx_library", { _keep: items.map((x) => x.media_id) });
         const c = cfg();
-        if (c.device) settings.set(KEY, { ...c, library: { count: items.length, at: new Date(now()).toISOString(), sig } });
+        if (c.device) settings.keep(KEY, { ...c, library: { count: items.length, at: new Date(now()).toISOString(), sig } });
         if (link.changed) link.changed();
         return true;
     }
@@ -130,7 +130,7 @@ function createGerarLibrary({ link, store, settings, log = console.warn, timers 
         // Forget what was published (a new device starts its index over).
         reset() {
             const c = cfg();
-            if (c.library) { const { library, ...rest } = c; void library; settings.set(KEY, rest); }
+            if (c.library) { const { library, ...rest } = c; void library; settings.keep(KEY, rest); }
         },
         stop() {
             if (timer) timers.clearTimeout(timer);

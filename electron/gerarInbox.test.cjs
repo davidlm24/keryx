@@ -10,9 +10,9 @@ const EV = { id: "ev-1", title: "Culto de domingo", date: "2026-11-23" };
 const req = (id, extra = {}) => ({ id, event_id: "ev-1", requester_name: "Ana", title: `Louvor ${id}`, category: "song", status: "new", version: 1, created_at: "2026-11-23T19:00:00Z", events: EV, keryx_request_links: null, ...extra });
 const pgError = (pg, status = 409) => Object.assign(new Error(`pg ${pg}`), { pg, status });
 
-function memorySettings(gerar) {
+function memorySettings(gerar, refuses = false) {
     const data = { gerar };
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; if (refuses) throw new Error("EPERM: operation not permitted, rename"); }, keep: (k, v) => { data[k] = v; } };
 }
 
 // The GERAR. `db`: what the tables hold; `lock(id)`: what inserting a lock does.
@@ -415,4 +415,17 @@ test("Realtime: a request that changed (a file attached to it) asks for its file
     inbox._onChange({ table: "event_live_requests", eventType: "UPDATE", new: req("r50", { status: "in_review" }) });
     assert.equal(ran, before + 1);
     inbox.stop();
+});
+
+test("a disk that refuses settings.json never cuts the pass short: the chat moves on, and what comes after it too (EXT-002)", async () => {
+    const at = (n) => `2026-11-23T19:0${n}:00Z`;
+    const g = fakeGerar({
+        messages: [{ id: "m1", event_id: "ev-1", side: "team", sender_name: "Ana", text: "oi", created_at: at(1) }],
+        requests: [req("r1", { status: "in_review" })], // after the chat (catchUp)
+    });
+    const cons = fakeConsole();
+    const { inbox, settings } = make(g, cons, memorySettings({ device: { id: "dev-1" }, linkedAt: "2026-11-23T18:00:00Z" }, true));
+    await inbox.pass();
+    assert.deepEqual(cons.got.map((i) => i.type), ["message", "request"]);
+    assert.equal(settings.data.gerar.msgCursor, at(1));
 });

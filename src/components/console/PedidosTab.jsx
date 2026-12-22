@@ -49,7 +49,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
         try {
             await keryx.entities.ServiceMessage.update(r.id, { status: done ? "done" : "open" });
             // From the GERAR: Atendido = completed there, Desfazer = in_review (wave 3).
-            pushToGerar(statusBack(r, done));
+            pushToGerar(statusBack(r, done), c.say);
             if (done) c.say("Pedido atendido.", { label: "Desfazer", run: () => setDone(r, false) });
         } catch (err) { c.say(err?.message || "Não foi possível salvar."); }
     };
@@ -280,7 +280,7 @@ export function useMessageTools(c, data) {
             const ids = new Set([r.id, ...(Array.isArray(copies) ? copies.map((x) => x.id) : [])]);
             for (const id of ids) await keryx.entities.ServiceMessage.delete(id);
             // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
-            pushToGerar(removeBack(r));
+            pushToGerar(removeBack(r), c.say);
         } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
     };
     const saveLink = async (r) => {

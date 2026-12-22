@@ -284,7 +284,7 @@ function createGoogleAuth({
         }
         if (r.body.error === "invalid_grant") {
             // Dead for good: forgotten, so no pass asks Google again.
-            settings.set(KEY, { email: s.email || null, refused: new Date(now()).toISOString() });
+            settings.keep(KEY, { email: s.email || null, refused: new Date(now()).toISOString() });
             access = null;
             log("[keryx-google] o Google recusou a entrada guardada: é preciso entrar de novo");
             changed();
@@ -303,12 +303,18 @@ function createGoogleAuth({
         return refreshing;
     }
 
-    // Sair: forgotten here at once, then revoked at Google.
+    // Sair: forgotten here at once, then revoked at Google. A disk that refuses
+    // it changes neither (in memory it is gone): the error comes at the end.
     async function signOut() {
         if (flow) flow.cancel();
         const s = saved();
         const kept = s.refresh ? protect.open(s.refresh) : null;
-        settings.set(KEY, null);
+        let refused = null;
+        try { settings.set(KEY, null); } catch (err) {
+            refused = err;
+            // Settings read only inside that save (settings.cjs) still have it.
+            if (saved().refresh) settings.keep(KEY, null);
+        }
         newGeneration();
         changed();
         let revoked = false;
@@ -318,6 +324,7 @@ function createGoogleAuth({
                 revoked = r.ok || r.body.error === "invalid_token";
             } catch { /* offline: it stays valid at Google until it expires unused */ }
         }
+        if (refused) throw refused;
         return { revoked, ...status() };
     }
 

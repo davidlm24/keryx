@@ -1527,7 +1527,14 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          row keeps its date (`updated_date` too), only those columns move.
          Before, the whole row went with a new date and undid a rename or a
          cut made elsewhere moments before. They go with their file
-         (`READ_FROM`): where the file was swapped, the old file's still loses.
+         (`READ_FROM`): the row shows the newest read from the file it has,
+         whoever knew it. What its other files gave is kept in `_read` and rides
+         in its lines (`versions.read` = `{ <file>: { <column>: [value, at, pc] } }`),
+         for a later edit made on an older copy brings the old file back, and its
+         still with it, on every computer and in whatever order the lines arrive;
+         the engine then owes or waits for that still's file (`noteBrought`).
+         A swap made here says these columns of the new file. A deleted row
+         keeps its own there too, until its tombstone is pruned.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

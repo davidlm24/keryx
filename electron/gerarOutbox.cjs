@@ -5,6 +5,9 @@
 // entries). Kept in settings.json "gerar".outbox, so a reply written without
 // internet, or with the GERAR asking for a new code, goes when it can (a
 // new code keeps the queue; Desconectar / Esquecer drops it with the rest).
+// A disk that refuses the save never costs an answer (EXT-002): it stays in
+// memory and goes from there, and the console hears that KERYX must not be
+// closed before it does (`unsaved`; src/lib/console/gerarBack.js pushWords).
 //
 //   status: { type, requestId, status, note }  -> set_event_live_request_status
 //           with the version read just before (40001 = read it again, once)
@@ -53,11 +56,12 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
         return c && typeof c === "object" ? c : {};
     };
     const queue = () => (Array.isArray(cfg().outbox) ? cfg().outbox : []);
-    const save = (list) => {
+    // `by`: "keep" (never throws) for what leaves the queue, the program's own.
+    const save = (list, by = "keep") => {
         const c = cfg();
         if (!c.device && !list.length) return;
         for (const e of list.slice(0, -MAX)) lost(e);
-        settings.set(KEY, { ...c, outbox: list.slice(-MAX) });
+        settings[by](KEY, { ...c, outbox: list.slice(-MAX) });
     };
     // An entry of an older version has no id: it is known by what it says.
     const same = (a, b) => (a.id || b.id ? a.id === b.id : JSON.stringify(a) === JSON.stringify(b));
@@ -153,9 +157,20 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
         add(entry) {
             const e = valid(entry);
             if (!e || !cfg().device) return { queued: false };
-            save([...queue().filter((w) => !covers(e, w)), { ...e, id: randomUUID() }]);
+            const id = randomUUID();
+            const here = () => queue().some((w) => w.id === id);
+            let unsaved = false;
+            // Twice: settings read from the disk only inside the first save
+            // (settings.cjs) hold their own queue, and it goes after that one.
+            for (let i = 0; i < 2 && cfg().device && !here(); i += 1) {
+                try {
+                    save([...queue().filter((w) => !covers(e, w)), { ...e, id }], "set");
+                    unsaved = false;
+                } catch { unsaved = true; }
+            }
+            if (!here()) return { queued: false };
             flush();
-            return { queued: true };
+            return { queued: true, ...(unsaved ? { unsaved } : {}) };
         },
         flush,
         // Desconectar…: the queue goes with the session (gerarLink's forget).

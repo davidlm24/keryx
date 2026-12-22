@@ -1340,6 +1340,42 @@ test("a file given up on is owed again when another computer's later change stil
     b.close();
 });
 
+test("the still that comes back with its file is owed and waited for, though the line that brought the file says nothing of it (EXT-005)", async () => {
+    const drive = createFakeDrive();
+    const [a, b, c] = [computer(drive), computer(drive), computer(drive)];
+    const row = video(a, "v1.mp4", 500);
+    await rounds([a, b, c], 2);
+    // The still made here goes in its row's line, its file does not (a cut);
+    // then the row takes another file, and nobody names the still.
+    await tick();
+    fs.writeFileSync(path.join(a.mediaDir, "s1.webp"), crypto.randomBytes(200));
+    a.store.call("Media", "update", [row.id, { thumbnail_url: "keryx-media://s1.webp" }]);
+    drive.failNext("upload", 1, null, "cut", "a internet caiu no meio do envio");
+    await rounds([a], 1);
+    await rounds([c], 1);
+    assert.deepEqual(c.engine.missing(), ["s1.webp"]);
+    await tick();
+    fs.writeFileSync(path.join(a.mediaDir, "v2.mp4"), crypto.randomBytes(100));
+    a.store.call("Media", "update", [row.id, { file_url: "keryx-media://v2.mp4", thumbnail_url: "" }]);
+    await rounds([a, c], 1);
+    await rounds([c, a], 1);
+    assert.deepEqual([meta(a).uploads, c.engine.missing()], [[], []], "no row names the still any more");
+    // An edit made on B's older copy, later: the first file is back.
+    await tick();
+    b.store.call("Media", "update", [row.id, { title: "Playback do hino" }]);
+    await rounds([b], 1);
+    assert.equal(b.store.outbox().length, 0);
+    await rounds([a], 1);
+    await rounds([a, b, c], 3);
+    for (const pc of [a, b, c]) {
+        const now = pc.store.call("Media", "get", [row.id]);
+        assert.deepEqual([now.title, now.file_url, now.thumbnail_url], ["Playback do hino", "keryx-media://v1.mp4", "keryx-media://s1.webp"]);
+        assert.ok(fs.existsSync(path.join(pc.mediaDir, "s1.webp")));
+        assert.deepEqual([pc.engine.missing(), meta(pc).uploads], [[], []]);
+    }
+    for (const pc of [a, b, c]) pc.close();
+});
+
 test("a file only a newer KERYX's change names is still owed by the older one that has it", async () => {
     const drive = createFakeDrive();
     const older = structuredClone(schema);

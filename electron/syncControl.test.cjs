@@ -18,8 +18,10 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-syncctl-"));
 // settings.json in memory, the way settings.cjs answers.
 function memorySettings() {
     const data = {};
-    const set = (k, v) => { data[k] = v; };
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set, keep: set };
+    const keep = (k, v) => { data[k] = v; };
+    // refuses(value): the disk says no — the value is in memory all the same.
+    const made = { data, refuses: () => false, get: (k, d) => (data[k] === undefined ? d : data[k]), keep, set: (k, v) => { keep(k, v); if (made.refuses(v)) throw new Error("EPERM: operation not permitted, rename"); } };
+    return made;
 }
 
 // A protection that is not plain text, like Windows' (and one that a
@@ -747,4 +749,56 @@ test("a readmit Drive failed, retried: a Desconectar made before the sign-in is 
     const { st, removed } = await readmitRace(t, { againAfter: false });
     assert.deepEqual(removed, []);
     assert.equal(st.engine.state, "ok");
+});
+
+test("a disk that refuses settings.json as the account's key comes: what is here still goes to the others (EXT-002)", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    await b.call("googleSignIn");
+    a.store.call("Song", "create", [{ title: "Só no A" }]);
+    a.settings.refuses = (v) => Boolean(v && v.drive); // only the key
+    const entered = await a.call("googleSignIn");
+    assert.equal(entered.joinError, null);
+    a.settings.refuses = () => false;
+    await settle([a, b], 2);
+    assert.deepEqual(titles(b), ["Só no A"]);
+    a.close();
+    b.close();
+});
+
+test("Sair da conta and Sair da sincronização, with a disk that refuses them: done here, then the error (EXT-003)", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    await a.call("googleSignIn");
+    await a.call("now");
+    a.settings.refuses = () => true;
+    await assert.rejects(a.call("leave"), /EPERM/);
+    const st = await a.call("status");
+    assert.equal(st.store, null);
+    assert.equal(st.engine.state, "off");
+    a.store.call("Song", "create", [{ title: "Depois de sair" }]);
+    assert.equal(a.store.outbox().length, 0, "nothing is recorded while it does not sync");
+    a.close();
+    // The church's account refused by the disk as it is forgotten (googleAuth.cjs).
+    const b = computer("B", { srv });
+    await b.call("googleSignIn");
+    await b.call("now");
+    const out = b.google.signOut;
+    b.google.signOut = async () => { await out(); throw new Error("EPERM: operation not permitted, rename"); };
+    await assert.rejects(b.call("googleSignOut"), /EPERM/);
+    assert.equal((await b.call("status")).engine.state, "auth", "the page says it is out at once");
+    b.close();
+});
+
+test("the bell's note of the folder's days never stops KERYX from opening, whatever the disk says (EXT-002)", () => {
+    const settings = folderSettings();
+    settings.refuses = () => true;
+    const a = computer("A", { settings, google: fakeGoogle({ token: "t" }) });
+    assert.doesNotThrow(() => a.control.start());
+    a.control.stop();
+    assert.equal(a.bell.filter((n) => n.title).length, 1);
+    a.close();
 });

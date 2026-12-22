@@ -7,9 +7,9 @@ const { createGerarLibrary, libraryItem, libraryIndex, PAGE, RETRY_MS } = requir
 
 const media = (id, extra = {}) => ({ id, title: `Item ${id}`, type: "video", file_url: `keryx-media://${id}.mp4`, duration: 241.6, category: "Louvor", updated_date: "2026-11-18T10:00:00Z", description: "segredo da igreja", ...extra });
 
-function setup({ rows = [], on = true, receive = true, rpc = () => ({}) } = {}) {
+function setup({ rows = [], on = true, receive = true, rpc = () => ({}), refuses = false } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
-    const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; if (refuses) throw new Error("EPERM: operation not permitted, rename"); }, keep: (k, v) => { data[k] = v; } };
     const calls = [];
     const state = { refused: null, changed: 0 };
     const link = {
@@ -93,4 +93,13 @@ test("the missing C8 RPC retries after five minutes without a Mídia change", as
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(t.calls.map((c) => c.name), ["upsert_keryx_library", "upsert_keryx_library", "prune_keryx_library"]);
     assert.equal(t.data.gerar.library.count, 1);
+});
+
+test("a disk that refuses settings.json: published all the same, said, and not sent again (EXT-002)", async () => {
+    const t = setup({ rows: [media("a")], refuses: true });
+    assert.equal(await t.lib.publish(), true);
+    assert.equal(t.state.changed, 1, "Andamento learns the count");
+    assert.equal(await t.lib.publish(), false);
+    assert.equal(t.calls.length, 2, "one upsert and one prune");
+    assert.doesNotThrow(() => t.lib.reset());
 });
