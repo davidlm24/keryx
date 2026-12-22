@@ -26,7 +26,27 @@ export const rangeLabel = (nums) => {
 const secondOf = (pair) => (pair?.version && pair.verses?.length ? { version: pair.version, texts: new Map(pair.verses.map((v) => [v.number, v.text])) } : null);
 function pairOf(nums, second) {
     const have = second ? nums.filter((n) => second.texts.has(n)) : [];
-    return have.length ? { text: have.map((n) => `${n} ${second.texts.get(n)}`).join(" "), version: second.version } : null;
+    if (!have.length) return null;
+    const { text, marks } = numbered(have.map((n) => ({ number: n, text: second.texts.get(n) })));
+    return { text, version: second.version, marks };
+}
+// Verses in one text, and where each one's number is in it (verseMarks.js).
+function numbered(verses) {
+    const marks = [];
+    let text = "";
+    for (const v of verses) {
+        if (text) text += " ";
+        marks.push([v.number, text.length]);
+        text += `${v.number} ${v.text}`;
+    }
+    return { text, marks };
+}
+// The marks of a piece of that text, from `start` to `end`; one that starts
+// inside a verse opens with that verse's number alone.
+function marksWithin(marks, start, end) {
+    const own = marks.filter(([, at]) => at >= start && at < end).map(([n, at]) => [n, at - start]);
+    const open = marks.filter(([, at]) => at < start).pop();
+    return open && own[0]?.[1] !== 0 ? [[open[0]], ...own] : own;
 }
 // "auto" fills a slide up to this many characters; with two editions on
 // screen each holds half as much, so the slide does. The callers pass the
@@ -55,7 +75,7 @@ function runs(verses, how, limit) {
 }
 const slideOf = (run, second) => {
     const p = pairOf(run.map((v) => v.number), second);
-    return { text: run.map((v) => `${v.number} ${v.text}`).join(" "), label: run.length > 1 ? `v. ${run[0].number}–${run[run.length - 1].number}` : `v. ${run[0].number}`, ...(p ? { pair: p } : {}) };
+    return { ...numbered(run), label: run.length > 1 ? `v. ${run[0].number}–${run[run.length - 1].number}` : `v. ${run[0].number}`, ...(p ? { pair: p } : {}) };
 };
 // A run -> its slides: one, or (split) the pieces of one too long, each
 // labelled "(1/2)".
@@ -63,7 +83,14 @@ function slidesOf(run, second, fit, limit) {
     const slide = slideOf(run, second);
     if (!fit?.split || second || slide.text.length <= limit) return [slide];
     const parts = chunkText(slide.text, limit);
-    return parts.length < 2 ? [slide] : parts.map((text, i) => ({ ...slide, text, label: `${slide.label} (${i + 1}/${parts.length})` }));
+    if (parts.length < 2) return [slide];
+    let end = 0;
+    return parts.map((text, i) => {
+        const start = slide.text.indexOf(text, end);
+        if (start >= 0) end = start + text.length;
+        // Odd spaces the cut tidied away: no marks, the sequence rule reads it.
+        return { ...slide, text, marks: start < 0 ? undefined : marksWithin(slide.marks, start, end), label: `${slide.label} (${i + 1}/${parts.length})` };
+    });
 }
 
 // Verses -> slides: one, two, three per slide, or by length (auto).
@@ -137,8 +164,10 @@ export const chapterOnAir = (onAir, { book, chapter, version, version2 = null, h
 // -- The bar under the Bíblia's No ar screen, on what is on air (owner
 // 2026-10-22, as in Holyrics: its changes reach the screens at once).
 
-// The verse the slide on air starts with: its first verse mark, else null.
-export const airVerse = (content) => verseNumbers(content?.slides?.[content?.index]?.text)[0] ?? null;
+// The verse the slide on air starts with, or goes on with: its first verse
+// mark, else null.
+const versesOf = (slide) => verseNumbers(slide?.text, slide?.marks);
+export const airVerse = (content) => versesOf(content?.slides?.[content?.index])[0] ?? null;
 
 // What the Bíblia can rebuild of the passage on air: a whole chapter, or a
 // range the Bíblia sent (its ref keeps the verses, nums) — { book, chapter,
@@ -155,7 +184,7 @@ export function airPassage(content) {
 // The slide holding verse n (by its marks), else the first one past it,
 // else the last.
 export function slideWithVerse(slides, n) {
-    const marks = slides.map((s) => verseNumbers(s?.text));
+    const marks = slides.map(versesOf);
     const at = marks.findIndex((m) => m.includes(n));
     if (at >= 0) return at;
     const past = marks.findIndex((m) => m.length && m[0] > n);

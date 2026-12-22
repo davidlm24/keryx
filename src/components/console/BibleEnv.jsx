@@ -270,8 +270,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const fitWith = useCallback((two) => (fitFor ? fitFor("bible", two ? look.pair || "side" : null) : null), [fitFor, look]);
     const fit = useMemo(() => fitWith(Boolean(pair)), [fitWith, pair]);
     const airHere = Boolean(onAir && (airIsChapter || String(onAir.ref?.reference || onAir.title).startsWith(`${book} ${chapter}:`)));
-    const airSlideText = onAir ? String(onAir.slides[onAir.index]?.text || "") : "";
-    const airVerseNums = useMemo(() => verseNumbers(airSlideText), [airSlideText]);
+    const airSlide = onAir?.slides[onAir.index];
+    const airVerseNums = useMemo(() => verseNumbers(airSlide?.text, airSlide?.marks), [airSlide]);
     // The verse on air follows ←/→ in the list and in the grid (0.2.18): the
     // list moves at the next-to-last verse, as the Slides column does
     // (useKeepInView; several verses on one slide count as one span).

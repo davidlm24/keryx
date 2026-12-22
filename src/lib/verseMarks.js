@@ -1,29 +1,35 @@
 // A Bible slide's text carries its verse numbers inline ("16 Porque Deus…
-// 17 Porque…"). Which numbers are verse marks: the one the text starts with,
-// then each next one in sequence — so "Adão viveu ao todo 930 anos" keeps its
-// 930 as text. Plain JS, no imports, so node --test can check it.
-
-// -> [{ n, text }]: n is the verse number, or null for text before any mark.
-export function verseSegments(text) {
-    const s = String(text ?? "");
-    const re = /(^|\s)(\d{1,3})\s+(?=\S)/g;
+// 17 Porque…"). The slide says where they are (`marks`, made with it in
+// console/bibleVerses.js): [[16, 0], [17, 31]], each number and its place in
+// the text; [2] alone is the verse the text goes on with (a verse cut in two
+// slides). So "Vieram 6 mil homens" in verse 5 keeps its 6. A slide saved
+// without them reads the numbers in sequence: the one the text starts with,
+// then each next one ("930 anos" stays text). No imports: node --test runs it.
+function inSequence(s) {
     const marks = [];
-    let last = null;
-    for (let m = re.exec(s); m; m = re.exec(s)) {
+    for (const m of s.matchAll(/(^|\s)(\d{1,3})(?=\s+\S)/g)) {
         const n = Number(m[2]);
-        if (last === null ? m.index === 0 : n === last + 1) {
-            marks.push({ at: m.index, end: m.index + m[0].length, n });
-            last = n;
-        }
+        if (marks.length ? n === marks[marks.length - 1][0] + 1 : m.index + m[1].length === 0) marks.push([n, m.index + m[1].length]);
     }
-    if (!marks.length) return [{ n: null, text: s }];
-    const out = marks[0].at > 0 ? [{ n: null, text: s.slice(0, marks[0].at) }] : [];
-    marks.forEach((mk, i) => out.push({ n: mk.n, text: s.slice(mk.end, i + 1 < marks.length ? marks[i + 1].at : s.length) }));
-    return out;
+    return marks;
 }
 
-export const verseNumbers = (text) => verseSegments(text).filter((x) => x.n !== null).map((x) => x.n);
+// -> [{ n, text }]: n is the verse number, or null for text before any mark.
+export function verseSegments(text, marks) {
+    const s = String(text ?? "");
+    const out = [];
+    let n = null, from = 0;
+    for (const [next, at] of [...(marks || inSequence(s)).filter((m) => m.length > 1), [null, s.length + 1]]) {
+        const t = s.slice(from, Math.max(from, at - 1)).trimStart();
+        if (n !== null || t) out.push({ n, text: t });
+        n = next;
+        from = at + String(next).length;
+    }
+    return out.length ? out : [{ n: null, text: s }];
+}
+
+export const verseNumbers = (text, marks) => (marks || inSequence(String(text ?? ""))).map((m) => m[0]);
 
 // A Bible slide's text without its verse numbers ("16 Porque Deus… 17 Porque…"
 // -> "Porque Deus… Porque…"); "930 anos" keeps its number.
-export const withoutVerseMarks = (text) => verseSegments(text).map((s) => s.text.trim()).filter(Boolean).join(" ");
+export const withoutVerseMarks = (text, marks) => verseSegments(text, marks).map((s) => s.text.trim()).filter(Boolean).join(" ");
