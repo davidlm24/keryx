@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cultoLooks, looseFiles, judgeLooks, fileStates } from "./cultoLooks.js";
+import { cultoLooks, looseFiles, judgeLooks, fileStates, notHere } from "./cultoLooks.js";
+import { defaultFundo } from "./defaultFundo.js";
 import { readiness } from "./readiness.js";
 
 const base = "http://127.0.0.1:7700/media/";
@@ -35,6 +36,15 @@ test("judged by the library's rows, and only the addresses no row holds are aske
     assert.deepEqual(judged.map((l) => [l.title, l.state]), [
         ["aviso “Retiro”", "missing"], ["material “Lição 3”", "here"], ["papel de parede do culto", "syncing"], ["fundo do tema “Noite”", "here"], ["logo da igreja", "missing"],
     ], "not answered yet is never missing");
+});
+
+test("a papel de parede still coming gives way too, and takes its place back when it arrives", () => {
+    const from = (row) => defaultFundo({ service, user, gone: notHere(fileStates(row ? [{ file_url: `${base}parede.jpg`, ...row }] : [])) })?.from;
+    assert.equal(from({ missing: true, syncing: true }), "igreja", "it was black while the sync brought it, and black after");
+    assert.equal(from({ missing: true }), "igreja");
+    assert.equal(from({ missing: false }), "culto");
+    assert.equal(from({}), "culto", "not answered yet");
+    assert.equal(from(null), "culto");
 });
 
 test("Pronto para o culto names the aviso and the papel de parede whose file is gone, or coming (DEZ-371)", () => {

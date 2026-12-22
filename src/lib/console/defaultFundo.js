@@ -32,8 +32,8 @@ const TITLE_FROM = {
 };
 
 // -> { spec, from: "culto" | "igreja", title } or null. `gone(url)`: a file
-// known not to be on this computer (never one still coming, nor one nobody
-// looked at): its papel de parede is passed over — the church's instead of the
+// known not to be on this computer (cultoLooks.js notHere: one still coming
+// too, until it is here): its papel de parede is passed over — the church's instead of the
 // culto's, then none, so the Tela ociosa shows and not a black screen.
 export function defaultFundo({ service = null, user = null, gone = () => false } = {}) {
     const here = (spec) => (spec && (spec.kind === "image" || spec.kind === "video") && gone(spec.value) ? null : spec);

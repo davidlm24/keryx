@@ -609,7 +609,7 @@ export default function Console() {
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
     // used to bring it back at the renderer's 45 % fallback).
-    // One whose file is gone gives way: the church's, then the Tela ociosa.
+    // One whose file is not here gives way: the church's, then the Tela ociosa.
     const lookIds = useMemo(() => ({ bible: churchRow?.bible_theme_id, text: churchRow?.text_theme_id, tool: churchRow?.timer_theme_id }), [churchRow?.bible_theme_id, churchRow?.text_theme_id, churchRow?.timer_theme_id]);
     const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
     const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);

@@ -61,6 +61,12 @@ export function fileStates(rows) {
     return map;
 }
 
+// Whether an address is known not to be on this computer, gone or still
+// coming by the sync: a papel de parede there is black on the screens, and
+// stays black when it arrives (nothing asks for the same address again), so
+// it gives way until it is here (defaultFundo.js). Never one nobody looked at.
+export const notHere = (states) => (url) => ["missing", "syncing"].includes(states.get(url));
+
 // The addresses no row of the library holds: the ones to ask the disk for.
 export function looseFiles(looks, rows) {
     const known = new Set((rows || []).flatMap((m) => filesOfMedia(m)));

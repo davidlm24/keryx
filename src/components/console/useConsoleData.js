@@ -1,7 +1,7 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesOf } from "@/lib/console/mediaTakes";
 import { isLocalMedia } from "@/lib/console/cultoFiles";
-import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks } from "@/lib/console/cultoLooks";
+import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere } from "@/lib/console/cultoLooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -93,7 +93,7 @@ function useMediaFiles(rows) {
 }
 
 // What the culto puts on the screens besides its items' own files, each
-// judged (cultoLooks.js), and whether an address is known to be gone (the
+// judged (cultoLooks.js), and whether an address is known not to be here (the
 // papel de parede gives way, defaultFundo.js). `media`: the Mídia and the
 // fundos in one list (an item may name either). `library`: useLibrary's.
 export function useCultoLooks({ items, service, user, ids, themeId, library }) {
@@ -104,7 +104,7 @@ export function useCultoLooks({ items, service, user, ids, themeId, library }) {
     const loose = useMemo(() => looseFiles([...looks, { urls: localFiles([user?.default_background, user?.standby_background]) }], rows).map((file_url) => ({ file_url })), [looks, rows, user]);
     const checked = useMediaFiles(loose);
     const states = useMemo(() => fileStates([...rows, ...checked]), [rows, checked]);
-    return useMemo(() => ({ looks: judgeLooks(looks, states), gone: (url) => states.get(url) === "missing", media: rows }), [looks, states, rows]);
+    return useMemo(() => ({ looks: judgeLooks(looks, states), gone: notHere(states), media: rows }), [looks, states, rows]);
 }
 
 // The projection themes (the same list and cache as useLibrary's).
