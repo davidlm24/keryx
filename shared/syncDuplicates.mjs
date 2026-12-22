@@ -84,28 +84,31 @@ const SAY = {
     key: ["o tom", "outro tom"],
 };
 // Fields that only mean something together: the lyrics as they are broken into
-// slides and lines, with the times of those lines; and the file with what was
-// set on it.
+// slides and lines, with the times of those lines; the file with what was set
+// on it; and how the lyrics follow it.
 const TEXT = ["lyrics", "slides", "line_starts", "lines_per_slide"];
-const SOUND = ["audio_url", "playback_mode", "follow_mode", "slide_seconds", "start_at", "end_at", "end_fade", "intro_mode", "duration"];
+const SOUND = ["audio_url", "playback_mode", "start_at", "end_at", "end_fade"];
+const FOLLOW = ["follow_mode", "slide_seconds", "intro_mode"];
 const ALONE = ["artist", "song_key", "bpm", "chords", "musician_notes", "ccli_number", "copyright", "category"];
 const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 
 // What the copy that stays takes from the others, or null. The lyrics and the
 // sound each come whole from one copy — both from the same one when it has
 // marks, which belong to its file and its lines —, the most complete (chords,
-// marks, a playback), the newest of two as complete; the single fields it left
-// empty are filled, and the plays added up.
+// marks, a playback), the newest of two as complete. Marks with no file of
+// their own take a playback another copy has without marks (as when a song's
+// playback is swapped: the marks stay). The length is that sound's, else the
+// one a copy had; the single fields it left empty are filled, and the plays
+// added up.
 function patchFor(copies) {
     const [keep, ...rest] = copies;
     const worth = (s) => ["chords", "marks", "audio"].filter((k) => HAS[k](s)).length;
     const base = copies.reduce((a, b) => (worth(b) > worth(a) ? b : a));
     let text = base;
     let sound = base;
-    if (!marksOf(base)) {
-        if (!chordsOf(base)) text = copies.find((s) => chordsOf(s) && !marksOf(s)) || base;
-        if (!base.audio_url) sound = copies.find((s) => s.audio_url && !marksOf(s)) || base;
-    }
+    if (!marksOf(base) && !chordsOf(base)) text = copies.find((s) => chordsOf(s) && !marksOf(s)) || base;
+    if (!base.audio_url) sound = copies.find((s) => s.audio_url && !marksOf(s)) || base;
+    const follow = marksOf(base) ? base : sound;
     const patch = {};
     const put = (field, value) => {
         if (blank(value) && blank(keep[field])) return;
@@ -113,6 +116,8 @@ function patchFor(copies) {
     };
     for (const f of TEXT) put(f, text[f]);
     for (const f of SOUND) put(f, sound[f]);
+    for (const f of FOLLOW) put(f, follow[f]);
+    put("duration", [sound, ...copies].map((s) => s.duration).find((n) => Number(n) > 0) ?? keep.duration);
     for (const f of ALONE) if (blank(keep[f])) put(f, rest.find((s) => !blank(s[f]))?.[f]);
     if (!keep.is_favorite && rest.some((s) => s.is_favorite)) patch.is_favorite = true;
     const plays = copies.reduce((n, s) => n + (Number(s.play_count) || 0), 0);

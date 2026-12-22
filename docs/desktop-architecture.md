@@ -1126,7 +1126,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      stays takes first what only the others had (`patch`, 2026-12-22,
      DEZ-039): the lyrics with their chords, slides and marks as one block,
      the playback with its Início, Fim and modes as another — both from the
-     same copy when it has marks, which belong to its file and its lines —,
+     same copy when it has marks, which belong to its file and its lines
+     (marks with no file take the playback another copy has) —,
      the empty single fields, the plays added up; what two copies have
      differently and only one keeps (`lost`) is said in the question
      (`mergeText`). **Manter as duas**

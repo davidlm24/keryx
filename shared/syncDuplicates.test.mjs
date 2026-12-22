@@ -129,6 +129,23 @@ test("chords in one and a playback with no marks in the other: both stay", () =>
     assert.deepEqual(plan.lost, []);
 });
 
+test("marks whose copy has no playback never take away the one the others have", () => {
+    const marked = { ...complete, audio_url: "", start_at: null, end_at: null, end_fade: null };
+    const sound = { ...plain, audio_url: "keryx-media://playback.mp3", start_at: 2, end_at: 170, duration: 190, follow_mode: "" };
+    const plan = mergePlan(duplicateSongs([marked, sound])[0]);
+    const after = { ...sound, ...plan.patch };
+    assert.deepEqual([after.lyrics, after.line_starts, after.follow_mode], [complete.lyrics, complete.line_starts, "marks"]);
+    assert.deepEqual([after.audio_url, after.start_at, after.end_at, after.duration], [sound.audio_url, 2, 170, 190], "as when the playback of a song is swapped: the marks stay");
+    assert.deepEqual(plan.lost, []);
+});
+
+test("the length the kept copy had stays when the other's lyrics come without one", () => {
+    const chords = song("c", "Hino", "[G]Uma linha\n[D]outra linha", "2026-01-01T00:00:00.000Z");
+    const timed = { ...song("t", "Hino", "Uma linha\noutra linha", "2026-02-01T00:00:00.000Z"), duration: 240 };
+    const plan = mergePlan(duplicateSongs([chords, timed])[0]);
+    assert.deepEqual(plan.patch, { lyrics: chords.lyrics });
+});
+
 test("a chord is what src/lib/chords.js says it is", () => {
     for (const token of ["G", "Am7", "G/B", "C#m", "Bb", "C7(9)", "Gsus4", "E7M", "Cº", "Verso", "Final", "Bridge", "x2", "Deus", "Refrão", "Coro"]) {
         const older = song("o", "Hino", `[${token}] letra`, "2026-01-01T00:00:00.000Z");
