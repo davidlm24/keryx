@@ -44,7 +44,4 @@ export const projection = {
     clear: op("clear"),
 };
 
-// "Voltar ao anterior": src/lib/console/restore.js (pure, tested).
-export { restoreArgs } from "@/lib/console/restore";
-
 export default projection;

@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
+import { applyBatch } from "../../../shared/live-batch.mjs";
 import { restoreArgs, undoEndOps } from "./restore.js";
 import { withTransitions } from "./transitions.js";
+import { movedUnder } from "./airActions.js";
+import { playerLayer } from "./player.js";
+import { coverOf } from "../network/remoteView.js";
+import { videoOnAir } from "../layouts.js";
 
 const T = 1_000_000;
 const run = (state, ops, at = T + 10) => ops.reduce((s, [op, args]) => applyOp(s, op, args, at), state);
@@ -174,4 +179,34 @@ test("undoEndOps: a fundo musical is never put back (it never stopped)", () => {
     // A plain sound comes back as before.
     const plain = applyOp(emptyState(1), "audio.show", { kind: "audio", url: "http://m/a.mp3", title: "A" }, 1000);
     assert.deepEqual(undoEndOps(plain, 2000).map(([op]) => op), ["audio.show"]);
+});
+
+// EXT-006: a Desfazer is one change, so a verse and the clip over it came back
+// with one time, and a clip of the same moment as the text is the song's own:
+// the phone and the console stopped saying that it covers the words, and the
+// Palco went back to them.
+test("Desfazer keeps which layer went up first: a clip sent apart still covers the text, a song's own does not", () => {
+    const verse = ["content.show", { kind: "bible", title: "João 3", slides: ["um", "dois"] }];
+    const clip = ["video.show", { kind: "youtube", url: "https://youtu.be/x" }];
+    const music = ["audio.show", { url: "keryx-media://a.mp3" }];
+    const undo = (before) => {
+        const ended = applyOp(before, "clear", {}, T + 9000);
+        return applyBatch(applyOp, ended, undoEndOps(before, ended.updatedAt).map(([op, args, more]) => ({ op, args, ...more })), T + 10_000);
+    };
+    const says = (s) => [coverOf(s), movedUnder(s, applyOp(s, "content.next", {}, T + 11_000)), videoOnAir(s)?.url || null, playerLayer(s)];
+    const sent = (...sends) => sends.reduce((s, ops, i) => applyBatch(applyOp, s, ops.map(([op, args]) => ({ op, args })), T + i * 1000), emptyState(T));
+    const under = "O slide mudou por baixo: o vídeo está por cima.";
+    for (const [name, before, expected] of [
+        ["the clip over the verse", sent([verse], [clip]), ["Vídeo", under, "https://youtu.be/x", "video"]],
+        ["the verse under a clip already there", sent([clip], [verse]), ["Vídeo", under, null, "video"]],
+        ["the song with its clip", sent([clip, verse]), ["", "", null, "video"]],
+        ["the music put on last", sent([clip, verse], [music]), ["", "", null, "audio"]],
+    ]) {
+        assert.deepEqual(says(before), expected, name);
+        const back = undo(before);
+        assert.deepEqual(says(back), expected, `${name}, after Desfazer`);
+        assert.deepEqual(says(undo(back)), expected, `${name}, after another`);
+        assert.equal(back.updatedAt, T + 10_000);
+        assert.ok(back.content.startedAt > T + 9900 && back.video.shownAt > T + 9900, "they went up now, a moment apart at most");
+    }
 });

@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import { Row, Empty, FoldBtn, FoldStrip, foldStrip, onTabsKey, tabStop, DockEditCtx, DockEditHead } from "./kx";
 import { TeacherNotes } from "./CenterPanel";
 import { ReadyTimers, OnAirTimer, ToolsPicker } from "./QuickTools";
-import { restoreArgs } from "@/lib/projection";
+import { restoreArgs } from "@/lib/console/restore";
 import { stageFromHistory } from "@/lib/console/stage";
 import { TABS_MENU_TITLE } from "@/lib/console/panelTabs";
 import PedidosTab from "./PedidosTab";

@@ -4,6 +4,7 @@
 // live state's own helpers, by a relative path), so node --test can check it
 // (restore.test.mjs).
 import { livePosition } from "../../../shared/live-state.mjs";
+import { UP_AT } from "../../../shared/live-batch.mjs";
 import { startArgs } from "./songEnd.js";
 
 // The op and args that put a history entry (live.history[i], see
@@ -34,7 +35,10 @@ export function restoreArgs(entry) {
 // left, which takes only the song (audit DEZ-001): what is still on air there
 // (an aviso, a timer, a picture, another sound, Tela preta) is not started
 // again, and the song goes back `under` it.
-// -> [[op, args], ...], empty when nothing was on air.
+// It is one change (liveOps), so everything goes up at one time; what went up
+// first still did (`ago`, live-batch.mjs): a clip sent over the verse covers it
+// as before, a song's own clip is still the song's.
+// -> [[op, args, { ago }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 function musicBack(a, endedAt) {
     const pb = a.playback || {};
@@ -43,6 +47,11 @@ function musicBack(a, endedAt) {
     const one = (it) => ({ kind: it.kind, url: it.url, title: it.title, duration: it.duration, id: it.id, poster: it.poster });
     const op = a.playlist ? ["audio.playlist", { items: a.playlist, index: a.playlistIndex, ...start }] : ["audio.show", { ...one(a), ...start }];
     return asItWas(op, a);
+}
+function inOrder(ops, before) {
+    const upAt = ([op]) => { const layer = op.split(".")[0]; return before[layer]?.[UP_AT[layer]]; };
+    const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
+    return ops.map((it) => { const ago = times.indexOf(upAt(it)); return ago > 0 ? [...it, { ago }] : it; });
 }
 export function undoEndOps(before, endedAt, kept = null) {
     if (!before) return [];
@@ -69,5 +78,5 @@ export function undoEndOps(before, endedAt, kept = null) {
     if (ops.length && !held && before.defaultBackground && JSON.stringify(before.background) !== JSON.stringify(now)) {
         ops.unshift(before.background ? ["background.set", { ...before.background }] : ["background.clear", {}]);
     }
-    return ops;
+    return inOrder(ops, before);
 }
