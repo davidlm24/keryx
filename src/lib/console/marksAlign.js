@@ -66,6 +66,35 @@ export function refRowOf(media, id, { current = "" } = {}) {
 // against, else the first of the list that can be used.
 export const firstRef = (media, opts = {}) => refRows(media, opts).find((r) => !r.off) || null;
 
+// The page (or one of its undo entries) as it was before the result that
+// waits on it: a result belongs to the file it was made for, so it leaves
+// with it.
+export const withoutAligned = (at) => (at.aligned ? { ...at, starts: at.aligned.before, aligned: null } : at);
+
+// The file the marks belong to (DEZ-121: it was always the file just left,
+// so after a wrong playback the marks were adjusted from that one).
+// `owner` = { url, kept }: their file, and the marks as they were when the
+// one on the page now came in. While any of those is still there they are
+// `url`'s; all made anew, or moved together, they are this file's.
+export function marksOwner(owner, { media, starts }) {
+    if (owner.url === media) return media;
+    const kept = new Set((owner.kept || []).filter(isMark));
+    const here = (starts || []).filter(isMark);
+    return here.length && !here.some((v) => kept.has(v)) ? media : owner.url;
+}
+
+// Another file comes in ("" = the media goes): the marks that stay, whose
+// they are, and the file to offer the adjustment from ("" = none).
+// `placing`: LRCLIB marks still to be placed on the file (`sug`), which are
+// of no file of the Mídia. -> { starts, aligned: null, owner, offer }
+export function swapMarks({ owner, starts, aligned = null, from, to, placing = false }) {
+    const back = withoutAligned({ starts, aligned }).starts;
+    if (placing) return { starts: back, aligned: null, owner: { url: to, kept: [] }, offer: "" };
+    const url = marksOwner(owner, { media: from, starts: back });
+    const offer = back.some(isMark) && url !== to && hearable(url) && hearable(to) ? url : "";
+    return { starts: back, aligned: null, owner: { url, kept: back.slice() }, offer };
+}
+
 // The marks that differ between two lists (indexes).
 export function changedMarks(a, b) {
     const out = [];

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, marksOwner, swapMarks, withoutAligned, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, alignBand, offerWords, runWords, otherWhy } from "./marksAlign.js";
 
 const media = [
     { id: "a", type: "video", title: "Graça que alcança · ao vivo", file_url: "http://127.0.0.1:7700/media/ao-vivo.mp4", duration: 252, category: "Louvor" },
@@ -51,6 +51,58 @@ test("refRowOf: the recording chosen is found past the 60 the list shows (DEZ-12
     assert.equal(refRows(library, { was, prefer: "Hino de exemplo" })[0].id, "n84");
     assert.equal(firstRef(library, { was, current: was, prefer: "Hino de exemplo" })?.id, "old");
     assert.equal(firstRef([media[2]], {}), null);
+});
+
+const [A, B, C] = ["cantada", "errado", "certo"].map((f) => `http://127.0.0.1:7700/media/${f}.mp3`);
+const pageA = { owner: { url: A, kept: [] }, starts: [10, 30, 50], aligned: null };
+
+test("swapMarks: the marks are offered from the file they were made on, not the one just left (DEZ-121)", () => {
+    // A to B, the offer not taken, to C: they are still A's.
+    const b = swapMarks({ ...pageA, from: A, to: B });
+    assert.equal(b.offer, A);
+    const c = swapMarks({ ...b, from: B, to: C });
+    assert.equal(c.offer, A);
+    // One mark moved by hand on B does not make the others B's.
+    assert.equal(swapMarks({ ...b, starts: [12, 30, 50], from: B, to: C }).offer, A);
+    // Back to A: they are right there, nothing to adjust.
+    const back = swapMarks({ ...b, from: B, to: A });
+    assert.equal(back.offer, "");
+    assert.equal(back.owner.url, A);
+    // Taking the media off and choosing another later: still A's.
+    const off = swapMarks({ ...pageA, from: A, to: "" });
+    assert.equal(off.offer, "");
+    assert.equal(swapMarks({ ...off, from: "", to: B }).offer, A);
+    // A YouTube link cannot be heard, no marks have no owner to name.
+    assert.equal(swapMarks({ ...pageA, from: A, to: media[2].file_url }).offer, "");
+    assert.equal(swapMarks({ ...pageA, starts: [null, null], from: A, to: B }).offer, "");
+});
+
+test("swapMarks: a result still waiting goes with the file it was made for (DEZ-121)", () => {
+    const b = swapMarks({ ...pageA, from: A, to: B });
+    const aligned = alignedFrom({ starts: [15, 40, 60], low: [true, true, true], match: false }, { from: "cantada", door: "swap", before: b.starts });
+    const c = swapMarks({ owner: b.owner, starts: [15, 40, 60], aligned, from: B, to: C });
+    assert.deepEqual(c.starts, [10, 30, 50], "the marks before the result, never the dashed ones as ordinary");
+    assert.equal(c.offer, A);
+    assert.deepEqual(withoutAligned({ starts: [15, 40, 60], aligned, end: 9 }), { starts: [10, 30, 50], aligned: null, end: 9 });
+    const plain = { starts: [1], aligned: null };
+    assert.equal(withoutAligned(plain), plain);
+});
+
+test("marksOwner: marks all made anew on a file are that file's (DEZ-121)", () => {
+    const { owner } = swapMarks({ ...pageA, from: A, to: B });
+    assert.equal(marksOwner(owner, { media: B, starts: [10, 30, 50] }), A);
+    assert.equal(marksOwner(owner, { media: B, starts: [11, 31, 50] }), A);
+    // Recorded again whole, or all moved together: B's.
+    assert.equal(marksOwner(owner, { media: B, starts: [11, 31, null] }), B);
+    assert.equal(marksOwner(owner, { media: B, starts: [null, 15, 35, 55] }), B);
+    // None: nobody's yet, so what they were.
+    assert.equal(marksOwner(owner, { media: B, starts: [null, null, null] }), A);
+    // Used as they are on B ("Usar as marcas"): B's from then on.
+    assert.equal(marksOwner({ url: B, kept: [] }, { media: B, starts: [10, 30, 50] }), B);
+    // The LRCLIB's marks still to be placed are of no file of the Mídia.
+    const lrc = swapMarks({ ...pageA, from: A, to: B, placing: true });
+    assert.equal(lrc.offer, "");
+    assert.equal(lrc.owner.url, B);
 });
 
 test("changedMarks: the indexes that moved, appeared or went", () => {
