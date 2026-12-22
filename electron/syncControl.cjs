@@ -34,7 +34,7 @@
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { DatabaseSync } = require("node:sqlite");
-const { createSyncEngine, stateAfterRestore, STATE_KEY } = require("./sync.cjs");
+const { createSyncEngine, stateAfterRestore, stateAfterRescue, STATE_KEY } = require("./sync.cjs");
 const { createDriveStore } = require("./syncStore/drive.cjs");
 const { formatSize } = require("./mediaImport.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
@@ -754,6 +754,18 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
+    // The database that did not open gave its place to a backup, with nobody to
+    // ask (dataRescue.cjs): the church goes on as the other computers have it.
+    // Before any pass; a disk that refuses it does not stop KERYX opening.
+    function afterRescue() {
+        if (!syncing()) return;
+        try {
+            store.setMeta(STATE_KEY, stateAfterRescue(store.getMeta(STATE_KEY), store.pcId));
+        } catch (err) {
+            log(`[keryx-sync] o que este computador enviou depois do backup não será lido de volta: ${err.message}`);
+        }
+    }
+
     // answer: afterImport's { mode, archived, kind }, when KERYX restarted for
     // one. It goes before any pass, which would bring the others' newer rows
     // over the ones just restored. One the disk refuses (the whole church goes
@@ -785,6 +797,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         ops,
         status,
         afterImport,
+        afterRescue,
         start,
         stop: () => {
             clearTimeout(again);

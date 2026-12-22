@@ -12,6 +12,7 @@ const { createSyncControl, sealWith } = require("./syncControl.cjs");
 const schema = require("./db/schema.json");
 const { fakeDriveServer } = require("./fixtures/fakeDriveServer.cjs");
 const { stageRestore, stageImport, exportAll, confirmPendingImport, applyPendingImport } = require("./archive.cjs");
+const { openOrRescue } = require("./dataRescue.cjs");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-syncctl-"));
 
@@ -379,6 +380,62 @@ test("Voltar todos: what was made after the backup stays, sent or not, here, on 
     assert.deepEqual(titles(b), all);
     assert.deepEqual(titles(c), all);
     for (const pc of [a, b, c]) pc.close();
+});
+
+// The database did not open and the backup went in before KERYX did
+// (dataRescue.cjs): nobody was asked "Voltar todos", and a computer never reads
+// its own objects, so what it had sent after that backup was on every computer
+// but this one.
+test("a database rescued as KERYX opens: what this computer had sent after the backup comes back from the account", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let a = computer("A", { srv });
+    const b = computer("B", { srv });
+    const old = a.store.call("Song", "create", [{ title: "Antes" }]);
+    const gone = a.store.call("Song", "create", [{ title: "Apagada depois" }]);
+    const mine = a.store.call("Song", "create", [{ title: "Mudada depois e de novo agora" }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    const { pcId } = a.store;
+    const backups = path.join(a.dir, "backups");
+    fs.mkdirSync(backups);
+    a.store.backupTo(path.join(backups, `keryx-2026-12-19-${pcId}.db`));
+
+    // Saturday evening, all of it sent; the last one was not.
+    a.store.call("Song", "update", [old.id, { title: "Antes (mudada depois)" }]);
+    a.store.call("Song", "delete", [gone.id]);
+    a.store.call("Song", "update", [mine.id, { lyrics: "Letra de sábado", title: "De sábado" }]);
+    await a.call("now");
+    a.store.call("Song", "create", [{ title: "Depois do backup" }]);
+    await settle([a, b], 1);
+    a.store.call("Song", "create", [{ title: "Nunca enviada" }]);
+    a.close();
+    for (const f of ["keryx.db-wal", "keryx.db-shm"]) fs.rmSync(path.join(a.dir, f), { force: true });
+    fs.writeFileSync(path.join(a.dir, "keryx.db"), Buffer.alloc(8192, 7));
+
+    const { store, restored } = await openOrRescue({
+        open: () => createStore({ file: path.join(a.dir, "keryx.db"), schema, log: () => {} }),
+        dataDir: a.dir, mediaDir: a.mediaDir, dirs: [backups], known: pcId, ask: async () => 0,
+    });
+    assert.ok(restored);
+    store.close();
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    assert.equal(a.store.pcId, pcId);
+    assert.deepEqual(titles(a), ["Antes", "Apagada depois", "Mudada depois e de novo agora"], "the backup");
+    a.control.afterRescue();
+    // KERYX closed before a pass could run: the next start still does it.
+    a.close();
+    a = computer("A", { srv, dir: a.dir, settings: a.settings, google: a.google });
+    a.store.call("Song", "update", [mine.id, { title: "De domingo" }]);
+    await settle([a, b], 2);
+    const all = ["Antes (mudada depois)", "De domingo", "Depois do backup"];
+    assert.deepEqual(titles(a), all);
+    assert.deepEqual(titles(b), all);
+    const state = a.store.getMeta("sync.state");
+    assert.ok(!state.reread && !state.seen[pcId.toLowerCase()], "once");
+    assert.equal(a.store.outbox().length, 0, "nothing of it is sent again");
+    for (const pc of [a, b]) pc.close();
 });
 
 // The restored church fits in the outbox and the disk fills up on what was made

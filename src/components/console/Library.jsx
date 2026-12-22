@@ -6,6 +6,7 @@ import { libMediaKinds } from "@/lib/console/panelTabs";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Row, Btn, IconBtn, Field, Empty, SelBar, RowMark } from "./kx";
+import { PanelBoundary } from "@/lib/console/panelBoundary";
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { deleteSeveral } from "./bulkActions";
@@ -146,7 +147,22 @@ function FolderHead({ folder, tab, open, onToggle }) {
 // again, slides and all). So every prop is a row of the data, a word or a
 // yes/no, and what a row does is asked of `acts` (a ref the Biblioteca writes
 // at each render) as it is done, never of the render the row was drawn in.
-const SongRow = React.memo(function SongRow({ s, acts, state, marked, picking, className, playback, duplicate, syncing, showArtist, showKey, showLength, dbl, canEdit, canAdd }) {
+const SongRow = React.memo(function SongRow(props) { return <RowGuard {...props} row={props.s}><SongBody {...props} /></RowGuard>; });
+const MediaRow = React.memo(function MediaRow(props) { return <RowGuard {...props} row={props.m}><MediaBody {...props} /></RowGuard>; });
+
+// A row whose data cannot be drawn is a plain one, its name and its right
+// click (Excluir…), and the others stay as they are (DEZ-262, panelBoundary.js).
+function RowGuard({ row, acts, className, state, marked, children }) {
+    const title = typeof row.title === "string" && row.title ? row.title : "sem título";
+    return (
+        <PanelBoundary name={`a linha “${title}” (${row.id})`} resetOn={[row]}
+            fallback={() => <Row className={className} title={title} state={`${state} ${marked ? "is-marked" : ""}`} item onClick={(e) => acts.current.click(row, e)} onContextMenu={(e) => acts.current.menu(row, e)} />}>
+            {children}
+        </PanelBoundary>
+    );
+}
+
+function SongBody({ s, acts, state, marked, picking, className, playback, duplicate, syncing, showArtist, showKey, showLength, dbl, canEdit, canAdd }) {
     const r = songRow(s, { duplicate, syncing, showArtist, showKey, showLength, tagged: Boolean(state) });
     const meta = [playbackSummary(s), r.meta].filter(Boolean).join(" · ");
     return (
@@ -170,10 +186,10 @@ const SongRow = React.memo(function SongRow({ s, acts, state, marked, picking, c
             {r.badges.length > 0 && <span className="lib-badges">{r.badges.map((b) => <span key={b.id} className={`lib-badge ${b.warn ? "is-warn" : ""}`} title={b.label} aria-label={b.label} role="img"><Icon name={b.icon} size={12} /></span>)}</span>}
         </Row>
     );
-});
+}
 
 // `songs`: the library (the lyrics that use the file); `job`: its download.
-const MediaRow = React.memo(function MediaRow({ m, songs, job, acts, state, marked, picking, className, dbl, canEdit, canAdd, peekProps }) {
+function MediaBody({ m, songs, job, acts, state, marked, picking, className, dbl, canEdit, canAdd, peekProps }) {
     const linked = syncedSongsForMedia(m, songs);
     const jobLine = jobMeta(job);
     return (
@@ -199,7 +215,7 @@ const MediaRow = React.memo(function MediaRow({ m, songs, job, acts, state, mark
             </>}
         >{m.type === "pdf" && <PagesBar id={m.id} />}{jobFraction(job) != null && <RowBar value={jobFraction(job)} />}</Row>
     );
-});
+}
 
 const NONE = [];
 const NO_OPEN = {};

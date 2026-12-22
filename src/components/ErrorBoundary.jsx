@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { useLocation } from "react-router-dom";
 import { keryx } from "@/api/keryxClient";
 import { createScreenGuard, unattended } from "@/lib/screenGuard";
@@ -9,6 +9,10 @@ const tell = (times) => {
     window.keryxDesktop?.screenFailed?.(times);
     keryx.connection.reopen?.();
 };
+
+// The console's own page (Encerrar, Tela preta): a chunk apart, never an
+// output's. It fails too, or does not load: the plain page below.
+const ConsoleError = lazy(() => import("@/components/console/ConsoleError"));
 
 class Boundary extends React.Component {
     state = { error: null };
@@ -47,6 +51,8 @@ class Boundary extends React.Component {
         if (this.props.isScreen) {
             return this.props.resetKey === "/StreamView" ? null : <div className="fixed inset-0 bg-black" />;
         }
+
+        if (this.props.resetKey === "/Console") return <Boundary><Suspense fallback={null}><ConsoleError /></Suspense></Boundary>;
 
         return (
             <div className="min-h-screen flex items-center justify-center p-6 bg-background text-foreground">

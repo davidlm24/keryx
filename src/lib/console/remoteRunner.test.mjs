@@ -975,3 +975,24 @@ test("a tap that waited past what its phone waits for is dropped, never run late
     assert.equal((await item).code, "blocked");
     assert.equal(d.did("sendStage"), false);
 });
+
+// The console's page hung, the phones were told 504 (or that it was starting
+// again) and the page woke up with every tap still in its queue.
+test("a tap that sat in a page that had stopped answering is dropped, the emergencies too", async (t) => {
+    const d = slowConsole(t);
+    d.now = () => Date.now();
+    const made = [];
+    d.createMessage = async (row) => { made.push(row.text); return { id: "m1", ...row }; };
+    const runner = createRemoteRunner(d);
+    const at = Date.now() - 20000;
+    for (const [action, args] of [["next", {}], ["end", {}], ["black", { on: true }], ["clear", {}], ["library", { tab: "songs" }]]) {
+        assert.equal((await runner.answer({ action, args, v: 2, at })).code, "busy", action);
+    }
+    assert.deepEqual(d.calls, [], "what the screens show now is another moment's");
+    // A message still goes in.
+    assert.equal((await runner.answer({ action: "chat.send", args: { from: "Ana", text: "oi" }, v: 2, role: "team", at })).ok, true);
+    assert.deepEqual(made, ["oi"]);
+    assert.equal((await runner.answer({ action: "end", v: 2, at: Date.now() - 2000 })).ok, true, "its phone still waits");
+    // Windows put the clock back meanwhile: as if it came now.
+    assert.equal((await runner.answer({ action: "next", v: 2, at: Date.now() + 3600000 })).ok, true);
+});

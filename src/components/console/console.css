@@ -1087,6 +1087,31 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .meters { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 .console .meters .kx-meter { height: 20px; }
 .console .hatchbtn { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); z-index: var(--z-handle); background: var(--bg-1); }
+/* A panel, a monitor or a page that failed while drawing (PanelGuard, kx.jsx;
+   owner 2026-12-22, mark 2 = A): the empty state's place and size, its first
+   line in bold; over a monitor it takes the screen's room, the pill stays. */
+.console .panel-fail { gap: var(--space-2); font-size: var(--fs-meta); }
+.console .panel-fail .kx-empty-t { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
+.console .panel-fail > span:not(.kx-empty-t) { max-width: 24ch; }
+.console :is(.kx-mon-screen, .mx-fit, .mx-tile) > .panel-fail { position: absolute; inset: 0; padding: var(--space-2) var(--space-2) 40px; overflow: hidden; background: var(--bg-1); }
+.console .prev-panel .kx-mon-screen > .panel-fail { padding-top: 32px; } /* the badge above, the pill below */
+.console :is(.mx-fit, .mx-tile) > .panel-fail { padding-bottom: 20px; }
+/* No room for the second line: the name and the button. */
+@container prev-screen (max-width: 339px) { .console .prev-panel .kx-mon-screen > .panel-fail { gap: var(--space-1); } .console .prev-panel .panel-fail > span:not(.kx-empty-t) { display: none; } }
+@container (max-height: 130px) { .console .mx-fit > .panel-fail > span:not(.kx-empty-t) { display: none; } }
+/* The same in a module as low as No ar and Temas are: the button was cut off. */
+.console .fail-panel > .kx-panel-b { container-type: size; }
+@container (max-height: 139px) {
+  .console .fail-panel .panel-fail { gap: var(--space-1); padding: var(--space-1); }
+  .console .fail-panel .panel-fail > span:not(.kx-empty-t) { display: none; }
+}
+.console .win-body > .win-fail { flex: 1; min-width: 0; }
+/* The console's own error page (ConsoleError.jsx): one panel in the middle. */
+.console.con-error { align-items: center; justify-content: center; }
+.console.con-error > .kx-panel { flex: none; gap: var(--space-2); width: min(400px, 100%); padding: var(--space-4); font-size: var(--fs-ui); }
+.console.con-error :is(h1, p) { margin: 0; }
+.console .con-error-t { font-size: var(--fs-content-lg); font-weight: 600; color: var(--fg-1); }
+.console .con-error-acts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .console .kx-screen-hatch { z-index: var(--z-hatch); }
 .console .kx-screen-hatch > div { background: var(--bg-1); padding: 6px 12px; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--warn); }
 .console .svcpick { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); height: var(--row); }

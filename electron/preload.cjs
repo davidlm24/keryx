@@ -228,9 +228,14 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
         call: (op, args) => ipcRenderer.invoke("keryx:network", { op, args }),
     },
     remote: {
+        // main knows whether anyone here runs them (electron/remoteRelay.cjs).
         onCommand(listener) {
             remoteListeners.add(listener);
-            return () => remoteListeners.delete(listener);
+            ipcRenderer.send("keryx:remote:listening", true);
+            return () => {
+                remoteListeners.delete(listener);
+                if (!remoteListeners.size) ipcRenderer.send("keryx:remote:listening", false);
+            };
         },
         reply: (id, answer) => ipcRenderer.send("keryx:remote:result", { id, ...answer }),
     },

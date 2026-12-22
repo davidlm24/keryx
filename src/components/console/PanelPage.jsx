@@ -18,7 +18,7 @@
 // where it was: D5 = A).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
-import { Panel, IconBtn, SelectManyBtn, WinBar } from "./kx";
+import { Panel, PanelGuard, IconBtn, SelectManyBtn, WinBar } from "./kx";
 import Library from "./Library";
 import Rundown, { SetlistFooter, AutoplayTag } from "./Rundown";
 import TabsPanel, { TabsPlus } from "./TabsPanel";
@@ -143,7 +143,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     // Esc: a menu or the lyrics search, then a selection; never the window.
     useEffect(() => {
         if (!escRef) return undefined;
-        escRef.current = (mode) => {
+        const mine = (mode) => {
             if (mode !== "esc") { leave(); return; }
             if (lyrics) { setLyrics(null); return; }
             if (menu) { setMenu(null); return; }
@@ -154,7 +154,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (c.held) { say(c.held); return; }
             toConsole("air.end");
         };
-        return () => { escRef.current = null; };
+        escRef.current = mine;
+        // One that failed left its own there (WinPages.jsx onFail).
+        return () => { if (escRef.current === mine) escRef.current = null; };
     }, [escRef, leave, lyrics, menu, toConsole, c.held, say]);
 
     const tabLists = layout.tabs || DEFAULT_TABS;
@@ -265,7 +267,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     return (
         <>
             <WinBar title={title} sub={module === "slides" ? handTitle(c) || undefined : undefined} />
-            <div className="win-body panel-page" data-panel-page={module}>{body}</div>
+            <div className="win-body panel-page" data-panel-page={module}>
+                <PanelGuard name={`o painel ${title}`} resetOn={[c.live, c.prev, data.songs, data.media, data.pieces, data.themes, items, messages]} frame={(failed) => <Panel title={title} noHead>{failed}</Panel>}>{body}</PanelGuard>
+            </div>
             {menu && <div className="scrim" onClick={() => setMenu(null)} />}
             <TabsMenu open={menu} list={tabLists[menu?.slice(5)]} onToggle={toggleTabIn} onRestore={(row) => setTabList(row, DEFAULT_TABS[row])} onClose={() => setMenu(null)}
                 songLine={songLine} onSongLine={(k, v) => patch({ [SONG_LINE_KEYS[k]]: v })}
