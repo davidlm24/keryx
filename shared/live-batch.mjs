@@ -5,7 +5,7 @@
 // song's music and background under the old words, and two sends mixed.
 //
 // The holder of the document (electron/live.cjs, the console's practice copy)
-// takes `batch` { ops: [{ op, args, optional?, ago?, than?, follow? }] } through withBatch: every op
+// takes `batch` { ops: [{ op, args, optional?, ago?, than?, follow?, since? }] } through withBatch: every op
 // by the same rules (applyOp: the lock, the padlock, the checks) and at the
 // same moment, so the fades the outputs draw belong to one change; one
 // refused = the state stays as it was, whole, unless the op is `optional`
@@ -45,6 +45,13 @@ function followed(state, { op, follow: was }, now) {
     return { ...state, content: { ...c, follow: { ...c.follow, paused, offset: num(was.offset) ? was.offset : 0, clock, pausedIndex: num(was.pausedIndex) ? was.pausedIndex : null } } };
 }
 
+// The aviso `op` has just put up with its count as it was (`since`: when it had
+// gone up, a Desfazer): communication.show starts every one from now.
+function counting(state, { op, since }, now) {
+    if (op !== "communication.show" || !num(since) || since <= 0 || since > now || state.communication?.startedAt !== now) return state;
+    return { ...state, communication: { ...state.communication, startedAt: since } };
+}
+
 const refused = (message) => Object.assign(new Error(message), { name: "LiveError", status: 400 });
 
 export function applyBatch(applyOp, state, ops, now = Date.now()) {
@@ -52,7 +59,7 @@ export function applyBatch(applyOp, state, ops, now = Date.now()) {
     let next = state;
     let fade = null;
     for (const it of ops) {
-        try { next = sooner(followed(applyOp(next, it?.op, it?.args, now), it, now), it, now); } catch (err) { if (!it?.optional) throw err; }
+        try { next = sooner(counting(followed(applyOp(next, it?.op, it?.args, now), it, now), it, now), it, now); } catch (err) { if (!it?.optional) throw err; }
         if (next !== state && next.fade?.at === now) fade = next.fade;
     }
     // A cut inside it does not cut what another op of the same change fades

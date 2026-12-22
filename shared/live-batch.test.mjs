@@ -90,6 +90,14 @@ test("`follow`: a song put back has its letra automática as it was, never what 
     assert.equal(applyBatch(applyOp, on, [{ op: "content.next", follow: { source: "clock", paused: false, clock } }], T + 100).content.follow.clock, null, "only what this change puts up");
 });
 
+test("`since`: an aviso put back counts from when it had gone up, never from what a page makes up (DEZ-008)", () => {
+    const item = { type: "countdown", text: "O culto começa em", duration: 600 };
+    const at = (more, op = "communication.show", args = { item }) => applyBatch(applyOp, start([["communication.show", { item }]]), [{ op, args, ...more }], T + 100).communication.startedAt;
+    assert.equal(at({ since: T - 5000 }), T - 5000);
+    for (const since of [undefined, null, "5", NaN, 0, -1, T + 101]) assert.equal(at({ since }), T + 100, String(since));
+    assert.equal(at({ since: T - 5000 }, "tool.clear", {}), T, "only what this change puts up");
+});
+
 test("a history entry says the Fundo it was over, not the one that took its place (DEZ-009)", () => {
     const run = withBatch(applyOp);
     const bg = (value) => ({ kind: "color", value });

@@ -10,6 +10,7 @@ import { withManualIntro } from "./content.js";
 import { fundoOps } from "./backgroundSpec.js";
 import { discussionTime } from "../activity.js";
 import { startLookup } from "./mediaEnd.js";
+import { noticeTime } from "./notice.js";
 import { movedUnder } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
@@ -307,6 +308,24 @@ test("Desfazer: a timer has the time it had left, a cronômetro what it had coun
     assert.deepEqual([args.durationMs, args.endsAt, args.startedAt], [600_000, undefined, undefined]);
 });
 
+test("Desfazer: an aviso that counts goes on counting, any other begins its turn again (DEZ-008)", () => {
+    // "O culto começa em", 10 min, Esc at 7:00, Desfazer 5 s later: 2:55 left.
+    const left = (s, at) => noticeTime(s.communication.item, at - s.communication.startedAt);
+    const show = (args) => applyOp(emptyState(T), "communication.show", args, T);
+    const count = { type: "countdown", text: "O culto começa em", duration: 600 };
+    let back = undone(show({ item: count }));
+    assert.equal(left(back, T + 425_000), 175_000);
+    assert.equal(left(undone(show({ item: { type: "timer", text: "Cronômetro", duration: 0 } })), T + 425_000), 425_000);
+    // In "Tocar todos" too, at its place in the list.
+    back = undone(show({ playlist: [{ type: "announcement", text: "Bem-vindos", duration: 20 }, count], index: 1 }));
+    assert.deepEqual([back.communication.playlistIndex, left(back, T + 425_000)], [1, 175_000]);
+    // An anúncio is read again from its start, never passed on at once.
+    assert.equal(undone(show({ item: { type: "announcement", text: "Bem-vindos", duration: 20 } })).communication.startedAt, T + 425_000);
+    // Voltar ao anterior is a fresh start.
+    const [op, args] = restoreArgs({ layer: "communication", data: show({ item: count }).communication });
+    assert.equal(left(applyOp(emptyState(T), op, args, T + 425_000), T + 425_000), 600_000);
+});
+
 test("Desfazer: the letra automática comes back as it was, paused or with its clock running (DEZ-008)", () => {
     const slides = [{ text: "um", start: 10 }, { text: "dois", start: 20 }, { text: "três", start: 600 }];
     const url = "keryx-media://pb.mp3";
@@ -372,6 +391,9 @@ test("Desfazer and Voltar: the song's beginning is where it was, shown or passed
         const first = applyOp(sent, "content.next", {}, T + 5000);
         assert.deepEqual([sent.content.intro, first.content.intro, first.content.index], [true, undefined, 0], manual);
         for (const [name, back] of [["Desfazer", undone(first)], ["Voltar", voltar(first, manual)]]) assert.deepEqual([back.content.intro, back.content.index], [undefined, 0], `${manual}, slide 1: ${name}`);
+        // Past it, the church's choice is not stamped on it at all.
+        const [op, args] = restoreArgs({ layer: "content", data: { ...first.content, introMode: undefined } });
+        assert.equal(withManualIntro(op, args, manual), args);
         for (const [name, back] of [["Desfazer", undone(sent)], ["Voltar", voltar(sent, manual)]]) assert.deepEqual([back.content.intro, back.content.introMode], [true, sent.content.introMode], `${manual}, still in it: ${name}`);
         // Sent again from the list, it begins again.
         assert.equal(applyOp(first, "content.show", withManualIntro("content.show", song, manual), T + 9000).content.intro, true);

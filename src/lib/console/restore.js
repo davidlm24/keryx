@@ -7,6 +7,7 @@ import { livePosition } from "../../../shared/live-state.mjs";
 import { UP_AT } from "../../../shared/live-batch.mjs";
 import { startArgs, startFrom } from "./songEnd.js";
 import { startLookup } from "./mediaEnd.js";
+import { noticeTime } from "./notice.js";
 import { stageFromHistory } from "./stage.js";
 
 // The op and args that put a history entry (live.history[i], see
@@ -38,9 +39,10 @@ export const historyStage = (entry, media) => stageFromHistory(entry, restoreArg
 // before: the main layers bottom-up (each show takes down the layers above
 // it, so the top one goes last), the video channel, the player's music and
 // Tela preta / Logo. A timer or a cronômetro counts on as if it had never
-// left, and the letra automática is as it was (`follow`, live-batch.mjs):
-// paused, or its clock running with the band (audit DEZ-008). A video (audit
-// FUNC-008) and the music (Esc stops it since Rodada G3, owner 2026-10-17)
+// left, an aviso that counts too (`since`), and the letra automática is as
+// it was (`follow`, live-batch.mjs): paused, or its clock running with the
+// band (audit DEZ-008). A video (audit FUNC-008)
+// and the music (Esc stops it since Rodada G3, owner 2026-10-17)
 // come back at the second they stopped — `endedAt`, the updatedAt of Esc's
 // change —, paused if they were, the volume rising over the pause fade
 // (`fadeIn: true`, which withTransitions turns into Ao pausar o som's ms), a
@@ -57,7 +59,7 @@ export const historyStage = (entry, media) => stageFromHistory(entry, restoreArg
 // clip its Fim left there still came before it (`than`). What Camadas' eye hid
 // comes back hidden (audit DEZ-388), and Tela preta or the Logo that was up
 // with nothing under it comes back too (FUNC-006).
-// -> [[op, args, { ago?, than?, follow? }?], ...], empty when nothing was on air.
+// -> [[op, args, { ago?, than?, follow?, since? }?], ...], empty when nothing was on air.
 const asItWas = ([op, args], data) => [op, { ...args, transition: { mode: "mix" }, ...(typeof data?.playback?.volume === "number" ? { volume: data.playback.volume } : {}) }];
 const whereItWas = ({ playback }, endedAt) => ({ position: livePosition(playback, endedAt ?? playback?.at) || 0, paused: Boolean(playback?.paused), fadeIn: true });
 // `from`: its Início. A picture has no second to go on from.
@@ -97,8 +99,9 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null) {
         // A list starts each item at 0 ("Tocar todos" has no Início).
         if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
         if (layer === "tool") op[1] = { ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt };
-        const follow = layer === "content" ? before.content.follow : null;
-        ops.push(layer === "media" ? asItWas(op, before.media) : follow ? [...op, { follow }] : op);
+        const beside = layer === "content" && before.content.follow ? { follow: before.content.follow }
+            : layer === "communication" && noticeTime(before.communication.item, 0) !== null ? { since: before.communication.startedAt } : null;
+        ops.push(layer === "media" ? asItWas(op, before.media) : beside ? [...op, beside] : op);
         if (layer === "content") ops.push(...hidden("content"));
     }
     const v = before.video;
