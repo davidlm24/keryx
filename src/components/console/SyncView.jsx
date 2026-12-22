@@ -1224,8 +1224,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         </Panel>
                 </div>
             </div>
-            {alignDlg && <AlignDialog media={libMedia} current={media} was={mediaIn} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} total={byLine ? slideOf.length : n} marked={byLine ? slidesMarked : marked} onRun={runOther} onClose={() => setAlignDlg(false)} />}
-            {find && <SyncMarks title={title} artist={artist} duration={duration} slides={slides} auto={find.auto} onUse={takeRecording} onClose={() => setFind(null)} />}
+            {alignDlg && <AlignDialog media={libMedia} current={media} was={mediaIn} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} firsts={byLine ? firsts : null} total={byLine ? slideOf.length : n} marked={byLine ? slidesMarked : marked} onRun={runOther} onClose={() => setAlignDlg(false)} />}
+            {find && <SyncMarks title={title} artist={artist} duration={duration} slides={slides} firsts={byLine ? firsts : null} auto={find.auto} onUse={takeRecording} onClose={() => setFind(null)} />}
         </>
     );
 }

@@ -536,39 +536,49 @@ export const lineKey = (s) => stripChords(String(s || "")).toLowerCase().normali
     .replace(/[^a-z0-9]+/g, " ").trim();
 // The same line, give or take its end (one of them cut short) or a word
 // spelled otherwise ("ó" / "oh"): three words in four the same.
-function sameLine(a, b) {
+export function sameLine(a, b) {
     if (a === b || (Math.min(a.length, b.length) >= 8 && (a.startsWith(b) || b.startsWith(a)))) return true;
     const wa = a.split(" ");
     const wb = b.split(" ");
     const most = Math.max(wa.length, wb.length);
-    if (most < 3) return false;
+    if (most < 3 || Math.min(wa.length, wb.length) / most < 0.75) return false;
     const left = [...wb];
     const common = wa.filter((w) => { const i = left.indexOf(w); if (i < 0) return false; left.splice(i, 1); return true; }).length;
     return common / most >= 0.75;
 }
 
 // The marks a recording's timed lines give the slides (songFromText cut
-// them): one entry per slide, seconds or null, for withTimings. The slides
-// are walked in order against the lines, each slide taking the time of its
-// first line (or of its second, when the first is not found); a slide not
-// found within `window` lines from where the last one ended stays unmarked
-// (the follow shares its gap, lyricSync.js followStarts), so a chorus the
-// recording repeats never pulls the slides ahead.
-export function lrcMarks(slides, lrc, { window = 12 } = {}) {
+// them; or one entry per sung line): seconds or null, for withTimings. The
+// lines of both are matched in order, as many as there can be, the earliest
+// of the recording on a tie: a chorus the recording repeats never pulls the
+// slides ahead, and one the lyrics repeat once more than it stays unmarked
+// (the follow shares its gap, lyricSync.js followStarts) — it took the last
+// chorus's time before, and what is sung between them had none (audit
+// 2026-12-22, DEZ-308). A slide takes the time of its first line, or of the
+// line before its second one when the first is spelled otherwise.
+export function lrcMarks(slides, lrc) {
     const lines = (Array.isArray(lrc) ? lrc : parseLrc(lrc)).map((l) => ({ t: l.t, k: lineKey(l.text) })).filter((l) => l.k);
-    let j = 0;
-    return (slides || []).map((s) => {
-        const own = String(s?.text || "").split("\n").map(lineKey).filter(Boolean);
-        for (let k = j; k < Math.min(lines.length, j + window); k++) {
-            for (let m = 0; m < Math.min(own.length, 2); m++) {
-                if (!sameLine(lines[k].k, own[m])) continue;
-                const first = m && k - 1 >= j ? k - 1 : k;
-                j = k + 1;
-                for (let n = m + 1; n < own.length && j < lines.length && sameLine(lines[j].k, own[n]); n++) j++;
-                return lines[first].t;
-            }
-        }
-        return null;
+    const own = (slides || []).map((s) => String(s?.text || "").split("\n").map(lineKey).filter(Boolean));
+    const all = own.flat();
+    const n = all.length;
+    const m = lines.length;
+    const same = all.map((k) => lines.map((l) => sameLine(l.k, k)));
+    const len = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) len[i][j] = Math.max(len[i + 1][j], len[i][j + 1], same[i][j] ? len[i + 1][j + 1] + 1 : 0);
+    const at = Array(n).fill(-1); // each line's place in the recording
+    for (let i = 0, j = 0; i < n && j < m;) {
+        if (same[i][j] && len[i][j] === len[i + 1][j + 1] + 1) at[i++] = j++;
+        else if (len[i][j + 1] === len[i][j]) j += 1;
+        else i += 1;
+    }
+    let i = 0;
+    let used = -1; // the recording's last line taken
+    return own.map((texts) => {
+        const mine = at.slice(i, (i += texts.length));
+        const second = mine[0] === -1 && mine[1] >= 0;
+        const k = second && mine[1] - 1 > used ? mine[1] - 1 : second ? mine[1] : mine[0] ?? -1;
+        used = Math.max(used, ...mine);
+        return k >= 0 ? lines[k].t : null;
     });
 }
 
