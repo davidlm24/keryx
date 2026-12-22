@@ -400,7 +400,7 @@ function applyPendingImport(dataDir, now = new Date(), { wait = waitSync, log = 
             log("[keryx-import] preparação não confirmada (o KERYX fechou antes da resposta): descartada");
             return null;
         }
-        return { ...swapIn(dataDir, now, wait), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
+        return { ...swapIn(dataDir, now, wait, yes.at), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
     } finally {
         try {
             discardPendingImport(dataDir);
@@ -423,39 +423,58 @@ function importWords({ error = "", archived = null, kind = "import", day = "" })
     };
 }
 
-function swapIn(dataDir, now, wait) {
+const LIVE = ["media", "keryx.db", "keryx.db-wal", "keryx.db-shm"];
+
+// The folder this very swap already set the old data aside in: made after the
+// yes, so it is never an older import's. Null when it had not begun.
+function begunSwap(dataDir, at) {
+    if (Number.isNaN(Date.parse(at))) return null;
+    const since = `before-import-${stamp(new Date(at))}`;
+    const name = fs.readdirSync(dataDir).filter((n) => /^before-import-\d{8}-\d{6}$/.test(n) && n >= since).sort().at(-1);
+    return name ? path.join(dataDir, name) : null;
+}
+
+function swapIn(dataDir, now, wait, at) {
     const staging = path.join(dataDir, PENDING);
     const stagedDb = path.join(staging, "keryx.db");
-    // Checked again here: nothing live is moved for a database that will not open.
-    checkDatabase(stagedDb);
     const liveDb = path.join(dataDir, "keryx.db");
-    const pcId = keepComputerId(stagedDb, liveDb);
-    // What is set aside is whole in its keryx.db (one day it is copied out
-    // and restored); a database that does not open goes as it is.
-    if (fs.existsSync(liveDb)) {
-        try {
-            foldWal(liveDb);
-        } catch { /* its -wal goes beside it */ }
-    }
-
-    const archived = path.join(dataDir, `before-import-${stamp(now)}`);
+    const has = (dir, n) => fs.existsSync(path.join(dir, n));
+    // The power went in the middle of the swap: it goes on from where it
+    // stopped, with the same folder, whatever was already moved or placed.
+    let begun = begunSwap(dataDir, at);
+    const dbIsIn = Boolean(begun) && has(begun, "keryx.db") && !has(staging, "keryx.db");
+    // Never over what is already set aside: another folder, then.
+    if (begun && !dbIsIn && LIVE.some((n) => has(begun, n) && has(dataDir, n))) begun = null;
+    const archived = begun || path.join(dataDir, `before-import-${stamp(now)}`);
     fs.mkdirSync(archived, { recursive: true });
-    // The media folder first: it is the one another program holds.
-    const live = ["media", "keryx.db", "keryx.db-wal", "keryx.db-shm"].filter((n) => fs.existsSync(path.join(dataDir, n)));
-    const moved = []; // live items now in `archived`
-    const placed = []; // imported items now in dataDir
+    const moved = begun ? LIVE.filter((n) => has(begun, n)) : []; // live items now in `archived`
+    const placed = dbIsIn ? ["keryx.db", "media"].filter((n) => !has(staging, n)) : []; // imported items now in dataDir
+    let pcId = "kept";
     try {
-        for (const n of live) {
+        if (!dbIsIn) {
+            // Checked again here: nothing live is moved for a database that will not open.
+            checkDatabase(stagedDb);
+            pcId = keepComputerId(stagedDb, moved.includes("keryx.db") ? path.join(archived, "keryx.db") : liveDb);
+            // What is set aside is whole in its keryx.db (one day it is copied
+            // out and restored); a database that does not open goes as it is.
+            if (fs.existsSync(liveDb)) {
+                try {
+                    foldWal(liveDb);
+                } catch { /* its -wal goes beside it */ }
+            }
+        }
+        // The media folder first: it is the one another program holds.
+        for (const n of LIVE.filter((x) => has(dataDir, x) && !placed.some((p) => x.startsWith(p)))) {
             renameHeld(path.join(dataDir, n), path.join(archived, n), wait);
             moved.push(n);
         }
-        for (const n of ["keryx.db", "media"]) {
+        for (const n of ["keryx.db", "media"].filter((x) => !placed.includes(x))) {
             renameHeld(path.join(staging, n), path.join(dataDir, n), wait);
             placed.push(n);
         }
     } catch (err) {
         // Put everything back so the app opens on the data it had. Only what
-        // this function put in place is removed; the live data is never deleted.
+        // this swap put in place is removed; the live data is never deleted.
         for (const n of placed) {
             try {
                 fs.rmSync(path.join(dataDir, n), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

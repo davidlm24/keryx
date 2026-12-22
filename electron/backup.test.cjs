@@ -578,6 +578,61 @@ test("a swap that failed is over: the next launch keeps what was written since",
     assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["old.png"]);
 });
 
+// The renames of a swap, done one by one as the disk kept them when the power
+// went: whatever the last one was, the next launch ends the swap.
+const swapCutAt = async (steps) => {
+    const dest = await stagedImport();
+    const live = openAt(dest);
+    const { pcId } = live;
+    live.close();
+    confirmPendingImport(dest, { kind: "restore", sync: "all" });
+    const folder = path.join(dest, `before-import-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}`);
+    const pending = path.join(dest, "pending-import");
+    fs.mkdirSync(folder);
+    for (const [from, to] of [[dest, folder, "media"], [dest, folder, "keryx.db"], [pending, dest, "keryx.db"], [pending, dest, "media"]].slice(0, steps).map(([a, b, n]) => [path.join(a, n), path.join(b, n)])) fs.renameSync(from, to);
+    return { dest, folder, pcId };
+};
+
+test("a power cut in the middle of the swap: the next launch goes on from there, nothing lost", async () => {
+    for (const steps of [0, 1, 2, 3, 4]) {
+        const { dest, folder, pcId } = await swapCutAt(steps);
+        const applied = applyPendingImport(dest);
+        assert.deepEqual([applied.archived, applied.pcId, applied.sync], [folder, "kept", "all"], `after ${steps}`);
+        const store = openAt(dest);
+        assert.deepEqual([titles(store), store.pcId], ["Importada", pcId], `after ${steps}: this computer is still itself`);
+        store.close();
+        assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["nova.png"], `after ${steps}`);
+        assert.equal(songsOf(folder), "Antiga", `after ${steps}: the old data is in one folder`);
+        assert.deepEqual(fs.readdirSync(path.join(folder, "media")), ["old.png"], `after ${steps}`);
+        assert.equal(applyPendingImport(dest), null);
+    }
+});
+
+test("a swap that goes on after a power cut and fails puts all the old data back, and never moves over it", async () => {
+    const { dest, folder } = await swapCutAt(3);
+    const { renameSync } = fs;
+    fs.renameSync = (from, to) => {
+        if (from === path.join(dest, "pending-import", "media")) throw Object.assign(new Error("EBUSY: resource busy"), { code: "EBUSY" });
+        return renameSync(from, to);
+    };
+    try {
+        assert.throws(() => applyPendingImport(dest, new Date(), { wait: () => {} }), (err) => /Outro programa/.test(err.message) && !err.archived);
+    } finally {
+        fs.renameSync = renameSync;
+    }
+    assert.equal(songsOf(dest), "Antiga");
+    assert.deepEqual(fs.readdirSync(path.join(dest, "media")), ["old.png"]);
+    assert.equal(fs.existsSync(folder), false);
+
+    // KERYX opened meanwhile and has a database of its own here.
+    const other = await swapCutAt(2);
+    openAt(other.dest).close();
+    const { archived } = applyPendingImport(other.dest, new Date(Date.now() + 5000));
+    assert.notEqual(archived, other.folder);
+    assert.equal(songsOf(other.folder), "Antiga", "what was set aside stays as it was");
+    assert.equal(songsOf(other.dest), "Importada");
+});
+
 test("a file held for a moment (antivirus, Explorer) does not cost the import", async () => {
     const dest = await stagedImport();
     confirmPendingImport(dest, { kind: "import" });

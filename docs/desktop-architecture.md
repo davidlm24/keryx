@@ -794,6 +794,8 @@ Original plan, for reference:
   database is checked once more and swapped, a file another program holds
   tried again for about 3 seconds. A swap that fails puts the old data back
   **and ends there**: the staging goes too, and the box says to do it again.
+  One the power cut in the middle goes on at the next launch from the rename
+  it stopped at, in the same `before-import-<time>/`.
   After one that worked the bell says where the old data is. A `-wal` beside
   the file restored comes along and is folded in, as is the live one before
   it is set aside; a read-only mark on the backup is taken off its copy.
