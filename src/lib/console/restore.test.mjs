@@ -449,3 +449,20 @@ test("Voltar: the song comes back over the Fundo it was over; a timer too; never
     const aviso = verse(live(live(start, "background.set", image("canto"), T + 500), "communication.show", { item: { text: "Culto às 19h" } }, T + 1000));
     assert.equal("fundo" in historyStage(aviso.history[0], []).args, false);
 });
+
+// DEZ-256: rules that held with no test of their own.
+test("Desfazer: the padlock keeps the Fundo there is, and a list comes back at its item, not the first", () => {
+    let s = applyOp(emptyState(T), "background.default", { background: { kind: "color", value: "#101010" } }, T);
+    s = applyOp(s, "background.set", { kind: "color", value: "#223344" }, T);
+    const ops = (before) => undoEndOps(before, T + 9000).map(([op]) => op);
+    assert.deepEqual(ops(song(s)), ["background.set", "content.show"]);
+    const locked = applyOp(song(s), "layers.lock", { layer: "background", locked: true }, T);
+    assert.deepEqual(ops(locked), ["content.show"], "held: nothing about the Fundo");
+    const files = ["a", "b", "c", "d", "e", "f"];
+    const pictures = applyOp(emptyState(T), "media.playlist", { items: files.map((n) => ({ kind: "image", url: `keryx-media://${n}.jpg` })), index: 3 }, T);
+    const media = undone(pictures).media;
+    assert.deepEqual([media.playlistIndex, media.url, media.playlist.length], [3, "keryx-media://d.jpg", 6]);
+    const avisos = applyOp(emptyState(T), "communication.show", { playlist: files.map((n) => ({ id: n, type: "text", text: `Aviso ${n}` })), index: 2 }, T);
+    const comm = undone(avisos).communication;
+    assert.deepEqual([comm.playlistIndex, comm.item.id, comm.playlist.length], [2, "c", 6]);
+});
