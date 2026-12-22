@@ -16,7 +16,7 @@ import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { fundoOps } from "@/lib/console/backgroundSpec";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
-import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
+import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
 import { useOutputPref } from "@/hooks/useOutputPref";
@@ -215,7 +215,7 @@ export function useLiveOps(live, say, bgPrefs) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText, projPref };
 }
 
 export function useConsole() {
@@ -265,7 +265,7 @@ export function useConsole() {
     }, []);
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo } = useToast();
-    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs);
+    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -457,8 +457,10 @@ export function useConsole() {
             const startedAt = shown?.content?.startedAt ?? null;
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
         }
+        const under = underClipSay(op, stage, shown, projPref);
+        if (under) say(under);
         return true;
-    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind]);
+    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, projPref]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
