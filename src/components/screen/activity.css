@@ -11,6 +11,7 @@
 /* Quiz and Verdadeiro ou falso: the options as cards, two a row. */
 .ks-act-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4cqw; width: 100%; max-width: 86cqw; }
 .ks-act-opt { position: relative; display: flex; align-items: center; gap: 1.4cqw; min-width: 0; padding: 1.3cqw 1.8cqw; border-radius: 1.2cqw; text-align: left; font-size: calc(2.9cqw * var(--fit, 1)); font-weight: 500; line-height: 1.2;
+    box-shadow: inset 0 0 0 .15cqw currentColor; /* no color-mix (Safari before 16.2) */
     background: color-mix(in srgb, currentColor 10%, transparent); box-shadow: inset 0 0 0 .15cqw color-mix(in srgb, currentColor 24%, transparent);
     transition: opacity .35s ease-out, background-color .35s ease-out, box-shadow .35s ease-out, transform .35s cubic-bezier(.2, .8, .2, 1); }
 .ks-act-opt > span { min-width: 0; overflow-wrap: anywhere; }
