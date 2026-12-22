@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
     sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook,
     CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
@@ -206,6 +207,9 @@ test("a theme's Sem desfoque, Cobrir and Centro are choices: they win over the p
     const saved = bgFields({ kind: "image", value: "x.png", dim: 0, blur: 0, fit: "cover", position: "center" });
     const set = withBackgroundDefaults("background.set", themeBackgroundArgs(saved), prefs);
     assert.deepEqual([set.dim, set.blur, set.fit, set.position], [0, 0, "cover", "center"]);
+    // The Editor de temas writes each one: `undefined` dropped the choice.
+    const editor = readFileSync(new URL("../../components/editor/ThemeEditor.jsx", import.meta.url), "utf8");
+    assert.doesNotMatch(editor, /setBg\(\{[^}]*undefined/);
 });
 
 test("the library opened to manage has no Usar: nothing waits for the answer (DEZ-181)", () => {
