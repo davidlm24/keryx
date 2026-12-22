@@ -56,7 +56,7 @@ const crypto = require("node:crypto");
 const { createStore } = require("../../electron/db/store.cjs");
 const { createLive, loadLiveRules } = require("../../electron/live.cjs");
 const { OUTPUTS } = require("../../electron/outputs.cjs");
-const { within, sendFile } = require("../../electron/server.cjs");
+const { within, sendFile, mediaHeaders } = require("../../electron/server.cjs");
 const { remoteCommand, remoteReply, remoteTimeout } = require("../../electron/lan.cjs");
 const PROTOCOL = require("../../shared/remoteProtocol.json");
 const schema = require("../../electron/db/schema.json");
@@ -347,7 +347,7 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
         let stat;
         try { stat = fs.statSync(file); } catch { return res.writeHead(404).end(); }
         if (!stat.isFile()) return res.writeHead(404).end();
-        return sendFile(req, res, file, stat, { "Cache-Control": "no-store" });
+        return sendFile(req, res, file, stat, { ...mediaHeaders(file), "Cache-Control": "no-store" });
     }
 
     return {

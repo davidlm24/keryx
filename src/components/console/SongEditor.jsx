@@ -131,7 +131,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         }
         keryx.entities.Song.get(songId).then((row) => {
             if (!alive) return;
-            setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
+            setSong({ ...NEW_SONG, ...row, title: row.title || "", lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
             setLineStarts(lineMarksOf(row));

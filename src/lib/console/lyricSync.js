@@ -5,6 +5,7 @@
 // for a slide with no mark. Pure: the page (SyncView.jsx) keeps the media.
 
 import { sungLines, lineKey } from "../songImport.js";
+import { listOf } from "../rowShape.js";
 
 export const STEP = 0.1;
 // The Fim's own step: a hundredth (Alt on its − / +, the flag's Alt + ← →).
@@ -315,7 +316,7 @@ export const SLIDE_SECONDS_RANGE = [1, 120];
 export function followModeOf(song, slides = song?.slides) {
     const m = song?.follow_mode;
     if (m === "off" || m === "marks" || m === "time") return m;
-    return (slides || []).some((s) => isMark(s?.start)) ? "marks" : "off";
+    return listOf(slides).some((s) => isMark(s?.start)) ? "marks" : "off";
 }
 
 // Seconds a slide, by the song's time (the default 8 s, kept in range).

@@ -1,5 +1,5 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
-import { filesOfMedia, takesOf } from "@/lib/console/mediaTakes";
+import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -61,19 +61,14 @@ function useMediaFiles(rows) {
         const i = info?.[m.file_url];
         const syncing = pending.has(m.file_url);
         const posterSyncing = Boolean(m.thumbnail_url) && pending.has(m.thumbnail_url);
-        const takes = takesOf(m).length ? m.takes.map((t) => {
-            const ti = info?.[t.file_url];
-            const tSync = pending.has(t.file_url);
-            return !ti && !tSync ? t : { ...t, ...(ti ? { missing: !ti.exists, size: ti.size } : {}), ...(tSync ? { missing: true, syncing: true } : {}) };
-        }) : null;
-        const changed = takes && takes.some((t, k) => t !== m.takes[k]);
-        if (!i && !syncing && !posterSyncing && !changed) return m;
+        const takes = takesHere(m, info, pending);
+        if (!i && !syncing && !posterSyncing && !takes) return m;
         return {
             ...m,
             ...(i ? { missing: !i.exists, size: i.size } : {}),
             ...(syncing ? { missing: true, syncing: true } : {}),
             ...(posterSyncing ? { posterSyncing: true } : {}),
-            ...(changed ? { takes } : {}),
+            ...(takes ? { takes } : {}),
         };
     }), [rows, info, pending]);
 }

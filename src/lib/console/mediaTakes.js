@@ -57,6 +57,23 @@ export function takeFor(m, takeId = "") {
 export const filesOfMedia = (m) => [...new Set([str(m?.file_url), ...takesOf(m).map((t) => t.file_url)].filter(Boolean))];
 export const mediaOfFile = (media, url) => (url ? (media || []).find((m) => m && (m.file_url === url || takesOf(m).some((t) => t.file_url === url))) || null : null);
 
+// The row's takes with whether each one's file is here, as useMediaFiles marks
+// the row's own (`info`: FileInfo's answer by url; `pending`: the files the
+// sync is bringing). null = nothing to say of any. An entry with no file is no
+// take (one in a .keryx package took the console down: DEZ-152).
+export function takesHere(m, info, pending) {
+    if (!takesOf(m).length) return null;
+    let said = false;
+    const takes = m.takes.filter((t) => str(t?.file_url)).map((t) => {
+        const file = info?.[t.file_url];
+        const syncing = pending.has(t.file_url);
+        if (!file && !syncing) return t;
+        said = true;
+        return { ...t, ...(file ? { missing: !file.exists, size: file.size } : {}), ...(syncing ? { missing: true, syncing: true } : {}) };
+    });
+    return said ? takes : null;
+}
+
 // The row as a take plays it: that take's file and length, and whether THAT
 // file is here (useMediaFiles marks each take). The default (or a row with no
 // takes) is the row itself.
@@ -165,6 +182,10 @@ function patchOf(m, takes, defId) {
         ...(def.file_url !== m.file_url ? { file_url: def.file_url, duration: def.duration || m.duration || 0 } : {}),
     };
 }
+// A row that came from outside, its takes as this church can play them: only
+// the ones whose file came, the default one of them, and a plain row when one
+// file is left.
+export const settledTakes = (m) => patchOf(m, takesOf(m), m.take_id);
 // The row's takes to edit: a row with one file starts with that file as its
 // first (and default) take.
 function editable(m) {

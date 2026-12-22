@@ -186,6 +186,23 @@ test("createPackages: open reads only, take unpacks one file into the media fold
     assert.equal(fs.existsSync(junk), false);
 });
 
+test("a page or a script in the package is never a file to take (DEZ-074)", async () => {
+    const root = tmp();
+    const mediaDir = path.join(root, "media");
+    fs.mkdirSync(mediaDir);
+    const zipFile = path.join(root, "x.keryx");
+    const pages = ["a.html", "a.HTM", "a.xhtml", "a.mhtml", "a.xml", "a.js", "a.mjs", "a.css", "a.json", "a.wasm", "a.html."];
+    await zipOf(zipFile, [["manifest.json", MANIFEST], ["items.json", "{}"], ["media/foto.jpg", "jpg"], ["media/logo.svg", "<svg/>"], ...pages.map((n) => [`media/${n}`, "<script>1</script>"])]);
+    const packages = createPackages({ root: path.join(root, "pacotes"), mediaDir, importMedia });
+    // The package still opens: what used the page comes without it.
+    const opened = await packages.open(zipFile);
+    assert.deepEqual(opened.files, ["media/foto.jpg", "media/logo.svg"]);
+    await assert.rejects(packages.take(opened.id, "media/a.html"), /não está no pacote aberto/);
+    await assert.rejects(packages.read(opened.id, "media/a.html", 0, 10), /não está no pacote aberto/);
+    assert.deepEqual(fs.readdirSync(mediaDir), []);
+    packages.close(opened.id);
+});
+
 test("fits says no when the disk cannot take the files", async () => {
     const root = tmp();
     const mediaDir = path.join(root, "media");

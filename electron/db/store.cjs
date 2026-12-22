@@ -104,15 +104,43 @@ function encode(column, value) {
     }
 }
 
+// A list column is always read as a list (its shape: build-schema.cjs
+// listShape), whatever was written in it: a .keryx package, a JSON or another
+// computer of the sync may bring a text or a null where the pages call .map,
+// and one such row took the console down on every computer, with no way back
+// (DEZ-086). Not a list = empty; a list of values holds no object (its place
+// stays, empty); in a list of objects, only objects, each declared field one
+// value or a list, else gone. The row on disk stays as it is.
+const isObject = (v) => v !== null && typeof v === "object";
+const values = (list) => (list.some(isObject) ? list.map((v) => (isObject(v) ? null : v)) : list);
+function asList(shape, value) {
+    if (!Array.isArray(value)) return null;
+    if (shape === true) return values(value);
+    return value.filter(isPlainObject).map((entry) => {
+        let out = entry;
+        for (const [k, kind] of Object.entries(shape)) {
+            const v = entry[k];
+            if (!isObject(v) && (kind === "value" || v == null)) continue;
+            const kept = kind === "list" && Array.isArray(v) ? values(v) : undefined;
+            if (kept === v) continue;
+            if (out === entry) out = { ...entry };
+            if (kept) out[k] = kept;
+            else delete out[k];
+        }
+        return out;
+    });
+}
+
 function decode(column, value) {
     if (value === null || value === undefined) return null;
     if (column.type === "boolean") return value === 1 || value === true;
     if (column.type === "json" && typeof value === "string") {
+        let parsed = value;
         try {
-            return healed(column, JSON.parse(value));
-        } catch {
-            return value;
-        }
+            // Healed before its shape is checked: a list that came as JSON's text is that list.
+            parsed = healed(column, JSON.parse(value));
+        } catch { /* not JSON: as it is */ }
+        return column.list ? asList(column.list, parsed) : parsed;
     }
     return value;
 }

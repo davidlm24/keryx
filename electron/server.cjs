@@ -46,6 +46,22 @@ const MEDIA_PREFIX = "/media/";
 // URL space too, so the database can reference them the same way.
 const BUNDLED_PREFIX = "/media/bundled/";
 
+// What a file of the media library answers with, over sendFile's own type: its
+// files come from anywhere (a .keryx package of another church too) and share
+// the pages' origin, so none is ever a page of the app (DEZ-074). Opened as
+// one, the sandbox runs no script; and what is not a picture, a video, a
+// sound, a font or a PDF goes out as plain bytes. In an <img>, a <video> or a
+// fetch nothing changes.
+const MEDIA_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+const MEDIA_TYPES = /^(image|video|audio|font)\/|^application\/pdf$/;
+function mediaHeaders(file) {
+    const type = MIME[path.extname(file).toLowerCase()];
+    return {
+        "Content-Security-Policy": MEDIA_CSP,
+        ...(type && !MEDIA_TYPES.test(type) ? { "Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff" } : {}),
+    };
+}
+
 // Resolve `pathname` inside `dir`, refusing anything that escapes it.
 function within(dir, pathname) {
     const resolved = path.resolve(dir, "." + pathname);
@@ -111,7 +127,9 @@ function startStaticServer({ root, mediaDir, bundledDir, host, port }) {
 
         let pathname;
         try {
-            pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+            // Joined, not resolved: "//x/media/a.html" is a path here, never
+            // "/media/a.html" of a host called x (isAppPage reads the same).
+            pathname = decodeURIComponent(new URL(`http://localhost${req.url}`).pathname);
         } catch {
             res.writeHead(400).end();
             return;
@@ -132,6 +150,7 @@ function startStaticServer({ root, mediaDir, bundledDir, host, port }) {
                 }
                 // Readable from the Vite dev origin too, and by canvas exports.
                 sendFile(req, res, file, stat, {
+                    ...mediaHeaders(file),
                     "Cache-Control": "public, max-age=31536000, immutable",
                     "Access-Control-Allow-Origin": "*",
                 });
@@ -174,4 +193,4 @@ function startStaticServer({ root, mediaDir, bundledDir, host, port }) {
     });
 }
 
-module.exports = { startStaticServer, MEDIA_PREFIX, BUNDLED_PREFIX, MIME, within, sendFile };
+module.exports = { startStaticServer, MEDIA_PREFIX, BUNDLED_PREFIX, MIME, within, sendFile, mediaHeaders };

@@ -62,6 +62,7 @@ test("Avançar sozinha (Rodada P7): the song's mode and time", () => {
     assert.equal(followModeOf({ slides: [{ text: "a" }] }), "off", "no marks: it does not advance");
     assert.equal(followModeOf({ slides: [{ text: "a", start: 3 }] }), "marks", "as before P7");
     assert.equal(followModeOf({ follow_mode: "off", slides: [{ start: 3 }] }), "off");
+    assert.equal(followModeOf({ slides: "texto" }), "off", "slides that are not a list have no marks");
     assert.equal(followModeOf({ follow_mode: "time" }), "time");
     assert.equal(followModeOf({ follow_mode: "radio" }, [{ start: 1 }]), "marks");
     assert.equal(slideSeconds({}), 8);

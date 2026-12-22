@@ -4,6 +4,7 @@
 // duração: layout.libShowArtist, off at first, libShowKey and
 // libShowLength, on) — and the flags as small badges at the end of the row,
 // which the hover buttons replace. The artist always rides in the tooltip.
+import { listOf } from "../rowShape.js";
 
 export const mmss = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -21,7 +22,7 @@ export const SONG_BADGES = {
     duplicate: { id: "duplicate", icon: "copy", label: "Parece repetida", warn: true },
 };
 
-const isSynced = (song) => (song?.slides || []).some((x) => Number.isFinite(x?.start));
+const isSynced = (song) => listOf(song?.slides).some((x) => Number.isFinite(x?.start));
 
 // song: the Song row; duplicate: it looks repeated (shared/syncDuplicates.mjs);
 // syncing: its playback has not arrived from the sync yet; showArtist,

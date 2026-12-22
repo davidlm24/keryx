@@ -59,6 +59,17 @@ test("a song that follows its marks plays its video as sound only by itself (202
     assert.equal(songSoundWhy({ audio_url: VIDEO, slides: [] }, [{ start: 2 }]), "marks");
 });
 
+test("a song whose times are not a list has no marks and breaks nothing (DEZ-266)", () => {
+    const song = { audio_url: "http://127.0.0.1:7700/media/a.mp4", follow_mode: "marks", slides: [{ text: "a" }] };
+    for (const bad of [{ 0: 1.5 }, "1,2", 5, true]) {
+        assert.equal(syncedToMarks({ ...song, line_starts: bad }), false, JSON.stringify(bad));
+        assert.equal(syncedToMarks({ ...song, slides: bad, line_starts: null }), false);
+        assert.match(playbackSummary({ ...song, slides: bad, line_starts: bad }), /^Vídeo e letra · 0\/0 marcados$/);
+    }
+    assert.match(playbackSummary({ ...song, slides: [null, { text: "a", start: 2 }] }), /· 1\/2 marcados$/);
+    assert.equal(syncedToMarks({ ...song, line_starts: [null, 2] }), true);
+});
+
 test("the switch writes \"\" while it says what the song does by itself", () => {
     const marked = { audio_url: VIDEO, slides: [{ text: "um", start: 4 }] };
     const clip = { audio_url: VIDEO, slides: [{ text: "um" }] };
