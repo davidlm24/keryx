@@ -44,36 +44,33 @@ const compounds = (selector) => {
 };
 const add = (a, b) => a.map((n, i) => n + b[i]);
 const higher = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
-const best = (list) => list.reduce((a, b) => (higher(b, a) ? b : a), [0, 0, 0]);
 
-// The specificity of `compound` where it matches `el`, else null.
+// The specificity of `compound` where it matches `el` (null: only weigh it), else null.
 function matchCompound(el, compound) {
     let spec = [0, 0, 0], rest = compound;
     const tag = rest.match(/^(\*|[a-z][\w-]*)/i);
-    if (tag) { if (tag[1] !== "*") { if (tag[1] !== el.tag) return null; spec = add(spec, [0, 0, 1]); } rest = rest.slice(tag[1].length); }
+    if (tag) { if (tag[1] !== "*") { if (el && tag[1] !== el.tag) return null; spec = add(spec, [0, 0, 1]); } rest = rest.slice(tag[1].length); }
     while (rest) {
         let m;
-        if ((m = rest.match(/^\.([\w-]+)/))) { if (!el.classes.has(m[1])) return null; spec = add(spec, [0, 1, 0]); rest = rest.slice(m[0].length); continue; }
-        if ((m = rest.match(/^\[([\w-]+)[^\]]*\]/))) { if (!el.attrs.has(m[1])) return null; spec = add(spec, [0, 1, 0]); rest = rest.slice(m[0].length); continue; }
+        if ((m = rest.match(/^\.([\w-]+)/))) { if (el && !el.classes.has(m[1])) return null; spec = add(spec, [0, 1, 0]); rest = rest.slice(m[0].length); continue; }
+        if ((m = rest.match(/^\[([\w-]+)[^\]]*\]/))) { if (el && !el.attrs.has(m[1])) return null; spec = add(spec, [0, 1, 0]); rest = rest.slice(m[0].length); continue; }
         m = rest.match(/^:([\w-]+)(\()?/);
         if (!m) return null; // a pseudo-element, an id: not the element itself
         let args = "";
         if (m[2]) { let depth = 1, i = m[0].length; for (; depth; i++) depth += rest[i] === "(" ? 1 : rest[i] === ")" ? -1 : 0; args = rest.slice(m[0].length, i - 1); rest = rest.slice(i); } else rest = rest.slice(m[0].length);
         if (["is", "where", "not"].includes(m[1])) {
             const list = splitTop(args, ",");
-            const hits = list.map((s) => matches(el, s)).filter(Boolean);
-            if (m[1] === "not" ? hits.length : !hits.length) return null;
-            if (m[1] === "is") spec = add(spec, best(hits));
-            if (m[1] === "not") spec = add(spec, best(list.map(weight)));
+            if (el && list.some((s) => matches(el, s)) === (m[1] === "not")) return null;
+            if (m[1] !== "where") spec = add(spec, list.map(weight).reduce((a, b) => (higher(b, a) ? b : a)));
             continue;
         }
-        if (!el.states.has(m[1])) return null;
+        if (el && !el.states.has(m[1])) return null;
         spec = add(spec, [0, 1, 0]);
     }
     return spec;
 }
-// A selector's own weight (for :not, which counts what it refuses).
-const weight = (selector) => compounds(selector).reduce((sum, [, c]) => add(sum, [0, (c.match(/[.[:][\w-]/g) || []).length, /^[a-z]/i.test(c) ? 1 : 0]), [0, 0, 0]);
+// :is and :not weigh as the heaviest thing they name, whichever one matched.
+const weight = (selector) => compounds(selector).reduce((sum, [, c]) => add(sum, matchCompound(null, c) || [0, 0, 0]), [0, 0, 0]);
 function matches(el, selector) {
     const parts = compounds(selector);
     const walk = (at, i) => {
@@ -102,11 +99,12 @@ for (const file of ["docs/design-system/components/bundle.css", "src/components/
         for (const selector of splitTop(node.selector, ",")) RULES.push({ selector, decls, at: `${file.split("/").pop()}:${node.source.start.line}` });
     });
 }
+const BY_PROP = {};
+RULES.forEach((r, order) => { for (const prop of Object.keys(r.decls)) (BY_PROP[prop] ||= []).push({ ...r, order }); });
 // Every rule that gives `prop` to `el`, the winner last.
-const givers = (el, prop) => RULES.flatMap((r, order) => {
-    if (!(prop in r.decls)) return [];
+const givers = (el, prop) => (BY_PROP[prop] || []).flatMap((r) => {
     const spec = matches(el, r.selector);
-    return spec ? [{ value: r.decls[prop], spec, order, at: r.at }] : [];
+    return spec ? [{ value: r.decls[prop], spec, order: r.order, at: r.at }] : [];
 }).sort((a, b) => (higher(a.spec, b.spec) ? 1 : higher(b.spec, a.spec) ? -1 : a.order - b.order));
 const won = (el, prop) => givers(el, prop).at(-1)?.value;
 
@@ -126,6 +124,7 @@ test("the small cascade reads selectors as a browser does", () => {
     assert.deepEqual(matches(el, "html[data-keying] .console .kx-slide:hover:not(.is-air, .is-next)"), [0, 5, 1]);
     assert.deepEqual(matches(el, ".kx.console > .kx-slide.is-prev"), [0, 4, 0]);
     assert.deepEqual(matches(el, ".console :where(.kx-slide)"), [0, 1, 0]);
+    assert.deepEqual(matches(el, ".console :is(.kx-slide, .a .b:not(.c, .d.e))"), [0, 5, 0]);
     assert.equal(matches(el, ".kx .kx-slide:not(.is-prev)"), null);
     assert.equal(matches(el, ".kx .kx-slide::before"), null);
     const hint = elem("span.kx-meta", el, elem("button.kx-switch"));
