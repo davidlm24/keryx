@@ -15,6 +15,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
 import { fitScale, fitSearch, clampShift, LINE_MIN } from "@/lib/screenFit";
+import { drawsText, lyricsEffect, cased } from "@/lib/slideText";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
@@ -447,10 +448,6 @@ function useFit(on, lines, size, nudge, deps) {
 // the text without its transition; the Programa and the outputs keep it.
 // content.show (an output's own settings, prefState): `labels` draws the
 // part's name over the slide, `chords` the lyrics' chords over the syllables.
-function lyricsEffect(content, style, still) {
-    return !still && content.kind === "lyrics" && ["focus", "lines"].includes(style.transition) ? style.transition : "";
-}
-
 function Content({ content, showTitle = true, still = false }) {
     const style = slideStyle(content);
     // The item's own choice (Camadas) wins over the church's (showTitle).
@@ -480,7 +477,8 @@ function Content({ content, showTitle = true, still = false }) {
     // Two editions: each block says its sigla, so the reference drops it.
     const pair = bible && slide.pair?.text ? slide.pair : null;
     const refMode = pair && style.ref_line !== "none" ? "plain" : style.ref_line;
-    const { boxRef, textRef, probeRef, fit } = useFit(Boolean(slide.text || pair), lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
+    const words = drawsText(slide, pair);
+    const { boxRef, textRef, probeRef, fit } = useFit(words, lyrics, size, style.text_nudge || 0, [key, slide.text, pair?.text, chorded, show.labels, refMode, style.pair, style.font_family, style.text_max_width, style.text_box, style.text_case, style.font_weight, style.font_style, style.letter_spacing, style.line_height, style.text_outline_px, style.text_position, style.verse_numbers, style.text_margin]);
     const body = bible ? verseNodes(slide.text, style.verse_numbers) : chorded ? <ChordedLines chorded={chorded} effect={textEffect} /> : slide.text;
     // Before the first measure the nudge is as the theme says (cqw); then
     // the measured one, held inside the safe area (px).
@@ -518,10 +516,10 @@ function Content({ content, showTitle = true, still = false }) {
                                 <div key={i} className="ks-text" style={{ ...textStyle(style), ...textExtra(style) }}>{b}{v && <span className="ks-sigla">{v}</span>}</div>
                             ))}
                         </div>
-                    ) : (slide.text || !slide.image_url) && (
+                    ) : words && (
                         <div ref={textRef} className={`ks-text ${lyrics ? `ks-lines ${fit.wrap ? "is-wrap" : ""}` : ""}`} style={{ ...textStyle(style), ...textExtra(style) }}>
                             {lyrics ? <>
-                                <span className={`ks-fit ${textEffect ? "ks-lyrics-animated" : ""}`} style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{textEffect && !chorded ? <AnimatedLyrics text={slide.text} effect={textEffect} /> : body}</span>
+                                <span className={`ks-fit ${textEffect ? "ks-lyrics-animated" : ""}`} style={fit.scale < 1 ? { fontSize: `${fit.scale}em` } : undefined}>{textEffect && !chorded ? <AnimatedLyrics text={cased(slide.text, style.text_case)} effect={textEffect} /> : body}</span>
                                 <span ref={probeRef} className="ks-fit-probe" aria-hidden="true">{chorded ? <ChordedLines chorded={chorded} /> : body}</span>
                             </> : body}
                         </div>

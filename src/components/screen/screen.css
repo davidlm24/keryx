@@ -71,25 +71,33 @@
 @keyframes ks-fade { from { opacity: 0; } }
 @keyframes ks-slide { from { opacity: 0; transform: translateY(2cqw); } }
 @keyframes ks-zoom { from { opacity: 0; transform: scale(.96); } }
+/* Foco aleatório and Revelar por linha split the lyrics into boxes: the
+   theme's underline is passed down to each (as in .ks-fit), and the capitals
+   are already in the letters (slideText.js cased). A line with chords
+   (.ns-line) keeps its own block. */
+.ks-lyrics-animated > span, .ks-lyrics-animated :is(.ks-word, .ks-letter, .ks-reveal-line) { text-decoration: inherit; }
 .ks-lyrics-animated .ks-word { display: inline-block; white-space: nowrap; }
-.ks-lyrics-animated .ks-letter { display: inline-block; }
+.ks-lyrics-animated .ks-letter { display: inline-block; text-transform: none; }
 .ks-lyrics-animated .ks-letter, .ks-lyrics-animated .ks-focus-line {
   animation: ks-focus calc(var(--ks-tr, 360ms) * .65) ease-out backwards;
   animation-delay: calc(var(--ks-tr, 360ms) * .35 * var(--ks-delay));
 }
+/* The mask lives in the keyframes only, and goes with them: left on, it cut
+   the theme's shadow, glow and outline at the line's box; while it moves, the
+   padding (taken back by the margin) gives them room. */
+.ks-lyrics-animated > .ks-reveal-line { display: inline-block; padding: .35em; margin: -.35em; }
 .ks-lyrics-animated .ks-reveal-line {
-  display: inline-block;
-  mask-image: linear-gradient(90deg, #000 47%, transparent 53%);
-  mask-size: 250% 100%;
-  mask-position: 0 0;
-  mask-repeat: no-repeat;
-  animation: ks-reveal calc(var(--ks-tr, 300ms) * .7) ease-out both;
+  animation: ks-reveal calc(var(--ks-tr, 300ms) * .7) ease-out backwards;
   animation-delay: calc(var(--ks-tr, 300ms) * .3 * var(--ks-delay));
 }
 @keyframes ks-focus { from { opacity: .25; filter: blur(.18em); } }
-@keyframes ks-reveal { from { opacity: .25; mask-position: 100% 0; } }
+@keyframes ks-reveal {
+  from { opacity: .25; mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 100% 0; }
+  to { mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 0 0; }
+}
+/* The console's monitors only (.kx), as below: the outputs always play it. */
 @media (prefers-reduced-motion: reduce) {
-  .ks-lyrics-animated :is(.ks-letter, .ks-focus-line, .ks-reveal-line) { animation: none; }
+  .kx .ks-lyrics-animated :is(.ks-letter, .ks-focus-line, .ks-reveal-line) { animation: none; }
 }
 
 /* Tools */
