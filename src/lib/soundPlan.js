@@ -5,14 +5,16 @@
 // does; every output window is muted. This is the list of what it plays
 // from the live state, the same moments the outputs used to play them:
 //   - media: the projector's media layer when it is a video or a YouTube
-//     link and the main layer (Tela preta and Logo silence it, as they
-//     always did by taking the picture off);
+//     link and the main layer;
 //   - video: the video channel, always (it played over everything);
 //   - audio: the audio channel, always (and its `leaving`, exitFade.js);
 //   - track: a song's playback sent with the text (content.audio);
 //   - notice: an aviso's background audio, and chime its sound alert;
 //   - bell: an Escola activity's discussion time running out (the chime
 //     once, within 4 s of the end: a window opened later stays quiet).
+// Tela preta and Logo only cover the screens: what is on air sounds on under
+// them (owner 2026-12-07, airActions.js; until 12/2026 they silenced the
+// media layer, and an aviso's chime rang again when the cover came off).
 // Pure, so node --test checks it. The engine never applies an output's rule
 // (outputPrefs.js): the sound plays whatever each screen shows.
 import { mainLayer, currentSlide, revealOf } from "../../shared/live-state.mjs";
@@ -22,8 +24,15 @@ const AV = new Set(["video", "youtube"]);
 const isUrl = (v) => typeof v === "string" && (v.startsWith("http") || v.startsWith("data:") || v.startsWith("blob:") || v.startsWith("/"));
 export const BELL_MS = 4000;
 
-export function soundPlan(live, now = 0) {
-    const layer = mainLayer(live);
+// The live state as it is heard: nothing covers it.
+export const heard = (live) => (live && live.screen !== "show" ? { ...live, screen: "show" } : live);
+
+// `since`: when the engine opened. An aviso or a track on air from before it
+// (KERYX opens again on the Tela preta) starts no sound under the cover; the
+// channels and the media come back paused by themselves (restoreState).
+export function soundPlan(live, now = 0, since = 0) {
+    const layer = mainLayer(heard(live));
+    const starts = (at) => at >= since || mainLayer(live) === layer;
     const content = layer === "content" ? live.content : null;
     const comm = layer === "communication" ? live.communication : null;
     const item = comm?.item || {};
@@ -37,13 +46,13 @@ export function soundPlan(live, now = 0) {
         media: layer === "media" && AV.has(live.media?.kind) ? live.media : null,
         video: live?.video || null,
         audio: live?.audio || null,
-        track: content?.audio ? { src: content.audio, key: content.startedAt } : null,
-        notice: comm && isUrl(item.background_audio) ? { src: item.background_audio, key: comm.startedAt } : null,
-        chime: comm && item.sound_alert ? comm.startedAt : null,
+        track: content?.audio && starts(content.startedAt) ? { src: content.audio, key: content.startedAt } : null,
+        notice: comm && isUrl(item.background_audio) && starts(comm.startedAt) ? { src: item.background_audio, key: comm.startedAt } : null,
+        chime: comm && item.sound_alert && starts(comm.startedAt) ? comm.startedAt : null,
         bell,
     };
 }
 
 // The media layer's sound in a view the engine drew before (a ghost fading
 // out, useExitGhost): the same rule as now.
-export const mediaSoundOf = (view) => (mainLayer(view) === "media" && AV.has(view.media?.kind) ? view.media : null);
+export const mediaSoundOf = (view) => (mainLayer(heard(view)) === "media" && AV.has(view.media?.kind) ? view.media : null);

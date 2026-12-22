@@ -7,7 +7,7 @@ import { useLiveState, useLiveNow } from "@/hooks/useLiveState";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { usePrefs } from "@/hooks/useUser";
 import { leavingAudio, screenExitMs, videoExitMs } from "@/lib/exitFade";
-import { soundPlan, mediaSoundOf } from "@/lib/soundPlan";
+import { soundPlan, mediaSoundOf, heard } from "@/lib/soundPlan";
 import { ringBell } from "@/lib/bell";
 import { applySink, setSoundSink } from "@/lib/soundSink";
 
@@ -26,13 +26,15 @@ import { applySink, setSoundSink } from "@/lib/soundSink";
 export default function SoundEngine() {
     const live = useLiveState();
     useSoundOut();
-    const plan = soundPlan(live, keryx.live.now());
+    const [since] = useState(() => keryx.live.now());
+    const plan = soundPlan(live, keryx.live.now(), since);
     const [, setTick] = useState(0);
 
-    // The media layer and the video channel, and what they leave fading out.
-    const ghost = useExitGhost(live, live?.rev, screenExitMs);
+    // The media layer and the video channel, and what they leave fading out
+    // (heard: the Tela preta takes no sound off, so nothing fades for it).
+    const ghost = useExitGhost(heard(live), live?.rev, screenExitMs);
     const leavingMedia = ghost ? mediaSoundOf(ghost.from) : null;
-    const vghost = useExitGhost(live, live?.rev, videoExitMs);
+    const vghost = useExitGhost(heard(live), live?.rev, videoExitMs);
     const leavingVideo = vghost?.from?.video || null;
 
     // The audio channel, and what a new sound stopped on it with a fade.
