@@ -6,9 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
-const { pipeline } = require("node:stream/promises");
 const { pathToFileURL } = require("node:url");
-const yazl = require("yazl");
+const { writeZip } = require("./zipWrite.cjs");
 const backup = require("./backup.cjs");
 const archive = require("./archive.cjs");
 const closeGuard = require("./closeGuard.cjs");
@@ -260,6 +259,15 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         };
     }
 
+    // The media files as the operator knows them: the Mídia's title, else
+    // the file's own name.
+    function mediaTitles(names) {
+        if (!names.length) return names;
+        let rows = [];
+        try { rows = store.call("Media", "list", []); } catch { /* the names, then */ }
+        return names.map((n) => rows.find((r) => JSON.stringify(r).includes(`/${n}"`))?.title || n);
+    }
+
     async function exportAll(event) {
         const stamp = new Date().toISOString().slice(0, 10);
         const { canceled, filePath } = await dialog.showSaveDialog(parentWindow(event), {
@@ -270,7 +278,8 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         if (canceled || !filePath) return null;
         const result = await archive.exportAll({ store, mediaDir, target: filePath, appVersion: app.getVersion() });
         logger.info(`[keryx-export] ${result.file} (${result.media} arquivos de mídia, ${result.bytes} bytes)`);
-        return result;
+        if (result.left.length) logger.warn(`[keryx-export] ficaram de fora (não foi possível ler): ${result.left.join(", ")}`);
+        return { ...result, left: mediaTitles(result.left) };
     }
 
     async function importAll(event) {
@@ -474,19 +483,25 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // logs, plus the report's own text when there is one (relato.txt).
     // Salvar diagnóstico and Relatar um problema both write it.
     async function writeDiagnostics(filePath, relato) {
-        const zip = new yazl.ZipFile();
-        zip.addBuffer(Buffer.from(JSON.stringify(gatherDiagnostics(), null, 2)), "sistema.json");
+        const system = gatherDiagnostics();
         let perf;
         try {
             perf = await performance();
         } catch (err) {
             perf = { error: err.message };
         }
-        zip.addBuffer(Buffer.from(JSON.stringify(perf, null, 2)), "desempenho.json");
-        if (relato) zip.addBuffer(Buffer.from(relato), "relato.txt");
-        for (const file of logger.recentFiles(3)) zip.addFile(file, `logs/${path.basename(file)}`);
-        zip.end();
-        await pipeline(zip.outputStream, fs.createWriteStream(filePath));
+        const parts = [
+            { entry: "sistema.json", buffer: Buffer.from(JSON.stringify(system, null, 2)) },
+            { entry: "desempenho.json", buffer: Buffer.from(JSON.stringify(perf, null, 2)) },
+        ];
+        if (relato) parts.push({ entry: "relato.txt", buffer: Buffer.from(relato) });
+        // Read whole: today's log goes on being written meanwhile.
+        for (const file of logger.recentFiles(3)) {
+            try {
+                parts.push({ entry: `logs/${path.basename(file)}`, buffer: fs.readFileSync(file) });
+            } catch { /* gone or held: the report goes without it */ }
+        }
+        await writeZip(filePath, parts);
         return filePath;
     }
 

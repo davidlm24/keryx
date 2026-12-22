@@ -313,6 +313,45 @@ test("Relatar um problema offline: queued, then the e-mail reserve takes it out"
     store.close();
 });
 
+test("the diagnostic comes out with a log that is gone (DEZ-044)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-logs-"));
+    const target = path.join(dir, "diag.zip");
+    fs.writeFileSync(path.join(dir, "hoje.log"), "linha\n");
+    const { system, store } = sys({}, {
+        app: { getVersion: () => "0.0.0", isPackaged: false, getName: () => "KERYX" },
+        dialog: { showSaveDialog: async () => ({ filePath: target }) }, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] },
+        screen: { getAllDisplays: () => [], getPrimaryDisplay: () => ({ id: 0 }) }, outputs: { list: () => ({ outputs: [] }) },
+        logger: { info() {}, warn() {}, error() {}, recentFiles: () => [path.join(dir, "hoje.log"), path.join(dir, "apagado.log")] },
+    });
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("ainda esperando")), 8000); });
+    try {
+        assert.equal((await Promise.race([system.ops.diagnostics(null), late])).file, target);
+    } finally {
+        clearTimeout(timer);
+    }
+    const zip = fs.readFileSync(target);
+    assert.ok(zip.includes(Buffer.from("logs/hoje.log")) && !zip.includes(Buffer.from("apagado.log")));
+    store.close();
+});
+
+test("Exportar tudo names what stayed out as the Mídia does (DEZ-044)", async () => {
+    const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-out-")), "tudo.zip");
+    const { system, store, dataDir } = sys({}, { dialog: { showSaveDialog: async () => ({ filePath: target }) }, BrowserWindow: { getFocusedWindow: () => null } });
+    fs.mkdirSync(path.join(dataDir, "media"));
+    for (const n of ["x1.mp4", "x2.png"]) fs.writeFileSync(path.join(dataDir, "media", n), "preso");
+    store.call("Media", "create", [{ title: "Clipe de domingo", type: "video", file_url: "keryx-media://x1.mp4" }]);
+    const { open } = fs.promises;
+    fs.promises.open = async () => { throw Object.assign(new Error("EBUSY"), { code: "EBUSY" }); };
+    try {
+        const out = await system.ops.exportAll(null);
+        assert.deepEqual([out.media, out.left], [0, ["Clipe de domingo", "x2.png"]]);
+    } finally {
+        fs.promises.open = open;
+    }
+    store.close();
+});
+
 test("Relatar um problema refused, without the diagnostic, and with no e-mail program", async () => {
     const { system, store, calls, downloads } = reportRig({ openFails: true, answers: [{ status: 429, body: { code: "rate" } }] });
     const out = await system.ops.report(null, { text: "Travou", include: false });

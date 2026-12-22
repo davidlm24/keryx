@@ -19,8 +19,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const { DatabaseSync } = require("node:sqlite");
-const yazl = require("yazl");
 const yauzl = require("yauzl");
+const { writeZipLeaving } = require("./zipWrite.cjs");
 
 const FORMAT = "keryx-export";
 const VERSION = 1;
@@ -59,6 +59,8 @@ const stamp = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\..*$/,
 // costs minutes and saves nothing.
 const COMPRESSIBLE = new Set([".db", ".json", ".svg", ".txt"]);
 
+// -> { file, media, bytes, left } (left: the media files that could not be
+// read and stayed out; the manifest names them too, DEZ-044)
 async function exportAll({ store, mediaDir, target, appVersion = "0", now = new Date() }) {
     const dbCopy = `${target}.db.partial`;
     const partial = `${target}.partial`;
@@ -70,23 +72,38 @@ async function exportAll({ store, mediaDir, target, appVersion = "0", now = new 
             ? fs.readdirSync(mediaDir, { withFileTypes: true }).filter((e) => e.isFile() && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(e.name))
             : [];
 
-        const zip = new yazl.ZipFile();
-        zip.addBuffer(Buffer.from(JSON.stringify({
-            format: FORMAT,
-            version: VERSION,
-            app: appVersion,
-            exportedAt: now.toISOString(),
-            counts: { media: mediaFiles.length },
-        }, null, 2)), "manifest.json");
-        zip.addFile(dbCopy, "keryx.db");
-        for (const file of mediaFiles) {
-            const compress = COMPRESSIBLE.has(path.extname(file.name).toLowerCase());
-            zip.addFile(path.join(mediaDir, file.name), `media/${file.name}`, { compress });
+        // A file held or gone is known before many GB are written; one whose
+        // reading fails half-way (a bad sector) makes the zip again without it.
+        const closed = [];
+        for (const { name } of mediaFiles) {
+            try {
+                await (await fs.promises.open(path.join(mediaDir, name), "r")).close();
+            } catch {
+                closed.push(`media/${name}`);
+            }
         }
-        zip.end();
-        await pipeline(zip.outputStream, fs.createWriteStream(partial));
+        const nameOf = (entry) => entry.slice("media/".length);
+        let taken = [];
+        const parts = (failed) => {
+            const left = [...closed, ...failed];
+            taken = mediaFiles.filter((f) => !left.includes(`media/${f.name}`));
+            return [
+                { entry: "manifest.json", buffer: Buffer.from(JSON.stringify({
+                    format: FORMAT,
+                    version: VERSION,
+                    app: appVersion,
+                    exportedAt: now.toISOString(),
+                    counts: { media: taken.length },
+                    // Only the first ones: an import reads 64 kB of manifest.
+                    ...(left.length ? { left: left.slice(0, 200).map(nameOf) } : {}),
+                }, null, 2)) },
+                { entry: "keryx.db", file: dbCopy },
+                ...taken.map((f) => ({ entry: `media/${f.name}`, file: path.join(mediaDir, f.name), compress: COMPRESSIBLE.has(path.extname(f.name).toLowerCase()) })),
+            ];
+        };
+        const failed = await writeZipLeaving(partial, parts, (entry) => entry.startsWith("media/"));
         fs.renameSync(partial, target);
-        return { file: target, media: mediaFiles.length, bytes: fs.statSync(target).size };
+        return { file: target, media: taken.length, bytes: fs.statSync(target).size, left: [...closed, ...failed].map(nameOf) };
     } finally {
         fs.rmSync(dbCopy, { force: true });
         fs.rmSync(partial, { force: true });

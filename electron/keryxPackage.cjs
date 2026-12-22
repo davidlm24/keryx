@@ -35,8 +35,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
-const yazl = require("yazl");
 const yauzl = require("yauzl");
+const { writeZipLeaving } = require("./zipWrite.cjs");
 
 const FORMAT = "keryx-pacote";
 const VERSION = 1;
@@ -108,15 +108,26 @@ async function writePackage({ target, manifest = {}, items = {}, files = [], med
         files: sizes,
         left,
     };
+    // One that cannot be read after all (held, a bad sector) stays out like
+    // one that is not here.
+    const parts = (failed) => {
+        for (const entry of failed) {
+            const name = path.posix.basename(entry);
+            if (left[name]) continue;
+            left[name] = "missing";
+            missing.push(name);
+            delete sizes[entry];
+        }
+        return [
+            { entry: "manifest.json", buffer: Buffer.from(JSON.stringify(head, null, 2)) },
+            { entry: "items.json", buffer: Buffer.from(JSON.stringify(items)) },
+            ...add.filter(({ entry }) => !failed.includes(entry)).map(({ from, entry }) => ({ entry, file: from, compress: COMPRESSIBLE.has(path.extname(entry).toLowerCase()) })),
+        ];
+    };
     try {
-        const zip = new yazl.ZipFile();
-        zip.addBuffer(Buffer.from(JSON.stringify(head, null, 2)), "manifest.json");
-        zip.addBuffer(Buffer.from(JSON.stringify(items)), "items.json");
-        for (const { from, entry } of add) zip.addFile(from, entry, { compress: COMPRESSIBLE.has(path.extname(entry).toLowerCase()) });
-        zip.end();
-        await pipeline(zip.outputStream, fs.createWriteStream(partial));
+        const failed = await writeZipLeaving(partial, parts, () => true);
         fs.renameSync(partial, target);
-        return { file: target, bytes: fs.statSync(target).size, files: add.length, missing, tooBig };
+        return { file: target, bytes: fs.statSync(target).size, files: add.length - failed.length, missing, tooBig };
     } finally {
         fs.rmSync(partial, { force: true });
     }

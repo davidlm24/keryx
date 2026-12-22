@@ -582,3 +582,56 @@ test("a backup marked read-only (a CD, a protected copy) restores, and KERYX ope
     assert.equal(songsOf(data), "Do CD");
     fs.chmodSync(file, 0o666);
 });
+
+// DEZ-044: a promise that never settles fails the test instead of hanging it.
+const within = (promise, ms = 8000) => {
+    let timer;
+    return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error("ainda esperando")), ms); })]).finally(() => clearTimeout(timer));
+};
+
+test("Exportar tudo leaves out a media file it cannot read, says which, and finishes", async () => {
+    const source = tmp();
+    const store = openAt(source);
+    const mediaDir = path.join(source, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "bom.mp4"), "bom");
+    fs.writeFileSync(path.join(mediaDir, "ruim.mp4"), Buffer.alloc(200000, 1));
+    const zipFile = path.join(source, "tudo.zip");
+    // Deleted (or moved, or held) right after the export starts.
+    const run = exportAll({ store, mediaDir, target: zipFile });
+    fs.rmSync(path.join(mediaDir, "ruim.mp4"));
+    const out = await within(run);
+    assert.deepEqual([out.media, out.left], [1, ["ruim.mp4"]]);
+    assert.deepEqual(fs.readdirSync(source).filter((n) => n.includes("partial")), []);
+    const dest = tmp();
+    const { media, manifest } = await stageImport({ zipFile, dataDir: dest });
+    assert.equal(media, 1);
+    assert.deepEqual(manifest.left, ["ruim.mp4"]);
+    store.close();
+});
+
+test("a media file that stops being readable half-way is left out too", async () => {
+    const source = tmp();
+    const store = openAt(source);
+    const mediaDir = path.join(source, "media");
+    fs.mkdirSync(mediaDir);
+    fs.writeFileSync(path.join(mediaDir, "bom.mp4"), "bom");
+    fs.writeFileSync(path.join(mediaDir, "setor.mp4"), Buffer.alloc(200000, 1));
+    const zipFile = path.join(source, "tudo.zip");
+    // A bad sector: the file opens, the read fails.
+    const { createReadStream } = fs;
+    fs.createReadStream = (file, ...rest) => {
+        const stream = createReadStream(file, ...rest);
+        if (String(file).endsWith("setor.mp4")) stream.once("data", () => stream.destroy(Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" })));
+        return stream;
+    };
+    try {
+        const out = await within(exportAll({ store, mediaDir, target: zipFile }));
+        assert.deepEqual([out.media, out.left], [1, ["setor.mp4"]]);
+    } finally {
+        fs.createReadStream = createReadStream;
+    }
+    assert.equal((await stageImport({ zipFile, dataDir: tmp() })).media, 1);
+    assert.deepEqual(fs.readdirSync(source).filter((n) => n.includes("partial")), []);
+    store.close();
+});
