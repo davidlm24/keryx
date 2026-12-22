@@ -89,6 +89,7 @@ import { WinEdges, useWinState, setWinState } from "@/components/console/winLayo
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
 import { frontModules, revealPanel } from "@/lib/console/panelFront";
+import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -574,7 +575,14 @@ export default function Console() {
         group: layout.libGroup, open: layout.libFoldersOpen, categories: prefs.media_categories, onGroup: setLibGroup,
         onOpen: (tab, key, on) => setLayout({ ...layout, libFoldersOpen: { ...layout.libFoldersOpen, [tab]: { ...layout.libFoldersOpen?.[tab], [key]: on } } }),
     };
-    const restoreLayout = () => { setLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }); c.say("Layout padrão restaurado."); };
+    // One click that replaces panels arranged by hand has Desfazer in its
+    // toast (layoutUndo.js, DEZ-367) — never Ctrl+Z's `undo`, which is the air's.
+    const replaceLayout = (next, words, undoable = true) => {
+        const back = undoable ? layoutUndo(layout, next) : null;
+        setLayout(next);
+        c.say(words, back ? { label: "Desfazer", run: () => { const now = dockNow.current; now.setLayout(back(now.layout)); } } : null);
+    };
+    const restoreLayout = () => replaceLayout({ ...DEFAULT_LAYOUT, hidden: layout.hidden, trayFromChurch: false, dockPresets: layout.dockPresets || [] }, "Layout padrão restaurado.");
     // The trimmable tab rows (panelTabs.js): what each shows, the (+) list.
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => setLayout({ ...layout, tabs: { ...tabLists, [row]: list } });
@@ -1301,7 +1309,7 @@ export default function Console() {
     // the layout, dock and frame as they are when a late answer comes.
     const [dockShown, setDockShown] = useState({});
     const dockNow = useRef(null);
-    dockNow.current = { layout, dock, frame: dockFrame };
+    dockNow.current = { layout, setLayout, dock, frame: dockFrame };
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
     // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
     // row, its tab put back in the panel's list when a message comes, each
@@ -1324,7 +1332,7 @@ export default function Console() {
             setEnvState("culto");
             const now = dockNow.current;
             const to = revealPanel(now.layout, { dock: now.dock, frame: now.frame, id: "abas", row: "panel", tab: id });
-            if (to.layout !== now.layout) setLayout(to.layout);
+            if (to.layout !== now.layout) now.setLayout(to.layout);
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
         });
     };
@@ -1438,9 +1446,8 @@ export default function Console() {
     };
     const pickPreset = (id) => {
         const p = presetOf(presets, id);
-        if (!p) { setLayout(restoreHere()); c.say("Painéis no padrão."); return; }
-        setLayout({ ...layout, [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id });
-        c.say(`Painéis “${p.name}”.`);
+        if (!p) { replaceLayout(restoreHere(), "Painéis no padrão."); return; }
+        replaceLayout({ ...layout, [dockKey]: withLockOf(p.dock, envDock), [presetKey]: p.id }, `Painéis “${p.name}”.`, presetDirty);
     };
     const savePresetAs = (name) => {
         const id = globalThis.crypto?.randomUUID?.() || `d${Date.now()}`;
@@ -2009,7 +2016,7 @@ export default function Console() {
                 </div>
             )}
             {editing && (
-                <EditBanner onRestore={() => { setLayout(restoreHere()); c.say(env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas."); }} onDone={() => setEditing(false)}>
+                <EditBanner onRestore={() => replaceLayout(restoreHere(), env === "biblia" ? "A Bíblia voltou aos painéis padrão." : "Posições e larguras padrão restauradas.")} onDone={() => setEditing(false)}>
                     {!winOpen && <DockTray dock={envDock} dnd={dockDrag} onChipMenu={moveMenu} />}
                     {!winOpen && (
                         <button type="button" className="kx-btn kx-t dock-preset-btn" aria-haspopup="menu" title="Tamanhos, a faixa No ar e Travar fora da edição"
