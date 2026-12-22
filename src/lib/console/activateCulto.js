@@ -22,7 +22,7 @@ export async function activateCulto(service, { now, write, read, say, undo = tru
         return false;
     }
     const back = async () => {
-        if (now() !== id) { say("O culto ativo já mudou em outro computador."); return; }
+        if (now() !== id) { say("O culto ativo já mudou."); return; }
         const was = before ? await read(before).catch(() => null) : null;
         if (before && !was) { say("O culto anterior não existe mais."); return; }
         await activateCulto(was, { now, write, read, say, undo: false });

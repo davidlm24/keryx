@@ -48,7 +48,7 @@ test("Desfazer never takes back what another computer activated since, nor a cul
     s.active = "sab"; // another computer, meanwhile
     await undo.run();
     assert.equal(s.active, "sab");
-    assert.equal(s.last().text, "O culto ativo já mudou em outro computador.");
+    assert.equal(s.last().text, "O culto ativo já mudou.");
     s.active = "qua";
     s.cultos.delete("dom");
     await undo.run();
