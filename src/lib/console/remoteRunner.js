@@ -552,7 +552,11 @@ export function createRemoteRunner(deps) {
     const lines = {};
     const run = (command = {}) => {
         const { action, args } = command;
-        const until = Date.now() + waitOf(action);
+        // `at`: when main sent it (remoteRelay.cjs). A page that hung and woke
+        // up finds every tap its phones gave up on: none runs now, not even an
+        // Encerrar (main did it meanwhile); a message still goes in.
+        const until = Math.min(Number(command.at) || Infinity, Date.now()) + waitOf(action);
+        if (Date.now() >= until && LINE_OF[action] !== "messages") return fail("busy", M.busy);
         if (remoteKind(action, args) === "R" || EMERGENCY.has(action) || !Object.hasOwn(REMOTE_HANDLERS, action || "")) return exec(command, { until });
         // A send waiting its turn was asked for now: an Encerrar after it wins.
         const ticket = current().ask?.() || null;

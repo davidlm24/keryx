@@ -14,7 +14,7 @@ import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPiece, material: stageFromMaterial, verses: stageFromVerses, tool: stageFromTool };
 
 // Controle remoto (a phone, electron/lan.cjs): the commands main relays
-// (`keryx:remote`, { id, action, args, v }) run through createRemoteRunner
+// (`keryx:remote`, { id, action, args, v, role, at }) run through createRemoteRunner
 // (remoteRunner.js) with the console's latest state — this render's lists
 // through a ref, what is on air from the live client itself — and each
 // answer goes back to the phone.

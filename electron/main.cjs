@@ -23,7 +23,7 @@ const { createNotifications } = require("./notifications.cjs");
 const { createSystem } = require("./system.cjs");
 const { createNetwork } = require("./network.cjs");
 const { createNetworkAwake } = require("./networkAwake.cjs");
-const { remoteReads, relayRole } = require("./lan.cjs");
+const { createRemoteRelay } = require("./remoteRelay.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { watchSleep, SLEPT_NOTE } = require("./liveClock.cjs");
 const { createRunMarker } = require("./runMarker.cjs");
@@ -163,6 +163,8 @@ let consoleZoom = null;
 let notify = () => {};
 // Bíblias neste computador: the background downloads (electron/bibleSetup.cjs).
 let bibleSetup = null;
+// The phone's commands on their way to the console (electron/remoteRelay.cjs).
+let remoteRelay = null;
 // A quit already decided (app.quit: the updater, the menu, the guard's
 // "Fechar o KERYX"): the console's X no longer asks.
 let quitting = false;
@@ -229,7 +231,7 @@ function recoverFromCrashes(win) {
 
     webContents.on("render-process-gone", (_event, details) => {
         if (details.reason === "clean-exit" || !alive()) return;
-        if (win === mainWindow) outputs?.closeTrainings();
+        if (win === mainWindow) { outputs?.closeTrainings(); remoteRelay?.gone(); }
         const who = name();
         if (!limiter.allow()) {
             logger.error(`[keryx-crash] ${who} reiniciou 3 vezes em 1 minuto; não vai reiniciar de novo (${details.reason})`);
@@ -243,13 +245,14 @@ function recoverFromCrashes(win) {
             if (!alive()) return;
             webContents.reload();
             if (win === mainWindow) {
-                webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: "Nada saiu do ar." }));
+                webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: remoteRelay?.acted() ? "Enquanto isso, o celular mudou as telas." : "Nada saiu do ar." }));
             }
         }, RELOAD_DELAY_MS);
     });
     // A page silent for 4 s is crashed on purpose, which goes through the
     // handler above (log, limit, reload).
     webContents.on("unresponsive", () => {
+        if (win === mainWindow) remoteRelay?.hung(true);
         if (hung) return;
         hung = setTimeout(() => {
             hung = null;
@@ -259,6 +262,7 @@ function recoverFromCrashes(win) {
         }, UNRESPONSIVE_MS);
     });
     webContents.on("responsive", () => {
+        if (win === mainWindow) remoteRelay?.hung(false);
         if (hung) clearTimeout(hung);
         hung = null;
     });
@@ -505,7 +509,7 @@ function createMainWindow(settings) {
     guardWindow(mainWindow);
     // Its page opens again: the training it held is gone, its windows too.
     mainWindow.webContents.on("did-start-navigation", (details) => {
-        if (details.isMainFrame && !details.isSameDocument) outputs?.closeTrainings();
+        if (details.isMainFrame && !details.isSameDocument) { outputs?.closeTrainings(); remoteRelay?.gone(); }
     });
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
@@ -846,27 +850,19 @@ app.whenReady().then(async () => {
     // Controle remoto: a phone's command (electron/lan.cjs, checked there
     // against shared/remoteProtocol.json) goes to the console, which runs it
     // as its own keys would and answers; its refusal code goes back too.
-    const remotePending = new Map();
-    let remoteSeq = 0;
-    ipcMain.on("keryx:remote:result", (event, answer = {}) => {
-        if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
-        const done = remotePending.get(answer.id);
-        if (!done) return;
-        remotePending.delete(answer.id);
-        done({ ok: Boolean(answer.ok), message: typeof answer.message === "string" ? answer.message.slice(0, 200) : "", status: Number(answer.status) || undefined, code: typeof answer.code === "string" ? answer.code : undefined, data: answer.data });
+    // With the console down, what takes off or covers runs here (remoteRelay.cjs).
+    const fromConsole = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+    remoteRelay = createRemoteRelay({
+        live: () => live,
+        send: (command) => {
+            if (!mainWindow || mainWindow.isDestroyed()) return false;
+            mainWindow.webContents.send("keryx:remote", command);
+            return true;
+        },
+        log: (m) => logger.info(m),
     });
-    const onRemote = (action, args, meta = {}) => new Promise((resolve) => {
-        if (!mainWindow || mainWindow.isDestroyed()) return resolve({ ok: false, message: "O console não está aberto no computador.", status: 503, code: "busy" });
-        const id = ++remoteSeq;
-        remotePending.set(id, resolve);
-        // Past the longest wait lan.cjs gives (8 s for the Bíblia).
-        setTimeout(() => remotePending.delete(id), 10000).unref();
-        // Reads (state every few seconds, the library) are not logged.
-        if (!remoteReads(action)) logger.info(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${meta.role === "team" ? " (equipe)" : meta.role === "pulpit" ? " (púlpito)" : ""}`);
-        // v: the phone's protocol version (1 = an old page; state answers it in its shape).
-        // role: the code that signed it in (lan.cjs checked it may run this).
-        mainWindow.webContents.send("keryx:remote", { id, action, args, v: meta.v || 1, role: relayRole(meta.role) });
-    });
+    ipcMain.on("keryx:remote:listening", (event, on) => { if (fromConsole(event)) remoteRelay.listening(on === true); });
+    ipcMain.on("keryx:remote:result", (event, answer) => { if (fromConsole(event)) remoteRelay.answer(answer || {}); });
 
     // Destacar em janela (Rodada F5): a page in a window of its own (/Janela;
     // /Editor is its old name) and the console talk through here — a page's
@@ -894,7 +890,7 @@ app.whenReady().then(async () => {
     // KERYX_LAN_PORT=0 lets a smoke run use a free port.
     const networkAwake = createNetworkAwake({ blocker: powerSaveBlocker, log: (m) => logger.warn(m) });
     network = createNetwork({
-        onRemote,
+        onRemote: remoteRelay.command,
         onClients: networkAwake.clients,
         // Unread again each time it happens.
         notify: (n) => { notifications.remove((x) => x.key === n.key); notifications.add(n); },
