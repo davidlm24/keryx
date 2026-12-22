@@ -2,7 +2,7 @@ import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import { editsInWindow, editorTitle, editSummary } from "@/lib/console/mediaEdit";
-import { tileUrl } from "@/lib/mediaPoster";
+import { needsLength, tileUrl } from "@/lib/mediaPoster";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn, IconBtn, Field, Empty, WinBar, SelectManyBtn, RowMark } from "./kx";
@@ -429,7 +429,7 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
                                         {m.type === "video" && !isYouTube(m) && !m.missing && (m.thumbnail_url && m.duration > 0 && !m.posterSyncing
                                             ? <img src={m.thumbnail_url} alt="" loading="lazy" />
                                             : <video src={`${m.file_url}#t=1`} preload="metadata" muted onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />)}
-                                        {m.type === "audio" && !m.missing && <audio src={m.file_url} preload="metadata" onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />}
+                                        {needsLength(m) && <audio src={m.file_url} preload="metadata" onLoadedMetadata={(e) => learn(m, e.currentTarget.duration)} />}
                                         {m.type === "pdf" && !m.missing && m.thumbnail_url && !m.posterSyncing && <img src={m.thumbnail_url} alt="" loading="lazy" />}
                                         {!hasPoster(m) && (
                                             <span className={`mv-th-t ${m.missing && !m.syncing ? "is-warn" : ""}`}>{m.syncing ? <><Icon name="download" size={22} />Baixando…</> : m.missing ? "Arquivo não encontrado" : <><Icon name={mediaIcon(m)} size={22} />{isYouTube(m) ? "YouTube" : KIND[m.type]}</>}</span>
