@@ -14,7 +14,7 @@ import { ringBell } from "@/lib/bell";
 import { usePrefs } from "@/hooks/useUser";
 import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
-import { fitScale, fitSearch, clampShift, LINE_MIN } from "@/lib/screenFit";
+import { fitScale, fitSearch, clampShift, lineRoom, LINE_MIN } from "@/lib/screenFit";
 import { drawsText, lyricsEffect, cased } from "@/lib/slideText";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
@@ -337,9 +337,9 @@ function textExtra(style) {
         out.boxDecorationBreak = "clone";
         out.WebkitBoxDecorationBreak = "clone";
         if (!style.text_color_2) out.backgroundColor = rgba(style.text_box_color, style.text_box_opacity ?? 0.55);
-        out.padding = style.text_box === "band" ? "1.4cqw 8cqw" : "1.2cqw 2.4cqw";
+        out.padding = style.text_box === "band" ? "1.4cqw var(--ks-br) 1.4cqw var(--ks-bl)" : "1.2cqw 2.4cqw";
         out.borderRadius = style.text_box === "band" ? 0 : "1cqw";
-        if (style.text_box === "band") { out.alignSelf = "stretch"; out.marginInline = "-8cqw"; out.maxWidth = "none"; }
+        if (style.text_box === "band") { out.alignSelf = "stretch"; out.marginInline = "calc(-1 * var(--ks-bl)) calc(-1 * var(--ks-br))"; out.maxWidth = "none"; }
     }
     return out;
 }
@@ -397,8 +397,7 @@ function useFit(on, lines, size, nudge, deps) {
             text.classList.remove("is-wrap");
             const bs = getComputedStyle(box), ts = getComputedStyle(text);
             const contentW = box.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
-            const maxW = ts.maxWidth.endsWith("%") ? (contentW * parseFloat(ts.maxWidth)) / 100 : contentW;
-            const avail = Math.min(contentW, maxW) - parseFloat(ts.paddingLeft) - parseFloat(ts.paddingRight);
+            const avail = lineRoom(contentW, ts);
             const natural = probe.offsetWidth;
             scale = fitScale(avail, natural, FIT_MIN);
             wrap = natural * scale > avail + 1;

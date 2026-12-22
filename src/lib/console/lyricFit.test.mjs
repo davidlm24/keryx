@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { lineLimit, slideFit, stanzaAt, slideSpan, fitScale, fitSearch, clampShift, HEIGHT_MIN } from "./lyricFit.js";
 
 test("the characters that fit on a screen line shrink as the letters grow", () => {
@@ -101,7 +102,7 @@ test("clampShift: the nudge moves the text, never out of the safe area", () => {
     assert.equal(clampShift("x", 100, 300, 50, 400), 0);
 });
 
-import { boxHolds } from "../screenFit.js";
+import { boxHolds, lineRoom } from "../screenFit.js";
 
 test("boxHolds: the glyphs standing past their lines are not overflow; a line more is (owner 2026-11-12)", () => {
     // Measured on the Palco at 1024 x 768: one line at 92 px overflowed its box by 5 px with room to spare.
@@ -113,4 +114,27 @@ test("boxHolds: the glyphs standing past their lines are not overflow; a line mo
     assert.equal(boxHolds({ scrollH: 100, clientH: 100, scrollW: 905, clientW: 900, fontPx: 92 }), false);
     // A tiny font (a Multiview tile) keeps the 1 px floor.
     assert.equal(boxHolds({ scrollH: 12, clientH: 10, scrollW: 50, clientW: 50, fontPx: 4 }), false);
+});
+
+test("lineRoom: a line has the same room with the theme's Faixa as without a box (DEZ-112)", () => {
+    // 1920 wide, the content 84 % of it; the band's padding is its negative margin.
+    const plain = { maxWidth: "100%", paddingLeft: "0px", paddingRight: "0px", marginLeft: "0px", marginRight: "0px" };
+    const band = (m) => ({ maxWidth: "none", paddingLeft: `${m}px`, paddingRight: `${m}px`, marginLeft: `-${m}px`, marginRight: `-${m}px` });
+    assert.equal(lineRoom(1612.8, plain), 1612.8);
+    assert.equal(lineRoom(1612.8, band(153.6)), 1612.8);
+    assert.equal(lineRoom(1459.2, band(230.4)), 1459.2, "Margem G");
+    assert.equal(lineRoom(1600, { ...plain, maxWidth: "80%" }), 1280, "the width a theme asks for");
+    assert.equal(lineRoom(1600, { ...plain, maxWidth: "80%", paddingLeft: "46px", paddingRight: "46px" }), 1188, "Bloco takes its padding");
+});
+
+test("the theme's Faixa is as wide as its Margem says, and two editions' bands never overlap (DEZ-112)", () => {
+    const read = (p) => readFileSync(new URL("../../components/screen/" + p, import.meta.url), "utf8");
+    const jsx = read("ScreenRenderer.jsx"), css = read("screen.css");
+    assert.match(jsx, /"1\.4cqw var\(--ks-br\) 1\.4cqw var\(--ks-bl\)"/);
+    assert.match(jsx, /marginInline = "calc\(-1 \* var\(--ks-bl\)\) calc\(-1 \* var\(--ks-br\)\)"/);
+    assert.match(css, /--ks-bl: var\(--ks-mx, 8cqw\); --ks-br: var\(--ks-mx, 8cqw\);/);
+    // Beside each other, each takes half of the 3cqw between them.
+    assert.match(css, /\.ks-pair \{ display: grid; gap: 3cqw;/);
+    assert.match(css, /\.is-side \.ks-text:first-child \{ --ks-br: 1\.5cqw; \}/);
+    assert.match(css, /\.is-side \.ks-text:last-child \{ --ks-bl: 1\.5cqw; \}/);
 });

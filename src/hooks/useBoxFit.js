@@ -71,7 +71,13 @@ export function useContentFit(ref, key, on = true) {
             const kids = layoutKids(el).filter((c) => c.offsetParent === el && getComputedStyle(c).position !== "absolute");
             if (!kids.length) return true;
             let top = Infinity, bottom = -Infinity, wide = 0;
-            for (const c of kids) { top = Math.min(top, c.offsetTop); bottom = Math.max(bottom, c.offsetTop + c.offsetHeight); wide = Math.max(wide, c.scrollWidth, c.offsetWidth); }
+            for (const c of kids) {
+                const m = getComputedStyle(c);
+                top = Math.min(top, c.offsetTop);
+                bottom = Math.max(bottom, c.offsetTop + c.offsetHeight);
+                // A theme's Faixa stands past the padding on purpose (negative margins, DEZ-112).
+                wide = Math.max(wide, Math.max(c.scrollWidth, c.offsetWidth) + Math.min(0, parseFloat(m.marginLeft) || 0) + Math.min(0, parseFloat(m.marginRight) || 0));
+            }
             return boxHolds({ scrollH: bottom - top, clientH: el.clientHeight - px("paddingTop") - px("paddingBottom"), scrollW: wide, clientW: el.clientWidth - px("paddingLeft") - px("paddingRight"), fontPx: 0 });
         };
         const measure = () => set(fitSearch(fits));
