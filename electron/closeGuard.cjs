@@ -96,11 +96,14 @@ async function hasUnsaved(win, wait) {
 // Before KERYX closes (the console's X) or restarts (Instalar e reiniciar):
 // the console's own pages answer for their changes, then the other windows
 // close. closing(): they are closing for the quit; keptOpen(): KERYX stays
-// after all. -> true when it may go.
-async function letGo({ dialog, win, others, closing = () => {}, keptOpen = () => {}, wait = 1500 }) {
+// after all. quiet: nobody clicked (the update's countdown), so with anything
+// unsaved, in a detached page too, KERYX stays and no question comes up by
+// itself. -> true when it may go.
+async function letGo({ dialog, win, others, closing = () => {}, keptOpen = () => {}, wait = 1500, quiet = false }) {
     let ok = false;
     try {
-        ok = !(await hasUnsaved(win, wait)) || askLeave(dialog, win);
+        if (quiet) for (const w of others()) if (await hasUnsaved(w, wait)) return false;
+        ok = !(await hasUnsaved(win, wait)) || (!quiet && askLeave(dialog, win));
         if (ok) {
             closing();
             ok = await closeAll(others());

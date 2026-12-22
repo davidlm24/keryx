@@ -17,7 +17,7 @@ import { stageFromHistory, stageFromSong, stageFromMedia, stageFromPiece, stageF
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
 import { referenceFrom } from "@/lib/console/quickRef";
-import { hasUpdate, canInstallNow, onAir, phaseOf } from "@/lib/console/updates";
+import { hasUpdate, canInstallNow, askInstall, onAir, phaseOf } from "@/lib/console/updates";
 import { unsaved } from "@/lib/console/unsaved";
 import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowStatusText, rowShowsMeta, groupFolds, foldedGroupLine } from "@/lib/console/outputs";
 import { useConfirm } from "./ConfirmDialog";
@@ -721,13 +721,12 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
         return () => clearInterval(id);
     }, [visible, ready, stopped, installing]);
     // If KERYX is still here after a while, the restart did not happen: say so.
-    const install = () => {
+    const install = (auto) => {
         setInstalling(true);
         // kept: a page with unsaved changes stayed open, and KERYX with it.
-        call("updateInstall").then((r) => { if (r?.kept) { setStopped(true); setInstalling(false); } }).catch(() => setInstalling(false));
-        setTimeout(() => setInstalling(false), 20000);
+        askInstall(call, { auto }).then((end) => { if (end === "kept") setStopped(true); }).catch(() => {}).finally(() => setInstalling(false));
     };
-    useEffect(() => { if (count === 0) install(); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (count === 0) install(true); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
     if (!visible) return null;
     const { title, line } = phaseOf(update);
     const pct = update.status === "downloaded" ? 100 : update.status === "downloading" ? update.percent || 0 : 0;
@@ -755,7 +754,7 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
                 {count !== null && !installing && <Btn onClick={() => setStopped(true)}>Cancelar</Btn>}
                 {update.status === "error" && <Btn kind="outline" onClick={() => call("updateDownload").catch(() => {})}>Tentar de novo</Btn>}
                 {update.status === "downloaded" && !installing && count === null && (
-                    <button type="button" className={`kx-btn kx-t ${onAir(live) ? "kx-btn-air" : "kx-btn-brand"}`} onClick={install}>{onAir(live) ? "Instalar mesmo assim" : "Instalar e reiniciar"}</button>
+                    <button type="button" className={`kx-btn kx-t ${onAir(live) ? "kx-btn-air" : "kx-btn-brand"}`} onClick={() => install(false)}>{onAir(live) ? "Instalar mesmo assim" : "Instalar e reiniciar"}</button>
                 )}
             </div>
         </div>

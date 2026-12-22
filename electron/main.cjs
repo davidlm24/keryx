@@ -457,11 +457,11 @@ const keptOpen = () => {
 };
 // Whether KERYX may close or restart now: every page with unsaved changes
 // answers first, "Continuar editando" keeps it open (closeGuard.letGo).
-const letGo = () => closeGuard.letGo({ dialog, win: mainWindow, others: otherWindows, closing: () => { consoleClosing = true; }, keptOpen });
+const letGo = (opts) => closeGuard.letGo({ ...opts, dialog, win: mainWindow, others: otherWindows, closing: () => { consoleClosing = true; }, keptOpen });
 // The same for Instalar e reiniciar. An installer that never started leaves
 // KERYX running: the panels whose windows closed for it come back.
-const letGoToInstall = async () => {
-    const ok = await letGo();
+const letGoToInstall = async (opts) => {
+    const ok = await letGo(opts);
     if (ok) setTimeout(() => { if (!quitting) keptOpen(); }, 10000).unref();
     return ok;
 };

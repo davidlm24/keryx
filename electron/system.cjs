@@ -625,9 +625,9 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             updateDownload: async () => { updater.download(); return info(); },
             // The restart closes every window: the pages with unsaved changes
             // answer first (closeGuard.letGo). kept: one of them stayed, and
-            // so did KERYX.
-            updateInstall: async () => {
-                if (letGo && updater.state().status === "downloaded" && !(await letGo())) return { ...info(), kept: true };
+            // so did KERYX. auto: the popup's countdown, not a click.
+            updateInstall: async (_event, { auto = false } = {}) => {
+                if (letGo && updater.state().status === "downloaded" && !(await letGo({ quiet: auto === true }))) return { ...info(), kept: true };
                 updater.installAndRestart();
                 return info();
             },

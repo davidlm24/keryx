@@ -123,6 +123,20 @@ test("everything with unsaved changes answers before KERYX closes: the console's
     assert.deepEqual(steps, ["closing", "kept"], "a detached page stayed: KERYX stays");
 });
 
+test("the update's countdown asks nothing: with a page unsaved anywhere, a detached one too, KERYX stays and no window closes", async () => {
+    const page = (unsaved) => Object.assign(fakeWindow(closes), { webContents: { executeJavaScript: async () => unsaved } });
+    let asked = 0;
+    const dialog = { showMessageBoxSync: () => { asked += 1; return 0; } };
+    const run = (win, others) => letGo({ dialog, win, others: () => others, quiet: true });
+    const clean = page(false);
+    assert.equal(await run(page(false), [clean, page(true)]), false);
+    assert.equal(clean.isDestroyed(), false, "the clean one stays too");
+    assert.equal(await run(page(true), [clean]), false);
+    assert.equal(asked, 0);
+    assert.equal(await run(page(false), [clean]), true, "nothing unsaved: it goes");
+    assert.equal(clean.isDestroyed(), true);
+});
+
 test("a console that does not answer whether it has changes never holds the way out", async () => {
     const win = { isDestroyed: () => false, webContents: { executeJavaScript: () => new Promise(() => {}) } };
     assert.equal(await letGo({ dialog: null, win, others: () => [], wait: 10 }), true);

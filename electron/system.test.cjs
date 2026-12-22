@@ -317,11 +317,16 @@ test("Instalar e reiniciar: only after every page with unsaved changes let go", 
     const calls = [];
     const updater = (status) => ({ state: () => ({ status }), enabled: () => true, installAndRestart: () => calls.push("install") });
     let answer = false;
-    const letGo = async () => { calls.push("ask"); return answer; };
+    let quiet = null;
+    const letGo = async (opts) => { calls.push("ask"); quiet = opts.quiet; return answer; };
     const ready = sys({}, { updater: updater("downloaded"), letGo }).system;
     const kept = await ready.ops.updateInstall(null, {});
     assert.equal(kept.kept, true, "the popup leaves Reiniciando…");
     assert.deepEqual(calls, ["ask"]);
+    assert.equal(quiet, false, "a click: the question may come up");
+    await ready.ops.updateInstall(null, { auto: true });
+    assert.equal(quiet, true, "the countdown never asks");
+    calls.length = 1;
     answer = true;
     const gone = await ready.ops.updateInstall(null, {});
     assert.equal(gone.kept, undefined);
