@@ -119,7 +119,7 @@ export function pagesOfAir(live, rows = [], layoutRows = []) {
 // rows, `open` outputHealth's. It says nothing of the item's count.
 // -> [{ page, name }]
 export function outputsLeavingAlert(live, rows = [], open = []) {
-    const pages = new Set(open.filter((r) => r.state === "connected").map((r) => (r.local ? r.key : r.screen)));
+    const pages = new Set(open.filter((r) => r.state === "connected" && r.old !== 2).map((r) => (r.local ? r.key : r.screen)));
     return Object.keys(OUTPUT_NAMES).filter((page) => pages.has(page)).flatMap((page) => {
         const row = rowFor(rows, page);
         const pref = normalizePref(row);

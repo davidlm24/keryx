@@ -295,6 +295,13 @@ test("a network screen on a browser below the minimum: connected, said in orange
         assert.equal(h.onAir.short, old === 1 ? "2 telas" : "1 tela");
         assert.equal(row(h).shows, old === 1 ? "atual, próximo e relógio" : null);
     }
+    // Another output closes: only the screens that show something "go on air".
+    const closed = (old) => {
+        const seen = remember({}, { outputs: [proj(true)], clients: [palco(old)] }, at(19, 0));
+        return outputHealth({ outputs: [proj(false)], seen: remember(seen, { outputs: [proj(false)], clients: [palco(old)] }, at(19, 5)), air: "Canto" }).banner.sub;
+    };
+    assert.equal(closed(1), "Reabrir mostra de novo o que está no ar · a outra tela continua no ar");
+    assert.equal(closed(2), "Reabrir mostra de novo o que está no ar");
     const fine = health([palco(0)]);
     assert.deepEqual(rowStatus(row(fine)), { switchOn: null, text: "Conectada", tone: "ok", hint: null });
     // The browser was changed on the same TV: the row follows.
@@ -309,13 +316,26 @@ test("Telas na rede's row: its state, its page when the title is its name, its a
         { ip: "192.168.0.41", screen: "/StageView", label: "Palco", since, screenId: "tablet00000001", name: "" },
         { ip: "192.168.0.42", screen: "/LyricProjection", label: "Letras", since },
         { ip: "192.168.0.43", screen: "", label: "", since },
-    ].map(netState);
-    assert.deepEqual(tvs, [
-        { old: true, text: "Conectada · navegador antigo", rest: "192.168.0.40 · desde 18:55" },
-        { old: false, text: "Conectada · Palco", rest: "192.168.0.41 · ainda sem nome · desde 18:55" },
-        { old: false, text: "Conectada", rest: "192.168.0.42 · desde 18:55" },
-        { old: false, text: "Conectada", rest: "192.168.0.43 · desde 18:55" },
+        // Its page throws while drawing (screenGuard.js): never "Conectada", in
+        // green, beside Saídas' "Falhou"; also on a browser below the minimum.
+        { ip: "192.168.0.44", screen: "/StageView", label: "Palco", since, screenId: "tvdopalco0002", name: "TV da galeria", failed: true },
+        { ip: "192.168.0.45", screen: "/StageView", label: "Palco", since, failed: true, old: 1 },
+    ];
+    const min = "O mínimo é Chrome 111 ou Safari 16.4.", broken = "A página parou de desenhar; ela tenta de novo sozinha.";
+    assert.deepEqual(tvs.map(netState), [
+        { warn: true, hint: `Não mostra a projeção. ${min}`, text: "Conectada · navegador antigo", rest: "192.168.0.40 · desde 18:55" },
+        { warn: false, hint: null, text: "Conectada · Palco", rest: "192.168.0.41 · ainda sem nome · desde 18:55" },
+        { warn: false, hint: null, text: "Conectada", rest: "192.168.0.42 · desde 18:55" },
+        { warn: false, hint: null, text: "Conectada", rest: "192.168.0.43 · desde 18:55" },
+        { warn: true, hint: broken, text: "Falhou", rest: "192.168.0.44 · desde 18:55" },
+        { warn: true, hint: broken, text: "Falhou", rest: "192.168.0.45 · desde 18:55" },
     ]);
+    // The two places never say a different thing of one screen.
+    for (const cl of tvs) {
+        const [row] = outputHealth({ seen: remember({}, { clients: [cl] }, at(19, 0)) }).rows;
+        assert.deepEqual([rowStatus(row).tone === "warn", rowStatus(row).hint], [netState(cl).warn, netState(cl).hint], cl.ip);
+        assert.ok(netState(cl).text.startsWith(rowStatus(row).text), cl.ip);
+    }
 });
 
 test("the oldest browser the documents name is the one the console says (DEZ-456)", () => {

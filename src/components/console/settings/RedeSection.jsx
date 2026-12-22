@@ -174,7 +174,7 @@ export default function RedeSection({ c, askText = null }) {
                         {pref
                             ? <span className="cfg-net-thumb"><OutputPreview path={path} pref={pref} design={designOf(pref, layoutRows)} themes={themes} live={c.live} church={church} /></span>
                             : <span className="kx-glyph"><Icon name="tv" /></span>}
-                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta" title={st.old ? `O mínimo é ${BROWSER_MIN}.` : undefined}><i className="kx-dot" style={{ background: st.old ? "var(--warn)" : "var(--ok)", marginRight: "var(--space-1)" }} /><span className={st.old ? "kx-warn" : ""}>{st.text}</span> · {st.rest}</div></div>
+                        <div className="kx-row-main"><div className="kx-row-title">{cl.screenId ? netName(cl) : cl.label || "Página inicial"}</div><div className="kx-row-meta" title={st.hint || undefined}><i className="kx-dot" style={{ background: st.warn ? "var(--warn)" : "var(--ok)", marginRight: "var(--space-1)" }} /><span className={st.warn ? "kx-warn" : ""}>{st.text}</span> · {st.rest}</div></div>
                         {/* A screen with its own id (owner 2026-11-15, R1 = A, R2 = A):
                             what it shows, chosen here, and its name. */}
                         {cl.screenId && (

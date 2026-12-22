@@ -34,12 +34,15 @@ export function netName(client) {
 // notice covers it.
 export const BROWSER_MIN = "Chrome 111 ou Safari 16.4";
 const OLD_WORDS = "Conectada · navegador antigo";
-// Telas na rede's row of a connected screen: its state (with its page, unless
-// that is the row's own title) and the rest of the line.
+// Telas na rede's row of a connected screen: its state as Saídas says it
+// (rowStatus: a page that fails to draw is never "Conectada", in green), with
+// its page unless that is the row's own title, and the rest of the line.
 export function netState(client) {
+    const st = rowStatus({ state: client.failed ? "failed" : "connected", old: client.old });
     return {
-        old: Boolean(client.old),
-        text: client.old ? OLD_WORDS : client.screenId ? `Conectada · ${client.label || "Página inicial"}` : "Conectada",
+        warn: st.tone === "warn",
+        hint: st.hint,
+        text: st.tone !== "warn" && client.screenId ? `${st.text} · ${client.label || "Página inicial"}` : st.text,
         rest: `${client.ip}${client.screenId && !client.name ? " · ainda sem nome" : ""} · desde ${hhmm(client.since)}`,
     };
 }
@@ -314,7 +317,9 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
     const [row] = [...problems].sort((a, b) => bannerRank(a) - bannerRank(b) || (b.droppedAt || 0) - (a.droppedAt || 0));
     if (row?.state === "reconnecting") banner = { kind: "reconnecting", row, tries, more: problems.length - 1 };
     else if (row) {
-        const others = connected ? ` · ${connected === 1 ? "a outra tela continua" : `as outras ${connected} telas continuam`} no ar` : "";
+        // One behind the notice of a browser too old shows nothing to go on.
+        const on = rows.filter((r) => r.state === "connected" && r.old !== 2).length;
+        const others = on ? ` · ${on === 1 ? "a outra tela continua" : `as outras ${on} telas continuam`} no ar` : "";
         banner = row.local
             ? row.state === "failed"
                 ? { kind: "failed", row, title: `${row.name} parou de responder`, sub: `Abra de novo para tentar recuperar a saída${others}`, more: problems.length - 1 }

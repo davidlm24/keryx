@@ -208,6 +208,9 @@ test("the open screens whose rule leaves the Aviso rápido out are named (DEZ-29
     const tv = [{ ip: "192.168.0.9", screen: "/Projection", label: "TV" }];
     assert.deepEqual(names(run([song]), [off("/Projection", { name: "Telão" })], rowsOf([PROJ], tv)), ["Telão"]);
     assert.deepEqual(names(run([song]), all, rowsOf([local("/Projection", "Projeção", false), LETRAS])), []);
+    // A TV behind the notice of a browser too old draws no page (mark 12).
+    assert.deepEqual(names(run([song]), all, rowsOf([], [{ ...tv[0], old: 2 }])), []);
+    assert.deepEqual(names(run([song]), all, rowsOf([], [{ ...tv[0], old: 1 }])), ["Projeção"]);
     assert.deepEqual(names(run([song]), [], rowsOf([PROJ, PALCO])), [], "no row: every screen as ever");
     // The old Mostrar left it out the same way.
     assert.deepEqual(names(run([song]), [{ screen_path: "/Projection", hidden_kinds: ["alert"] }], rowsOf([PROJ])), ["Projeção"]);
