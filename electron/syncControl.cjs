@@ -306,7 +306,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         newer = newerKeryx(state.computers);
         const told = settings.get(NEWER_KEY, null);
         if (newer && notify && told !== newer.version) {
-            settings.set(NEWER_KEY, newer.version);
+            settings.keep(NEWER_KEY, newer.version); // never throws: the note goes out all the same
             notify({
                 key: NEWER_BELL,
                 kind: "warn",
@@ -315,7 +315,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
                 action: "settings:backup",
             });
         } else if (!newer && told) {
-            settings.set(NEWER_KEY, null);
+            settings.keep(NEWER_KEY, null);
             if (dismiss) dismiss(NEWER_BELL);
         }
     }
@@ -387,6 +387,9 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     const syncing = () => Boolean(onDrive() && drivePairing());
     store.setRecording(syncing());
 
+    // Set while a restore's answer waits for the disk (start): tries it now.
+    let waiting = null;
+
     const engine = createSyncEngine({
         store,
         mediaDir,
@@ -397,6 +400,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         now,
         onStatus,
         onFiles: () => tell(engine.status()),
+        held: () => Boolean(waiting),
         ...engineOptions,
     });
 
@@ -605,6 +609,7 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         },
         // The text: a video on its way does not hold the button.
         now: async () => {
+            if (waiting) waiting();
             await engine.pass({ flush: true, files: false });
             return status();
         },
@@ -711,16 +716,42 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
         }
     }
 
+    // answer: afterImport's { mode, archived, kind }, when KERYX restarted for
+    // one. It goes before any pass, which would bring the others' newer rows
+    // over the ones just restored. One the disk refuses (the whole church goes
+    // into the outbox) is tried again every minute, and no pass runs until it
+    // went (the engine's held): KERYX opens all the same. answered(): it went,
+    // and may be forgotten.
+    let again = null;
+    function start({ answer = null, answered = () => {}, retryMs = 60_000, ...opts } = {}) {
+        clearTimeout(again);
+        if (answer) {
+            try {
+                afterImport(answer.mode, answer);
+                answered();
+            } catch (err) {
+                if (!waiting) log(`[keryx-sync] a restauração ainda não foi para a sincronização, a tentar de novo: ${err.message}`);
+                waiting = () => start({ answer, answered, retryMs, ...opts });
+                again = setTimeout(waiting, retryMs);
+                again.unref?.();
+                return;
+            }
+        }
+        waiting = null;
+        noticeGoogle();
+        engine.start(opts);
+    }
+
     return {
         engine,
         ops,
         status,
         afterImport,
-        start: (opts) => {
-            noticeGoogle();
-            return engine.start(opts);
+        start,
+        stop: () => {
+            clearTimeout(again);
+            engine.stop();
         },
-        stop: () => engine.stop(),
         poke: () => engine.poke(),
         missing: () => engine.missing(),
     };

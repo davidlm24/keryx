@@ -297,9 +297,11 @@ const emptyGc = () => ({ at: null, candidates: {}, marks: {}, collected: [] });
 // null (this computer has not joined yet). describe() -> { name, version,
 // bibles }: this computer as the others list it. onStatus(status, done): after
 // every pass (done: it read everything, even when something it wrote was
-// refused); onFiles(): the files still to come, or to go, changed.
+// refused); onFiles(): the files still to come, or to go, changed. held():
+// no pass runs while it is true, whoever asks (a restore's answer still to
+// be carried out, syncControl.cjs).
 function createSyncEngine({
-    store, mediaDir, getStore = null, getPairing = () => null, describe = null, log = console.warn, batch = BATCH, now = () => new Date(), onStatus = null, onFiles = null,
+    store, mediaDir, getStore = null, getPairing = () => null, describe = null, log = console.warn, batch = BATCH, now = () => new Date(), onStatus = null, onFiles = null, held = () => false,
     gcEveryMs = GC_EVERY_MS, gcGraceMs = GC_GRACE_MS, writeWaitMs = WRITE_WAIT_MS,
     compactAgeMs = COMPACT_AGE_MS, compactEveryMs = COMPACT_EVERY_MS,
     freeSpace = freeSpaceOf, reserve = DISK_RESERVE,
@@ -1481,6 +1483,7 @@ function createSyncEngine({
     // asked again. The answer comes when the files that were on their way
     // are done too; { files: false }, as soon as the text has gone and come.
     function pass({ flush = false, files = true } = {}) {
+        if (held()) return Promise.resolve(view());
         flushAsked = flushAsked || flush;
         if (running) again = true;
         else {

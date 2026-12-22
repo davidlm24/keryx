@@ -18,7 +18,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "keryx-syncctl-"));
 // settings.json in memory, the way settings.cjs answers.
 function memorySettings() {
     const data = {};
-    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; } };
+    const set = (k, v) => { data[k] = v; };
+    return { data, get: (k, d) => (data[k] === undefined ? d : data[k]), set, keep: set };
 }
 
 // A protection that is not plain text, like Windows' (and one that a
@@ -298,6 +299,44 @@ test("a backup restored here for everyone wins on the others; for this one only,
     b.close();
 });
 
+// The start of KERYX after a restore: the whole church goes into the outbox,
+// and a full disk refused it. That stopped the start, and the next one had
+// forgotten the answer: the others' rows then went over the ones restored.
+test("a disk that refuses the restored church never stops the start: the sync waits for it, by itself or at Sincronizar agora", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    a.store.importRows("Song", [{ id: "hino", title: "Hino", created_date: "2026-10-01T00:00:00.000Z", updated_date: "2026-10-01T00:00:00.000Z" }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    b.store.call("Song", "update", ["hino", { title: "Hino (editado depois do backup)" }]);
+    await b.call("now");
+    const { snapshot } = a.store;
+    let tries = 0;
+    a.store.snapshot = () => { tries += 1; throw Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 }); };
+    let answered = 0;
+    a.control.start({ answer: { mode: "all" }, answered: () => { answered += 1; }, retryMs: 20 });
+    assert.equal(tries, 1);
+    assert.equal(answered, 0, "kept for the next start too");
+    await a.call("now");
+    assert.equal(tries, 2, "Sincronizar agora tries it");
+    await a.call("setPaused", { paused: true });
+    await a.call("setPaused", { paused: false });
+    await a.control.engine.pass({ flush: true });
+    assert.equal(a.store.call("Song", "get", ["hino"]).title, "Hino", "nothing of the others comes before it");
+    a.store.snapshot = snapshot;
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(answered, 1, "by itself, once there is room");
+    a.control.stop();
+    await settle([a, b], 2);
+    assert.equal(a.store.call("Song", "get", ["hino"]).title, "Hino");
+    assert.equal(b.store.call("Song", "get", ["hino"]).title, "Hino", "the backup wins everywhere");
+    a.close();
+    b.close();
+});
+
 test("Voltar todos: what was made after the backup stays, sent or not, here, on the others and on a new computer", async (t) => {
     const srv = await fakeDriveServer({ page: 50 });
     t.after(() => srv.close());
@@ -456,6 +495,9 @@ test("what a newer KERYX sent and this one cannot use: the bell says so once, un
     casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Sem versão", order: 0 }]);
     await settle([casa, igreja, igreja], 1);
     assert.equal(notes().length, 0, "nor a new field nobody filled");
+    // The disk refuses settings.json from here on: the note goes out all the same.
+    const { set } = igreja.settings;
+    igreja.settings.set = (k, v) => { if (k.startsWith("syncNewer")) throw new Error("ENOSPC"); set(k, v); };
     assert.equal((await igreja.call("status")).newer, null);
     const item = casa.store.call("ServiceItem", "create", [{ serviceId: "s", type: "SONG", title: "Hino", order: 1, take_id: "a-sem-back" }]);
     await settle([casa, igreja, igreja], 1);

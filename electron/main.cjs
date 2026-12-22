@@ -1086,19 +1086,18 @@ app.whenReady().then(async () => {
     // A backup restored, or an export imported, on a computer that syncs:
     // what the operator chose before the restart (system.cjs syncQuestion),
     // now that the swapped-in database is open. Without `swapped` it is an
-    // older version's answer, whose swap is not known to have happened.
+    // older version's answer, whose swap is not known to have happened. The
+    // sync carries it out as it starts (below).
     const afterImport = syncAnswer || settings.get("syncAfterImport", null);
-    if (afterImport) {
-        settings.keep("syncAfterImport", null);
-        if (afterImport.swapped) sync.afterImport(afterImport.mode, { archived: afterImport.archived, kind: afterImport.kind });
-    }
+    const answered = () => settings.keep("syncAfterImport", null);
+    if (afterImport && !afterImport.swapped) answered();
     // The windows hear which media files rows name that have not come down
     // yet ("Baixando…", and the console refuses to send them): asked once,
     // then pushed when the list changes (syncControl's onStatus, above).
     ipcMain.handle("keryx:sync:missing", (event) => (isAppUrl(event.senderFrame && event.senderFrame.url)
         ? { data: sync.missing() }
         : { error: { message: "Origem não autorizada.", status: 403 } }));
-    sync.start();
+    sync.start(afterImport?.swapped ? { answer: afterImport, answered } : undefined);
     powerMonitor.on("resume", () => sync.poke());
     if (!SMOKE) gerar.start();
     powerMonitor.on("resume", () => { gerar.resume(); });

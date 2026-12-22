@@ -1184,7 +1184,12 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
      `confirmed.json` and is carried out only when the swap really happened:
      settings.json `syncAfterImport` holds it, with the folder the old data
      went to and whether it was a backup or an import, from the swap until
-     the sync is up. Without sync nothing changes.
+     it is carried out, before the sync's first pass (`start({ answer })`
+     in `syncControl.cjs`, tested). When the disk refuses it (the whole
+     church goes into the outbox) KERYX opens all the same: it is tried again
+     every minute, at Sincronizar agora and at the next start, and no pass
+     runs before it, or the others' newer rows would go over the restored
+     ones. Without sync nothing changes.
    - **The same PDF converted once** (`pagesWait` in `presentation.js`,
      tested; `usePagesBackfill`): the computer a PDF was sent on makes its
      pages at once (`madeHere` in `mediaImport.js`); every other one waits
