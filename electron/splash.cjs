@@ -23,10 +23,10 @@ const SIZE = { width: 520, height: 320 };
 // goes when it starts (0..1). The last one waits for the console's page.
 const STEPS = {
     data: { text: "Abrindo os dados…", at: 0.1 },
-    backup: { text: "Fazendo o backup…", at: 0.3 },
-    live: { text: "Preparando as telas…", at: 0.55 },
-    network: { text: "Ligando a rede…", at: 0.7 },
-    sync: { text: "Conferindo a sincronização…", at: 0.8 },
+    live: { text: "Preparando as telas…", at: 0.35 },
+    network: { text: "Ligando a rede…", at: 0.55 },
+    sync: { text: "Conferindo a sincronização…", at: 0.7 },
+    backup: { text: "Fazendo o backup…", at: 0.82 },
     console: { text: "Abrindo o console…", at: 0.92 },
 };
 
