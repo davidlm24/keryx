@@ -338,8 +338,8 @@ the times; the top bar's service clock stays.)
   = `overlays.set`, Texto principal = `content.update { style }`, Fundo =
   `background.set/clear`. A theme is a `ProjectionTheme` row; the panel
   shows "Modificado" when the style on air differs from it.
-- The **Setlist** is `ServiceItem` rows of the service in hand (today's by
-  default); drag reorders by writing `order`. The timeline's real lane is
+- The **Setlist** is `ServiceItem` rows of the church's active culto, else
+  of the shared Setlist (`consoleSetlist.js`); drag reorders by writing `order`. The timeline's real lane is
   the console's own log of when each item went on air (localStorage per
   service); the planned lane is `Service.startTime` plus durations.
 - **Saídas** = the main process's output windows (`keryx:displays:list`,
@@ -453,8 +453,9 @@ the times; the top bar's service clock stays.)
   back to the console and never ends the projection from there. On the
   desktop `/Settings` redirects to `/Console?config=telas`.
 - **Setlist without a service:** the first item added (drop, "Adicionar",
-  the Bible's "Adicionar à setlist") creates a draft Service "Setlist de
-  dd/mm" for today. Today's service is matched by the local date.
+  the Bible's "Adicionar à setlist") makes the church's shared Setlist, one
+  Service of `service_type: "console"` (`ensureService`; until 2026-10-29 it
+  was a draft of the day).
 - **"+" beside every search** (`AddMenu`): Letras — "Do computador…" (txt,
   ChordPro, cifra, the JSON export; `songsFromFile` in `src/lib/songImport.js`,
   the text ones in `src/lib/songFormats/text.js`) and
