@@ -39,9 +39,14 @@ export function newTheme(c) {
 // owner 2026-10-14: the body shows only thumbnails, the header's + is the
 // menu). The panel is as tall as what it holds.
 export const TEMAS_SLOTS = 9;
+// How long a click waits to be the first of a double click.
+const DOUBLE_MS = 250;
 
 export default function ThemeStrip({ c, themes, service, ensureService, menuRef, view = {}, setView, onSettings }) {
     const def = defaultTheme(themes);
+    // The console as it is by then: after a question, a Desfazer (DEZ-405).
+    const now = useRef(c);
+    now.current = c;
     // The one ringed: the last applied, else the default.
     const current = themes.find((t) => t.id === c.themeId) || def;
     const pick = useLibraryPicker();
@@ -58,9 +63,20 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const pending = usePendingMedia();
     const inUse = (t) => {
         if (themePending(t, pending)) { c.say(PENDING_SAY); return; }
-        pickTheme(c, t);
-        c.say(`${named(t)} em uso.`);
+        const undo = pickTheme(now.current, t);
+        c.say(`${named(t)} em uso.`, undo ? { label: "Desfazer", undo: true, run: () => undo(now.current) } : null);
     };
+    // The mouse's click waits for the second one of a double click, which only
+    // edits (UX-009: it dressed the air before the editor opened); the
+    // keyboard's is at once.
+    const waiting = useRef(null);
+    const onTile = (e, t) => {
+        clearTimeout(waiting.current);
+        if (e.detail > 1) return;
+        if (e.detail) waiting.current = setTimeout(() => inUse(t), DOUBLE_MS);
+        else inUse(t);
+    };
+    const onTileDouble = (t) => { clearTimeout(waiting.current); edit(t.id); };
     const setForCulto = async (t) => {
         try {
             const sid = service?.id || await ensureService?.();
@@ -83,9 +99,6 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
     const menu = useContextMenu();
     const run = (p, message) => p.then(() => c.say(message)).catch((err) => c.say(err?.message || "Não foi possível."));
     const confirm = useConfirm();
-    // The console as it is after the question (DEZ-405).
-    const now = useRef(c);
-    now.current = c;
     const removeTheme = async (t) => {
         if (!(await confirm(deleteQuestion("o tema", themeName(t), "Quem usa este tema volta ao padrão.")))) return;
         if (now.current.themeId === t.id) c.setThemeId(null);
@@ -133,7 +146,7 @@ export default function ThemeStrip({ c, themes, service, ensureService, menuRef,
                         title={`${themeName(t)}${t.id === def?.id ? " · tema padrão" : ""}${themeHasBackground(t) ? "" : ` · ${NO_BG_HINT}`}${themePending(t, pending) ? ` · fundo ${SYNC_WAIT_HINT}` : ""}${themeNote(t) ? `
 ${themeNote(t)}
 ` : " · "}clique: fica em uso (veste o ar e o que for enviado) · duplo clique: editar`}
-                        onClick={() => inUse(t)} onDoubleClick={() => edit(t.id)} onContextMenu={(e) => themeMenu(e, t)}>
+                        onClick={(e) => onTile(e, t)} onDoubleClick={() => onTileDouble(t)} onContextMenu={(e) => themeMenu(e, t)}>
                         <span className="fg-img"><ThemeThumb theme={t} /><NoBgMark theme={t} /></span>
                         {names && (t.id === def?.id || themeName(t, "")) && <span className="fg-name">{t.id === def?.id && <Icon name="star" size={12} />}{themeName(t, "")}</span>}
                     </button>

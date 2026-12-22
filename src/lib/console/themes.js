@@ -256,6 +256,9 @@ export function themeOnAir(themes, content, ids = {}, inUse = null) {
     return { theme, own: Boolean(theme && KIND_FIELD[kind] && ids?.[kind] === theme.id) };
 }
 
+const styleOnly = (style) => Object.fromEntries(Object.entries(style || {}).filter(([k]) => STYLE_KEYS.includes(k)));
+const sameFundo = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+
 // The ops that put a theme on the air (`live`: as it is now): its text look on
 // the text on air (the item's other choices kept, its title's too), its
 // background on the Fundo unless Camadas' padlock holds it.
@@ -263,11 +266,22 @@ export function themeAirOps(live, theme) {
     const { content } = live || {};
     const ops = [];
     if (content) {
-        const style = { ...(content.style || {}), ...themeStyle(themeOver(theme, content)) };
-        ops.push(["content.update", { style: Object.fromEntries(Object.entries(style).filter(([k]) => STYLE_KEYS.includes(k))) }]);
+        ops.push(["content.update", { style: styleOnly({ ...content.style, ...themeStyle(themeOver(theme, content)) }) }]);
     }
     const bg = themeBackgroundArgs(theme);
     if (bg && !layerLocked(live, "background")) ops.push(["background.set", bg]);
+    return ops;
+}
+
+// Desfazer of that: the look and the Fundo there were (`before`), while the
+// same item is on air and the Fundo is still the one the theme put there
+// (`after`: the state it left, null = it was refused; `live`: now).
+export function themeUndoOps(before, after, live) {
+    if (!after || live?.content?.startedAt !== before?.content?.startedAt) return [];
+    const ops = before.content ? [["content.update", { style: styleOnly(before.content.style) }]] : [];
+    if (sameFundo(live.background, after.background) && !sameFundo(before.background, after.background) && !layerLocked(live, "background")) {
+        ops.push(before.background ? ["background.set", before.background] : ["background.clear", {}]);
+    }
     return ops;
 }
 

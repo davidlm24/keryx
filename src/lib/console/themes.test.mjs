@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeGenerator } from "../../../shared/generators.mjs";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
+import { EXTRA_KEYS, consoleThemes, themeSlots, themeInUseSeed, themeName, themeCopy, themeStyle, sameLook, themeBackgroundArgs, themeForKind, defaultTheme, isDefaultTheme, defaultChanges, isFactoryLook, followsTheme, withThemeDefaults, themeOver, themeOnAir, themeAirOps, themeUndoOps, themeFromAir, themeHasBackground, newThemeBackground, THEME_FONTS, FAMILY_SET } from "./themes.js";
 import { songContent, passageContent } from "./content.js";
 import { sizeCqw } from "../textSize.js";
 
@@ -419,4 +419,24 @@ test("a theme dresses what is on air by now, never with the item before's choice
     const held = applyOp(live, "layers.lock", { layer: "background", locked: true }, 1);
     assert.deepEqual(themeAirOps(held, BIG).map(([o]) => o), ["content.update"], "the Fundo's padlock holds");
     assert.deepEqual(themeAirOps(emptyState(1), BIG).map(([o]) => o), ["background.set"], "nothing on air: the Fundo alone");
+});
+
+test("Desfazer of a theme clicked: the look and the Fundo that were there, never over another item (UX-009)", () => {
+    const song = { kind: "lyrics", ...songContent({ id: "s", title: "Santo", lyrics: "Santo", font_size: "small" }) };
+    const before = sent(song, [NAVY, BIG], {}, "navy");
+    const now = after(before, themeAirOps(before, BIG));
+    assert.notDeepEqual([now.content.style, now.background], [before.content.style, before.background]);
+    const undone = after(now, themeUndoOps(before, now, now));
+    assert.deepEqual(undone.content.style, before.content.style);
+    assert.deepEqual(undone.background, before.background);
+
+    const bare = { ...before, background: null };
+    assert.equal(after(now, themeUndoOps(bare, now, now)).background, null, "no Fundo before: none again");
+    const held = applyOp(now, "layers.lock", { layer: "background", locked: true }, 3);
+    assert.deepEqual(themeUndoOps(before, now, held).map(([o]) => o), ["content.update"], "the padlock holds the Fundo");
+    const papel = applyOp(now, "background.set", { kind: "color", value: "#ffffff" }, 3);
+    assert.deepEqual(themeUndoOps(before, now, papel).map(([o]) => o), ["content.update"], "a Fundo chosen since stays");
+    const next = applyOp(now, "content.show", { kind: "lyrics", title: "Outra", slides: [{ text: "a" }] }, 9);
+    assert.deepEqual(themeUndoOps(before, now, next), [], "another item on air");
+    assert.deepEqual(themeUndoOps(before, null, before), [], "refused: nothing to undo");
 });

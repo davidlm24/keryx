@@ -1,5 +1,5 @@
 import { keryx } from "@/api/keryxClient";
-import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy, themeAirOps } from "@/lib/console/themes";
+import { themeStyle, themeBackgroundArgs, themeName, themeForKind, themeCopy, themeAirOps, themeUndoOps } from "@/lib/console/themes";
 import { getPrefs, updateUser } from "@/hooks/useUser";
 
 // What clicking a theme does, shared by Camadas › Temas (ThemeStrip)
@@ -20,11 +20,21 @@ const airNow = (c) => keryx.live.current() || c.cur;
 // A click on a theme: with text on air, it dresses it at once
 // (applyThemeOnAir); with nothing on air, an example goes to the Prévia so
 // the look can be seen before it is used (owner's request 2026-10-13);
-// Enviar ao ar then applies it.
+// Enviar ao ar then applies it. -> with text on air, its Desfazer (UX-009):
+// the look, the Fundo and the theme in use of before, given the console as it
+// is by then; null otherwise.
 export function pickTheme(c, theme) {
-    if (!theme) return;
-    if (airNow(c)?.content) applyThemeOnAir(c, theme);
-    else { c.setThemeId(theme.id); c.setPrev(themeSampleStage(theme)); }
+    if (!theme) return null;
+    const before = airNow(c);
+    if (!before?.content) { c.setThemeId(theme.id); c.setPrev(themeSampleStage(theme)); return null; }
+    const was = c.themeId;
+    const applied = applyThemeOnAir(c, theme);
+    return async (now) => {
+        const after = await applied;
+        if (now.themeId === theme.id) now.setThemeId(was);
+        const ops = themeUndoOps(before, after, airNow(now));
+        if (ops.length) await now.liveOps(ops).catch(() => { /* liveOps said why */ });
+    };
 }
 
 // A theme on what is on air, at once (Camadas' Restaurar, the menu's
@@ -33,14 +43,15 @@ export function pickTheme(c, theme) {
 // Fundo. With nothing on air the theme still sets the Fundo, as in Holyrics.
 // inUse: false for the Tema da Bíblia (its bar under the No ar screen),
 // which dresses the passage on air but is not the songs' theme in use.
+// Resolves to the state it left, null when nothing changed.
 export async function applyThemeOnAir(c, theme, { inUse = true } = {}) {
-    if (!theme) return;
+    if (!theme) return null;
     if (inUse) c.setThemeId(theme.id);
     try {
         const ops = themeAirOps(airNow(c), theme);
         // One change: the words and what is under them (shared/live-batch.mjs).
-        if (ops.length) await c.liveOps(ops);
-    } catch { /* liveOps said why (the screens locked, say) */ }
+        return ops.length ? await c.liveOps(ops) : null;
+    } catch { return null; /* liveOps said why (the screens locked, say) */ }
 }
 
 // Tema da Bíblia… (the Bíblia's line over No ar, and Música › Bíblia in the

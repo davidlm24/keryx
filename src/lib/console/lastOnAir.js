@@ -71,17 +71,28 @@ export function airSlideStale(prev, content) {
     return content.index === prev.index;
 }
 
+// What stands in the Prévia only for a moment: a "slide no ar", a theme's
+// example (stage.theme). The item prepared before it stays behind it, to come
+// back (UX-002, UX-009). behindPrev: what is behind once `stage` takes the
+// Prévia from `was` (`behind`: what was behind that one).
+export const standsIn = (stage) => Boolean(stage && (stage.airSlide || stage.theme));
+export function behindPrev(stage, was, behind = null) {
+    if (!standsIn(stage)) return null;
+    return was && !standsIn(was) ? was : behind;
+}
+
 // The Prévia after a send (audit 2026-12-21, DEZ-017 and DEZ-411): only what
 // was sent leaves it. An item sent straight from a list keeps the song
 // prepared next, and so does one prepared while the send was running.
 // `current`: the Prévia now; `was`: when the send was asked for; `behind`:
-// the item a "slide no ar" stands in front of, which comes back.
+// the item a "slide no ar" or a theme's example stands in front of, which
+// comes back.
 export function prevAfterSend(current, { sent, was = null, behind = null }) {
     if (!current || !sent) return current;
     const itself = current === sent
         || (current.id === sent.id && (current === was || (current.index || 0) === (sent.index || 0)));
     if (!itself) return current;
-    return current.airSlide && behind && behind.id !== sent.id ? behind : null;
+    return standsIn(current) && behind && behind.id !== sent.id ? behind : null;
 }
 
 // The item behind a "slide no ar" comes back to the Prévia by itself, so the

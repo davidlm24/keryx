@@ -4,7 +4,7 @@ import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
 import { undoEndOps } from "@/lib/console/restore";
-import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
+import { lastFromEnd, lastStays, airKey, airSlideStale, standsIn, behindPrev, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
@@ -412,17 +412,20 @@ export function useConsole() {
         if (changed) keryx.live.call("background.set", next).catch(() => {});
     }, [bgPrefs, training]);
 
-    const setPrev = useCallback(async (stage) => {
+    // back: clearing a stand-in (null) gives back the item behind it.
+    const setPrev = useCallback(async (stage, { back = false } = {}) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
         const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
         // be): no toast, the Prévia says it over its screen and keeps saying
         // it until the pages are ready (presentationPreviewStatus; Rodada H).
-        // A slide of the air over a prepared item keeps that item behind it.
+        // A slide of the air, or a theme's example, over a prepared item keeps
+        // that item behind it.
         const was = prevRef.current;
-        if (stage?.airSlide) { if (was && !was.airSlide && !was.theme) behind.current = was; }
-        else behind.current = null;
+        const kept = behindPrev(stage, was, behind.current);
+        if (!stage && back && standsIn(was)) stage = behind.current;
+        behind.current = kept;
         restored.current = null;
         putPrev(stage);
     }, [say, pending, putPrev]);
@@ -483,7 +486,7 @@ export function useConsole() {
         const clearPrev = () => {
             const now = prevRef.current;
             const next = prevAfterSend(now, { sent, was, behind: behind.current });
-            if (next !== now) { if (now.airSlide) restoreBehind(next, "sent"); else { restored.current = null; putPrev(next); } }
+            if (next !== now) { if (standsIn(now)) restoreBehind(next, "sent"); else { restored.current = null; putPrev(next); } }
             else if (behind.current?.id === sent.id) behind.current = null;
         };
         // A theme's example (Camadas › Temas, nothing on air): sending it uses
