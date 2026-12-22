@@ -17,6 +17,13 @@ test("a length typed: emptied is none, unreadable is refused, never the old one 
     assert.match(DURATION_HINT, /m:ss/);
 });
 
+test("a timer always has a length: emptied or 0 is refused, the field goes back", () => {
+    for (const text of ["", "  ", "0", "0:00", "x"]) assert.deepEqual(durationEdit(text, 600, { required: true }), { bad: true }, text);
+    assert.deepEqual(durationEdit("5:30", 600, { required: true }), { value: 330 });
+    assert.deepEqual(durationEdit("10:00", 600, { required: true }), { value: 600 });
+    assert.match(read("ServicePlanner.jsx"), /durationEdit\(text, it\.duration, \{ required: it\.type === "TIMER" \}\)/);
+});
+
 test("a length left as it is keeps its fraction (a file's own length)", () => {
     assert.deepEqual(durationEdit("3:45", 225.37), { value: 225.37 });
     assert.deepEqual(durationEdit("", null), { value: null });
@@ -24,7 +31,7 @@ test("a length left as it is keeps its fraction (a file's own length)", () => {
 });
 
 test("Planejar o culto and the Editor de música read it here", () => {
-    assert.match(read("ServicePlanner.jsx"), /durationEdit\(text, it\.duration\)/);
+    assert.match(read("ServicePlanner.jsx"), /durationEdit\(text, it\.duration, /);
     const editor = read("SongEditor.jsx");
     assert.match(editor, /const length = durationEdit\(durationText, song\.duration\);\s*if \(length\.bad\) \{ c\.say\(DURATION_HINT\); return false; \}/, "never 'Música salva.' over a length that was not read");
     assert.doesNotMatch(editor, /parseDuration\(durationText\) \?\? song\.duration/);

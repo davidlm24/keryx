@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { shownField, leaveField, settleField, settleFields, serviceForm } from "./plannerFields.js";
+import { shownField, leaveField, settleField, settleFields, serviceForm, savedSay } from "./plannerFields.js";
 
 const planner = readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
 
@@ -42,8 +42,17 @@ test("the culto's fields: settled keep the object when nothing changed", () => {
 });
 
 test("Salvar does nothing, and says so, on a tab with no culto (DEZ-458)", () => {
-    assert.match(planner, /const save = \(\) => \{ if \(!showsPlan\) return;/, "Ctrl+S too: no \"Culto salvo.\" there");
+    assert.match(planner, /const save = \(\) => \{\s*if \(!showsPlan\) return;/, "Ctrl+S too: no \"Culto salvo.\" there");
     assert.match(planner, /<Btn small kind="brand" disabled=\{!showsPlan\} onClick=\{save\} title=\{showsPlan \? "Salvar · Ctrl\+S" : "/);
+});
+
+test("Salvar never says \"Culto salvo.\" over the reason a field was just refused (DEZ-162)", () => {
+    assert.equal(savedSay(-Infinity, 5000), "Culto salvo.");
+    assert.equal(savedSay(5000, 5000), null, "Ctrl+S: the field is refused in the same moment");
+    assert.equal(savedSay(5000, 5180), null, "a click on Salvar: refused on the way down");
+    assert.equal(savedSay(5000, 9000), "Culto salvo.", "an old refusal is over");
+    assert.match(planner, /const said = savedSay\(refusedAt\.current, performance\.now\(\)\);\s*if \(said\) c\.say\(said\);/);
+    assert.match(planner, /if \(d\.bad\) \{ onRefused\?\.\(\); c\.say\(DURATION_HINT\); \}/);
 });
 
 test("Planejar o culto keeps no copy of the culto or of an item's notes", () => {

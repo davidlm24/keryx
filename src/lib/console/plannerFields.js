@@ -29,6 +29,13 @@ export function settleFields(edits, row) {
     return kept.length === Object.keys(edits).length ? edits : Object.fromEntries(kept);
 }
 
+// Salvar (and Ctrl+S) ends the field being edited: a field refused as it was
+// left (a Duração that cannot be read) has just said why, and "Culto salvo."
+// took the place of that toast. A click on Salvar leaves the field on the way
+// down, so it is the last second that counts. -> what Salvar says, or null
+const REFUSED_MS = 1000;
+export const savedSay = (refusedAt, now) => (now - refusedAt < REFUSED_MS ? null : "Culto salvo.");
+
 // The Culto panel's fields, as shown (the end time and the PDF read them too).
 export const serviceForm = (svc, edits, today) => ({
     title: shownField(svc.title, edits.title),

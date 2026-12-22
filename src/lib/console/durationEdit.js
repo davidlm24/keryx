@@ -5,13 +5,17 @@ import { PREF_FIELDS } from "../prefs/schema.js";
 // null when the field was emptied or says 0: no length, the item never ends by
 // itself — or { bad: true } when it cannot be read. parseDuration answers null
 // to both, so an emptied field changed nothing and "3.45" said "Música salva."
-// over the old length (audit DEZ-162). Tested (durationEdit.test.mjs).
-export function durationEdit(text, current = null) {
+// over the old length (audit DEZ-162). `required`: a timer is its length, it
+// always has one (emptied, "Timer 10 min" counted 5 on air).
+// Tested (durationEdit.test.mjs).
+export function durationEdit(text, current = null, { required = false } = {}) {
     const typed = String(text ?? "").trim();
-    if (!typed) return { value: null };
+    const none = required ? { bad: true } : { value: null };
+    if (!typed) return none;
     if (typed === formatDuration(current)) return { value: current };
     const seconds = parseDuration(typed);
-    return seconds === null ? { bad: true } : { value: seconds || null };
+    if (seconds === null) return { bad: true };
+    return seconds ? { value: seconds } : none;
 }
 
 export const DURATION_HINT = "Duração: use m:ss, como 3:45.";

@@ -429,7 +429,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             ...song,
             title: song.title.trim(),
             // Emptied: its video's or playback's own length, else none.
-            duration: length.value ?? (mediaOfFile(libMedia, song.audio_url)?.duration || null),
+            duration: length.value ?? (mediaOfFile(libMedia, patch.audio_url ?? song.audio_url)?.duration || null),
             bpm: song.bpm ? Number(song.bpm) || null : null,
             lines_per_slide: Number(split),
             // Each slide keeps its chorded twin (the lyrics' [G] chords) for

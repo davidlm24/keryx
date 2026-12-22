@@ -44,7 +44,7 @@ import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
 import { insertionIndex, quickAddKind, exactFirst, inTurn, insertItem, timerSeconds, timerRow, fileLine } from "@/lib/console/plannerAdd";
-import { shownField, leaveField, settleField, settleFields, serviceForm } from "@/lib/console/plannerFields";
+import { shownField, leaveField, settleField, settleFields, serviceForm, savedSay } from "@/lib/console/plannerFields";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
@@ -172,7 +172,14 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
     // button (and Ctrl+S) ends the field still being edited — its blur saves
     // it — and says so; the page stays open (owner 2026-11-17: "apenas salva").
     // The new tab holds no culto: nothing to save there (DEZ-458).
-    const save = () => { if (!showsPlan) return; document.activeElement?.blur?.(); c.say("Culto salvo."); };
+    // One that was just refused already said why (plannerFields.js savedSay).
+    const refusedAt = useRef(-Infinity);
+    const save = () => {
+        if (!showsPlan) return;
+        document.activeElement?.blur?.();
+        const said = savedSay(refusedAt.current, performance.now());
+        if (said) c.say(said);
+    };
     const saveRef = useRef(save);
     saveRef.current = save;
     useEffect(() => {
@@ -197,7 +204,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onRefused={() => { refusedAt.current = performance.now(); }} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -232,7 +239,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals and the end time; templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
+function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
     // The Mídia row of a video or audio item (Editar o vídeo…).
     const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
@@ -742,7 +749,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         <div className="pl-detail">
                                             <div className="frm pl-frm">
                                                 <span className="k">Título</span><ItemField className="pl-input" value={it.title || ""} aria-label="Título" onSave={(text) => { const v = text.trim(); return v && v !== it.title ? updateItem(it.id, { title: v }) : null; }} />
-                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const d = durationEdit(text, it.duration); if (d.bad) c.say(DURATION_HINT); return !d.bad && d.value !== (it.duration || null) ? updateItem(it.id, { duration: d.value }) : null; }} />
+                                                <span className="k">Duração</span><ItemField className="pl-input pl-dur" value={formatDuration(it.duration)} placeholder="m:ss" aria-label="Duração" onSave={(text) => { const d = durationEdit(text, it.duration, { required: it.type === "TIMER" }); if (d.bad) { onRefused?.(); c.say(DURATION_HINT); } return !d.bad && d.value !== (it.duration || null) ? updateItem(it.id, { duration: d.value }) : null; }} />
                                                 {/* Who sings (ServiceItem.requested_by; a pedido brings it, Rodada Q S13, and the Setlist's right click sets it, 2026-11-10): editable, "" = none. */}
                                                 <span className="k">Quem canta</span><ItemField className="pl-input" value={it.requested_by || ""} aria-label="Quem canta" placeholder="Nome de quem canta" maxLength={60} onSave={(text) => { const v = singerOf({ requested_by: text }); return v !== (it.requested_by || "") ? updateItem(it.id, { requested_by: v }) : null; }} />
                                                 {vers && <>
