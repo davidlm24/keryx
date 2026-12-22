@@ -11,14 +11,16 @@
 const SETTINGS_KEY = "notifications";
 const KEEP = 30;
 
-function createNotifications({ settings, now = () => new Date(), onChange = () => {} }) {
+function createNotifications({ settings, now = () => new Date(), onChange = () => {}, log = () => {} }) {
     const load = () => {
         const list = settings.get(SETTINGS_KEY, []);
         return Array.isArray(list) ? list.filter((n) => n && n.id && n.title) : [];
     };
     let list = load();
+    // A note never costs the caller anything (a start, a crash message, a
+    // download): one the disk refused is on the bell all the same.
     const save = () => {
-        settings.set(SETTINGS_KEY, list);
+        try { settings.set(SETTINGS_KEY, list); } catch (err) { log(`[keryx-notifications] não foi possível guardar os avisos do sino: ${err.message}`); }
         onChange(list);
     };
 

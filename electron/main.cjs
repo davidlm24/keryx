@@ -6,7 +6,7 @@ const { startStaticServer, MEDIA_PREFIX } = require("./server.cjs");
 const { createStore } = require("./db/store.cjs");
 const { registerDataIpc } = require("./data-ipc.cjs");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
-const { createSettings } = require("./settings.cjs");
+const { createSettings, recoveredNote } = require("./settings.cjs");
 const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
 const { createSoundEngine, ROUTE: SOUND_ROUTE } = require("./soundEngine.cjs");
 const { createLyricVideo, registerLyricVideo } = require("./lyricVideo.cjs");
@@ -398,7 +398,7 @@ function keepConsolePlacement(win, settings) {
     if (SMOKE || win.isDestroyed()) return;
     const previous = settings.get(windowState.SETTINGS_KEY, null);
     const state = windowState.windowStateToSave({ normal: win.getNormalBounds(), maximized: win.isMaximized() || win.isFullScreen(), minimized: win.isMinimized() }, previous);
-    if (state) settings.set(windowState.SETTINGS_KEY, state);
+    if (state) settings.keep(windowState.SETTINGS_KEY, state);
 }
 
 // A detached page (/Janela, one window per kind of page): the console's
@@ -433,7 +433,7 @@ function keepJanelaPlacement(win, kind) {
     if (SMOKE || !appSettings || win.isDestroyed()) return;
     const all = appSettings.get(windowState.JANELA_KEY, {}) || {};
     const state = windowState.windowStateToSave({ normal: win.getNormalBounds(), maximized: win.isMaximized(), minimized: win.isMinimized() }, all[kind]);
-    if (state) appSettings.set(windowState.JANELA_KEY, { ...all, [kind]: state });
+    if (state) appSettings.keep(windowState.JANELA_KEY, { ...all, [kind]: state });
 }
 
 function createMainWindow(settings) {
@@ -624,8 +624,10 @@ app.whenReady().then(async () => {
     });
     // First run: the main projector opens with the app (the operator can
     // turn it off in Telas e saídas). Smoke runs manage outputs themselves.
-    if (!SMOKE && settings.get("outputs") === undefined) {
-        settings.set("outputs", { "/Projection": { target: "auto", openAtLaunch: true } });
+    // Never when the settings are there and could not be read yet: that is
+    // not a first run.
+    if (!SMOKE && settings.get("outputs") === undefined && !settings.unread()) {
+        settings.keep("outputs", { "/Projection": { target: "auto", openAtLaunch: true } });
     }
     outputs = createOutputManager({
         screen,
@@ -644,8 +646,10 @@ app.whenReady().then(async () => {
     const broadcast = (channel, payload) => {
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
     };
-    const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list) });
+    const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list), log: (m) => logger.warn(m) });
     notify = (n) => notifications.add(n);
+    const recovered = recoveredNote(settings.recovered());
+    if (recovered) notify(recovered);
     const autoUpdates = () => Boolean((settings.get("updates", {}) || {}).auto);
     const updater = createUpdater({
         app,
@@ -658,7 +662,7 @@ app.whenReady().then(async () => {
                 notifications.add({ key: `update:${v}`, kind: "update", title: `Nova versão do KERYX: ${v}`, body: autoUpdates() ? "Baixando automaticamente." : "Atualize pelo menu do KERYX (Atualizar agora) ou em Configurações.", action: "update" });
             } else if (state.status === "downloaded" && before.status !== "downloaded") {
                 // Kept for after the restart: the bell says what this version brings.
-                settings.set("pendingNotes", { version: v, notes: state.notes || "" });
+                settings.keep("pendingNotes", { version: v, notes: state.notes || "" });
                 notifications.add({ key: `update:${v}`, kind: "update", title: `Versão ${v} pronta para instalar`, body: "O KERYX fecha e abre de novo em uns 30 segundos, e as telas apagam nesse tempo. Instale fora do culto.", action: "update" });
             } else if (state.status === "error" && before.status === "downloading") {
                 notifications.add({ key: "update-error", kind: "warn", title: "A atualização não foi baixada", body: state.message, action: "update" });
@@ -674,11 +678,11 @@ app.whenReady().then(async () => {
         notifications.add(updated);
         // The console opens "Novidades" once, with every version since this
         // one (cleared when the operator closes it: whatsNewSeen).
-        settings.set("whatsNew", { from: lastVersion, to: version });
+        settings.keep("whatsNew", { from: lastVersion, to: version });
     }
     if (lastVersion !== version) {
-        settings.set("lastVersion", version);
-        settings.set("pendingNotes", null);
+        settings.keep("lastVersion", version);
+        settings.keep("pendingNotes", null);
     }
     system = createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, mediaDir, settings, outputs, updater, logger, screen, notifications, consoleZoom, net, syncInfo: () => (sync ? sync.status() : null) });
     // Relatar um problema: the reports a computer offline kept go now, every
@@ -1036,7 +1040,7 @@ app.whenReady().then(async () => {
     // now that the swapped-in database is open.
     const afterImport = settings.get("syncAfterImport", null);
     if (afterImport) {
-        settings.set("syncAfterImport", null);
+        settings.keep("syncAfterImport", null);
         if (importOutcome && !importOutcome.error) sync.afterImport(afterImport.mode);
     }
     // The windows hear which media files rows name that have not come down
@@ -1084,6 +1088,13 @@ app.whenReady().then(async () => {
     registerVideoCuts({ ipcMain, isTrusted: (event) => isAppUrl(event.senderFrame && event.senderFrame.url), cuts: videoCuts, log: logger });
     win.once("ready-to-show", () => soundEngine.start());
     if (SMOKE) require("./smoke.cjs").runSmokeTest(win, { dev: Boolean(DEV_URL), outputs, screen, system, settings, network, live, dataDir, importOutcome });
+}).catch((err) => {
+    // A step of the start failed where nothing answers for it: said out loud,
+    // never a KERYX running with no window (the next click on its icon would
+    // find it "open" and show nothing).
+    logger.error("[keryx] a abertura parou:", err && err.stack ? err.stack : err);
+    if (mainWindow && !mainWindow.isDestroyed()) return;
+    fatal("KERYX não conseguiu iniciar", `A abertura parou no meio: ${err && err.message ? err.message : err}\n\nAbra o KERYX de novo.`);
 });
 
 app.on("window-all-closed", () => app.quit());

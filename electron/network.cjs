@@ -23,7 +23,9 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
         // The secret signs the PIN cookie; a new one is made once and kept.
         if (!saved.secret) {
             const withSecret = { ...saved, secret: crypto.randomBytes(32).toString("hex") };
-            settings.set(SETTINGS_KEY, withSecret);
+            // Kept in memory when the disk refuses it: a phone asking for the
+            // page is no reason to fail.
+            try { settings.set(SETTINGS_KEY, withSecret); } catch (err) { logger.warn(`[keryx-network] ${err.message}`); }
             return withSecret;
         }
         return saved;
