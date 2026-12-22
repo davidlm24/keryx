@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createAsks, createWanted, onePerStage, sendOps } from "./sendChain.js";
 import { stageFromSong, stageOp } from "./stage.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
@@ -86,6 +87,18 @@ test("a send that waited for something does not go after an Esc, nor over a newe
     asks.heard("content.next");
     assert.equal(asks.may(next), true);
     assert.equal(asks.may(null), true);
+});
+
+test("a send that waited never crosses into or out of the modo treino", () => {
+    const asks = createAsks();
+    const practised = asks.ask();
+    asks.drop(); // Sair do treino, its chapter still being read
+    assert.equal(asks.may(practised), false, "it would go to the church's screens");
+    assert.equal(asks.may(asks.ask()), true, "what is asked for from here on goes");
+    // Both ways, where the air changes (the hook is not mounted here).
+    const hook = readFileSync(new URL("../../components/console/useConsole.js", import.meta.url), "utf8");
+    assert.match(hook, /keryx\.live\.train\?\.\(withBatch\(applyOp\)\)[^\n]*\n\s*asks\.drop\(\);/);
+    assert.match(hook, /keryx\.live\.untrain\?\.\(\);\n\s*asks\.drop\(\);/);
 });
 
 test("Tela preta or the Logo asked for meanwhile stays over what arrives", () => {

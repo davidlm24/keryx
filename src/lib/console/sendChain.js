@@ -49,6 +49,10 @@ export function createAsks() {
             if ((op === "clear" || op === "text.clear") && !args?.ended) ended += 1;
             else if (op === "screen.set") { covered += 1; screen = args?.mode === "show" ? null : args?.mode || null; }
         },
+        // The modo treino began or ended: a send still waiting is of the air
+        // it was asked for on, and never goes to the other one (as the
+        // Autoplay's countdown, training.js dropsCountdown).
+        drop() { ended += 1; },
         may: (ticket) => !ticket || (ticket.ended === ended && ticket.seq > gone),
         cover: (ticket) => (ticket && ticket.covered !== covered ? screen : null),
         went(ticket) { if (ticket) gone = Math.max(gone, ticket.seq); },

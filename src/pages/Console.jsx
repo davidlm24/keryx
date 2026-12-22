@@ -594,8 +594,9 @@ export default function Console() {
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
     // KERYX opens, or the culto changes, hours after the last thing sent: the
     // Pastor's "Culto há" and "Próximos" are not last week's (liveSession.js).
+    // In the modo treino that ends the copy's: leaving, the church's own.
     const liveIsHere = Boolean(c.live);
-    useEffect(() => { if (liveIsHere && sessionStale(keryx.live.current(), keryx.live.now())) keryx.live.call("session.end").catch(() => {}); }, [serviceId, liveIsHere]);
+    useEffect(() => { if (liveIsHere && sessionStale(keryx.live.current(), keryx.live.now())) keryx.live.call("session.end").catch(() => {}); }, [serviceId, liveIsHere, c.training]);
     // Papel de parede (owner's decisions 2026-10-12/14, src/lib/console/defaultFundo.js):
     // the service's background, else the church's ("Qualquer outro culto").
     // The live state keeps it (background.default) so Esc puts it back, whoever sends;

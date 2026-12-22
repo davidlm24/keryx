@@ -583,7 +583,7 @@ export function useConsole() {
     // on a copy of the air (keryx.live.train, liveClient.js) that never
     // reaches the screens or the phones; leaving drops it. Only in this
     // window, only in memory: a reload ends it too. Desfazer of what was on
-    // the other side never crosses over.
+    // the other side never crosses over, nor does a send still waiting.
     // A training this page lost by opening again (Console.jsx asks; no key
     // sends until answered), and the church's settings as it found them
     // (owedSettings).
@@ -591,6 +591,7 @@ export function useConsole() {
     const trainingFrom = useRef(lostTraining?.from || null);
     const startTraining = useCallback(() => {
         if (!keryx.live.train?.(withBatch(applyOp))) { say("O treino começa quando o console terminar de abrir."); return false; }
+        asks.drop();
         forgetAirUndo();
         trainingFrom.current ||= settingsMark(getPrefs());
         writePrev(trainingFrom.current, TRAINING_KEY);
@@ -598,9 +599,10 @@ export function useConsole() {
         setTraining(true);
         say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
         return true;
-    }, [say, forgetAirUndo]);
+    }, [say, forgetAirUndo, asks]);
     const stopTraining = useCallback(() => {
         keryx.live.untrain?.();
+        asks.drop();
         forgetAirUndo();
         setTraining(false);
         say("Treino encerrado: nada dele ficou nas telas.");
@@ -608,7 +610,7 @@ export function useConsole() {
         trainingFrom.current = null;
         writePrev(null, TRAINING_KEY);
         setLostTraining(null);
-    }, [say, forgetAirUndo, liveOp]);
+    }, [say, forgetAirUndo, liveOp, asks]);
 
     // Travar telas / Destravar (Saídas, the banner).
     const setLocked = useCallback((on) => {
