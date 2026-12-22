@@ -35,6 +35,17 @@ test("an item that entered a setlist while the question was open goes too (DEZ-4
     assert.deepEqual(said, ["Excluído: 1 arquivo. 1 item que acabou de entrar na setlist saiu também."]);
 });
 
+test("a Setlist that could not be read for the question: its items leave, none is said to have just entered", async () => {
+    const video = { id: "m1", type: "video", title: "Abertura" };
+    const s = fakeStore({ Media: [video], Service: [culto], ServiceItem: [{ id: "i1", serviceId: "dom", type: "VIDEO", contentId: "m1" }] });
+    let fails = true;
+    const { entities } = s.deps;
+    s.deps.entities = new Proxy({}, { get: (_, name) => (name !== "ServiceItem" ? entities[name] : { ...entities[name], list: async () => { if (fails) { fails = false; throw new Error("ocupado"); } return entities[name].list(); } }) });
+    const { said } = await run(s, { entity: "Media", kind: "media", rows: [video] });
+    assert.deepEqual(s.tables.ServiceItem, []);
+    assert.deepEqual(said, ["Excluído: 1 arquivo."]);
+});
+
 test("Excluir… takes the item out of the modelos de culto, and the question says so (DEZ-379)", async () => {
     const song = { id: "s1", title: "Hino antigo" };
     const s = fakeStore({

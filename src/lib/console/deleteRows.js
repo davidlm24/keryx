@@ -13,10 +13,12 @@ const USED_BY = {
     theme: { songs: "Song", services: "Service", templates: "ServiceTemplate", outputPrefs: "OutputPref", themes: "ProjectionTheme" },
 };
 
+// A list that could not be read is left out: it warns of nothing, and no item
+// is "acabou de entrar" by it.
 async function usageOf({ entities, me }, kind) {
     const tables = kind === "theme" ? USED_BY.theme : IN_SETLISTS.has(kind) ? { ...USED_BY.setlists, ...(kind === "media" ? { songs: "Song" } : {}) } : {};
     const names = Object.keys(tables);
-    const lists = await Promise.all(names.map((k) => entities[tables[k]].list().then((r) => r || []).catch(() => [])));
+    const lists = await Promise.all(names.map((k) => entities[tables[k]].list().then((r) => r || []).catch(() => undefined)));
     const data = Object.fromEntries(names.map((k, i) => [k, lists[i]]));
     return kind === "theme" ? { ...data, user: await me().catch(() => null) } : data;
 }
@@ -51,7 +53,7 @@ export async function deleteRows(store, { confirm, say, entity, kind, rows, name
         const again = (name, was) => entities[name].list().then((r) => r || was || []).catch(() => was || []);
         const using = itemsUsing(goneIds, await again("ServiceItem", data.serviceItems));
         const known = new Set((data.serviceItems || []).map((it) => it.id));
-        late = using.filter((it) => !known.has(it.id)).length;
+        late = data.serviceItems ? using.filter((it) => !known.has(it.id)).length : 0;
         if (using.length) await takeOutMany(using).catch(() => {});
         for (const { id, items } of templatesWithout(goneIds, await again("ServiceTemplate", data.templates))) await entities.ServiceTemplate.update(id, { items }).catch(() => {});
         if (kind === "media") for (const { id, audio_url } of songsToDefault(gone, await again("Song", data.songs))) await entities.Song.update(id, { audio_url }).catch(() => {});
