@@ -137,6 +137,8 @@ import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
 import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
+import { projection } from "@/lib/projection";
+import { sessionStale } from "@/lib/console/liveSession";
 import { referenceNums, passageOf } from "@/lib/console/bibleVerses";
 import { lookDefaults } from "@/lib/console/lookDefaults";
 import { readChapter } from "@/lib/bibleText";
@@ -574,6 +576,10 @@ export default function Console() {
         })().catch(() => {}).finally(() => { merging.current = false; });
     }, [services]);
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
+    // KERYX opens, or the culto changes, hours after the last thing sent: the
+    // Pastor's "Culto há" and "Próximos" are not last week's (liveSession.js).
+    const liveIsHere = Boolean(c.live);
+    useEffect(() => { if (liveIsHere && sessionStale(keryx.live.current(), keryx.live.now())) projection.endSession().catch(() => {}); }, [serviceId, liveIsHere]);
     // Papel de parede (owner's decisions 2026-10-12/14, src/lib/console/defaultFundo.js):
     // the service's background, else the church's ("Qualquer outro culto").
     // The live state keeps it (background.default) so Esc puts it back, whoever sends;
@@ -730,7 +736,7 @@ export default function Console() {
                 return null;
             }).catch(() => {});
         }
-        const went = await c.send(stage, opts);
+        const went = await c.send(stage, { ...opts, serviceId });
         if (!went) return false;
         // A send from the console's own hand (not the phone's, keepPrev).
         if (!opts?.keepPrev) handoffToLiveKeys();

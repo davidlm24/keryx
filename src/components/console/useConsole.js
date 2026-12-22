@@ -27,6 +27,7 @@ import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
 import { LOCKED_SAY, PENDING_SKIP, sendBlock } from "@/lib/console/sendBlock";
 import { noPlaybackSay } from "@/lib/console/songStage";
+import { sessionFor } from "@/lib/console/liveSession";
 
 // The console's own state around the live state. One console, always live:
 // every operation goes to the live state (shared/live-state.mjs).
@@ -411,7 +412,7 @@ export function useConsole() {
     // the item behind it. why: told why it did not go ({ status, code,
     // message }) instead of the toast. (keepPrev, still passed by some
     // senders, is now how every send behaves.)
-    const send = useCallback(async (stage = prev, { why = null } = {}) => {
+    const send = useCallback(async (stage = prev, { why = null, serviceId = null } = {}) => {
         const refused = (b) => { if (why) why(b); else say(b.message); return false; };
         const block = sendBlock(stage, { locked, pending, progress: pagesProgressOf(stage?.args?.id) });
         if (block) return refused(block);
@@ -438,7 +439,9 @@ export function useConsole() {
         const sound = soundStays(op, stage, live) ? live.media.url : null;
         let shown = null;
         try {
-            if (!live?.session) await projection.startSession(ref.serviceId || null);
+            // Another culto, or a service hours ago: its own session (liveSession.js).
+            const session = sessionFor(live, { refServiceId: ref.serviceId, activeServiceId: serviceId }, keryx.live.now());
+            if (session) await projection.startSession(session.serviceId);
             if (sound) await callOp("media.toAudio", {});
             if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, ...startArgs(stage.args?.starts, stage.video) });
             // A song's playback: the audio channel, with the player (Rodada
