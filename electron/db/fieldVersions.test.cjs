@@ -1,0 +1,308 @@
+// node --test electron/db/fieldVersions.test.cjs   (npm test)
+// What a row's columns hold is not always as old as the row: what KERYX fills
+// by itself, what an older KERYX does not know, what a newer one adds.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { createStore } = require("./store.cjs");
+const { OWN_DATE_FIELDS, SYNC_ENTITIES } = require("./syncScope.cjs");
+const schema = require("./schema.json");
+
+const quiet = { log: () => {} };
+const fresh = () => createStore({ file: ":memory:", schema, ...quiet });
+const dbFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "keryx-fields-")), "t.db");
+// The same schema without some columns: a KERYX from before them.
+function without(entity, ...fields) {
+    const def = schema.entities[entity];
+    const columns = Object.fromEntries(Object.entries(def.columns).filter(([k]) => !fields.includes(k)));
+    return { entities: { ...schema.entities, [entity]: { ...def, columns } } };
+}
+// The next millisecond, so two edits have two dates.
+const later = () => { for (const t = Date.now(); Date.now() === t;) { /* wait */ } };
+// What each store has not yet carried to the others.
+function link(...stores) {
+    const read = new Map();
+    const send = (from, to) => {
+        const key = `${stores.indexOf(from)}>${stores.indexOf(to)}`;
+        const lines = from.outbox(read.get(key) || 0);
+        if (lines.length) read.set(key, lines.at(-1).seq);
+        return to.applyRemote(lines);
+    };
+    return { send, all: () => { for (const a of stores) for (const b of stores) if (a !== b) send(a, b); } };
+}
+const get = (s, entity, id) => s.call(entity, "get", [id]);
+const TAKES = [{ id: "g", key: "G", vocal: "back", file_url: "keryx-media://g.mp4" }, { id: "a", key: "A", vocal: "noback", file_url: "keryx-media://a.mp4" }];
+
+test("every column with a date of its own exists and is of a synced entity", () => {
+    for (const [entity, fields] of Object.entries(OWN_DATE_FIELDS)) {
+        assert.ok(SYNC_ENTITIES.has(entity) && entity !== "User", entity);
+        for (const f of fields) assert.ok(schema.entities[entity].columns[f], `${entity}.${f}`);
+    }
+});
+
+test("what KERYX fills by itself never undoes an edit made on another computer meanwhile", () => {
+    const a = fresh();
+    const b = fresh();
+    const net = link(a, b);
+    const video = a.call("Media", "create", [{ title: "VID_2026", type: "video", file_url: "keryx-media://v.mp4" }]);
+    const asked = a.call("ServiceMessage", "create", [{ kind: "request", text: "Hino", status: "open" }]);
+    net.all();
+    later();
+    b.call("Media", "update", [video.id, { title: "Testemunho da Ana", start_at: "12", end_at: "340" }]);
+    b.call("ServiceMessage", "update", [asked.id, { status: "done" }]);
+    later();
+    // A's console, on its older copy: the still, the codec, the length, the GERAR.
+    const still = a.call("Media", "update", [video.id, { thumbnail_url: "keryx-media://v.webp", duration: 344 }]);
+    a.call("Media", "update", [video.id, { video_codec: "h264" }]);
+    a.call("ServiceMessage", "update", [asked.id, { gerar_file: "missing" }]);
+    assert.equal(still.updated_date, video.updated_date, "not an edit: the row keeps its date");
+    net.all();
+    for (const s of [a, b]) {
+        const row = get(s, "Media", video.id);
+        assert.deepEqual([row.title, row.start_at, row.end_at], ["Testemunho da Ana", "12", "340"]);
+        assert.deepEqual([row.thumbnail_url, row.duration, row.video_codec], ["keryx-media://v.webp", 344, "h264"]);
+        const msg = get(s, "ServiceMessage", asked.id);
+        assert.deepEqual([msg.status, msg.gerar_file], ["done", "missing"]);
+    }
+    // And the edit made later than the still, from a copy without it, keeps the still.
+    const other = a.call("Media", "create", [{ title: "Outro", type: "video", file_url: "keryx-media://o.mp4" }]);
+    net.all();
+    later();
+    a.call("Media", "update", [other.id, { thumbnail_url: "keryx-media://o.webp" }]);
+    later();
+    b.call("Media", "update", [other.id, { title: "Outro nome" }]);
+    net.all();
+    for (const s of [a, b]) assert.deepEqual([get(s, "Media", other.id).title, get(s, "Media", other.id).thumbnail_url], ["Outro nome", "keryx-media://o.webp"]);
+});
+
+test("a computer that joins later gets the whole row from a line KERYX wrote by itself, and an older KERYX too", () => {
+    const a = fresh();
+    const video = a.call("Media", "create", [{ title: "Clipe", type: "video", file_url: "keryx-media://v.mp4" }]);
+    later();
+    a.call("Media", "update", [video.id, { thumbnail_url: "keryx-media://v.webp" }]);
+    const last = a.outbox().at(-1);
+    assert.equal(last.row.title, "Clipe", "the compaction keeps only this line");
+    assert.ok(last.at > video.updated_date);
+    const joined = fresh();
+    joined.applyRemote([last]);
+    assert.deepEqual([get(joined, "Media", video.id).title, get(joined, "Media", video.id).thumbnail_url], ["Clipe", "keryx-media://v.webp"]);
+    assert.equal(get(joined, "Media", video.id).updated_date, video.updated_date);
+    // The first join of a computer (snapshot) says the same versions.
+    const third = fresh();
+    joined.snapshot();
+    third.applyRemote(joined.outbox());
+    later();
+    const edited = fresh();
+    edited.applyRemote([a.outbox()[0]]);
+    edited.call("Media", "update", [video.id, { title: "Nome novo" }]);
+    third.applyRemote(edited.outbox());
+    assert.deepEqual([get(third, "Media", video.id).title, get(third, "Media", video.id).thumbnail_url], ["Nome novo", "keryx-media://v.webp"]);
+});
+
+test("the still of a file that was swapped does not come back, and a deleted row is not made again by one", () => {
+    const a = fresh();
+    const b = fresh();
+    const c = fresh();
+    const video = a.call("Media", "create", [{ title: "V", type: "video", file_url: "keryx-media://old.mp4" }]);
+    const gone = a.call("Media", "create", [{ title: "Sai", type: "video", file_url: "keryx-media://g.mp4" }]);
+    for (const s of [b, c]) s.applyRemote(a.outbox());
+    const from = a.outbox().at(-1).seq;
+    later();
+    a.call("Media", "update", [video.id, { file_url: "keryx-media://new.mp4", thumbnail_url: null, video_codec: null }]);
+    a.call("Media", "delete", [gone.id]);
+    later();
+    b.call("Media", "update", [video.id, { thumbnail_url: "keryx-media://old.webp" }]);
+    b.call("Media", "update", [gone.id, { thumbnail_url: "keryx-media://g.webp" }]);
+    const mine = a.outbox(from);
+    const theirs = b.outbox();
+    a.applyRemote(theirs);
+    b.applyRemote(mine);
+    c.applyRemote([...theirs, ...mine]);
+    for (const s of [a, b, c]) {
+        assert.deepEqual([get(s, "Media", video.id).file_url, get(s, "Media", video.id).thumbnail_url], ["keryx-media://new.mp4", null]);
+        assert.equal(s.call("Media", "filter", [{ id: gone.id }]).length, 0);
+    }
+});
+
+test("three computers end the same, whatever order the lines arrive in", () => {
+    let seed = 7;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+    for (let round = 0; round < 25; round += 1) {
+        const stores = [fresh(), fresh(), fresh()];
+        const first = stores[0].call("ServiceMessage", "create", [{ kind: "request", text: "0", sender: "0", status: "open" }]);
+        const lines = stores[0].outbox();
+        for (const s of stores.slice(1)) s.applyRemote(lines);
+        const waiting = new Map(stores.map((s) => [s, []]));
+        const marks = new Map(stores.map((s) => [s, s.outbox().at(-1)?.seq || 0]));
+        for (let step = 0; step < 14; step += 1) {
+            const s = stores[rnd(3)];
+            if (rnd(3)) {
+                const patch = [{ text: `t${step}` }, { sender: `s${step}` }, { status: rnd(2) ? "done" : "open" }, { gerar_file: `f${step}` }, { text: `u${step}`, status: "open" }][rnd(5)];
+                if (rnd(2)) later();
+                s.call("ServiceMessage", "update", [first.id, patch]);
+                const made = s.outbox(marks.get(s));
+                marks.set(s, made.at(-1).seq);
+                for (const o of stores) if (o !== s) waiting.get(o).push(...made);
+            } else {
+                const box = waiting.get(s);
+                if (box.length) s.applyRemote(box.splice(rnd(box.length), 1));
+            }
+        }
+        for (const s of stores) {
+            const box = waiting.get(s);
+            while (box.length) s.applyRemote(box.splice(rnd(box.length), 1));
+        }
+        const seen = stores.map((s) => get(s, "ServiceMessage", first.id));
+        assert.deepEqual(seen[1], seen[0], `round ${round}`);
+        assert.deepEqual(seen[2], seen[0], `round ${round}`);
+    }
+});
+
+test("back on an older KERYX: the newer columns stay whole here and never leave damaged", () => {
+    const file = dbFile();
+    const home = fresh();
+    let church = createStore({ file, schema, ...quiet });
+    const net = () => { church.applyRemote(home.outbox()); home.applyRemote(church.outbox()); };
+    const video = home.call("Media", "create", [{ title: "Playback", type: "video", file_url: "keryx-media://g.mp4", takes: TAKES, take_id: "g" }]);
+    net();
+    church.close();
+    church = createStore({ file, schema: without("Media", "takes", "take_id"), ...quiet });
+    later();
+    church.call("Media", "update", [video.id, { title: "Playback 2" }]);
+    assert.equal(church.outbox().some((l) => l.row && ("takes" in l.row || "take_id" in l.row)), false, "what this version does not know it does not send");
+    net();
+    assert.deepEqual(get(home, "Media", video.id).takes, TAKES);
+    later();
+    home.call("Media", "update", [video.id, { title: "Playback 3" }]);
+    net();
+    later();
+    church.call("Media", "update", [video.id, { category: "Louvor" }]);
+    net();
+    assert.deepEqual(get(home, "Media", video.id).takes, TAKES, "after an edit that came and one made there");
+    church.snapshot({ bump: true });
+    assert.equal(church.outbox().some((l) => l.entity === "Media" && "takes" in l.row), false);
+    net();
+    assert.deepEqual(get(home, "Media", video.id).takes, TAKES, "after Voltar todos");
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    assert.deepEqual(get(church, "Media", video.id).takes, TAKES, "and whole here once updated again");
+    assert.equal(get(church, "Media", video.id).category, "Louvor");
+    church.close();
+});
+
+test("a JSON column an older KERYX sent as text is read as what it is", () => {
+    const home = fresh();
+    const video = home.call("Media", "create", [{ title: "Playback", type: "video", file_url: "keryx-media://g.mp4", takes: TAKES }]);
+    const line = home.outbox()[0];
+    const at = new Date(Date.parse(line.at) + 5).toISOString();
+    home.applyRemote([{ ...line, seq: 2, versions: undefined, row: { ...line.row, title: "2", takes: JSON.stringify(TAKES) }, at, pc: "antigo" }]);
+    assert.equal(get(home, "Media", video.id).title, "2");
+    assert.deepEqual(get(home, "Media", video.id).takes, TAKES);
+    // A row damaged before this version heals on read, and leaves healed.
+    home.importRows("Media", [{ ...get(home, "Media", video.id), takes: JSON.stringify(TAKES) }]);
+    assert.deepEqual(get(home, "Media", video.id).takes, TAKES);
+    later();
+    home.call("Media", "update", [video.id, { title: "3" }]);
+    assert.deepEqual(home.outbox().at(-1).row.takes, TAKES);
+    // A plain text is never taken for JSON.
+    home.importRows("Service", [{ id: "s", title: "Culto", background: "azul" }]);
+    assert.equal(get(home, "Service", "s").background, "azul");
+});
+
+test("a newer field on a row the older computer edited later is kept and never erased after its update", () => {
+    const file = dbFile();
+    const home = fresh();
+    const third = fresh();
+    let church = createStore({ file, schema: without("Song", "start_at"), ...quiet });
+    const song = home.call("Song", "create", [{ title: "Hino", lyrics: "a" }]);
+    const created = home.outbox();
+    for (const s of [church, third]) s.applyRemote(created);
+    later();
+    home.call("Song", "update", [song.id, { start_at: "12.5" }]);
+    const early = home.outbox(created.at(-1).seq);
+    later();
+    church.call("Song", "update", [song.id, { artist: "G" }]);
+    const late = church.outbox();
+    // The church's edit is later: its row wins, and says nothing of start_at.
+    church.applyRemote(early);
+    home.applyRemote(late);
+    third.applyRemote(late);
+    third.applyRemote(early);
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    for (const s of [home, church, third]) {
+        const row = get(s, "Song", song.id);
+        assert.deepEqual([row.artist, row.start_at], ["G", "12.5"], ["home", "church", "third"][[home, church, third].indexOf(s)]);
+    }
+    later();
+    const mark = church.outbox().at(-1).seq;
+    church.call("Song", "update", [song.id, { artist: "A" }]);
+    const next = church.outbox(mark);
+    assert.equal(next[0].row.start_at, "12.5");
+    for (const s of [home, third]) {
+        s.applyRemote(next);
+        assert.deepEqual([get(s, "Song", song.id).artist, get(s, "Song", song.id).start_at], ["A", "12.5"]);
+    }
+    church.close();
+});
+
+test("a computer updated before the newer field reached it does not answer with an empty one", () => {
+    const file = dbFile();
+    const home = fresh();
+    let church = createStore({ file, schema: without("Song", "start_at"), ...quiet });
+    const song = home.call("Song", "create", [{ title: "Hino", lyrics: "a" }]);
+    church.applyRemote(home.outbox());
+    later();
+    home.call("Song", "update", [song.id, { start_at: "12.5" }]);
+    later();
+    church.call("Song", "update", [song.id, { artist: "G" }]);
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    later();
+    church.call("Song", "update", [song.id, { artist: "A" }]);
+    home.applyRemote(church.outbox());
+    church.applyRemote(home.outbox());
+    for (const s of [home, church]) assert.deepEqual([get(s, "Song", song.id).artist, get(s, "Song", song.id).start_at], ["A", "12.5"]);
+    church.close();
+});
+
+test("each newer field is kept apart: a change with only some of them drops none", () => {
+    const file = dbFile();
+    const newest = fresh();
+    const middle = createStore({ file: ":memory:", schema: without("Song", "start_at"), ...quiet });
+    let church = createStore({ file, schema: without("Song", "start_at", "intro_mode"), ...quiet });
+    const song = newest.call("Song", "create", [{ title: "Hino", lyrics: "a", start_at: "12.5", intro_mode: "title" }]);
+    newest.call("User", "update", ["local", { idle_mode: "black" }]);
+    middle.applyRemote(newest.outbox());
+    church.applyRemote(newest.outbox());
+    later();
+    middle.call("Song", "update", [song.id, { intro_mode: "slide" }]);
+    church.applyRemote(middle.outbox());
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    assert.deepEqual([get(church, "Song", song.id).start_at, get(church, "Song", song.id).intro_mode], ["12.5", "slide"]);
+    assert.equal(church.parkedCount(), 0);
+    church.close();
+});
+
+test("a church preference this version did not know, filled in after the update, keeps its date", () => {
+    const file = dbFile();
+    const home = fresh();
+    let church = createStore({ file, schema: without("User", "alert_look", "manual_intro"), ...quiet });
+    home.call("User", "update", ["local", { manual_intro: "title" }]);
+    const early = home.outbox();
+    later();
+    home.call("User", "update", ["local", { alert_look: { style: "pill" } }]);
+    later();
+    home.call("User", "update", ["local", { manual_intro: "blank" }]);
+    church.applyRemote(home.outbox());
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    const me = () => get(church, "User", "local");
+    assert.deepEqual([me().alert_look, me().manual_intro], [{ style: "pill" }, "blank"]);
+    church.applyRemote(early);
+    assert.equal(me().manual_intro, "blank", "an older change that arrives later does not win");
+    church.close();
+});

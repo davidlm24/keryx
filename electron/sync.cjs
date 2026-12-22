@@ -143,7 +143,7 @@ function coalesce(entries, pc) {
     const out = [];
     const where = new Map();
     for (const e of entries) {
-        const line = { seq: e.seq, entity: e.entity, id: e.id, op: e.op, row: e.row, at: e.at, pc };
+        const line = { seq: e.seq, entity: e.entity, id: e.id, op: e.op, row: e.row, at: e.at, pc, versions: e.versions };
         const key = `${e.entity}\u0000${e.id}\u0000${e.at}`;
         const i = where.get(key);
         if (i === undefined) {

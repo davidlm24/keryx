@@ -1342,6 +1342,30 @@ test("compaction: old objects every computer has read become one, the last line 
     for (const pc of [a, b, c]) pc.close();
 });
 
+test("what KERYX filled by itself travels without the row's date, through a compaction too", async () => {
+    const drive = createFakeDrive();
+    const time = clock();
+    const a = computer(drive, onClock(time));
+    const b = computer(drive, onClock(time));
+    const video = (pc) => pc.store.call("Media", "list", []).map((m) => [m.title, m.start_at, m.youtube_state]);
+    const row = a.store.call("Media", "create", [{ title: "VID_2026", type: "video", file_url: "https://youtu.be/abcdefghijk" }]);
+    await rounds([a, b]);
+    await tick();
+    b.store.call("Media", "update", [row.id, { title: "Testemunho da Ana", start_at: "12" }]);
+    await tick();
+    a.store.call("Media", "update", [row.id, { youtube_state: "blocked" }]);
+    await rounds([a, b]);
+    for (const pc of [a, b]) assert.deepEqual(video(pc), [["Testemunho da Ana", "12", "blocked"]]);
+    time.ahead = 15 * DAY;
+    await b.engine.pass();
+    await a.engine.pass();
+    assert.deepEqual(namesOf(drive, a), [changesName(a.store.pcId, 1, 2)], "A's two lines became the last one");
+    const c = computer(drive, onClock(time));
+    await rounds([c], 1);
+    assert.deepEqual(video(c), [["Testemunho da Ana", "12", "blocked"]]);
+    for (const pc of [a, b, c]) pc.close();
+});
+
 test("compaction waits for every computer that counts: one with no state, or one that has not read them all", async () => {
     const drive = createFakeDrive();
     const time = clock();
