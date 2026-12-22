@@ -4,24 +4,62 @@
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } from "../songImport.js";
-import { withoutPartRows } from "../songParts.js";
+import { namedRow, withoutPartRows } from "../songParts.js";
 import { fitMarks, startsFromLines, linesFromStarts, slideFirstLines, lineCount } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
 
+const splitOf = (song) => slidesFromLyrics(unCR(song?.lyrics), { lines: linesLimit(song?.lines_per_slide), chorded: true });
+const rowsOf = (slides) => slides.flatMap((s) => String(s?.text ?? "").split("\n"));
+
+// A song saved when a part's name was a sung line, whose slides without the
+// names do not count the lines its lyrics do: "[Intro] G  D" was a slide of
+// its own, a "[Solo]" right under a stanza is one now. Its marks by number
+// would sit on another line, so it is read again from the lyrics, each mark
+// with its line -> { slides, marks }; null when its slides stay as they are
+// (they agree, they go by Por tempo, or were made apart from the lyrics).
+function readAgain(song) {
+    const saved = song?.slides || [];
+    if (!saved.length || song.follow_mode === "time") return null;
+    const lines = sungLines(unCR(song.lyrics));
+    const own = rowsOf(withoutPartRows(song).slides);
+    if (own.length === lines.length && own.every((row, i) => row.trimEnd() === lines[i].text)) return null;
+    const rows = rowsOf(saved);
+    const times = song.line_starts?.length === rows.length ? song.line_starts : linesFromStarts(saved, saved.map((s) => s?.start));
+    const marks = lines.map(() => null);
+    let at = 0;
+    let held = null;
+    for (const [i, row] of rows.entries()) {
+        const time = isMark(times[i]) ? times[i] : held;
+        const name = namedRow(row)?.name;
+        const line = lines[at];
+        if (line && (name ? !line.text && line.label === name : line.text === row.trimEnd())) { marks[at] = time; at += 1; held = null; }
+        else if (name || !row.trim()) held = time; // no line of its own: the next one takes its time
+        else return null;
+    }
+    return at === lines.length ? { slides: splitOf(song), marks } : null;
+}
+
 // The slides a saved song has: its own (a part's name saved as a row of one
 // out, withoutPartRows), else the lyrics split as it asks.
 export const songBase = (song) => ((song?.slides || []).length
-    ? withoutPartRows(song).slides
-    : slidesFromLyrics(unCR(song?.lyrics), { lines: linesLimit(song?.lines_per_slide), chorded: true }));
+    ? readAgain(song)?.slides || withoutPartRows(song).slides
+    : splitOf(song));
 
 // One time per sung line: Song.line_starts, else the old per-slide marks on
 // each slide's first line.
-export const lineMarksOf = (song, slides = songBase(song)) => (Array.isArray(song?.line_starts) && song.line_starts.length
+export const lineMarksOf = (song, slides = songBase(song)) => readAgain(song)?.marks || (Array.isArray(song?.line_starts) && song.line_starts.length
     ? withoutPartRows(song).line_starts.map((v) => (isMark(v) ? v : null))
     : linesFromStarts(slides, slides.map((x) => (isMark(x.start) ? x.start : null))));
+
+// A saved song as the Editor de música opens it: its marks by line, and
+// whether its slides are the lyrics split now (`resplit`) or the saved ones.
+export function songDraft(saved) {
+    const song = withoutPartRows(saved);
+    return { song, marks: lineMarksOf(saved), resplit: !(song.slides || []).length || Boolean(readAgain(saved)) };
+}
 
 // What Song.line_starts keeps: one entry per sung line of the slides saved,
 // or none when no line is marked.

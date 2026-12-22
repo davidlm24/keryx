@@ -14,18 +14,17 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration } from "@/lib/songImport";
-import { startsFromLines, linesFromStarts, followModeOf, remapMarks } from "@/lib/console/lyricSync";
-import { hasInlineChords, isChordLine, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
+import { parseChords, slidesFromLyrics, reflowLyrics, linesLimit, parseDuration, formatDuration, sungLines } from "@/lib/songImport";
+import { startsFromLines, followModeOf, remapMarks } from "@/lib/console/lyricSync";
+import { hasInlineChords, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
 import { keyChords } from "@/lib/cifra";
 import { parseSongText } from "@/lib/songFormats/text";
-import { withoutPartRows } from "@/lib/songParts";
 import { printSong } from "@/lib/printSong";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
 import { slideFit, stanzaAt, slideSpan } from "@/lib/console/lyricFit";
 import { timedSlides, slidesToSave } from "@/lib/console/slideEdit";
-import { syncProps, linesMarkedOf, marksPatch } from "@/lib/console/songMarks";
+import { syncProps, linesMarkedOf, marksPatch, songDraft } from "@/lib/console/songMarks";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
@@ -134,13 +133,13 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         }
         keryx.entities.Song.get(songId).then((saved) => {
             if (!alive) return;
-            const row = withoutPartRows(saved);
+            const { song: row, marks, resplit: again } = songDraft(saved);
             setSong({ ...NEW_SONG, ...row, lyrics: unCR(row.lyrics) });
             setSplit(linesLimit(row.lines_per_slide));
             setDurationText(formatDuration(row.duration));
-            setLineStarts(Array.isArray(row.line_starts) && row.line_starts.length ? row.line_starts.map((v) => (Number.isFinite(v) ? v : null)) : linesFromStarts(row.slides || [], (row.slides || []).map((x) => (Number.isFinite(x.start) ? x.start : null))));
+            setLineStarts(marks);
             setSecs(row.follow_mode === "time" ? (row.slides || []).map((s) => (s.duration > 0 ? s.duration : null)) : []);
-            setResplit(!(row.slides || []).length);
+            setResplit(again);
         }).catch((err) => { if (alive) setError(err?.message || "Música não encontrada."); });
         return () => { alive = false; };
     }, [songId, active, revision]); // eslint-disable-line react-hooks/exhaustive-deps -- refresh a clean draft after the linked timeline saves
@@ -335,8 +334,10 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     };
     const importCifra = async () => {
         if (!cifraText.trim()) return;
-        if (!(await confirmCifraReplace())) return;
         const sections = parseChords(cifraText, { title: song.title, artist: song.artist });
+        // Only chords, or its heading alone: the lyrics here stay.
+        if (!sections.length) { c.say("Nenhuma letra encontrada."); return; }
+        if (!(await confirmCifraReplace())) return;
         const lyrics = sections.map((s) => [s.section && `[${s.section}]`, s.text].filter(Boolean).join("\n")).join("\n\n");
         set({ chords: cifraText.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd(), lyrics, ...readCifra(cifraText).tom });
         setResplit(true);
@@ -363,9 +364,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         const raw = song.chords || "";
         if (!raw.trim()) return;
         if (hasInlineChords(song.lyrics || "")) { c.say("A letra já tem acordes ([G]) · apague a cifra separada se ela sobrou."); return; }
-        const hasLyricLines = raw.split("\n").some((l) => l.trim() && !isChordLine(l));
-        if (!hasLyricLines) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
         const { lyrics, tom } = readCifra(raw);
+        if (!sungLines(lyrics).some((l) => l.text)) { c.say("Essa cifra só tem acordes; escreva a letra e use colchetes: [G]Deus é fiel."); return; }
         set({ lyrics, chords: "", ...tom });
         setResplit(true);
         setCifraKept(false);

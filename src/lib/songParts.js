@@ -109,6 +109,9 @@ export function marksWithoutNames(lyrics, marks) {
 // Lyrics with a part's name in them.
 export const hasParts = (lyrics) => String(lyrics || "").split("\n").some((row) => partRow(row));
 
+// The part a row of a saved slide names, or null ("[2x]" is not one there).
+export const namedRow = (row) => { const p = partRow(row); return p && !TIMES_RE.test(p.name) ? p : null; };
+
 // A song saved before this rule may keep a name as a row of its slides
 // ("[Segunda Parte]\nOutra linha", "[Final] G  D"), with a mark on it: the
 // row leaves the slide (its first one names it) and its mark goes to the row
@@ -117,19 +120,18 @@ export const hasParts = (lyrics) => String(lyrics || "").split("\n").some((row) 
 export function withoutPartRows(song) {
     const slides = song?.slides;
     if (!Array.isArray(slides)) return song;
-    const isPart = (row) => { const p = partRow(row); return p && !TIMES_RE.test(p.name) ? p : null; };
-    if (!slides.some((s) => String(s?.text || "").split("\n").some(isPart))) return song;
+    if (!slides.some((s) => String(s?.text || "").split("\n").some(namedRow))) return song;
     const rows = slides.map((s) => String(s?.text || "").split("\n"));
     const marks = song.line_starts;
     const byLine = Array.isArray(marks) && marks.length === rows.reduce((n, r) => n + r.length, 0);
     const lineStarts = [];
     let at = 0;
     const out = slides.map((s, i) => {
-        const keep = rows[i].filter((row) => !isPart(row));
+        const keep = rows[i].filter((row) => !namedRow(row));
         let held = null;
         rows[i].forEach((row, k) => {
             const mark = byLine ? marks[at + k] ?? null : null;
-            if (isPart(row)) { held = held ?? mark; return; }
+            if (namedRow(row)) { held = held ?? mark; return; }
             lineStarts.push(mark ?? held);
             held = null;
         });
@@ -137,12 +139,12 @@ export function withoutPartRows(song) {
         at += rows[i].length;
         if (keep.length === rows[i].length) return s;
         const { is_chorus: was, ...rest } = s;
-        const named = isPart(rows[i][0]);
+        const named = namedRow(rows[i][0]);
         const chorus = named ? CHORUS_RE.test(named.name) : was;
         return {
             ...rest,
             text: keep.join("\n"),
-            ...(s.chorded ? { chorded: s.chorded.split("\n").filter((row) => !isPart(row)).join("\n") } : {}),
+            ...(s.chorded ? { chorded: s.chorded.split("\n").filter((row) => !namedRow(row)).join("\n") } : {}),
             ...(named ? { label: named.name } : {}),
             ...(chorus ? { is_chorus: true } : {}),
         };
