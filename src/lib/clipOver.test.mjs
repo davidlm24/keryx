@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { clipOver, clipLeaving, clipAlert } from "./clipOver.js";
 import { normalizePref, prefState } from "./outputPrefs.js";
 import { TEXT_KINDS } from "./contentKinds.js";
+import { pageExitMs, screenExitMs, videoExitMs } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
 
 const T0 = 1_000_000;
@@ -79,6 +80,34 @@ test("a clip that leaves fades out over the rule's own black or Logo; the consol
     assert.equal(at("/Projection", applyOp(gone, "screen.set", { mode: "logo" }, T0 + 2)), null);
     assert.equal(at("/VideoProjection", applyOp(gone, "screen.set", { mode: "logo" }, T0 + 2)), "Clipe", "Vídeo never takes the console's Logo");
     assert.equal(clipLeaving(prefState("/Projection", gone, null), gone, null), null, "no ghost");
+});
+
+test("what was under the clip never shows when it leaves: nobody saw it there", () => {
+    const wall = ["background.set", { kind: "image", value: "keryx-media://parede.jpg" }];
+    const exit = (page, live, next, pref) => pageExitMs(prefState(page, live, pref), prefState(page, next, pref));
+    for (const clip of [CLIP, YT]) {
+        // Letras, whose Sem item da lista is the Tela preta or the Logo: the papel de parede
+        // that the clip covered came up whole and faded to black.
+        const live = run(wall, clip);
+        const off = applyOp(live, "video.clear", { fade: 500 }, T0 + 1);
+        for (const empty of ["black", "logo"]) {
+            const pref = row("/LyricProjection", { content_rule: { kinds: TEXT_KINDS, empty } });
+            assert.equal(exit("/LyricProjection", live, off, pref), 0, empty);
+        }
+        // Projeção: Esc took the clip and the words it covered.
+        const song = run(wall, ["content.show", { title: "Hino", slides: ["um"] }], clip);
+        assert.equal(exit("/Projection", song, applyOp(song, "clear", { fade: 500 }, T0 + 1)), 0);
+        // Under the Tela preta the clip was not seen: the black is what fades off.
+        const black = applyOp(song, "screen.set", { mode: "black" }, T0 + 1);
+        assert.equal(exit("/Projection", black, applyOp(black, "screen.set", { mode: "show", fade: 300 }, T0 + 2)), 300);
+    }
+    assert.equal(videoExitMs(run(CLIP), applyOp(run(CLIP), "video.clear", { fade: 500 }, T0 + 1)), 500, "the clip itself still fades");
+    const text = run(wall, ["content.show", { title: "Hino", slides: ["um"] }]);
+    assert.equal(exit("/Projection", text, applyOp(text, "clear", { fade: 500 }, T0 + 1)), 500, "no clip: the words fade");
+    // A preview draws the clip itself, so there the whole picture fades.
+    const alone = run(wall, ["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    assert.equal(screenExitMs(alone, applyOp(alone, "clear", { fade: 500 }, T0 + 1)), 500);
+    assert.match(src("components/screen/ScreenRenderer.jsx"), /useExitGhost\(state, state\?\.rev, preview \? screenExitMs : pageExitMs,/);
 });
 
 test("the Aviso rápido goes over the clip, in the screen's look, never over a cover (DEZ-097)", () => {
