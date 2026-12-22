@@ -6,6 +6,7 @@ import { passageContent } from "./content.js";
 import { songStage } from "./songStage.js";
 import { syncedSongsForMedia } from "./videoSound.js";
 import { noticeLabel } from "./notice.js";
+import { forSequence } from "./noticeList.js";
 import { materialStage, materialMeta, materialProblem } from "./school.js";
 import { materialFile } from "./materialFile.js";
 import { passageOf, chapterOf, chapterOnAir, howOf, airPassage, slideWithVerse, rebuiltIndex, verseNear } from "./bibleVerses.js";
@@ -156,9 +157,10 @@ export function stageFromPiece(piece) {
 }
 
 // Every aviso one after the other ("Tocar todos"), on a loop: each for its
-// duration (a cronômetro without one stays until moved on).
-export function stageFromPieceList(list) {
-    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 } };
+// duration. One with none stays out (`left`: their names, noticeList.js).
+export function stageFromPieceList(all) {
+    const { list, left } = forSequence(all);
+    return { kind: "piece", id: `pieces:${list.map((p) => p.id).join(",")}`, title: `${list.length} avisos em sequência`, meta: "Avisos", slides: [], index: 0, op: "communication.show", args: { playlist: list, index: 0 }, ...(left.length ? { left } : {}) };
 }
 
 // A timer's name, the same in its Setlist row (plannerAdd.js timerRow), in the
@@ -206,13 +208,14 @@ export function stageFromMaterial(m, media = []) {
 // A history entry (live.history[i]) back as a stage, for "Voltar ao anterior"
 // (restore.js historyStage, what the lists call). The Fundo it was over, when
 // it was not the papel de parede (entry.background, live-batch.mjs), goes back
-// with it as a send's does (fundoOps: the padlock holds).
+// with it as a send's does (fundoOps: the padlock holds). `back`: a song in it
+// gets its video or playback from the lists (songBack.js).
 export function stageFromHistory(entry, restoreArgs, startOf) {
     const [op, restored] = restoreArgs(entry, startOf);
     const args = entry.background && (op === "content.show" || op === "tool.show") ? { ...restored, fundo: { ...entry.background } } : restored;
     const slides = entry.layer === "content" ? entry.data.slides : [];
     const kind = entry.layer === "content" ? entry.data.kind : entry.layer === "communication" ? "piece" : entry.layer;
-    return { kind, id: `history:${entry.at}`, title: entry.title, meta: "Esteve no ar", slides, index: entry.layer === "content" ? entry.data.index : 0, op, args };
+    return { kind, id: `history:${entry.at}`, title: entry.title, meta: "Esteve no ar", slides, index: entry.layer === "content" ? entry.data.index : 0, op, args, ...(entry.layer === "content" ? { back: true } : {}) };
 }
 
 // Another slide of what is on air, prepared in the Prévia: sending it only

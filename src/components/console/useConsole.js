@@ -3,13 +3,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
-import { undoEndOps, undoneSay } from "@/lib/console/restore";
+import { undoEndOps, undoneSay, undoVideoLeft } from "@/lib/console/restore";
 import { lastFromEnd, lastStays, airKey, airSlideStale, standsIn, behindPrev, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
 import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUndo, createToastClock, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook, followLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundSettings, useMediaRows, useSongRows, useThemes } from "./useConsoleData";
+import { useNoticeMusic } from "./useNoticeMusic";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -18,7 +19,7 @@ import { movedUnder } from "@/lib/console/airActions";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { awakeLook } from "@/lib/console/awake";
-import { soundStays, undoSoundStays, underClipSay } from "@/lib/console/videoSound";
+import { videoLeaves, videoLeftSay } from "@/lib/console/videoSound";
 import { playedOut } from "@/lib/console/player";
 import { startLookup } from "@/lib/console/mediaEnd";
 import { withTransitions } from "@/lib/console/transitions";
@@ -31,6 +32,8 @@ import { liveIdleLook } from "@shared/idleLook.mjs";
 import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { pendingUrls, PENDING_SAY } from "@/lib/pendingMedia";
 import { LOCKED_SAY, PENDING_SKIP, preparedSay, sendBlock } from "@/lib/console/sendBlock";
+import { withItsSound } from "@/lib/console/songBack";
+import { sequenceSay } from "@/lib/console/noticeList";
 import { noPlaybackSay } from "@/lib/console/songStage";
 
 // The console's own state around the live state. One console, always live:
@@ -223,7 +226,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText, projPref };
+    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText };
 }
 
 export function useConsole() {
@@ -287,7 +290,9 @@ export function useConsole() {
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
-    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs, asks.heard);
+    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
+    // The player's music waits while an aviso plays its own.
+    useNoticeMusic(live, liveOps);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -393,8 +398,12 @@ export function useConsole() {
     }, [bgPrefs, bgPrefsRead, training]);
 
     // back: clearing a stand-in (null) gives back the item behind it.
+    // `library`: the songs and the Mídia as the lists have them (Console.jsx
+    // fills it): a song brought back finds its sound there (songBack.js).
+    const library = useRef({});
     const setPrev = useCallback(async (stage, { back = false } = {}) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
+        stage = withItsSound(stage, library.current);
         const said = preparedSay(stage, pending, prevRef.current);
         if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (or could not
@@ -421,14 +430,17 @@ export function useConsole() {
         restoreBehind(back, sending.current?.airSlide ? "sent" : "air");
     }, [prev, airContent?.startedAt, airContent?.index, Boolean(airContent), restoreBehind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Desfazer of a text sent over a video's sound (send, videoSound.js):
-    // the video back on the screens at the second it is, the text off.
-    const undoSound = useCallback(async (sent) => {
-        if (locked) { say(LOCKED_SAY); return; }
+    // Desfazer of what was sent over a video (send, videoSound.js): its picture
+    // back on the screens at the second it is, what was sent off (restore.js).
+    const startRows = useRef([]);
+    startRows.current = [useMediaRows(), useSongRows()];
+    const undoVideo = useCallback(async (before, after) => {
+        const live = keryx.live.current() || liveRef.current;
+        if (live?.locked) { say(LOCKED_SAY); return; }
         try {
-            await liveOps(undoSoundStays(liveRef.current, sent));
+            await liveOps(undoVideoLeft(live, { before, after, now: keryx.live.now(), startOf: startLookup(...startRows.current) }));
         } catch { /* liveOps said why */ }
-    }, [locked, liveOps, say]);
+    }, [liveOps, say]);
 
     // Send: the Prévia (or the stage given) goes to the screens. Resolves
     // true when it went. The Prévia goes only when it is what was sent (audit
@@ -481,16 +493,17 @@ export function useConsole() {
             say(themeName(stage.theme, "") ? `Tema ${themeName(stage.theme)} em uso.` : "Tema em uso.");
             return true;
         }
+        stage = withItsSound(stage, library.current);
         const [op, stageArgs] = stageOp(stage);
         const args = stamp(op, stageArgs);
         // The theme that dresses it may bring a background still coming.
         if (pendingUrls(args, pending, PENDING_SKIP).length) return refused({ status: 409, code: "syncing", message: PENDING_SAY });
-        // A text over a video playing with sound: the video becomes sound
-        // only first, as the player's eye does (videoSound.js).
-        const sound = soundStays(op, stage, live) ? live.media.url : null;
+        // What it does to a video on the screens (videoSound.js): sound only,
+        // as the player's eye does, or off (sendOps does it, first).
+        const left = videoLeaves(op, stage, live);
         let shown = null;
         try {
-            const ops = sendOps(stage, { op, args, live, sound, serviceId, now: keryx.live.now() });
+            const ops = sendOps(stage, { op, args, live, serviceId, now: keryx.live.now() });
             const cover = asks.cover(ticket);
             if (cover) ops.push({ op: "screen.set", args: { mode: cover } });
             asks.went(ticket);
@@ -503,24 +516,20 @@ export function useConsole() {
         } finally { if (sending.current === sent) sending.current = null; }
         clearPrev();
         forgetAirUndo();
-        if (sound) {
-            const startedAt = shown?.content?.startedAt ?? null;
-            say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
-        }
-        // A song whose playback is not here went with its lyrics alone
-        // (songStage.js), and a clip may still cover what went (videoSound.js).
-        const told = [noPlaybackSay(stage, { sent: true }), underClipSay(op, stage, shown, projPref)].filter(Boolean).join(" ");
+        const gone = videoLeftSay(left, stage, live);
+        if (gone) say(gone, { label: "Desfazer", undo: true, run: () => undoVideo(live, shown) });
+        // A song whose playback is not here went with its lyrics alone (songStage.js).
+        // An aviso that never ends stayed out of the sequence (noticeList.js).
+        const told = noPlaybackSay(stage, { sent: true }) || sequenceSay(stage);
         if (told) say(told);
         return true;
-    }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, putPrev, projPref]);
+    }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoVideo, forgetAirUndo, restoreBehind, putPrev]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
     // (`endedAt`, src/lib/console/restore.js). Not while locked: putting
     // something on air is what the lock refuses. `kept`: what a song's Fim
     // left on air (undoEndOps).
-    const startRows = useRef([]);
-    startRows.current = [useMediaRows(), useSongRows()];
     const undoEnd = useCallback(async (before, endedAt, kept = null) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
@@ -631,5 +640,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

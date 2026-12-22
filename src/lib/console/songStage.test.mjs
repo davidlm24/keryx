@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { songStage, noPlaybackSay, withFileState, playbackCameBack } from "./songStage.js";
 import { sendBlock } from "./sendBlock.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { songsForPlayback, soundStays } from "./videoSound.js";
+import { songsForPlayback, videoLeaves } from "./videoSound.js";
 import { songForTake } from "./mediaTakes.js";
 
 const base = "http://127.0.0.1:7700/media/";
@@ -57,8 +57,8 @@ test("a clip on the screens the same, and a version of the playback that is not 
 
 test("sent over a video playing, it silences it as its own playback would", () => {
     const live = applyOp(emptyState(1000), "media.show", { kind: "video", url: `${base}aviso.mp4`, title: "Aviso" }, 1000);
-    assert.equal(soundStays("content.show", songStage({ ...song, audio_url: "" }), live), true, "a song with no media keeps the video's sound (M3)");
-    assert.equal(soundStays("content.show", songStage({ ...song, mediaMissing: true }), live), false);
+    assert.equal(videoLeaves("content.show", songStage({ ...song, audio_url: "" }), live)?.sound, true, "a song with no media keeps the video's sound (M3)");
+    assert.equal(videoLeaves("content.show", songStage({ ...song, mediaMissing: true }), live), null);
 });
 
 test("what the console says, before and after the send", () => {

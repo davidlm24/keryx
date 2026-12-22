@@ -11,7 +11,8 @@
 // endKey): the slide only moves while the letra automática runs and the
 // screens are unlocked, and only for the item it was read from (`of`,
 // DEZ-412); an end works locked, once per item and per end, only when its
-// media CROSSES the mark.
+// media CROSSES the mark. `music(doc)`: the player pausing for an aviso with
+// music of its own, and going on after it (noticeMusic.js).
 import { followIndex } from "../../../shared/live-state.mjs";
 import { endBefore, endDue, endArgs, endKey } from "./songEnd.js";
 import { createEndWatch, endOps } from "./mediaEnd.js";
@@ -27,7 +28,7 @@ function followMove(doc, at) {
     return i < 0 ? { index: 0, auto: true, intro: true, of } : { index: i, auto: true, of };
 }
 
-export function createAirWatch({ live, now, send, endOf }) {
+export function createAirWatch({ live, now, send, endOf, music = () => null }) {
     const files = createEndWatch({ opening: false });
     // The song on air and its Fim, as the console's own watcher (useConsole).
     let song = { key: null, armed: false, done: false };
@@ -43,6 +44,8 @@ export function createAirWatch({ live, now, send, endOf }) {
         const at = now();
         const file = files(doc, endOf, at);
         if (file) { run(endOps(file)); return; }
+        const sound = music(doc);
+        if (sound) { run(sound); return; }
         const key = endKey(doc);
         if (key !== song.key) song = { key, armed: false, done: false };
         if (endBefore(doc, at)) song.armed = true;

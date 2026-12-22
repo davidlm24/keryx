@@ -114,6 +114,7 @@ test("a dock panel in a window of its own (Painéis em janela): its messages, ea
     assert.ok(checkMessage({ type: "console.autoplay", pending: null }, "console"));
     assert.ok(checkMessage({ type: "console.autoplay", pending: { kind: "count", nextId: "i2", fromId: "i1", until: 5, since: 1 } }, "console"));
     assert.ok(checkMessage({ type: "console.autoplay", pending: { kind: "paused", nextId: "i2", why: "projector" } }, "console"));
+    assert.ok(checkMessage({ type: "console.autoplay", pending: { kind: "held", nextId: "i2", cover: "Tela preta" } }, "console"));
     assert.equal(checkMessage({ type: "console.autoplay", pending: { kind: "go" } }, "console"), null);
     assert.equal(checkMessage({ type: "console.autoplay", pending: null }, "janela"), null, "only the console counts down");
     assert.ok(checkMessage({ type: "panel.focus", module: "abas", tab: "pedidos" }, "console"));

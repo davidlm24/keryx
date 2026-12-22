@@ -235,6 +235,7 @@ export default function Console() {
     useEffect(() => { if (heardLock.current !== c.locked) { heardLock.current = c.locked; announce(c.locked ? "Telas travadas" : "Telas destravadas"); } }, [c.locked, announce]);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
+    c.library.current = data;
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
     // The church's own air: c.live outside the modo treino; in it main's
     // document, which goes on moving meanwhile (useRealAir, DEZ-010).

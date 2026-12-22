@@ -3,11 +3,12 @@
 // would only reach it when picked again. These say when it is built again
 // from the rows as they are now, always with the version of the playback the
 // item picked (stage.takeId, mediaTakes.js). Pure, tested; Console.jsx runs it.
-import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece } from "./stage.js";
+import { stageFromMaterial, stageFromMedia, stageFromSong, stageFromPiece, stageFromPieceList } from "./stage.js";
 import { materialFile, rowOfAddress } from "./materialFile.js";
 import { mediaOfFile, songForTake, takesOf, withTake } from "./mediaTakes.js";
 import { songsForPlayback } from "./videoSound.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
+import { withItsSound } from "./songBack.js";
 import { playbackCameBack } from "./songStage.js";
 import { isLocalMedia } from "./cultoFiles.js";
 import { presentationBlock } from "../presentation.js";
@@ -29,6 +30,7 @@ const SONG = "song:";
 // `materialMedia`: where an Escola material finds its file (useLibrary).
 export function refreshedPreview(prev, { songs = [], media = [], themes = [], pieces = [], materials = [], materialMedia = media } = {}) {
     if (!prev || prev.airSlide || prev.theme) return null;
+    if (prev.back) return backAgain(prev, { songs, media });
     if (prev.kind === "piece") return pieceAgain(prev, pieces);
     if (String(prev.id || "").startsWith("material:")) return materialAgain(prev, { materials, media: materialMedia });
     return String(prev.id || "").startsWith(SONG) ? songAgain(prev, { songs, media, themes }) : mediaAgain(prev, { songs, media, themes });
@@ -87,13 +89,20 @@ function songAgain(prev, { songs, media, themes }) {
     return { stage: atSameWords(prev, stage), ready, lyric: wordsOf(stage) !== wordsOf(prev) };
 }
 
+// A song brought back (songBack.js) stays as it was on air: only its playback,
+// not here when it was picked, is still waited for.
+function backAgain(prev, { songs, media }) {
+    const stage = withItsSound(prev, { songs, media });
+    return playbackCameBack(prev, stage, songs, media) ? { stage, ready: true, lyric: false } : null;
+}
+
 // What the console says of a Prévia that was waiting and can go now (`ready`).
 export const readySay = (prev, stage) => (prev?.noPlayback ? `O ${prev.noPlayback.word} de “${stage.title}” chegou e está pronto na Prévia.` : `${stage.title || "Arquivo"} chegou e está pronto na Prévia.`);
 
 // An aviso (CommunicationVideo) rides whole in its stage, so one corrected
 // in its editor went on air with the old text (DEZ-373). The Prévia with
 // `row` in its place: the aviso itself, still the Setlist's item it was; its
-// entry in Tocar todos; `draft`: a new one put there before it had a row
+// entry in Tocar todos (saved with no duration it leaves it: noticeList.js); `draft`: a new one put there before it had a row
 // (NoticeEditor.jsx). Any other Prévia: the same object.
 export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } = {}) {
     if (!prev || !row?.id) return prev;
@@ -103,7 +112,10 @@ export function prevAfterNoticeSave(prev, row, { draft = false, was = row?.id } 
     }
     const list = prev.kind === "piece" ? prev.args?.playlist : null;
     if (!list?.some((p) => p.id === row.id)) return prev;
-    return { ...prev, args: { ...prev.args, playlist: list.map((p) => (p.id === row.id ? row : p)) } };
+    const { title, args, left } = stageFromPieceList(list.map((p) => (p.id === row.id ? row : p)));
+    // Nobody left to go round: the aviso alone, as it was saved.
+    if (!args.playlist.length) return stageFromPiece(row);
+    return { ...prev, title, args: { ...prev.args, playlist: args.playlist }, ...(left ? { left: [...(prev.left || []), ...left] } : {}) };
 }
 
 // The same from the list, when another computer saved it: only a row newer
@@ -139,9 +151,10 @@ function savedStage(row, { media, themes, ref, take, alone = false }) {
     return stageFromSong(alone ? { ...plays, mediaMissing: true } : plays, ref || {}, themes);
 }
 
-// The Prévia's song saved again, on the same words.
+// The Prévia's song saved again, on the same words (one brought back still is).
 export function songSavedPreview(prev, row, { media = [], themes = [] } = {}) {
-    return atSameWords(prev, savedStage(row, { media, themes, ref: prev.args?.ref, take: (file) => (holds(file, prev.takeId) ? prev.takeId : "") }));
+    const stage = atSameWords(prev, savedStage(row, { media, themes, ref: prev.args?.ref, take: (file) => (holds(file, prev.takeId) ? prev.takeId : "") }));
+    return prev.back ? { ...stage, back: true } : stage;
 }
 
 // The song on air saved again: the version playing now, whichever the item
