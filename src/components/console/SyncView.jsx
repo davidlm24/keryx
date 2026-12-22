@@ -236,6 +236,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setGroupRows(d.groupRows);
         setStarts(d.starts);
         setOwner(d.owner || { url: ownerAtOpen.url, kept: d.starts });
+        // What waited on the page, and its undo, were of the marks before.
+        setAligned(null); setSug(null); setDone(null); setFinished(false); setUndo([]);
         if (d.info) host.restoreInfo?.(d.info);
     }, { hold: Boolean(sug || aligned) });
     if (host?.peek) host.peek.current = () => ({ start, end, endFade, dirty, marksDirty, clearDraft: recovery.clear });
@@ -300,7 +302,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // Leaving the page stops the sound, and the adjustment going (it kept a
     // core of the church's computer busy to the end, DEZ-128).
     useEffect(() => () => mediaRef.current?.pause(), []);
-    useEffect(() => () => { alignJob.current?.cancel(); alignJob.current = null; }, []);
+    // The toast's "Ajustar ao novo arquivo" may still be on screen: nothing.
+    useEffect(() => () => { alignJob.current?.cancel(); alignJob.current = null; adjustRef.current = null; }, []);
     // The preview ends at the Fim with its fade (owner 2026-11-12: "nas
     // marcações também deve respeitar o fim marcado e terminar com o fade"),
     // as the console does on air: only once it CROSSES the Fim (seen before
