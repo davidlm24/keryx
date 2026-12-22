@@ -6,6 +6,10 @@
 // MediaError code). Not the sound's way out alone: the picture may be fine
 // on the screens. -> stops listening.
 export const AGAIN_MS = 10_000;
+// One that failed says nothing more by itself: asked for again (the same file
+// next in a list, sent again, Tocar), it is loaded again and then plays or
+// fails anew.
+export const reloadFailed = (el) => { if (el?.error) el.load(); };
 export function watchErrors(el, report, now = () => performance.now()) {
     let until = 0;
     const onError = () => {
@@ -15,6 +19,6 @@ export function watchErrors(el, report, now = () => performance.now()) {
     };
     el.addEventListener("error", onError);
     // From the pool, already failed: no error would come again.
-    if (el.error) el.load();
+    reloadFailed(el);
     return () => el.removeEventListener("error", onError);
 }

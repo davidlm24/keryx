@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { watchErrors, AGAIN_MS } from "./videoErrors.js";
+import { watchErrors, reloadFailed, AGAIN_MS } from "./videoErrors.js";
 
 // A <video> as far as an error goes: load() starts over, fail() is the player giving up.
 function fakeVideo() {
@@ -56,10 +56,24 @@ test("an element that comes from the pool already failed is loaded again, so the
     assert.deepEqual(said, [4]);
 });
 
+test("the same file asked for again after it failed (twice in a list, sent again) is tried again and reported again", () => {
+    const el = fakeVideo(), at = { now: 5 };
+    const { said } = watched(el, at);
+    el.fail();
+    el.fail();
+    reloadFailed(el);
+    assert.equal(el.loads, 2);
+    el.fail();
+    assert.deepEqual(said, [4, 4], "an element that failed raises no error by itself: the second one stayed black");
+    reloadFailed(Object.assign(fakeVideo(), { load: () => assert.fail("one that plays is left alone") }));
+    reloadFailed(null);
+});
+
 // Every window plays the file and every one fails with it: only the window
 // that watches (watchStart: the sound engine, the preview's Projeção) reports.
 test("only the watching window reports, and all three sounds of the engine are watched", () => {
     const read = (p) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", p), "utf8");
+    assert.match(read("components/projection/LiveVideo.jsx"), /reloadFailed\(videoRef\.current\);\s+syncRef\.current\(\);[\s\S]{0,200}item\?\.shownAt/, "a new send of the same file");
     assert.match(read("components/projection/LiveVideo.jsx"), /watchErrors\(el, \(code\) => \{ if \(callbacks\.current\.watchStart\)/);
     const engine = read("pages/SoundEngine.jsx");
     for (const layer of ["audio", "video"]) assert.match(engine, new RegExp(`<LiveVideo item=\\{(plan\\.)?${layer}\\}[^>]*? watchStart`), layer);

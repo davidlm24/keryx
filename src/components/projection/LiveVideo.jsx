@@ -3,7 +3,7 @@ import { keryx } from "@/api/keryxClient";
 import { playbackPlan, playbackGain, fadeGain } from "@shared/live-state.mjs";
 import { createPool } from "@/lib/mediaPool";
 import { applySink } from "@/lib/soundSink";
-import { watchErrors } from "@/lib/videoErrors";
+import { watchErrors, reloadFailed } from "@/lib/videoErrors";
 import { getYouTubeId, youTubeApi, YT_UNREACHABLE } from "@/utils/youtube";
 import { usePrefs } from "@/hooks/useUser";
 import { clipRate, tapGate } from "@/lib/network/screenStage";
@@ -253,6 +253,7 @@ export default function LiveVideo({ item, loop = false, muted: mutedProp = false
 
     // Follow every change of the shared playback, and correct drift now and then.
     useEffect(() => {
+        reloadFailed(videoRef.current);
         syncRef.current();
         const id = setInterval(() => syncRef.current(), SYNC_MS);
         return () => clearInterval(id);
