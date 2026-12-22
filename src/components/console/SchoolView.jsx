@@ -181,7 +181,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const madeAt = useMemo(() => Date.now(), [prev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pdoc = useMemo(() => previewDoc(prev, cur, madeAt, stamp), [prev, cur, madeAt, stamp]);
     const airId = liveStageId(cur);
-    const stateOf = (m) => ((airId === `material:${m.id}` && !cur.video) || airId === `media:${m.id}` ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    const stateOf = (m) => (!cur?.video && (airId === `material:${m.id}` || airId === `media:${m.id}`) ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
     // Under a video, a timer or an aviso the question is not what the class
     // sees: nothing here says it is on air, nor walks it (DEZ-331).
     const onScreens = seenContent(cur);
