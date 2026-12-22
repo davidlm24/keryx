@@ -166,7 +166,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 <Sheet title="Versão" onClose={() => setSheet(null)}>
                     <div className="rm-list">
                         {versions.map((v) => (
-                            <button key={v.id} type="button" className={`rm-item ${v.id === shownVersion ? "is-sel" : ""}`} onClick={() => { setVersion(v.id === state?.bible?.version ? "" : v.id); setSheet(null); }}>
+                            <button key={v.id} type="button" className={`rm-item ${v.id === shownVersion ? "is-sel" : ""}`} aria-current={v.id === shownVersion || undefined} onClick={() => { setVersion(v.id === state?.bible?.version ? "" : v.id); setSheet(null); }}>
                                 <span className="rm-item-t"><b>{v.id}</b><small>{v.installed ? "Instalada no computador" : "Pela internet"}</small></span>
                                 {v.id === state?.bible?.version && <span className="rm-tag">a do console</span>}
                             </button>
@@ -220,14 +220,14 @@ function PassageSheet({ start, current, onOpen, onClose }) {
                 <section key={name} aria-label={name} className="rm-bsec">
                     <h2 className="rm-sec">{name}</h2>
                     <div className="rm-cells">
-                        {books.map((b) => <button key={b.name} type="button" className={bookName === b.name ? "is-sel" : ""} aria-label={b.name} onClick={() => pickBook(b)}>{b.short}</button>)}
+                        {books.map((b) => <button key={b.name} type="button" className={bookName === b.name ? "is-sel" : ""} aria-current={bookName === b.name || undefined} aria-label={b.name} onClick={() => pickBook(b)}>{b.short}</button>)}
                     </div>
                 </section>
             ))}
             {step === "chapter" && book && (
                 <div className="rm-cells">
                     {Array.from({ length: book.chapters }, (_, i) => i + 1).map((n) => (
-                        <button key={n} type="button" className={current?.book === book.name && current?.chapter === n ? "is-sel" : ""} onClick={() => onOpen({ book: book.name, chapter: n, verseStart: null, verseEnd: null })}>{n}</button>
+                        <button key={n} type="button" className={current?.book === book.name && current?.chapter === n ? "is-sel" : ""} aria-current={(current?.book === book.name && current?.chapter === n) || undefined} onClick={() => onOpen({ book: book.name, chapter: n, verseStart: null, verseEnd: null })}>{n}</button>
                     ))}
                 </div>
             )}

@@ -55,7 +55,7 @@ export default function BibleCompareView({ book, chapter, version, sel, onSelect
             <div className="bc-bar">
                 <span className="kx-meta">Versões</span>
                 {editions.map((v) => (
-                    <button type="button" key={v.id} className={`bc-chip kx-t ${chosen.includes(v.id) ? "is-on" : ""}`} onClick={() => toggle(v.id)} title={[installed[v.id] ? "Instalada neste computador" : v.online ? "Pela internet" : "Indisponível sem instalar", editionCredit(v)].filter(Boolean).join(" · ")}>
+                    <button type="button" key={v.id} className={`bc-chip kx-t ${chosen.includes(v.id) ? "is-on" : ""}`} aria-pressed={chosen.includes(v.id)} onClick={() => toggle(v.id)} title={[installed[v.id] ? "Instalada neste computador" : v.online ? "Pela internet" : "Indisponível sem instalar", editionCredit(v)].filter(Boolean).join(" · ")}>
                         {installed[v.id] && <Icon name="check" size={12} />}{v.id}
                     </button>
                 ))}
@@ -81,8 +81,8 @@ export default function BibleCompareView({ book, chapter, version, sel, onSelect
                 )}
                 {numbers.map((n) => (
                     <React.Fragment key={n}>
-                        <button type="button" className={`bc-n kx-t ${sel.includes(n) ? "is-prev" : ""}`} onClick={(e) => onSelect(n, e)}>{n}</button>
-                        {chosen.map((v) => <button type="button" key={v} className={`bc-cell kx-t ${sel.includes(n) ? "is-prev" : ""}`} onClick={(e) => onSelect(n, e)}>{textOf(v, n) ?? <span className="kx-meta">—</span>}</button>)}
+                        <button type="button" className={`bc-n kx-t ${sel.includes(n) ? "is-prev" : ""}`} aria-pressed={sel.includes(n)} onClick={(e) => onSelect(n, e)}>{n}</button>
+                        {chosen.map((v) => <button type="button" key={v} className={`bc-cell kx-t ${sel.includes(n) ? "is-prev" : ""}`} aria-pressed={sel.includes(n)} onClick={(e) => onSelect(n, e)}>{textOf(v, n) ?? <span className="kx-meta">—</span>}</button>)}
                     </React.Fragment>
                 ))}
             </div>

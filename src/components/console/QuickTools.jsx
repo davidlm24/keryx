@@ -141,7 +141,7 @@ export function ToolsPicker({ c, data, onPrepare, onGo }) {
         <>
             <div className="kx-tools">
                 {[["clock", "Relógio"], ["stopwatch", "Cronômetro"], ["timer", "Timer"]].map(([mode, label]) => (
-                    <button type="button" key={mode} className={`kx-tool kx-t ${tool === mode || c.cur?.tool?.mode === mode ? "is-on" : ""}`} onClick={() => pickTool(mode)}>
+                    <button type="button" key={mode} className={`kx-tool kx-t ${tool === mode || c.cur?.tool?.mode === mode ? "is-on" : ""}`} aria-pressed={c.cur?.tool?.mode === mode} aria-expanded={mode === "timer" ? tool === "timer" : undefined} onClick={() => pickTool(mode)}>
                         <Icon name="clock" />{label}
                     </button>
                 ))}

@@ -49,7 +49,7 @@ export default function ColorPop({ value, onChange, label, swatches = [], disabl
                     </div>
                     {shown.length > 0 && (
                         <div className="cp-grid" role="group" aria-label="Cores prontas">
-                            {shown.map((c) => <button type="button" key={c} className={`kx-t cp-cell ${c === String(value).toLowerCase() ? "is-on" : ""}`} style={{ background: c }} title={c} aria-label={c} onClick={() => onChange(c)} />)}
+                            {shown.map((c) => <button type="button" key={c} className={`kx-t cp-cell ${c === String(value).toLowerCase() ? "is-on" : ""}`} style={{ background: c }} title={c} aria-label={c} aria-current={c === String(value).toLowerCase() ? "true" : undefined} onClick={() => onChange(c)} />)}
                         </div>
                     )}
                     <Btn small onClick={() => wheel.current?.click()} title="Afinar a cor na roda do sistema">Roda de cores…</Btn>

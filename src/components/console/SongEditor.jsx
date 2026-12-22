@@ -56,7 +56,7 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(
 // changes (thumbFrames keeps the frame), so a letter typed redraws its slide.
 const SlideThumb = memo(function SlideThumb({ frame, i, sel, label, heading, note, fit, warn, fitTitle, onPick, onMenu }) {
     return (
-        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
+        <button type="button" className={`ed-th kx-t ${sel ? "is-sel" : ""}`} aria-current={sel ? "true" : undefined} onClick={() => onPick(i)} onContextMenu={(e) => onMenu(e, i)} title={label || `Slide ${i + 1}`}>
             <ScreenRenderer state={frame} preview />
             <span className="n">{i + 1}{note}</span>
             {heading && <span className="lab">{label}</span>}
