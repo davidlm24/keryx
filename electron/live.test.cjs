@@ -79,3 +79,46 @@ test("a crash a moment ago comes back lit; a normal restart comes back black", a
     assert.equal(createLive({ file, rules, now: () => 2000, log: () => {}, afterCrash: true }).get().screen, "show");
     assert.equal(createLive({ file, rules, now: () => 2000, log: () => {} }).get().screen, "black");
 });
+
+test("one listener that fails never keeps the others, nor whoever changed it, from the new state (DEZ-447)", async () => {
+    const rules = await loadLiveRules();
+    const logs = [];
+    const live = createLive({ file: tempFile(), rules, log: (m) => logs.push(m) });
+    const seen = [];
+    live.onChange(() => { throw new Error("a window that died"); });
+    live.onChange((s) => seen.push(s.rev));
+    assert.equal(live.call("content.show", { title: "Hino", slides: ["a"] }).content.title, "Hino");
+    assert.deepEqual(seen, [1]);
+    assert.match(logs[0], /a window that died/);
+    live.flush();
+});
+
+// DEZ-255: a rename Windows refused lost what was on air until the next change.
+test("a save the disk refused is tried again by itself, said once, and never throws", async () => {
+    const rules = await loadLiveRules();
+    const dir = path.join(path.dirname(tempFile()), "not-yet");
+    const file = path.join(dir, "live.json");
+    const logs = [];
+    const live = createLive({ file, rules, log: (m) => logs.push(m), saveDelayMs: 5, retryMs: [20] });
+    live.call("content.show", { title: "Hino", slides: ["a", "b"], index: 1 });
+    await new Promise((r) => setTimeout(r, 70));
+    live.flush();
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(logs.length, 1, "not one line per try");
+    fs.mkdirSync(dir);
+    live.call("content.prev");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).content.index, 0);
+});
+
+test("a refused save reaches the disk with nothing else changing", async () => {
+    const rules = await loadLiveRules();
+    const dir = path.join(path.dirname(tempFile()), "not-yet");
+    const file = path.join(dir, "live.json");
+    const live = createLive({ file, rules, log: () => {}, saveDelayMs: 5, retryMs: [20] });
+    live.call("content.show", { title: "Hino", slides: ["a"] });
+    await new Promise((r) => setTimeout(r, 30));
+    fs.mkdirSync(dir);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).content.title, "Hino");
+});

@@ -5,6 +5,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonito
 const { startStaticServer, MEDIA_PREFIX } = require("./server.cjs");
 const { createStore } = require("./db/store.cjs");
 const { registerDataIpc } = require("./data-ipc.cjs");
+const { sendToAll } = require("./broadcast.cjs");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
 const { createSettings, recoveredNote } = require("./settings.cjs");
 const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
@@ -668,9 +669,7 @@ app.whenReady().then(async () => {
 
     // The bell (notifications.cjs) and the updater push to every window; the
     // console listens (system.onNotifications / onUpdate in preload.cjs).
-    const broadcast = (channel, payload) => {
-        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
-    };
+    const broadcast = (channel, payload) => sendToAll(BrowserWindow.getAllWindows(), channel, payload, { log: (m) => logger.warn(m) });
     const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list), log: (m) => logger.warn(m) });
     notify = (n) => notifications.add(n);
     const recovered = recoveredNote(settings.recovered());
@@ -831,9 +830,7 @@ app.whenReady().then(async () => {
         try { if (JSON.stringify(msg).length > 1024 * 1024) return; } catch { return; }
         if (event.sender === mainWindow.webContents) {
             const out = { ...msg, from: "console" };
-            for (const w of BrowserWindow.getAllWindows()) {
-                if (w !== mainWindow && !w.isDestroyed() && isJanelaUrl(w.webContents.getURL())) w.webContents.send("keryx:janela", out);
-            }
+            sendToAll(BrowserWindow.getAllWindows().filter((w) => w !== mainWindow && !w.isDestroyed() && isJanelaUrl(w.webContents.getURL())), "keryx:janela", out, { log: (m) => logger.warn(m) });
         } else if (isJanelaUrl(event.senderFrame && event.senderFrame.url)) {
             mainWindow.webContents.send("keryx:janela", { ...msg, from: "janela" });
         }
