@@ -21,6 +21,7 @@ export const lyricsEffect = (content, style, still) =>
 // The theme's capitals (text_case) written into the words, as the CSS writes
 // them, for lyrics split into letters: each letter is then a box of its own,
 // and to the CSS every box starts a word ("capitalize" gave ALL CAPITALS).
-// A word goes on through its accents, digits and one apostrophe (d'água).
+// A word goes on through its accents, digits and one apostrophe (d'água); found
+// whole, with no lookbehind: an older tablet or TV on the network has none.
 export const cased = (text, how) => (how === "upper" ? text.toUpperCase()
-    : how === "capitalize" ? text.replace(/(?<![\p{L}\p{M}\p{N}]['’]?)\p{L}/gu, (c) => c.toUpperCase()) : text);
+    : how === "capitalize" ? text.replace(/[\p{L}\p{N}](?:['’]?[\p{L}\p{M}\p{N}])*/gu, (w) => w[0].toUpperCase() + w.slice(1)) : text);
