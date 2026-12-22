@@ -26,6 +26,9 @@ export const MENU_LABELS = {
     novoTema: { label: "Novo tema", icon: "plus" },
     editarTema: { label: "Editar tema", icon: "edit" },
     editar: { label: "Editar", icon: "edit" },
+    // A song's lyrics, in the Editor de música: a name apart from the Editar of
+    // its video (owner 2026-12-22, mark 28 = A).
+    editarLetra: { label: "Editar letra", icon: "edit" },
     editarNoPlanejador: { label: "Editar no planejador", icon: "edit" },
     // Files and links (they ask for a file or a link before acting)
     doComputador: { label: "Do computador…", icon: "folder" },

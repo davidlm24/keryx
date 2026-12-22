@@ -30,7 +30,7 @@ import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
 import { stageFromSong, stageFromMedia, stageFromAudioList, liveStageId, stageAsBed } from "@/lib/console/stage";
 import { TabRow } from "./TabsPanel";
-import { menuItem } from "@/lib/console/menuLabels";
+import { labelOf, menuItem } from "@/lib/console/menuLabels";
 import { MISSING_SAY } from "@/lib/console/sendBlock";
 import { stageDragProps as dragProps } from "./dragGhost";
 import { canGroup, foldersOf, folderOpen, visibleRows, folderCount } from "@/lib/console/libraryFolders";
@@ -318,7 +318,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
     const songMenu = (s) => rowMenu(s.id, (e) => menu(e, { title: s.title, items: [
         menuItem("porNaPrevia", { onSelect: () => onPrepare(stageOfRow(s)) }),
         onAddSong && menuItem("adicionarSetlist", { onSelect: () => onAddSong(s) }),
-        onEditSong && menuItem("editar", { label: "Editar letra", onSelect: () => onEditSong(s.id) }),
+        onEditSong && menuItem("editarLetra", { onSelect: () => onEditSong(s.id) }),
         onEditSong && { label: "Sincronizar", icon: "clock", onSelect: () => onEditSong(s.id, { sync: true }) },
         menuItem("exportarVideo", { title: exportVideo.block(s) || undefined, onSelect: () => exportVideo.open(s) }),
         menuItem(s.is_favorite ? "tirarDosFavoritos" : "favoritar", { onSelect: () => toggleFav(s) }),
@@ -416,7 +416,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                     <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                         {!songs.length && data.loaded?.songs !== false && <Empty icon="music" title={ql ? `Nenhuma letra com "${late}"` : "Nenhuma letra"}>{ql ? "Busque por título, artista ou trecho." : "Importe pelo + ou comece uma letra."}
                             <span className="lib-empty-actions">
-                                {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>Nova letra</Btn>}
+                                {onEditSong && !ql && <Btn small kind="outline" onClick={() => onEditSong("new")}>{labelOf("novaMusica")}</Btn>}
                                 {onLyricsWeb && <Btn small onClick={() => onLyricsWeb()}>Buscar na internet</Btn>}
                             </span></Empty>}
                         {listOf(songs, (s) => (
@@ -454,7 +454,7 @@ export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, o
                         <div ref={listBox} className="kx-acts-list lib-list" role="list" style={{ overflow: "auto", flex: 1 }} onKeyDown={listKeys}>
                             {copies.map((p) => <Row key={p.key} className="is-copying" icon={mediaIcon(p)} title={p.title} meta={[p.type === "pdf" ? "PDF" : MEDIA_LABEL[p.type], p.meta].filter(Boolean).join(" · ")} item><RowBar /></Row>)}
                             {!media.length && !copies.length && data.loaded?.media !== false && <Empty icon={{ imagens: "image", audios: "volume", apresentacoes: "presentation" }[tab] || "film"} title={ql ? `Nada com "${late}"` : { imagens: "Nenhuma imagem", audios: "Nenhum áudio", apresentacoes: "Nenhuma apresentação" }[tab] || "Nenhum vídeo"}>{ql ? "Tente outro nome." : "Adicione arquivos pelo +."}
-                                {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir Mídia</Btn></span>}</Empty>}
+                                {onOpenMedia && <span className="lib-empty-actions"><Btn small onClick={() => onOpenMedia()}>Abrir a Mídia</Btn></span>}</Empty>}
                             {listOf(media, mediaRow)}
                         </div>
                     </>

@@ -33,6 +33,7 @@ import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
 import { useContextMenu } from "./ContextMenu";
+import { menuItem } from "@/lib/console/menuLabels";
 import LinesPicker from "./LinesPicker";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
@@ -576,9 +577,9 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         <IconBtn name="star" small on={song.is_favorite} title={song.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label="Favorita" onClick={() => set({ is_favorite: !song.is_favorite })} />
         <Btn small aria-haspopup="menu" onClick={(event) => menu(event, { title: song.title || "Música", items: [
             { label: "Imprimir…", disabled: !slides.length, onSelect: () => printSong({ ...song, duration: parseDuration(durationText) }, slides) },
-            { label: "Exportar vídeo…", disabled: Boolean(exportVideo.block(draftSong)), title: exportVideo.block(draftSong), onSelect: () => exportVideo.open(draftSong) },
+            menuItem("exportarVideo", { disabled: Boolean(exportVideo.block(draftSong)), title: exportVideo.block(draftSong), onSelect: () => exportVideo.open(draftSong) }),
             songId !== "new" && "sep",
-            songId !== "new" && { label: "Excluir música…", onSelect: remove },
+            songId !== "new" && menuItem("excluir", { label: "Excluir música…", onSelect: remove }),
         ].filter(Boolean) })}>Música<Icon name="chevron-down" size={12} /></Btn>
     </>;
     return (
