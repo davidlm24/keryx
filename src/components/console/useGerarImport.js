@@ -53,7 +53,7 @@ export function useGerarImport({ ensureService }) {
                 const isRequest = it?.type === "request" && it.request?.id;
                 const isMessage = it?.type === "message" && it.message?.id;
                 if (!isRequest && !isMessage) continue;
-                const fields = isRequest ? gerarRequestRow(it.request) : gerarMessageRow(it.message);
+                const fields = isRequest ? gerarRequestRow(it.request, null, it.skew) : gerarMessageRow(it.message, null, it.skew);
                 // A library pick (C8) stays tied only to a video or an audio this
                 // computer has; otherwise the pedido keeps its title, as typed.
                 if (fields.mediaId) {

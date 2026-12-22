@@ -34,6 +34,8 @@ const RETRY_MS = [15000, 30000, 60000, 120000, 300000];
 const TIMEOUT_MS = 20000;
 // The access token is renewed this long before it ends.
 const EARLY_MS = 60 * 1000;
+// Under this, a difference between the two clocks is the network's.
+const SKEW_MIN_MS = 5000;
 
 const fail = (message, status = 400, code = "") => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 
@@ -83,6 +85,19 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     let tries = 0;
     let lastError = "";
     let stopped = false;
+    // The GERAR's clock less this PC's (ms; 0 = the same), from the Date of its
+    // answers: a church PC runs minutes off and the GERAR's times would read
+    // as old, or as from the future (DEZ-324). An answer says it within the
+    // time it took, so what agrees with that changes nothing.
+    let skew = 0;
+    function measure(res, sent) {
+        const at = Date.parse((res.headers && res.headers.get && res.headers.get("date")) || "");
+        if (!Number.isFinite(at)) return;
+        const got = now();
+        if (skew >= at - got - SKEW_MIN_MS && skew <= at - sent + SKEW_MIN_MS) return;
+        const diff = Math.round(at - (sent + got) / 2);
+        skew = Math.abs(diff) <= SKEW_MIN_MS ? 0 : diff;
+    }
     // How many answers wait to go back (gerarOutbox.cjs), for Andamento.
     let pendingOf = () => 0;
 
@@ -133,7 +148,9 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         const ctrl = typeof AbortController === "function" ? new AbortController() : null;
         const t = ctrl ? timers.setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
         try {
+            const sent = now();
             const res = await fetchImpl(url, { ...init, ...(ctrl ? { signal: ctrl.signal } : {}) });
+            measure(res, sent);
             let body = null;
             try { body = await res.json(); } catch { /* no body */ }
             return { status: res.status, body };
@@ -342,6 +359,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         rpc,
         rest,
         token,
+        skew: () => skew,
         // A refusal of the GERAR as precisa de você (gerarInbox: a 42501 on a
         // read means this device was disconnected there).
         refused: (reason = "revoked") => needs(reason),

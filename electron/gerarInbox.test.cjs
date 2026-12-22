@@ -356,3 +356,14 @@ test("a request being handed over is not handed over by the pass that runs meanw
     await settle();
     inbox.stop();
 });
+
+test("a PC with the clock off: the console gets the difference, and the first read of the chat asks in the GERAR's time (DEZ-324)", async () => {
+    const g = fakeGerar({ requests: [req("r30")], messages: [msg("a", "17:58:00")] });
+    g.link.skew = () => -180000; // the PC is 3 min fast
+    const cons = fakeConsole();
+    const { inbox, settings } = make(g, cons); // linked at 18:00:00 of the PC = 17:57:00 there
+    await inbox.pass();
+    assert.deepEqual(cons.got.map((i) => [i.type, i.skew]), [["request", -180000], ["message", -180000]]);
+    assert.ok(g.calls.find((c) => c.path.startsWith("event_live_messages?")).path.includes("created_at=gt.2026-11-23T17%3A57%3A00.000Z"));
+    assert.equal(settings.data.gerar.msgCursor, "2026-11-23T17:58:00Z", "the cursor keeps the GERAR's own time");
+});

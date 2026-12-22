@@ -54,7 +54,7 @@ function fakeGerar(answers) {
         const a = list.length > 1 ? list.shift() : list[0];
         if (!a) throw new Error(`unexpected ${kind}`);
         if (a === "network") throw new TypeError("fetch failed");
-        return { status: a.status, json: async () => a.body };
+        return { status: a.status, json: async () => a.body, ...(a.date ? { headers: new Headers({ date: a.date() }) } : {}) };
     };
     return { calls, fetchImpl };
 }
@@ -74,7 +74,7 @@ function make(answers, opts = {}) {
         notify: (n) => bell.push(n), dismiss: (k) => gone.push(k), log: () => {},
         now: () => clock,
     });
-    return { link, settings, protect, g, timers, bell, gone, tick: (ms) => { clock += ms; } };
+    return { link, settings, protect, g, timers, bell, gone, tick: (ms) => { clock += ms; }, clock: () => clock };
 }
 
 test("the code is the GERAR's: 6 of its letters and digits, the dash optional", () => {
@@ -277,4 +277,33 @@ test("a listener that answers each status by asking for another never loops (the
     link.ops.setReceive({ on: false });
     for (let i = 0; i < 50; i += 1) await Promise.resolve();
     assert.ok(told <= 4, "a real change is told once");
+});
+
+test("this PC's clock is measured against the GERAR's (the Date of its answers): only a real difference counts (DEZ-324)", async () => {
+    let off = 180_000;
+    const t = make({
+        link: [{ ...LINKED(), date: () => new Date(t.clock() + off).toUTCString() }],
+        touch_keryx_device: [{ status: 200, body: "x", date: () => new Date(t.clock() + off).toUTCString() }],
+    });
+    assert.equal(t.link.skew(), 0);
+    await t.link.ops.link({ code: "K7M-4QX" });
+    assert.ok(Math.abs(t.link.skew() - 180_000) <= 1000, `${t.link.skew()}: this PC is 3 min slow`);
+    const first = t.link.skew();
+    off += 3000;
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), first, "a few seconds are the network's, never a new measure");
+    off = -240_000;
+    await t.link.ops.check();
+    assert.ok(Math.abs(t.link.skew() + 240_000) <= 1000);
+    off = 1000;
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), 0, "somebody set the clock right");
+});
+
+test("an answer without a Date, or one that took long, changes nothing", async () => {
+    const t = make({ link: [LINKED()], touch_keryx_device: [{ status: 200, body: "x", date: () => { const d = new Date(t.clock() + 2000).toUTCString(); t.tick(18_000); return d; } }] });
+    await t.link.ops.link({ code: "K7M-4QX" });
+    assert.equal(t.link.skew(), 0);
+    await t.link.ops.check();
+    assert.equal(t.link.skew(), 0, "a slow answer says little about the clock");
 });

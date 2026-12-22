@@ -61,7 +61,17 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         return c && typeof c === "object" ? c : {};
     };
     const deviceId = () => (cfg().device && cfg().device.id) || "";
-    const cursor = () => cfg().msgCursor || cfg().linkedAt || new Date(now()).toISOString();
+    // This PC's clock against the GERAR's (gerarLink.skew): it goes with each
+    // item, so the console writes the time as this PC reads it. The cursor is
+    // the GERAR's own time; before the first one it is when this computer
+    // connected, which this PC wrote.
+    const skew = () => (link.skew && link.skew()) || 0;
+    const connectedAt = () => {
+        const at = cfg().linkedAt || new Date(now()).toISOString();
+        const ms = Date.parse(at) + skew();
+        return skew() && Number.isFinite(ms) ? new Date(ms).toISOString() : at;
+    };
+    const cursor = () => cfg().msgCursor || connectedAt();
     const setCursor = (at) => {
         const c = cfg();
         if (!at || (c.msgCursor && c.msgCursor >= at)) return;
@@ -151,7 +161,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         }
         if (!mine.length) return;
         for (const req of mine) if (!req.events && req.event_id) req.events = await eventOf(req.event_id);
-        const results = await hand(mine.map((req) => ({ type: "request", request: req })));
+        const results = await hand(mine.map((req) => ({ type: "request", request: req, skew: skew() })));
         if (!results) return; // the console went away: finished on the next catch-up
         for (const req of mine) {
             const done = results.find((r) => r && r.key === req.id && r.id);
@@ -180,7 +190,7 @@ function createGerarInbox({ link, deliver, settings, realtime = null, files = nu
         const team = list.filter((m) => m && m.side === "team");
         if (!team.length) return true;
         for (const m of team) if (!m.events && m.event_id) m.events = await eventOf(m.event_id);
-        const results = await hand(team.map((m) => ({ type: "message", message: m })));
+        const results = await hand(team.map((m) => ({ type: "message", message: m, skew: skew() })));
         if (!results) return false;
         for (const m of team) {
             brought.add(m.id);
