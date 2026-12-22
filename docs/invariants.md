@@ -134,6 +134,7 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - Setlist items with the same `order` are tied by `created_date`, then `id` (`TIES`): another tie-break, or a sort of its own in a page, shows two computers two different orders. (db/store.cjs)
 - schema.json says the shape of every list column, and the store reads through it: a page may call `.map` on a list column (null = none), and what is out of shape is left out of the read, never changed on disk. A field already declared inside a list never changes kind: an older KERYX would drop it when it saves the row, so add a new field. (`listShape` in db/build-schema.cjs, `asList` in db/store.cjs)
 - Ask whether a disk is full only with `diskIsFull` (SQLite's error or Windows' ENOSPC): a second test misses one of the two and shows the operator SQLite's English text. (db/dbErrors.cjs)
+- What the operator asks of settings.json takes effect in memory at once, every step that follows from it is done, and only then is a refused save reported: never put a step after a `settings.set` that a throw would skip. A step that opens something (a phone door, the main switch) runs only if what was asked is really in force; one that closes something always runs. (network.cjs `each`, gerarOutbox.cjs, gerarLink.cjs)
 
 ## Sync
 
@@ -146,6 +147,7 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 - The address of a resumable upload is used only on Drive's own upload host (the access token goes with every chunk) and is kept sealed in settings.json `syncUploads`. Whatever takes the account off this computer clears it too. (`sameHost` in electron/syncStore/drive.cjs, `keptUploads` in syncControl.cjs)
 - What each computer works out by itself for a synced row must settle: a video's dark still is looked at once per file, whoever made it, and replaced only by a frame that is not dark, or two computers remake it in turns for ever. (src/lib/mediaPoster.js, src/hooks/usePosterBackfill.js)
 - In Juntar em uma the lyrics with their chords and marks come whole from one copy, and the playback with its Início and Fim whole from one copy: the same one when it has marks. A new Song field goes in its group (TEXT, SOUND, FOLLOW or ALONE), and what does not stay is said in the question (`lost`). (`mergePlan` in shared/syncDuplicates.mjs)
+- What KERYX reads from a file (`OWN_DATE_FIELDS` of an entity in `READ_FROM`: a still, a codec, a length) belongs to the file, not to the row: each value is kept per file and column with its own date, and the readings of the other files stay in the table `_read` and travel as `versions.read`. A new column read from a file goes in `OWN_DATE_FIELDS`, or two computers that swap the file end with different values. (syncScope.cjs, store.cjs, fieldVersions.cjs)
 
 ## What comes from outside
 
