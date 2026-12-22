@@ -244,7 +244,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
     };
 
     // Esc closes the lyric picker first; the rest is the page's.
-    if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) setPicking(false); else inner.current?.(mode); };
+    if (escRef) escRef.current = (mode) => { if (mode === "esc" && picking) { setPicking(false); return undefined; } return inner.current?.(mode); };
 
     const host = {
         recoveryId: `timeline:media:${initialRow.id}:${linkId || ""}`,

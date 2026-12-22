@@ -54,7 +54,7 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(
 // song's video or playback with lyric timing on the right. Nothing here
 // changes what is on air. Opening a song keeps its saved slides; editing the
 // lyrics (or the split) redoes them, keeping timings by position.
-export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onFileSync = null, autoSync = false }) {
+export default function SongEditor({ c, songId, draft = null, themes = [], onClose, onSaved, escRef, active = true, onFileSync = null, autoSync = false, onTimeline = null }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colLetra = useWinCol("song.letra", { name: "Letra", def: 560, min: 340, max: 900 });
     const [song, setSong] = useState(null);
@@ -107,6 +107,12 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const bodyRef = useRef(null);
     const [narrow, setNarrow] = useState(false);
     const [timeline, setTimeline] = useState(autoSync);
+    // Opened on the timeline: leaving it leaves the page. `autoSync` itself
+    // follows the timeline while it is open (onTimeline: Destacar opens the
+    // window on it), so what it was at first is kept.
+    const [onlyTimeline] = useState(autoSync);
+    const timelineEsc = useRef(null);
+    const detachingNow = useRef(false);
     const pickedFile = useRef(null);
     useEffect(() => {
         const el = bodyRef.current;
@@ -439,7 +445,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // unsaved); the (x) leaves the whole window the same way. Ctrl+S saves
     // — the editor's own key; it defers to a dialog over the editor (its
     // own scrim does not count) and sleeps while another page covers this.
-    if (escRef) escRef.current = (mode) => { if (mode === "esc" && cifraOpen) setCifraOpen(false); else close(mode === "all"); };
+    if (escRef) escRef.current = (mode) => { if (mode === "esc" && cifraOpen) { setCifraOpen(false); return undefined; } return close(mode === "all"); };
     useEffect(() => {
         const onKey = (e) => {
             if (!((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") || !active || timeline) return;
@@ -462,13 +468,25 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const advance = followModeOf(draftSong, slides);
     const openSync = () => {
         if (file && !dirty && onFileSync && soundModeFor(media) !== "youtube") onFileSync(file, songId);
-        else { pickedFile.current = file; setTimeline(true); }
+        else { pickedFile.current = file; setTimeline(true); onTimeline?.(true); }
     };
     if (timeline) {
         const input = syncProps({ title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics, media,
             duration: file?.duration || parseDuration(durationText) || song.duration, introMode: song.intro_mode });
         const cut = cutFor(file, song);
-        const leave = (all) => { if (autoSync || all) onClose(all); else setTimeline(false); };
+        // Leaving the timeline goes back to the editor, except when the page
+        // goes with it — the ×, Destacar, a page that opened on it: the
+        // question counted the editor's changes too, so their draft goes as
+        // well (DEZ-142: it was offered back after a Descartar).
+        const leave = (all) => {
+            if (!onlyTimeline && !all && !detachingNow.current) { setTimeline(false); onTimeline?.(false); return; }
+            recovery.clear();
+            onClose(all);
+        };
+        if (escRef) escRef.current = async (mode) => {
+            detachingNow.current = mode === "detach";
+            try { await timelineEsc.current?.(mode); } finally { detachingNow.current = false; }
+        };
         const apply = async (marks, extra, nextCut, all) => {
             const url = extra.audio_url ?? media;
             const source = pickedFile.current?.file_url === url ? pickedFile.current : mediaOfFile(libMedia, url);
@@ -487,7 +505,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
             host={{ recoveryId: `timeline:song:${songId}`, stamp: JSON.stringify([opened?.rev, file && mediaRevision(file), song.lyrics, split]), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
-            onApply={apply} onClose={leave} escRef={escRef} active={active} say={c.say} />;
+            onApply={apply} onClose={leave} escRef={timelineEsc} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
     // bar keeps Cancelar and Salvar, apart — audit C-40).

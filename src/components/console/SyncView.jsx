@@ -593,7 +593,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             // Salvar / Aplicar: what the bar's button does, then on where it was going.
             if (a === "save") {
                 if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de aplicar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou Cancele." : host?.blocked || "Nada para salvar."); return; }
-                apply(all);
+                await apply(all);
                 return;
             }
         }
@@ -623,7 +623,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         else if (mode === "esc" && picked.size) setPicked(new Set());
         else if (mode === "esc" && rec !== null) stopRecording();
         else if (mode === "esc" && endRec) setEndRec(false);
-        else leave(mode === "all");
+        else return leave(mode === "all");
+        return undefined;
     };
 
     // The page's keys, before the console's (← → move what is on air there).
