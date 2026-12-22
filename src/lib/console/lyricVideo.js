@@ -78,6 +78,17 @@ export const savedSay = (job) => (job.beside
 // Being made now (main keeps the finished ones in its list too).
 export const jobRuns = (job) => job?.phase === "frames" || job?.phase === "encode";
 
+// The buttons of the export's dialog, in Windows' order; the first one starts
+// with the focus. While the video is made the dialog closes and the work goes
+// on (owner 2026-12-22, mark 35e = A: held open, → and Enter waited for the
+// video to end), and stopping it is a button of its own. `running`: the
+// dialog of one already being made, with nothing to save in it.
+export function exportButtons(job, { running = false } = {}) {
+    if (jobRuns(job)) return [{ id: "close", label: "Fechar", title: "O vídeo continua sendo feito" }, { id: "stop", label: "Cancelar", title: "Parar de fazer o vídeo" }];
+    if (running || job?.phase === "done") return [{ id: "close", label: "Fechar" }];
+    return [{ id: "save", label: "Salvar…" }, { id: "close", label: "Cancelar" }];
+}
+
 // Of main's list, the one still being made: the export goes on when the
 // console's page loads again, or the window that asked for it closes. null.
 export const jobToResume = (list) => listOf(list).filter(jobRuns).at(-1) || null;
