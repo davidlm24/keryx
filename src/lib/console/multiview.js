@@ -43,13 +43,14 @@ export function pickTile(tiles, index, page) {
 // (outputs.js, outputHealth): its windows on this computer and the screens
 // on the network showing its page. A problem (closed, disconnected, on the
 // wrong monitor) wins; nothing open is said plainly, never as a problem
-// (the quadrant still shows what that output would show).
-export function tileStatus(page, rows = []) {
+// (the quadrant still shows what that output would show). In the modo treino
+// the quadrant draws the practice, which no screen shows (DEZ-300).
+export function tileStatus(page, rows = [], training = false) {
     const mine = rows.filter((r) => (r.local ? r.key : r.screen) === page && r.state !== "unused");
     const showing = mine.filter((r) => r.state === "connected" || r.state === "reconnecting").length;
     const problems = mine.filter((r) => r.problem).length;
     if (problems) return { text: problems === 1 ? "1 com problema" : `${problems} com problema`, state: "warn" };
-    if (showing) return { text: showing === 1 ? "em 1 tela" : `em ${showing} telas`, state: "" };
+    if (showing) return { text: training ? "treino" : showing === 1 ? "em 1 tela" : `em ${showing} telas`, state: "" };
     return { text: "sem tela aberta", state: "idle" };
 }
 

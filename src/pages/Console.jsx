@@ -802,12 +802,13 @@ export default function Console() {
     useEffect(() => { if (!projectorDown) { setTries(1); return undefined; } const id = setInterval(() => setTries((t) => t + 1), 5000); return () => clearInterval(id); }, [projectorDown]);
     // Output health (src/lib/console/outputs.js): the status in the top bar,
     // the rows of Saídas, "em N telas" beside the Programa and the banner.
-    const airWords = captionOf(c.cur, "No ar").replace(/^No ar · /, "");
+    // Of the church's screens, never the practice's (DEZ-300).
+    const airWords = captionOf(realAir, "No ar").replace(/^No ar · /, "");
     // What each output receives, changed from here (Saídas, the Multiview,
     // the Prévia's fix; owner 2026-10-27), and the outputs whose rule leaves
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
-    const leaving = useMemo(() => outputsLeavingAir(c.cur, outputRules.rows), [c.cur, outputRules.rows]);
+    const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
     const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving }), [outputs, monitors, seen, c.locked, airWords, tries, leaving]);
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
