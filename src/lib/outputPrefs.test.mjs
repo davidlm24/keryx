@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, outputsNotShowing, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
+import { normalizeRule, ruleOf, defaultRule, applyRule, ruleShortcut, ruleLabel, ruleSummary, RULE_SHORTCUTS, normalizePref, isDefaultPref, isDefaultSettings, prefViewKey, prefState, prefVars, themeLook, outputMeta, outputLook, ICON_CHOICES, stageOptions, pastorOptions, lyricsOptions, STAGE_DEFAULTS, PASTOR_DEFAULTS, streamOptions, bandBackground, STREAM_DEFAULTS, designOf, pageDesign, screenDesign, ownsTheme, alertOptions, isDefaultAlert, cleanAlertOptions, showsAlert, alertOf, ALERT_DEFAULTS, alertDefaults, churchAlertLook, sentAlertLook, CORNER_STEPS, cornerOf, prefClass } from "./outputPrefs.js";
 import { EXTRA_KEYS, FACTORY_LOOK } from "./console/themes.js";
+import { outputsNotShowing } from "./console/airScreens.js";
 
 const live = {
     screen: "show",
@@ -445,7 +446,8 @@ test("the rule: a song's playback track follows the screens that receive text, n
 });
 
 test("the rule's doors: a shortcut, one kind more, what leaves the air (owner 2026-10-27)", async () => {
-    const { ruleWithShortcut, ruleWithKind, leavesOut, airKinds, leftOutNow, outputsLeavingAir, ruleDrops } = await import("./outputPrefs.js");
+    const { ruleWithShortcut, ruleWithKind } = await import("./outputPrefs.js");
+    const { leavesOut, airKind, leftOutNow, outputsLeavingAir, ruleDrops } = await import("./console/airScreens.js");
     const all = defaultRule("/Projection");
     const custom = { kinds: ["lyrics"], top: { alert: false, logo: true }, empty: "black" };
     // A shortcut changes the kinds only: Por cima de tudo and Sem item da lista stay.
@@ -461,20 +463,23 @@ test("the rule's doors: a shortcut, one kind more, what leaves the air (owner 20
     assert.equal(leavesOut("/Projection", custom, "bible"), true);
     assert.equal(leavesOut("/Projection", all, "bible"), false);
     assert.equal(leavesOut("/StageView", custom, "bible"), false);
-    // What fills the screens: none under Tela preta or the Logo.
-    assert.deepEqual(airKinds(live), ["lyrics", "notice"]);
-    assert.deepEqual(airKinds({ ...live, screen: "black" }), []);
-    assert.deepEqual(airKinds(null), []);
-    assert.deepEqual(airKinds({ media: { kind: "youtube", url: "u" } }), ["youtube"]);
-    assert.deepEqual(leftOutNow("/Projection", { ...custom, kinds: ["notice"] }, live), { kind: "lyrics", label: "Letras", instead: "a tela preta" });
-    assert.equal(leftOutNow("/Projection", all, live), null);
+    // What fills the screens (the aviso over the song, DEZ-286): none under
+    // Tela preta or the Logo.
+    const song = { ...live, communication: null };
+    assert.equal(airKind(live), "notice");
+    assert.equal(airKind(song), "lyrics");
+    assert.equal(airKind({ ...live, screen: "black" }), null);
+    assert.equal(airKind(null), null);
+    assert.equal(airKind({ media: { kind: "youtube", url: "u" } }), "youtube");
+    assert.deepEqual(leftOutNow("/Projection", { ...custom, kinds: ["notice"] }, song), { kind: "lyrics", label: "Letras", instead: "a tela preta" });
+    assert.equal(leftOutNow("/Projection", all, song), null);
     // Every output leaving the air out, by name and what it receives.
     const rows = [{ screen_path: "/Projection", name: "Telão", content_rule: { kinds: ["video", "youtube"], top: { alert: true, logo: true }, empty: "wall" } }];
-    assert.deepEqual(outputsLeavingAir(live, rows), [{ page: "/Projection", name: "Telão", kind: "Letras", receives: "Vídeos" }]);
-    assert.deepEqual(outputsLeavingAir(live, []), [], "no row: every output as always");
-    // What a change of rule takes off a screen now.
-    assert.deepEqual(ruleDrops(all, ruleWithShortcut(all, "videos"), live), ["Letras", "Avisos"]);
-    assert.deepEqual(ruleDrops(all, ruleWithShortcut(all, "letters"), { content: live.content }), []);
+    assert.deepEqual(outputsLeavingAir(song, rows), [{ page: "/Projection", name: "Telão", kind: "Letras", receives: "Vídeos" }]);
+    assert.deepEqual(outputsLeavingAir(song, []), [], "no row: every output as always");
+    // What a change of rule takes off a screen now: what it was showing.
+    assert.deepEqual(ruleDrops("/Projection", all, ruleWithShortcut(all, "videos"), live), ["Avisos"]);
+    assert.deepEqual(ruleDrops("/Projection", all, ruleWithShortcut(all, "letters"), song), []);
 });
 
 test("the Prévia's warning carries the kind's id for its fix", () => {

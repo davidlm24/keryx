@@ -1,0 +1,121 @@
+// What each output does with what is on air now: which one leaves it out by
+// its rule (the Multiview's quadrant, the Programa's "em 1 de 2 telas", the
+// Prévia's warning, the toast of a rule changed) and which one shows it at all
+// (the count of the Programa's pill, the Saídas rows). Everything is read from
+// the page's own view (prefState, what the page itself draws), never from the
+// layers loaded under it. The console's alone: no output loads it. Pure (tested).
+import { ruleKind, ruleKindOf, stageRuleKind, TEXT_KINDS } from "../contentKinds.js";
+import { OUTPUT_NAMES } from "../network/views.js";
+import { covered } from "../clipOver.js";
+import { videoOnAir } from "../layouts.js";
+import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, screenDesign, outputLook, ruleLabel } from "../outputPrefs.js";
+import { mainLayer } from "../../../shared/live-state.mjs";
+import { captionParts } from "./caption.js";
+
+// What a screen shows instead of what its rule leaves out.
+const RULE_INSTEAD = { wall: "o papel de parede", black: "a tela preta", logo: "o logo" };
+const bare = (words) => words.replace(/^(o|a) /, "");
+
+// Whether an output that normally shows `kind` (its page's own rule) leaves
+// it out by its rule: the one test behind every warning, so a Vídeo screen
+// without lyrics by design never warns. Palco, Pastor and Transmissão draw
+// their own thing: never.
+export const leavesOut = (page, rule, kind) => PREF_OUTPUTS.includes(page) && Boolean(kind) && defaultRule(page).kinds.includes(kind) && !(rule?.kinds || []).includes(kind);
+
+// The layer that fills a view of the live state: a clip on the video channel
+// over everything, else the main one (a picture, a timer or an aviso covers
+// the song kept under it); null with nothing on air and under Tela preta or
+// the Logo, which every screen shows.
+function onTop(view) {
+    if (!view || covered(view)) return null;
+    const layer = view.video ? "video" : mainLayer(view);
+    return layer === "none" ? null : layer;
+}
+const kindOf = (view) => { const layer = onTop(view); return layer ? ruleKindOf(layer, view[layer]) : null; };
+const viewWith = (page, rule, live) => prefState(page, live, { ...normalizePref(null), rule });
+
+// The rule kind of what is on air: one, what the church sees.
+export const airKind = (live) => kindOf(live);
+
+// What of the air an output leaves out by its rule, or null:
+// { kind, label, instead } (the Multiview's quadrant, P3 = A). `instead`: what
+// it shows then — a song kept under the picture it does not receive, else
+// Sem item da lista.
+export function leftOutNow(page, rule, live) {
+    const kind = airKind(live);
+    if (!leavesOut(page, rule, kind)) return null;
+    const shown = kindOf(viewWith(page, rule, live));
+    return { kind, label: ruleKind(kind).label, instead: shown ? ruleKind(shown).label : RULE_INSTEAD[rule.empty] || RULE_INSTEAD.wall };
+}
+
+const rowFor = (rows, page) => (rows || []).find((r) => r?.screen_path === page) || null;
+
+// Every output that leaves out what is on air now, by its rule (the
+// Programa's "em 1 de 2 telas", P2 = A). `rows` are the OutputPref rows.
+// -> [{ page, name, kind, receives }]: the kind's name and the rule's.
+export function outputsLeavingAir(live, rows = []) {
+    return PREF_OUTPUTS.flatMap((page) => {
+        const row = rowFor(rows, page);
+        const rule = ruleOf(normalizePref(row), page);
+        const hit = leftOutNow(page, rule, live);
+        return hit ? [{ page, name: outputLook(page, row).name, kind: hit.label, receives: ruleLabel(rule) }] : [];
+    });
+}
+
+// What a change of rule takes off this screen now (S3 = A: the toast says so,
+// with Desfazer), by its name: what the screen was showing, never what was
+// covered under it.
+export function ruleDrops(page, before, after, live) {
+    const was = kindOf(viewWith(page, before, live));
+    return was && was !== kindOf(viewWith(page, after, live)) ? [ruleKind(was).label] : [];
+}
+
+// Whether a drawing of its own (the Palco, the Pastor) has where to show what
+// is on air: the congregation's screen whole, the lyrics, the video in their
+// place, a timer. A song sent with its own clip reads as the song (videoOnAir).
+function designShows(layout, live) {
+    const has = (test) => (layout?.elements || []).some((e) => !e.hidden && test(e));
+    if (has((e) => e.type === "monitor" || (e.type === "screen" && e.when !== "video"))) return true;
+    if (videoOnAir(live)) return has((e) => e.when === "video");
+    const layer = mainLayer(live);
+    if (layer === "content") return has((e) => e.type === "current");
+    return layer === "tool" && !live.video && has((e) => e.type === "timer");
+}
+
+// Which pages show what is on air now, for the screens that are open or
+// connected (outputHealth's `screens`): { [page]: { shows, words } }, `words`
+// what a page draws (none = its usual ones, showsOn). "" is the network's
+// start page. Empty with nothing on air and under Tela preta or the Logo:
+// then every screen follows, as ever.
+export function pagesOfAir(live, rows = []) {
+    const layer = onTop(live);
+    if (!layer) return {};
+    const out = { "": { shows: false, words: "página inicial" } };
+    for (const page of Object.keys(OUTPUT_NAMES)) {
+        const pref = normalizePref(rowFor(rows, page));
+        if (page === "/StreamView") out[page] = { shows: layer === "content" && TEXT_KINDS.includes(airKind(live)) };
+        else if (!PREF_OUTPUTS.includes(page) && !pref.content) out[page] = { shows: designShows(screenDesign(page, pref).layout, live) };
+        else {
+            const view = prefState(page, live, pref);
+            const own = onTop(view);
+            const { title, pos } = captionParts(view);
+            out[page] = { shows: own === layer, words: own ? [title, pos].filter(Boolean).join(" · ") : bare(RULE_INSTEAD[ruleOf(pref, page).empty] || RULE_INSTEAD.wall) };
+        }
+    }
+    return out;
+}
+
+// The outputs that normally show what is prepared and, by their rule, will
+// not (the Prévia says so before it goes on air, with the fix: P1 = A).
+// `rows` are the OutputPref rows. -> [{ page, name, kind, kindId, instead }]:
+// the output's name, the kind's name and id and what the screen shows instead.
+export function outputsNotShowing(stage, rows = []) {
+    const kind = stageRuleKind(stage);
+    if (!kind) return [];
+    return PREF_OUTPUTS.flatMap((page) => {
+        const row = rowFor(rows, page);
+        const rule = ruleOf(normalizePref(row), page);
+        if (!leavesOut(page, rule, kind)) return [];
+        return [{ page, name: outputLook(page, row).name, kind: ruleKind(kind).label, kindId: kind, instead: RULE_INSTEAD[rule.empty] }];
+    });
+}

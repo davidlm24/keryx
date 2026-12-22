@@ -208,14 +208,18 @@ export function closeAllQuestion(names) {
 // banner — but a network screen showing that page still is: removal is
 // about this computer's window and the lists, never the church network.
 // `leaving` are the outputs whose rule leaves out what is on air now
-// (outputsLeavingAir in outputPrefs.js: [{ page, name, kind, receives }]): a
+// (outputsLeavingAir in airScreens.js: [{ page, name, kind, receives }]): a
 // screen of theirs is connected but does not show the item, so the Programa
 // says "em 1 de 2 telas" (owner 2026-10-27, P2 = A).
+// `screens` says, page by page, whether it draws the item now and what it
+// draws (pagesOfAir, airScreens.js): one that never shows that kind (an Avisos
+// TV under a song) is no screen of the item, with no warning; {} = all do.
 // displays: the main process's monitors, primary first then left to right
 // (outputs-manager.cjs), so "Tela 2" is the number Identificar telas shows,
 // never Electron's id for the monitor.
-export function outputHealth({ outputs = [], displays = [], seen = {}, locked = false, air = "", tries = 1, leaving = [] }) {
+export function outputHealth({ outputs = [], displays = [], seen = {}, locked = false, air = "", tries = 1, leaving = [], screens = {} }) {
     const screenNo = (id) => { const i = displays.findIndex((d) => d.id === id); return i >= 0 ? i + 1 : 0; };
+    const showsNow = (page) => screens[page]?.words || showsOn(page, air);
     const rows = [];
     for (const o of outputs) {
         if (o.removed) continue;
@@ -232,7 +236,7 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
             problem: state === "reconnecting" || state === "closed" || state === "failed",
             droppedAt: state === "failed" ? o.failure.at : (mem?.droppedAt || null),
             failure: o.failure || null,
-            shows: state === "connected" || state === "reconnecting" ? showsOn(o.key, air) : null,
+            shows: state === "connected" || state === "reconnecting" ? showsNow(o.key) : null,
             meta: state === "failed" ? "O renderizador parou · abra de novo para tentar recuperar"
                 : state === "reconnecting" ? "A tela está desligada · a saída volta quando ela ligar"
                 : o.placement?.mode === "fullscreen" ? (screenNo(o.placement.displayId) ? `Tela ${screenNo(o.placement.displayId)}` : "Tela cheia") : "Janela",
@@ -246,7 +250,7 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
             kind: isTablet(v.agent) ? "tablet" : "tv",
             role: v.screen === "/VideoProjection" ? "media" : "lyrics", group: groupOf(v.screen),
             state, problem: state !== "connected", droppedAt: v.droppedAt || v.failedAt || null,
-            shows: state === "connected" ? showsOn(v.screen, air) : null,
+            shows: state === "connected" ? showsNow(v.screen) : null,
             meta: `Rede · ${v.ip}`,
         });
     }
@@ -267,19 +271,22 @@ export function outputHealth({ outputs = [], displays = [], seen = {}, locked = 
 
     // Where the Programa is: the sentence, and the short form its pill shows.
     // A connected screen whose rule leaves the item out does not count as
-    // showing it; `why` says which and what it receives.
+    // showing it; `why` says which and what it receives. One that is not for
+    // that kind of item counts nowhere: not in the sum, and no warning — but
+    // no screen left showing it is "nenhuma tela", amber (DEZ-292).
     const left = new Map(leaving.map((l) => [l.page, l]));
     const leftRows = rows.filter((r) => r.state === "connected" && left.has(r.local ? r.key : r.screen));
-    const showing = connected - leftRows.length;
+    const apart = rows.filter((r) => { const page = r.local ? r.key : r.screen; return r.state === "connected" && screens[page]?.shows === false && !left.has(page); }).length;
+    const showing = connected - leftRows.length - apart;
     const why = [...new Set(leftRows.map((r) => r.local ? r.key : r.screen))].map((page) => {
         const l = left.get(page);
         return `${l.name} não mostra ${l.kind} (recebe: ${l.receives})`;
     });
-    const of = (n) => `${n || "nenhuma"} de ${total} ${total === 1 ? "tela" : "telas"}`;
+    const of = (n) => `${n || "nenhuma"} de ${total - apart} ${total - apart === 1 ? "tela" : "telas"}`;
     let onAir;
-    if (!connected) onAir = { text: "em nenhuma tela", short: "nenhuma tela", warn: true };
+    if (connected === apart) onAir = { text: "em nenhuma tela", short: "nenhuma tela", warn: true };
     else if (problems.length || leftRows.length) onAir = { text: `em ${of(showing)}`, short: of(showing), warn: true };
-    else onAir = { text: `em ${telas(connected)}`, short: telas(connected), warn: false };
+    else onAir = { text: `em ${telas(showing)}`, short: telas(showing), warn: false };
     onAir.why = why;
     onAir.filtered = leftRows.length > 0;
 
