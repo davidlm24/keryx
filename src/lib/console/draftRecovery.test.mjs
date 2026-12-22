@@ -1,7 +1,7 @@
 // node --test src/lib/console/draftRecovery.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft } from "./draftRecovery.js";
+import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftStep } from "./draftRecovery.js";
 import { songRevision } from "./songRevision.js";
 
 const now = 1000 * 60 * 60 * 24 * 365;
@@ -83,4 +83,13 @@ test("a draft is written once every half second of typing, and at once on leavin
     const full = draftWriter({ setItem: () => { throw new Error("QuotaExceededError"); }, removeItem: () => {} });
     full.put(own, "r1", {});
     full.flush();
+});
+
+test("draftStep: a result waiting to be used keeps the draft there was (DEZ-127)", () => {
+    assert.equal(draftStep({ dirty: true }), "write");
+    assert.equal(draftStep({ dirty: false }), "clear");
+    // Marks brought in and still dashed are not written over it, and are no
+    // reason to throw it away: it holds the marks made by hand before them.
+    assert.equal(draftStep({ dirty: true, hold: true }), "keep");
+    assert.equal(draftStep({ dirty: false, hold: true }), "keep");
 });

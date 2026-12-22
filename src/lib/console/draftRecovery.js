@@ -35,6 +35,13 @@ export function pickDraft(entries, { prefix, own, stamp, now, older = false }) {
     return { offer, drop };
 }
 
+// What a page's change does to its draft: written while there is something
+// unsaved, thrown away once there is not. `hold`: what is on the page now
+// waits for the operator's answer (Marcar os tempos, marks brought in and
+// still dashed), so the draft stays as it was before it — it was thrown away,
+// and a crash then lost everything done by hand (DEZ-127).
+export const draftStep = ({ dirty, hold = false }) => (hold ? "keep" : dirty ? "write" : "clear");
+
 // Keeping them: every key typed wrote the whole song to localStorage, on the
 // thread that draws the letter (audit 2026-12-22, PERF-017). The last one put
 // is written WRITE_MS after the first change it holds, at once with flush

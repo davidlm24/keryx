@@ -209,7 +209,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const checkpoint = React.useMemo(() => ({
         starts, start, end, endFade, intro, options, durations, split, lineRows, groupRows, media, owner, info: host?.infoDraft,
     }), [starts, start, end, endFade, intro, options, durations, split, lineRows, groupRows, media, owner, host?.infoDraft]);
-    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll && !sug && !aligned, checkpoint, (d) => {
+    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll, checkpoint, (d) => {
         if (d.media && d.media !== media) {
             const row = libMedia.find((m) => m.file_url === d.media);
             if (!row || row.missing) { say?.("Localize o arquivo do rascunho na Mídia."); return false; }
@@ -232,7 +232,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setStarts(d.starts);
         setOwner(d.owner || { url: mediaIn || "", kept: d.starts });
         if (d.info) host.restoreInfo?.(d.info);
-    });
+    }, { hold: Boolean(sug || aligned) });
     if (host?.peek) host.peek.current = () => ({ start, end, endFade, dirty, marksDirty, clearDraft: recovery.clear });
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirtyAll);
