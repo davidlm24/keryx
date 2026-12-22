@@ -256,8 +256,9 @@ skip); any that fail are listed and keep their online URL.
 ### supabase/ (kept, unused)
 
 The migrations and Edge Functions of the retired web build. The Supabase
-project (`keryx`, ref `rgldwchaozsjkrfycdtr`) still exists; nothing in the app
-talks to it. A future cloud sync or backup would start from here, with its
+project (`keryx`, ref `rgldwchaozsjkrfycdtr`) still exists and receives
+the problem reports (`relato`); nothing else in the app talks to it. A future
+cloud sync or backup would start from here, with its
 sign-in in Configurações and used only for that.
 
 ---
@@ -290,7 +291,7 @@ Query semantics (filters, sort, paging) follow Base44; they are pinned by
 
 What every output shows is the **live state** (`shared/live-state.mjs`, held
 by `electron/live.cjs`): one document changed by operations
-(`src/lib/projection.js`), sent whole to every window and every network
+(`keryx.live.call`), sent whole to every window and every network
 screen after each change.
 
 ---
