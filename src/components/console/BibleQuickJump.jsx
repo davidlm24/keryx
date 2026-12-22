@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "./Icon";
+import { useOpenLayer } from "./useDialogFocus";
 import { readQuickRef, quickRefLabel, typeQuickRef } from "@/lib/console/quickRef";
 
 // The Bible quick jump, as in Holyrics: the first letter typed in the Bible
@@ -9,7 +10,8 @@ import { readQuickRef, quickRefLabel, typeQuickRef } from "@/lib/console/quickRe
 // Tab (or a click) completes the book before that. Enter opens the
 // reference with the verses selected, ready in the Prévia; Enter again
 // sends (the console's own key). Esc cancels — it never reaches the console
-// here, so it can't take the projection down.
+// here, so it can't take the projection down, nor after a click on the box
+// took the focus out of the field (a layer of the console's, DEZ-399).
 export default function BibleQuickJump({ initial, onPick, onCancel }) {
     const [field, setField] = useState(() => typeQuickRef(null, initial || "", true));
     const text = field.text;
@@ -17,6 +19,7 @@ export default function BibleQuickJump({ initial, onPick, onCancel }) {
     const input = useRef(null);
     const r = useMemo(() => readQuickRef(text), [text]);
     useEffect(() => { input.current?.focus(); }, []);
+    useOpenLayer(input, true, onCancel);
     useEffect(() => { setActive(0); }, [r.query]);
 
     const complete = (name) => {

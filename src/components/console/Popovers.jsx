@@ -25,7 +25,7 @@ import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
 import { useOutputLooks } from "@/hooks/useOutputPref";
 import SimulateMenu from "./SimulateMenu";
 import { Switch } from "./settings/parts";
-import { useDialogFocus } from "./useDialogFocus";
+import { useDialogFocus, useDialogStart } from "./useDialogFocus";
 import { mediaIcon } from "@/lib/console/libraryRows";
 import { stageItem } from "@/lib/console/setlist";
 import { searchBible } from "@/lib/bibleText";
@@ -90,11 +90,13 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
 // names (`onGo(id)`). Its keys follow the church's Teclas de uma letra.
 export function FirstSteps({ open, setOpen, onGo }) {
     const letters = usePrefs().letter_keys;
-    const box = useFocusFirst(open === "passos");
+    const box = useRef(null);
+    useDialogFocus(box, open === "passos");
+    useDialogStart(box, open === "passos");
     if (open !== "passos") return null;
     const steps = firstSteps((action) => keyHint(action, letters));
     return (
-        <div ref={box} className="dialog fs" role="dialog" aria-label="Primeiros passos">
+        <div ref={box} className="dialog fs" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Primeiros passos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Primeiros passos</div>
             <ol className="fs-list">
                 {steps.map((st, i) => (
@@ -114,9 +116,12 @@ export function FirstSteps({ open, setOpen, onGo }) {
 }
 
 export function Shortcuts({ open, setOpen }) {
+    const box = useRef(null);
+    useDialogFocus(box, open === "atalhos");
+    useDialogStart(box, open === "atalhos");
     if (open !== "atalhos") return null;
     return (
-        <div className="dialog">
+        <div ref={box} className="dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atalhos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Atalhos</div>
             <ShortcutList />
             <div className="acts"><Btn onClick={() => setOpen(null)}>Fechar</Btn></div>
@@ -677,13 +682,16 @@ function Marked({ text, q }) {
 // computer had (or, from the menu, every version up to this one), newest
 // first. Closing it says it was seen (no popup at the next launch).
 export function WhatsNew({ open, setOpen, range, onSeen }) {
+    const box = useRef(null);
+    useDialogFocus(box, open === "novidades");
+    useDialogStart(box, open === "novidades");
     if (open !== "novidades") return null;
     // Without the app's version (the browser preview): every note shipped.
     if (!range?.to) range = { from: null, all: true, to: versionsBetween(RELEASE_NOTES, { to: "9999", all: true })[0]?.version || "0" };
     const list = versionsBetween(RELEASE_NOTES, range);
     const close = () => { setOpen(null); onSeen?.(); };
     return (
-        <div className="dialog wn" role="dialog" aria-label="Novidades do KERYX">
+        <div ref={box} className="dialog wn" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Novidades do KERYX">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>{range.from ? `O KERYX foi atualizado para a versão ${range.to}` : `Novidades do KERYX`}</div>
             <div className="wn-body">
                 {!list.length && <span className="kx-meta">Esta versão ({range.to}) não tem notas.</span>}
@@ -727,13 +735,17 @@ export function UpdateDialog({ open, setOpen, update, live, training = false, ca
         setTimeout(() => setInstalling(false), 20000);
     };
     useEffect(() => { if (count === 0) install(); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+    // It starts on Depois / Agora não, its first button, never on Instalar.
+    const box = useRef(null);
+    useDialogFocus(box, visible);
+    useDialogStart(box, visible);
     if (!visible) return null;
     const { title, line } = phaseOf(update);
     const pct = update.status === "downloaded" ? 100 : update.status === "downloading" ? update.percent || 0 : 0;
     const busy = update.status === "available" || (update.status === "downloading" && !update.total);
     const close = () => { setOpen(null); onDismiss?.(); };
     return (
-        <div className="dialog upd" role="dialog" aria-label="Atualização do KERYX">
+        <div ref={box} className="dialog upd" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atualização do KERYX">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>{installing ? "Reiniciando o KERYX…" : title}</div>
             <div className={`upd-bar ${busy ? "is-busy" : ""} ${update.status === "error" ? "is-error" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <b style={busy ? undefined : { transform: `scaleX(${pct / 100})` }} />

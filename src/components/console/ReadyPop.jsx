@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Icon from "./Icon";
 import { Btn } from "./kx";
 import { useFocusFirst } from "./Menu";
@@ -9,10 +9,22 @@ import { useAnchor } from "./Popovers";
 // click outside close it). Each row checks itself — the screens, the culto,
 // the files the Setlist needs, a Bíblia — and a pendência has the button
 // that fixes it; Planejar o culto and Verificar tudo at the foot.
-export default function ReadyPop({ open, ready, onAction, onPlanner, onVerify }) {
+// byItself: it opened on its own (readiness.js opensByItself), over what the
+// operator is doing: it takes neither the focus nor the keys, and has no
+// scrim — a press anywhere else closes it and still does what it does there
+// (DEZ-212).
+export default function ReadyPop({ open, ready, byItself = false, onAction, onPlanner, onVerify, onClose }) {
     const active = open === "pronto";
     const anchor = useAnchor(".topbar .tb-svc", 340, active);
-    const box = useFocusFirst(active);
+    const box = useFocusFirst(active && !byItself);
+    const close = useRef(onClose);
+    close.current = onClose;
+    useEffect(() => {
+        if (!active || !byItself) return undefined;
+        const out = (e) => { if (!e.target.closest?.(".ready-pop, .tb-svc")) close.current?.(); };
+        document.addEventListener("pointerdown", out, true);
+        return () => document.removeEventListener("pointerdown", out, true);
+    }, [active, byItself]);
     if (!active) return null;
     return (
         <div ref={box} role="dialog" aria-label="Pronto para o culto" className="pop kx-pop ready-pop" style={{ left: anchor?.left ?? 6, top: "var(--pop-top)", width: anchor?.width ?? 340 }}>

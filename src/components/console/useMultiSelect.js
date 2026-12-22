@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { EMPTY_SELECTION, clickSelection, stepSelection, leadIndex, selectAll, pruneSelection } from "@/lib/console/multiSelect";
 import { selections } from "@/lib/console/selectionStore";
+import { onScreen } from "@/lib/console/focusTrap";
 
 // One list's or gallery's selection (src/lib/console/multiSelect.js, owner
 // 2026-10-21): Ctrl/Shift + click, the arrows, Ctrl+A, Delete, and the
@@ -34,9 +35,13 @@ export function useMultiSelect({ order, existing = order, mode = "gallery", regi
     const markedNow = sel.ids.length > 0;
     useEffect(() => { if (autoPick && markedNow && !picking) setPickingState(true); }, [autoPick, markedNow, picking, setPickingState]);
     const active = sel.ids.length > 0 || picking;
+    // The list's own handler and its element (keysFor): Delete and Ctrl+A
+    // reach it with the focus nowhere too, while it is on screen and nothing
+    // is over it (selectionStore.js, UX-017).
+    const own = useRef(null);
     useEffect(() => {
-        if (!register) return undefined;
-        selections.set(key, active ? clear : null);
+        const keys = active ? { on: () => onScreen(own.current?.ref?.current), down: (e) => Boolean(own.current?.down(e)) } : null;
+        selections.set(key, register && active ? clear : null, keys);
         return () => selections.set(key, null);
     }, [register, key, active, clear]);
 
@@ -72,6 +77,12 @@ export function useMultiSelect({ order, existing = order, mode = "gallery", regi
         setPicking(on) {
             setPickingState(Boolean(on));
             if (!on) setSel(EMPTY_SELECTION);
+        },
+        // The list's onKeyDown, remembered with the ref of its element for the
+        // keys that arrive with the focus nowhere.
+        keysFor(ref, down) {
+            own.current = { ref, down };
+            return down;
         },
         // The list's own keys while the focus is in it: Ctrl+A marks what is
         // shown, Delete asks to delete what is marked (Backspace never does,

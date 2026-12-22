@@ -71,9 +71,11 @@ export function readiness({ outputs = [], service = null, shared = false, items 
 }
 
 // Whether the list opens by itself: from 30 min before the culto's time to
-// its start, once, and only with something to fix.
+// its start, once, and only with something to fix. busy: the operator is
+// typing or has something open (DEZ-212): it waits for the next look, and
+// has not been shown yet (DEZ-326).
 export const OPEN_BEFORE_MS = 30 * 60 * 1000;
-export function opensByItself({ startAt, now, problems, shown }) {
-    if (!problems || shown || !Number.isFinite(startAt)) return false;
+export function opensByItself({ startAt, now, problems, shown, busy = false }) {
+    if (!problems || shown || busy || !Number.isFinite(startAt)) return false;
     return now >= startAt - OPEN_BEFORE_MS && now < startAt;
 }

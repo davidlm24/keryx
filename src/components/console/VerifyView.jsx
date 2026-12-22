@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn } from "./kx";
+import { useDialogFocus, useDialogStart } from "./useDialogFocus";
 import { installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { BIBLE_VERSIONS, editionPlan } from "@/lib/bibleBooks";
 import { getPrefs } from "@/hooks/useUser";
@@ -39,6 +40,9 @@ export default function VerifyView({ c, items, data, media: rows = data.media, l
     const [running, setRunning] = useState(false);
     const [installing, setInstalling] = useState(null);
     const churchFonts = useChurchFonts().families;
+    const boxRef = useRef(null);
+    useDialogFocus(boxRef, true);
+    useDialogStart(boxRef, true);
 
     const run = useCallback(async () => {
         setRunning(true);
@@ -167,7 +171,7 @@ export default function VerifyView({ c, items, data, media: rows = data.media, l
     const summary = !groups ? "Verificando…" : bad.length ? `${bad.length} ${bad.length === 1 ? "item precisa" : "itens precisam"} de atenção` : "Tudo pronto";
 
     return (
-        <div className="col center">
+        <div ref={boxRef} className="col center" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Verificar tudo">
             <div className="kx-panel verif">
                 <div className="verif-sum">
                     <span className={bad.length ? "kx-warn" : "kx-prev"}><Icon name={bad.length ? "warn" : "check"} /></span>

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { menuStep, ACCESS_KEYS, accessParts, menuBarKey, altTap, focusAfterClose } from "./menuNav.js";
 import { MENU_IDS, buildMenus } from "./menuBar.js";
 
@@ -85,4 +86,20 @@ test("subAim: a submenu opens on a rest, a click or the keys; passing over never
     assert.deepEqual(subAim({ i: 2 }, { type: "leave" }), { later: { ms: SUB_CLOSE_MS, open: null } });
     assert.deepEqual(subAim(null, { type: "leave", pending: { i: 2 } }), { later: null });
     assert.ok(SUB_OPEN_MS === 200 && SUB_CLOSE_MS === 300);
+});
+
+// DEZ-216: Esc on a right-click menu opened with Shift+F10, or on the colour
+// pop, left the keyboard at the top of the page. What holds the open state
+// gives the focus back (Menu.jsx useFocusReturn, focusAfterClose above).
+test("right-click menus and the small pops give the focus back to what opened them", () => {
+    const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+    for (const host of ["pages/Console.jsx", "pages/Janela.jsx"]) {
+        const src = read(host);
+        assert.ok(src.includes("useFocusReturn(Boolean(ctxMenu))"), host);
+        // Before the popovers' own: an item that opens one hands it the row,
+        // not the menu item that is gone.
+        const pops = src.indexOf("useFocusReturn(Boolean(open)");
+        assert.ok(pops < 0 || src.indexOf("useFocusReturn(Boolean(ctxMenu))") < pops, `${host}: order`);
+    }
+    for (const pop of ["components/console/ColorPop.jsx", "components/editor/TextBar.jsx"]) assert.ok(read(pop).includes("useFocusReturn(open)"), pop);
 });

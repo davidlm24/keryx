@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, escapeTarget, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
+import { readFileSync } from "node:fs";
+import { escKey, doubleClick, ESC_KEYS, ESC_KEYS_HINT, DOUBLE_CLICK, DOUBLE_CLICK_HINT, liveAction, focusKind, quickJumpKey, bibleKey, escapeTarget, liveKeyPasses, overConsole, escEndsAir, ESC_GRACE_MS, ESC_ORDER, SHORTCUTS, shortcutsFor, LETTER_KEYS, letterKeys, keyHint, LETTER_KEYS_HINT, allowsLiveActionRepeat, HELD_STEP_MS } from "./keys.js";
 
 // A stand-in element: its own selector matches and those of its ancestors.
 const el = (tagName, self = [], ancestors = []) => ({
@@ -199,13 +200,60 @@ test("Esc closes the topmost thing open, one per press; with nothing open it end
     // library over a popover over the ONE window (Rodada C: Configurações,
     // the views and the editors are its pages — Esc there pops one level,
     // the first closes) over Camadas over the edit mode.
-    assert.deepEqual(ESC_ORDER, ["menu", "confirm", "library", "popover", "window", "countdown", "drawer", "selection", "edit"], "one window since Rodada C: the editor, settings and view layers folded into it; the countdown since Rodada N2; a list's selection since 2026-10-21");
+    assert.deepEqual(ESC_ORDER, ["menu", "confirm", "library", "popover", "dialog", "window", "countdown", "drawer", "selection", "edit"], "one window since Rodada C: the editor, settings and view layers folded into it; the countdown since Rodada N2; a list's selection since 2026-10-21; a panel's own dialog since DEZ-400");
     assert.equal(escapeTarget({ library: true, window: true }), "library", "the library picks over the window");
     assert.equal(escapeTarget({ confirm: true, library: true, window: true }), "confirm", "the Excluir? question first");
     // The console routes "window" to the TOP page's own close request, so
     // an unsaved guard can ask instead of popping.
     assert.equal(escapeTarget({ window: true }), "window");
     assert.equal(escapeTarget({ window: true, drawer: true, edit: true }), "window");
+});
+
+// DEZ-399 (a question with a text field), DEZ-400 (Exportar vídeo com a
+// letra) and DEZ-018 (Editar este slide…): with any of them open the arrows,
+// Enter, C and Espaço reached the screens, and Esc ended the projection.
+test("with anything open over the console only Tela preta and Logo reach the screens", () => {
+    const live = ["send", "next", "prev", "selUp", "selDown", "clear", "play", "search", "help", "undo", "end"];
+    for (const layer of ["menu", "confirm", "library", "popover", "dialog"]) {
+        const over = { [layer]: { some: "thing" } };
+        assert.equal(overConsole(over), true, layer);
+        assert.equal(escapeTarget(over), layer, `Esc closes ${layer}, it never ends the air`);
+        for (const a of live) assert.equal(liveKeyPasses(a, over), false, `${a} with ${layer} open`);
+        for (const a of ["black", "logo"]) assert.equal(liveKeyPasses(a, over), true, `${a} with ${layer} open`);
+    }
+    for (const a of [...live, "black", "logo"]) assert.equal(liveKeyPasses(a, {}), true, `${a} with nothing open`);
+    // Behind THE window too (the Escola's page is not passed as one).
+    assert.equal(liveKeyPasses("send", { window: true }), false);
+    assert.equal(liveKeyPasses("black", { window: true }), true);
+    // What does not sit over the console takes no key: a drawer, a selection,
+    // the Autoplay's count, the edit mode.
+    const beside = { drawer: true, selection: true, countdown: true, edit: true };
+    assert.equal(overConsole(beside), false);
+    assert.equal(liveKeyPasses("next", beside), true);
+});
+
+test("the console and a detached window read one list of what is open (DEZ-399)", () => {
+    for (const page of ["Console", "Janela"]) {
+        const src = readFileSync(new URL(`../../pages/${page}.jsx`, import.meta.url), "utf8");
+        const list = src.match(/const over = \{[^}]*\}/g) || [];
+        assert.equal(list.length, 1, page);
+        for (const held of ["ctxMenu", "confirmReq", "ask", "reporting", "pkg.open", "libReq", "openLayers.any()"]) assert.ok(list[0].includes(held), `${page}: ${held}`);
+        assert.ok(src.includes("escapeTarget({ ...over"), `${page}: Esc reads it`);
+        assert.ok(/liveKeyPasses\(action, (over|\{ \.\.\.over)/.test(src), `${page}: the live keys read it`);
+        assert.ok(!src.includes('["black", "logo"].includes(action)'), `${page}: no second list of what passes`);
+        // The version question (a native <dialog>) lets Tela preta and Logo
+        // through wherever the focus is, and keeps the rest (DEZ-404).
+        assert.ok(!src.includes('closest?.("dialog[open]")'), `${page}: no key is dropped by where the focus is`);
+        assert.ok(/asking && !liveKeyPasses\(/.test(src), `${page}: the native question passes the emergency keys`);
+        // A click inside Editar este slide… leaves its focus there (DEZ-018).
+        assert.ok(/KEEPS_FOCUS = "[^"]*\.sedit/.test(src), `${page}: .sedit`);
+    }
+});
+
+test("a panel's own dialog closes before the window's page or the air, after what the console asks over it", () => {
+    assert.equal(escapeTarget({ dialog: true }), "dialog");
+    assert.equal(escapeTarget({ dialog: true, window: true, selection: true, countdown: true }), "dialog");
+    for (const k of ["menu", "confirm", "library", "popover"]) assert.equal(escapeTarget({ dialog: true, [k]: true }), k);
 });
 
 test("Teclas de uma letra: ligadas (Holyrics), com Shift, desligadas", () => {
@@ -265,6 +313,34 @@ test("Bible quick jump: com Shift, Shift+B/L/C are the screen keys", () => {
     assert.equal(jump("l", nothing, {}, "shift"), "l", "a plain l types");
     assert.equal(jump("J", nothing, { shiftKey: true }, "shift"), "J");
     assert.equal(jump("l", nothing, {}, "off"), "l");
+});
+
+// UX-011: in the Bíblia L and C start a reference (Lucas, Colossenses), yet
+// its own Limpar button's tooltip said "C" and the list had no exception.
+test("a key is named only where it works: in the Bíblia, with the letters on, L and C type a reference", () => {
+    const bible = { bible: true };
+    for (const [action, k] of [["logo", "l"], ["clear", "c"]]) {
+        assert.equal(jump(k, nothing), k, `${k} starts a reference there`);
+        assert.equal(keyHint(action, "on", bible), null, action);
+        assert.equal(keyHint(action, "on"), k.toUpperCase(), `${action} in the culto`);
+        assert.equal(keyHint(action, "shift", bible), `Shift+${k.toUpperCase()}`, "com Shift it works there too");
+        assert.equal(keyHint(action, "off", bible), null);
+        const row = shortcutsFor("on").find((s) => s.action === action);
+        assert.match(row.label, /na Bíblia/, `${action}: the list says it`);
+        assert.doesNotMatch(shortcutsFor("shift").find((s) => s.action === action).label, /na Bíblia/);
+    }
+    assert.equal(keyHint("black", "on", bible), "B", "no book starts with B");
+    assert.equal(keyHint("search", "on", bible), "/");
+    assert.doesNotMatch(shortcutsFor("on").find((s) => s.action === "black").label, /Bíblia/);
+});
+
+test("with something open over the Bíblia a reference's letter does nothing: never the Logo, never the quick jump", () => {
+    const on = (key, letters, over) => bibleKey({ key, target: { tagName: "BODY", closest: () => null } }, letters, over);
+    assert.deepEqual(on("l", "on", false), { jump: "l" });
+    for (const k of ["l", "c", "j", "3"]) assert.deepEqual(on(k, "on", true), { held: true }, k);
+    // Tela preta passes over everything, there too; so does what is no letter.
+    for (const k of ["b", "Enter", "Escape", "ArrowRight", "/"]) assert.equal(on(k, "on", true), null, k);
+    assert.equal(bibleKey({ key: "L", shiftKey: true, target: { tagName: "BODY", closest: () => null } }, "shift", true), null, "com Shift it is the Logo's");
 });
 
 test("the shortcut list and the keys never drift apart, for every choice of the letter keys", () => {

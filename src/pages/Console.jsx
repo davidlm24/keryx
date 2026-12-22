@@ -128,12 +128,13 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, bibleKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
 import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
+import { openLayers } from "@/lib/console/layerStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playerOp, clockFollow } from "@/lib/console/player";
@@ -159,7 +160,7 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 // their own keys (a question, the palette, the quick jump…).
 // The header (+)'s "Nas letras" options → their layout keys (Rodada G1).
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
-const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu";
+const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit, .lib-dialog";
 
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
@@ -303,7 +304,7 @@ export default function Console() {
     // Tab walks only its page on top, the console behind is inert (below),
     // the page shown takes the focus when it changes, and closing gives the
     // focus back to what opened it after a keyboard open.
-    useDialogFocus(winDialogRef, winOpen);
+    useDialogFocus(winDialogRef, winOpen, { frame: true });
     useWinPageFocus(winDialogRef, win);
     const [winRect, setWinRect] = useState(null);
     useEffect(() => { setWinRect(null); }, [winKind]);
@@ -405,6 +406,8 @@ export default function Console() {
     }, []);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
+    // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
+    useFocusReturn(Boolean(ctxMenu));
     const openMenu = useCallback((e, spec) => { e.preventDefault(); e.stopPropagation(); setCtxMenu(menuRequest(e, spec)); }, []);
     const closeMenu = useCallback(() => setCtxMenu(null), []);
     const openSettings = useCallback((section = "telas") => {
@@ -454,9 +457,14 @@ export default function Console() {
     const openReports = useCallback(() => { setOpen(null); setWin(openStack({ page: "reports" })); }, []);
     const [plannerFocus, setPlannerFocus] = useState(null);
     const [open, setOpen] = useState(null);
+    // Pronto para o culto opened by itself (below), until it closes.
+    const [readyAuto, setReadyAuto] = useState(false);
+    useEffect(() => { if (open !== "pronto") setReadyAuto(false); }, [open]);
+    const readyByItself = readyAuto && open === "pronto";
     // A popover or menu opened from the keyboard gives the focus back to
     // what opened it; opened with the mouse, to nothing (Menu.jsx; C-14).
-    useFocusReturn(Boolean(open));
+    // One that opened by itself never had it, so it touches none.
+    useFocusReturn(Boolean(open) && !readyByItself);
     // "Selecionar vários" in the Biblioteca (its button is the header's; the
     // selection itself is Library.jsx's, useMultiSelect).
     const [libPicking, setLibPicking] = useState(false);
@@ -1083,6 +1091,11 @@ export default function Console() {
     // B, L or C reached the screens. "/" writes it here before React does.
     const openRef = useRef(open);
     openRef.current = open;
+    // What the operator has in hands, read when it would open: typing, anything
+    // open over the console, or the lost training's question still to come.
+    const busyNow = useRef(null);
+    busyNow.current = () => Boolean(openRef.current || winOpen || ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || editing || quick !== null || c.lostTraining)
+        || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
@@ -1096,16 +1109,30 @@ export default function Console() {
     // environment a letter or digit opens the quick jump.
     useEffect(() => {
         const onKey = (e) => {
-            if (e.target.closest?.("dialog[open]")) return;
             // A training lost to a reload: only its question answers (Esc here,
             // Enter and Tab its own buttons), Tela preta and Logo included.
             if (c.lostTraining && !(e.key === "Escape" && confirmReq)) return;
+            // "Escolher letra sincronizada" (chooseSongVersion.js) is a native
+            // dialog with keys of its own, wherever the focus is: Tela preta
+            // and Logo still pass, as over every question (DEZ-404).
+            const asking = document.querySelector("dialog[open]");
+            if (asking && !liveKeyPasses(liveAction(e, letters), { dialog: asking })) return;
             const isOpen = openRef.current;
+            // What is open over the console: one list for the quick jump, Esc
+            // and the live keys below (keys.js, DEZ-399). A dialog a panel or
+            // a page drew itself is in layerStore.js.
+            // Pronto para o culto, opened by itself, is only beside: Esc closes
+            // it, the other keys go on as if it were not there (DEZ-212).
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !(readyByItself && isOpen === "pronto"), dialog: openLayers.any() || asking };
+            // Rows marked and the focus nowhere (a click never leaves it on
+            // one): Delete and Ctrl+A are that list's (selectionStore.js).
+            if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
             // Never over a menu, a question or a dialog: the letter belongs to it.
-            const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
-            if (env === "biblia" && !isOpen && quick === null && !winOpen && !modal) {
-                const ch = quickJumpKey(e, letters);
-                if (ch) { e.preventDefault(); setQuick(ch); return; }
+            // Nor is it the Logo's there (bibleKey).
+            if (env === "biblia" && !winOpen) {
+                const ref = bibleKey(e, letters, quick !== null || overConsole(over));
+                if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
+                if (ref) return;
             }
             const action = liveAction(e, letters);
             if (!action) return;
@@ -1119,13 +1146,15 @@ export default function Console() {
                 // "window": Esc goes to the TOP page's registered request
                 // (nav.js), which pops one level — "← Voltar" — or, at the
                 // first, closes; an unsaved guard may ask instead.
-                const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
+                const top = escapeTarget({ ...over, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
                 if (top !== "end") {
                     e.preventDefault();
                     if (top === "menu") setCtxMenu(null);
                     else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (importReq) closeImport(); else if (pkg.open) pkg.close(); else if (bibleAsk) setBibleAsk(false); else setReporting(false); }
                     else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
                     else if (top === "popover") dismissPopover();
+                    // One with no way to close here: its page has it, else Esc stops at it.
+                    else if (top === "dialog") { if (!openLayers.closeTop() && winOpen) winEsc("esc"); }
                     else if (top === "window") winEsc("esc");
                     else if (top === "countdown") autoplay.cancel();
                     else if (top === "drawer") setDrawer(false);
@@ -1142,15 +1171,14 @@ export default function Console() {
             // moment "/" opens it, before its field is there (UX-022: "/b…"
             // typed fast put the Tela preta on).
             if (isOpen === "palette") return;
-            if ((ctxMenu || isOpen) && !["black", "logo"].includes(action)) return;
-            // The library is a window over everything: only the emergency keys pass.
-            if ((libReq || confirmReq || reporting || importReq || pkg.open || bibleAsk) && !["black", "logo"].includes(action)) return;
+            // The library, the questions and the dialogs the same: they are over
+            // everything.
             // Behind the window only the emergency keys (Tela preta, Logo)
             // act; a page's own keys (Mídia's Enter and Delete, the editors'
             // Ctrl+S, Space while marking timings) are its own listeners.
             // The Escola bíblica is the projecting page: every live key
             // works there.
-            if (winOpen && winTop?.page !== "school" && !["black", "logo"].includes(action)) return;
+            if (!liveKeyPasses(action, { ...over, window: winOpen && winTop?.page !== "school" })) return;
             if (action === "send") { e.preventDefault(); sendStage(); }
             else if (action === "next") { e.preventDefault(); c.moveSlide(1); }
             else if (action === "prev") { e.preventDefault(); c.moveSlide(-1); }
@@ -1188,7 +1216,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1627,14 +1655,16 @@ export default function Console() {
         const check = () => {
             let shown = false;
             try { shown = sessionStorage.getItem(key) === "1"; } catch { /* asked once per page */ }
-            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown })) return;
+            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown, busy: busyNow.current() })) return;
             try { sessionStorage.setItem(key, "1"); } catch { /* the page's own flag */ }
-            setOpen((o) => o || "pronto");
+            setReadyAuto(true);
+            setOpen("pronto");
+            announce(`Pronto para o culto: ${ready.problems === 1 ? "1 pendência" : `${ready.problems} pendências`}`);
         };
         check();
         const id = setInterval(check, 30_000);
         return () => clearInterval(id);
-    }, [readyAt, ready.problems, service?.id, service?.date]);
+    }, [readyAt, ready.problems, service?.id, service?.date, announce]);
     const readyAction = (a) => {
         setOpen(null);
         if (a.kind === "open") openOutput(a.key);
@@ -1746,8 +1776,8 @@ export default function Console() {
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
-            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
-            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
+            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters, { bible: env === "biblia" }), onSelect: () => c.toggleScreen("logo") },
+            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters, { bible: env === "biblia" }), onSelect: c.clearText },
             menuItem("encerrar", { onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
             { label: c.locked ? "Destravar telas" : "Travar telas", icon: c.locked ? "unlock" : "lock", onSelect: () => c.setLocked(!c.locked) },
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
@@ -1994,7 +2024,7 @@ export default function Console() {
             )}
             {libReq && <BackgroundLibrary c={c} request={libReq} onDone={closeLibrary} escRef={libEsc} />}
             {confirmReq && <ConfirmDialog request={confirmReq} onAnswer={answerConfirm} />}
-            {open && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
+            {open && !readyByItself && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
             {open === "lyrics" && <LyricsSearch c={c} initial={lyricsQ} onClose={() => setOpen(null)} onImported={(song) => { c.setPrev(stageFromSong(song, {}, data.themes)); openSong(song.id); }} />}
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
@@ -2025,7 +2055,7 @@ export default function Console() {
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} training={c.training} call={upd.call} />
-            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
+            <ReadyPop open={open} ready={ready} byItself={readyByItself} onClose={() => setOpen(null)} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />

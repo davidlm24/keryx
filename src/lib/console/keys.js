@@ -24,8 +24,10 @@ export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat,
 const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
 
 // The key a menu or a tooltip names for an action under that choice, or
-// null when no key does it (Tela preta with the letters off).
-export function keyHint(action, letters = "on") {
+// null when no key does it (Tela preta with the letters off). bible: the
+// Bíblia is on screen, where L and C start a reference while the letters are
+// on (quickJumpKey), so there they are nobody's hint (UX-011).
+export function keyHint(action, letters = "on", { bible = false } = {}) {
     const mode = letterKeys(letters);
     // Keys that do not depend on the letter choice. send/end/undo are
     // liveAction's (keys.test.mjs pins them); delete/rename are the lists'
@@ -36,7 +38,7 @@ export function keyHint(action, letters = "on") {
     if (mode === "off") return null;
     if (action === "help") return "?";
     const k = Object.keys(LETTER).find((x) => LETTER[x] === action);
-    if (!k) return null;
+    if (!k || (bible && mode === "on" && k !== "b")) return null;
     return mode === "shift" ? `Shift+${k.toUpperCase()}` : k.toUpperCase();
 }
 
@@ -84,8 +86,8 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
     return [
         ...SHORTCUTS_HEAD.filter((s) => s.keys !== "Duplo clique" || doubleClick(dbl) === "send"),
         ...letter("B", airShortcut("black"), "black"),
-        ...letter("L", airShortcut("logo"), "logo"),
-        ...letter("C", airShortcut("clear"), "clear"),
+        ...letter("L", airShortcut("logo") + (shift ? "" : IN_BIBLE), "logo"),
+        ...letter("C", airShortcut("clear") + (shift ? "" : IN_BIBLE), "clear"),
         ...SHORTCUTS_MID.map((s) => (s.keys === "Esc" ? { ...s, label: ESC_LABEL[escKey(esc)] } : s)),
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }
@@ -96,6 +98,8 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
         { keys: "Ctrl+W", label: "Numa saída (projetor, palco…): fechar essa saída", action: null, probe: null },
     ];
 }
+// Where L and C are the reference's (quickJumpKey), the button does it.
+const IN_BIBLE = " (na Bíblia a letra começa uma referência: use o botão)";
 const SHORTCUTS_HEAD = [
     { keys: "Ctrl+Enter", label: "Enviar a Prévia ao ar (de qualquer lugar)", action: "send", probe: { key: "Enter", ctrlKey: true } },
     { keys: "Enter", label: "Enviar ao ar (depois de clicar numa música ou versículo)", action: "send", probe: { key: "Enter" } },
@@ -122,8 +126,11 @@ export const SHORTCUTS = shortcutsFor("on");
 // pops one level ("← Voltar") or, at the first, closes — then the Camadas
 // drawer. A text field's first Esc only leaves the field (liveAction's
 // "blur"), before any of these.
-// layers: { menu, library, popover, window, drawer, edit } (truthy = open)
-// -> the layer to close, or "end".
+// layers: { menu, confirm, library, popover, dialog, window, countdown,
+// drawer, selection, edit } (truthy = open) -> the layer to close, or "end".
+// "dialog": one a panel or a page drew itself (layerStore.js: Exportar vídeo
+// com a letra, Editar este slide…), over its page, under what the console
+// asks.
 // "edit" (Ver › Editar layout) is the outermost: Esc leaves the edit mode
 // before it would end the projection. The background library opens from a
 // popover or any window page, always on top: it closes right after a
@@ -135,10 +142,20 @@ export const SHORTCUTS = shortcutsFor("on");
 // 2026-10-21 M7): cleared before the air ends, so with something marked the
 // first Esc never takes anything off the screens. A page of THE window clears
 // its own selection through its escRef ("window", above).
-export const ESC_ORDER = ["menu", "confirm", "library", "popover", "window", "countdown", "drawer", "selection", "edit"];
+export const ESC_ORDER = ["menu", "confirm", "library", "popover", "dialog", "window", "countdown", "drawer", "selection", "edit"];
 export function escapeTarget(layers = {}) {
     return ESC_ORDER.find((k) => Boolean(layers[k])) || "end";
 }
+
+// With anything open over the console only Tela preta and Logo reach the
+// screens (audit 2026-11-26, UX-003). The same `layers` as escapeTarget's:
+// the quick jump, Esc and the live keys read ONE object, so an open question
+// can no longer be left out of one of the three (DEZ-399: the `ask` was, and
+// ←/→, C and Espaço changed the screens under it). window: THE window,
+// unless its page is one that projects (the Escola, a detached panel).
+const OVER = ["menu", "confirm", "library", "popover", "dialog"];
+export const overConsole = (layers = {}) => OVER.some((k) => Boolean(layers[k]));
+export const liveKeyPasses = (action, layers = {}) => action === "black" || action === "logo" || !(layers.window || overConsole(layers));
 
 // An Esc that only left a text field (audit 2026-11-26, UX-004): the next
 // Esc within ESC_GRACE_MS never ends the projection. Two quick Escs from the
@@ -165,4 +182,13 @@ export function quickJumpKey(e, letters = "on") {
     if (e.key === "b" || e.key === "B") return null;
     if (letterKeys(letters) === "shift" && e.shiftKey && LETTER[e.key.toLowerCase()]) return null;
     return /[\p{L}\d]/u.test(e.key) ? e.key : null;
+}
+
+// The same with something open over the Bíblia (over: overConsole, or the
+// quick jump itself): the letter is still a reference's there, so it does
+// nothing — L over Recentes put the Logo on the screens.
+// -> { jump: the character } | { held: true } | null (not a reference's key)
+export function bibleKey(e, letters = "on", over = false) {
+    const jump = quickJumpKey(e, letters);
+    return !jump ? null : over ? { held: true } : { jump };
 }

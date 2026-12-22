@@ -16,6 +16,10 @@ const usable = (el) => !el.disabled
     && !el.closest?.("[hidden], [inert]")
     && el.getAttribute?.("aria-hidden") !== "true";
 
+// In a hidden tab, in a covered page, in a panel folded away or behind THE
+// window (inert): not there for the keys.
+export const onScreen = (el) => Boolean(el?.isConnected && el.getClientRects().length && !el.closest("[inert]"));
+
 // The elements of `root` Tab walks, in document order.
 export function tabbables(root) {
     if (!root?.querySelectorAll) return [];
@@ -46,6 +50,12 @@ export function firstControl(list, isInBar = () => false) {
 // The first control that is not a text field (a dialog opened with the
 // mouse never starts in a field: B and L would type there).
 export const isTextField = (el) => Boolean(el?.closest?.(TEXT));
+
+// Where a dialog that asks nothing starts (a list, a library, a notice;
+// DEZ-215): opened from the keyboard, on its first control that is not a
+// text field; with the mouse, on the box itself, where Enter presses nothing
+// and B and L still reach the screens.
+export const dialogStart = (box, list, fromKeys) => (fromKeys && list.find((el) => !isTextField(el))) || box;
 
 // Who gets the focus back when a dialog closes: the element that opened it,
 // when it was opened from the keyboard and is still on screen; else nobody.

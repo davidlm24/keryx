@@ -37,8 +37,8 @@ import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
 import { usePlaced } from "./Menu";
 import { useServices } from "./useConsoleData";
-import { useActiveService } from "./useActiveService";
-import { cultosOf } from "@/lib/console/consoleSetlist";
+import { useActiveService, activeNow } from "./useActiveService";
+import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
 import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
 import { goneItems, goneNote } from "@/lib/console/cultoFiles";
@@ -192,7 +192,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -652,7 +652,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                             </div>
                         </div>
                     )}
-                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
+                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={ms.keysFor(sort.listProps.ref, (e) => ms.keyDown(e, { onDelete: takeOutPicked }))}>
                         {!items.length && <Empty icon="list" title="Setlist vazia">Escreva no campo acima ou use Adicionar; ou comece de um modelo ou do culto anterior.</Empty>}
                         {p.rows.map(({ item: it, at }, i) => {
                             // The rows around make room for a lit slot (useSortable,

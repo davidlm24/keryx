@@ -16,7 +16,7 @@
 // the opacity, text_opacity, inside Cor ▾) and `spacing`.
 import React, { useEffect, useRef, useState } from "react";
 import { Btn, NumBox } from "../console/kx";
-import { MenuButton, usePlaced } from "../console/Menu";
+import { MenuButton, usePlaced, useFocusReturn } from "../console/Menu";
 import Icon from "../console/Icon";
 import { LINE_HEIGHTS, LINE_HEIGHT_RANGE, LETTER_SPACING_RANGE, OUTLINE_RANGE, lineHeightOf } from "@/lib/textSize";
 
@@ -32,6 +32,7 @@ function Pop({ label, title, button, children }) {
     const box = useRef(null);
     const pop = useRef(null);
     usePlaced(pop, box, { open, align: "start" });
+    useFocusReturn(open);
     useEffect(() => {
         if (!open) return undefined;
         const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };

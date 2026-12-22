@@ -13,6 +13,10 @@
 export const CONSOLE_KIND = "console";
 
 export const isConsoleSetlist = (s) => Boolean(s) && s.service_type === CONSOLE_KIND;
+// Whether ending or deleting a culto sends every console back to the shared
+// Setlist: only while the church's pointer, read after the question was
+// answered, is still at it (another computer may have activated the next).
+export const clearsActive = (id, activeNow) => Boolean(id) && id === activeNow;
 
 // The planned cultos (and eventos): every list of cultos leaves the shared
 // Setlist out (Culto menu, Planejar o culto, Relatórios).

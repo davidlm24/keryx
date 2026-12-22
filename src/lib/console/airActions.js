@@ -7,6 +7,8 @@
 // shared/live-state.mjs (`op`, `takes`, `keeps`: the live state's own keys).
 // Pure. Console only (never on the outputs' path).
 
+import { mainLayer } from "../../../shared/live-state.mjs";
+
 export const AIR_ACTIONS = {
     black: {
         label: "Tela preta", key: "black", op: "screen.set", args: { mode: "black" },
@@ -51,6 +53,21 @@ export function airTip(id, hint = "") {
 
 // The same for a menu item's tooltip (the label is the item's own).
 export const airDoes = (id) => { const d = AIR_ACTIONS[id]?.does || ""; return d ? d[0].toUpperCase() + d.slice(1) : ""; };
+
+// ←/→ walk the slides on air even with something over them (UX-012): the
+// console says it, so a song does not come back slides ahead unnoticed.
+// `before`, `after`: the live state around the step. "" when the slide stayed
+// where it was (the first or the last one; another item went on air meanwhile
+// and the step was refused, content.next's `of`), and with nothing over it —
+// Tela preta and Logo are the operator's own cover.
+const COVERS = { clock: "o relógio", stopwatch: "o cronômetro", timer: "o timer", freetext: "o texto", image: "a imagem", gif: "a imagem", video: "o vídeo", youtube: "o vídeo" };
+export function movedUnder(before, after) {
+    const [was, is] = [before?.content, after?.content];
+    if (!was || !is || was.startedAt !== is.startedAt || (was.index === is.index && Boolean(was.intro) === Boolean(is.intro))) return "";
+    const layer = mainLayer(after);
+    const over = layer === "tool" ? COVERS[after.tool.mode] || "a ferramenta" : layer === "communication" ? "o aviso" : layer === "media" ? COVERS[after.media.kind] || "a mídia" : "";
+    return over ? `O slide mudou por baixo: ${over} está por cima.` : "";
+}
 
 // Encerrar's question, in two sentences: what goes, what stays.
 export const END_GOES = "Texto, mídia, avisos, timer e a música do player saem agora.";

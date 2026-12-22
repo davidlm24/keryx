@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "../Icon";
@@ -121,6 +121,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
     // always did). Esc clears them before it leaves Configurações (escRef).
     const themeIds = useMemo(() => themes.map((t) => t.id), [themes]);
     const ms = useMultiSelect({ order: themeIds, mode: "air", register: false });
+    const listRef = useRef(null);
     const picked = pickedOf(ms.sel, themes);
     if (escRef) escRef.current = () => { if (ms.count || ms.picking) { ms.clear(); return true; } return false; };
     const click = (t, e) => { if (!ms.click(t.id, e)) edit(t.id); };
@@ -165,7 +166,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
                 </SelBar>
                 {/* The themes as small screens, as in the library (owner's request
                     2026-10-13); a click edits in the Editor de temas e layouts. */}
-                <div className={`tmg ${ms.picking ? "is-picking" : ""}`} role="list" aria-label="Temas" onKeyDown={(e) => ms.keyDown(e, { onDelete: removeMany })}>
+                <div className={`tmg ${ms.picking ? "is-picking" : ""}`} ref={listRef} role="list" aria-label="Temas" onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: removeMany }))}>
                     {themes.map((t) => (
                         <button type="button" key={t.id} role="listitem" className={`kx-t fg-tile tmg-tile ${ms.has(t.id) ? "is-marked" : ""}`} aria-label={`${themeName(t)}${ms.has(t.id) ? ", selecionado" : ""}`}
                             title={ms.picking ? `${themeName(t)} · clique marca ou desmarca` : `${themeName(t)} · clique para editar · Ctrl ou Shift + clique marca vários · botão direito: mais opções`} onClick={(e) => click(t, e)} onContextMenu={(e) => themeMenu(e, t)}>

@@ -126,13 +126,14 @@ export function ProgramaPill({ c, projectorDown, where, multiviewOn, onMultiview
 // `words` (the Programa's pill only; owner 2026-12-08, mockup "Auditoria de
 // layout 08/12", G2 = A): Tela preta, Logo and Limpar — the panic buttons —
 // say their name beside the glyph while the screen is wide enough; the
-// Bíblia's No ar keeps the glyphs alone (owner 2026-10-16).
-export function ScreenActions({ c, onEnd, className = "", words = false }) {
+// Bíblia's No ar keeps the glyphs alone (owner 2026-10-16). `bible`: that
+// one, whose tooltips name no key that types a reference there (UX-011).
+export function ScreenActions({ c, onEnd, className = "", words = false, bible = false }) {
     const { live } = c;
     // The keys as the church's "Teclas de uma letra" say (keys.js keyHint).
     const { letter_keys: letters, esc_key: esc } = usePrefs();
     // What each takes off and leaves: airActions.js (one source, tested).
-    const tip = (id) => airTip(id, keyHint(id, letters));
+    const tip = (id) => airTip(id, keyHint(id, letters, { bible }));
     const act = words ? wordBtn : btn;
     return (
         <span className={`pp-screens kx-pill-btns ${className}`} role="group" aria-label="Telas: ações que mudam o que o público vê">

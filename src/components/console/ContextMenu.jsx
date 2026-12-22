@@ -11,7 +11,8 @@ import { placeMenu, orderItems } from "@/lib/console/contextMenu";
 //  - anything that changes what is on air (`air: true`) sits last, after a
 //    separator (orderItems);
 //  - after an item runs, the keys go back to the console (no control keeps
-//    the focus), as after any mouse click.
+//    the focus), as after any mouse click; opened and closed from the
+//    keyboard, the row gets the focus back (the host's useFocusReturn).
 // items: { label, icon, onSelect, air?, disabled?, kbd? } or "sep" — the
 // console's one menu (Menu.jsx MenuList) draws them.
 

@@ -85,6 +85,9 @@ export function YouTubeLinkDialog({ ask, onAnswer }) {
 export function YouTubeTermsDialog({ onAnswer }) {
     const [agreed, setAgreed] = useState(false);
     const boxRef = useRef(null);
+    // Opens on Cancelar, never on the box to tick: a field keeps B and L (DEZ-399).
+    const noRef = useRef(null);
+    useEffect(() => { setTimeout(() => noRef.current?.focus(), 0); }, []);
     useDialogFocus(boxRef, true);
     return (
         <>
@@ -101,7 +104,7 @@ export function YouTubeTermsDialog({ onAnswer }) {
                 <span className="kx-meta">O KERYX pergunta só desta vez. O vídeo vira um arquivo da Mídia, como os do computador.</span>
                 <div className="yt-actions">
                     <Btn kind="brand" disabled={!agreed} onClick={() => onAnswer(true)}>Baixar</Btn>
-                    <Btn onClick={() => onAnswer(null)}>Cancelar</Btn>
+                    <button ref={noRef} type="button" className="kx-btn kx-t" onClick={() => onAnswer(null)}>Cancelar</button>
                 </div>
             </div>
         </>
