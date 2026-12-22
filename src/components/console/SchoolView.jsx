@@ -12,6 +12,7 @@ import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
 import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { newStudent, withNewStudent, withStudent, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -24,6 +25,7 @@ import { menuItem } from "@/lib/console/menuLabels";
 const EMPTY = [];
 const CLASSES = ["console", "bibleClasses"];
 const MATERIALS = ["console", "bibleMaterials"];
+const writeTurma = turmaWriter({ get: (id) => keryx.entities.BibleSchoolClass.get(id), update: (id, patch) => keryx.entities.BibleSchoolClass.update(id, patch) });
 
 // Escola bíblica (canvas artboard "Escola bíblica"), a view inside the
 // console: turmas and their students (attendance for today), the lesson
@@ -91,14 +93,19 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         const name = student.trim();
         if (!name || !cls) return;
         setStudent("");
-        saveClass({ students: [...(cls.students || []), { name, age: 0, parent_phone: "", attendance: [] }] });
+        writeTurma(cls.id, withNewStudent(newStudent(name))).then(refresh).catch(fail);
     };
-    const togglePresence = (i) => saveClass({ students: cls.students.map((s, k) => (k === i ? toggleAttendance(s, today) : s)) });
+    // One student, on the turma as it is now (turmaWrites.js).
+    const changeStudent = (i, change) => {
+        const who = cls.students[i];
+        return writeTurma(cls.id, withStudent(who, i, change)).then((row) => { if (!row) c.say(`"${who.name}" não está mais na turma ${cls.name}.`); refresh(); }).catch(fail);
+    };
+    const togglePresence = (i) => changeStudent(i, (s) => toggleAttendance(s, today));
     // "Tirar", never "Excluir" (copy rules): the student leaves this class.
     const removeStudent = async (i) => {
-        const name = cls.students[i].name;
+        const { name } = cls.students[i];
         if (!(await ask({ title: "Tirar da turma?", text: `"${name}" sai da turma ${cls.name}, com as presenças registradas.`, ok: "Tirar", danger: true }))) return;
-        saveClass({ students: cls.students.filter((_, k) => k !== i) });
+        changeStudent(i, () => null);
     };
 
     // Renomear (F2 or the row's menu): one question (PromptDialog).
@@ -107,7 +114,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         if (name && name !== current) save(name);
     };
     const renameClass = (k) => renameRow("Renomear a turma", k.name, (name) => keryx.entities.BibleSchoolClass.update(k.id, { name }).then(refresh).catch(fail));
-    const renameStudent = (i) => renameRow("Renomear o aluno", cls.students[i].name, (name) => saveClass({ students: cls.students.map((s, k) => (k === i ? { ...s, name } : s)) }));
+    const renameStudent = (i) => renameRow("Renomear o aluno", cls.students[i].name, (name) => changeStudent(i, (s) => ({ ...s, name })));
     const renameMaterial = (m) => renameRow("Renomear o material", m.title, (title) => keryx.entities.BibleMaterial.update(m.id, { title }).then(refresh).catch(fail));
     // One question for one material or many (bulkActions.js, M5 = A): it
     // names them, warns about the setlists that use them, and their Setlist

@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newStudent, withStudent, turmaWriter } from "./turmaWrites.js";
+import { toggleAttendance } from "./school.js";
+
+// The store, answering a moment later as the main process does.
+function store(row) {
+    let now = structuredClone(row);
+    const later = () => new Promise((done) => setTimeout(done, 2));
+    return {
+        get: async () => { await later(); return structuredClone(now); },
+        update: async (id, patch) => { await later(); now = { ...now, ...structuredClone(patch) }; return now; },
+        now: () => now,
+        put: (patch) => { now = { ...now, ...patch }; },
+    };
+}
+const DAY = "2026-12-20";
+const mark = (s) => toggleAttendance(s, DAY);
+const names = (row) => row.students.map((s) => [s.name, s.attendance.length]);
+
+// DEZ-336: each write took the whole list as last drawn.
+test("two students marked from the same drawn list both keep the presence", async () => {
+    const drawn = [{ name: "Ana", attendance: [] }, { name: "Beto", attendance: [] }];
+    const db = store({ id: "t", students: drawn });
+    const write = turmaWriter(db);
+    await Promise.all([0, 1].map((i) => write("t", withStudent(drawn[i], i, mark))));
+    assert.deepEqual(names(db.now()), [["Ana", 1], ["Beto", 1]]);
+    assert.ok(db.now().students.every((s) => s.id), "each has an id from now on");
+});
+
+test("a student added elsewhere stays, and the one taken out or renamed is the one that was asked about", async () => {
+    const ana = { ...newStudent("Ana"), attendance: [DAY] };
+    const beto = newStudent("Beto");
+    const db = store({ id: "t", students: [ana, beto] });
+    const write = turmaWriter(db);
+    // The question was open while another window took Ana out and added two.
+    db.put({ students: [beto, newStudent("Caio"), newStudent("Davi")] });
+    await write("t", withStudent(beto, 1, (s) => ({ ...s, name: "Beto Silva" })));
+    assert.deepEqual(names(db.now()), [["Beto Silva", 0], ["Caio", 0], ["Davi", 0]]);
+    await write("t", withStudent(beto, 1, () => null));
+    assert.deepEqual(names(db.now()), [["Caio", 0], ["Davi", 0]]);
+    assert.equal(await write("t", withStudent(ana, 0, mark)), null, "gone: nothing written, the caller says so");
+    assert.deepEqual(names(db.now()), [["Caio", 0], ["Davi", 0]]);
+});
+
+test("a student from before the ids is found by the name, at their place first", async () => {
+    const drawn = [{ name: "Maria", attendance: [] }, { name: "Maria", attendance: [] }, { name: "Rui", attendance: [] }];
+    const db = store({ id: "t", students: drawn });
+    const write = turmaWriter(db);
+    await write("t", withStudent(drawn[1], 1, mark));
+    assert.deepEqual(names(db.now()), [["Maria", 0], ["Maria", 1], ["Rui", 0]]);
+    db.put({ students: db.now().students.slice(1) });
+    await write("t", withStudent(drawn[2], 2, mark));
+    assert.deepEqual(names(db.now()), [["Maria", 1], ["Rui", 1]]);
+});
+
+test("a write that fails does not hold the next one", async () => {
+    const db = store({ id: "t", students: [newStudent("Ana")] });
+    const get = db.get;
+    let first = true;
+    const write = turmaWriter({ ...db, get: (id) => { if (first) { first = false; return Promise.reject(new Error("caiu")); } return get(id); } });
+    const lost = write("t", withStudent(db.now().students[0], 0, mark));
+    const kept = write("t", withStudent(db.now().students[0], 0, mark));
+    await assert.rejects(lost, /caiu/);
+    await kept;
+    assert.deepEqual(names(db.now()), [["Ana", 1]]);
+});
