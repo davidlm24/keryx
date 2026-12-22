@@ -1017,6 +1017,36 @@ test("saving the song on air keeps the follow running; a restart pauses it", () 
     assert.equal(back.content.follow.clock.paused, true);
 });
 
+// DEZ-331: with a video (or the page's own Timer de discussão) over the
+// question, → revealed the covered answer, and the class found it already lit.
+test("Escola bíblica: a question under a video, a timer or an aviso is not walked: its answer is never given unseen", () => {
+    const quiz = { kind: "choice", options: ["Moisés", "Noé"], correct: 1 };
+    const content = ["content.show", { kind: "text", slides: [{ text: "Quem construiu a arca?", activity: quiz }, { text: "Quem abriu o mar?", activity: quiz }, { text: "Fim" }] }];
+    const over = {
+        media: ["media.show", { kind: "video", url: "http://x/a.mp4" }],
+        tool: ["tool.show", { mode: "timer", durationMs: 60000 }],
+        communication: ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }],
+    };
+    for (const [layer, show] of Object.entries(over)) {
+        const covered = run([content, show]);
+        assert.equal(mainLayer(covered), layer);
+        for (const op of ["content.next", "content.prev", "content.reveal"]) {
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under ${layer}`);
+        }
+        // Already revealed: the next question does not come in unseen either.
+        const lit = run([content, ["content.reveal", {}], show]);
+        assert.throws(() => applyOp(lit, "content.next", {}, T0 + 1), (e) => e.status === 409);
+        // A plain slide (a song's, a passage's) moves under it as always, and
+        // a click on a slide still goes there.
+        const plain = run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], show]);
+        assert.equal(applyOp(plain, "content.next", {}, T0 + 1).content.index, 1, layer);
+        assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1, layer);
+    }
+    // Tela preta and Logo only cover: the operator prepares behind them.
+    const black = run([content, ["screen.set", { mode: "black" }]]);
+    assert.equal(revealStep(applyOp(black, "content.next", {}, T0 + 1).content), 1);
+});
+
 test("Escola bíblica: a slide's activity is revealed without changing slide; → walks it, ← hides it again", () => {
     const quiz = { kind: "text", title: "Quiz", slides: [
         { text: "Quem construiu a arca?", label: "Pergunta 1", activity: { kind: "choice", options: ["Moisés", "Noé", "Abraão"], correct: 1, explain: "Gênesis 6" } },

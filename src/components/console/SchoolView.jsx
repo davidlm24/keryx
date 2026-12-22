@@ -180,9 +180,12 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const madeAt = useMemo(() => Date.now(), [prev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pdoc = useMemo(() => previewDoc(prev, cur, madeAt, stamp), [prev, cur, madeAt, stamp]);
     const airId = liveStageId(cur);
-    const stateOf = (m) => (airId === `material:${m.id}` || (cur?.media?.id === m.id && !cur?.content) ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    const stateOf = (m) => (airId === `material:${m.id}` || airId === `media:${m.id}` ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    // Under a video, a timer or an aviso the question is not what the class
+    // sees: nothing here says it is on air, nor walks it (DEZ-331).
+    const shown = cur?.content && !cur.tool && !cur.communication && !cur.media ? cur.content : null;
     // Revelar: the activity of the slide on air, a step at a time.
-    const airSlide = cur?.content ? currentSlide(cur.content) : null;
+    const airSlide = shown ? currentSlide(shown) : null;
     const reveal = revealAction(airSlide?.activity, revealStep(cur?.content), activitySteps(airSlide));
     const doReveal = () => {
         if (locked) { c.say(LOCKED_SAY); return; }
@@ -192,7 +195,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // the Prévia (a material of one slide has no list). A click goes to that
     // question on air, or picks where the Prévia starts (a double click
     // sends it from there).
-    const airMaterial = cur?.content?.ref?.materialId ? cur.content : null;
+    const airMaterial = shown?.ref?.materialId ? shown : null;
     const list = airMaterial?.slides.length > 1
         ? { air: true, title: airMaterial.title, slides: airMaterial.slides, index: airMaterial.index, type: materials.find((m) => m.id === airMaterial.ref.materialId)?.type }
         : prev?.lesson && prev.slides?.length > 1 ? { air: false, title: prev.title, slides: prev.slides, index: prev.index, type: materials.find((m) => `material:${m.id}` === prev.id)?.type } : null;
