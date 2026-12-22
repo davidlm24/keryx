@@ -14,7 +14,7 @@ import { importMediaFiles, importSummary, mediaFromYouTube, uploadFile, pickRepe
 import { useDropTarget } from "./FileDrop";
 import { DROP_TITLE } from "@/lib/console/fileDrop";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
-import { locatedPatch } from "@/lib/console/mediaLocate";
+import { locatedPatch, locatedSay } from "@/lib/console/mediaLocate";
 import { playsInSequence } from "@/lib/presentation";
 import PagesMeta, { PagesBar, RowBar } from "./PagesMeta";
 import { useCopyingFiles } from "@/hooks/useCopyingFiles";
@@ -310,18 +310,9 @@ export default function MediaView({ c, media, onSend, onAddToSetlist = null, onA
             const { file_url, codec } = await uploadFile(file);
             const duration = m.type === "video" || m.type === "audio" ? await lengthOf(file_url) : 0;
             const patch = locatedPatch(m, { file_url, codec, duration });
-            const linked = syncedSongsForMedia(m, songs);
-            if (!linked.length) await keryx.entities.Media.update(m.id, patch);
-            else {
-                // Read again after the copy (it may take minutes): a row written
-                // meanwhile (the star, a still, another computer) refused the new file.
-                const [row, ...tied] = await Promise.all([keryx.entities.Media.get(m.id), ...linked.map((song) => keryx.entities.Song.get(song.id))]);
-                await keryx.entities.Media.saveTimeline([
-                    { entity: "Media", id: m.id, stamp: row.updated_date, patch },
-                    ...tied.filter((song) => song.audio_url === m.file_url).map((song) => ({ entity: "Song", id: song.id, stamp: song.updated_date, patch: { audio_url: file_url } })),
-                ]);
-            }
-            c.say(`${m.title}: arquivo encontrado.`);
+            // The songs, avisos, themes, cultos… that name the lost file follow it.
+            const { moved } = await keryx.entities.Media.relocate(m.id, patch, { from: m.file_url, to: file_url });
+            c.say(locatedSay(m.title, moved));
         } catch (err) { fail(err); }
     };
     // A file's length, read once from the file itself when the row has none.

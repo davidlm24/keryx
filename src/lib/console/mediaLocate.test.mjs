@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { locatedPatch } from "./mediaLocate.js";
+import { locatedPatch, locatedSay } from "./mediaLocate.js";
 import { needsPages, presentationBlock } from "../presentation.js";
 
 const NEW = "http://127.0.0.1:7700/media/novo.pdf";
@@ -24,4 +24,14 @@ test("Localizar… on a video or an audio: the new file's codec and length, neve
     assert.ok(!("duration" in locatedPatch(video, { file_url: "http://x/b.mp4", duration: 0 })));
     const image = locatedPatch({ id: "m3", type: "image", file_url: "http://x/a.png" }, { file_url: "http://x/b.png" });
     assert.ok(!("pages" in image) && !("duration" in image));
+});
+
+test("the toast of Localizar… says what else had the file (DEZ-378)", () => {
+    assert.equal(locatedSay("Campanha", {}), "Campanha: arquivo encontrado.");
+    assert.equal(locatedSay("Campanha", { Media: 1, BackgroundPref: 1 }), "Campanha: arquivo encontrado.", "the same picture's own rows");
+    assert.equal(locatedSay("Campanha", { CommunicationVideo: 1 }), "Campanha: arquivo encontrado. Trocado também em 1 aviso.");
+    assert.equal(locatedSay("Campanha", { ProjectionTheme: 2, CommunicationVideo: 1, Service: 1 }), "Campanha: arquivo encontrado. Trocado também em 1 aviso, 2 temas e 1 culto.");
+    assert.equal(locatedSay("Campanha", { User: 1 }), "Campanha: arquivo encontrado. Trocado também nas Configurações.");
+    assert.equal(locatedSay("Campanha", { User: 1, Song: 1, ServiceTemplate: 1 }), "Campanha: arquivo encontrado. Trocado também em 1 música, 1 modelo de culto e nas Configurações.");
+    assert.equal(locatedSay("", {}), "Arquivo: arquivo encontrado.");
 });

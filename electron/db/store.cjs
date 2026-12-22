@@ -16,6 +16,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM } = require("./syncScope.cjs");
 const { NEVER, newer, versionOf, advance, lineVersions, sentVersions, mergeRow } = require("./fieldVersions.cjs");
 const { dbProblem } = require("./dbErrors.cjs");
+const { fileOf, relocated } = require("./relocate.cjs");
 
 // Deletes of synced entities leave a mark (entity, id, when) so the delete can
 // travel to the church's other computers instead of the row coming back from
@@ -626,6 +627,31 @@ function createStore({ file, schema, log = console.warn }) {
             }));
             emit(events);
             return events.map(({ entity, data }) => ({ entity, data }));
+        },
+        // Localizar…: the Mídia row's `patch`, and `from` changed to `to` in every row that names it (relocate.cjs),
+        // together. -> { row, moved: { <entity>: rows } }, that row not counted.
+        relocate(entity, def, [id, patch, { from, to } = {}]) {
+            if (entity !== "Media") throw new StoreError("Edição inválida.", 400);
+            // Never an empty name: it is in every row.
+            const file = fileOf(to) && fileOf(from);
+            const moved = {};
+            const events = transaction(() => {
+                const out = [event(entity, "update", edit(entity, def, id, patch))];
+                for (const kind of file ? [...SYNC_ENTITIES, "OutputPref", "ScreenLayout"].sort() : []) {
+                    const target = entityDef(kind);
+                    const texts = Object.entries(target.columns).filter(([k, c]) => (c.type === "text" || c.type === "json") && !SYSTEM_FIELDS.has(k)).map(([k]) => `instr(${quote(k)}, ?1)`);
+                    if (!texts.length) continue;
+                    for (const found of prepare(`SELECT * FROM ${quote(target.table)} WHERE ${texts.join(" OR ")}`).all(file)) {
+                        const change = relocated(kind, decodeRow(target, found), file, to);
+                        if (!change) continue;
+                        out.push(event(kind, "update", edit(kind, target, found.id, change)));
+                        if (kind !== entity || found.id !== id) moved[kind] = (moved[kind] || 0) + 1;
+                    }
+                }
+                return out;
+            });
+            emit(events);
+            return { row: getRow(def, id), moved };
         },
         bulkUpdate(entity, def, [rows]) {
             if (!Array.isArray(rows)) throw new StoreError("bulkUpdate precisa de uma lista.", 400);
