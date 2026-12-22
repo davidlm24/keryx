@@ -178,3 +178,73 @@ test("a slide saved with its part's name in the text opens and saves without it 
     assert.equal(patch.lyrics, "Santo\n\n[Segunda Parte]\nOutra linha nova");
     assert.deepEqual(patch.slides.map((x) => [x.text, x.label || "", Boolean(x.is_chorus)]), [["Santo", "", false], ["Outra linha nova", "Segunda Parte", false]]);
 });
+
+// Saved by 0.2.38: a part's name with no blank line above it did not cut the
+// stanza, and was a row of the slide.
+const QUAO = "Quao grande e o meu Deus\nCantarei quao grande\n[Refrão]\nE todos hao de ver\nQuao grande e o meu Deus\n\nCom esplendor de um rei\nEm majestade e luz\n[Ponte]\nO mundo se alegra\n\nTrevas vem fugir";
+const quao = (extra = {}) => ({
+    lyrics: QUAO, lines_per_slide: 0, line_starts: [],
+    slides: [
+        { text: "Quao grande e o meu Deus\nCantarei quao grande\n[Refrão]\nE todos hao de ver\nQuao grande e o meu Deus" },
+        { text: "Com esplendor de um rei\nEm majestade e luz\n[Ponte]\nO mundo se alegra" },
+        { text: "Trevas vem fugir" },
+    ],
+    ...extra,
+});
+
+test("a song saved when a name inside a stanza did not cut it: every slide opens, as before", () => {
+    assert.equal(slideToEdit(quao(), 0).text, QUAO.split("\n\n")[0]);
+    assert.equal(slideToEdit(quao(), 1).text, QUAO.split("\n\n")[1]);
+    assert.equal(slideToEdit(quao(), 2).text, "Trevas vem fugir");
+    // Made apart from the lyrics is still refused.
+    const apart = quao();
+    apart.slides[1] = { text: "Com esplendor de um rei\nEm majestade e luz" };
+    apart.slides.splice(2, 0, { text: "O mundo se alegra\nTrevas vem fugir" });
+    assert.equal(slideToEdit(apart, 0).refused, "mismatch");
+});
+
+test("editing one of its slides leaves the others as the screens have them; the name cuts the one edited", () => {
+    // The marks by the rows it had, the names' own among them.
+    const s = quao({ line_starts: [1, 2, null, 4, 5, 10, 11, null, 13, 20] });
+    s.slides = timed(s.slides, s.line_starts);
+    const last = editSlide(s, 2, "Trevas vão fugir").patch;
+    assert.deepEqual(last.slides.map((x) => [x.text.split("\n").length, x.start]), [[4, 1], [3, 10], [1, 20]]);
+    assert.ok(!last.slides.some((x) => x.text.includes("[")));
+    assert.deepEqual(last.line_starts, [1, 2, 4, 5, 10, 11, 13, 20]);
+    assert.ok(last.lyrics.endsWith("Trevas vão fugir"));
+    // The one edited is read again: its part is a slide of its own.
+    const first = editSlide(s, 0, slideToEdit(s, 0).text.replace("Cantarei", "Eu cantarei")).patch;
+    assert.deepEqual(first.slides.map((x) => [x.text, x.label || "", x.start]), [
+        ["Quao grande e o meu Deus\nEu cantarei quao grande", "", 1],
+        ["E todos hao de ver\nQuao grande e o meu Deus", "Refrão", 4],
+        ["Com esplendor de um rei\nEm majestade e luz\nO mundo se alegra", "", 10],
+        ["Trevas vem fugir", "", 20],
+    ]);
+    // Now one stanza is cut and another is not: each slide still opens and saves.
+    const mixed = { ...s, ...first };
+    assert.deepEqual([0, 1, 2, 3].map((i) => slideToEdit(mixed, i).refused), [undefined, undefined, undefined, undefined]);
+    const again = editSlide(mixed, 3, "Trevas vão fugir").patch;
+    assert.deepEqual(again.slides.map((x) => x.start), [1, 4, 10, 20]);
+    assert.equal(again.slides[2].text, first.slides[2].text);
+});
+
+test("the same with 2 linhas, where the name counted as one of the two, and with a part with no lyrics under the stanza", () => {
+    const lyrics = "A\nB\n[Refrão]\nC\nD\n[Solo]\n\nE\nF";
+    const s = {
+        lyrics, lines_per_slide: 2,
+        slides: [{ text: "A\nB", start: 1 }, { text: "[Refrão]\nC", start: 3 }, { text: "D\n[Solo]", start: 5 }, { text: "E\nF", start: 9 }],
+        line_starts: [1, 2, null, 3, 5, null, 9, 10],
+    };
+    assert.deepEqual([0, 1, 2, 3].map((i) => slideToEdit(s, i).text), ["A\nB", "C", "D", "E\nF"]);
+    const other = editSlide(s, 3, "E\nF de novo").patch;
+    assert.deepEqual(other.slides.map((x) => [x.text, x.start]), [["A\nB", 1], ["C", 3], ["D", 5], ["E\nF de novo", 9]]);
+    // Its own stanza is cut again, every line with its own time.
+    const own = editSlide(s, 0, "A nova\nB").patch;
+    assert.deepEqual(own.slides.map((x) => [x.text, x.label || "", x.start]), [["A nova\nB", "", 1], ["C\nD", "Refrão", 3], ["", "Solo", undefined], ["E\nF", "", 9]]);
+    assert.deepEqual(own.line_starts, [1, 2, 3, 5, null, 9, 10]);
+    assert.deepEqual([0, 1, 3].map((i) => slideToEdit({ ...s, ...own }, i).refused), [undefined, undefined, undefined]);
+    // With 1 linha a name at a stanza's end was a slide of its own, and is none today.
+    const one = { lyrics: "A\n[Refrão]\n\nB", lines_per_slide: 1, slides: [{ text: "A" }, { text: "[Refrão]" }, { text: "B" }] };
+    assert.deepEqual([0, 1, 2].map((i) => slideToEdit(one, i).text ?? slideToEdit(one, i).refused), ["A", "nolyrics", "B"]);
+    assert.deepEqual(editSlide(one, 2, "B nova").patch.slides.map((x) => x.text), ["A", "", "B nova"]);
+});

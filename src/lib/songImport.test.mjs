@@ -458,3 +458,11 @@ test("a playback that is not on this computer does not come with the song", () =
         assert.equal(playbackHere(row, () => false), row);
     }
 });
+
+test("an old save with a name inside a stanza and no chorded twins still gives the Palco its chords", () => {
+    const lyrics = "[G]Quao grande\n[D]Cantarei\n[Refrão]\n[Em]E todos\n\n[C]Com esplendor";
+    const slides = [{ text: "Quao grande\nCantarei\n[Refrão]\nE todos" }, { text: "Com esplendor" }];
+    const air = songSlidesFor({ lyrics, slides });
+    assert.deepEqual(air.slides.map((s) => s.text), ["Quao grande\nCantarei\nE todos", "Com esplendor"]);
+    assert.deepEqual(air.chordedSlides, ["[G]Quao grande\n[D]Cantarei\n[Em]E todos", "[C]Com esplendor"]);
+});

@@ -6,7 +6,7 @@
 // the song editor does, and keeps the marks of every other slide on their
 // lines (spliceMarks). Pure; the console writes the patch (Song.update) and
 // runs songSaved. Console only.
-import { slidesFromLyrics, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
+import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { withoutPartRows } from "../songParts.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
@@ -40,6 +40,30 @@ export function timedSlides(base, starts, { followMode, secs = [], total = null 
 
 const sameText = (a, b) => a.length === b.length && a.every((s, i) => String(s.text || "") === String(b[i]?.text || ""));
 
+// Which of the saved slides are each stanza's, for a song some stanza of
+// which is still cut as before a part's name inside it cut it too
+// (slidesBefore: right, only not saved again since). -> [{ from, to, now }]
+// (now: how many slides it makes today), or null when the slides were made
+// apart from the lyrics.
+const said = (s) => String(s?.text || "") || `[${s?.label || ""}]`;
+function stanzasOf(saved, lyrics, lines) {
+    const texts = lyrics.split(/\n\s*\n/);
+    // The two cuts of a stanza may begin alike (a name at its end was a slide
+    // of its own with 1 linha): the one the rest agrees with.
+    const walk = (k, from) => {
+        if (k === texts.length) return from === saved.length ? [] : null;
+        const [now, before] = [slidesFromLyrics, slidesBefore].map((split) => split(texts[k], { lines }));
+        for (const cut of [now, before]) {
+            if (!cut.every((s, i) => said(s) === said(saved[from + i]))) continue;
+            const rest = walk(k + 1, from + cut.length);
+            if (rest) return [{ from, to: from + cut.length, now: now.length }, ...rest];
+            if (now.length === before.length) return null; // the other one would leave the same rest
+        }
+        return null;
+    };
+    return walk(0, 0);
+}
+
 // What the box opens with for slide `index`: { text, label } or { refused }
 // — "nolyrics" (a part with no lyrics, a [Ministração]) or "mismatch" (the
 // saved slides were made apart from the lyrics: only the editor can say
@@ -53,7 +77,7 @@ export function slideToEdit(row, index) {
     const slide = saved[index];
     if (!slide) return { refused: "mismatch" };
     if (!String(slide.text || "").trim()) return { refused: "nolyrics" };
-    if (!sameText(saved, fresh)) return { refused: "mismatch" };
+    if (!sameText(saved, fresh) && !stanzasOf(saved, lyrics, lines)) return { refused: "mismatch" };
     const span = slideSpan(lyrics, saved, index);
     if (!span) return { refused: "mismatch" };
     return { text: lyrics.slice(span[0], span[1]), label: slide.label || "", span };
@@ -89,13 +113,28 @@ export function editSlide(row, index, text) {
     const lines = linesLimit(song.lines_per_slide);
     const saved = (song.slides || []).length ? song.slides : slidesFromLyrics(lyrics, { lines, chorded: true });
     const newLyrics = lyricsWith(lyrics, saved, index, open.span, next, lines);
-    const base = slidesFromLyrics(newLyrics, { lines, chorded: true });
-    // The marks: by line (line_starts), else the per-slide ones.
+    let base = slidesFromLyrics(newLyrics, { lines, chorded: true });
+    // Another stanza still cut as before stays so: it may be the one on the
+    // screens, and only this slide was edited.
+    const stanzas = sameText(saved, slidesFromLyrics(lyrics, { lines })) ? null : stanzasOf(saved, lyrics, lines);
+    if (stanzas) {
+        const at = stanzas.findIndex((s) => index < s.to);
+        const today = (list) => list.reduce((n, s) => n + s.now, 0);
+        const own = base.slice(today(stanzas.slice(0, at)), base.length - today(stanzas.slice(at + 1)));
+        const kept = saved.map(({ duration: _d, ...s }) => s);
+        base = [...kept.slice(0, stanzas[at].from), ...own, ...kept.slice(stanzas[at].to)];
+    }
+    // The marks: by line (line_starts), else the per-slide ones. The rows
+    // after the slide keep theirs, as far as they are the same rows (its
+    // stanza, cut again, may gain a part with no lyrics at its end).
     const total = lineCount(saved);
     const had = fitMarks(savedMarks(song.slides, song.line_starts), total);
-    const oldRows = String(saved[index].text || "").split("\n").length;
-    const newRows = oldRows + lineCount(base) - total;
-    const splice = (byLine) => spliceMarks(byLine, slideFirstLines(saved)[index], oldRows, Math.max(0, newRows));
+    const first = slideFirstLines(saved)[index];
+    const [was, now] = [saved, base].map((list) => list.flatMap((s) => String(s.text || "").split("\n")));
+    const most = total - first - String(saved[index].text || "").split("\n").length;
+    let after = 0;
+    while (after < most && was[total - 1 - after] === now[now.length - 1 - after]) after += 1;
+    const splice = (byLine) => spliceMarks(byLine, first, total - first - after, Math.max(0, now.length - first - after));
     const lineStarts = splice(had);
     const marked = lineStarts.some(isMark);
     const followMode = song.follow_mode === "time" ? "time" : "";
