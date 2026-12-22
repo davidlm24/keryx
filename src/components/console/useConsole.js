@@ -15,8 +15,10 @@ import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeF
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
-import { movedUnder } from "@/lib/console/airActions";
+import { coveredStep, stepArgs } from "@/lib/console/airActions";
+import { slideJump } from "@/lib/console/slideJump";
 import { withManualIntro } from "@/lib/console/content";
+import { HAND, noteOpened, noteStayed, STAYS_MS } from "@/lib/console/errorExit";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { awakeLook } from "@/lib/console/awake";
 import { videoLeaves, videoLeftSay } from "@/lib/console/videoSound";
@@ -50,13 +52,12 @@ import { noPlaybackSay } from "@/lib/console/songStage";
 // goes through callOp.
 // The theme in use, on this computer (localStorage, like the arrangement).
 export const THEME_IN_USE_KEY = "keryx.themeInUse";
-// The Prévia's stage, for a reload of this window (useConsole).
-const PREV_KEY = "keryx.console.prev";
+// The Prévia's stage, for a reload of this window (useConsole; both keys are errorExit.js's).
+const [PREV_KEY, LAST_KEY] = HAND;
 const readPrev = () => { try { const s = JSON.parse(sessionStorage.getItem(PREV_KEY) || "null"); return s && typeof s === "object" ? s : null; } catch { return null; } };
 const writePrev = (stage, key = PREV_KEY) => { try { if (stage) sessionStorage.setItem(key, JSON.stringify(stage)); else sessionStorage.removeItem(key); } catch { /* not remembered */ } };
 // The item the Slides column keeps after Esc (src/lib/console/lastOnAir.js),
-// kept for a reload like the Prévia.
-const LAST_KEY = "keryx.console.last";
+// kept for a reload like the Prévia (LAST_KEY).
 const readLast = () => { try { const s = JSON.parse(sessionStorage.getItem(LAST_KEY) || "null"); return s && typeof s === "object" && Array.isArray(s.slides) ? s : null; } catch { return null; } };
 // The modo treino's mark (training.js settingsMark), there while it is on: a
 // page that opens again with it lost a training (DEZ-358).
@@ -207,15 +208,25 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
+        // Under an aviso, a timer or a video nobody would see it move.
+        const covered = coveredStep(live, projPref);
+        if (covered) { say(covered); return; }
         // `of`: this item, never one that went on air meanwhile (DEZ-412).
-        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt })
-            .then((now) => { const under = movedUnder(live, now); if (under) say(under); }, () => {});
-    }, [live, locked, callOp, say]);
+        callOp(d > 0 ? "content.next" : "content.prev", stepArgs(live, live.content.startedAt)).catch(() => {});
+    }, [live, locked, callOp, say, projPref]);
 
     const goTo = useCallback((index) => {
         if (locked) { say(LOCKED_SAY); return Promise.resolve(); }
         return callOp("content.goTo", { index, of: live?.content?.startedAt }).catch(() => {});
     }, [live, locked, callOp, say]);
+
+    // 1 to 9 and R (keys.js slideKey): on the song on air, refused as the arrows are.
+    const jumpTo = useCallback((to) => {
+        const at = slideJump(live?.content, to);
+        if (!at) return;
+        const no = locked ? LOCKED_SAY : coveredStep(live, projPref) || at.say;
+        if (no) say(no); else goTo(at.index);
+    }, [live, locked, goTo, say, projPref]);
 
     // Tela preta / Mostrar logo: emergency actions, they work locked too.
     const toggleScreen = useCallback((which) => {
@@ -227,7 +238,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen, clearText };
 }
 
 export function useConsole() {
@@ -237,8 +248,10 @@ export function useConsole() {
     // monitors' ScreenRenderer); a one-off read is keryx.live.now().
     const live = useLiveState();
     // The Prévia survives the console's reload after a crash (sessionStorage
-    // lives as long as this window: a reopened KERYX starts empty).
-    const [prev, setPrevState] = useState(readPrev);
+    // lives as long as this window: a reopened KERYX starts empty), but not
+    // two falls in a row soon after opening (errorExit.js).
+    const [prev, setPrevState] = useState(() => { noteOpened(); return readPrev(); });
+    useEffect(() => { const t = setTimeout(noteStayed, STAYS_MS); return () => clearTimeout(t); }, []);
     useEffect(() => { writePrev(prev); }, [prev]);
     // The item a "slide no ar" took the Prévia from (audit 2026-11-26,
     // UX-002): jumping to the chorus of the song on air (a click or double
@@ -291,7 +304,7 @@ export function useConsole() {
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
-    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
+    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
     // The player's music waits while an aviso plays its own.
     useNoticeMusic(live, liveOps);
 
@@ -641,5 +654,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

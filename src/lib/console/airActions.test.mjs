@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, movedUnder, alertCovered } from "./airActions.js";
+import { AIR_ACTIONS, airTip, airDoes, airShortcut, END_GOES, END_STAYS, endTip, coveredStep, stepArgs, alertCovered } from "./airActions.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { soundPlan } from "../soundPlan.js";
+import { normalizePref } from "../outputPrefs.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -98,38 +99,53 @@ test("the words: a tooltip with the key, a menu's line, the shortcut list", () =
     for (const a of Object.values(AIR_ACTIONS)) assert.ok(a.does.length <= 90, `${a.label}: a tooltip is one line`);
 });
 
-// UX-012: with a video over the song the arrows still walk it, and the song
-// came back two slides ahead with nothing said. What the arrows do under a
-// video is the owner's to change; here the console says it.
-test("a slide moved under something says so, by what covers it", () => {
+// UX-012 (owner 2026-12-22, mark 32 = A): with something over the slides the
+// arrows stop, and this is what the console and the phone say. The live state
+// refuses the step itself (walkable), so what is said and what holds agree.
+test("the arrows under something: what is over the slides, and what to take off", () => {
     const song = ["content.show", { kind: "lyrics", slides: [{ text: "um" }, { text: "dois" }] }];
-    const step = (before, op = "content.next") => movedUnder(before, applyOp(before, op, {}, T0 + 20));
-    const said = (...ops) => step(run([song, ...ops]));
-    assert.equal(said(), "", "on the screens: nothing to say");
-    assert.equal(said(["media.show", { kind: "video", url: "keryx-media://v.mp4" }]), "O slide mudou por baixo: o vídeo está por cima.");
-    assert.equal(said(["media.show", { kind: "youtube", url: "https://youtu.be/x" }]), "O slide mudou por baixo: o vídeo está por cima.");
-    assert.equal(said(["media.show", { kind: "image", url: "keryx-media://a.png" }]), "O slide mudou por baixo: a imagem está por cima.");
-    assert.equal(said(["tool.show", { mode: "timer", durationMs: 60000 }]), "O slide mudou por baixo: o timer está por cima.");
-    assert.equal(said(["tool.show", { mode: "clock" }]), "O slide mudou por baixo: o relógio está por cima.");
-    assert.equal(said(["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }]), "O slide mudou por baixo: o aviso está por cima.");
-    // Tela preta and Logo are the operator's own cover: nothing to say.
-    assert.equal(said(["screen.set", { mode: "black" }]), "");
-    // The video channel (a song with its own clip) does not cover the lyrics.
-    assert.equal(said(["video.show", { kind: "video", url: "keryx-media://v.mp4" }]), "");
-    // One sent there after the song does (a YouTube link always goes there).
-    assert.equal(said(["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5]), "O slide mudou por baixo: o vídeo está por cima.");
-    // Or already there when these lyrics were sent: it goes on over them (underClipSay).
-    assert.equal(step(run([["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 - 5], song])), "O slide mudou por baixo: o vídeo está por cima.");
-    // At the last slide, or the first, nothing moved: nothing is said.
-    const video = ["media.show", { kind: "video", url: "keryx-media://v.mp4" }];
-    assert.equal(step(run([song, video]), "content.prev"), "", "← on the first slide");
-    assert.equal(step(run([song, ["content.goTo", { index: 1 }], video])), "", "→ on the last slide");
-    assert.notEqual(step(run([song, ["content.goTo", { index: 1 }], video]), "content.prev"), "");
-    assert.equal(movedUnder(null, null), "");
-    // Another item went on air before the step got there: it moved nothing (content.next's `of`).
-    const before = run([song, ["content.goTo", { index: 1 }], video]);
-    const other = applyOp(applyOp(before, ...song, T0 + 30), ...video, T0 + 31);
-    const after = applyOp(other, "content.next", { of: before.content.startedAt }, T0 + 40);
-    assert.equal(after, other, "the step was for the item before");
-    assert.equal(movedUnder(before, after), "", "the other item's slide is not this one moved");
+    const refused = (s) => { try { applyOp(s, "content.next", {}, T0 + 20); return false; } catch { return true; } };
+    const said = (...ops) => { const s = run(ops); const say = coveredStep(s); assert.equal(Boolean(say), refused(s), JSON.stringify(ops)); return say; };
+    const over = (...op) => said(song, op);
+    assert.equal(over("communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }), "O aviso está por cima. Tire o aviso para passar os slides.");
+    assert.equal(over("media.show", { kind: "video", url: "keryx-media://v.mp4" }), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    assert.equal(over("media.show", { kind: "youtube", url: "https://youtu.be/x" }), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    assert.equal(over("media.show", { kind: "image", url: "keryx-media://a.png" }), "A imagem está por cima. Tire a imagem para passar os slides.");
+    assert.equal(over("tool.show", { mode: "timer", durationMs: 60000 }), "O timer está por cima. Tire o timer para passar os slides.");
+    assert.equal(over("tool.show", { mode: "clock" }), "O relógio está por cima. Tire o relógio para passar os slides.");
+    assert.equal(over("tool.show", { mode: "stopwatch" }), "O cronômetro está por cima. Tire o cronômetro para passar os slides.");
+    // A YouTube link always goes to the video channel, sent after the song or already there.
+    assert.equal(over("video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    assert.equal(said(["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 - 5], song), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    // Nothing over them: the song alone, with its own clip, under Tela preta or the Logo.
+    assert.equal(said(song), "");
+    assert.equal(over("video.show", { kind: "video", url: "keryx-media://v.mp4" }), "");
+    for (const mode of ["black", "logo"]) assert.equal(over("screen.set", { mode }), "");
+    assert.equal(coveredStep(null), "");
+    assert.equal(coveredStep(run([["tool.show", { mode: "clock" }]])), "", "no slides under it");
+});
+
+// The premise of the refusal is that nobody sees the slides: with the Projeção
+// set to leave the videos to the Vídeo screens, the church reads the song there
+// while a clip plays, and the arrows are the band's.
+test("what the Projeção does not receive covers no slide there: the arrows walk", () => {
+    const pref = (kinds) => normalizePref({ screen_path: "/Projection", content_rule: { kinds, top: { alert: true, logo: true }, empty: "wall" } });
+    const song = ["content.show", { kind: "lyrics", slides: [{ text: "um" }, { text: "dois" }, { text: "três" }] }];
+    const clip = run([song, ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5]]);
+    const letters = pref(["lyrics", "bible", "text"]);
+    assert.equal(coveredStep(clip, letters), "");
+    assert.equal(coveredStep(clip, pref(["lyrics", "youtube"])), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    assert.equal(coveredStep(clip, normalizePref(null)), "O vídeo está por cima. Tire o vídeo para passar os slides.", "no settings: it receives all");
+    // The step goes with what tells the live state so, there and back.
+    const args = stepArgs(clip, clip.content.startedAt);
+    const two = applyOp(clip, "content.next", args, T0 + 20);
+    assert.equal(two.content.index, 1);
+    assert.equal(applyOp(two, "content.prev", args, T0 + 21).content.index, 0);
+    // An aviso the Projeção does receive, over a clip it does not: the aviso is said.
+    const both = applyOp(clip, "communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }, T0 + 9);
+    assert.equal(coveredStep(both, pref(["lyrics", "notice"])), "O aviso está por cima. Tire o aviso para passar os slides.");
+    // No lyrics on the Projeção (they are on another screen): what is over them there.
+    assert.equal(coveredStep(clip, pref(["youtube"])), "O vídeo está por cima. Tire o vídeo para passar os slides.");
+    // Nothing over it: the args are what they always were.
+    assert.deepEqual([stepArgs(run([song]), T0), stepArgs(run([song]))], [{ of: T0 }, undefined]);
 });

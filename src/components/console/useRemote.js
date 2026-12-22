@@ -6,6 +6,7 @@ import { LOCKED_SAY } from "@/components/console/useConsole";
 import { reportedDuration } from "@/components/console/meterStore";
 import { installedVersions } from "@/lib/bibleText";
 import { getPrefs } from "@/hooks/useUser";
+import { useOutputPref } from "@/hooks/useOutputPref";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { moveToIndex } from "@/lib/console/dropOrder";
@@ -14,13 +15,15 @@ import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPiece, material: stageFromMaterial, verses: stageFromVerses, tool: stageFromTool };
 
 // Controle remoto (a phone, electron/lan.cjs): the commands main relays
-// (`keryx:remote`, { id, action, args, v }) run through createRemoteRunner
+// (`keryx:remote`, { id, action, args, v, role, at }) run through createRemoteRunner
 // (remoteRunner.js) with the console's latest state — this render's lists
 // through a ref, what is on air from the live client itself — and each
 // answer goes back to the phone.
 export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist, alertLeft }) {
     // The KERYX version (state.app: a change reloads the phone's page).
     const app = useRef("");
+    // What the Projeção does not receive covers no slide there (coveredStep).
+    const { pref: projPref } = useOutputPref("/Projection");
     const deps = useRef(null);
     deps.current = {
         // What main holds (in training the console shows its copy): the phones
@@ -29,7 +32,7 @@ export function useRemote({ c, data, service, items, kept, rows, prefs, playerPi
         training: () => Boolean(keryx.live.training?.()),
         now: () => keryx.live.now(),
         lockedSay: LOCKED_SAY,
-        service, items, kept, rows, prefs, playerPick, alertLeft,
+        service, items, kept, rows, prefs, projPref, playerPick, alertLeft,
         songs: data.songs, media: data.media, pieces: data.pieces, materials: data.materials, themes: data.themes,
         alertPresets: data.alertPresets, timerPresets: data.timerPresets, loaded: data.loaded,
         app: () => app.current,

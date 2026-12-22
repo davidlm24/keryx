@@ -108,7 +108,7 @@ function SomBlock({ c }) {
                 <SoundOutRow c={c} />
                 <FormRow k="Título do YouTube">
                     <Switch on={prefs.youtube_hide_title} onChange={(on) => save({ youtube_hide_title: on }, on ? "A faixa de título do YouTube fica escondida." : "O YouTube volta a mostrar o título sobre o vídeo.")} label="Esconder o título que o YouTube põe sobre o vídeo" />
-                    <span className="kx-meta">a faixa que o YouTube põe sobre o vídeo, em todas as telas</span>
+                    <span className="kx-meta">a faixa que o YouTube põe sobre o vídeo, em todas as telas · da igreja</span>
                 </FormRow>
                 <YouTubeToolsRow c={c} />
             </div>

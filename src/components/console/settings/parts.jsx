@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useLay
 import { RowLabel } from "../kx";
 import Icon from "../Icon";
 import { GROUPS_KEY, loadGroups, saveGroups, isOpen as groupIsOpen, setOpen as groupSetOpen } from "@/lib/console/cfgGroups";
+import { GROUP_SCOPE, SCOPE_LABEL, SCOPE_TIP } from "@/lib/console/settings";
 
 // Small pieces shared by the Configurações sections (console design system).
 
@@ -158,6 +159,13 @@ export function useCfgGroup(id, defaultOpen = true) {
     return [open, set];
 }
 
+// Whose settings these are, beside a section's title or at the right end of a
+// group's header (GROUP_SCOPE; owner 2026-12-22, mark 10 = A): nothing for a
+// page that mixes.
+export function ScopeTag({ scope }) {
+    return SCOPE_LABEL[scope] ? <span className="cfg-scope" title={SCOPE_TIP[scope]}>{SCOPE_LABEL[scope]}</span> : null;
+}
+
 // A group of rows that opens and closes (Configurações, the editors; the
 // owner's "Nem tudo precisa colapsar": a page's first area is a plain
 // heading, `fold={false}`, same look, no chevron, never folds). The header
@@ -201,7 +209,7 @@ export function CfgGroup({ id, k, title = k, summary = "", actions = null, defau
                     <CfgKey k={k} className="cfg-group-t kx-group-t"><span className="kx-section">{title}</span></CfgKey>
                 )}
                 {showSummary ? <span id={sumId} className="kx-meta cfg-group-s kx-group-s">{summary}</span> : null}
-                {actions ? <span className="cfg-group-acts kx-group-acts">{actions}</span> : null}
+                {actions || GROUP_SCOPE[id] ? <span className="cfg-group-acts kx-group-acts"><ScopeTag scope={GROUP_SCOPE[id]} />{actions}</span> : null}
             </h3>
             <div id={bodyId} ref={body} className="cfg-group-b kx-group-b" inert={shown ? undefined : ""}>
                 <div className="cfg-group-in kx-group-in">{children}</div>

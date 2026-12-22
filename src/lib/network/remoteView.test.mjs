@@ -321,7 +321,7 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
         const bar = nowBarInfo(live);
         assert.equal(bar.now, title, "the dock names what the church sees, as the header");
         assert.equal(bar.next, "Por baixo: Tu és digno / de toda honra");
-        assert.equal(bar.arrows, true, "the slides still move under it");
+        assert.equal(bar.arrows, true, "a tap is refused with what is over them (coveredStep)");
         const p = pulpitView(live);
         assert.equal(p.tone, "covered");
         assert.equal(p.covered, `${word} nas telas`);
@@ -339,6 +339,23 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
     assert.equal(coverOf(under), "Vídeo");
     // Nothing with slides under it: nothing is covered.
     assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
+});
+
+test("the text hidden in Camadas: the phone, the Púlpito and the Equipe say it, never the slide as on air (297)", () => {
+    const hidden = applyOp(song(), "layers.hide", { layer: "content" }, T + 1);
+    const h = airHeader(hidden, { now: T + 102_000 });
+    assert.deepEqual([h.tone, h.title, h.pos, h.since], ["amber", "Texto oculto", "", ""], "as Tela preta");
+    assert.deepEqual(h.chips.map((c) => c.key), ["content"], "what is on air can still be taken off");
+    const bar = nowBarInfo(hidden);
+    assert.deepEqual([bar.now, bar.next, bar.arrows], ["Texto oculto", "Por baixo: Tu és digno / de toda honra", true]);
+    assert.equal(coverOf(hidden), "Texto oculto");
+    const p = pulpitView(hidden);
+    assert.deepEqual([p.tone, p.covered, p.text, p.arrows], ["covered", "Texto oculto nas telas", "Tu és digno\nde toda honra", true]);
+    assert.equal(teamStrip(hidden).text, "No ar · Texto oculto");
+    // A clip or a timer over it is what the church sees.
+    assert.equal(coverOf(applyOp(hidden, "tool.show", { mode: "timer", durationMs: 300000 }, T + 2)), "Timer");
+    assert.equal(airHeader(applyOp(hidden, "video.show", { kind: "video", url: "http://x/v.mp4", title: "Clipe" }, T + 2)).title, "Clipe");
+    assert.equal(coverOf(applyOp(hidden, "layers.show", { layer: "content" }, T + 2)), "");
 });
 
 test("every page that marks the slides on air asks what covers them: the Biblioteca's song and the Bíblia's verse too (DEZ-289)", () => {

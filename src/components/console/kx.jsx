@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Icon from "./Icon";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import { tabStep, tabStop } from "@/lib/console/tablist";
 import { SELECT_MANY, selectionCount } from "@/lib/console/multiSelect";
 import { unsaved } from "@/lib/console/unsaved";
 import { typedNumber, fieldText, leftNumber } from "@/lib/console/numberField";
+import { PanelBoundary } from "@/lib/console/panelBoundary";
 export { tabStop } from "@/lib/console/tablist";
 
 // The kx- components of docs/design-system/components/bundle.css as React
@@ -274,6 +276,17 @@ export function NumBox({ value, onChange, min, max, step = 1, unit = "", label, 
     );
 }
 
+// The number being typed in a NumBox counts now: for what is done without
+// leaving the field (Ctrl+S; a press on a canvas, which keeps the focus where
+// it is), that would go on with the number from before. `keep`: the field
+// has the focus again after (Ctrl+S: without it the next ↑ moved the element).
+export function settleNumBox({ keep = false } = {}) {
+    const el = document.activeElement;
+    if (!el?.closest?.(".kx-num")) return;
+    flushSync(() => el.blur());
+    if (keep) el.focus({ preventScroll: true });
+}
+
 // A plain number field (no − and +) that can be emptied to type another
 // number (src/lib/console/numberField.js, DEZ-435). onChange gets numbers
 // only, within [min, max], as they are typed; left empty, the one it had.
@@ -530,7 +543,7 @@ export function Monitor({ state, caption, cap, noCap = false, live, now, logoUrl
                 <div className="kx-mon-cap"><span className="kx-section">{caption}</span>{right}</div>
             )}
             <div className="kx-mon-screen">
-                {live && <ScreenRenderer state={live} now={now} logoUrl={logoUrl} preview motion={motion} />}
+                {live && <PanelGuard name="um monitor" resetOn={[live]}><ScreenRenderer state={live} now={now} logoUrl={logoUrl} preview motion={motion} /></PanelGuard>}
                 {children}
             </div>
         </div>
@@ -628,6 +641,25 @@ export function Empty({ icon, title, children }) {
             {children && <span>{children}</span>}
         </div>
     );
+}
+
+// What a place of the console shows after an error while drawing (owner
+// 2026-12-22, audit of December, mark 2 = A): the error stays there, the rest
+// of the console and the screens go on. `frame(body)`: what stays around it
+// (a dock module's panel with its name, a page's bar); a monitor has none.
+// panelBoundary.js has the rules.
+export function PanelGuard({ name, resetOn, onFail, frame, children }) {
+    const failed = (retry) => {
+        const body = (
+            <div className="kx-empty panel-fail" role="alert" onDoubleClick={(e) => e.stopPropagation()}>
+                <span className="kx-empty-t">Este painel falhou</span>
+                <span>O resto do console e as telas continuam.</span>
+                <Btn small kind="outline" onClick={retry}>Tentar de novo</Btn>
+            </div>
+        );
+        return frame ? frame(body) : body;
+    };
+    return <PanelBoundary name={name} resetOn={resetOn} onFail={onFail} fallback={failed}>{children}</PanelBoundary>;
 }
 
 // One item of a menu (Menu.jsx MenuList draws them; a few popovers that

@@ -97,16 +97,22 @@ export const total = (seconds) => {
     return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? two(m % 60) : ""}`;
 };
 
-// The service's start in seconds after midnight (startTime, the legacy
-// "time" field, else 19:00).
-export const startOf = (service) => 60 * (minutesOf(service?.startTime) ?? minutesOf(service?.time) ?? 19 * 60);
+// The service's start in seconds after midnight (startTime, else the legacy
+// "time" field); null with no time chosen: none is invented.
+export const startOf = (service) => {
+    const m = minutesOf(service?.startTime) ?? minutesOf(service?.time);
+    return m === null ? null : 60 * m;
+};
 
 // -> { rows: [{ item, at, section }], sections: { [index]: { count, seconds } },
 //      count, seconds, ends }
-// Disabled items keep their place but take no time.
-export function plan(service, items) {
-    let t = startOf(service);
-    const start = t;
+// Disabled items keep their place but take no time. The hours (`at`, `ends`)
+// are null unless the church wants them (`forecast`: User.show_forecast) and
+// the service has a start time (owner 2026-12-22, mark 19 = A: the church
+// plans the order).
+export function plan(service, items, forecast = false) {
+    const start = forecast ? startOf(service) : null;
+    let t = 0;
     const rows = [];
     const sections = {};
     let current = null;
@@ -120,14 +126,14 @@ export function plan(service, items) {
         }
         const on = item.enabled !== false;
         const d = on ? Math.max(0, Number(item.duration) || 0) : 0;
-        rows.push({ item, at: on ? t : null, section: current });
+        rows.push({ item, at: on && start !== null ? start + t : null, section: current });
         if (on) {
             count += 1;
             if (current !== null) { sections[current].count += 1; sections[current].seconds += d; }
             t += d;
         }
     }
-    return { rows, sections, count, seconds: t - start, ends: t };
+    return { rows, sections, count, seconds: t, ends: start === null ? null : start + t };
 }
 
 // Templates and copied services keep the per-item behaviour and singer too,

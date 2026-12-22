@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Panel, Row, Field, Empty, WinBar, WinNav } from "../kx";
-import { SECTIONS, SECTION_SCOPE, SCOPE_LABEL, SCOPE_TIP, sectionOf } from "@/lib/console/settings";
+import { SECTIONS, SECTION_SCOPE, sectionOf } from "@/lib/console/settings";
 import { searchSettings, groupHits, countBySection } from "@/lib/console/settingsSearch";
 import { searchTerms, highlightParts } from "@/lib/bibleSearch";
 import { liveAction, keyHint } from "@/lib/console/keys";
 import { usePrefs } from "@/hooks/useUser";
 import { useLibrary } from "../useConsoleData";
-import { CfgFlash } from "./parts";
+import { CfgFlash, ScopeTag } from "./parts";
 import IgrejaSection from "./IgrejaSection";
 import TelasSection from "./TelasSection";
 import RedeSection from "./RedeSection";
@@ -193,7 +193,7 @@ export default function SettingsView({ c, section, setSection, onClose, escRef, 
                     </WinNav>
                     <div className="cfg">
                         <Panel title={searching ? `Resultados · ${hits.length}` : current.name} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "auto" }}
-                            actions={!searching && SCOPE_LABEL[SECTION_SCOPE[current.id]] ? <span className="cfg-scope" title={SCOPE_TIP[SECTION_SCOPE[current.id]]}>{SCOPE_LABEL[SECTION_SCOPE[current.id]]}</span> : null}>
+                            actions={searching ? null : <ScopeTag scope={SECTION_SCOPE[current.id]} />}>
                             {body}
                         </Panel>
                     </div>

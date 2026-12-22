@@ -48,6 +48,18 @@ test("two entries of one change keep a time each in Voltar ao anterior", () => {
     assert.deepEqual(s.history.map((h) => [h.title, h.at]).slice(0, 2), [["Foto", T + 100], ["Hino", T + 99]]);
 });
 
+test("the song under a video that becomes sound is not what was on air: the video is the newest", () => {
+    const VIDEO = { kind: "video", url: "keryx-media://v.mp4", title: "Vídeo" };
+    const ops = [{ op: "media.toAudio" }, { op: "tool.show", args: { mode: "clock" } }];
+    const before = start([["content.show", { title: "Hino", slides: ["a", "b"] }], ["media.show", VIDEO, T + 10]]);
+    const s = applyBatch(applyOp, applyOp(before, "content.goTo", { index: 1, auto: true }, T + 20), ops, T + 100);
+    assert.deepEqual(s.history.map((h) => [h.title, h.at]), [["Vídeo", T + 100], ["Hino", T + 1]], "once, as the video covered it");
+    assert.equal(s.history[0].at, s.audio.shownAt, "the Voltar knows its sound by it");
+    // Nothing remembered it (put back under the video): it stays in the list, after it.
+    const apart = applyBatch(applyOp, { ...before, history: [] }, ops, T + 100);
+    assert.deepEqual(apart.history.map((h) => h.title).sort(), ["Hino", "Vídeo"]);
+});
+
 test("withBatch leaves every other op to the rules", () => {
     const run = withBatch(applyOp);
     const s = run(emptyState(T), "content.show", { title: "Hino", slides: ["a"] }, T + 1);

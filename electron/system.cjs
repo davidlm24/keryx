@@ -9,7 +9,7 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { writeZip } = require("./zipWrite.cjs");
 const backup = require("./backup.cjs");
-const { biblesFile } = require("./backupBibles.cjs");
+const { biblesFile, lostWords } = require("./backupBibles.cjs");
 const archive = require("./archive.cjs");
 const closeGuard = require("./closeGuard.cjs");
 const { createReportQueue } = require("./reportQueue.cjs");
@@ -426,14 +426,11 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // file's date, and the question says so. The Bíblias are in a file beside
     // the day's (backupBibles.cjs): a day copied alone to a computer that does
     // not have them comes without, said there too.
-    const lostBibles = (list) => (list.length
-        ? `${plural(list.length, "Bíblia não está", "Bíblias não estão")} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblia e músicas.`
-        : "");
     async function restoreBackupFile(event, file, day, mirrorDir = null, named = true) {
         const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
         const comesBack = plural(staged.fromBackup, "arquivo de mídia apagado desde então volta da cópia no backup.", "arquivos de mídia apagados desde então voltam da cópia no backup.");
         const unsure = named ? "" : "O nome do arquivo não diz o dia do backup: esta é a data do arquivo.\n\n";
-        const lost = lostBibles(staged.lostBibles);
+        const lost = lostWords(staged.lostBibles);
         const synced = await askSync(event, "restore", day, unsure + (lost ? `${lost}\n\n` : "") + (staged.fromBackup ? `${comesBack}\n\n` : ""));
         if (synced === false) {
             archive.discardPendingImport(dataDir);

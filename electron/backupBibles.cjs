@@ -204,4 +204,9 @@ function fillBibles({ staged, live = null, files = [] }) {
     }
 }
 
-module.exports = { biblesFile, besideBackup, copyDay, fillBibles, COPY };
+// What a restore says of the ones that did not come, or "".
+const lostWords = (list) => (list.length
+    ? `${list.length} ${list.length === 1 ? "Bíblia não está" : "Bíblias não estão"} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblia e músicas.`
+    : "");
+
+module.exports = { biblesFile, besideBackup, copyDay, fillBibles, lostWords, COPY };

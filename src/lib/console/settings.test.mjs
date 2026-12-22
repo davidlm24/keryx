@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SECTIONS, resolveSection, sectionOf } from "./settings.js";
+import { createRequire } from "node:module";
+import { SECTIONS, SECTION_SCOPE, GROUP_SCOPE, SCOPE_LABEL, SCOPE_TIP, resolveSection, sectionOf } from "./settings.js";
 import { SETTINGS_INDEX } from "./settingsSearch.js";
 
 test("settings: every section has an id, an icon and a name, none repeated", () => {
@@ -82,4 +83,46 @@ test("settings: the notes of the network and of a crash open a section, by a but
         assert.ok(SECTIONS.some((s) => s.id === id), id);
         assert.match(labels, new RegExp(`"settings:${id}": "Abrir [^"]+"`), id);
     }
+});
+
+// Mark 10 (audit DEZ, finding 231): Telas e saídas said "deste computador"
+// over the transitions and the aviso's look, which are the church's and go to
+// every computer. A page that mixes says it group by group.
+test("settings: Telas e saídas is of both, and each group says whose it is by what it saves", () => {
+    const { LOCAL_USER_FIELDS } = createRequire(import.meta.url)("../../../electron/db/syncScope.cjs");
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "components", "console", "settings");
+    // One component of the source per group: its id, and the User fields it saves.
+    const saved = new Map();
+    for (const file of ["TelasSection.jsx", "TransicoesBlock.jsx"]) {
+        const src = fs.readFileSync(path.join(dir, file), "utf8");
+        for (const part of src.split(/^(?=(?:export default )?function )/m)) {
+            const ids = [...part.matchAll(/<CfgGroup id="(telas\.[a-z]+)"/g)].map((m) => m[1]);
+            const fields = [...part.matchAll(/\b(?:save|updateUser)\(\{ ([a-z_]+):/g)].map((m) => m[1]);
+            assert.ok(!fields.length || ids.length === 1, `${file}: ${fields} saved outside a group`);
+            for (const id of ids) saved.set(id, [...new Set(fields)].sort());
+        }
+    }
+    assert.deepEqual([...saved.keys()].sort(), ["telas.arquivo", "telas.avisos", "telas.som", "telas.telas", "telas.transicoes"]);
+    assert.deepEqual(saved.get("telas.avisos"), ["alert_look", "chime_on", "chime_volume"]);
+    assert.ok(saved.get("telas.transicoes").length >= 5);
+
+    assert.equal(SECTION_SCOPE.telas, "mixed", "no tag for the whole page");
+    assert.equal(SCOPE_LABEL[SECTION_SCOPE.telas], undefined);
+    // The rows of a group that are not as its tag says, and say so in their own hint.
+    const saysItself = { "telas.som": ["youtube_hide_title"] };
+    for (const [id, fields] of saved) {
+        if (id === "telas.telas") { assert.equal(GROUP_SCOPE[id], undefined, "the page's own cards: no title to stand by"); assert.deepEqual(fields, []); continue; }
+        const church = fields.filter((f) => !LOCAL_USER_FIELDS.has(f) && !(saysItself[id] || []).includes(f));
+        assert.equal(GROUP_SCOPE[id], church.length ? "church" : "machine", `${id}: ${church}`);
+        assert.ok(!church.length || church.length === fields.length, `${id} mixes ${fields}`);
+    }
+    const row = fs.readFileSync(path.join(dir, "TelasSection.jsx"), "utf8").match(/<FormRow k="Título do YouTube">[\s\S]*?<\/FormRow>/)[0];
+    assert.match(row, /<span className="kx-meta">[^<]* · da igreja<\/span>/);
+});
+
+test("settings: the tag's tooltip promises nothing the backup breaks", () => {
+    // The outputs' settings are of this computer (OutputPref never travels) and
+    // are in its backup all the same.
+    assert.equal(SCOPE_TIP.machine, "Ajustes deste computador: não vão para os outros");
+    for (const scope of [...Object.values(SECTION_SCOPE), ...Object.values(GROUP_SCOPE)]) assert.ok(scope === "mixed" || (SCOPE_LABEL[scope] && SCOPE_TIP[scope]), scope);
 });

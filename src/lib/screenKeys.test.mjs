@@ -20,6 +20,16 @@ test("the slide keys do nothing with no slides on air or while locked", () => {
     assert.equal(press("ArrowLeft", { ...song, locked: true }), null);
 });
 
+test("the slide keys stop under an aviso, a timer or a video, as on the console (UX-012)", () => {
+    for (const over of [{ communication: { title: "Almoço" } }, { tool: { mode: "timer" } }, { media: { kind: "video" } }, { video: { kind: "youtube", shownAt: 900 } }]) {
+        for (const key of ["ArrowRight", "PageDown", "ArrowLeft", "PageUp"]) assert.equal(press(key, { ...song, ...over }), null, JSON.stringify(over));
+        assert.deepEqual(press("Escape", { ...song, ...over }), ["clear", {}]);
+    }
+    // Its own clip, sent with it, and Tela preta are no cover.
+    assert.deepEqual(press("ArrowRight", { ...song, video: { kind: "video", shownAt: 500 } }), ["content.next", of]);
+    assert.deepEqual(press("ArrowRight", { ...song, screen: "black" }), ["content.next", of]);
+});
+
 test("Space, ↑/↓ and Enter are the console's: an output ignores them", () => {
     assert.equal(press(" ", song), null, "Space is Tocar/Pausar on the console, never the next slide");
     assert.equal(press("ArrowUp", song), null);

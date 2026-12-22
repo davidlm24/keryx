@@ -11,6 +11,7 @@
 import { mainLayer } from "../../../shared/live-state.mjs";
 import { undoSoundStays } from "./videoSound.js";
 import { playedOut } from "./player.js";
+import { captionParts } from "./caption.js";
 
 const isPassage = (h) => h?.layer === "content" && h.data?.kind === "bible";
 
@@ -19,7 +20,7 @@ const isPassage = (h) => h?.layer === "content" && h.data?.kind === "bible";
 // and it still plays. The eye pressed long before is another gesture.
 const SAME_SEND_MS = 1500;
 const turnedToSound = (live, h) => h?.layer === "media" && live.audio?.kind === "video" && h.at === live.audio.shownAt && h.data?.url === live.audio.url && !playedOut(live, "audio");
-const videoUnder = (live, firstAt) => (live.history || []).find((h) => turnedToSound(live, h) && firstAt >= h.at && firstAt - h.at <= SAME_SEND_MS);
+export const videoUnder = (live, firstAt) => (live.history || []).find((h) => turnedToSound(live, h) && firstAt >= h.at && firstAt - h.at <= SAME_SEND_MS);
 
 // The history entry to go back to, or null.
 export function backFromBible(live) {
@@ -39,14 +40,16 @@ export function backFromBible(live) {
 
 // Voltar to a video that plays on as sound: its picture back at the second
 // it is, the passage off (the send's own Desfazer), as ops; null for any
-// other entry, which goes back on air by itself (stageFromHistory).
-export const backToVideo = (live, entry) => (turnedToSound(live, entry) ? undoSoundStays(live, { url: live.audio.url, startedAt: live.content?.startedAt }) : null);
+// other entry, which goes back on air by itself (stageFromHistory). A text
+// from before that send was under the video (a timer took the screens): it stays.
+export const backToVideo = (live, entry) => (turnedToSound(live, entry) ? undoSoundStays(live, { url: live.audio.url, startedAt: live.content?.startedAt >= live.audio.shownAt ? live.content.startedAt : null }) : null);
 
 // What the line says: the item's name and, for slides, where it stopped.
 export function backLabel(entry) {
     if (!entry) return "";
     const d = entry.data || {};
-    const title = entry.title || d.title || "Item anterior";
+    // The history calls a tool by the live state's own word ("clock").
+    const title = (entry.layer === "tool" && captionParts({ tool: d }).title) || entry.title || d.title || "Item anterior";
     const n = entry.layer === "content" && Array.isArray(d.slides) ? d.slides.length : 0;
     return n > 1 ? `${title} · ${(d.index || 0) + 1}/${n}` : title;
 }

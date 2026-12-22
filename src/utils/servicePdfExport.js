@@ -1,6 +1,7 @@
 import { keryx } from "@/api/keryxClient";
 import { stripChords } from "../lib/chords.js";
-import { plan, clockAt, span, total, typeLabel, isSection } from "@/lib/console/setlist";
+import { plan, clockAt, span, typeLabel, isSection } from "@/lib/console/setlist";
+import { planSays } from "@/lib/console/planTimes";
 import { singerOf } from "@/lib/console/pedidos";
 
 const dateBR = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) ? iso.split("-").reverse().join("/") : iso || "");
@@ -11,7 +12,8 @@ const dateBR = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) ? iso.spl
  * @param {array} items - ServiceItems ordenados
  */
 // church: { name, city } (Configurações › Igreja), a line over the title.
-export async function exportServiceToPdf(service, items, church = null) {
+// forecast: the church's Previsão do culto (User.show_forecast): the planned hours.
+export async function exportServiceToPdf(service, items, church = null, forecast = false) {
     // jspdf (with its zip and image codecs, ~0.5 MB) loads only when a PDF is
     // asked for, so it stays out of the console's first load.
     const { jsPDF } = await import("jspdf");
@@ -41,23 +43,20 @@ export async function exportServiceToPdf(service, items, church = null) {
     // Metadados
     doc.setFontSize(11);
     doc.setFont("helvetica", "normal");
-    const p = plan(service, items);
-    const hasStart = Boolean(service.startTime || service.time);
+    const p = plan(service, items, forecast);
     const meta = [
         service.date && `Data: ${dateBR(service.date)}`,
-        // No time chosen: no invented one (the plan's times start at the first item).
-        (service.startTime || service.time)
-            ? `Início: ${service.startTime || service.time} · ${p.count} itens · ${total(p.seconds)} · termina às ${clockAt(p.ends)}`
-            : `${p.count} itens · ${total(p.seconds)}`,
+        // No time chosen: no invented one.
+        `${service.startTime || service.time ? `Início: ${service.startTime || service.time} · ` : ""}${planSays(p)}`,
         service.location && `Local: ${service.location}`,
     ].filter(Boolean);
     meta.forEach(m => { doc.text(m, margin, y); y += 6; });
-    // The team, one line each.
+    // Who serves in it (the planner's Escala), one line each.
     const team = service.worship_team || [];
     if (team.length) {
         y += 2;
         doc.setFont("helvetica", "bold");
-        doc.text("Equipe", margin, y);
+        doc.text("Escala", margin, y);
         y += 6;
         doc.setFont("helvetica", "normal");
         team.forEach((m) => { doc.text(`${m.member_name || ""}${m.role ? ` · ${m.role}` : ""}`, margin, y); y += 5; });
@@ -80,12 +79,12 @@ export async function exportServiceToPdf(service, items, church = null) {
             continue;
         }
 
-        // Cabeçalho do item: the planned time, the kind, the title, the length,
+        // Cabeçalho do item: the planned time (when the plan has hours), the kind, the title, the length,
         // and who sings when it came from a pedido ("· pedido de Ana", Rodada Q S13).
         doc.setFontSize(13);
         doc.setFont("helvetica", "bold");
         const at = p.rows[i]?.at;
-        const head = `${hasStart && at != null ? `${clockAt(at)}  ` : ""}${typeLabel(item.type)}: ${item.title || ""}`;
+        const head = `${at != null ? `${clockAt(at)}  ` : ""}${typeLabel(item.type)}: ${item.title || ""}`;
         doc.text(head, margin, y);
         let x = margin + doc.getTextWidth(head);
         const who = singerOf(item);

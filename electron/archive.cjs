@@ -159,9 +159,9 @@ function foldWal(file) {
 
 // The staged database takes this computer's id already here, before the
 // question: one that cannot be written is refused then, not after the restart.
-function prepareStaged(staging, dataDir) {
+function prepareStaged(staging, dataDir, pcId = null) {
     try {
-        keepComputerId(path.join(staging, "keryx.db"), path.join(dataDir, "keryx.db"));
+        keepComputerId(path.join(staging, "keryx.db"), path.join(dataDir, "keryx.db"), pcId);
     } catch (err) {
         throw new ArchiveError(`Não foi possível preparar os dados (${err.message}). Confira o espaço livre no disco e tente de novo.`);
     }
@@ -241,10 +241,12 @@ async function stageImport({ zipFile, dataDir, freeSpace = freeSpaceOf, maxEntri
 // links: instant, no extra space; a copy where links are not possible) plus
 // whatever only the backup's media mirror still has (files deleted since),
 // so the songs and avisos brought back find their files. Returns
-// { media, fromBackup, lostBibles }.
+// { media, fromBackup, lostBibles }. `damaged`: the database here is the one
+// being rescued (dataRescue.cjs), so nothing of it is brought; `pcId`: this
+// computer's id, which it may not be able to say.
 const MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
+async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null, pcId = null, damaged = false }) {
     const staging = path.join(dataDir, PENDING);
     const target = path.join(staging, "media");
     fs.rmSync(staging, { recursive: true, force: true });
@@ -273,8 +275,8 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
         } catch {
             throw new ArchiveError("Este backup está corrompido ou não é do KERYX. Escolha outro dia.");
         }
-        prepareStaged(staging, dataDir);
-        const lostBibles = bringBibles(stagedDb, dataDir, dbFile);
+        prepareStaged(staging, dataDir, pcId);
+        const lostBibles = bringBibles(stagedDb, damaged ? null : path.join(dataDir, "keryx.db"), dbFile);
         let media = 0;
         let fromBackup = 0;
         for (const name of names(mediaDir)) {
@@ -304,11 +306,12 @@ async function stageRestore({ dataDir, dbFile, mediaDir, mirrorDir = null }) {
 }
 
 // A day's copy has no Bíblias of its own (backupBibles.cjs): the staged one
-// gets them from the database it takes the place of, else from the file beside
-// the backup. -> the siglas neither has.
-function bringBibles(staged, dataDir, dbFile) {
+// gets them from the database it takes the place of (`live`), else from the
+// file beside the backup. A damaged one could give half an edition and say
+// nothing: null then. -> the siglas neither has.
+function bringBibles(staged, live, dbFile) {
     try {
-        return fillBibles({ staged, live: path.join(dataDir, "keryx.db"), files: besideBackup(dbFile) });
+        return fillBibles({ staged, live, files: besideBackup(dbFile) });
     } catch (err) {
         throw new ArchiveError(`Não foi possível preparar os dados (${err.message}). Confira o espaço livre no disco e tente de novo.`);
     }
@@ -330,10 +333,10 @@ const asides = (dataDir) => fs.readdirSync(dataDir).filter((n) => /^before-impor
 // Written only after the operator's answer, right before the restart: what
 // it is ("import" | "restore"), the backup's day and, on a computer that
 // syncs, their choice ("all" | "leave"), which so never outlives the swap.
-// `had`: the folders older imports left here (begunSwap).
-function confirmPendingImport(dataDir, { kind = "import", day = "", sync = null, now = new Date() } = {}) {
+// `had`: the folders older imports left here (begunSwap). `pcId`: as in stageRestore.
+function confirmPendingImport(dataDir, { kind = "import", day = "", sync = null, pcId = null, now = new Date() } = {}) {
     const file = path.join(dataDir, PENDING, CONFIRMED);
-    fs.writeFileSync(`${file}.partial`, JSON.stringify({ kind, day, sync, at: now.toISOString(), had: asides(dataDir) }), { flush: true });
+    fs.writeFileSync(`${file}.partial`, JSON.stringify({ kind, day, sync, pcId, at: now.toISOString(), had: asides(dataDir) }), { flush: true });
     fs.renameSync(`${file}.partial`, file);
 }
 
@@ -355,8 +358,9 @@ function hasPendingImport(dataDir) {
 // restored there, would otherwise bring the first one's id and both would
 // write the same folder of the sync (docs/desktop-architecture.md §8b). The
 // staged database takes the id of the database it replaces; with none here,
-// it loses its own and the store makes a new one. Returns "kept" | "new".
-function keepComputerId(stagedDb, liveDb) {
+// it loses its own and the store makes a new one. `known`: the id when that
+// database cannot be read. Returns "kept" | "new".
+function keepComputerId(stagedDb, liveDb, known = null) {
     let liveId = null;
     if (fs.existsSync(liveDb)) {
         let db;
@@ -367,6 +371,7 @@ function keepComputerId(stagedDb, liveDb) {
             if (db) db.close();
         }
     }
+    liveId ||= known;
     const db = new DatabaseSync(stagedDb);
     try {
         db.exec("CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)");
@@ -397,7 +402,7 @@ function applyPendingImport(dataDir, now = new Date(), { wait = pause, log = () 
             log("[keryx-import] preparação não confirmada (o KERYX fechou antes da resposta): descartada");
             return null;
         }
-        return { ...swapIn(dataDir, now, wait, yes.had), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
+        return { ...swapIn(dataDir, now, wait, yes.had, yes.pcId), kind: yes.kind, day: yes.day || "", sync: yes.sync || null };
     } finally {
         try {
             discardPendingImport(dataDir);
@@ -431,7 +436,7 @@ function begunSwap(dataDir, had) {
     return name ? path.join(dataDir, name) : null;
 }
 
-function swapIn(dataDir, now, wait, had) {
+function swapIn(dataDir, now, wait, had, known = null) {
     const staging = path.join(dataDir, PENDING);
     const stagedDb = path.join(staging, "keryx.db");
     const liveDb = path.join(dataDir, "keryx.db");
@@ -451,7 +456,7 @@ function swapIn(dataDir, now, wait, had) {
         if (!dbIsIn) {
             // Checked again here: nothing live is moved for a database that will not open.
             checkDatabase(stagedDb);
-            pcId = keepComputerId(stagedDb, moved.includes("keryx.db") ? path.join(archived, "keryx.db") : liveDb);
+            pcId = keepComputerId(stagedDb, moved.includes("keryx.db") ? path.join(archived, "keryx.db") : liveDb, known);
             // What is set aside is whole in its keryx.db (one day it is copied
             // out and restored); a database that does not open goes as it is.
             if (fs.existsSync(liveDb)) {

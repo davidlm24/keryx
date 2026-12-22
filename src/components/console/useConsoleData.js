@@ -182,7 +182,8 @@ export function useLibrary() {
 // with KERYX by factory category, then the church's own backgrounds (Media
 // rows of category "background": sent or brought in through the library).
 const BUNDLED = bundledBackgrounds();
-// Whether the church wants the forecast of the service's end and the delay
+// Whether the church wants the planned hours (each item's and "termina às",
+// setlist.js plan) and the forecast of the service's end and the delay
 // ("termina ~", "passou N min"): Configurações › Culto, off by default.
 export function useShowForecast() {
     return useUser((u) => u?.show_forecast === true);

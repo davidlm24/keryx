@@ -21,7 +21,7 @@ import { isSelect, isAltGr, focusKind, letterKeys, LETTER } from "./liveKeys.js"
 import { airShortcut } from "./airActions.js";
 export { focusKind, liveAction, LETTER_KEYS, letterKeys, allowsLiveActionRepeat, HELD_STEP_MS } from "./liveKeys.js";
 
-const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", delete: "Delete", rename: "F2" };
+const FIXED_HINTS = { send: "Enter", end: "Esc", undo: "Ctrl+Z", env: "Ctrl+B", delete: "Delete", rename: "F2" };
 
 // The key a menu or a tooltip names for an action under that choice, or
 // null when no key does it (Tela preta with the letters off). bible: the
@@ -67,8 +67,8 @@ const ESC_LABEL = {
 
 // What each choice means, for Configurações › Console (under the choice).
 export const LETTER_KEYS_HINT = {
-    on: "B, L, C, / e ? agem sozinhas, como no Holyrics",
-    shift: "Shift+B, Shift+L e Shift+C; ? mostra os atalhos; Ctrl+F busca",
+    on: "B, L, C, R, 1 a 9, / e ? agem sozinhas, como no Holyrics",
+    shift: "Shift+B, Shift+L, Shift+C, Shift+R e Shift+1 a 9; ? mostra os atalhos; Ctrl+F busca",
     off: "nenhuma letra age sozinha; Ctrl+F busca",
 };
 
@@ -88,6 +88,9 @@ export function shortcutsFor(letters = "on", { esc = "end", dbl = "send" } = {})
         ...letter("B", airShortcut("black"), "black"),
         ...letter("L", airShortcut("logo") + (shift ? "" : IN_BIBLE), "logo"),
         ...letter("C", airShortcut("clear") + (shift ? "" : IN_BIBLE), "clear"),
+        // slideKey's: on the song on air, never in the Bíblia.
+        ...letter("1 a 9", "Com letra no ar: ir ao slide com esse número (na Bíblia o número começa uma referência)", "slide").map((s) => ({ ...s, probe: { key: shift ? "!" : "1", code: "Digit1", shiftKey: shift } })),
+        ...letter("R", "Com letra no ar: ir ao próximo refrão (na Bíblia a letra começa uma referência)", "chorus"),
         ...SHORTCUTS_MID.map((s) => (s.keys === "Esc" ? { ...s, label: ESC_LABEL[escKey(esc)] } : s)),
         mode === "on"
             ? { keys: "/  Ctrl+F", label: "Buscar em tudo (em Configurações: buscar nas configurações)", action: "search", probe: { key: "/" }, also: [["search", { key: "f", ctrlKey: true }]] }
@@ -114,10 +117,12 @@ const SHORTCUTS_MID = [
     { keys: "Esc", label: "Tirar tudo do ar na hora, música incluída (o aviso traz Desfazer) ou fechar o que está aberto", action: "end", probe: { key: "Escape" } },
     { keys: "Ctrl+Z", label: "Desfazer o Esc ou o Encerrar (enquanto o aviso mostra Desfazer)", action: "undo", probe: { key: "z", ctrlKey: true } },
     { keys: "Letra", label: "Na Bíblia: digitar a referência (ex.: jo 3 16)", action: null, probe: null },
+    { keys: FIXED_HINTS.env, label: "Ir para a Bíblia ou voltar ao Console", action: "env", probe: { key: "b", ctrlKey: true } },
 ];
 // Not liveAction's: the lists' (gridNav.js, multiSelect.js, dropOrder.js),
 // the pages' own, the menu bar's (menuNav.js) and the search's.
 const SHORTCUTS_LISTS = [
+    { keys: "Enter  ↓", label: "Na busca da Biblioteca: pôr a primeira na prévia / entrar na lista", action: null, probe: null },
     { keys: FIXED_HINTS.rename, label: "Renomear a linha em foco, ou editar o slide", action: null, probe: null },
     { keys: FIXED_HINTS.delete, label: "Excluir ou tirar o que está marcado (pergunta)", action: null, probe: null },
     { keys: "Ctrl+A", label: "Marcar a lista toda (Ctrl ou Shift + clique: vários)", action: null, probe: null },
@@ -204,3 +209,24 @@ export function bibleKey(e, letters = "on", over = false) {
     const jump = quickJumpKey(e, letters);
     return !jump ? null : over ? { held: true } : { jump };
 }
+
+// 1 to 9 and R jump on the song on air (audit UX-018, owner 2026-12-22, mark
+// 16 = A; where they go: slideJump.js). Under the church's "Teclas de uma
+// letra" like B, L and C: alone, with Shift (there the digit is a sign, "!",
+// so the key itself says it) or never. The console's and its detached
+// windows' alone, never an output's (liveKeys.js), and never in the Bíblia,
+// where they start a reference: the page asks only outside it. A select
+// keeps them (its type-ahead). -> 1–9 | "chorus" | null
+export function slideKey(e, letters = "on") {
+    const mode = letterKeys(letters);
+    if (mode === "off" || typeof e.key !== "string" || focusKind(e.target) === "text" || isSelect(e.target)) return null;
+    if (e.ctrlKey || e.metaKey || e.altKey || (mode === "shift" && !e.shiftKey)) return null;
+    if (e.key === "r" || e.key === "R") return "chorus";
+    const digit = /^[1-9]$/.exec(e.key)?.[0] || (mode === "shift" && /^Digit([1-9])$/.exec(e.code || "")?.[1]);
+    return digit ? Number(digit) : null;
+}
+
+// Ctrl+B goes to the Bíblia and back (CONSOLE | BÍBLIA; UX-013, owner
+// 2026-12-22, mark 15 = A), whatever the letter keys, as Ctrl+F searches: the
+// console's alone, so apart from liveAction. Never from a text field.
+export const envKey = (e) => (e.key === "b" || e.key === "B") && Boolean(e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && focusKind(e.target) !== "text";

@@ -23,10 +23,13 @@ const { createNotifications } = require("./notifications.cjs");
 const { createSystem } = require("./system.cjs");
 const { createNetwork } = require("./network.cjs");
 const { createNetworkAwake } = require("./networkAwake.cjs");
-const { remoteReads, relayRole } = require("./lan.cjs");
+const { createRemoteRelay } = require("./remoteRelay.cjs");
 const { createLive, loadLiveRules } = require("./live.cjs");
 const { watchSleep, SLEPT_NOTE } = require("./liveClock.cjs");
-const { createRunMarker } = require("./runMarker.cjs");
+const { createRunMarker, readMarker } = require("./runMarker.cjs");
+const { backupPrefs } = require("./backup.cjs");
+const { openOrRescue } = require("./dataRescue.cjs");
+const { afterLimit, consoleQuestion } = require("./crashPlan.cjs");
 const { startWatchdog } = require("./watchdog.cjs");
 const closeGuard = require("./closeGuard.cjs");
 const { createLyrics } = require("./lyrics.cjs");
@@ -163,6 +166,8 @@ let consoleZoom = null;
 let notify = () => {};
 // Bíblias neste computador: the background downloads (electron/bibleSetup.cjs).
 let bibleSetup = null;
+// The phone's commands on their way to the console (electron/remoteRelay.cjs).
+let remoteRelay = null;
 // A quit already decided (app.quit: the updater, the menu, the guard's
 // "Fechar o KERYX"): the console's X no longer asks.
 let quitting = false;
@@ -226,30 +231,47 @@ function recoverFromCrashes(win) {
         return output ? `A saída ${output.label}` : win === mainWindow ? "O console" : "Uma janela do KERYX";
     };
     const alive = () => !quitting && !win.isDestroyed() && !webContents.isDestroyed();
+    const reopen = () => {
+        if (!alive()) return;
+        webContents.reload();
+        if (win === mainWindow) {
+            webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: remoteRelay?.acted() ? "Enquanto isso, o celular mudou as telas." : "Nada saiu do ar." }));
+        }
+    };
+    // The console alone, once it stopped coming back (crashPlan.cjs).
+    const askReopen = async () => {
+        const { response } = await (win.isVisible() ? dialog.showMessageBox(win, consoleQuestion) : dialog.showMessageBox(consoleQuestion));
+        if (!alive()) return undefined;
+        if (response === 0) {
+            limiter.reset();
+            return reopen();
+        }
+        return (await letGo()) ? app.quit() : askReopen();
+    };
 
     webContents.on("render-process-gone", (_event, details) => {
         if (details.reason === "clean-exit" || !alive()) return;
-        if (win === mainWindow) outputs?.closeTrainings();
+        if (win === mainWindow) { outputs?.closeTrainings(); remoteRelay?.gone(); }
         const who = name();
         if (!limiter.allow()) {
             logger.error(`[keryx-crash] ${who} reiniciou 3 vezes em 1 minuto; não vai reiniciar de novo (${details.reason})`);
             const key = outputKeyForUrl(webContents.getURL(), appOrigin);
-            if (key) outputs?.markFailed(key, details.reason);
+            const next = afterLimit({ console: win === mainWindow, output: key });
+            if (next === "ask" && !SMOKE) {
+                askReopen().catch((err) => logger.error(`[keryx-crash] ${err && err.message}`));
+                return;
+            }
+            if (next === "markFailed") outputs?.markFailed(key, details.reason);
             notify({ key: `crash:${who}`, kind: "warn", title: `${who} reiniciou 3 vezes`, body: "Salve o diagnóstico em Configurações › Backup e atualizações.", action: "settings:backup" });
             return;
         }
         logger.error(`[keryx-crash] ${who} caiu (${details.reason}); reiniciando`);
-        setTimeout(() => {
-            if (!alive()) return;
-            webContents.reload();
-            if (win === mainWindow) {
-                webContents.once("did-finish-load", () => notify({ key: "console-restarted", kind: "info", title: "O console foi reiniciado", body: "Nada saiu do ar." }));
-            }
-        }, RELOAD_DELAY_MS);
+        setTimeout(reopen, RELOAD_DELAY_MS);
     });
     // A page silent for 4 s is crashed on purpose, which goes through the
     // handler above (log, limit, reload).
     webContents.on("unresponsive", () => {
+        if (win === mainWindow) remoteRelay?.hung(true);
         if (hung) return;
         hung = setTimeout(() => {
             hung = null;
@@ -259,6 +281,7 @@ function recoverFromCrashes(win) {
         }, UNRESPONSIVE_MS);
     });
     webContents.on("responsive", () => {
+        if (win === mainWindow) remoteRelay?.hung(false);
         if (hung) clearTimeout(hung);
         hung = null;
     });
@@ -507,6 +530,9 @@ function createMainWindow(settings) {
     mainWindow.webContents.on("did-start-navigation", (details) => {
         if (details.isMainFrame && !details.isSameDocument) outputs?.closeTrainings();
     });
+    // For the phones it is gone only when another page takes its place: one that
+    // guardWindow refuses (a link dropped here) starts too, and this page stays.
+    mainWindow.webContents.on("did-navigate", () => remoteRelay?.gone());
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
         if (!cmd) return;
@@ -610,12 +636,34 @@ app.whenReady().then(async () => {
         }
     }
 
+    // A damaged database: Windows asks to restore the newest backup that opens
+    // (electron/dataRescue.cjs), and KERYX goes on opening with it.
+    let rescued = null;
     try {
-        store = createStore({ file: path.join(dataDir, "keryx.db"), schema, log: (m) => console.warn(m) });
+        const open = () => createStore({ file: path.join(dataDir, "keryx.db"), schema, log: (m) => console.warn(m) });
+        const opened = SMOKE ? { store: open(), restored: null } : await openOrRescue({
+            open,
+            dataDir,
+            mediaDir,
+            dirs: [backupPrefs(settings.get("backup", {})).dir, path.join(dataDir, "backups")],
+            marker: readMarker(path.join(dataDir, "running.json")),
+            uptimeMs: os.uptime() * 1000,
+            known: settings.get("pcId", null),
+            ask: async (question) => {
+                if (splash) { splash.close(); splash = null; }
+                return (await dialog.showMessageBox(question)).response;
+            },
+            showFolder: () => shell.openPath(dataDir),
+            log: (m) => logger.warn(m),
+        });
+        if (!opened) { app.exit(0); return; }
+        ({ store, restored: rescued } = opened);
     } catch (err) {
         fatal("KERYX não conseguiu abrir os dados", `Não foi possível abrir ${path.join(dataDir, "keryx.db")}:\n${err.message}`);
         return;
     }
+    // Kept outside the database too: one damaged beyond reading still goes on as this computer.
+    if (settings.get("pcId", null) !== store.pcId) settings.keep("pcId", store.pcId);
 
     // Copies and downloads cut short last time, before anything makes new ones.
     cleanLeftovers({ dataDir, mediaDir, tmpDir: os.tmpdir(), log: (m) => logger.info(m) });
@@ -702,7 +750,8 @@ app.whenReady().then(async () => {
     const broadcast = (channel, payload) => sendToAll(BrowserWindow.getAllWindows(), channel, payload, { log: (m) => logger.warn(m) });
     const notifications = createNotifications({ settings, onChange: (list) => broadcast("keryx:notifications", list), log: (m) => logger.warn(m) });
     notify = (n) => notifications.add(n);
-    if (importOutcome && !importOutcome.error) notify({ key: "import-applied", kind: "info", ...importWords(importOutcome), action: "settings:backup" });
+    const applied = rescued || (importOutcome?.error ? null : importOutcome);
+    if (applied) notify({ key: "import-applied", kind: "info", ...importWords(applied), action: "settings:backup" });
     const recovered = recoveredNote(settings.recovered());
     if (recovered) notify(recovered);
     const autoUpdates = () => Boolean((settings.get("updates", {}) || {}).auto);
@@ -846,27 +895,19 @@ app.whenReady().then(async () => {
     // Controle remoto: a phone's command (electron/lan.cjs, checked there
     // against shared/remoteProtocol.json) goes to the console, which runs it
     // as its own keys would and answers; its refusal code goes back too.
-    const remotePending = new Map();
-    let remoteSeq = 0;
-    ipcMain.on("keryx:remote:result", (event, answer = {}) => {
-        if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
-        const done = remotePending.get(answer.id);
-        if (!done) return;
-        remotePending.delete(answer.id);
-        done({ ok: Boolean(answer.ok), message: typeof answer.message === "string" ? answer.message.slice(0, 200) : "", status: Number(answer.status) || undefined, code: typeof answer.code === "string" ? answer.code : undefined, data: answer.data });
+    // With the console down, what takes off or covers runs here (remoteRelay.cjs).
+    const fromConsole = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+    remoteRelay = createRemoteRelay({
+        live: () => live,
+        send: (command) => {
+            if (!mainWindow || mainWindow.isDestroyed()) return false;
+            mainWindow.webContents.send("keryx:remote", command);
+            return true;
+        },
+        log: (m) => logger.info(m),
     });
-    const onRemote = (action, args, meta = {}) => new Promise((resolve) => {
-        if (!mainWindow || mainWindow.isDestroyed()) return resolve({ ok: false, message: "O console não está aberto no computador.", status: 503, code: "busy" });
-        const id = ++remoteSeq;
-        remotePending.set(id, resolve);
-        // Past the longest wait lan.cjs gives (8 s for the Bíblia).
-        setTimeout(() => remotePending.delete(id), 10000).unref();
-        // Reads (state every few seconds, the library) are not logged.
-        if (!remoteReads(action)) logger.info(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${meta.role === "team" ? " (equipe)" : meta.role === "pulpit" ? " (púlpito)" : ""}`);
-        // v: the phone's protocol version (1 = an old page; state answers it in its shape).
-        // role: the code that signed it in (lan.cjs checked it may run this).
-        mainWindow.webContents.send("keryx:remote", { id, action, args, v: meta.v || 1, role: relayRole(meta.role) });
-    });
+    ipcMain.on("keryx:remote:listening", (event, on) => { if (fromConsole(event)) remoteRelay.listening(on === true); });
+    ipcMain.on("keryx:remote:result", (event, answer) => { if (fromConsole(event)) remoteRelay.answer(answer || {}); });
 
     // Destacar em janela (Rodada F5): a page in a window of its own (/Janela;
     // /Editor is its old name) and the console talk through here — a page's
@@ -894,7 +935,7 @@ app.whenReady().then(async () => {
     // KERYX_LAN_PORT=0 lets a smoke run use a free port.
     const networkAwake = createNetworkAwake({ blocker: powerSaveBlocker, log: (m) => logger.warn(m) });
     network = createNetwork({
-        onRemote,
+        onRemote: remoteRelay.command,
         onClients: networkAwake.clients,
         // Unread again each time it happens.
         notify: (n) => { notifications.remove((x) => x.key === n.key); notifications.add(n); },
@@ -959,6 +1000,7 @@ app.whenReady().then(async () => {
             broadcast("keryx:sync:missing", names);
         },
     });
+    if (rescued) sync.afterRescue();
 
     // Baixar para a Mídia (electron/youtube.cjs): the installer's yt-dlp and
     // ffmpeg (resources/youtube; vendor/youtube in development), a copy of

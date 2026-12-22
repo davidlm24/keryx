@@ -12,14 +12,14 @@
 // (a mark of the Setlist never holds a song back). Kept out of live-state.mjs:
 // the outputs' bundle does not need it.
 
-import { airedAt } from "./live-state.mjs";
+import { airedAt, mainLayer } from "./live-state.mjs";
 
 export const BATCH = "batch";
 const MAX_OPS = 20;
 
 // When a layer went up, as its item says it. A clip of the video channel with
 // the time of the text is the song's own, sent with it; any other covers it
-// (coverOf, movedUnder, videoOnAir), and the player shows the newest.
+// (coverOf, slidesUnder, videoOnAir), and the player shows the newest.
 export const UP_AT = { content: "startedAt", media: "shownAt", video: "shownAt", audio: "shownAt" };
 
 // What `op` has just put up, as if `ago` ms before the rest of the change: the
@@ -70,9 +70,16 @@ export function applyBatch(applyOp, state, ops, now = Date.now()) {
     if (fade && !next.fade) next = { ...next, fade };
     // "Voltar ao anterior" knows an entry by when it left: two of one change
     // still get a time each, the newest first.
-    const history = next.history || [];
-    const fresh = history.filter((h) => !(state.history || []).includes(h));
-    return fresh.length < 2 ? next : { ...next, history: history.map((h) => (fresh.includes(h) ? { ...h, at: h.at - fresh.indexOf(h) } : h)) };
+    const old = state.history || [];
+    const all = next.history || [];
+    // The song under the video that becomes sound for a timer was not what the
+    // church saw as the change came: it was remembered when the video covered it.
+    const top = mainLayer({ ...state, screen: "show" });
+    const same = (h, data) => Boolean(data) && airedAt(h.data) === airedAt(data);
+    const history = all.filter((h) => old.includes(h) || h.layer === top || !same(h, state[h.layer]) || !old.some((o) => o.layer === h.layer && same(h, o.data)));
+    const fresh = history.filter((h) => !old.includes(h));
+    if (history.length === all.length && fresh.length < 2) return next;
+    return { ...next, history: history.map((h) => (fresh.includes(h) ? { ...h, at: h.at - fresh.indexOf(h) } : h)) };
 }
 
 // What just went into the history says the Fundo it was over (`background`),

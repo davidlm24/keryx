@@ -166,8 +166,19 @@ function toIso(value) {
     return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+// One that does not open is let go of: Windows never moves a file somebody
+// holds, and a backup may take its place (dataRescue.cjs).
 function createStore({ file, schema, log = console.warn }) {
     const db = new DatabaseSync(file);
+    try {
+        return storeOver(db, { schema, log });
+    } catch (err) {
+        db.close();
+        throw err;
+    }
+}
+
+function storeOver(db, { schema, log }) {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
 
     // Substring match for $regex that ignores case and accents, so "coracao"
@@ -1006,13 +1017,13 @@ function createStore({ file, schema, log = console.warn }) {
     // it is not taken (unknown, ours, or not newer than what is here), else
     // { event } (null when a delete found nothing to delete). An entity this
     // version does not know is parked, not taken.
-    function applyOne(change) {
+    function applyOne(change, own = false) {
         if (!isPlainObject(change)) return false;
         const { entity, op } = change;
         if (op !== "upsert" && op !== "delete") return false;
         const at = toIso(change.at);
         const pc = change.pc == null ? "" : String(change.pc);
-        if (!at || !pc || pc === pcId || change.id == null || change.id === "" || typeof entity !== "string") return false;
+        if (!at || !pc || (pc === pcId && !own) || change.id == null || change.id === "" || typeof entity !== "string") return false;
         const early = Math.round((Date.parse(at) - Date.now()) / 60_000);
         if (early > 5 && !warned.has(`clock ${pc}`)) {
             warned.add(`clock ${pc}`);
@@ -1109,13 +1120,15 @@ function createStore({ file, schema, log = console.warn }) {
     // one exception is a row an older KERYX deleted without its place, applyOne).
     // A change that fails is rolled back alone and counted; the disk's own
     // fault (full, unreadable) stops them all, and the transport asks again.
-    function applyRemote(changes) {
+    // This computer's own entries say nothing new and are left out, but after a
+    // backup took this database's place (`own`: sync.cjs readOwn).
+    function applyRemote(changes, { own = false } = {}) {
         if (!Array.isArray(changes)) throw new StoreError("applyRemote precisa de uma lista.", 400);
         const result = { applied: 0, skipped: 0, failed: 0 };
         const events = transaction(() => changes.flatMap((change) => {
             db.exec("SAVEPOINT keryx_remote");
             try {
-                const done = applyOne(change);
+                const done = applyOne(change, own);
                 db.exec("RELEASE keryx_remote");
                 if (!done) {
                     result.skipped += 1;
