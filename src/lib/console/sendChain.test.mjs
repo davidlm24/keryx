@@ -9,9 +9,9 @@ import { applyBatch } from "../../../shared/live-batch.mjs";
 
 const T = 1_000_000;
 const song = (id, more = {}) => ({ id, title: `Hino ${id}`, lyrics: "Um\n\nDois", audio_url: `keryx-media://${id}.mp3`, ...more });
-const chain = (stage, live, sound = null) => {
+const chain = (stage, live) => {
     const [op, args] = stageOp(stage);
-    return sendOps(stage, { op, args: { ...args, fundo: { kind: "color", value: "#112233" } }, live, sound });
+    return sendOps(stage, { op, args: { ...args, fundo: { kind: "color", value: "#112233" } }, live });
 };
 const run = (live, ops, at) => applyBatch(applyOp, live, ops, at);
 
@@ -60,7 +60,7 @@ test("another culto, or a service hours later, is a session of its own, in the s
 test("a text over a playing video, and a song with its clip", () => {
     const live = run(emptyState(T), [{ op: "session.start", args: {} }, { op: "media.show", args: { kind: "video", url: "keryx-media://v.mp4", title: "Vídeo" } }], T);
     const text = { kind: "text", id: "text:x", title: "x", slides: [{ text: "x" }], index: 0, op: "content.show", args: { kind: "text", title: "x", slides: [{ text: "x" }] } };
-    assert.deepEqual(sendOps(text, { op: "content.show", args: stageOp(text)[1], live, sound: "keryx-media://v.mp4" }).map((x) => x.op), ["media.toAudio", "content.show"]);
+    assert.deepEqual(sendOps(text, { op: "content.show", args: stageOp(text)[1], live }).map((x) => x.op), ["media.toAudio", "content.show"]);
     const clip = stageFromSong(song("c", { audio_url: "keryx-media://c.mp4", start_at: 4 }));
     const [show] = chain(clip, live);
     assert.equal(show.op, "video.show");

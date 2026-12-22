@@ -4,6 +4,7 @@ import { fundoOps } from "./backgroundSpec.js";
 import { airKey } from "./lastOnAir.js";
 import { sessionFor } from "./liveSession.js";
 import { startArgs } from "./songEnd.js";
+import { soundOf, videoLeaves } from "./videoSound.js";
 import { stillOf } from "../videoFiles.js";
 
 // The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
@@ -11,22 +12,26 @@ import { stillOf } from "../videoFiles.js";
 // DEZ-227), the sound, the item's own background on the Fundo (unless the
 // padlock holds it: fundoOps), the item, and where the Setlist is — of which
 // culto too (DEZ-268); `optional`: that mark never holds an item back.
-// `op`/`args`: the stage's own, stamped; `sound`: the url of the video on
-// the projector that becomes sound only first (soundStays in videoSound.js);
+// `op`/`args`: the stage's own, stamped. A video on the screens leaves them
+// for it, its sound going on when the item has none (videoLeaves);
 // `serviceId`: the culto the console shows, `now`: the live clock.
-export function sendOps(stage, { op, args, live, sound = null, serviceId = null, now = 0 }) {
+export function sendOps(stage, { op, args, live, serviceId = null, now = 0 }) {
     const ref = stage.args?.ref || {};
     const starts = stage.args?.starts;
     const list = [];
     const start = sessionFor(live, { refServiceId: ref.serviceId, activeServiceId: serviceId }, now);
     if (start) list.push({ op: "session.start", args: start });
-    if (sound) list.push({ op: "media.toAudio", args: {} });
+    const left = videoLeaves(op, stage, live);
+    if (left?.sound) list.push(left.layer === "media" ? { op: "media.toAudio", args: {} } : soundOf(live.video, now));
     // Its still (Media.thumbnail_url) rides along, for the previews.
     if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, poster: stillOf(stage.video) || undefined, ...startArgs(starts, stage.video) } });
     // A song's playback: the audio channel, with the player (Rodada D4); a
     // video there when the song plays only its sound.
     if (stage.playback) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(starts, stage.playback) } });
     for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a });
+    // After the item's own sound, which has already taken off (with its fade)
+    // the clip it hushes: this is the one it does not.
+    if (left && !left.sound) list.push({ op: "video.clear", args: {} });
     if (ref.serviceItemId) list.push({ op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null, serviceId: ref.serviceId || null }, optional: true });
     return list;
 }
