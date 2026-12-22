@@ -24,9 +24,10 @@ import { stageFromVerses, stageRebuiltOnAir, stageFromHistory } from "@/lib/cons
 import { restoreArgs } from "@/lib/console/restore";
 import { backFromBible, backLabel } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { rangeLabel, groupVerses, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
+import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOnAir, airPassage, airStyle } from "@/lib/console/bibleVerses";
 import { verseNumbers } from "@/lib/verseMarks";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
+import { defaultDuration } from "@/lib/console/serviceDefaults";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
 import { themeForKind, themeName } from "@/lib/console/themes";
@@ -213,7 +214,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             return;
         }
         setBook(request.book); setChapter(request.chapter);
-        const nums = request.verseStart ? Array.from({ length: request.verseEnd - request.verseStart + 1 }, (_, i) => request.verseStart + i) : [];
+        const nums = referenceNums(request);
         setSel(nums);
         setAnchor(nums[0] ?? null);
     }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -222,7 +223,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!version) return undefined;
         let alive = true;
         setError(""); setVerses([]); setSource(null); setChapterVersion(null); setFellBack(null);
-        readChapter(version, book, chapter).then((r) => {
+        // The one chosen, not `version`: which edition stands in for it depends on the book.
+        readChapter(wanted, book, chapter).then((r) => {
             if (!alive) return;
             setVerses(r.verses); setSource(r.source || null); setChapterVersion(r.version); setFellBack(r.fellBack);
             if (r.fellBack) c.say(`${r.fellBack} sem internet: ${book} ${chapter} veio da ${r.version}.`);
@@ -270,8 +272,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const fitWith = useCallback((two) => (fitFor ? fitFor("bible", two ? look.pair || "side" : null) : null), [fitFor, look]);
     const fit = useMemo(() => fitWith(Boolean(pair)), [fitWith, pair]);
     const airHere = Boolean(onAir && (airIsChapter || String(onAir.ref?.reference || onAir.title).startsWith(`${book} ${chapter}:`)));
-    const airSlideText = onAir ? String(onAir.slides[onAir.index]?.text || "") : "";
-    const airVerseNums = useMemo(() => verseNumbers(airSlideText), [airSlideText]);
+    const airSlide = onAir?.slides[onAir.index];
+    const airVerseNums = useMemo(() => verseNumbers(airSlide?.text, airSlide?.marks), [airSlide]);
     // The verse on air follows ←/→ in the list and in the grid (0.2.18): the
     // list moves at the next-to-last verse, as the Slides column does
     // (useKeepInView; several verses on one slide count as one span).
@@ -355,7 +357,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         setSel([n]);
         setAnchor(n);
     };
-    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(r.verseStart ? Array.from({ length: r.verseEnd - r.verseStart + 1 }, (_, i) => r.verseStart + i) : []); setAnchor(r.verseStart || null); return true; };
+    const goRef = (text) => { const r = parseReference(text); if (!r) { c.say("Referência não reconhecida. Ex.: Jo 3:16-21"); return false; } setBook(r.book); setChapter(r.chapter); setSel(referenceNums(r)); setAnchor(r.verseStart || null); return true; };
     // Installing downloads the edition: without internet the buttons say so
     // instead of failing after a click.
     const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
@@ -396,7 +398,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!passage) { c.say("Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: 120 };
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) };
             // The slot every door uses, and its toast (Fase B; useSetlistWrites).
             if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();

@@ -26,6 +26,8 @@ test("a Bible slide: the text without its verse numbers, and the reference", () 
         (({ text, ref }) => ({ text, ref }))(streamCaption(passage)),
         { text: "Porque Deus amou Porque Deus enviou", ref: "João 3:16-17 · NVI" },
     );
+    const digits = show({ kind: "bible", title: "2 Samuel 10:6 · X", slides: [{ text: "5 Vieram 6 mil homens. 6 E foram.", marks: [[5, 0], [6, 23]] }] });
+    assert.equal(streamCaption(digits).text, "Vieram 6 mil homens. E foram.", "a number of the text stays");
     // A chapter goes out one verse per slide, each with its own reference.
     const chapter = show({ kind: "bible", title: "João 3 · NVI", slides: [{ text: "16 Porque Deus amou", ref: "João 3:16 · NVI" }] });
     assert.equal(streamCaption(chapter).ref, "João 3:16 · NVI");

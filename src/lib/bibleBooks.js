@@ -117,7 +117,8 @@ export { renamedVersion, RETIRED_VERSIONS };
 // ARC, NAA, NTLH, KJA or ACF before installing) is read from the internet, and a chapter that cannot be fetched comes from the first
 // installed edition instead (`fallback`), said so; an edition that is
 // neither (NVI, AA, the open ones or a church's own edition not installed
-// here) gives way to the first installed one.
+// here) gives way to the first installed one. `installed` comes in the order
+// to try them (installedFor, bibleEditions.js).
 // -> { use, online, fallback }
 export function editionPlan(asked, installed = []) {
     const wanted = renamedVersion(asked);
@@ -127,14 +128,18 @@ export function editionPlan(asked, installed = []) {
 }
 
 // Reads a chapter by a plan: `get(edition)` resolves the chapter or throws;
-// when the planned edition fails and there is a fallback, that one is read.
+// when the planned edition fails and there is a fallback, that one is read,
+// then the others of `installed`; none has it: why the planned one failed.
 // -> { ...chapter, version, fellBack }
-export async function readByPlan(plan, get) {
+export async function readByPlan(plan, get, installed = []) {
     try {
         return { ...(await get(plan.use)), version: plan.use, fellBack: null };
     } catch (err) {
         if (!plan.fallback) throw err;
-        return { ...(await get(plan.fallback)), version: plan.fallback, fellBack: plan.use };
+        for (const v of new Set([plan.fallback, ...installed])) {
+            try { return { ...(await get(v)), version: v, fellBack: plan.use }; } catch { /* the next one */ }
+        }
+        throw err;
     }
 }
 
@@ -153,6 +158,8 @@ const ALIASES = {
     canticosdoscanticos: "Cânticos",
     atosdosapostolos: "Atos",
     apoc: "Apocalipse",
+    fl: "Filipenses",
+    flp: "Filipenses",
 };
 
 // "João", "joao", "Jo", "1co", "1 Coríntios", "gen" -> the book, or null.
@@ -172,27 +179,57 @@ export function findBook(text) {
     return prefixed.length === 1 ? prefixed[0] : null;
 }
 
-// "João 3:16", "jo 3.16-18", "1Co 13", "Salmos 23:1-6" ->
-// { book, chapter, verseStart, verseEnd } (verses null for a whole chapter),
-// or null when it is not a valid reference. A range past the last verse is
-// trimmed to it.
-export function parseReference(input) {
-    const match = String(input || "").trim().match(/^(.+?)\s*(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
-    if (!match) return null;
-    const [, bookText, chapterText, startText, endText] = match;
-    const book = findBook(bookText);
-    if (!book) return null;
-    const chapter = Number(chapterText);
-    if (chapter < 1 || chapter > book.chapters) return null;
-    if (!startText) return { book: book.name, chapter, verseStart: null, verseEnd: null };
-    const max = book.verses[chapter - 1];
-    const verseStart = Number(startText);
-    const verseEnd = endText ? Number(endText) : verseStart;
-    if (verseStart < 1 || verseStart > max || verseEnd < verseStart) return null;
-    return { book: book.name, chapter, verseStart, verseEnd: Math.min(verseEnd, max) };
+// A reference as people write it, in the form the readers below take:
+// "I Co", "1ª Co" -> "1 Co"; "3v16", "3 v. 16" -> "3:16"; "16 a 18",
+// "16 até 18", "16–18" -> "16-18".
+export const normalizeRef = (text) => String(text ?? "")
+    .replace(/^\s*(i{1,3})(?=\s+\p{L})/iu, (_, n) => n.length)
+    .replace(/^(\s*[1-3])(?:[ªº]\.?|[ao]\.?(?=\s))/i, "$1")
+    .replace(/[–—]/g, "-")
+    .replace(/(\d)\s*v\p{L}*\.?\s*(?=\d)/giu, "$1:")
+    .replace(/(\d)\s*(?:a|até)\s*(?=\d)/gi, "$1-");
+
+// The book before a chapter: "Fil" alone may still be Filemom, "Fil 4" is
+// Filipenses.
+export const bookWithChapter = (text) => findBook(text) || (fold(text) === "fil" ? findBook("fl") : null);
+
+// Verses of a chapter as runs, [[16, 18], [20, 20]], in order, trimmed to its
+// last one and joined where they touch ("16,17" is 16-17) ->
+// { verseStart, verseEnd, verses } ("16-18,20", only for a list: a single run
+// is its start and end).
+export function verseSpan(runs, max) {
+    const list = [];
+    for (const [a, b] of [...runs].sort((x, y) => x[0] - y[0])) {
+        const last = list[list.length - 1];
+        const end = Math.max(a, Math.min(b, max));
+        if (last && a <= last[1] + 1) last[1] = Math.max(last[1], end); else list.push([a, end]);
+    }
+    const span = { verseStart: list[0][0], verseEnd: list[list.length - 1][1] };
+    return list.length > 1 ? { ...span, verses: list.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",") } : span;
 }
 
-export function formatReference({ book, chapter, verseStart, verseEnd }) {
+// "João 3:16", "jo 3.16-18", "1Co 13", "Salmos 23:1-6", "Rm 8:28,38-39",
+// "Jd 24" (a one-chapter book: its verse) ->
+// { book, chapter, verseStart, verseEnd, verses? } (verses null for a whole
+// chapter; `verses` only for a list), or null when it is not a valid
+// reference. A range past the last verse is trimmed to it.
+export function parseReference(input) {
+    const match = normalizeRef(input).trim().match(/^(.+?)\s*(\d+)(?:\s*[:.,]\s*(\d[\d\s,-]*))?$/);
+    const book = match && bookWithChapter(match[1]);
+    if (!book) return null;
+    let chapter = Number(match[2]);
+    let list = match[3];
+    if (book.chapters === 1 && chapter > 1 && !list) { list = match[2]; chapter = 1; }
+    if (chapter < 1 || chapter > book.chapters) return null;
+    if (!list) return { book: book.name, chapter, verseStart: null, verseEnd: null };
+    const max = book.verses[chapter - 1];
+    const runs = list.split(",").map((part) => part.split("-").map(Number)).map(([a, b = a, more]) => [a, more === undefined ? b : 0]);
+    if (!runs.every(([a, b]) => a >= 1 && a <= max && b >= a)) return null;
+    return { book: book.name, chapter, ...verseSpan(runs, max) };
+}
+
+export function formatReference({ book, chapter, verseStart, verseEnd, verses }) {
+    if (verses) return `${book} ${chapter}:${verses}`;
     if (!verseStart) return `${book} ${chapter}`;
     return verseEnd && verseEnd !== verseStart ? `${book} ${chapter}:${verseStart}-${verseEnd}` : `${book} ${chapter}:${verseStart}`;
 }

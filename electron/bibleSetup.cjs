@@ -8,21 +8,28 @@
 // when the PC wakes (main.cjs), so a church without internet at the first
 // opening gets its Bibles when it has some. Every change is pushed to the
 // windows (onChange → keryx:bible:setup) and the end rings the bell.
+// Nothing downloads, nor is written, with something on air (`busy`): it waits
+// for the end, BUSY_MS at a time (DEZ-187). An edition the operator installs
+// by hand (Baixar) does not pass here.
 // Pure Node: tested with a fake install.
 
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const SETTINGS_KEY = "bibleSetup";
+const BUSY_MS = 5000;
 const loadRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "bibleSetup.mjs")).href);
 
-// install: (version) => Promise<{ version, verses }> (throws a BibleError);
+// install: (version, { ready }) => Promise<{ version, verses }> (throws a
+// BibleError), awaiting ready() between the download and the writing;
 // installed: () => { NVI: 31105, … }; known: the siglas that install.
-function createBibleSetup({ settings, install, installed, known, notify = () => {}, onChange = () => {}, logger = console, now = () => new Date(), setTimer = setInterval, clearTimer = clearInterval, rules = loadRules }) {
+function createBibleSetup({ settings, install, installed, known, notify = () => {}, onChange = () => {}, busy = () => false, wait = (ms) => new Promise((r) => { setTimeout(r, ms); }), logger = console, now = () => new Date(), setTimer = setInterval, clearTimer = clearInterval, rules = loadRules }) {
     let rulesModule = null;
     const mod = async () => (rulesModule ||= await rules());
     let installing = null;
     let timer = null;
+    let stopped = false;
+    const calm = async () => { while (!stopped && busy()) await wait(BUSY_MS); };
 
     const read = (m) => m.normalizeSetup(settings.get(SETTINGS_KEY, null));
     const write = (m, s) => { settings.set(SETTINGS_KEY, m.normalizeSetup(s)); };
@@ -46,6 +53,9 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
             let got = 0;
             try {
                 for (;;) {
+                    if (!m.pendingSetup(read(m), count()).length) break;
+                    await calm();
+                    if (stopped) break;
                     const before = read(m);
                     const [version] = m.pendingSetup(before, count());
                     if (!version) break;
@@ -53,11 +63,12 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
                     await push();
                     let outcome;
                     try {
-                        const r = await install(version);
+                        const r = await install(version, { ready: calm });
                         outcome = { ok: true };
                         got += 1;
                         logger.info(`[keryx-biblias] ${version} instalada: ${r?.verses ?? "?"} versículos`);
                     } catch (err) {
+                        if (stopped) break; // KERYX is closing: the next launch goes on
                         outcome = { error: { status: Number(err?.status) || 0, message: err?.message || String(err) } };
                         logger.warn(`[keryx-biblias] ${version} não baixou (${outcome.error.status || "?"}): ${outcome.error.message}`);
                     }
@@ -106,12 +117,13 @@ function createBibleSetup({ settings, install, installed, known, notify = () => 
     // At launch: one pass now, then one every SETUP_RETRY_MS while any waits.
     async function start() {
         if (timer) return;
+        stopped = false;
         const m = await mod();
         timer = setTimer(() => { if (m.pendingSetup(read(m), count()).length) flush().catch(() => {}); }, m.SETUP_RETRY_MS);
         timer?.unref?.();
         await flush().catch((err) => logger.warn(`[keryx-biblias] ${err.message}`));
     }
-    function stop() { if (timer) clearTimer(timer); timer = null; }
+    function stop() { stopped = true; if (timer) clearTimer(timer); timer = null; }
 
     return { state, choose, dismiss, flush, start, stop };
 }

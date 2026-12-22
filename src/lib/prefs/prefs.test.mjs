@@ -11,6 +11,13 @@ test("prefs: an empty or old row reads as the defaults", () => {
     assert.deepEqual(prefsOf({ bible_version: null, import_lines: null }), defaults);
 });
 
+test("prefs: this computer's Bible version counts only while the church has none", () => {
+    assert.equal(prefsOf({ bible_version_here: "ARA" }).bible_version, "ARA");
+    assert.equal(prefsOf({ bible_version: "", bible_version_here: "ARA" }).bible_version, "ARA");
+    assert.equal(prefsOf({ bible_version: "NAA", bible_version_here: "ARA" }).bible_version, "NAA");
+    assert.equal(prefsOf({ bible_version_here: "<x>" }).bible_version, "NVI");
+});
+
 test("prefs: bad values fall back, good ones pass", () => {
     const p = prefsOf({ bible_version: " ARA ", bible_book_names: "full", import_lines: 4, console_density: "compact", console_hidden_modules: ["camadas", "tl", "nope", "camadas"], letter_keys: "shift" });
     assert.deepEqual(p, { bible_version: "ARA", bible_book_names: "full", bible_verses_per_slide: "auto", bible_show_reference: true, bible_show_version: true, bible_verse_numbers: "sup", bible_version_2: "", bible_pair: "side", active_service_id: "", service_start_time: "", service_weekday: null, duration_song: 240, autoplay_gap: 5, duration_other: 120, logo_corner: "bottom-right", logo_size: "medium", logo_opacity: 1, logo_width: null, logo_margin: 3, idle_mode: "logo", idle_look: null, alert_look: null, chime_on: true, chime_volume: 35, show_item_title: true, youtube_hide_title: true, media_transition: "fade", media_transition_ms: 500, clear_transition: "fade", clear_transition_ms: 300, screen_transition: true, pause_fade_ms: 200, enter_transition: "fade", enter_transition_ms: 500, enter_transition_kinds: {}, bible_theme_id: "", text_theme_id: "", timer_theme_id: "", import_lines: 4, background_categories: null, media_categories: null, song_duplicates_kept: [], console_density: "compact", letter_keys: "shift", esc_key: "end", double_click: "send", console_hidden_modules: ["camadas"] }, "a saved \"tl\" (the Linha do tempo, removed) is dropped");

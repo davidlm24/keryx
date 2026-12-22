@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bibleBooks, findBook, parseReference, formatReference, editionPlan, readByPlan, BIBLE_VERSIONS, bookNumber, renamedVersion } from "./bibleBooks.js";
-import { editionList, editionCredit, missingTestament, ownEdition } from "./bibleEditions.js";
+import { editionList, editionCredit, missingTestament, ownEdition, installedFor } from "./bibleEditions.js";
 
 const ref = (book, chapter, verseStart = null, verseEnd = verseStart) => ({ book, chapter, verseStart, verseEnd });
 
@@ -134,4 +134,62 @@ test("an edition with only the New Testament says so on an Old Testament book", 
     const ot = ownEdition({ sigla: "AT", name: "Só AT", testament: "ot" });
     assert.match(missingTestament(ot, "Mateus"), /só o Antigo Testamento/);
     assert.equal(missingTestament(null, "Gênesis"), null);
+});
+
+test("falling back, an edition that has the book comes first (DEZ-191)", async () => {
+    const editions = editionList([{ sigla: "NT1", testament: "nt" }, { sigla: "AT1", testament: "ot" }]);
+    // Each edition as getChapter reads it: online ones fail, a missing testament says so.
+    const get = async (v) => {
+        const e = editions.find((x) => x.id === v);
+        if (["NAA", "ARA"].includes(v)) throw new Error(`A ${v} não carregou da internet.`);
+        const half = missingTestament(e, "Salmos");
+        if (half) throw new Error(half);
+        return { verses: [{ number: 1, text: v }] };
+    };
+    const read = (wanted, installed, book = "Salmos") => { const here = installedFor(installed, editions, book); return readByPlan(editionPlan(wanted, here), get, here); };
+    const a = await read("NAA", ["BLT", "NVI"]);
+    assert.deepEqual([a.version, a.fellBack], ["NVI", "NAA"]);
+    // Not online nor here: the first one that has the book, no "fell back".
+    const b = await read("NVI", ["BLT", "NTLH"]);
+    assert.deepEqual([b.version, b.fellBack], ["NTLH", null]);
+    assert.equal((await read("NVI", ["NT1", "AT1"])).version, "AT1");
+    // The one the operator chose says what it lacks.
+    await assert.rejects(read("BLT", ["BLT", "NVI"]), /A BLT tem só o Novo Testamento/);
+    // Nothing here has the book: why the chosen one did not come, not the BLT.
+    await assert.rejects(read("NAA", ["BLT"]), /A NAA não carregou/);
+    // The next one is tried when the first one cannot be read.
+    const broken = async (v) => { if (v === "ACF") throw new Error("capítulo falta"); return get(v); };
+    assert.equal((await readByPlan(editionPlan("NAA", ["ACF", "NVI"]), broken, ["ACF", "NVI"])).version, "NVI");
+    // No book in hand: the whole Bibles first; else the order they came in.
+    assert.deepEqual(installedFor(["AT1", "BLT", "NTLH", "NVI"], editions), ["NTLH", "NVI", "AT1", "BLT"]);
+    assert.deepEqual(installedFor(["BLT", "NVI"], editions, "João"), ["BLT", "NVI"]);
+});
+
+test("references as they are written by hand in Portuguese (DEZ-200)", () => {
+    for (const [typed, want] of [
+        ["I Co 13:4", ref("1 Coríntios", 13, 4)], ["II Tm 3:16-17", ref("2 Timóteo", 3, 16, 17)], ["III Jo 2", ref("3 João", 1, 2)],
+        ["1ª Co 13:4", ref("1 Coríntios", 13, 4)], ["1º coríntios 13", ref("1 Coríntios", 13)], ["1a João 4:8", ref("1 João", 4, 8)], ["2ªTm 1:7", ref("2 Timóteo", 1, 7)],
+        ["Fl 4:13", ref("Filipenses", 4, 13)], ["Flp 4:13", ref("Filipenses", 4, 13)], ["Fil 4:13", ref("Filipenses", 4, 13)], ["Fil 1", ref("Filipenses", 1)],
+        ["João 3v16", ref("João", 3, 16)], ["João 3 v. 16", ref("João", 3, 16)], ["João 3 versículo 16", ref("João", 3, 16)],
+        ["João 3:16 a 18", ref("João", 3, 16, 18)], ["João 3:16 até 18", ref("João", 3, 16, 18)], ["João 3:16—18", ref("João", 3, 16, 18)],
+    ]) assert.deepEqual(parseReference(typed), want, typed);
+});
+
+test("a verse of a one-chapter book, and a list of verses (FUNC-007)", () => {
+    assert.deepEqual(parseReference("Jd 24"), ref("Judas", 1, 24));
+    assert.deepEqual(parseReference("Fm 6"), ref("Filemom", 1, 6));
+    assert.deepEqual(parseReference("Jd 1"), ref("Judas", 1));
+    assert.equal(parseReference("Jd 99"), null);
+    const list = parseReference("Rm 8:28,38-39");
+    assert.deepEqual(list, { ...ref("Romanos", 8, 28, 39), verses: "28,38-39" });
+    assert.equal(formatReference(list), "Romanos 8:28,38-39");
+    // The way a favourite of verses picked apart is saved.
+    assert.deepEqual(parseReference(formatReference(list)), list);
+    assert.equal(formatReference(parseReference("Jo 3:18, 16")), "João 3:16,18");
+    // Verses that touch are one range, the title every door gives it.
+    assert.deepEqual(parseReference("Jo 3:16,17"), ref("João", 3, 16, 17));
+    assert.equal(formatReference(parseReference("Jo 3:16-18,17-20,20")), "João 3:16-20");
+    assert.equal(parseReference("Jo 3:16,99"), null);
+    assert.equal(parseReference("Jo 3:16,"), null);
+    assert.equal(parseReference("Jo 3:16-4:2"), null, "two chapters");
 });

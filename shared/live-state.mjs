@@ -384,6 +384,9 @@ function revealedFor(revealed, items) {
     return out;
 }
 
+// Where a Bible slide's verse numbers are: [[n, place], …] (src/lib/verseMarks.js).
+const marksOf = (value, name = "Versículos") => list(value, name).map((m) => list(m, name, 2).map((x) => count(x, name)));
+
 function slide(value) {
     if (typeof value === "string") return { text: text(value, "Texto do slide") };
     if (!isPlainObject(value)) throw new LiveError("Slide inválido.");
@@ -397,12 +400,14 @@ function slide(value) {
     if (value.start !== undefined && value.start !== null) out.start = count(value.start, "Início do slide");
     // A Bible chapter sent whole carries each verse's own reference.
     if (value.ref) out.ref = text(value.ref, "Referência do slide", { max: 200 });
+    if (value.marks) out.marks = marksOf(value.marks);
     // A second edition of the same verses (the Bíblia's "2ª versão", Rodada
     // P): its text and its sigla, drawn beside or under the first
     // (style.pair).
     if (value.pair !== undefined && value.pair !== null) {
         if (!isPlainObject(value.pair)) throw new LiveError("Segunda versão inválida.");
         out.pair = { text: text(value.pair.text, "Texto da segunda versão"), version: text(value.pair.version, "Sigla da segunda versão", { max: 12 }) };
+        if (value.pair.marks) out.pair.marks = marksOf(value.pair.marks);
     }
     // A song part with a theme of its own (src/lib/console/songTheme.js):
     // its look, laid over the content's style by the renderer.

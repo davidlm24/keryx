@@ -20,14 +20,16 @@ export function setupAsks(state, installed = null) {
 // top and ticked, then the open ones; the church's own files never (they
 // have no download). A row installed here is ticked and cannot be unticked;
 // what still waits from an earlier answer stays ticked; with nothing wanted
-// (never asked, or Agora não) the most used ones are ticked.
+// (never asked, or Agora não) the most used ones are ticked, and `current`,
+// the version in use, which comes on top (the church's, on a computer that
+// joined its sync before answering).
 // -> [{ id, title, chip, nt, installed, pending, ticked }]
-export function setupRows(editions, state = null) {
+export function setupRows(editions, state = null, current = "") {
     const here = state?.installed || {};
     const pending = new Set(state?.pending || []);
     const fresh = !(state?.wanted?.length > 0);
     const list = (editions || []).filter((v) => v && v.install && !v.own);
-    const rank = (v) => (v.group === "open" ? 2 : DEFAULT_BIBLES.includes(v.id) ? 0 : 1);
+    const rank = (v) => (v.id === current ? -1 : v.group === "open" ? 2 : DEFAULT_BIBLES.includes(v.id) ? 0 : 1);
     const pos = (v) => (DEFAULT_BIBLES.includes(v.id) ? DEFAULT_BIBLES.indexOf(v.id) : list.indexOf(v));
     return [...list].sort((a, b) => rank(a) - rank(b) || pos(a) - pos(b)).map((v) => {
         const installed = here[v.id] > 0 ? here[v.id] : 0;
@@ -38,7 +40,7 @@ export function setupRows(editions, state = null) {
             nt: Boolean(v.nt),
             installed,
             pending: pending.has(v.id),
-            ticked: installed > 0 || pending.has(v.id) || (fresh && DEFAULT_BIBLES.includes(v.id)),
+            ticked: installed > 0 || pending.has(v.id) || (fresh && (v.id === current || DEFAULT_BIBLES.includes(v.id))),
         };
     });
 }
@@ -88,4 +90,15 @@ export function defaultAfterSetup(current, chosen, installed = {}) {
     const list = chosen || [];
     if (current && (list.includes(current) || installed?.[current] > 0)) return null;
     return list[0] || null;
+}
+
+// What the answer writes on the User row, or null: this computer's version
+// (`bible_version_here`, never synced), and only while the church has none of
+// its own. The church's `bible_version` is every computer's, so a new one
+// answering this question never touches it (DEZ-054). `current`: the version
+// in use (prefsOf).
+export function versionAfterSetup(user, current, chosen, installed = {}) {
+    if (user?.bible_version) return null;
+    const v = defaultAfterSetup(current, chosen, installed);
+    return v ? { bible_version_here: v } : null;
 }

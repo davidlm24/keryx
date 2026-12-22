@@ -238,6 +238,7 @@ export function createPreviewBridge() {
             status: () => request("bible"),
             onlineChapter: (code, book, chapter) => request("bible-online", { method: "POST", body: { code, book, chapter } }),
             install: (version) => request("bible-install", { method: "POST", body: { version } }),
+            search: (args) => request("bible-search", { method: "POST", body: args }),
             // The desktop picks the file in main; here the browser's chooser
             // picks it and the preview server reads it with the same modules.
             installFromFile: async (version) => {

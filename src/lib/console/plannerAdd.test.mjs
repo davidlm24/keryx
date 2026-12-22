@@ -32,6 +32,10 @@ test("quickAddKind: a song's own title wins, with or without accents", () => {
 
 test("quickAddKind: reference, timer, link, lyrics and a search", () => {
     assert.deepEqual(quickAddKind("Jo 3:16", songs), { kind: "bible", reference: "Jo 3:16" });
+    // As the Bíblia itself teaches it (DEZ-201); a duration stays a timer.
+    assert.deepEqual(quickAddKind("jo 3 16", songs), { kind: "bible", reference: "jo 3 16" });
+    assert.deepEqual(quickAddKind("1co 13 4-7", songs), { kind: "bible", reference: "1co 13 4-7" });
+    assert.deepEqual(quickAddKind("2 min", songs), { kind: "timer", seconds: 120 });
     assert.deepEqual(quickAddKind("5 min", songs), { kind: "timer", seconds: 300 });
     assert.deepEqual(quickAddKind("3:30", songs), { kind: "timer", seconds: 210 });
     assert.equal(quickAddKind("https://youtu.be/aBcDeFgHiJk", songs).kind, "youtube");

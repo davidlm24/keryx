@@ -544,6 +544,24 @@ test("N7: the passage on air controls itself from the Bíblia; the arrows name i
     assert.deepEqual(arrowLabels({ kind: "song", slides: [{ label: "Refrão" }, {}], index: 0 }), { prev: "Anterior", next: "Próximo" });
 });
 
+test("a list of verses typed on the phone stays a list: marked, sent and put in the Setlist as it is (FUNC-007)", async () => {
+    const { bibleOnAir, arrowLabels } = await import("./remoteView.js");
+    const list = fieldRef("rm 8 28,38-39");
+    assert.deepEqual(list, { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39" });
+    assert.equal(refLabel(list), "Romanos 8:28,38-39");
+    assert.deepEqual(verseRows([27, 28, 29, 37, 38, 39].map((n) => ({ n, text: "" })), list).map((r) => r.mark), ["", "sel", "", "", "sel", "sel"]);
+    const args = { book: "Romanos", chapter: 8, verseStart: 28, verseEnd: 39, verses: "28,38-39", version: "ARA" };
+    assert.deepEqual([bibleArgs(list, "ARA"), biblePlanArgs(list, "ARA")], [args, args]);
+    // A tap starts again; Desmarcar and a send leave the chapter.
+    assert.deepEqual(tapVerse(list, 30), { book: "Romanos", chapter: 8, verseStart: 30, verseEnd: 30 });
+    assert.deepEqual(clearBibleSelection(list), { book: "Romanos", chapter: 8, verseStart: null, verseEnd: null });
+    // On air, a slide of verses picked apart holds only those.
+    const content = { kind: "bible", ref: { book: "Romanos", chapter: 8 }, index: 0, slides: [{ label: "v. 28,38–39" }, { label: "v. 41" }] };
+    const air = bibleOnAir(content, list);
+    assert.deepEqual([28, 29, 38, 39, 41].map(air.slideOf), [0, null, 0, 0, 1]);
+    assert.equal(arrowLabels({ ...content, index: 1 }).prev, "v. 28");
+});
+
 test("sending a marked passage clears the phone's selection for on-air verse navigation", () => {
     const marked = { book: "Mateus", chapter: 5, verseStart: 13, verseEnd: 16 };
     assert.deepEqual(clearBibleSelection(marked), { book: "Mateus", chapter: 5, verseStart: null, verseEnd: null });

@@ -60,7 +60,7 @@ export default function BibleQuickJump({ initial, onPick, onCancel }) {
             if (cand && !r.chapter) complete(cand.name);
         }
     };
-    const verseText = r.verseStart ? `${r.verseStart}${r.verseEnd && r.verseEnd !== r.verseStart ? `-${r.verseEnd}` : ""}` : "";
+    const verseText = r.verses ? r.verses : r.verseStart ? `${r.verseStart}${r.verseEnd && r.verseEnd !== r.verseStart ? `-${r.verseEnd}` : ""}` : "";
 
     return (
         <>

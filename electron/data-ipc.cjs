@@ -30,6 +30,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { BrowserWindow, dialog, ipcMain } = require("electron");
 const bible = require("./bible.cjs");
+const { createBibleSearch } = require("./bibleSearch.cjs");
 const bibleFormats = require("./bibleFormats.cjs");
 const { createSystemFonts } = require("./systemFonts.cjs");
 const { importMedia, MAX_IMPORT_BYTES } = require("./mediaImport.cjs");
@@ -195,6 +196,9 @@ function registerDataIpc({ store, outputs, system, network, sync, gerar = null, 
     ipcMain.handle("keryx:bible:status", bibleOp(() => bible.installedVersions(store)));
     ipcMain.handle("keryx:bible:online-chapter", bibleOp((_e, args) => bible.fetchOnlineChapter(args)));
     ipcMain.handle("keryx:bible:install", bibleOp((_e, { version }) => bible.installFromSource(store, version)));
+    // Buscar por palavra (electron/bibleSearch.cjs): { version, terms, books, limit }.
+    const bibleSearch = createBibleSearch(store, { books: bible.BOOK_NAMES });
+    ipcMain.handle("keryx:bible:search", bibleOp((_e, args) => bibleSearch(args)));
     // Bíblias neste computador (electron/bibleSetup.cjs): the question's
     // answer and the state of the downloads it started.
     ipcMain.handle("keryx:bible:setup", bibleOp(async (_e, { op, versions }) => {

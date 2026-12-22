@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { rangeLabel, groupVerses, referenceNums, passageOf, chapterOf, chapterOnAir, airVerse, airPassage, slideWithVerse, verseNear, airStyle } from "./bibleVerses.js";
+import { verseNumbers } from "../verseMarks.js";
 
 const verses = [1, 2, 3, 4, 5].map((n) => ({ number: n, text: `texto ${n}` }));
 const at = { version: "NVI", book: "João", chapter: 3 };
@@ -13,6 +14,7 @@ test("ranges read as the reference does", () => {
 
 test("verses group per slide: by count, or by length", () => {
     assert.deepEqual(groupVerses(verses.slice(0, 3), "2").map((s) => s.label), ["v. 1–2", "v. 3"]);
+    assert.deepEqual(groupVerses([1, 3, 4].map((n) => ({ number: n, text: "x" })), "3").map((s) => s.label), ["v. 1,3–4"], "verses picked apart keep the gap");
     assert.equal(groupVerses(verses, "1").length, 5);
     const long = [{ number: 1, text: "a".repeat(200) }, { number: 2, text: "b".repeat(50) }];
     assert.equal(groupVerses(long, "auto").length, 2);
@@ -58,7 +60,7 @@ const pair = { version: "ACF", verses: nvi };
 
 test("a second edition rides each slide by verse number, with its sigla", () => {
     const s = groupVerses(verses.slice(0, 4), "2", pair);
-    assert.deepEqual(s.map((x) => x.pair), [{ text: "1 outra 1 2 outra 2", version: "ACF" }, { text: "3 outra 3", version: "ACF" }], "verse 4 is not in it: left out");
+    assert.deepEqual(s.map((x) => x.pair), [{ text: "1 outra 1 2 outra 2", version: "ACF", marks: [[1, 0], [2, 10]] }, { text: "3 outra 3", version: "ACF", marks: [[3, 0]] }], "verse 4 is not in it: left out");
     assert.equal(groupVerses([verses[3]], "1", pair)[0].pair, undefined, "a slide with none of its verses has no pair");
     assert.equal(groupVerses(verses, "1")[0].pair, undefined, "no second edition: as before");
     assert.equal(groupVerses(verses, "1", { version: "ACF", verses: [] })[0].pair, undefined);
@@ -78,7 +80,7 @@ test("a passage and a chapter carry the second edition; the same edition twice i
     const ch = chapterOf({ verses, n: 2, ...at, pair });
     assert.equal(ch.id, "chapter:João:3:NVI+ACF");
     assert.equal(ch.ref.version2, "ACF");
-    assert.deepEqual(ch.passage.slides[4].pair, { text: "5 outra 5", version: "ACF" });
+    assert.deepEqual(ch.passage.slides[4].pair, { text: "5 outra 5", version: "ACF", marks: [[5, 0]] });
     assert.equal(ch.passage.slides[3].pair, undefined);
     assert.equal(chapterOf({ verses, n: 2, ...at, pair: { version: "NVI", verses: nvi } }).ref.version2, undefined);
 });
@@ -184,4 +186,37 @@ test("fit in a chapter: the verse chosen still starts the slide shown; a new mea
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 90, split: true } }), true);
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 200, split: true } }), false, "another theme: sent again");
     assert.equal(chapterOnAir(onAir, { book: "Neemias", chapter: 6, version: "NVI", how: "1", fit: { limit: 90, split: false } }), false);
+});
+
+test("each slide says where its verse numbers are, whatever numbers the text has (DEZ-190)", () => {
+    const vs = [{ number: 5, text: "Vieram 6 mil homens e 7 mil carros." }, { number: 6, text: "Eram 7" }, { number: 7, text: "Texto." }, { number: 9, text: "Fim." }];
+    const [one] = groupVerses(vs, "auto");
+    assert.equal(one.text, "5 Vieram 6 mil homens e 7 mil carros. 6 Eram 7 7 Texto. 9 Fim.");
+    assert.deepEqual(verseNumbers(one.text, one.marks), [5, 6, 7, 9]);
+    assert.deepEqual(one.marks.map(([n, at]) => one.text.slice(at).startsWith(`${n} `)), [true, true, true, true]);
+    // Asking for verse 6 goes to verse 6, not to the 6 inside verse 5.
+    assert.equal(slideWithVerse(groupVerses(vs, "1"), 6), 1);
+    assert.equal(slideWithVerse(groupVerses(vs, "1"), 9), 3);
+});
+
+test("a verse cut into pieces is still on air as that verse (DEZ-190)", () => {
+    const vs = [1, 2, 3].map((n) => ({ number: n, text: "palavra ".repeat(24).trim() }));
+    const ch = chapterOf({ verses: vs, n: 1, how: "1", ...at, fit: { limit: 100, split: true } });
+    const labels = ch.passage.slides.map((s) => s.label);
+    const index = labels.indexOf("v. 2 (2/2)");
+    assert.ok(index > 0, labels.join(" | "));
+    const content = { kind: "bible", ref: ch.ref, slides: ch.passage.slides, index };
+    assert.equal(airVerse(content), 2);
+    assert.equal(airPassage(content).verse, 2);
+    // Two verses in a slide cut in two: the second piece has the end of 1 and all of 2.
+    const both = groupVerses([{ number: 1, text: "a".repeat(60) + " " + "b".repeat(60) }, { number: 2, text: "curto 3 vezes" }], "2", null, { limit: 90, split: true });
+    assert.deepEqual(both.map((s) => verseNumbers(s.text, s.marks)), [[1], [1, 2]]);
+    assert.equal(both[1].marks[0].length, 1);
+});
+
+test("referenceNums: a range, a chapter alone, a list of verses (FUNC-007)", () => {
+    assert.deepEqual(referenceNums({ verseStart: 3, verseEnd: 5 }), [3, 4, 5]);
+    assert.deepEqual(referenceNums({ verseStart: null }), []);
+    assert.deepEqual(referenceNums({ verseStart: 28, verseEnd: 39, verses: "28,38-39" }), [28, 38, 39]);
+    assert.deepEqual(referenceNums({ verseStart: 16, verseEnd: 18, verses: "16-18,17" }), [16, 17, 18]);
 });

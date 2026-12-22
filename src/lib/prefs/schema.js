@@ -21,12 +21,12 @@ const normalizeKindModes = (v) => (v && typeof v === "object" && !Array.isArray(
 const DENSITY_KEYS = DENSITIES.map(([k]) => k);
 const MODULE_KEYS = MODULES.map(([k]) => k);
 
+// A Bible edition's sigla; one that left the list reads as the one that
+// replaced it (BKJ1611 → KJA).
+const edition = (none) => ({ default: none, normalize: (v) => (typeof v === "string" && /^[A-Za-z0-9]{1,12}$/.test(v.trim()) ? renamedVersion(v.trim()) : none) });
+
 export const PREF_FIELDS = {
-    bible_version: {
-        default: "NVI",
-        // An edition that left the list reads as the one that replaced it (BKJ1611 → KJA).
-        normalize: (v) => (typeof v === "string" && /^[A-Za-z0-9]{1,12}$/.test(v.trim()) ? renamedVersion(v.trim()) : "NVI"),
-    },
+    bible_version: edition("NVI"),
     bible_book_names: { default: "short", normalize: oneOf(["short", "full"], "short") },
     bible_verses_per_slide: { default: "auto", normalize: oneOf(["auto", "1", "2", "3"], "auto") },
     bible_show_reference: { default: true, normalize: (v) => v !== false },
@@ -35,7 +35,7 @@ export const PREF_FIELDS = {
     // The Bíblia's bar under its screen (Rodada P, P2): a second edition
     // beside the first ("" = none) and how the two share the screen. The
     // size on the screens is the Bíblia theme's (owner 2026-10-22).
-    bible_version_2: { default: "", normalize: (v) => (typeof v === "string" && /^[A-Za-z0-9]{1,12}$/.test(v.trim()) ? renamedVersion(v.trim()) : "") },
+    bible_version_2: edition(""),
     bible_pair: { default: "side", normalize: oneOf(["side", "stack"], "side") },
     // The church's active culto (owner 2026-10-29, consoleSetlist.js): every
     // console in every computer shows it; "" = the shared Setlist.
@@ -118,6 +118,8 @@ export const PREF_FIELDS = {
 export function prefsOf(user) {
     const out = {};
     for (const [key, field] of Object.entries(PREF_FIELDS)) out[key] = field.normalize(user?.[key]);
+    // This computer's, while the church has none (bibleSetup.js).
+    out.bible_version = PREF_FIELDS.bible_version.normalize(user?.bible_version || user?.bible_version_here);
     return out;
 }
 

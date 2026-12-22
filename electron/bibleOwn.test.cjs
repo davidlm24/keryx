@@ -88,11 +88,11 @@ test("an edition of the church's own: read, then installed only with the church'
     assert.deepEqual(read.samples.map((x) => x.ref), ["Gênesis 1:1", "João 3:16"]);
     assert.equal(read.samples[1].text, "Porque Deus amou o mundo");
 
-    assert.throws(() => own.install({ token: "t1", sigla: "BKJ", name: "Bíblia King James Fiel 1611" }), /direito de usar/);
-    assert.throws(() => own.install({ token: "t1", sigla: "ARA", name: "x", rights: true }), /sigla ARA/);
-    assert.throws(() => own.install({ token: "t1", sigla: "BKJ", name: "  ", rights: true }), /Dê um nome/);
-    assert.throws(() => own.install({ token: "outro", sigla: "BKJ", name: "x", rights: true }), { status: 409 });
-    const done = own.install({ token: "t1", sigla: "bkj", name: "Bíblia King James Fiel 1611", rights: true });
+    await assert.rejects(() => own.install({ token: "t1", sigla: "BKJ", name: "Bíblia King James Fiel 1611" }), /direito de usar/);
+    await assert.rejects(() => own.install({ token: "t1", sigla: "ARA", name: "x", rights: true }), /sigla ARA/);
+    await assert.rejects(() => own.install({ token: "t1", sigla: "BKJ", name: "  ", rights: true }), /Dê um nome/);
+    await assert.rejects(() => own.install({ token: "outro", sigla: "BKJ", name: "x", rights: true }), { status: 409 });
+    const done = await own.install({ token: "t1", sigla: "bkj", name: "Bíblia King James Fiel 1611", rights: true });
     assert.deepEqual(done, { version: "BKJ", verses: 66 * 310, name: "Bíblia King James Fiel 1611" });
     assert.equal(installedVersions(s).BKJ, 66 * 310);
     const [row] = ownEditions(s);
@@ -102,26 +102,33 @@ test("an edition of the church's own: read, then installed only with the church'
     assert.equal(row.testament, "all");
     assert.equal(row.rights_confirmed, true);
     // The reading is spent: a second install asks for the file again.
-    assert.throws(() => own.install({ token: "t1", sigla: "BKJ2", name: "x", rights: true }), { status: 409 });
+    await assert.rejects(() => own.install({ token: "t1", sigla: "BKJ2", name: "x", rights: true }), { status: 409 });
 
     // A second own edition never takes the first one's sigla.
     await own.read(await vplZip("x"), "outra.zip");
-    assert.throws(() => own.install({ token: "t1", sigla: "BKJ", name: "x", rights: true }), /sigla BKJ/);
+    await assert.rejects(() => own.install({ token: "t1", sigla: "BKJ", name: "x", rights: true }), /sigla BKJ/);
 
     // Trocar o arquivo…: the same sigla, the new file's verses only.
     await own.read(await vplZip("nt", { books: [40, 66], perBook: 300 }), "bkj_nt.zip");
-    assert.throws(() => own.install({ token: "t1", sigla: "BKJX", name: "x", rights: true, replace: "BKJ" }), /não muda/);
-    own.install({ token: "t1", sigla: "BKJ", name: "BKJ (NT)", rights: true, replace: "BKJ" });
+    await assert.rejects(() => own.install({ token: "t1", sigla: "BKJX", name: "x", rights: true, replace: "BKJ" }), /não muda/);
+    await own.install({ token: "t1", sigla: "BKJ", name: "BKJ (NT)", rights: true, replace: "BKJ" });
     assert.equal(installedVersions(s).BKJ, 27 * 300);
     assert.equal(ownEditions(s).length, 1);
     assert.equal(ownEditions(s)[0].testament, "nt");
     assert.equal(ownEditions(s)[0].name, "BKJ (NT)");
 
     // Excluir…: its verses and its row; an edition of the list is not the church's.
-    assert.throws(() => own.remove("NVI"), { status: 404 });
-    assert.deepEqual(own.remove("bkj"), { version: "BKJ", verses: 27 * 300 });
+    await assert.rejects(() => own.remove("NVI"), { status: 404 });
+    assert.deepEqual(await own.remove("bkj"), { version: "BKJ", verses: 27 * 300 });
     assert.equal(installedVersions(s).BKJ, undefined);
     assert.equal(ownEditions(s).length, 0);
+});
+
+test("an own file with verses that could not be read says how many (DEZ-193)", async () => {
+    const own = createOwnInstaller(fresh(), { newToken: () => "t" });
+    await own.read(Buffer.from(`${fakeVpl()}\nGEN 90:x um\nEXO 90:? dois`), "x_vpl.txt");
+    const done = await own.install({ token: "t", sigla: "XX", name: "X", rights: true });
+    assert.deepEqual(done, { version: "XX", verses: 66 * 310, unread: 2, name: "X" });
 });
 
 test("an own file that is not a Bible, or too short, is refused before anything is asked", async () => {
@@ -146,4 +153,11 @@ test("the store drops a computer's own rows at once, never a synced entity's", (
     assert.deepEqual(installedVersions(s), { Y: 1 });
     assert.throws(() => s.dropRows("Song", "title", "x"), /sincronizada/);
     assert.throws(() => s.dropRows("BibleVerse", "nada", "x"), /não existe/);
+    // A few at a time, and one book of an edition over another's (bibleWrite.cjs).
+    s.importRows("BibleVerse", [1, 2, 3].map((n) => ({ id: `Z-01-001-00${n}`, version: "Z", book: "Gênesis", chapter: 1, verse: n, text: "z" })));
+    assert.equal(s.dropRows("BibleVerse", "version", "Z", { limit: 2 }), 2);
+    assert.deepEqual(s.countBy("BibleVerse", "book", { version: "Z" }), { "Gênesis": 1 });
+    assert.equal(s.swapRows("BibleVerse", "version", "Z", "Y", { book: "Gênesis" }), 1);
+    assert.deepEqual(s.call("BibleVerse", "list", ["id"]).map((r) => [r.id, r.version, r.text]), [["Y-01-001-003", "Y", "z"]]);
+    assert.throws(() => s.swapRows("Song", "title", "a", "b"), /sincronizada/);
 });

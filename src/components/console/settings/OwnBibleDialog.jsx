@@ -4,7 +4,7 @@ import { Btn } from "../kx";
 import Icon from "../Icon";
 import { useDialogFocus } from "../useDialogFocus";
 import { siglaProblem } from "@/lib/bibleEditions";
-import { ownNameGuess, ownSiglaGuess, ownSizeLabel, retiredPrefsPatch } from "@/lib/console/bibleRows";
+import { ownNameGuess, ownSiglaGuess, ownSizeLabel, installedSay, retiredPrefsPatch } from "@/lib/console/bibleRows";
 import { getUser, updateUser } from "@/hooks/useUser";
 
 // Instalar uma edição própria… (owner 2026-10-20, the "Bíblias" mockup,
@@ -70,7 +70,7 @@ export default function OwnBibleDialog({ open, replace = null, taken = [], bible
         try {
             const res = await bible.installOwn({ token: read.token, sigla, name: name.trim(), rights, replace: replace?.id || null });
             if (res?.error) { setError(res.error.message); return; }
-            say?.(`${res.data.version} instalada: ${res.data.verses.toLocaleString("pt-BR")} versículos.`);
+            say?.(installedSay(res.data));
             // A "BKJ1611" saved before it left the list reads as the KJA:
             // with the church's own BKJ here, it is the BKJ again.
             const patch = retiredPrefsPatch(res.data.version, getUser());
