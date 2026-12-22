@@ -194,7 +194,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     // Por tempo, the marks stay (Pelas marcas again finds them) and the
     // durations are the exceptions alone. Saved slides that do not read the
     // lyrics line for line keep their own marks until the letter is split.
-    const carried = useMemo(() => carryMarks(base, song?.lyrics), [base, song?.lyrics]);
+    const carried = useMemo(() => carryMarks(base, song?.lyrics, split), [base, song?.lyrics, split]);
     const { starts: lineStarts, secs } = !resplit && base?.rows ? base.rows : carried;
     useEffect(() => {
         if (!resplit || !base?.lost) return;

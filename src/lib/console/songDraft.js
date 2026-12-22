@@ -42,15 +42,16 @@ export function openMarks(song) {
 // { lyrics, from }, each line's own line in the baseline (null: a new one).
 // From the text just before, so a line rewritten stays itself whatever is
 // added around it later; and a line that was gone and is back, by its text
-// and in its order, is itself again.
+// and in its order, is itself again; the lyrics as opened are all themselves.
 export function followLyrics(base, lyrics) {
     const next = unCR(lyrics);
     const own = () => sungLines(base.lyrics).map((_, i) => i);
     const was = base.now || { lyrics: base.lyrics, from: own() };
     if (was.lyrics === next) return base;
+    const keys = [sungKeys(base.lyrics), sungKeys(next)];
+    if (keys[0].join("\n") === keys[1].join("\n")) return { ...base, now: { lyrics: next, from: own() } };
     const from = remapMarks(was.lyrics, next, was.from);
     const back = remapMarks(base.lyrics, next, own());
-    const keys = [sungKeys(base.lyrics), sungKeys(next)];
     let last = -1; // the baseline's line taken last
     from.forEach((i, j) => {
         if (i !== null) { last = i; return; }
@@ -61,11 +62,37 @@ export function followLyrics(base, lyrics) {
     return { ...base, now: { lyrics: next, from } };
 }
 
-// The marks and the seconds for the lyrics as they read now.
-export function carryMarks(base, lyrics) {
+// A slide typed again from nothing (all of it deleted first) has no line of
+// its own left: one made only of new lines, where a slide of the baseline is
+// gone whole, takes that one's lines, in order, as one typed over does. Only
+// lent, each time it is read: the old slide pasted back is itself again.
+function lent({ lyrics, from }, base, lines) {
+    const held = new Set(from.filter((i) => i !== null));
+    const firsts = slideFirstLines(slidesFromLyrics(lyrics, { lines }));
+    const slides = (list, total) => list.map((first, s) => ({ first, end: list[s + 1] ?? total }));
+    const gone = slides(base.firsts, sungLines(base.lyrics).length).filter(({ first, end }) => { for (let i = first; i < end; i++) if (held.has(i)) return false; return true; });
+    if (!gone.length) return from;
+    const out = from.slice();
+    let last = -1; // the baseline's line before this slide
+    for (const { first, end } of slides(firsts, from.length)) {
+        const own = from.slice(first, end).filter((i) => i !== null);
+        if (own.length) { last = own[own.length - 1]; continue; }
+        const after = from.slice(end).find((i) => i !== null) ?? Infinity;
+        const old = gone.find((g) => g.first > last && g.first < after);
+        if (!old) continue;
+        for (let i = 0; i < Math.min(end - first, old.end - old.first); i++) out[first + i] = old.first + i;
+        last = old.end - 1;
+    }
+    return out;
+}
+
+// The marks and the seconds for the lyrics as they read now, cut by `lines`.
+export function carryMarks(base, lyrics, lines = 0) {
     if (!base) return { starts: [], secs: [] };
     const { now } = followLyrics(base, lyrics);
-    return now ? { starts: placeMarks(now.from, base.starts, base.firsts), secs: placeMarks(now.from, base.secs, base.firsts) } : { starts: base.starts, secs: base.secs };
+    if (!now) return { starts: base.starts, secs: base.secs };
+    const from = lent(now, base, lines);
+    return { starts: placeMarks(from, base.starts, base.firsts), secs: placeMarks(from, base.secs, base.firsts) };
 }
 
 // A recovered draft's baseline (one written before there was any: its marks

@@ -9,8 +9,8 @@ import { slidesToSave } from "./slideEdit.js";
 
 const slidesOf = (lyrics, lines = 0) => slidesToSave(slidesFromLyrics(lyrics, { lines, chorded: true }));
 // Each slide's first line and its time, for a letter as it reads now.
-const times = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics).starts);
-const secs = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics).secs);
+const times = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics, lines).starts);
+const secs = (base, lyrics, lines = 0) => startsFromLines(slidesFromLyrics(lyrics, { lines }), carryMarks(base, lyrics, lines).secs);
 
 const THREE = "p1\np2\n\nr1\nr2\n\nf1\nf2";
 const marked = { lyrics: THREE, lines_per_slide: 0, slides: slidesOf(THREE), line_starts: [10, null, 30, null, 50, null] };
@@ -46,6 +46,36 @@ test("each change follows the one before: a line rewritten, then more of them el
     assert.deepEqual(at(run("p1\np2\n\nf1\nf2", "p1\np2\np3\n\nf1\nf2")), [10, 50]);
     // The lyrics as opened again: exactly the marks there were.
     assert.deepEqual(carryMarks(run("", retyped, THREE), THREE).starts, marked.line_starts);
+});
+
+test("a stanza deleted and typed again from nothing keeps its slide's time (DEZ-304)", () => {
+    const run = (...texts) => texts.reduce((b, t) => followLyrics(b, t), openMarks(marked));
+    const at = (b, lines) => times(b, b.now.lyrics, lines);
+    // All of the chorus selected, Delete, the right words typed.
+    const gone = "p1\np2\n\n\n\nf1\nf2";
+    assert.deepEqual(at(run(gone, "p1\np2\n\nN\n\nf1\nf2")), [10, 30, 50]);
+    assert.deepEqual(at(run(gone, "p1\np2\n\nN\n\nf1\nf2", "p1\np2\n\nNova\nletra\n\nf1\nf2")), [10, 30, 50]);
+    // One line a slide: a line backspaced to nothing and typed again.
+    const one = "p1\n\nr1\n\nf1";
+    const base = openMarks({ lyrics: one, slides: slidesOf(one), line_starts: [10, 30, 50] });
+    assert.deepEqual(at(["p1\n\nr\n\nf1", "p1\n\n\n\nf1", "p1\n\nq\n\nf1"].reduce(followLyrics, base)), [10, 30, 50]);
+    // The same of a letter whose slides are cut by count, not in the text.
+    const whole = openMarks({ lyrics: "p1\nr1\nf1", lines_per_slide: 1, slides: slidesOf("p1\nr1\nf1", 1), line_starts: [10, 30, 50] });
+    assert.deepEqual(times(["p1\n\nf1", "p1\nq\nf1"].reduce(followLyrics, whole), "p1\nq\nf1", 1), [10, 30, 50]);
+    // Only lent: the old stanza pasted back takes its time again.
+    assert.deepEqual(at(run(gone, "p1\np2\n\nN\n\nf1\nf2", "p1\np2\n\nN\n\nr1\nr2\n\nf1\nf2")), [10, null, 30, 50]);
+    // Put after the last one, it is sung at another time: none.
+    assert.deepEqual(at(run("p1\np2\n\nf1\nf2", "p1\np2\n\nf1\nf2\n\nr1\nr2")), [10, 50, null]);
+    // Por tempo, its own seconds too.
+    const b = ["a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2", "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2\n\nPonte"].reduce(followLyrics, openMarks(band));
+    assert.deepEqual(secs(b, b.now.lyrics), [null, null, null, null, 30]);
+});
+
+test("the lyrics as opened, by whatever way back, have every mark on its line (DEZ-304)", () => {
+    const base = openMarks(marked);
+    // The chorus rewritten with a line more, then the whole letter pasted back.
+    const b = ["p1\np2\n\nx\nr1\nr2\n\nf1\nf2", "p1\np2\n\nx\ny\nz\n\nf1\nf2", THREE].reduce(followLyrics, base);
+    assert.deepEqual(carryMarks(b, THREE).starts, marked.line_starts);
 });
 
 const FIVE = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2\n\ne1\ne2";
