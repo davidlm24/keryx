@@ -160,7 +160,7 @@ export function useLibrary() {
     const media = useMemo(() => songsQ.isPending ? EMPTY : allMedia.filter((m) => !isBackgroundMedia(m) && !isFontMedia(m)), [allMedia, songsQ.isPending]);
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     // Where the Escola's materials find their file (materialFile.js).
-    const materialMedia = useMemo(() => [...media, ...checkedFiles], [media, checkedFiles]);
+    const materialMedia = useMemo(() => [...media, ...backgroundMedia, ...checkedFiles], [media, backgroundMedia, checkedFiles]);
     const pieces = piecesQ.data;
     const themes = useList("ProjectionTheme", ["name"]).data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;

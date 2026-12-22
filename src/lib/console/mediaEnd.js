@@ -173,16 +173,20 @@ export function rowStart(row) {
 // A lookup from a live item to where its row starts: by the Media id the
 // item carries, never by its url (owner 2026-12-07: a song's playback is the
 // same file and starts where the SONG says; by url the player's bar counted
-// from the file's Início while the sound started at 0).
+// from the file's Início while the sound started at 0). An item under an id
+// that is no row's is an Escola material: it plays its file's row as the Mídia
+// does (materialFile.js), so its Início is that row's, found by the file.
 export function startLookup(rows) {
     const byId = new Map();
+    const byUrl = new Map();
     for (const r of rows || []) {
-        const at = rowStart(r);
-        if (at !== null && r.id) byId.set(String(r.id), at);
+        const at = rowStart(r) || 0;
+        if (r.id) byId.set(String(r.id), at);
+        for (const url of filesOfMedia(r)) if (!byUrl.has(url)) byUrl.set(url, at);
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return 0;
-        return (item.id && byId.get(String(item.id))) || 0;
+        return (item.id && (byId.get(String(item.id)) ?? byUrl.get(item.url))) || 0;
     };
 }
 

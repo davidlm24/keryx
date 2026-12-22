@@ -143,7 +143,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const setQ = (i, patch) => set({ quiz_questions: qs.map((q, k) => (k === i ? { ...q, ...patch } : q)) });
     const vs = draft.slides || [];
     const setV = (i, patch) => set({ slides: vs.map((v, k) => (k === i ? { ...v, ...patch } : v)) });
-    const files = media.filter((m) => !m.missing && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
+    const files = media.filter((m) => !m.missing && m.category !== "background" && (draft.type === "video" ? m.type === "video" : m.type === "image" || m.type === "gif"));
     // The file chosen, at the address its row has now (a link downloaded since).
     const fileNow = rowOfAddress(materialUrl(draft), files)?.file_url || materialUrl(draft);
     const upload = async (file) => {
