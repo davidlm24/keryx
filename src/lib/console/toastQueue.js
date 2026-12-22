@@ -30,8 +30,8 @@ export const replaysWave = (playedAt, now) => !playedAt || now - playedAt >= WAV
 // Programa; the others where they were. `barFree`: nothing covers the bar
 // (THE window, a question, the background library), so its Ver can be reached.
 export const toastPlace = (toast, barFree) => (toast?.important && barFree ? "bar" : "float");
-// In the bar the name gives way with its "…"; where to look (the Painel in the
-// tray, usePedidos) stays whole.  -> [head, tail]
+// In the bar the louvor gives way first, with its "…"; where to look (the
+// Painel in the tray, usePedidos) after it.  -> [head, tail]
 export const noticeParts = (text) => { const at = String(text).lastIndexOf(" · veja em "); return at > 0 ? [text.slice(0, at), text.slice(at)] : [text, ""]; };
 // Plain toasts waiting behind an action: the last few, the oldest dropped.
 export const TOAST_QUEUE = 3;

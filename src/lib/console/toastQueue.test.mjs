@@ -225,7 +225,7 @@ test("a pedido or a chat message shows in the bar; every other toast, and any wh
     assert.equal(toastPlace(null, true), "float");
 });
 
-test("in the bar a long name gives way, never where to look", () => {
+test("in the bar a long name gives way before where to look", () => {
     assert.deepEqual(noticeParts("Pedido de Ana: Romper"), ["Pedido de Ana: Romper", ""]);
     assert.deepEqual(noticeParts("Pedido de Ana: Canção · Manhã · veja em Ver › Painel"), ["Pedido de Ana: Canção · Manhã", " · veja em Ver › Painel"]);
     // The words usePedidos says with the Painel in the tray.
