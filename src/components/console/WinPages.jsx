@@ -121,14 +121,14 @@ export function winPage(entry, { active, escRef, onClose }, h) {
                 onSongSaved={h.songSaved} onFront={(sid) => { if ((sid || null) !== (p.song || null)) h.replaceTop(sid ? { id: p.id, song: sid } : { id: p.id }, { keep: true }); }}
                 onOpenSong={(sid) => h.push({ page: "song", props: { id: sid } }, "Editar vídeo")} />;
         case "school":
-            return <SchoolView c={c} logoUrl={h.logoUrl} media={data.media} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
+            return <SchoolView c={c} logoUrl={h.logoUrl} media={data.materialMedia} onSend={h.sendStage} onAddToSetlist={h.addMaterial} onClose={onClose} escRef={escRef} askText={h.askText}
                 onEditMaterial={(id, kid) => h.push({ page: "material", props: { id: id || null, classId: kid || "" } }, "Escola bíblica")} />;
         case "material":
-            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.media} onClose={onClose} escRef={escRef} active={active} />;
+            return <MaterialView c={c} materialId={p.id} classId={p.classId} media={data.materialMedia} onClose={onClose} escRef={escRef} active={active} />;
         case "reports":
             return <ReportsView c={c} onClose={onClose} escRef={escRef} />;
         case "theme":
-            return <ThemeEditor hosted themeId={p.id} say={c.say} onClose={onClose} onSaved={(row) => { if (row?.id && p.id !== row.id) h.replaceTop({ id: row.id }, { keep: true }); }} onSwitch={(id) => h.replaceTop({ id: id || "new" })} escRef={escRef} active={active} />;
+            return <ThemeEditor hosted themeId={p.id} say={c.say} onClose={onClose} onSaved={(row) => { if (row?.id && p.id !== row.id) h.replaceTop({ id: row.id }, { keep: true }); }} onSwitch={(id) => h.replaceTop({ id: id || "new" })} onDeleted={(id) => { if (c.themeId === id) c.setThemeId(null); }} escRef={escRef} active={active} />;
         case "screen":
             return <ScreenEditor hosted screenPath={p.path} media={data.media} themes={data.themes} say={c.say} live={c.cur} onClose={onClose} onSwitch={(path) => h.replaceTop({ path: path || "/Projection" })} escRef={escRef} active={active} askText={h.askText} />;
         // A dock panel in a window of its own (Painéis em janela): /Janela only.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import { dropsCountdown } from "@/lib/console/training";
+import { goneNote, lostBetween } from "@/lib/console/cultoFiles";
 import { reportedDuration } from "./meterStore";
 import { watchStep, FRESH_MS, endActionOf, nextPlayable, shouldAdvance, hasSound, gapOf, countdownSay, listsOn, waitStep, itemSong, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 
@@ -76,11 +77,13 @@ export function useSetlistAutoplay({ c, service, items, kept = items, ready = tr
         if (action === "stop") return;
         if (action === "loop") { if (allowed(item, item)) go(item); return; }
         const next = nextPlayable(d.kept, item.id);
-        if (!next) { d.c.say(AUTOPLAY_SAY.last); return; }
+        // What was skipped because its song or file is gone, said with it.
+        const lost = goneNote(lostBetween(d.kept, item.id, next?.id));
+        if (!next) { d.c.say(`${AUTOPLAY_SAY.last}${lost}`); return; }
         if (!allowed(item, next)) return;
         const gap = gapOf(d.service, d.prefs);
-        if (!gap) { go(next); return; }
-        const said = countdownSay(next.title || "o próximo item", gap);
+        if (!gap) { if (lost) d.c.say(lost.trim()); go(next); return; }
+        const said = `${countdownSay(next.title || "o próximo item", gap)}${lost && `.${lost}`}`;
         const now = keryx.live.now();
         setPending({ kind: "count", nextId: next.id, fromId: item.id, until: now + gap * 1000, since: now, lists: listsOn(keryx.live.current() || d.c.cur), said });
         d.c.say(said, { label: "Cancelar", run: () => cancel() }, { ms: gap * 1000 });

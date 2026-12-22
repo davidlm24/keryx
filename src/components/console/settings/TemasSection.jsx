@@ -103,10 +103,6 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
     const makeDefault = (t) => setDefault(t.id);
     // Excluir asks first (ConfirmDialog.jsx), as in the console's menus.
     const confirm = useConfirm();
-    const remove = async (t) => {
-        if (!(await confirm(deleteQuestion("o tema", themeName(t), "Quem usa este tema volta ao padrão.")))) return;
-        run(keryx.entities.ProjectionTheme.delete(t.id), "Tema excluído.");
-    };
     // A theme saved before backgrounds were required (owner 2026-10-14): its
     // background from the library, without opening the Editor.
     const pick = useLibraryPicker();
@@ -137,10 +133,10 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
         const over = pin && pinned > TEMAS_SLOTS ? ` O painel Temas mostra ${TEMAS_SLOTS}: ${pinned - TEMAS_SLOTS} ${pinned - TEMAS_SLOTS === 1 ? "fica" : "ficam"} de fora.` : "";
         run(keryx.entities.ProjectionTheme.bulkUpdate(change), pin ? `${change.length === 1 ? "1 tema fixado" : `${change.length} temas fixados`} no console.${over}` : `${change.length === 1 ? "1 tema saiu" : `${change.length} temas saíram`} do console.`);
     };
-    // Excluir… for every one marked: ONE question (bulkActions.js) that says
-    // the default theme and who uses them (they fall back to the default).
+    // Excluir…, for one or every one marked: ONE question (bulkActions.js) that
+    // says the default theme and who uses them (they fall back to the default).
     const removeMany = (rows = picked) => deleteSeveral({ confirm, say: c.say, entity: "ProjectionTheme", kind: "theme", rows, nameOf: (t) => themeName(t) })
-        .then((gone) => { if (gone.length) reload(); })
+        .then((gone) => { if (gone.some((t) => t.id === c.themeId)) c.setThemeId(null); if (gone.length) reload(); })
         .catch((err) => c.say(err?.message || "Não foi possível."));
     const pinLabel = (rows) => (rows.every((t) => t.pinned) ? "Tirar do console" : "Fixar no console");
     const themeMenu = (e, t) => (ms.has(t.id) && picked.length > 1 ? menu(e, { title: `${picked.length} temas`, items: [
@@ -152,7 +148,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
         ...(themeHasBackground(t) ? [] : [{ label: "Escolher fundo…", icon: "image", onSelect: () => chooseBg(t) }]),
         { label: t.is_default ? "É o tema padrão" : "Tornar padrão", icon: "star", disabled: Boolean(t.is_default), onSelect: () => makeDefault(t) },
         { label: t.pinned ? "Tirar do console" : "Fixar no console", icon: "pin", onSelect: () => run(keryx.entities.ProjectionTheme.update(t.id, { pinned: !t.pinned }), t.pinned ? `${themeName(t)} saiu do console.` : `${themeName(t)} fixado no console.`) },
-        { label: "Excluir…", icon: "trash", onSelect: () => remove(t) },
+        { label: "Excluir…", icon: "trash", onSelect: () => removeMany([t]) },
     ] }));
 
     const catList = categoryList(storedCats);

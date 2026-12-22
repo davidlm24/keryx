@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, createEndWatch, endOps, endLengthOf, endTimeText, rowStart, startLookup, trimSummary, trimPatch, DEFAULT_END_FADE } from "./mediaEnd.js";
+import { stageFromMaterial } from "./stage.js";
 
 const T0 = 1_000_000;
 const pb = (position, { paused = false, at = T0 } = {}) => ({ position, paused, at, rate: 1, volume: 1 });
@@ -194,6 +195,11 @@ test("a row's start: a video or audio file, over 0 and a tenth before its end", 
     assert.equal(startOf({ id: "m1" }), 3);
     assert.equal(startOf({ url: clip.file_url }), 0, "a song's playback is the same file: it starts where the song says");
     assert.equal(startOf({ id: "zz", url: "zz" }), 0);
+    // An Escola material goes on air under its own id, from its file's Início (DEZ-338).
+    const lesson = stageFromMaterial({ id: "bm1", type: "video", title: "A arca", video_url: clip.file_url }, [{ ...clip, start_at: 3 }]).args;
+    assert.equal(lesson.position, 3);
+    assert.equal(startOf({ ...lesson }), 3, "the bar, ⏮ and −10 count from it too");
+    assert.equal(startLookup([{ ...clip, start_at: 3 }, { id: "m2", type: "video", file_url: clip.file_url }])({ id: "m2", url: clip.file_url }), 0, "a row with none of its own keeps none");
 });
 
 test("the Mídia's line and the patch Aplicar gives back", () => {

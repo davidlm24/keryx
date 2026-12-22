@@ -30,7 +30,8 @@ import { useChurchFonts } from "../console/useConsoleData";
 import { themeBoxRect, rectToTheme, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
-import { ConfirmContext, deleteQuestion } from "../console/ConfirmDialog";
+import { ConfirmContext } from "../console/ConfirmDialog";
+import { deleteSeveral } from "../console/bulkActions";
 import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
 import { historyKey, hasOwnUndo } from "@/lib/editorHistory";
@@ -75,7 +76,7 @@ const pick = (row) => { const out = { ...BLANK }; for (const k of FIELDS) if (ro
 // Cancelar and Salvar tema as its actions; ⧉ Destacar from the window, or
 // onDetach) and no footer. Both hosts — the console's window and a detached
 // /Janela — mount it hosted; unhosted it keeps the panel header and footer.
-export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, escRef = null, leaveRef = null, active = true, hosted = false, onDetach = null }) {
+export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, onDeleted = null, escRef = null, leaveRef = null, active = true, hosted = false, onDetach = null }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colAjustes = useWinCol("theme.ajustes", { name: "Ajustes", def: 400, min: 340, max: 720 });
     const client = useQueryClient();
@@ -175,9 +176,13 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         return false;
     };
     const removeTheme = async () => {
-        if (askCtx) { if (!(await askCtx(deleteQuestion("o tema", draft.name || "Tema sem nome")))) return; }
-        else if (confirm !== "delete") { setConfirm("delete"); say(`Clique de novo para excluir "${draft.name || "o tema"}".`); return; }
-        try { await keryx.entities.ProjectionTheme.delete(savedId.current); say("Tema excluído."); (onSwitch || onClose)("new"); } catch (err) { say(err?.message || "Não foi possível excluir."); }
+        if (!askCtx && confirm !== "delete") { setConfirm("delete"); say(`Clique de novo para excluir "${draft.name || "o tema"}".`); return; }
+        try {
+            const [gone] = await deleteSeveral({ confirm: askCtx || (async () => true), say, entity: "ProjectionTheme", kind: "theme", rows: [{ id: savedId.current, name: draft.name }], nameOf: (t) => themeName(t) });
+            if (!gone) return;
+            onDeleted?.(gone.id);
+            (onSwitch || onClose)("new");
+        } catch (err) { say(err?.message || "Não foi possível excluir."); }
     };
     const leave = async (all = false) => {
         if (dirty && !askCtx && confirm !== "discard") { setConfirm("discard"); say("Há mudanças não salvas · clique de novo (ou Esc) para descartar."); return; }

@@ -784,6 +784,98 @@ test("timeline accepts automatic poster updates and rejects conflicting cuts", (
     assert.throws(() => store.call("Media", "saveTimeline", [[edit]]), /mudou/);
 });
 
+test("Localizar…: everything that named the lost file names the one found, in one go (DEZ-378)", () => {
+    const store = fresh();
+    const from = "keryx-media://campanha.mp4";
+    const to = "keryx-media://achado.mp4";
+    const add = (entity, data) => store.call(entity, "create", [data]).id;
+    const get = (entity, id) => store.call(entity, "get", [id]);
+    const media = add("Media", { title: "Campanha", type: "video", file_url: from, thumbnail_url: "keryx-media://still.webp", video_codec: "hevc" });
+    // A copy brought to the backgrounds, and a playback with the file among its versions.
+    const copy = add("Media", { title: "Campanha", type: "video", category: "background", file_url: from, thumbnail_url: "keryx-media://still.webp", video_codec: "hevc", duration: 30 });
+    const takes = add("Media", { title: "Playback", type: "video", file_url: "keryx-media://g.mp4", take_id: "g", takes: [{ id: "g", key: "G", file_url: "keryx-media://g.mp4" }, { id: "a", key: "A", file_url: from }] });
+    const song = add("Song", { title: "Hino", audio_url: from, lyrics: `Uma letra que diz ${from}` });
+    const notice = add("CommunicationVideo", { title: "Campanha", type: "announcement", background_video: from, files: [{ url: from, name: "x" }] });
+    const material = add("BibleMaterial", { title: "Lição", type: "video", video_url: from });
+    const theme = add("ProjectionTheme", { name: "Domingo", background: { kind: "video", value: from, dim: 0.4 } });
+    const service = add("Service", { title: "Culto", background: { kind: "video", value: from } });
+    const template = add("ServiceTemplate", { name: "Domingo", background: { kind: "video", value: from } });
+    const pref = add("BackgroundPref", { source: from, dim_pct: 20 });
+    const output = add("OutputPref", { name: "/Projection", design: { elements: [{ id: "i", type: "image", props: { url: from } }], background: null } });
+    const other = add("ProjectionTheme", { name: "Outro", background: { kind: "video", value: "keryx-media://outro.mp4" } });
+    store.call("User", "update", [PROFILE_ID, { default_background: { kind: "video", value: from }, logo_url: "keryx-media://logo.png" }]);
+    const was = get("ProjectionTheme", other);
+    const events = [];
+    store.onChange((e) => events.push(`${e.entity}.${e.type}`));
+
+    const patch = { file_url: to, thumbnail_url: "", video_codec: "h264", video_bit_depth: 8, video_chroma: "4:2:0" };
+    const { row, moved } = store.call("Media", "relocate", [media, patch, { from, to }]);
+    assert.equal(row.file_url, to);
+    assert.equal(row.video_codec, "h264");
+    assert.deepEqual(moved, { BackgroundPref: 1, BibleMaterial: 1, CommunicationVideo: 1, Media: 2, OutputPref: 1, ProjectionTheme: 1, Service: 1, ServiceTemplate: 1, Song: 1, User: 1 });
+    const back = get("Media", copy);
+    assert.deepEqual([back.file_url, back.thumbnail_url, back.video_codec, back.duration], [to, "", null, 30], "its still and its codec were the lost file's");
+    assert.deepEqual(get("Media", takes).takes.map((t) => t.file_url), ["keryx-media://g.mp4", to]);
+    assert.equal(get("Media", takes).file_url, "keryx-media://g.mp4");
+    assert.equal(get("Song", song).audio_url, to);
+    assert.equal(get("Song", song).lyrics, `Uma letra que diz ${from}`, "only an address is one");
+    assert.deepEqual([get("CommunicationVideo", notice).background_video, get("CommunicationVideo", notice).files[0].url], [to, to]);
+    assert.equal(get("BibleMaterial", material).video_url, to);
+    assert.deepEqual(get("ProjectionTheme", theme).background, { kind: "video", value: to, dim: 0.4 });
+    assert.equal(get("Service", service).background.value, to);
+    assert.equal(get("ServiceTemplate", template).background.value, to);
+    assert.equal(get("BackgroundPref", pref).source, to);
+    assert.equal(get("OutputPref", output).design.elements[0].props.url, to);
+    const me = get("User", PROFILE_ID);
+    assert.deepEqual([me.default_background.value, me.logo_url], [to, "keryx-media://logo.png"]);
+    assert.deepEqual(get("ProjectionTheme", other), was, "a row that never named it is not written");
+    assert.equal(events.length, 12, "each window hears of every row");
+    // The other computers of the church too, but for what stays on each one.
+    const sent = store.outbox().slice(-events.length + 1).map((c) => c.entity);
+    assert.ok(["CommunicationVideo", "ProjectionTheme", "Service", "User"].every((e) => sent.includes(e)) && !sent.includes("OutputPref"));
+
+    // All of it or nothing.
+    assert.throws(() => store.call("Media", "relocate", ["nobody", { file_url: "keryx-media://z.mp4" }, { from: to, to: "keryx-media://z.mp4" }]), /não encontrado/);
+    assert.equal(get("Song", song).audio_url, to);
+    assert.deepEqual(store.call("Media", "relocate", [media, { title: "Vídeo" }, { from: "", to }]).moved, {}, "an empty address is in every row: it moves none");
+});
+
+test("Localizar… on a PDF that two rows of the Mídia have: the other one's pages were the lost file's too (DEZ-375)", () => {
+    const store = fresh();
+    const pdf = { title: "Estudo", type: "pdf", file_url: "keryx-media://a.pdf", pages: [{ url: "keryx-media://a-1.jpg", w: 1920, h: 1080 }] };
+    const [one, two] = [pdf, pdf].map((row) => store.call("Media", "create", [row]).id);
+    store.call("Media", "relocate", [one, { file_url: "keryx-media://b.pdf", pages: [] }, { from: pdf.file_url, to: "keryx-media://b.pdf" }]);
+    const back = store.call("Media", "get", [two]);
+    assert.deepEqual([back.file_url, back.pages], ["keryx-media://b.pdf", []]);
+});
+
+test("Localizar… and what was read from the lost file: it stays with that file on every computer, and comes back only with it (DEZ-378, EXT-005)", () => {
+    const [a, b] = [fresh(), fresh()];
+    const from = "keryx-media://perdido.mp4";
+    const to = "keryx-media://achado.mp4";
+    // The row located and its copy among the backgrounds, each with the lost file's still.
+    const ids = ["Vídeo", "Fundo"].map((title) => a.call("Media", "create", [{ title, type: "video", file_url: from }]).id);
+    for (const id of ids) a.call("Media", "update", [id, { thumbnail_url: "keryx-media://perdido.webp", video_codec: "hevc" }]);
+    b.applyRemote(a.outbox());
+    a.call("Media", "relocate", [ids[0], { file_url: to, thumbnail_url: "", video_codec: "h264" }, { from, to }]);
+    const here = (s, id) => { const m = s.call("Media", "get", [id]); return [m.title, m.file_url, m.thumbnail_url || "", m.video_codec]; };
+    b.applyRemote(a.outbox());
+    for (const s of [a, b]) {
+        assert.deepEqual(here(s, ids[0]), ["Vídeo", to, "", "h264"]);
+        assert.deepEqual(here(s, ids[1]), ["Fundo", to, "", null], "the copy's still and codec were the lost file's");
+    }
+    // An edit made later on a copy that had not heard of the new file brings the lost one back, with its own still.
+    const at = new Date(Date.now() + 60_000).toISOString();
+    const first = a.outbox().find((l) => l.id === ids[1]);
+    const late = { ...first, seq: 9, pc: "other", at, row: { ...first.row, title: "Fundo novo" }, versions: { row: [at, "other"], fields: { thumbnail_url: [first.at, first.pc], video_codec: [first.at, first.pc] } } };
+    for (const s of [a, b]) {
+        s.applyRemote([late]);
+        assert.deepEqual(here(s, ids[1]), ["Fundo novo", from, "keryx-media://perdido.webp", "hevc"]);
+        assert.deepEqual(here(s, ids[0]), ["Vídeo", to, "", "h264"]);
+        s.close();
+    }
+});
+
 test("two computers that add at the same place of the Setlist show one order, unmoved by a later edit", async () => {
     const a = fresh();
     const b = fresh();

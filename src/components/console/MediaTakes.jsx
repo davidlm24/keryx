@@ -14,6 +14,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { useContextMenu } from "./ContextMenu";
 import { useDialogFocus } from "./useDialogFocus";
 import { uploadFile } from "@/lib/mediaImport";
+import { locatedSay } from "@/lib/console/mediaLocate";
 import { mmss } from "@/lib/console/libraryRows";
 import {
     TAKE_KEYS, TAKE_VOCALS, takesOf, defaultTake, takeLabel, guessTake, canHaveTakes,
@@ -21,7 +22,7 @@ import {
 } from "@/lib/console/mediaTakes";
 
 // A file's length, read from the file itself (0 when it cannot be read).
-const lengthOf = (url) => new Promise((resolve) => {
+export const lengthOf = (url) => new Promise((resolve) => {
     const el = document.createElement("video");
     let done = false;
     const end = (v) => { if (done) return; done = true; el.removeAttribute("src"); el.load(); resolve(v); };
@@ -70,16 +71,16 @@ export function useTakeActions({ say }) {
             say(`Versão padrão: ${takeLabel(defaultTake(saved)) || "trocada"}. Toca em todo lugar, menos no item da Setlist que escolheu outra.`);
             return saved;
         }),
-        // Localizar…: another file in the take's place; the songs on the old one follow.
+        // Localizar…: another file in the take's place; whatever named the old one follows.
         locate: (m, takeId, file) => run(async () => {
             const { file_url } = await uploadFile(file);
             const duration = await lengthOf(file_url);
             const row = await fresh(m);
             const t = takesOf(row).find((x) => x.id === takeId);
             if (!t) return null;
-            const saved = await write(row, setTake(row, takeId, { file_url, duration: duration || t.duration }));
-            await repoint(await songsOn(t.file_url), file_url);
-            say(`${row.title}: arquivo encontrado.`);
+            const patch = setTake(row, takeId, { file_url, duration: duration || t.duration });
+            const { row: saved, moved } = await keryx.entities.Media.relocate(row.id, { ...patch, ...fileReset(row, patch) }, { from: t.file_url, to: file_url });
+            say(locatedSay(row.title, moved));
             return saved;
         }),
         // Tirar da mídia…: the take leaves the row (its file stays in the folder).

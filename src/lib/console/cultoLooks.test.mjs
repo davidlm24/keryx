@@ -38,6 +38,18 @@ test("judged by the library's rows, and only the addresses no row holds are aske
     ], "not answered yet is never missing");
 });
 
+test("a material is judged by the file it plays now: its link downloaded, or another version the default (DEZ-338)", () => {
+    const LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const judge = (video_url, row) => {
+        const looks = cultoLooks({ items: [{ type: "MATERIAL", contentId: "x2" }], materials: [{ id: "x2", title: "A arca", type: "video", video_url }], media: [row] });
+        return judgeLooks(looks, fileStates([row])).map((l) => [l.title, l.state]);
+    };
+    assert.deepEqual(judge(LINK, { id: "m1", type: "video", file_url: `${base}arca.mp4`, source_url: LINK, missing: true }), [["material “A arca”", "missing"]]);
+    const takes = [{ id: "a", file_url: `${base}antes.mp4`, missing: true }, { id: "b", file_url: `${base}agora.mp4`, missing: false }];
+    assert.deepEqual(judge(takes[0].file_url, { id: "m1", type: "video", file_url: takes[1].file_url, take_id: "b", takes, missing: false }), [["material “A arca”", "here"]]);
+    assert.deepEqual(judge(LINK, { id: "m1", type: "video", file_url: LINK }), [], "still a link: no file of this computer");
+});
+
 test("a papel de parede still coming gives way too, and takes its place back when it arrives", () => {
     const from = (row) => defaultFundo({ service, user, gone: notHere(fileStates(row ? [{ file_url: `${base}parede.jpg`, ...row }] : [])) })?.from;
     assert.equal(from({ missing: true, syncing: true }), "igreja", "it was black while the sync brought it, and black after");

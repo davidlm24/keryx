@@ -7,6 +7,7 @@
 // (useCultoLooks, useConsoleData.js).
 import { isLocalMedia } from "./cultoFiles.js";
 import { filesOfMedia, takesOf } from "./mediaTakes.js";
+import { materialFile } from "./materialFile.js";
 import { bgSpec } from "./backgroundSpec.js";
 import { serviceFundo, churchFundo } from "./defaultFundo.js";
 import { themeForKind, themeName, THEME_KINDS } from "./themes.js";
@@ -24,8 +25,9 @@ export function localFiles(value, found = new Set(), depth = 0) {
 const CFG = (id) => ({ kind: "settings", id, label: "Configurações" });
 
 // -> [{ title, urls, action? }], only the ones that name a file. `ids`: the
-// church's themes per kind (themeForKind), `themeId` the theme in use.
-export function cultoLooks({ items = [], pieces = [], materials = [], service = null, user = null, themes = [], ids = {}, themeId = null } = {}) {
+// church's themes per kind (themeForKind), `themeId` the theme in use, `media` the library's
+// rows: a material is judged by the file it plays now, not the address it kept.
+export function cultoLooks({ items = [], pieces = [], materials = [], media = [], service = null, user = null, themes = [], ids = {}, themeId = null } = {}) {
     const out = [];
     const add = (title, value, action) => { const urls = localFiles(value); if (urls.length) out.push({ title, urls, ...(action ? { action } : {}) }); };
     const seen = new Set();
@@ -36,7 +38,10 @@ export function cultoLooks({ items = [], pieces = [], materials = [], service = 
         if (!row) continue;
         seen.add(row.id);
         if (type === "ANNOUNCEMENT") add(`aviso “${row.title || it.title || ""}”`, row, { kind: "notice", id: row.id, label: "Abrir o aviso" });
-        else add(`material “${row.title || it.title || ""}”`, row);
+        else {
+            const now = materialFile(row, media);
+            add(`material “${row.title || it.title || ""}”`, now ? { ...row, video_url: now.file_url, image_url: now.file_url } : row);
+        }
     }
     const own = serviceFundo(service);
     const church = churchFundo(user);
