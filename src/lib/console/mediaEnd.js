@@ -14,6 +14,7 @@
 // watcher is useMediaEnds.
 import { livePosition } from "../../../shared/live-state.mjs";
 import { filesOfMedia } from "./mediaTakes.js";
+import { songEnd } from "./content.js";
 
 export const DEFAULT_END_FADE = 3;
 export const MAX_END_FADE = 10;
@@ -36,19 +37,32 @@ export function rowEnd(row) {
 // A lookup from a live item to its row's end: by the Media id the item
 // carries, else by its url. null = the file plays to its end; undefined = no
 // row knows it (deleted from the Mídia: createEndWatch keeps the last one).
-export function endLookup(rows) {
+// A song's playback (it carries no id) whose file has none takes the song's
+// own, by the file and the song's title: its Fim still holds once its text
+// left the screens (Limpar, a verse sent over it; audit DEZ-385).
+export function endLookup(rows, songs = []) {
     const byId = new Map();
     const byUrl = new Map();
+    const bySong = new Map();
+    const files = new Map();
     for (const r of rows || []) {
         const end = rowEnd(r);
         if (r.id) byId.set(String(r.id), end);
         // Every file of the row: its versions share its one Fim (mediaTakes.js).
-        for (const url of filesOfMedia(r)) if (end || !byUrl.has(url)) byUrl.set(url, end);
+        const urls = filesOfMedia(r);
+        for (const url of urls) {
+            if (end || !byUrl.has(url)) byUrl.set(url, end);
+            files.set(url, urls);
+        }
+    }
+    for (const s of songs || []) {
+        if (s?.audio_url) for (const url of files.get(s.audio_url) || [s.audio_url]) bySong.set(`${url}|${s.title || ""}`, songEnd(s));
     }
     return (item) => {
         if (!item || item.kind === "youtube" || item.kind === "image" || item.kind === "gif") return null;
-        const own = item.id ? byId.get(String(item.id)) : undefined;
-        return own || (byUrl.get(item.url) ?? own);
+        const own = item.id ? byId.get(String(item.id)) : byUrl.get(item.url);
+        const other = item.id ? byUrl.get(item.url) : bySong.get(`${item.url}|${item.title || ""}`);
+        return own || (other ?? own);
     };
 }
 

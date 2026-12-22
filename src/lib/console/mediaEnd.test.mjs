@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { rowEnd, endLookup, layerEnds, beforeEnd, pastEnd, createEndWatch, endOps, endLengthOf, endTimeText, rowStart, startLookup, trimSummary, trimPatch, DEFAULT_END_FADE } from "./mediaEnd.js";
 
 const T0 = 1_000_000;
@@ -76,6 +77,36 @@ test("a Fim changed while the file plays must be crossed again; a row gone keeps
     assert.equal(watch(onAir, row(null), at(301)), null);
     // The next file is another item.
     assert.equal(watch({ video: { ...item, shownAt: at(302), playback: pb(0, { at: at(302) }) } }, endLookup([]), at(700)), null);
+});
+
+// A song marked before its Fim was also written on the file (or whose file
+// is not in the Mídia) keeps it only on the song.
+test("a song's Fim holds when its text leaves the screens and the playback goes on (DEZ-385)", () => {
+    const url = "keryx-media://pb.mp3";
+    const song = { id: "s1", title: "Canção", audio_url: url, end_at: 80, end_fade: 4 };
+    const file = { id: "m2", type: "audio", file_url: url, takes: [{ id: "a", file_url: url }, { id: "b", file_url: "keryx-media://pb-A.mp3" }] };
+    const at = (sec) => T0 + sec * 1000;
+    const ops = [["audio.show", { url, title: "Canção" }], ["content.show", { title: "Canção", slides: [{ text: "um" }], ends: { url, at: 80, fade: 4 } }]];
+    let live = ops.reduce((s, [op, args]) => applyOp(s, op, args, T0), emptyState(T0));
+    const endOf = endLookup([file], [song]);
+    const watch = createEndWatch();
+    assert.equal(watch(live, endOf, at(59)), null, "its text on air: the song's own watcher");
+    live = applyOp(live, "text.clear", {}, at(60));
+    live = applyOp(live, "content.show", { kind: "bible", title: "João 3", slides: [{ text: "16" }] }, at(61));
+    assert.equal(watch(live, endOf, at(62)), null);
+    const due = watch(live, endOf, at(80.1));
+    assert.deepEqual([due.layer, due.end.at, due.end.fade], ["audio", 80, 4]);
+    const gone = endOps(due).reduce((s, [op, args]) => applyOp(s, op, args, at(80.1)), live);
+    assert.deepEqual([gone.audio, gone.content.title], [null, "João 3"], "the verse stays");
+    // Another version of the file, the player's bar, a song with no Mídia row.
+    assert.equal(endLengthOf({ url: "keryx-media://pb-A.mp3", title: "Canção" }, endOf), 80);
+    assert.equal(endLookup([], [song])({ url, title: "Canção" })?.at, 80);
+    // The file's own Fim first; a file sent from the Mídia plays as the file says.
+    assert.equal(endLookup([{ ...file, end_at: 70 }], [song])({ url, title: "Canção" })?.at, 70);
+    assert.equal(endOf({ id: "m2", url, title: "Canção" }), null);
+    // Two songs on one file: each its own.
+    const two = endLookup([file], [song, { ...song, id: "s2", title: "Outra", end_at: 150 }, { ...song, id: "s3", title: "Inteira", end_at: null }]);
+    assert.deepEqual([two({ url, title: "Outra" })?.at, two({ url, title: "Inteira" })], [150, null]);
 });
 
 test("the ops: a single file leaves with its fade and ended, a list goes on", () => {

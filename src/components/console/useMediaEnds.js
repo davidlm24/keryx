@@ -8,8 +8,8 @@ import { endLookup, createEndWatch, endOps, MEDIA_END_SAY } from "@/lib/console/
 // item — whether the screens are locked or not (an end works locked), in
 // the modo treino too (callOp goes to the copy there). Console only, never
 // /Janela, as the song's Fim (useConsole).
-export function useMediaEnds(c, rows) {
-    const endOf = useMemo(() => endLookup(rows), [rows]);
+export function useMediaEnds(c, { media, songs }) {
+    const endOf = useMemo(() => endLookup(media, songs), [media, songs]);
     const ref = useRef({ endOf, c });
     ref.current = { endOf, c };
     useEffect(() => {

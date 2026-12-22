@@ -233,7 +233,7 @@ function Seek({ value, duration, from = 0, can, scrubbing, ticks, frames, cover,
 // drives (the live state; while the screens are locked its controls are refused).
 export default function PlayerBar({ c, picked, setPicked, projectorOpen }) {
     const library = useLibrary();
-    const mediaEndOf = useMemo(() => endLookup(library.media), [library.media]);
+    const mediaEndOf = useMemo(() => endLookup(library.media, library.songs), [library.media, library.songs]);
     const mediaStartOf = useMemo(() => startLookup(library.media), [library.media]);
     const { cur } = c;
     const layers = playerLayers(cur);
