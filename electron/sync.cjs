@@ -329,8 +329,11 @@ function createSyncEngine({
     const tooBig = new Map();
     let freeNow = 0;
     let looked = false; // the lane went through what was missing, in this run
-    // When the account was found full, and when the windows last heard.
+    // When the account was found full and the size it refused (a small file may
+    // still fit: that says nothing of the room for the big one), and when the
+    // windows last heard.
     let fullAt = null;
+    let fullSize = 0;
     let toldAt = 0;
     // The media the rows here use, worked out again after a change.
     let refs = null;
@@ -355,9 +358,11 @@ function createSyncEngine({
     let flushAsked = false;
     // Changes objects that compaction joined in this pass.
     let compacted = 0;
-    // The media file coming down now ({ name, size, tmp }), for the cloud's
-    // "Chegando · 64 %": how far it got is the hidden file's size.
-    let arriving = null;
+    // The media files coming down now ([{ name, size, tmp, done }]; done: the
+    // download's promise): the lane's, and a small one a pass brings before its
+    // row. The first is the cloud's "Chegando · 64 %": how far it got is the
+    // hidden file's size.
+    const arriving = [];
 
     // The store in use, or null (off).
     function current() {
@@ -596,8 +601,19 @@ function createSyncEngine({
     // Through a hidden name, kept after a cut so the next try goes on from
     // it. -> true when the file is here now; false when it did not come, "cut"
     // when it stopped on its way. One the disk has no room for (its bytes and
-    // the reserve) is not begun, and what it had here gives its room back.
-    async function fetchFile(shared, media, name, expected) {
+    // the reserve) is not begun, and what it had here gives its room back. A
+    // pass and the lane that want the same file share one download: two would
+    // write over each other in the same hidden file.
+    function fetchFile(shared, media, name, expected) {
+        const same = arriving.find((a) => a.name === name);
+        if (same) return same.done;
+        const mine = { name, size: null, tmp: path.join(mediaDir, tempOf(name)), done: null };
+        arriving.push(mine);
+        mine.done = bringOne(shared, media, name, expected, mine).finally(() => { arriving.splice(arriving.indexOf(mine), 1); });
+        return mine.done;
+    }
+
+    async function bringOne(shared, media, name, expected, mine) {
         const local = path.join(mediaDir, name);
         if ((await sizeOf(local)) >= 0) return true;
         let cut = false;
@@ -612,7 +628,7 @@ function createSyncEngine({
         }
         if (!objs.length) return false;
         await fsp.mkdir(mediaDir, { recursive: true });
-        const tmp = path.join(mediaDir, tempOf(name));
+        const { tmp } = mine;
         const roomLeft = async () => {
             freeNow = await freeSpace(mediaDir);
             return freeNow;
@@ -627,7 +643,7 @@ function createSyncEngine({
                 await giveUp(o);
                 continue;
             }
-            arriving = { name, size: o.size, tmp };
+            mine.size = o.size;
             try {
                 await shared.download(o.id, tmp, { room: async () => (await roomLeft()) >= reserve });
             } catch (err) {
@@ -635,8 +651,6 @@ function createSyncEngine({
                 if (diskIsFull(err)) await giveUp(o);
                 if (err && err.code === "cut") cut = true;
                 continue; // cut or locked: retried, from where it stopped
-            } finally {
-                arriving = null;
             }
             if ((await sizeOf(tmp)) !== o.size) {
                 await fsp.rm(tmp, { force: true }).catch(() => {});
@@ -1228,6 +1242,7 @@ function createSyncEngine({
                     if (stops(err)) break;
                     if (err && err.code === "quota") {
                         fullAt = now().getTime();
+                        fullSize = next.size || 0;
                         logOnce(`envio de mídia parado: ${err.message}`);
                         break;
                     }
@@ -1238,11 +1253,19 @@ function createSyncEngine({
                 // Another account came in meanwhile: this file is owed there.
                 if (!laneOn(shared)) break;
                 sentNow.add(name);
+                if ((next.size || 0) >= fullSize) fullAt = null;
             }
             live.uploads = live.uploads.filter((u) => u.name !== name);
-            fullAt = null;
+            fullNow();
             filesChanged();
         }
+    }
+
+    // The account stays full until a file as big as the one it refused went
+    // up, or none that big waits: not at every small one that still fits, or
+    // the bell would come and go.
+    function fullNow() {
+        if (!live.uploads.some((u) => (u.size || 0) >= fullSize)) fullAt = null;
     }
 
     // What the rows here name and has not come (`missing`), one file at a
@@ -1397,7 +1420,7 @@ function createSyncEngine({
             // A file no row here names any more is neither waited for nor owed.
             const names = liveRefs();
             for (const m of state.missing) {
-                if (names.has(m.name) || arriving?.name === m.name) continue;
+                if (names.has(m.name) || arriving.some((a) => a.name === m.name)) continue;
                 for (const f of [tempOf(m.name), `${tempOf(m.name)}.id`]) await fsp.rm(path.join(mediaDir, f), { force: true }).catch(() => {});
             }
             state.missing = state.missing.filter((m) => names.has(m.name));
@@ -1406,8 +1429,10 @@ function createSyncEngine({
             const collected = gcDue(state) ? await collect(shared, state, names, media, own, present) : 0;
             saveState(state);
             await writing(() => publish(shared, state, names));
-            if (failed?.code === "quota") fullAt = now().getTime();
-            else if (!state.uploads.length) fullAt = null;
+            if (failed?.code === "quota") {
+                if (fullAt === null) fullSize = 0;
+                fullAt = now().getTime();
+            } else fullNow();
             const { bad, rejected, ...received } = totals;
             setStatus({
                 state: failed ? "error" : "ok",
@@ -1519,7 +1544,7 @@ function createSyncEngine({
 
     // -> { name, size, got } while a media file comes down, else null.
     function coming() {
-        const a = arriving;
+        const a = arriving.find((x) => x.size !== null);
         if (!a) return null;
         let got = 0;
         try {

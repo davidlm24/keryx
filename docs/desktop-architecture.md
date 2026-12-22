@@ -1470,14 +1470,15 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
       a time each, the smallest first, started after every pass: a file that
       fails waits for the next pass and never holds another; one no row names
       any more is given up. A pass that comes while a video is on its way
-      runs. `pass({ files: false })` answers when the text is done (the
+      runs; a file both want is downloaded once. `pass({ files: false })` answers when the text is done (the
       buttons); without it, when the files are too (the tests).
     - **A write Drive refuses never stops the reading**: `writeOut`,
       `writeComputer` and `publish` keep the first error for the end of the
       pass (state "error", the outbox kept). A full account ("quota") stops
       only the lane that sends, asked again after 10 minutes or by Sincronizar
       agora; the status says `full` and `unsentMedia`, the bell once
-      (`sync-full`), and the cloud stays amber.
+      (`sync-full`), and the cloud stays amber until a file as big as the
+      one refused goes up (a small one that still fits says nothing of it).
     - **This computer's disk** (DEZ-437): a file is begun only when its bytes
       fit with 1 GB to spare (`DISK_RESERVE`, `freeSpaceOf`; what a cut left
       counts), `download`'s `room()` asks again every 64 MB, and one that does
