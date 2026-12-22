@@ -11,7 +11,8 @@ import { Cmd, SendBar, Sheet } from "./parts";
 // typed as on the console, "jo 3 16", or the books → chapters grid). The
 // chapter is asked once (`bibleFind` with whole); an older console answers
 // with the prose only, and the verses are then picked by number. "Enviar
-// Salmos 23:1-3 · ARC" sends what is marked (nothing marked: the chapter);
+// Salmos 23:1-3 · ARC" sends what is marked (nothing marked: the chapter),
+// once the chapter came (the computer then sends it at once);
 // "+ Setlist" beside it (a console with the `plan` cap) only with verses.
 // readOnly (the Equipe, Rodada Q PR4): the text to read, nothing to mark or
 // send — the Equipe never touches the air.
@@ -146,10 +147,10 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
             {sending && (
                 <SendBar active={active}>
                             <div className="rm-sendrow">
-                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={found ? !found.ok : false} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
+                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={!found?.ok} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
                                 {plan && (added === `${label}|${version}`
                                     ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
-                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={found ? !found.ok : false} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}
+                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={!found?.ok} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}
                                 {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef((r) => ({ ...r, verseStart: null, verseEnd: null }))} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
                             </div>
                 </SendBar>

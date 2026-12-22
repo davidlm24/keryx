@@ -16,7 +16,7 @@
     "message": 200,
     "timeoutMs": 3000,
     "slowTimeoutMs": 8000,
-    "slowActions": ["bibleFind", "bibleSend"],
+    "slowActions": ["bibleFind", "bibleSend", "setlist.add"],
     "stateBytes": 32768,
     "items": 200,
     "itemTitle": 80,

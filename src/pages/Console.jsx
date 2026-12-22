@@ -909,14 +909,16 @@ export default function Console() {
     // version chosen in the Bíblia (readChapter: online when not installed,
     // an installed one when that fails; said so). The controle remoto may ask
     // for another edition. pair: the Bíblia's 2ª versão of that chapter, when
-    // it can be read (else null: one edition, never the first one twice).
-    const referenceVerses = async (ref, edition = null) => {
+    // it can be read (else null: one edition, never the first one twice);
+    // pairMs: how long that one is waited for (the phone, which gives up).
+    const referenceVerses = async (ref, edition = null, { pairMs = 0 } = {}) => {
         const wanted = edition || bibleVersionWanted();
         const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
         if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
         else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
         const w2 = getPrefs().bible_version_2;
-        const two = w2 && w2 !== version ? await readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
+        const second = w2 && w2 !== version ? readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
+        const two = await (second && pairMs ? Promise.race([second, new Promise((r) => { setTimeout(r, pairMs, null); })]) : second);
         return { version, verses, pair: two?.version === w2 ? { version: w2, verses: two.verses } : null };
     };
     // Its verses as a stage (one verse: its chapter from there, as in the

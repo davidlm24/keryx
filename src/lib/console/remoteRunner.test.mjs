@@ -677,3 +677,108 @@ test("training: the phones read, every change is refused", async () => {
     }
     assert.deepEqual(d.calls.filter((c) => c[0] !== "say"), [], "nothing ran");
 });
+
+// -- A slow command (DEZ-059, DEZ-060) ---------------------------------------
+// The clock and the timers are the test's: `wait` lets that long go by.
+const slowConsole = (t, over = {}) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const verses = [{ number: 16, text: "Versículo 16" }];
+    const after = (ms, value) => new Promise((r) => { setTimeout(r, ms, value); });
+    const d = fakeConsole(over);
+    d.after = after;
+    d.readMs = 4000;
+    d.referenceVerses = () => after(d.readMs, { version: "NAA", verses });
+    d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 10 }, session: { itemId: "a" } };
+    d.addPassage = async ({ ref }) => { d.calls.push(["addPassage"]); return { title: `${ref.book} ${ref.chapter}` }; };
+    d.did = (name) => d.calls.some((c) => c[0] === name || c[1] === name);
+    const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    d.wait = async (ms) => { await settle(); t.mock.timers.tick(ms); await settle(); };
+    return d;
+};
+const JOHN = { book: "João", chapter: 3, verseStart: 16, verseEnd: 16 };
+
+test("bibleSend: a chapter that comes late never goes on air, and the phone is told before its wait is over", async (t) => {
+    const d = slowConsole(t);
+    d.readMs = 10000;
+    const sent = createRemoteRunner(d).answer({ action: "bibleSend", args: JOHN, v: 2 });
+    await d.wait(PROTOCOL.limits.slowTimeoutMs - 1);
+    const r = await Promise.race([sent, Promise.resolve("no answer yet")]);
+    assert.equal(r.code, "busy", "a definite refusal, not the 504's \"Não sei se foi\"");
+    await d.wait(5000);
+    assert.equal(d.did("sendStage"), false);
+});
+
+test("bibleSend: what is on air changed during the read, so the passage stays out; a slide moved is no change", async (t) => {
+    const during = async (what, over) => {
+        const d = slowConsole(t, over);
+        const runner = createRemoteRunner(d);
+        const sent = runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+        await d.wait(500);
+        await what(d, runner);
+        await d.wait(4000);
+        const r = await sent;
+        t.mock.timers.reset();
+        return { r, went: d.did("sendStage") };
+    };
+    const ended = await during((d, runner) => runner.answer({ action: "end", v: 2 }));
+    assert.equal(ended.went, false, "Encerrar on the phone");
+    assert.equal(ended.r.code, "blocked");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: null }; })).went, false, "Esc on the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: { ...d.cur.content, startedAt: 500 } }; })).went, false, "the next song from the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, media: { kind: "video", shownAt: 500 } }; })).went, false, "a video from the console");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, screen: "black" }; })).went, false, "Tela preta on the console: a send would lift it");
+    assert.equal((await during((d, runner) => runner.answer({ action: "black", args: { on: true }, v: 2 }))).went, false, "Tela preta on the phone");
+    assert.equal((await during((d) => { d.cur = { ...d.cur, content: { ...d.cur.content, index: 1 } }; })).went, true, "only the slide moved");
+    assert.equal((await during((d, runner) => runner.answer({ action: "alertClear", v: 2 }))).went, true, "an aviso rápido taken off");
+    assert.equal((await during(() => {})).went, true);
+});
+
+test("setlist.add: a passage whose chapter comes late is not added after the phone was told", async (t) => {
+    const d = slowConsole(t);
+    d.readMs = 10000;
+    const runner = createRemoteRunner(d);
+    const added = runner.answer({ action: "setlist.add", args: JOHN, v: 2 });
+    const next = runner.answer({ action: "next", v: 2 });
+    await d.wait(0);
+    assert.equal((await next).ok, true, "the slides never wait behind the Setlist");
+    await d.wait(PROTOCOL.limits.slowTimeoutMs - 1);
+    assert.equal((await added).code, "busy");
+    await d.wait(5000);
+    assert.equal(d.did("addPassage"), false);
+    assert.ok(PROTOCOL.limits.slowActions.includes("setlist.add"), "the phone waits for it as for the Bíblia's");
+});
+
+test("the Equipe's messages wait in a line of their own: the slides go on at once", async (t) => {
+    const d = slowConsole(t);
+    d.youtubeTitle = () => new Promise(() => {});
+    d.createMessage = async (row) => ({ id: "m", ...row });
+    const runner = createRemoteRunner(d);
+    for (const id of ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"]) runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" });
+    const next = runner.answer({ action: "next", v: 2 });
+    await d.wait(0);
+    assert.equal(d.did("content.next"), true);
+    assert.equal((await next).ok, true);
+});
+
+test("a tap that waited past what its phone waits for is dropped, never run later", async (t) => {
+    const d = slowConsole(t);
+    const runner = createRemoteRunner(d);
+    runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+    const old = runner.answer({ action: "next", v: 2 });
+    await d.wait(2000);
+    const fresh = runner.answer({ action: "next", v: 2 });
+    await d.wait(2000);
+    assert.equal((await old).code, "busy", "waited 4 s: its phone gave up at 3 s");
+    assert.equal((await fresh).ok, true, "waited 2 s");
+    assert.equal(d.calls.filter((c) => c[1] === "content.next").length, 1, "one slide, never two at once");
+    // A send still waiting when somebody ends the projection never goes after it.
+    d.calls.length = 0;
+    d.readMs = 1500;
+    runner.answer({ action: "bibleSend", args: JOHN, v: 2 });
+    const item = runner.answer({ action: "sendItem", args: { itemId: "t" }, v: 2 });
+    await d.wait(500);
+    await runner.answer({ action: "end", v: 2 });
+    await d.wait(1000);
+    assert.equal((await item).code, "blocked");
+    assert.equal(d.did("sendStage"), false);
+});

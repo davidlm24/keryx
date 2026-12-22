@@ -7,7 +7,10 @@
 // their meaning: ids that exist in the console's own lists). Refusals go in
 // the order 423 (locked) → 404 (not_found) → 409 (nothing, missing,
 // syncing, blocked). Writes run one at a time; Tela preta, Logo, Limpar,
-// Tirar, Encerrar, Tirar o aviso and Travar never wait behind them.
+// Tirar, Encerrar, Tirar o aviso and Travar never wait behind them; the
+// Setlist's and the Equipe's messages wait in lines of their own (LINE_OF).
+// Nothing runs after its phone gave up on it, and a send that took long never
+// goes over what changed meanwhile (DEZ-059, DEZ-060).
 //
 // Pure: everything the console owns comes in as deps (node:test cannot
 // resolve `@/`), read once per command so it sees the latest state. Tested
@@ -79,14 +82,40 @@ async function player({ d, live, args }) {
     return ok(remoteSay("player", args.do === "volume" ? `volume ${args.volume}%` : PLAYER_WORD[args.do]));
 }
 
+// How long the phone of this command waits (lan.cjs answers 504 after it),
+// and how long before that a slow read is given up, so the phone hears what
+// happened instead of "Não sei se foi".
+const { limits } = PROTOCOL;
+const waitOf = (action) => (limits.slowActions.includes(action) ? limits.slowTimeoutMs : limits.timeoutMs);
+const ANSWER_MS = 1000;
+const inTime = (work, until) => {
+    let timer;
+    const late = new Promise((done) => { timer = setTimeout(done, Math.max(0, until - ANSWER_MS - Date.now()), null); });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+
+// What is on air, by when each thing went there: a slide moved, or a list on
+// its next item, is the same thing on air. screen: only one covered since
+// (a send lifts Tela preta and the Logo).
+const airThings = (live) => [
+    live?.session?.itemId, live?.content?.startedAt, live?.tool?.startedAt,
+    ...[live?.media, live?.video].map((m) => (m?.playlist ? m.playlist[0]?.url : m?.shownAt)),
+    live?.communication?.playlist ? "list" : live?.communication?.startedAt,
+].map((x) => x ?? "").join("|");
+const airMoved = (before, now) => airThings(before) !== airThings(now) || (now?.screen !== before?.screen && ["black", "logo"].includes(now?.screen));
+
 // The reference the phone asked for, read in the edition it chose (else
-// the Bíblia's): { ref, version, verses, nums } or { error }.
-async function reference(d, args) {
+// the Bíblia's): { ref, version, verses, nums } or { error }. until: when its
+// phone stops waiting (a command; a read just takes its time).
+async function reference(d, args, until = null) {
     const ref = refFromArgs(args);
     if (!ref) return { error: refuse(args.ref !== undefined ? `Não entendi "${args.ref}". Escreva como jo 3 16.` : "Referência inválida.", 400) };
     // An edition of the list, or one of the church's own installed here.
     if (args.version && !BIBLE_VERSIONS.some((v) => v.id === args.version) && !(await d.bible?.())?.installed?.includes(args.version)) return { error: fail("not_found", `A versão ${args.version} não existe no KERYX.`) };
-    const { version, verses, pair = null } = await d.referenceVerses(ref, args.version || null);
+    const read = d.referenceVerses(ref, args.version || null);
+    const got = until ? await inTime(read, until) : await read;
+    if (!got) return { error: fail("busy", `${formatReference(ref)} demorou a carregar no computador. Tente de novo.`) };
+    const { version, verses, pair = null } = got;
     if (!verses?.length) return { error: notInBible(ref, version) };
     const nums = referenceNums(ref);
     if (nums.length && !verses.some((v) => nums.includes(v.number))) return { error: notInBible(ref, version) };
@@ -204,8 +233,8 @@ export const REMOTE_HANDLERS = {
         },
     },
     bibleSend: {
-        run: async ({ d, live, args, send }) => {
-            const r = await reference(d, args);
+        run: async ({ d, live, args, send, until }) => {
+            const r = await reference(d, args, until);
             if (r.error) return r.error;
             const onAir = live?.content?.kind === "bible" ? live.content : null;
             // A chapter alone goes as its chapter, from verse 1 (the arrows walk it).
@@ -319,7 +348,7 @@ export const REMOTE_HANDLERS = {
     // Biblioteca's drop; a passage only with its verses, as the palette's
     // Adicionar (a BiblePassage, never the whole chapter).
     "setlist.add": {
-        run: async ({ d, args }) => {
+        run: async ({ d, args, until }) => {
             if (args.kind !== undefined) {
                 const list = { song: d.songs, media: d.media, material: d.materials }[args.kind] || [];
                 const row = list.find((r) => r.id === args.id);
@@ -335,7 +364,7 @@ export const REMOTE_HANDLERS = {
                 return ok(remoteSay("setlist.add", `adicionou "${title}" à setlist`), { title });
             }
             if (args.verseStart === undefined) return refuse(M.noVerses, 400);
-            const r = await reference(d, args);
+            const r = await reference(d, args, until);
             if (r.error) return r.error;
             if (!r.nums.length) return refuse(M.noVerses, 400);
             const added = await d.addPassage(r);
@@ -427,6 +456,14 @@ const thrown = (err) => {
     return refuse(err?.message || "Não foi possível.", status, CODE_OF[status]);
 };
 
+// The line each write waits in (one at a time in each): the air's, unless
+// named here — the Setlist reads chapters, a pedido asks YouTube its title,
+// and neither may hold the slides of every phone (DEZ-060).
+const LINE_OF = { "setlist.add": "plan", "setlist.move": "plan", "chat.send": "messages", "request.send": "messages" };
+// What clears the screens (or covers them): a send asked before it stays out.
+const CUTS = new Set(["end", "clear", "black", "logo"]);
+const MOVED = "Não foi ao ar: a projeção mudou enquanto carregava.";
+
 // deps (an object, or a function giving the latest one):
 //   live()            what is on air now (keryx.live.current()); now() its clock
 //   locked            Travar telas is on (else live().locked)
@@ -447,13 +484,19 @@ export function createRemoteRunner(deps) {
     const current = () => (typeof deps === "function" ? deps() : deps);
 
     // A send: the stage (built lazily; a row gone is not found) goes on air
-    // as the console's own send, leaving the operator's Prévia alone.
-    const sender = (d, action) => async (build, said) => {
+    // as the console's own send, leaving the operator's Prévia alone — by the
+    // console as it is by then, not as it was when the command came in, and
+    // not at all once its phone gave up or the air moved on.
+    let cuts = 0;
+    const sender = ({ action, live, until, cutsAt }) => async (build, said) => {
         let stage;
         try { stage = await build(); } catch { return fail("not_found", M.notFound); }
         if (!stage) return fail("not_found", M.notFound);
         let why = null;
         if (stage.versions) return refuse(stage.blocked, 409, "blocked");
+        const d = current();
+        if (Date.now() >= until) return fail("busy", M.busy);
+        if (cuts !== cutsAt || airMoved(live, d.live())) return refuse(MOVED, 409, "blocked");
         const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
         if (went) return ok(remoteSay(action, said), { title: stage.title || "" });
         if (why?.code === "missing") return fail("missing", M.fileMissing);
@@ -466,7 +509,7 @@ export function createRemoteRunner(deps) {
     // the store's list catches up).
     const recent = { rows: [] };
 
-    const exec = async ({ action, args = {}, v = 1, role = "control" }) => {
+    const exec = async ({ action, args = {}, v = 1, role = "control" }, { until, cutsAt }) => {
         const d = current();
         const handler = Object.hasOwn(REMOTE_HANDLERS, action) ? REMOTE_HANDLERS[action] : null;
         if (!handler) return refuse("Comando desconhecido.", 400);
@@ -477,18 +520,24 @@ export function createRemoteRunner(deps) {
         if (d.training?.() && remoteKind(action, args || {}) !== "R") return fail("blocked", M.training);
         const live = d.live();
         const locked = d.locked ?? Boolean(live?.locked);
-        const ctx = { d, live, args: args || {}, v, action, role, recent };
+        const ctx = { d, live, args: args || {}, v, action, role, recent, until, cutsAt };
         if (locked && (remoteKind(action, ctx.args) === "S" || handler.locks?.(ctx))) return refuse(d.lockedSay || M.locked, 423, "locked");
-        return handler.run({ ...ctx, send: sender(d, action) });
+        // It waited in line past what its phone waits for.
+        if (Date.now() >= until && remoteKind(action, ctx.args) !== "R" && !EMERGENCY.has(action)) return fail("busy", M.busy);
+        return handler.run({ ...ctx, send: sender(ctx) });
     };
 
     // Writes one at a time (a double tap never skips two slides at once);
     // reads in parallel; the emergency lane never waits.
-    let chain = Promise.resolve();
+    const lines = {};
     const run = (command = {}) => {
-        if (remoteKind(command.action, command.args) === "R" || EMERGENCY.has(command.action) || !Object.hasOwn(REMOTE_HANDLERS, command.action || "")) return exec(command);
-        const p = chain.then(() => exec(command));
-        chain = p.catch(() => {});
+        const { action, args } = command;
+        if (CUTS.has(action) && args?.on !== false) cuts += 1;
+        const asked = { until: Date.now() + waitOf(action), cutsAt: cuts };
+        if (remoteKind(action, args) === "R" || EMERGENCY.has(action) || !Object.hasOwn(REMOTE_HANDLERS, action || "")) return exec(command, asked);
+        const line = LINE_OF[action] || "air";
+        const p = (lines[line] || Promise.resolve()).then(() => exec(command, asked));
+        lines[line] = p.catch(() => {});
         return p;
     };
 
