@@ -3363,7 +3363,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
         font-size: max(11px, var(--fs-meta));
         line-height: 1.35;
     }
-    .console .kx-acts-list .kx-row .kx-row-meta.kx-warn { color: var(--warn); }
+    .console .kx-acts-list .kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }
     .console .kx-acts-list .kx-row.in-folder { padding-inline-start: var(--space-2); }
     .console .kx-acts-list .kx-row .kx-row-more { display: inline-flex; flex: none; width: 24px; height: 24px; color: var(--fg-2); }
     .console .kx-acts-list .kx-row:has(> .kx-row-more) > .kx-row-acts { display: none; }

@@ -124,6 +124,8 @@ test("a row's second line and time pass AA on every wash, and its warning stays 
     // "Arquivo não encontrado": as specific as the lift, so it comes after it.
     assert.ok(BUNDLE.indexOf(warning) > BUNDLE.indexOf(lifted));
     assert.ok(BUNDLE.indexOf(lifted) > BUNDLE.indexOf(".kx-row .kx-row-time {"));
+    // The narrow lists (a notebook's Setlist) say it in the same orange.
+    assert.match(read("src/components/console/console.css"), /\.kx-acts-list \.kx-row \.kx-row-meta\.kx-warn \{ color: var\(--warn-fg\); \}/);
     // The Setlist's "parou aqui" row lifts its line too, never over a warning.
     assert.match(read("src/components/console/console.css"), /\.rund \.kx-row\.is-last \.kx-row-meta:not\(\.kx-warn\) \{ color: var\(--fg-2\); \}/);
 });
