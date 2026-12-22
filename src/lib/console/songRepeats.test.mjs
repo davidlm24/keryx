@@ -59,6 +59,17 @@ test("cut by 2 linhas: the slides are cut again, each with the time of its first
     assert.deepEqual(now.line_starts, [1, null, 3, 5]);
 });
 
+// Its only words were a repeat, so it was a slide with no lyrics, marked like
+// any other: that time is the words' now, and no later one moves.
+test("a part whose only words come back keeps its time, and so do the slides after it", () => {
+    const intro = (extra) => song({ lyrics: "[Introdução]\n//Ô, ô//\n//Aleluia//\n\num\n\n//dois//\n\n[Introdução]\n\ntrês", ...extra });
+    const marked = readSaved(intro({ slides: [{ text: "", label: "Introdução", start: 2 }, { text: "um", start: 10 }, { text: "", label: "Introdução", start: 30 }, { text: "três", start: 40 }], line_starts: [2, 10, 30, 40] }));
+    assert.deepEqual(marked.slides.map((s) => [s.text, s.start]), [["Ô, ô\nAleluia", 2], ["um", 10], ["dois", undefined], ["", 30], ["três", 40]]);
+    assert.deepEqual(marked.line_starts, [2, null, 10, null, 30, 40]);
+    const timed = intro({ follow_mode: "time", line_starts: [], slides: [{ text: "", label: "Introdução", duration: 12 }, { text: "um" }, { text: "", label: "Introdução" }, { text: "três", duration: 20 }] });
+    assert.deepEqual(secondsOf(timed), [12, null, null, null, 20]);
+});
+
 test("a song saved before there were notes keeps its slides, without the marks", () => {
     const old = song({ slides: [{ text: "Santo, santo\n//Santo é o Senhor//\nCantarei", start: 4 }, { text: "//Aleluia//\n//Amém// 2x", start: 20 }, { text: TEXTS[2], label: "Refrão", start: 30 }] });
     assert.deepEqual(readSaved(old).slides.map((s) => [s.text, s.start]), [[TEXTS[0], 4], [TEXTS[1], 20], [TEXTS[2], 30]]);

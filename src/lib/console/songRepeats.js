@@ -36,12 +36,19 @@ export function readSaved(song) {
     const lineStarts = [];
     let at = 0;
     const same = split(as(SUNG), { lines });
+    // The parts with no lyrics that have words now ("[Introdução]" over
+    // "//Ô, ô//" alone was a silent slide): their time is the first row's.
+    const silent = (list) => list.filter((s) => !s.text).length;
+    let parts = silent(saved.slides) - silent(same);
     const slides = split(rows.join("\n"), { lines, chorded: true }).map((s, i) => {
         let was = null;
-        for (const row of rowsOf(same[i])) {
-            if (row === SUNG) { lineStarts.push(null); continue; }
+        for (const [k, row] of rowsOf(same[i]).entries()) {
+            const old = slideOf[at];
+            const part = parts > 0 && !k && row === SUNG && old && !old.text && (old.label || "") === s.label;
+            if (row === SUNG && !part) { lineStarts.push(null); continue; }
+            if (part) parts -= 1;
             lineStarts.push(marks[at] ?? null);
-            was = was || slideOf[at];
+            was = was || old;
             at += 1;
         }
         return { ...s, ...(was?.duration > 0 ? { duration: was.duration } : {}) };
