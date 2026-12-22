@@ -3,6 +3,7 @@ import Icon from "@/components/console/Icon";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { ADJUST_STEPS, BUILTIN_MINUTES, minutesLabel } from "@/lib/console/timerPresets";
 import { allowed, canRun, followInfo, setlistStrip, slideInfo, slideRows, timerInfo } from "@/lib/network/remoteView";
+import { nextCommand } from "@/lib/network/remoteTabs";
 import { Cmd, Sheet } from "./parts";
 
 // The pieces of Apresentar (the Setlist strip, the letra automática, a timer
@@ -13,9 +14,10 @@ import { Cmd, Sheet } from "./parts";
 // and Próximo item in SETLIST order, as the console's Setlist footer, sent
 // at once. picked: an item chosen in the Setlist under a video on air (P2),
 // which takes the gold side as "Enviar ao ar · título".
-export function SetlistStrip({ state, caps, c, picked = null, onSent }) {
+export function SetlistStrip({ live, state, caps, c, picked = null, onSent }) {
     if (!canRun(caps, "sendNext")) return null;
     const s = setlistStrip(state);
+    const go = nextCommand(state, live);
     return (
         <div className="rm-pair rm-sstrip">
             {s.hasPrev && (
@@ -30,7 +32,7 @@ export function SetlistStrip({ state, caps, c, picked = null, onSent }) {
                     </Cmd>
                 )
                 : (
-                    <Cmd c={c} action="sendNext" className="is-go is-two" disabled={!s.next || !s.next.ok} title={s.next ? `Próximo item: ${s.next.title}` : "Nada depois na setlist"}>
+                    <Cmd c={c} k="sendNext" action={go.action} args={go.args} className="is-go is-two" disabled={go.off} title={s.next ? `Próximo item: ${s.next.title}` : "Nada depois na setlist"}>
                         <small>Próximo item<Icon name="chevron-right" size={14} /></small><b>{s.next ? s.next.title : "Nada depois na setlist"}</b>
                     </Cmd>
                 )}

@@ -42,8 +42,6 @@ export const projection = {
     // Encerrar: takes down content, media, video, tools and communication
     // ({ fade }: fading out, src/lib/console/transitions.js).
     clear: op("clear"),
-
-    startSession: (serviceId = null) => keryx.live.call("session.start", { serviceId }),
 };
 
 // "Voltar ao anterior": src/lib/console/restore.js (pure, tested).

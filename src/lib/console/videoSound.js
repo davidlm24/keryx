@@ -143,9 +143,11 @@ export function songMedia(song) {
 // playing, as always (live-state's hush) — over a video file (not YouTube,
 // which cannot play hidden) that is playing and can be heard. A clip on the
 // video channel is not this: it covers the screens over any text
-// (TabletVideoReceiver), and the console says so (underClipSay).
+// (TabletVideoReceiver), and the console says so (underClipSay). A song
+// whose own playback is not here (`noPlayback`, songStage.js) is not one with
+// no sound of its own: it silences the video as it would have.
 export function soundStays(op, stage, live) {
-    if (op !== "content.show" || !stage || stage.playback || stage.video) return false;
+    if (op !== "content.show" || !stage || stage.playback || stage.video || stage.noPlayback) return false;
     const media = live?.media;
     return Boolean(media && media.kind === "video" && heard(media) && !media.playback?.paused);
 }

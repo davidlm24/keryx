@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import Icon from "./Icon";
 import { Row, Btn, IconBtn, Field, Empty, SelBar, RowMark } from "./kx";
@@ -80,6 +80,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
     const order = useMemo(() => shown.map((p) => p.id), [shown]);
     const existing = useMemo(() => pieces.map((p) => p.id), [pieces]);
     const ms = useMultiSelect({ order, existing, mode: "air", picking, onPicking: setPicking, autoPick: true });
+    const listRef = useRef(null);
     const picked = pickedOf(ms.sel, shown);
     const marked = (id) => (ms.has(id) ? "is-marked" : "");
     const rowClick = (id, prepare) => (e) => { if (!ms.click(id, e)) prepare(); };
@@ -120,7 +121,7 @@ export default function AvisosTab({ c, data, onPrepare, onGo, onEditNotice }) {
                 {onEditNotice && <IconBtn name="plus" small title="Novo aviso: abre o editor de aviso" aria-label="Novo aviso" onClick={() => onEditNotice("new")} />}
             </div>
             {pieces.length > SEARCH_FROM && <div className="searchrow"><Field value={q} onChange={setQ} placeholder="Buscar aviso…" /></div>}
-            <div className="kx-acts-list avisos-list" role="list" onKeyDown={(e) => ms.keyDown(e, { onDelete: () => removeRows(picked) })}>
+            <div ref={listRef} className="kx-acts-list avisos-list" role="list" onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: () => removeRows(picked) }))}>
                 {!shown.length && data.loaded?.pieces !== false && <Empty icon="megaphone" title={ql ? `Nenhum aviso com "${q}"` : "Nenhum aviso"}>{ql ? "Procure pelo título ou pelo texto." : "Use Novo aviso para criar contagens, anúncios e avisos."}</Empty>}
                 {shown.map((p) => (
                     <Row key={p.id} icon={noticeIcon(p.type)} title={p.title || p.text} meta={[noticeLabel(p.type), p.duration && mmss(p.duration)].filter(Boolean).join(" · ")}

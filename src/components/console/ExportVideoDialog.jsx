@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Btn, Seg } from "./kx";
+import { Seg } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
 import { useThemes, useLibrary } from "./useConsoleData";
 import { useStamp } from "./useConsole";
@@ -43,14 +43,21 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
     const [job, setJob] = useState(null);
     const { stamp } = useStamp(themeId || null);
     const boxRef = useRef(null);
-    useDialogFocus(boxRef, true);
+    // While the video is made nothing closes it: Esc stops here all the same (DEZ-400).
+    const busy = job && (job.phase === "frames" || job.phase === "encode");
+    const done = job?.phase === "done";
+    useDialogFocus(boxRef, true, { onEsc: () => { if (!busy) onClose(); } });
+    // The focus starts on Salvar…; while it works Salvar… is off, and it goes
+    // to the button that still does something (Cancelar, then Fechar).
+    const goRef = useRef(null);
+    const outRef = useRef(null);
+    useEffect(() => { const t = setTimeout(() => (busy || done ? outRef : goRef).current?.focus(), 0); return () => clearTimeout(t); }, [busy, done]);
     const bridge = useRef(bridgeOf()).current;
     // Its progress (keryx:lyricVideo), this dialog's job only.
     useEffect(() => {
         if (!bridge || !job?.id) return undefined;
         return bridge.onJob((j) => { if (j.id === job.id) setJob(j); });
     }, [bridge, job?.id]);
-    const busy = job && (job.phase === "frames" || job.phase === "encode");
     const total = videoLength(song, media);
     const slides = useMemo(() => (song.slides || []).length, [song]);
     const marked = (song.slides || []).filter((s) => Number.isFinite(s?.start)).length;
@@ -66,7 +73,6 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
         } catch (err) { say?.(err?.message || "Não foi possível fazer o vídeo."); }
     };
     const cancel = () => (busy ? bridge.call("cancel", { id: job.id }) : onClose());
-    const done = job?.phase === "done";
     useEffect(() => { if (done) say?.(`Vídeo com a letra salvo: ${job.out}`); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
         <>
@@ -94,8 +100,8 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
                     </div>
                 )}
                 <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
-                    {!done && <Btn kind="brand" disabled={busy || !bridge} onClick={save}>Salvar…</Btn>}
-                    <Btn onClick={done ? onClose : cancel}>{done ? "Fechar" : "Cancelar"}</Btn>
+                    {!done && <button ref={goRef} type="button" className="kx-btn kx-btn-brand kx-t" disabled={busy || !bridge} onClick={save}>Salvar…</button>}
+                    <button ref={outRef} type="button" className="kx-btn kx-t" onClick={done ? onClose : cancel}>{done ? "Fechar" : "Cancelar"}</button>
                 </div>
             </div>
         </>

@@ -14,6 +14,7 @@ test("a detached page sends what goes to the Prévia or on air; the console runs
     assert.ok(checkMessage({ type: "setlist.material", material: { id: "m1", title: "Lição 1" } }, "janela"));
     assert.ok(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "Retiro", duration: 20 } }, "janela"));
     assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1" } }, "janela"), null, "an aviso has its title");
+    assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "Cronômetro", type: "timer", duration: 0 } }, "janela").notice.type, "timer", "its kind goes along (a cronômetro with no limit, DEZ-428)");
     assert.equal(checkMessage({ type: "setlist.notice", notice: { id: "n1", title: "x" } }, "console"), null, "only from a page");
     assert.ok(checkMessage({ type: "console.open", what: "novidades" }, "janela"));
     assert.ok(checkMessage({ type: "console.open", what: "settings", section: "console" }, "janela"));
@@ -130,4 +131,11 @@ test("Simular numa janela: the training window's messages", () => {
     assert.ok(checkMessage({ type: "simulation.op", op: "content.next", args: {} }, "janela"));
     assert.equal(checkMessage({ type: "simulation.op", op: "content.next" }, "janela"), null);
     assert.equal(checkMessage({ type: "simulation.op", op: "bad op!", args: {} }, "janela"), null);
+});
+
+test("the console says when it trains, so a detached window stops changing the church's screens (DEZ-171)", () => {
+    assert.deepEqual(checkMessage({ type: "console.training", on: true }, "console"), { type: "console.training", on: true });
+    assert.ok(checkMessage({ type: "console.training", on: false }, "console"), "leaving, or a console that opened again");
+    assert.equal(checkMessage({ type: "console.training" }, "console"), null, "on or off");
+    assert.equal(checkMessage({ type: "console.training", on: false }, "janela"), null, "only the console trains");
 });

@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyState, applyOp } from "../../../shared/live-state.mjs";
+import { ACTIVITY_KINDS, emptyState, applyOp } from "../../../shared/live-state.mjs";
+import { revealAction } from "../console/school.js";
 import {
     pulpitView,
     capsOf, isV1, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
     followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
     fieldRef, fieldBook, tapVerse, clearBibleSelection, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
-    nowBarInfo, addToSetlistArgs, biblePlanArgs,
+    coverOf, nowBarInfo, addToSetlistArgs, biblePlanArgs,
     onAirNow, presentRows, dockModes, endState, verseRows, chapterArgs, UNDO_MS,
 } from "./remoteView.js";
 
@@ -89,7 +90,7 @@ test("the slide now and next, and Revelar on an activity not revealed", () => {
     assert.deepEqual(slideInfo(s.content), { has: true, index: 0, count: 3, now: "Tu és digno\nde toda honra", next: "Santo, santo", reveal: false });
     assert.equal(slideInfo(null).has, false);
     const quiz = applyOp(emptyState(T), "content.show", { kind: "text", title: "Quiz", slides: [{ text: "Quem?", activity: { kind: "choice", options: ["A", "B"], answer: 0 } }], index: 0 }, T);
-    assert.equal(slideInfo(quiz.content).reveal, true);
+    assert.deepEqual(slideInfo(quiz.content).reveal, ["revelar a resposta", "Revelar"]);
     const shown = applyOp(quiz, "content.reveal", { step: 1 }, T);
     assert.equal(slideInfo(shown.content).reveal, false);
     const rows = slideRows(s.content);
@@ -283,7 +284,71 @@ test("the No ar bar: nothing on air hides it; slides give the line, the place, t
     assert.equal(black.arrows, true);
     // An activity not revealed: → reveals.
     const quiz = applyOp(emptyState(T), "content.show", { kind: "text", title: "Quiz", slides: [{ text: "Quem?", activity: { kind: "choice", options: ["A", "B"], answer: 0 } }], index: 0 }, T);
-    assert.equal(nowBarInfo(quiz).reveal, true);
+    assert.equal(nowBarInfo(quiz).reveal, "Revelar");
+});
+
+test("what → does on an activity is said by its kind: a discussion's timer is never “a resposta” (DEZ-352)", () => {
+    const kinds = [
+        [{ kind: "choice", options: ["A", "B"], answer: 0 }, "revelar a resposta", "Revelar"],
+        [{ kind: "truefalse", answer: true }, "revelar a resposta", "Revelar"],
+        [{ kind: "blanks", blanks: [0, 1] }, "revelar a próxima palavra", "Revelar"],
+        [{ kind: "memorize", rounds: 3 }, "apagar mais palavras", "Apagar palavras"],
+        [{ kind: "discussion", seconds: 300 }, "iniciar o timer", "Iniciar timer"],
+    ];
+    assert.deepEqual(kinds.map(([a]) => a.kind).sort(), [...ACTIVITY_KINDS].sort(), "every kind there is");
+    for (const [activity, does, button] of kinds) {
+        const live = applyOp(emptyState(T), "content.show", { kind: "text", title: "Aula", slides: [{ text: "O Senhor é o meu pastor", activity }], index: 0 }, T);
+        const bar = nowBarInfo(live);
+        assert.equal(bar.next, `Próximo: ${does}`, activity.kind);
+        assert.equal(bar.reveal, button);
+        assert.equal(pulpitView(live).next, `Próximo: ${does}`);
+        // The Escola's own button says the same thing.
+        assert.equal(revealAction(activity, 0, 1).label.toLowerCase().replace("revelar resposta", "revelar a resposta").startsWith(does), true, activity.kind);
+    }
+});
+
+test("a picture, a video, a timer or an aviso over the slides: the phone says so, never the slide as on air (DEZ-289)", () => {
+    const over = (op, args, at = T + 1) => applyOp(song(), op, args, at);
+    const covers = [
+        [over("media.show", { kind: "image", url: "http://x/f.jpg", title: "Foto" }), "Imagem", "Foto"],
+        [over("media.show", { kind: "video", url: "http://x/v.mp4", title: "Clipe" }), "Vídeo", "Clipe"],
+        [over("video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ", title: "Clipe" }), "Vídeo", "Clipe"],
+        [over("tool.show", { mode: "timer", durationMs: 300000 }), "Timer", "Timer"],
+        [over("communication.show", { item: { title: "Batismo", type: "announcement" } }), "Aviso", "Batismo"],
+    ];
+    for (const [live, word, title] of covers) {
+        assert.equal(coverOf(live), word);
+        const bar = nowBarInfo(live);
+        assert.equal(bar.now, title, "the dock names what the church sees, as the header");
+        assert.equal(bar.next, "Por baixo: Tu és digno / de toda honra");
+        assert.equal(bar.arrows, true, "the slides still move under it");
+        const p = pulpitView(live);
+        assert.equal(p.tone, "covered");
+        assert.equal(p.covered, `${word} nas telas`);
+        assert.equal(p.text, "Tu és digno\nde toda honra");
+        assert.equal(p.arrows, true);
+    }
+    assert.equal(coverOf(song()), "");
+    assert.equal(coverOf(null), "");
+    assert.equal(coverOf(applyOp(song(), "screen.set", { mode: "logo" }, T)), "Logo");
+    // A song sent with its own clip (the video channel first): its lyrics are what is on air, as on the Palco.
+    const clip = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "http://x/c.mp4", title: "Tu és digno" }, T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno" }], index: 0 }, T);
+    assert.equal(coverOf(clip), "");
+    // A verse sent under a clip already playing: the church goes on seeing the clip (underClipSay).
+    const under = applyOp(clip, "content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], index: 0 }, T + 5);
+    assert.equal(coverOf(under), "Vídeo");
+    // Nothing with slides under it: nothing is covered.
+    assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
+});
+
+test("every page that marks the slides on air asks what covers them: the Biblioteca's song and the Bíblia's verse too (DEZ-289)", () => {
+    for (const file of ["AirSlides", "MediaTab", "BibleTab"]) {
+        const source = readFileSync(new URL(`../../components/network/remote/${file}.jsx`, import.meta.url), "utf8");
+        // "No ar" said of what is there (not a comment, a song with no title, nor who puts things on air).
+        const says = source.split("\n").map((l) => l.replace(/title \|\| "No ar"|põe no ar/g, "")).filter((l) => !/^\s*\/\//.test(l) && /\bno ar\b/i.test(l));
+        assert.ok(says.length, file);
+        for (const line of says) assert.match(line, /cover \? .*nas telas/, `${file}: ${line.trim()}`);
+    }
 });
 
 test("Apresentar: every slide whole, the one on air, the next and those already shown", () => {

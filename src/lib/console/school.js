@@ -12,6 +12,7 @@
 // (the material's description, and each question's own) stay in the
 // console and on the stage screen, never on the projector.
 import { memorizeOrder, wordCount, wordsOf, LETTERS } from "../activity.js";
+import { REVEAL_WORDS } from "../revealWords.js";
 import { listOf } from "../rowShape.js";
 
 export const AGE_GROUPS = [["children", "Crianças"], ["teens", "Adolescentes"], ["youth", "Jovens"], ["adults", "Adultos"], ["seniors", "Melhor idade"]];
@@ -149,15 +150,18 @@ export function materialMeta(m) {
 
 // The Escola's Revelar button for the slide on air: what a click does now
 // (`to`: the step it goes to) — one step on, and from the last back to the
-// start. `max` is activitySteps(slide), `step` revealStep(content).
+// start. `max` is activitySteps(slide), `step` revealStep(content). The words
+// are the phone's (REVEAL_WORDS); an answer drops its article on the button.
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
 export function revealAction(activity, step, max) {
     if (!activity || !max) return null;
     const done = step >= max;
     const to = done ? 0 : step + 1;
     if (activity.kind === "choice" || activity.kind === "truefalse") return { label: done ? "Esconder a resposta" : "Revelar resposta", to, done };
-    if (activity.kind === "blanks") return { label: done ? "Esconder as palavras" : `Revelar a próxima palavra · ${step}/${max}`, to, done };
-    if (activity.kind === "memorize") return { label: done ? "Mostrar o versículo" : `Apagar mais palavras · ${step}/${max}`, to, done };
-    return { label: done ? "Zerar o timer" : "Iniciar o timer", to, done };
+    const does = capital((REVEAL_WORDS[activity.kind] || REVEAL_WORDS.discussion)[0]);
+    if (activity.kind === "blanks") return { label: done ? "Esconder as palavras" : `${does} · ${step}/${max}`, to, done };
+    if (activity.kind === "memorize") return { label: done ? "Mostrar o versículo" : `${does} · ${step}/${max}`, to, done };
+    return { label: done ? "Zerar o timer" : does, to, done };
 }
 
 // Where a slide's activity stands, for the Escola's list of questions.

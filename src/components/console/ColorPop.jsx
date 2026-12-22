@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Btn, IconBtn } from "./kx";
-import { usePlaced } from "./Menu";
+import { usePlaced, useFocusReturn } from "./Menu";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -19,6 +19,7 @@ export default function ColorPop({ value, onChange, label, swatches = [], disabl
     const pop = useRef(null);
     const wheel = useRef(null);
     usePlaced(pop, box, { open, align: "start" });
+    useFocusReturn(open);
     useEffect(() => {
         if (!open) return undefined;
         const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };

@@ -17,6 +17,7 @@ import { bibleBooks, BIBLE_VERSIONS } from "@/lib/bibleBooks";
 import { editionCredit, editionOption, versionGroups, installableEditions } from "@/lib/bibleEditions";
 import OwnBibleDialog from "./settings/OwnBibleDialog";
 import { lookDefaults } from "@/lib/console/lookDefaults";
+import { itemDuration } from "@/lib/console/serviceDefaults";
 import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, wheelStep } from "@/lib/console/bibleRead";
 import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
@@ -28,7 +29,6 @@ import { rangeLabel, referenceNums, notePassage, copyText, missingWords, verseSt
 import { createAirRebuilder, needsPair } from "@/lib/console/airRebuild";
 import { keepsReading } from "@/lib/console/bibleSetup";
 import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
-import { defaultDuration } from "@/lib/console/serviceDefaults";
 import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
 import { themeForKind, themeName } from "@/lib/console/themes";
@@ -449,7 +449,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
         if (!passage) { c.say(why || "Selecione versículos do capítulo."); return; }
         try {
             const row = await keryx.entities.BiblePassage.create({ ...passage, text: passage.slides.map((s) => s.text).join("\n") });
-            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) };
+            const item = { type: "BIBLE", title: reference, contentId: row.id, duration: itemDuration("BIBLE", 0, getPrefs()) };
             // The slot every door uses, and its toast (Fase B; useSetlistWrites).
             if (onAddRow) { await onAddRow(item); return; }
             const sid = serviceId || await ensureService?.();
@@ -881,7 +881,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                         its pill is the Programa's with icons only — the state's
                         dot and the screen actions (they left the top bar, Rodada E1). */}
                     <div className={`kx-mon ${c.locked ? "is-rh" : airIdle ? "" : "is-air"}`}><div className="kx-mon-screen"><ScreenRenderer state={c.cur} logoUrl={logoUrl} preview />
-                        <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions c={c} onEnd={onEnd} /></div>
+                        <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions bible c={c} onEnd={onEnd} /></div>
                     </div></div>
                 </div>
                 {/* Enviar ao ar right under the screen (audit 2026-12-08, H2 = A): the

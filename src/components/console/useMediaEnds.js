@@ -24,7 +24,7 @@ export function useMediaEnds(c, { media, songs, loaded }) {
             busy = true;
             (async () => {
                 try {
-                    for (const [op, args] of endOps(due)) await con.callOp(op, args);
+                    await con.liveOps(endOps(due));
                     con.say(MEDIA_END_SAY(due.item.title));
                 } catch { /* callOp said why */ } finally { busy = false; }
             })();

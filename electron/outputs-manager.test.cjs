@@ -43,10 +43,13 @@ function fakeWindow(options = {}) {
         showInactive: () => { calls.push(["showInactive"]); win.visible = true; },
         moveTop: () => calls.push(["moveTop"]),
         close: () => { if (win.destroyed) return; emit("close"); win.destroyed = true; emit("closed"); },
+        destroy: () => { if (win.destroyed) return; win.destroyed = true; emit("closed"); },
+        setTitle: (title) => { win.title = title; },
         webContents: {
             on: () => {},
             once: () => {},
             insertCSS: () => { calls.push(["insertCSS"]); return Promise.resolve("css"); },
+            setAudioMuted: (on) => { win.muted = on; },
             removeInsertedCSS: (key) => { calls.push(["removeInsertedCSS", key]); return Promise.resolve(); },
         },
     };
@@ -570,6 +573,21 @@ test("switching a fullscreen output to a manual window restores a movable frame"
     assert.notEqual(opened[1].options.frame, false);
     assert.equal(opened[1].win.parent, parent);
     assert.equal(outputs.list().outputs.find((o) => o.key === "/Projection").open, true);
+});
+
+test("the console starts again: its training windows close, the church's outputs stay (DEZ-155)", () => {
+    const m = manager({ monitors: [display(1, 0, true), display(2, 1920, false)], operatorWindow: () => null });
+    m.outputs.open("/Projection");
+    const projector = m.opened[0].win;
+    const training = [fakeWindow(), fakeWindow()];
+    m.outputs.dressTraining(training[0], "/Projection");
+    m.outputs.dressTraining(training[1], "/StageView");
+    training[1].close(); // closed by hand before
+    m.outputs.closeTrainings();
+    assert.deepEqual(training.map((w) => w.isDestroyed()), [true, true]);
+    assert.equal(projector.isDestroyed(), false);
+    assert.equal(row(m.outputs, "/Projection").open, true);
+    m.outputs.closeTrainings(); // nothing left: nothing to do
 });
 
 // DEZ-036: running.json learned of it up to 15 s later.

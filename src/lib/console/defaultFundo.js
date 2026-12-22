@@ -31,11 +31,15 @@ const TITLE_FROM = {
     "Fundo do culto": "culto", "Fundo padrão": "igreja",
 };
 
-// -> { spec, from: "culto" | "igreja", title } or null.
-export function defaultFundo({ service = null, user = null } = {}) {
-    const own = serviceFundo(service);
+// -> { spec, from: "culto" | "igreja", title } or null. `gone(url)`: a file
+// known not to be on this computer (cultoLooks.js notHere: one still coming
+// too, until it is here): its papel de parede is passed over — the church's instead of the
+// culto's, then none, so the Tela ociosa shows and not a black screen.
+export function defaultFundo({ service = null, user = null, gone = () => false } = {}) {
+    const here = (spec) => (spec && (spec.kind === "image" || spec.kind === "video") && gone(spec.value) ? null : spec);
+    const own = here(serviceFundo(service));
     if (own) return { spec: own, from: "culto", title: FUNDO_TITLES.culto };
-    const church = churchFundo(user);
+    const church = here(churchFundo(user));
     if (church) return { spec: church, from: "igreja", title: FUNDO_TITLES.igreja };
     return null;
 }
@@ -72,4 +76,31 @@ export function fundoNow(live) {
 export function fundoGoesOnNow(live) {
     if (!live || live.locked || layerLocked(live, "background")) return false;
     return !["content", "media", "video", "tool", "communication"].some((layer) => live[layer]);
+}
+
+// Whether the screens show a Fundo whose file is gone, black, with nothing on
+// air over it: found gone during a song or with the telas travadas, or left
+// there by an item (its theme's picture) with no papel de parede to follow it.
+export const fundoGone = (live, gone = () => false) => fundoGoesOnNow(live) && Boolean(live.background) && gone(live.background.value);
+
+// Whether the papel de parede chosen waits, the one before staying: only while
+// the sync is still bringing its file (`coming(url)`), and only when there is
+// one before and the screens can draw it. One changed on another computer in
+// the middle of a culto then goes from the old to the new, never by the
+// church's; with none before, or one that is not here either, it gives way
+// at once as one gone does (`gone`, which counts the ones coming too).
+export function fundoWaits(live, { service = null, user = null, gone = () => false, coming = () => false } = {}) {
+    const before = live?.defaultBackground;
+    if (!before || gone(before.value) || fundoGone(live, gone)) return false;
+    const chosen = defaultFundo({ service, user, gone: (url) => gone(url) && !coming(url) });
+    return Boolean(chosen && coming(chosen.spec.value));
+}
+
+// What a new papel de parede (background.set's arguments, null: none) does to
+// the Fundo now: [op, args], or null for nothing. With none left because its
+// file is gone, the picture that is not there leaves the screens too.
+export function fundoOpNow(live, args, gone = () => false) {
+    if (!fundoGoesOnNow(live)) return null;
+    if (args) return ["background.set", args];
+    return fundoGone(live, gone) ? ["background.clear", {}] : null;
 }

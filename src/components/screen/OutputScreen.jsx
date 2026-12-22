@@ -7,8 +7,11 @@ import { useDesign } from "@/hooks/useLayout";
 import { useUpcoming } from "@/hooks/useUpcoming";
 import { useChurch } from "@/hooks/useChurch";
 import { prefState, prefVars, prefClass } from "@/lib/outputPrefs";
+import { noClip } from "@/lib/clipOver";
 
-export function instantLyricsState(state) {
+// The view of the Palco and the Pastor: the lyrics cut, and no clip over them.
+export function instantLyricsState(view) {
+    const state = noClip(view);
     if (state?.content?.kind !== "lyrics") return state;
     return { ...state, content: {
         ...state.content,

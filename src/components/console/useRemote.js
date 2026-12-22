@@ -17,7 +17,7 @@ const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPie
 // (remoteRunner.js) with the console's latest state — this render's lists
 // through a ref, what is on air from the live client itself — and each
 // answer goes back to the phone.
-export function useRemote({ c, data, service, items, rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist }) {
+export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist }) {
     // The KERYX version (state.app: a change reloads the phone's page).
     const app = useRef("");
     const deps = useRef(null);
@@ -28,7 +28,7 @@ export function useRemote({ c, data, service, items, rows, airItemId, airNow, ne
         training: () => Boolean(keryx.live.training?.()),
         now: () => keryx.live.now(),
         lockedSay: LOCKED_SAY,
-        service, items, rows, airItemId, airNow, nextItem, prefs, playerPick,
+        service, items, kept, rows, prefs, playerPick,
         songs: data.songs, media: data.media, pieces: data.pieces, materials: data.materials, themes: data.themes,
         alertPresets: data.alertPresets, timerPresets: data.timerPresets, loaded: data.loaded,
         app: () => app.current,
@@ -37,9 +37,11 @@ export function useRemote({ c, data, service, items, rows, airItemId, airNow, ne
         // How far each PDF's pages are: the phone says "Preparando páginas 3/12".
         progressOf: pagesProgressOf,
         callOp: c.callOp, liveOp: c.liveOp, clearText: c.clearText, say: c.say, end: c.end,
-        // Desfazer as the console's Ctrl+Z: the toast's own, when it has one.
-        undo: () => { const a = c.toastAction; if (!a?.undo) return false; a.run(); return true; },
-        sendStage, buildStage, referenceVerses,
+        // Desfazer of the last Encerrar, whatever the console's toast says now.
+        undo: c.undoAir,
+        sendStage, buildStage, ask: c.ask, mayGo: c.mayGo,
+        // A 2ª versão that comes late is left out: it may not hold the passage.
+        referenceVerses: (ref, version) => referenceVerses(ref, version, { pairMs: 2500 }),
         // A passage from the phone is cut by the Bíblia theme's measure too.
         stages: { ...STAGES, media: (row, options = {}) => stageFromMedia(row, { ...options, songs: data.songs, themes: data.themes }), verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
         // The culto's Avançar sozinho, written without a toast of its own (the runner says it).

@@ -162,7 +162,7 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
                             {k.label && <span className="sync-tlab" style={{ left: pct(k.t) }}>{k.label}</span>}
                         </React.Fragment>
                     ))}
-                    {cuts.filter((c) => c.t >= from && c.t <= from + span).map((c) => <i key={c.t} className="sync-cut" style={{ left: pct(c.t) }} />)}
+                    {cuts.filter((c) => c.t >= from && c.t <= from + span).map((c) => <i key={c.t} className="sync-cuttick" style={{ left: pct(c.t) }} />)}
                     <i className="sync-grip" style={{ left: pct(t) }} />
                 </div>
                 <div className="sync-lane" ref={laneRef} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onLaneClick?.(e.clientX); }}>

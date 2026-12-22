@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { stepSlot, stepKey } from "@/lib/console/dropOrder";
+import { stepSlot, stepKey, stepHint } from "@/lib/console/dropOrder";
+import { lastInputWasKeyboard } from "./useDialogFocus";
 
 // Subir / Descer without dragging (audit C-16, 2026-10-16): the Setlist's and
 // the planner's rows move one place from their menu or with Alt+↑ / Alt+↓
@@ -40,8 +41,8 @@ export default function useRowStep({ ids, listRef, onMove, disabled = false }) {
         // The row's menu items, after its own.
         menuItems: (i) => (disabled ? [] : [
             "sep",
-            { label: "Subir", kbd: "Alt+↑", disabled: i === 0, onSelect: () => move(i, -1) },
-            { label: "Descer", kbd: "Alt+↓", disabled: i === ids.length - 1, onSelect: () => move(i, 1) },
+            { label: "Subir", kbd: stepHint(-1, lastInputWasKeyboard()), disabled: i === 0, onSelect: () => move(i, -1) },
+            { label: "Descer", kbd: stepHint(1, lastInputWasKeyboard()), disabled: i === ids.length - 1, onSelect: () => move(i, 1) },
         ]),
         rowAttrs: (i) => ({ "data-item-id": ids[i] }),
     };

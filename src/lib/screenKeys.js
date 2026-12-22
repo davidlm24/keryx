@@ -17,12 +17,12 @@ import { withTransitions } from "./console/transitions.js";
 // e: a keydown event (key, modifiers, target); live: the live state; prefs:
 // the church's (User) prefs. -> [op, args] to send, or null.
 export function screenKeyOp(e, live, prefs) {
-    const action = liveAction(e);
+    const action = liveAction(e, prefs?.letter_keys);
     const op = (name, args = {}) => [name, withTransitions(name, args, prefs)];
     switch (action) {
         case "next": case "prev":
             if (!live?.content || live.locked) return null;
-            return op(action === "next" ? "content.next" : "content.prev");
+            return op(`content.${action}`, { of: live.content.startedAt });
         case "black": case "logo":
             return op("screen.set", { mode: live?.screen === action ? "show" : action });
         case "clear":

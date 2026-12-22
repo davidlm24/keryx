@@ -33,6 +33,7 @@ import { useLibraryPicker } from "./library/libraryContext";
 import { useActiveService } from "./useActiveService";
 import { useRundown, useServiceMessages } from "./useConsoleData";
 import { useSetlistWrites } from "./useSetlistWrites";
+import { useSetlistPlace } from "./useSetlistPlace";
 import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
@@ -44,7 +45,7 @@ import { panelTitle } from "@/lib/console/detach";
 import { DEFAULT_TABS, shownTabs, activeTab, toggleTab } from "@/lib/console/panelTabs";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { plan, neighbours, itemOnAir } from "@/lib/console/setlist";
-import { endsByItself } from "@/lib/console/autoplay";
+import { itemEndsAlone } from "@/lib/console/autoplay";
 import { stageFromSong, stageFromMedia } from "@/lib/console/stage";
 import { PACKAGE_FILE } from "@/lib/keryxPackage";
 import Layers from "./Layers";
@@ -75,6 +76,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const messages = useServiceMessages(module === "abas" ? serviceId : null);
 
     const airItemId = c.cur?.session?.itemId || null;
+    const kept = useSetlistPlace(serviceId, items, c.cur?.session);
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
 
@@ -138,10 +140,12 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             if (selections.clearTop()) return;
             // The church's choice for Esc (User.esc_key): only "end" ends from here.
             if (getPrefs().esc_key !== "end") return;
+            // The console in training would end its practice, not this air.
+            if (c.held) { say(c.held); return; }
             toConsole("air.end");
         };
         return () => { escRef.current = null; };
-    }, [escRef, leave, lyrics, menu, toConsole]);
+    }, [escRef, leave, lyrics, menu, toConsole, c.held, say]);
 
     const tabLists = layout.tabs || DEFAULT_TABS;
     const setTabList = (row, list) => patch({ tabs: { ...tabLists, [row]: list } });
@@ -205,8 +209,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const goItem = async (item, index) => { try { h.sendNow(await buildStage(item, index)); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
         // Item anterior / Próximo item: on air as the console's footer does, its Prévia untouched.
         const stepSetlist = async (item) => { try { toConsole("stage.send", { stage: await buildStage(item, items.indexOf(item)), keepPrev: true }); } catch (err) { say(err?.message || "Não foi possível abrir o item."); } };
-        const nb = neighbours(items, airItemId);
-        const endsAlone = (it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null);
+        const nb = neighbours(kept, airItemId);
+        const endsAlone = (it) => itemEndsAlone(it, { songs: data.songs, media: data.media });
         const headMenu = (e) => openMenu(e, { title: "Setlist", items: setlistHeadItems({ view, service, services, active: activeSvc, items, saveToCulto: writes.saveToCulto, onPlan: () => openPlanner(view.active ? serviceId : null) }) });
         const addMenu = (e) => openMenu(e, { title: "Adicionar à setlist", items: setlistAddItems({ e, openMenu, askText, addRow: (row) => writes.addRowToSetlist(row, prevItemId), timerPresets: data.timerPresets, pieces: data.pieces || [], onNewNotice: () => openNotice("new", "setlist") }) });
         const on = Boolean(service?.autoplay);

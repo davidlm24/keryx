@@ -34,14 +34,17 @@ export async function applyThemeOnAir(c, theme, { inUse = true } = {}) {
     if (!theme) return;
     if (inUse) c.setThemeId(theme.id);
     const content = c.cur?.content;
+    const ops = [];
     try {
         if (content) {
             const style = { ...(content.style || {}), ...themeStyle(theme) };
-            await c.callOp("content.update", { style: Object.fromEntries(Object.entries(style).filter(([k]) => STYLE_KEYS.includes(k))) });
+            ops.push(["content.update", { style: Object.fromEntries(Object.entries(style).filter(([k]) => STYLE_KEYS.includes(k))) }]);
         }
         const bg = themeBackgroundArgs(theme);
-        if (bg && !layerLocked(c.cur, "background")) await c.callOp("background.set", bg);
-    } catch { /* callOp said why (the screens locked, say) */ }
+        if (bg && !layerLocked(c.cur, "background")) ops.push(["background.set", bg]);
+        // One change: the words and what is under them (shared/live-batch.mjs).
+        if (ops.length) await c.liveOps(ops);
+    } catch { /* liveOps said why (the screens locked, say) */ }
 }
 
 // Tema da Bíblia… (the Bíblia's line over No ar, and Música › Bíblia in the

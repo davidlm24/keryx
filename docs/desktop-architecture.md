@@ -1021,7 +1021,8 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    Prévia says it over the screen, and the console refuses to send any
    stage — or the theme that would dress it — naming a pending file
    (`send` in useConsole.js, `PENDING_SAY`; a video's still does not
-   count). A file no row here names any more (its row deleted meanwhile)
+   count) — except a song's playback or clip, coming or gone: the lyrics
+   go on air without it and the console says so (`songStage.js`). A file no row here names any more (its row deleted meanwhile)
    leaves the list.
    **The cleanup of `sync/media`** (it would only grow: a video deleted on
    every computer held the Drive's space for ever). After each pass a
@@ -1551,12 +1552,17 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
       so it says "Baixando…". What the screens draw without asking (the
       profile's pictures, the church's fonts, up to 8 MB) still travels before
       its row; a papel de parede or a Tela ociosa still coming keeps the one
-      before on the screens until its file is here (Console.jsx,
-      useConsole.js).
+      before on the screens until its file is here, while that one can be
+      drawn (`fundoWaits` in defaultFundo.js; else it gives way to the
+      church's, as a file that is gone does; useConsole.js for the Tela
+      ociosa).
     - **Two lanes** beside the passes (`sendFiles`, `bringFiles`), one file at
       a time each, the smallest first, started after every pass: a file that
       fails waits for the next pass and never holds another; one no row names
-      any more is given up. A pass that comes while a video is on its way
+      any more is given up, and owed again when a row that comes in names it
+      and it is on this disk and not in `media/` (another computer's later
+      edit, made before it saw the file swapped here: nobody else may have
+      it). A pass that comes while a video is on its way
       runs; a file both want is downloaded once. `pass({ files: false })` answers when the text is done (the
       buttons); without it, when the files are too (the tests).
     - **A write Drive refuses never stops the reading**: `writeOut`,

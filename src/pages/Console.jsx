@@ -1,4 +1,5 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
+import { createWanted, onePerStage } from "@/lib/console/sendChain";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The window title strip says the version beside KERYX (owner 2026-11-10): the
 // same number app.getVersion() reads (electron-builder takes package.json).
@@ -6,7 +7,8 @@ import { version as appVersion } from "../../package.json";
 import { RELEASE_STAGE } from "@/lib/appStage";
 import { useSetlistWrites } from "@/components/console/useSetlistWrites";
 import { useBuildStage } from "@/components/console/useBuildStage";
-import { mediaPreviewReady } from "@/lib/console/mediaPreview";
+import { readySay, refreshedPreview, songSavedOnAir, songSavedPreview, withCutOf } from "@/lib/console/mediaPreview";
+import { mediaOfFile } from "@/lib/console/mediaTakes";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "@/components/console/setlistMenus";
 import { QuickAlert } from "@/components/console/QuickTools";
 import { StageCueBox } from "@/components/console/AvisosTab";
@@ -23,9 +25,8 @@ import { setVideoFiles } from "@/lib/videoFiles";
 import { usePagesBackfill, pagesProgressAll, subscribePagesProgress, retryPages } from "@/hooks/usePagesBackfill";
 import { canGroup } from "@/lib/console/libraryFolders";
 import { useUser, usePrefs, getPrefs, updateUser, useMigratePrefs } from "@/hooks/useUser";
-import { defaultFundo, defaultFundoArgs, fundoGoesOnNow } from "@/lib/console/defaultFundo";
-import { pendingUrls } from "@/lib/pendingMedia";
-import { usePendingMedia } from "@/hooks/usePendingMedia";
+import { defaultFundo, defaultFundoArgs, fundoGone, fundoOpNow, fundoWaits } from "@/lib/console/defaultFundo";
+import { givenTo, LOST_TRAINING, relayHeld } from "@/lib/console/training";
 import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
@@ -33,9 +34,10 @@ import { chooseDestination } from "@/lib/console/placement";
 import { useConsole } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
+import { useRealAir } from "@/components/console/useRealAir";
 import { withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { useAudioFeed } from "@/components/console/useAudioFeed";
-import { useLibrary, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
+import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, useServiceMessages } from "@/components/console/useConsoleData";
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, mergedOrders, cultosOf } from "@/lib/console/consoleSetlist";
 import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
@@ -60,7 +62,8 @@ import { outputHealth, localId } from "@/lib/console/outputs";
 import { alertCards } from "@/lib/console/alerts";
 import Rundown, { plannedTimes, SetlistFooter, AutoplayTag } from "@/components/console/Rundown";
 import { useSetlistAutoplay } from "@/components/console/useSetlistAutoplay";
-import { endsByItself, AUTOPLAY_SAY } from "@/lib/console/autoplay";
+import { useSetlistPlace } from "@/components/console/useSetlistPlace";
+import { itemEndsAlone, AUTOPLAY_SAY } from "@/lib/console/autoplay";
 import Layers from "@/components/console/Layers";
 import { useExportVideo } from "@/components/console/ExportVideoDialog";
 import PromptDialog from "@/components/console/PromptDialog";
@@ -97,7 +100,7 @@ import ReadyPop from "@/components/console/ReadyPop";
 import { readiness, opensByItself } from "@/lib/console/readiness";
 import { installedVersions } from "@/lib/bibleText";
 import { duplicateSongs } from "@shared/syncDuplicates.mjs";
-import { newServiceDefaults, defaultDuration } from "@/lib/console/serviceDefaults";
+import { newServiceDefaults, itemDuration } from "@/lib/console/serviceDefaults";
 import { ContextMenuProvider, ContextMenuLayer, menuRequest } from "@/components/console/ContextMenu";
 import { useFocusReturn } from "@/components/console/Menu";
 import BackgroundLibrary from "@/components/console/library/BackgroundLibrary";
@@ -125,22 +128,24 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, quickJumpKey, escapeTarget, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { liveAction, bibleKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
 import { mayHandOffFocus } from "@/lib/console/focusHandoff";
 import { selections } from "@/lib/console/selectionStore";
+import { openLayers } from "@/lib/console/layerStore";
 import { wheelZoomStep } from "@/lib/wheelZoom";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { playerLayer, playerLayers, playedOut, clockFollow } from "@/lib/console/player";
 import { playerAct } from "@/lib/console/playerAct";
 import { reportedDuration } from "@/components/console/meterStore";
 import { stageFromVerses, stageFromSong, stageFromMedia, stageFromTool, stageAt, stageAirSlide, liveStageId } from "@/lib/console/stage";
+import { withFileState } from "@/lib/console/songStage";
 import { slideOnAirAfterEdit } from "@/lib/console/slideEdit";
-import { presentationBlock } from "@/lib/presentation";
 import { plan, playableItems, neighbours, itemOnAir, noticeItem } from "@/lib/console/setlist";
 import { serviceTiming, serviceClock } from "@/lib/console/timeline";
+import { sessionStale } from "@/lib/console/liveSession";
 import { referenceNums } from "@/lib/console/bibleVerses";
 import { readReference, referencePassage } from "@/lib/console/biblePassage";
 import { lookDefaults } from "@/lib/console/lookDefaults";
@@ -158,7 +163,7 @@ const BIBLE_VER = BIBLE_MODULES.map(([id]) => id);
 // their own keys (a question, the palette, the quick jump…).
 // The header (+)'s "Nas letras" options → their layout keys (Rodada G1).
 const SONG_LINE_KEYS = { artist: "libShowArtist", key: "libShowKey", length: "libShowLength" };
-const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu";
+const KEEPS_FOCUS = ".dialog, .palette, .qj, .lyr, .addmenu, .sedit, .lib-dialog";
 
 const LOG_KEY = (serviceId) => `keryx.console.log.${serviceId}`;
 const loadLog = (serviceId) => { try { return JSON.parse(localStorage.getItem(LOG_KEY(serviceId)) || "{}"); } catch { return {}; } };
@@ -216,12 +221,14 @@ export default function Console() {
     useEffect(() => { if (heardAir.current !== airSaid) { heardAir.current = airSaid; announce(airSaid); } }, [airSaid, announce]);
     const heardLock = useRef(c.locked);
     useEffect(() => { if (heardLock.current !== c.locked) { heardLock.current = c.locked; announce(c.locked ? "Telas travadas" : "Telas destravadas"); } }, [c.locked, announce]);
-    // A generated background following the sound: the console feeds the level.
-    useAudioFeed(c.live);
     const logoUrl = useChurchLogo();
     const data = useLibrary();
     // "Termina em" (owner 2026-12-05, mediaEnd.js): a Mídia file with an end of its own leaves the air there.
-    useMediaEnds(c, data);
+    // The church's own air: c.live outside the modo treino; in it main's
+    // document, which goes on moving meanwhile (useRealAir, DEZ-010).
+    const realAir = useRealAir(c, useMediaEnds(c, data));
+    // A generated background following the sound: the console feeds the level.
+    useAudioFeed(c.live, realAir);
     // Every video's still (Media.thumbnail_url), the background library's too.
     const allMedia = useMemo(() => [...data.media, ...data.backgroundMedia], [data.media, data.backgroundMedia]);
     usePosterBackfill(allMedia);
@@ -235,16 +242,26 @@ export default function Console() {
     // when they arrive the Prévia becomes the presentation, so Enter sends it
     // without picking it again (a setlist item keeps its ref).
     // A file still coming by the sync is rebuilt the same way once it arrives
-    // (audit 2026-11-28, HEUR-017).
+    // (audit 2026-11-28, HEUR-017), and so are a song or a file whose row
+    // changed while it waited there: a new Início, the download, a lyric
+    // corrected on another computer (mediaPreview.js), and a song prepared
+    // without its playback (songStage.js) takes it back, on the same slide. A
+    // moment later: a song saved here has filled the Prévia by then
+    // (songSaved), so nothing is said.
     const { prev: cPrev, setPrev: cSetPrev, say: cSay } = c;
     useEffect(() => {
-        if (!cPrev?.args?.id) return;
-        const row = data.media.find((m) => m.id === cPrev.args.id);
-        if (!mediaPreviewReady(cPrev, row, presentationBlock(row || {}))) return;
-        const s = stageFromMedia(row, { songs: data.songs, themes: data.themes });
-        cSetPrev(cPrev.args.ref ? { ...s, args: { ...s.args, ref: { ...(s.args.ref || {}), ...cPrev.args.ref } } } : s);
-        cSay(`${row.title || "Arquivo"} chegou e está pronto na Prévia.`);
-    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes]);
+        const again = () => refreshedPreview(cPrev, { songs: data.songs, media: data.media, themes: data.themes, pieces: data.pieces });
+        const now = again();
+        if (!now) return undefined;
+        const put = ({ stage, ready, lyric }) => {
+            cSetPrev(stage);
+            if (ready) cSay(readySay(cPrev, stage));
+            else if (lyric) cSay(`A letra de "${stage.title}" mudou · a Prévia já está com a nova.`);
+        };
+        if (!now.lyric) { put(now); return undefined; }
+        const id = setTimeout(() => put(now), 400);
+        return () => clearTimeout(id);
+    }, [cPrev, cSetPrev, cSay, data.media, data.songs, data.themes, data.pieces]);
     const [profile, setProfile] = useState("");
     const [quick, setQuick] = useState(null);
     // The layer the player controls when several play (null: the newest).
@@ -290,7 +307,7 @@ export default function Console() {
     // Tab walks only its page on top, the console behind is inert (below),
     // the page shown takes the focus when it changes, and closing gives the
     // focus back to what opened it after a keyboard open.
-    useDialogFocus(winDialogRef, winOpen);
+    useDialogFocus(winDialogRef, winOpen, { frame: true });
     useWinPageFocus(winDialogRef, win);
     const [winRect, setWinRect] = useState(null);
     useEffect(() => { setWinRect(null); }, [winKind]);
@@ -392,6 +409,8 @@ export default function Console() {
     }, []);
     // The right-click menu open now (ContextMenu.jsx), first in the Esc order.
     const [ctxMenu, setCtxMenu] = useState(null);
+    // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
+    useFocusReturn(Boolean(ctxMenu));
     const openMenu = useCallback((e, spec) => { e.preventDefault(); e.stopPropagation(); setCtxMenu(menuRequest(e, spec)); }, []);
     const closeMenu = useCallback(() => setCtxMenu(null), []);
     const openSettings = useCallback((section = "telas") => {
@@ -441,9 +460,14 @@ export default function Console() {
     const openReports = useCallback(() => { setOpen(null); setWin(openStack({ page: "reports" })); }, []);
     const [plannerFocus, setPlannerFocus] = useState(null);
     const [open, setOpen] = useState(null);
+    // Pronto para o culto opened by itself (below), until it closes.
+    const [readyAuto, setReadyAuto] = useState(false);
+    useEffect(() => { if (open !== "pronto") setReadyAuto(false); }, [open]);
+    const readyByItself = readyAuto && open === "pronto";
     // A popover or menu opened from the keyboard gives the focus back to
     // what opened it; opened with the mouse, to nothing (Menu.jsx; C-14).
-    useFocusReturn(Boolean(open));
+    // One that opened by itself never had it, so it touches none.
+    useFocusReturn(Boolean(open) && !readyByItself);
     // "Selecionar vários" in the Biblioteca (its button is the header's; the
     // selection itself is Library.jsx's, useMultiSelect).
     const [libPicking, setLibPicking] = useState(false);
@@ -579,6 +603,11 @@ export default function Console() {
         })().catch(() => {}).finally(() => { merging.current = false; });
     }, [services]);
     useEffect(() => { if (serviceId) setLog(loadLog(serviceId)); }, [serviceId]);
+    // KERYX opens, or the culto changes, hours after the last thing sent: the
+    // Pastor's "Culto há" and "Próximos" are not last week's (liveSession.js).
+    // In the modo treino that ends the copy's: leaving, the church's own.
+    const liveIsHere = Boolean(c.live);
+    useEffect(() => { if (liveIsHere && sessionStale(keryx.live.current(), keryx.live.now())) keryx.live.call("session.end").catch(() => {}); }, [serviceId, liveIsHere, c.training]);
     // Papel de parede (owner's decisions 2026-10-12/14, src/lib/console/defaultFundo.js):
     // the service's background, else the church's ("Qualquer outro culto").
     // The live state keeps it (background.default) so Esc puts it back, whoever sends;
@@ -606,21 +635,42 @@ export default function Console() {
     // The papel de parede with its own look from the library (dim, blur, fit,
     // position): the settings load after the console, so the look is part of
     // the key — when they arrive or change, Esc's copy follows (0.2.18: Esc
-    // used to bring it back at the renderer's 45 % fallback). One the sync is
-    // still bringing waits for its file, the one before staying meanwhile: a
-    // screen that asked for it too early would not ask again.
-    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow })), c.bgPrefs), [service, churchRow, c.bgPrefs]);
+    // used to bring it back at the renderer's 45 % fallback).
+    // One whose file is not here gives way: the church's, then the Tela ociosa.
+    const lookIds = useMemo(() => ({ bible: churchRow?.bible_theme_id, text: churchRow?.text_theme_id, tool: churchRow?.timer_theme_id }), [churchRow?.bible_theme_id, churchRow?.text_theme_id, churchRow?.timer_theme_id]);
+    const cultoFiles = useCultoLooks({ items, service, user: churchRow, ids: lookIds, themeId: c.themeId, library: data });
+    const fundoPadrao = useMemo(() => withBackgroundDefaults("background.set", defaultFundoArgs(defaultFundo({ service, user: churchRow, gone: cultoFiles.gone })), c.bgPrefs), [service, churchRow, c.bgPrefs, cultoFiles]);
     const padraoKey = JSON.stringify(fundoPadrao);
-    const padraoComing = pendingUrls(fundoPadrao, usePendingMedia()).length > 0;
-    const padraoSent = useRef(undefined);
+    const padraoGiven = useRef({});
+    // One the sync is still bringing: the one before stays meanwhile, when
+    // there is one the screens can draw (fundoWaits).
+    const padraoWaits = fundoWaits(c.live, { service, user: churchRow, ...cultoFiles });
     const liveReady = Boolean(c.live);
+    // One found gone while something was on air, or the telas travadas, goes as soon as it can.
+    const fundoIsGone = fundoGone(c.live, cultoFiles.gone);
     useEffect(() => {
-        if (!liveReady || padraoComing || padraoSent.current === padraoKey) return;
-        padraoSent.current = padraoKey;
+        if (!liveReady || padraoWaits) return;
+        // In the modo treino it goes to the practice; leaving, one chosen
+        // meanwhile goes to the church's screens too (DEZ-011).
+        const { was, given } = givenTo(padraoGiven.current, padraoKey, c.training);
+        padraoGiven.current = given;
+        if (was === padraoKey && !fundoIsGone) return;
         c.liveOp("background.default", { background: fundoPadrao }).catch(() => {});
-        const live = c.live;
-        if (fundoPadrao && fundoGoesOnNow(live)) c.liveOp("background.set", fundoPadrao).catch(() => {});
-    }, [liveReady, padraoKey, padraoComing]); // eslint-disable-line react-hooks/exhaustive-deps
+        const now = fundoOpNow(keryx.live.current() || c.live, fundoPadrao, cultoFiles.gone);
+        if (now) c.liveOp(...now).catch(() => {});
+    }, [liveReady, padraoKey, padraoWaits, fundoIsGone, c.training]); // eslint-disable-line react-hooks/exhaustive-deps
+    // This page opened again in the middle of a training (a crash, a reload):
+    // the air is the church's again, the practised item still in the Prévia.
+    // It asks as soon as the air is read, and no key sends before the answer
+    // (onKey below); leaving the training empties the Prévia (DEZ-358).
+    useEffect(() => {
+        if (!liveReady || !c.lostTraining) return;
+        askConfirm(LOST_TRAINING).then((leave) => {
+            if (!leave && c.startTraining()) return;
+            c.stopTraining();
+            c.setPrev(null);
+        });
+    }, [liveReady, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     const { displays: monitors, outputs, network, seen, forgetOutput, refresh: refreshOutputs, netScreens, showOnScreen } = useOutputs();
     // Outputs: the projector window missing its display, or closed, is the warning.
     const projector = outputs.find((o) => o.key === "/Projection");
@@ -645,38 +695,49 @@ export default function Console() {
     const airItemId = c.cur?.session?.itemId || null;
     const airNow = itemOnAir(c.cur, items);
     const prevItemId = c.prev?.args?.ref?.serviceItemId || null;
-    const airIdx = items.findIndex((i) => i.id === airItemId);
+    // Item anterior / Próximo item: around the item on air, also once it left
+    // the list (kept: useSetlistPlace.js, DEZ-268).
+    const kept = useSetlistPlace(serviceId, items, c.cur?.session);
+    const stepNb = useMemo(() => neighbours(kept, airItemId), [kept, airItemId]);
     // Sections (Pré-culto, Culto…) are headers and disabled items are
-    // skipped: never prepared, never next (the phone's "Próximo" too).
+    // skipped: never prepared, never next (neighbours; the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
-    const nextItem = (airIdx >= 0 ? playableItems(items.slice(airIdx + 1)) : playable)[0] || null;
+    const nextItem = stepNb.next;
     const setPlan = useMemo(() => plan(service, items), [service, items]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
     // The library's rows, decorated with missing/syncing, so a Setlist item
-    // whose file is gone is refused like the Biblioteca's (FLOW-003).
+    // whose file is gone is refused like the Biblioteca's (FLOW-003), and a
+    // song goes without the playback that is not here (songStage.js).
     const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media });
 
     // A song saved in the editor: the Prévia and the screens take its new
     // slides at once (the split chosen there, everywhere), each where it was.
     const songSaved = useCallback(async (row) => {
         if (!row?.id) return;
-        const prev = c.prev;
-        if (prev?.id === `song:${row.id}`) {
-            const s = stageFromSong(row, prev.args?.ref || {}, data.themes);
-            c.setPrev({ ...s, index: Math.min(prev.index || 0, Math.max(0, s.slides.length - 1)) });
-        }
-        const on = c.cur?.content;
+        // Its file's cut, saved with it (withCutOf); then what is in hand and
+        // on air by now.
+        const held = mediaOfFile(data.media, row.audio_url);
+        const media = withCutOf(data.media, held && await keryx.entities.Media.get(held.id).catch(() => null));
+        // Its playback may still not be here (songStage.js).
+        row = withFileState(row, data.songs, media);
+        const { prev, live } = c.inHand();
+        // Each with the version of the playback it plays (mediaPreview.js).
+        if (prev?.id === `song:${row.id}` && !prev.airSlide) c.setPrev(songSavedPreview(prev, row, { media, themes: data.themes }));
+        const on = live?.content;
         if (on?.kind !== "lyrics" || on.ref?.songId !== row.id) return;
-        if (c.locked) { c.say("Telas travadas · a música no ar muda quando for enviada de novo."); return; }
-        const s = stageFromSong(row, on.ref, data.themes);
+        if (live.locked) { c.say("Telas travadas · a música no ar muda quando for enviada de novo."); return; }
+        const s = songSavedOnAir(live, row, { media, themes: data.themes });
         // Its Fim too (owner 2026-11-12): marked, moved or taken off while the
         // song is on air, the watcher (songEnd.js) follows at once.
         // The slide on screen stays the same words, wherever the edit moved
         // them (FUNC-001); in the introduction nothing moves.
         const index = on.intro ? undefined : slideOnAirAfterEdit(on.slides, on.index, s.args.slides);
-        try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { /* callOp said why */ }
-    }, [c, data.themes]);
+        try { await c.callOp("content.update", { slides: s.args.slides, stage: s.args.stage, follow: s.args.follow ?? null, ends: s.args.ends ?? null, starts: s.args.starts ?? null, ...(index !== undefined ? { index } : {}) }); } catch { return; /* callOp said why */ }
+        // A slide of it waiting in the Prévia stays on the same words too
+        // (never over an item prepared meanwhile).
+        if (prev?.airSlide && prev.id === `song:${row.id}` && c.inHand().prev === prev) c.setPrev({ ...prev, slides: s.args.slides, index: slideOnAirAfterEdit(prev.slides, prev.index, s.args.slides) });
+    }, [c, data.media, data.songs, data.themes]);
 
     // After a click prepares or sends, the focus leaves what the mouse
     // pressed, so Enter and the arrows are the console's again; never after
@@ -701,10 +762,12 @@ export default function Console() {
 
     // Sending records when the item went on air (for the timeline), in live mode only.
     // With no stage given: the Bible selection in the Bible environment, else the Prévia.
-    // opts ({ keepPrev, why }, useConsole's send): a stage from the controle
-    // remoto leaves the Prévia, and the Prévia's item, alone.
-    const sendStage = useCallback(async (given, opts) => {
-        if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
+    // opts ({ keepPrev, why, asked }, useConsole's send): keepPrev, the
+    // controle remoto, the footer and the Autoplay; asked, the ticket of a
+    // send that had something to read first (c.ask). The same item asked for
+    // again while it is going is one send (onePerStage).
+    const [oneSend] = useState(onePerStage);
+    const deliver = useCallback(async (given, opts) => {
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
         if (!stage && env === "biblia") { c.say(bibleApiRef.current?.why || "Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
@@ -722,7 +785,8 @@ export default function Console() {
                 return null;
             }).catch(() => {});
         }
-        const went = await c.send(stage, opts);
+        const sent = stage || c.prev;
+        const went = await c.send(stage, { ...opts, serviceId });
         if (!went) return false;
         // A send from the console's own hand (not the phone's, keepPrev).
         if (!opts?.keepPrev) handoffToLiveKeys();
@@ -730,13 +794,13 @@ export default function Console() {
         if (c.training) return true;
         // A song on air counts for Histórico, Estatísticas and the CCLI report:
         // one SongHistory row, never a write on the Song (songCounters.test.mjs).
-        const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
             const songId = sent.id.slice(5);
             const song = data.songs.find((x) => x.id === songId);
             keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
         }
-        const itemId = stage?.args?.ref?.serviceItemId ?? (opts?.keepPrev ? null : c.prev?.args?.ref?.serviceItemId);
+        // The item sent, never the one waiting in the Prévia.
+        const itemId = sent?.args?.ref?.serviceItemId;
         if (!itemId || !serviceId) return true;
         const now = Date.now();
         setLog((prev) => {
@@ -748,18 +812,25 @@ export default function Console() {
         });
         return true;
     }, [c, serviceId, env, projector, data.songs, service, handoffToLiveKeys]);
+    const sendStage = useCallback(async (given, opts) => {
+        if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
+        return oneSend(given || (env === "biblia" && bibleStageRef.current) || c.prev, () => deliver(given, opts));
+    }, [oneSend, deliver, env, c.prev]);
+    // Straight to the screens: the Prévia keeps the item prepared next (a
+    // double click's first click prepared this one, and the send clears it).
     const goItem = useCallback(async (item, index) => {
-        try { const stage = await buildStage(item, index); c.setPrev(stage); await sendStage(stage); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
+        const asked = c.ask();
+        try { await sendStage(await buildStage(item, index), { asked }); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, c, sendStage]);
 
     // The Setlist's footer (Rodada Q, Q1): Item anterior / Próximo item send
     // as the autoplay does, the operator's Prévia untouched.
-    const stepNb = useMemo(() => neighbours(items, airItemId), [items, airItemId]);
     const stepSetlist = useCallback(async (item) => {
+        const asked = c.ask();
         try {
             const stage = await buildStage(item, items.indexOf(item));
             let why = null;
-            const went = await sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
+            const went = await sendStage(stage, { keepPrev: true, asked, why: (b) => { why = b; } });
             if (!went && why) c.say(why.status === 423 ? AUTOPLAY_SAY.locked : why.message);
         } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, sendStage, items, c]);
@@ -767,8 +838,8 @@ export default function Console() {
     // Setlist automática (Rodada N2, useSetlistAutoplay.js): with the culto's
     // switch on, the item on air that ends sends the next one (after the
     // pause, its countdown on the next row). Only this console runs it.
-    const autoplay = useSetlistAutoplay({ c, service, items, songs: data.songs, prefs, projectorOpen: soundOut, buildStage, sendStage });
-    const endsAlone = useCallback((it) => endsByItself(it, String(it.type || "").toUpperCase() === "SONG" ? data.songs.find((x) => x.id === it.contentId) : null), [data.songs]);
+    const autoplay = useSetlistAutoplay({ c, service, items, kept, ready: data.loaded.songs && data.loaded.media, songs: data.songs, media: data.media, prefs, projectorOpen: soundOut, buildStage, sendStage });
+    const endsAlone = useCallback((it) => itemEndsAlone(it, { songs: data.songs, media: data.media }), [data.songs, data.media]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
     // Setlist, Painel or Biblioteca in a window of its own).
@@ -780,9 +851,9 @@ export default function Console() {
     // it. Several marked rows (Rodada O2, the mockup's words): only the first,
     // and only to the Prévia — a group is never sent blind.
     const dropStage = (s, where, n = 1) => {
+        if (where === "air" && n <= 1) { sendStage(s); return; }
         c.setPrev(s);
-        if (n > 1) { c.say("Só o primeiro vai para a prévia."); return; }
-        if (where === "air") sendStage(s);
+        if (n > 1) c.say("Só o primeiro vai para a prévia.");
     };
     const projectorDown = Boolean(projector && projector.placement.missing);
     const [lastOkAt, setLastOkAt] = useState(null);
@@ -790,12 +861,13 @@ export default function Console() {
     useEffect(() => { if (!projectorDown) { setTries(1); return undefined; } const id = setInterval(() => setTries((t) => t + 1), 5000); return () => clearInterval(id); }, [projectorDown]);
     // Output health (src/lib/console/outputs.js): the status in the top bar,
     // the rows of Saídas, "em N telas" beside the Programa and the banner.
-    const airWords = captionOf(c.cur, "No ar").replace(/^No ar · /, "");
+    // Of the church's screens, never the practice's (DEZ-300).
+    const airWords = captionOf(realAir, "No ar").replace(/^No ar · /, "");
     // What each output receives, changed from here (Saídas, the Multiview,
     // the Prévia's fix; owner 2026-10-27), and the outputs whose rule leaves
     // out what is on air now: the Programa says "em 1 de 2 telas" (P2 = A).
     const outputRules = useOutputRules(c);
-    const leaving = useMemo(() => outputsLeavingAir(c.cur, outputRules.rows), [c.cur, outputRules.rows]);
+    const leaving = useMemo(() => outputsLeavingAir(realAir, outputRules.rows), [realAir, outputRules.rows]);
     const health = useMemo(() => outputHealth({ outputs, displays: monitors, seen, locked: c.locked, air: airWords, tries, leaving }), [outputs, monitors, seen, c.locked, airWords, tries, leaving]);
     // Under the button that asked (a keyboard press has no pointer).
     const ruleMenu = (e, page, name) => {
@@ -916,9 +988,10 @@ export default function Console() {
     // A reference from the palette, without leaving the console, in the
     // version chosen in the Bíblia (readChapter: online when not installed,
     // an installed one when that fails; said so: `note`, biblePassage.js).
-    // The controle remoto may ask for another edition.
-    const referenceVerses = async (ref, edition = null) => {
-        const got = await readReference(ref, { wanted: edition || bibleVersionWanted(), second: getPrefs().bible_version_2 }, readChapter);
+    // The controle remoto may ask for another edition. pairMs: how long the
+    // 2ª versão is waited for (the phone, which gives up).
+    const referenceVerses = async (ref, edition = null, { pairMs = 0 } = {}) => {
+        const got = await readReference(ref, { wanted: edition || bibleVersionWanted(), second: getPrefs().bible_version_2, pairMs }, readChapter);
         if (got.note) c.say(got.note);
         return got;
     };
@@ -928,15 +1001,34 @@ export default function Console() {
     const referenceStage = async (ref) => {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
-            const onAir = c.cur?.content?.kind === "bible" ? c.cur.content : null;
+            // What is on air by now: reading it may have taken seconds.
+            const air = c.inHand().live?.content;
+            const onAir = air?.kind === "bible" ? air : null;
             const look = lookDefaults(prefs).bible;
             const st = stageFromVerses({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, onAir, pair, look, fit: c.fitFor("bible", pair ? look.pair || "side" : null) });
             if (!st) c.say(`${formatReference(ref)} não existe na ${version}.`);
             return st;
         } catch (err) { c.say(err?.message || "Não foi possível abrir a passagem."); return null; }
     };
-    const prepareReference = async (ref) => { const st = await referenceStage(ref); if (st) c.setPrev(st); };
-    const sendReference = async (ref) => { const st = await referenceStage(ref); if (st) sendStage(st); };
+    // Read from the internet it takes seconds: said while it is read, and
+    // left out, said too, when something else took its place meanwhile
+    // (createWanted; DEZ-021).
+    const [wantReference] = useState(createWanted);
+    const withReference = async (ref, to, then) => {
+        const name = formatReference(ref);
+        const asked = c.ask();
+        const wanted = wantReference(c.inHand());
+        const searching = `Buscando ${name}…`;
+        const slow = setTimeout(() => c.say(searching), 400);
+        const st = await referenceStage(ref);
+        clearTimeout(slow);
+        c.unsay(searching);
+        if (!st) return;
+        if (wanted.stands(c.inHand(), to) && (to === "prev" || c.mayGo(asked))) then(st, asked);
+        else c.say(`${name} demorou e ficou de fora.`);
+    };
+    const prepareReference = (ref) => withReference(ref, "prev", (st) => c.setPrev(st));
+    const sendReference = (ref) => withReference(ref, "air", (st, asked) => sendStage(st, { asked }));
     // Or as a passage at the end of the Setlist (never the whole chapter).
     // The verses already read -> { title } | null (no such verses); the
     // controle remoto's setlist.add goes through here too.
@@ -947,7 +1039,7 @@ export default function Console() {
         if (!passage) return null;
         const row = await keryx.entities.BiblePassage.create(passage);
         const title = `${ref.book} ${ref.chapter}:${passage.verses}`;
-        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: defaultDuration("BIBLE", getPrefs()) }, { end, silent: true });
+        const { at } = await insertRow({ type: "BIBLE", title, contentId: row.id, duration: itemDuration("BIBLE", 0, getPrefs()) }, { end, silent: true });
         return { title, at };
     };
     const addReference = async (ref) => {
@@ -964,7 +1056,7 @@ export default function Console() {
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, rows: setPlan.rows, airItemId, airNow, nextItem, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }) });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a
@@ -1000,6 +1092,11 @@ export default function Console() {
     // B, L or C reached the screens. "/" writes it here before React does.
     const openRef = useRef(open);
     openRef.current = open;
+    // What the operator has in hands, read when it would open: typing, anything
+    // open over the console, or the lost training's question still to come.
+    const busyNow = useRef(null);
+    busyNow.current = () => Boolean(openRef.current || winOpen || ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || bibleAsk || libReq || editing || quick !== null || c.lostTraining)
+        || openLayers.any() || focusKind(document.activeElement) === "text" || Boolean(document.querySelector("dialog[open]"));
     // When Esc last only left a text field (UX-004, escEndsAir).
     const leftFieldAt = useRef(null);
     // The last held ←/→ step (allowsLiveActionRepeat: a held key never strobes).
@@ -1021,13 +1118,30 @@ export default function Console() {
     // environment a letter or digit opens the quick jump.
     useEffect(() => {
         const onKey = (e) => {
-            if (e.target.closest?.("dialog[open]")) return;
+            // A training lost to a reload: only its question answers (Esc here,
+            // Enter and Tab its own buttons), Tela preta and Logo included.
+            if (c.lostTraining && !(e.key === "Escape" && confirmReq)) return;
+            // "Escolher letra sincronizada" (chooseSongVersion.js) is a native
+            // dialog with keys of its own, wherever the focus is: Tela preta
+            // and Logo still pass, as over every question (DEZ-404).
+            const asking = document.querySelector("dialog[open]");
+            if (asking && !liveKeyPasses(liveAction(e, letters), { dialog: asking })) return;
             const isOpen = openRef.current;
+            // What is open over the console: one list for the quick jump, Esc
+            // and the live keys below (keys.js, DEZ-399). A dialog a panel or
+            // a page drew itself is in layerStore.js.
+            // Pronto para o culto, opened by itself, is only beside: Esc closes
+            // it, the other keys go on as if it were not there (DEZ-212).
+            const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen && !(readyByItself && isOpen === "pronto"), dialog: openLayers.any() || asking };
+            // Rows marked and the focus nowhere (a click never leaves it on
+            // one): Delete and Ctrl+A are that list's (selectionStore.js).
+            if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
             // Never over a menu, a question or a dialog: the letter belongs to it.
-            const modal = ctxMenu || confirmReq || ask || bibleAsk || libReq || importReq || pkg.open || reporting;
-            if (env === "biblia" && !isOpen && quick === null && !winOpen && !modal) {
-                const ch = quickJumpKey(e, letters);
-                if (ch) { e.preventDefault(); setQuick(ch); return; }
+            // Nor is it the Logo's there (bibleKey).
+            if (env === "biblia" && !winOpen) {
+                const ref = bibleKey(e, letters, quick !== null || overConsole(over));
+                if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
+                if (ref) return;
             }
             const action = liveAction(e, letters);
             if (!action) return;
@@ -1041,13 +1155,15 @@ export default function Console() {
                 // "window": Esc goes to the TOP page's registered request
                 // (nav.js), which pops one level — "← Voltar" — or, at the
                 // first, closes; an unsaved guard may ask instead.
-                const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || importReq || pkg.open || bibleAsk, library: libReq, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
+                const top = escapeTarget({ ...over, popover: isOpen, window: winOpen, countdown: autoplay.pending?.kind === "count", drawer, selection: selections.any(), edit: editing });
                 if (top !== "end") {
                     e.preventDefault();
                     if (top === "menu") setCtxMenu(null);
                     else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (importReq) closeImport(); else if (pkg.open) pkg.close(); else if (bibleAsk) setBibleAsk(false); else setReporting(false); }
                     else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
                     else if (top === "popover") dismissPopover();
+                    // One with no way to close here: its page has it, else Esc stops at it.
+                    else if (top === "dialog") { if (!openLayers.closeTop() && winOpen) winEsc("esc"); }
                     else if (top === "window") winEsc("esc");
                     else if (top === "countdown") autoplay.cancel();
                     else if (top === "drawer") setDrawer(false);
@@ -1064,15 +1180,14 @@ export default function Console() {
             // moment "/" opens it, before its field is there (UX-022: "/b…"
             // typed fast put the Tela preta on).
             if (isOpen === "palette") return;
-            if ((ctxMenu || isOpen) && !["black", "logo"].includes(action)) return;
-            // The library is a window over everything: only the emergency keys pass.
-            if ((libReq || confirmReq || reporting || importReq || pkg.open || bibleAsk) && !["black", "logo"].includes(action)) return;
+            // The library, the questions and the dialogs the same: they are over
+            // everything.
             // Behind the window only the emergency keys (Tela preta, Logo)
             // act; a page's own keys (Mídia's Enter and Delete, the editors'
             // Ctrl+S, Space while marking timings) are its own listeners.
             // The Escola bíblica is the projecting page: every live key
             // works there.
-            if (winOpen && winTop?.page !== "school" && !["black", "logo"].includes(action)) return;
+            if (!liveKeyPasses(action, { ...over, window: winOpen && winTop?.page !== "school" })) return;
             if (action === "send") { e.preventDefault(); sendStage(); }
             else if (action === "next") { e.preventDefault(); c.moveSlide(1); }
             else if (action === "prev") { e.preventDefault(); c.moveSlide(-1); }
@@ -1109,7 +1224,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1415,12 +1530,12 @@ export default function Console() {
     const panelTabsShown = shownTabs("panel", tabLists.panel).map((t) => (teamUnread[t.id] ? { ...t, dot: "novos" } : t));
     const panelOnScreen = onScreen("abas");
     const prepare = (s) => c.setPrev(s);
-    // A fundo musical goes on air without passing by the Prévia (its Enter
-    // would start the music over).
-    const prepareAndSend = (s) => { if (!s?.args?.bed) c.setPrev(s); sendStage(s); };
+    // A double click, the menu's Enviar ao ar: on air, without passing by the
+    // Prévia, which keeps the item prepared next.
+    const goStage = (s) => sendStage(s);
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
-            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={prepareAndSend}
+            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
             messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
     );
     const libraryPanel = (
@@ -1438,7 +1553,7 @@ export default function Console() {
             <TabsPlus row="lib" onMenu={() => setOpen(open === "tabs:lib" ? null : "tabs:lib")} menuOpen={open === "tabs:lib"} />
         </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => addStageToSetlist(st)} onOpenMedia={openMedia}
+                onPrepare={prepare} onGo={goStage} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => addStageToSetlist(st)} onOpenMedia={openMedia}
                 dupIds={dupIds} onDuplicates={() => openSettings("sincronizacao")} songLine={songLine} picking={libPicking} setPicking={setLibPicking} addSlot={libAddSlot} folders={libFolders} />
         </Panel>
     );
@@ -1495,7 +1610,7 @@ export default function Console() {
     const livePanel = (
         <Panel bare className="prog-panel" bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <CenterPanel c={c} logoUrl={logoUrl} projectorDown={projectorDown} player={playerDocked ? playerSlot : null} idleSlot={idleSlot}
-                items={playable} multiview={multiview} still={winOpen} pill={programaPill}
+                items={kept} multiview={multiview} still={winOpen} pill={programaPill}
                 onDropStage={dropStage}
                 onProgMenu={progMenu} />
         </Panel>
@@ -1540,7 +1655,7 @@ export default function Console() {
     // Fase D): the active one; on the shared Setlist, none (the planner's
     // chooser), as the Setlist's own button always did.
     const planId = view.active ? serviceId : null;
-    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: data.media, songs: data.songs, bibles }), [outputs, service, view.active, items, data.media, data.songs, bibles]);
+    const ready = useMemo(() => readiness({ outputs, service, shared: !view.active, items, media: cultoFiles.media, songs: data.songs, pieces: data.pieces, materials: data.materials, read: data.read, looks: cultoFiles.looks, bibles }), [outputs, service, view.active, items, data.songs, data.pieces, data.materials, data.read.songs, data.read.media, data.read.pieces, data.read.materials, cultoFiles, bibles]); // eslint-disable-line react-hooks/exhaustive-deps
     const readyAt = view.active && service?.date && (service.startTime || service.time) ? new Date(`${service.date}T${service.startTime || service.time}`).getTime() : NaN;
     useEffect(() => {
         if (!Number.isFinite(readyAt) || !ready.problems) return undefined;
@@ -1548,14 +1663,16 @@ export default function Console() {
         const check = () => {
             let shown = false;
             try { shown = sessionStorage.getItem(key) === "1"; } catch { /* asked once per page */ }
-            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown })) return;
+            if (!opensByItself({ startAt: readyAt, now: Date.now(), problems: ready.problems, shown, busy: busyNow.current() })) return;
             try { sessionStorage.setItem(key, "1"); } catch { /* the page's own flag */ }
-            setOpen((o) => o || "pronto");
+            setReadyAuto(true);
+            setOpen("pronto");
+            announce(`Pronto para o culto: ${ready.problems === 1 ? "1 pendência" : `${ready.problems} pendências`}`);
         };
         check();
         const id = setInterval(check, 30_000);
         return () => clearInterval(id);
-    }, [readyAt, ready.problems, service?.id, service?.date]);
+    }, [readyAt, ready.problems, service?.id, service?.date, announce]);
     const readyAction = (a) => {
         setOpen(null);
         if (a.kind === "open") openOutput(a.key);
@@ -1563,6 +1680,8 @@ export default function Console() {
         else if (a.kind === "media") openMedia(`select:${a.id}`);
         else if (a.kind === "song") openSong(a.id, { sync: true });
         else if (a.kind === "bibles") setBibleAsk("menu");
+        else if (a.kind === "settings") openSettings(a.id);
+        else if (a.kind === "notice") openNotice(a.id);
     };
     const svcAt = (now) => {
         const late = service ? serviceTiming({ items: playable, times: svcTimes, airIdx: playAirIdx, startedAt: svcStart, now }).late : 0;
@@ -1658,8 +1777,8 @@ export default function Console() {
     const paletteCommands = open === "palette" ? commandRows(menus, {
         screen: [
             { label: c.cur?.screen === "black" ? "Tirar a tela preta" : "Tela preta", title: airDoes("black"), icon: "black", kbd: keyHint("black", letters), onSelect: () => c.toggleScreen("black") },
-            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters), onSelect: () => c.toggleScreen("logo") },
-            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters), onSelect: c.clearText },
+            { label: c.cur?.screen === "logo" ? "Tirar o logo" : "Mostrar logo", title: airDoes("logo"), icon: "logo", kbd: keyHint("logo", letters, { bible: env === "biblia" }), onSelect: () => c.toggleScreen("logo") },
+            { label: "Limpar texto", title: airDoes("clear"), icon: "eraser", kbd: keyHint("clear", letters, { bible: env === "biblia" }), onSelect: c.clearText },
             menuItem("encerrar", { onSelect: () => setOpen("encerrar"), ...(escMode === "off" ? { kbd: undefined } : {}) }, letters),
             { label: c.locked ? "Destravar telas" : "Travar telas", icon: c.locked ? "unlock" : "lock", onSelect: () => c.setLocked(!c.locked) },
             { label: "Voltar ao anterior…", icon: "undo", onSelect: () => setOpen("hist") },
@@ -1680,8 +1799,8 @@ export default function Console() {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
         replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
-        sendNow: prepareAndSend,
-        sendStage: (s) => sendStage(s),
+        sendNow: goStage,
+        sendStage: goStage,
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
         cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
@@ -1728,10 +1847,12 @@ export default function Console() {
     // sendStage (the history, the log) and songSaved; read through a ref,
     // the latest state. They hear what the Prévia holds now.
     const relayRun = (m) => {
+        // A training lost to a reload: its question first (onKey does the same).
+        if (relayHeld(m.type, c.lostTraining)) return;
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
-            case "stage.send": if (!m.keepPrev && !m.stage?.args?.bed) c.setPrev(m.stage); sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
+            case "stage.send": sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
@@ -1751,7 +1872,7 @@ export default function Console() {
             // What a training window itself changes (its screen keys, a video's
             // end, an aviso's advance): the practice copy only, never main's.
             case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
-            case "console.hello": tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
+            case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
             case "panel.closed": openedPanels.current.delete(m.module); if (isDetached(layout, m.module)) setLayout(attachModule(layout, m.module)); break;
@@ -1760,7 +1881,7 @@ export default function Console() {
             // console ends the air, as its own Esc does; its Desfazer, or the
             // window's (air.undo), puts it back.
             case "air.end": Promise.resolve(c.end()).then((undo) => relaySend("console", "console.ended", { undo: Boolean(undo) })); break;
-            case "air.undo": if (c.toastAction?.undo) c.toastAction.run(); else c.say("Nada para desfazer."); break;
+            case "air.undo": if (!c.undoAir()) c.say("Nada para desfazer."); break;
             case "last.move": c.moveLast(m.d); break;
             case "pages.retry": retryPages(m.id); break;
             default: break;
@@ -1772,6 +1893,11 @@ export default function Console() {
     // A Prévia the list cannot carry (a theme's example) reads as empty there.
     const tellPrev = (stage) => { if (!relaySend("console", "console.prev", { stage: stage || null })) relaySend("console", "console.prev", { stage: null }); };
     useEffect(() => { tellPrev(c.prev); }, [c.prev]);
+    // O modo treino (DEZ-171): the detached windows, which show the real air,
+    // stop changing it; said when this page opens too, so a reload lets go
+    // (once its question about the lost training is answered).
+    const tellTraining = () => { relaySend("console", "console.training", { on: c.training || Boolean(c.lostTraining) }); };
+    useEffect(() => { tellTraining(); }, [c.training, Boolean(c.lostTraining)]); // eslint-disable-line react-hooks/exhaustive-deps
     // The Autoplay's countdown, to a Setlist in a window of its own; the item
     // Esc took off, to a Slides there; the modules placed, to Camadas and
     // the Slides there (the themes, the No ar · Prévia tabs).
@@ -1901,7 +2027,7 @@ export default function Console() {
             )}
             {libReq && <BackgroundLibrary c={c} request={libReq} onDone={closeLibrary} escRef={libEsc} />}
             {confirmReq && <ConfirmDialog request={confirmReq} onAnswer={answerConfirm} />}
-            {open && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
+            {open && !readyByItself && <div className={`scrim ${winOpen ? "over-win" : ""} ${open === "palette" || open === "atalhos" || open === "passos" || open === "encerrar" || open === "verificar" || open === "lyrics" || open === "update" || open === "novidades" ? "is-dim" : ""}`} onClick={dismissPopover} />}
             {open === "lyrics" && <LyricsSearch c={c} initial={lyricsQ} onClose={() => setOpen(null)} onImported={(song) => { c.setPrev(stageFromSong(song, {}, data.themes)); openSong(song.id); }} />}
             {open === "quickalert" && (
                 <div className="kx-pop qa-pop" role="dialog" aria-label="Aviso rápido">
@@ -1917,9 +2043,9 @@ export default function Console() {
             )}
             {open === "verificar" && (
                 <div className="verif-overlay">
-                    <VerifyView c={c} items={playable} data={data} outputs={outputs.filter((o) => !o.removed)} network={network}
+                    <VerifyView c={c} items={playable} data={data} media={cultoFiles.media} looks={cultoFiles.looks} outputs={health.rows.filter((r) => r.local)} network={network}
                         onIdentify={identifyScreens}
-                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} />
+                        onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} onAction={readyAction} />
                 </div>
             )}
             <MenuBarPop menus={menus} open={open} setOpen={setOpen} />
@@ -1931,8 +2057,8 @@ export default function Console() {
             <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
-            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={c.live} call={upd.call} />
-            <ReadyPop open={open} ready={ready} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
+            <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} training={c.training} call={upd.call} />
+            <ReadyPop open={open} ready={ready} byItself={readyByItself} onClose={() => setOpen(null)} onAction={readyAction} onPlanner={() => { setOpen(null); openPlanner(planId); }} onVerify={() => setOpen("verificar")} />
             <SyncPop open={open} setOpen={setOpen} onSettings={openSettings} say={c.say} songsHere={data.songs.length} />
             <Notifications open={open} setOpen={setOpen} notes={upd.notes} update={upd.update} onAction={noteAction} onDismiss={(id) => upd.call("notificationDismiss", { id }).catch(() => {})} onClear={() => upd.call("notificationsClear").catch(() => {})} />
             <Shortcuts open={open} setOpen={setOpen} />
@@ -1948,8 +2074,8 @@ export default function Console() {
             {pkg.element}
             <ReportDialog open={Boolean(reporting)} mail={reporting?.subject ? reporting : null} onClose={() => setReporting(false)} say={c.say} />
             <BibleSetupDialog open={Boolean(bibleAsk)} first={bibleAsk === "first"} setup={bibleSetup} say={c.say} onClose={() => setBibleAsk(false)} />
-            <Palette open={open} setOpen={setOpen} data={data} items={playable} env={env} history={c.live?.history || []} airItemId={airItemId} bibleVersion={open === "palette" ? bibleVersionWanted() : ""} commands={paletteCommands}
-                onPrepare={(s, i) => (s?.op ? c.setPrev(s) : prepareItem(s, i))} onSend={(s, i) => (s?.op ? sendStage(s) : buildStage(s, i).then((st) => sendStage(st)).catch((err) => c.say(err?.message || "Não foi possível abrir o item.")))}
+            <Palette open={open} setOpen={setOpen} data={data} items={playable} env={env} history={c.live?.history || []} airItemId={airItemId} nextItemId={nextItem?.id || null} bibleVersion={open === "palette" ? bibleVersionWanted() : ""} commands={paletteCommands}
+                onPrepare={(s) => (s?.op ? c.setPrev(s) : prepareItem(s, items.indexOf(s)))} onSend={(s) => (s?.op ? sendStage(s) : goItem(s, items.indexOf(s)))}
                 onAddSong={addSong} onAddStage={(st) => addStageToSetlist(st)} openReference={openReference} onPrepareReference={prepareReference} onSendReference={sendReference} onAddReference={addReference} onBibleSearch={searchBibleFor} />
             {drawer && !camadasOn && !winOpen && env === "culto" && (() => {
                 // Never over the Programa: on the side of it with more room

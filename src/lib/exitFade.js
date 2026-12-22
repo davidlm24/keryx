@@ -53,6 +53,11 @@ export function screenExitMs(prev, next) {
     return Math.max(fade && changed ? fade : 0, gone ? leavingMs(next, "media", prev.media) : 0);
 }
 
+// An output's page: what a clip of the video channel covered was not on the
+// screen, so nothing of it fades when it goes. A preview draws the clip itself
+// (ScreenRenderer) and fades the whole picture.
+export const pageExitMs = (prev, next) => (prev?.video && !covered(prev) ? 0 : screenExitMs(prev, next));
+
 // The video channel (the clip over the projector, the Vídeo screen): how long
 // the clip drawn before fades out — stopped or replaced by a new one, or
 // taken off by Esc. A YouTube clip cuts, and one the Tela preta or the Logo

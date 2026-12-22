@@ -35,6 +35,10 @@ export function defaultDuration(type, prefs) {
     if (type === "SECTION") return 0;
     return type === "SONG" ? (prefs?.duration_song ?? 240) : (prefs?.duration_other ?? 120);
 }
+// The length of an item as it enters a Setlist, through every door (the
+// console's, Planejar o culto's, the phone's: DEZ-429, DEZ-430): its own (the
+// song's, the file's), else the church's.
+export const itemDuration = (type, own, prefs) => (Number(own) > 0 ? Number(own) : defaultDuration(type, prefs));
 
 // The worship team's roles (WorshipTeam.role), as the church says them.
 export const TEAM_ROLES = [

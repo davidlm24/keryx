@@ -85,11 +85,11 @@ export function CutsButton({ vc }) {
 export function CutsNotes({ vc, count, offer, onUse, onDismiss, cropping, onCrop, onCropRead, onCropCancel }) {
     if (vc.reading) {
         return (
-            <div className="sync-note" role="status">
+            <div className="sync-note">
                 <span className="sync-note-t">
-                    <b>Lendo os cortes do vídeo… {vc.reading.pct}%</b>
+                    <b><span role="status">Lendo os cortes do vídeo…</span> {vc.reading.pct}%</b>
                     <span>{vc.crop || cropping ? "Só na faixa do texto." : "A imagem toda: cada troca de imagem de repente é um corte."}</span>
-                    <span className="sync-bar" aria-hidden="true"><i style={{ width: `${vc.reading.pct}%` }} /></span>
+                    <span className="sync-bar" role="progressbar" aria-label="Leitura dos cortes" aria-valuemin={0} aria-valuemax={100} aria-valuenow={vc.reading.pct}><i style={{ width: `${vc.reading.pct}%` }} /></span>
                 </span>
                 <Btn small onClick={vc.cancel}>Cancelar</Btn>
             </div>

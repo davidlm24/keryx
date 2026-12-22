@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Btn } from "./kx";
+import { useDialogFocus, useDialogStart } from "./useDialogFocus";
 import { installedVersions, installedOrder, forgetInstalledVersions } from "@/lib/bibleText";
 import { BIBLE_VERSIONS, editionPlan } from "@/lib/bibleBooks";
 import { getPrefs } from "@/hooks/useUser";
 import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
-import { presentationBlock } from "@/lib/presentation";
-import { verifyMediaState } from "@/lib/console/verifyMedia";
+import { mediaLine, lookLine } from "@/lib/console/verifyMedia";
+import { setlistFiles, goneItems } from "@/lib/console/cultoFiles";
+import { familiesInUse } from "@/lib/console/fontUse";
+import { outputLine } from "@/lib/console/verifyOutputs";
 
 // Verificar: the readiness check before the service. Every line is a real
 // check, never a promise: output windows and network screens, every media
@@ -17,9 +20,7 @@ import { verifyMediaState } from "@/lib/console/verifyMedia";
 // for offline use, and what needs the internet. States: Pronto / Atenção / Falta.
 
 const STATE = { ok: ["Pronto", "kx-prev"], warn: ["Atenção", "kx-warn"], miss: ["Falta", "kx-warn"], info: ["—", "kx-meta"] };
-const MEDIA_TYPES = ["VIDEO", "IMAGE", "PDF", "POWERPOINT", "AUDIO"];
 const isExternal = (url) => /^https?:\/\//.test(url || "") && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url);
-const isYouTube = (url) => /youtu\.?be/.test(url || "");
 
 async function fileState(url) {
     if (!url) return "miss";
@@ -32,11 +33,16 @@ async function fileState(url) {
     }
 }
 
-export default function VerifyView({ c, items, data, outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia }) {
+// `outputs`: the local rows of outputHealth (outputs.js), as Saídas has them;
+// `looks`: what the culto puts on the screens besides its items (cultoLooks.js).
+export default function VerifyView({ c, items, data, media: rows = data.media, looks = [], outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia, onAction }) {
     const [groups, setGroups] = useState(null);
     const [running, setRunning] = useState(false);
     const [installing, setInstalling] = useState(null);
     const churchFonts = useChurchFonts().families;
+    const boxRef = useRef(null);
+    useDialogFocus(boxRef, true);
+    useDialogStart(boxRef, true);
 
     const run = useCallback(async () => {
         setRunning(true);
@@ -45,44 +51,36 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
 
         // Saídas: the windows the main process places, then the network screens.
         const outs = outputs.map((o) => {
-            if (o.placement.missing) return line(o.label, "A tela está desligada · a saída aparece quando ela ligar", "warn", { label: "Telas e saídas", run: () => onSettings?.("telas") }, "monitor");
-            if (!o.open) return line(o.label, "Fechada", o.key === "/Projection" ? "warn" : "info", { label: "Abrir", run: () => onOpenOutput(o.key) }, "monitor");
-            return line(o.label, o.placement.mode === "fullscreen" ? `Tela cheia · tela ${o.placement.displayId ?? ""}`.trim() : "Numa janela", "ok", { label: "Identificar", run: onIdentify }, "monitor");
+            const l = outputLine(o);
+            const run = { "Identificar": onIdentify, "Telas e saídas": () => onSettings?.("telas") }[l.action] || (() => onOpenOutput(o.key));
+            return line(o.name, l.meta, l.state, { label: l.action, run }, "monitor");
         });
         const nets = network.map((d) => line(d.name, d.online ? "Na rede · respondendo" : `Na rede · sem resposta${d.lastSeen ? ` desde ${new Date(d.lastSeen).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}`, d.online ? "ok" : "warn", null, "tv"));
         if (!outs.length && !nets.length) outs.push(line("Saídas", keryx.isDesktop ? "Nenhuma saída configurada" : "No navegador, as telas abrem em abas", "info", null, "monitor"));
         out.push({ name: "Saídas", lines: [...outs, ...nets] });
 
-        // Mídia da setlist: files of media items, songs' playback and backgrounds.
-        const files = [];
+        // Mídia da setlist: the files its items play (cultoFiles.js, the same
+        // list as Pronto para o culto: the version picked, a song's playback).
+        const lists = { songs: data.songs, pieces: data.pieces, materials: data.materials, media: rows, read: data.read };
+        const files = setlistFiles(items, lists).filter((f) => f.row);
+        const toPlanner = { label: "Planejar o culto", run: () => onAction?.({ kind: "planner" }) };
+        const empty = goneItems(items, lists).map((it) => line(it.title || "Sem título", "Não existe mais no KERYX · troque ou tire o item", "miss", toPlanner, "warn"));
         // A PowerPoint cannot go on air, nor a PDF before its pages (Rodada F3).
         const docs = [];
-        for (const it of items) {
-            const type = String(it.type || "").toUpperCase();
-            if (MEDIA_TYPES.includes(type)) {
-                const m = data.media.find((x) => x.id === it.contentId);
-                if (m && !m.missing && presentationBlock(m)) docs.push(line(it.title || m.title || "Apresentação", m.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-                files.push({ title: it.title || m?.title || "Mídia", what: "Arquivo", url: m?.file_url || "", media: true, row: m });
-            } else if (type === "SONG") {
-                const s = data.songs.find((x) => x.id === it.contentId);
-                if (s?.audio_url) files.push({ title: s.title, what: "Playback", url: s.audio_url });
-                if (s?.background_image && !s.background_image.includes("gradient")) files.push({ title: s.title, what: "Fundo", url: s.background_image });
-            }
-        }
+        const openIt = { label: "Abrir a Mídia", run: () => onOpenMedia?.() };
+        for (const { title, row, state } of files) if (state === "blocked") docs.push(line(title, row.type === "powerpoint" ? "PowerPoint · não vai ao ar: salve como PDF e envie o PDF" : "PDF · as páginas ainda estão sendo preparadas", "warn", openIt, "film"));
         const media = [];
         const net = [];
         await Promise.all(files.map(async (f) => {
-            const st = await fileState(f.url);
-            if (st === "net") net.push(line(f.title, `${f.what} · ${isYouTube(f.url) ? "YouTube" : "na internet"} · precisa de internet durante o culto`, navigator.onLine ? "ok" : "warn", null, "external"));
-            // A Mídia row says whether its file is still coming by the sync
-            // or is gone (HEUR-018); a song's playback or picture is a file alone.
-            else if (f.media) {
-                const result = verifyMediaState(f.row, st);
-                media.push(line(f.title, result.meta, result.state, result.state === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
-            } else media.push(line(f.title, st === "ok" ? `${f.what} · encontrado` : `${f.what} · Arquivo não encontrado`, st === "ok" ? "ok" : "miss", st === "ok" ? null : { label: "Abrir a Mídia", run: () => onOpenMedia?.() }, "film"));
+            // The row says whether its file is still coming by the sync or is
+            // gone (HEUR-018), or a link YouTube refuses to play here.
+            const l = mediaLine(f, await fileState(f.row?.file_url), { online: navigator.onLine });
+            (l.net ? net : media).push(line(l.title, l.meta, l.state, l.action ? openIt : null, l.net ? "external" : "film"));
         }));
-        media.push(...docs);
-        out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", "Músicas, leituras e avisos não dependem de arquivos", "info", null, "film")] });
+        media.push(...docs, ...empty);
+        out.push({ name: "Mídia da setlist", lines: media.length ? media : [line("Nenhum arquivo na setlist", looks.length ? "Os dos avisos e dos fundos estão abaixo" : "Os itens vão só com o texto", "info", null, "film")] });
+        // The avisos' pictures, the papel de parede, the themes' backgrounds, the logo.
+        if (looks.length) out.push({ name: "Avisos e fundos", lines: looks.map((k) => { const l = lookLine(k); return line(l.title, l.meta, l.state, l.state !== "ok" && k.action ? { label: k.action.label, run: () => onAction?.(k.action) } : null, "image"); }) });
 
         // Fontes: Geist ships with KERYX (src/fonts.css) and is the "Sem
         // serifa" of every screen. Loading it for real (document.fonts.check
@@ -92,14 +90,13 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
         await document.fonts.ready.catch(() => {});
         const geist = (await document.fonts.load("12px Geist").catch(() => [])).length > 0;
         fonts.push(line("Geist", geist ? "Instalada com o KERYX · a mesma no console e em todas as telas" : "Não carregou: o console e as telas usam a do sistema, e as linhas podem quebrar diferente. Reinicie o KERYX; se continuar, reinstale.", geist ? "ok" : "warn", null, "text"));
-        // The church's fonts (Rodada HF1): a theme's family is a KERYX key
+        // The church's fonts (Rodada HF1): a theme's or an aviso's family is a KERYX key
         // (the device's font) or a family copied into the library (Media
         // rows of category font); one the church no longer has, or whose
         // file the sync has not brought, is said so.
-        const families = Array.from(new Set(data.themes.map((t) => t.font_family).filter(Boolean)));
-        for (const f of families) {
+        for (const { family: f, by } of familiesInUse(data)) {
             if (f === "sans") continue; // Geist, above
-            if (isFontKey(f)) { fonts.push(line(f, "Usada por um tema · fonte do aparelho: uma tela na rede sem ela usa outra e pode quebrar as linhas diferente", "info", null, "text")); continue; }
+            if (isFontKey(f)) { fonts.push(line(f, `Usada por ${by} · fonte do aparelho: uma tela na rede sem ela usa outra e pode quebrar as linhas diferente`, "info", null, "text")); continue; }
             const church = churchFonts.find((x) => x.family === f);
             if (!church) fonts.push(line(f, "Fonte da igreja não encontrada: as telas usam a Geist · copie-a de novo no Editor de temas", "warn", null, "text"));
             else if (church.syncing || church.missing) fonts.push(line(f, church.syncing ? "Arquivo da fonte ainda não chegou (Baixando…) · até lá as telas usam a Geist" : "Arquivo da fonte não encontrado na pasta de mídia · as telas usam a Geist; copie-a de novo no Editor de temas", church.syncing ? "warn" : "miss", null, "text"));
@@ -117,7 +114,10 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
             used.add(getPrefs().bible_version);
             // The version each reading was saved with (BiblePassage.version).
             const passages = await Promise.all(items.filter((it) => String(it.type).toUpperCase() === "BIBLE" && it.contentId)
-                .map((it) => keryx.entities.BiblePassage.get(it.contentId).catch(() => null)));
+                .map((it) => keryx.entities.BiblePassage.get(it.contentId).catch((err) => {
+                    if (err?.status === 404) bible.push(line(it.title || "Passagem", "Não existe mais no KERYX · troque ou tire o item", "miss", toPlanner, "book"));
+                    return null;
+                })));
             for (const p of passages) if (p?.version) used.add(p.version);
             // Not installed: read from the internet, and without it the
             // chapters not read yet come from an installed edition (editionPlan).
@@ -151,7 +151,7 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
 
         setGroups(out);
         setRunning(false);
-    }, [items, data, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [items, data, rows, looks, outputs, network, onIdentify, onOpenOutput, onOpenMedia, installing, churchFonts]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const installBible = async (v) => {
         setInstalling(v);
@@ -172,7 +172,7 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
     const summary = !groups ? "Verificando…" : bad.length ? `${bad.length} ${bad.length === 1 ? "item precisa" : "itens precisam"} de atenção` : "Tudo pronto";
 
     return (
-        <div className="col center">
+        <div ref={boxRef} className="col center" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Verificar tudo">
             <div className="kx-panel verif">
                 <div className="verif-sum">
                     <span className={bad.length ? "kx-warn" : "kx-prev"}><Icon name={bad.length ? "warn" : "check"} /></span>

@@ -4,13 +4,14 @@ import { screenKeyOp } from "./screenKeys.js";
 
 const body = { tagName: "BODY", closest: () => null, matches: () => false };
 const press = (key, live, prefs = null, mods = {}) => screenKeyOp({ key, target: body, ctrlKey: false, metaKey: false, altKey: false, ...mods }, live, prefs);
-const song = { content: { kind: "lyrics", index: 1 }, screen: "show" };
+const song = { content: { kind: "lyrics", index: 1, startedAt: 500 }, screen: "show" };
+const of = { of: 500 };
 
 test("← → and the clicker's PageUp / PageDown move the slide on air", () => {
-    assert.deepEqual(press("ArrowRight", song), ["content.next", {}]);
-    assert.deepEqual(press("PageDown", song), ["content.next", {}]);
-    assert.deepEqual(press("ArrowLeft", song), ["content.prev", {}]);
-    assert.deepEqual(press("PageUp", song), ["content.prev", {}]);
+    assert.deepEqual(press("ArrowRight", song), ["content.next", of]);
+    assert.deepEqual(press("PageDown", song), ["content.next", of]);
+    assert.deepEqual(press("ArrowLeft", song), ["content.prev", of]);
+    assert.deepEqual(press("PageUp", song), ["content.prev", of]);
 });
 
 test("the slide keys do nothing with no slides on air or while locked", () => {
@@ -46,7 +47,7 @@ test("the church's Transições ride along", () => {
     assert.deepEqual(press("c", song, prefs), ["text.clear", { fade: 600 }]);
     assert.deepEqual(press("b", song, prefs), ["screen.set", { mode: "black", fade: 600 }]);
     assert.deepEqual(press("b", song, { ...prefs, screen_transition: false }), ["screen.set", { mode: "black" }]);
-    assert.deepEqual(press("ArrowRight", song, prefs), ["content.next", {}]);
+    assert.deepEqual(press("ArrowRight", song, prefs), ["content.next", of]);
 });
 
 test("a key with Ctrl, Alt or Cmd is not a screen key", () => {
@@ -61,4 +62,23 @@ test("Esc follows the church's choice: an output ends the air only when Esc ends
     assert.equal(press("Escape", live, null)?.[0], "clear", "no prefs read yet: as always");
     assert.equal(press("Escape", live, { esc_key: "ask" }), null, "an output window cannot ask");
     assert.equal(press("Escape", live, { esc_key: "off" }), null);
+});
+
+// DEZ-248: the church turned the letters off (or asked for Shift), and in a
+// clicked Projeção a bare B still blacked the screens out.
+test("the letters follow the church's Teclas de uma letra on an output too", () => {
+    const off = { letter_keys: "off" };
+    const shift = { letter_keys: "shift" };
+    for (const k of ["b", "l", "c"]) {
+        assert.equal(press(k, song, off), null, `${k} off`);
+        assert.equal(press(k.toUpperCase(), song, off, { shiftKey: true }), null, `Shift+${k} off`);
+        assert.equal(press(k, song, shift), null, `${k} com Shift`);
+        assert.ok(press(k.toUpperCase(), song, shift, { shiftKey: true }), `Shift+${k} com Shift`);
+        for (const prefs of [null, {}, { letter_keys: null }, { letter_keys: "on" }]) assert.ok(press(k, song, prefs), `${k} by default`);
+    }
+    for (const prefs of [off, shift]) {
+        assert.equal(press("ArrowRight", song, prefs)[0], "content.next");
+        assert.equal(press("PageUp", song, prefs)[0], "content.prev");
+        assert.equal(press("Escape", song, prefs)[0], "clear");
+    }
 });

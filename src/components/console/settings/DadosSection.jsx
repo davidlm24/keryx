@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Btn, Empty, Seg } from "../kx";
 import { useBridge, usePoll, FormRow, Switch, formatBytes, formatWhen, desktopOnly, Reading, CfgGroup } from "./parts";
-import { onAir } from "@/lib/console/updates";
+import { keryx } from "@/api/keryxClient";
+import { onAir, airForRestart } from "@/lib/console/updates";
 import { dataSummary, exportSaid, updatesSummary } from "@/lib/console/cfgSummaries";
 import { MENU_LABELS } from "@/lib/console/menuLabels";
 import { useReport, mailReport, DIAGNOSTIC_SAVED } from "../ReportDialog";
@@ -52,7 +53,7 @@ export default function DadosSection({ c }) {
 
     // busyKey: which button says "…ando" (one restore row, not all of them).
     const run = async (op, label, onDone, args, busyKey = op) => {
-        if (RESTARTS[op] && onAir(c.live) && confirm !== busyKey) {
+        if (RESTARTS[op] && onAir(airForRestart(keryx.live, c.live)) && confirm !== busyKey) {
             setConfirm(busyKey);
             c.say(`Há algo no ar: ${RESTARTS[op]}. Clique de novo para continuar.`);
             return;

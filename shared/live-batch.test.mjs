@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyOp, emptyState } from "./live-state.mjs";
+import { applyBatch, withBatch } from "./live-batch.mjs";
+
+const T = 1_000_000;
+const start = (ops) => ops.reduce((s, [op, args], i) => applyOp(s, op, args, T + i), emptyState(T));
+const song = (title, more = {}) => [
+    { op: "audio.show", args: { kind: "audio", url: `keryx-media://${title}.mp3`, title, transition: { mode: "fade", ms: 1000 } } },
+    { op: "background.set", args: { kind: "color", value: "#112233" } },
+    { op: "content.show", args: { kind: "lyrics", title, slides: ["um", "dois"], fade: 500, ...more } },
+    { op: "session.item", args: { itemId: `item-${title}` }, optional: true },
+];
+
+test("a send is one change at one moment: the fades belong to it", () => {
+    const before = start([["session.start", {}], ["audio.show", { kind: "audio", url: "keryx-media://antes.mp3" }], ["content.show", { title: "Antes", slides: ["a"] }]]);
+    const s = applyBatch(applyOp, before, song("A"), T + 100);
+    assert.equal(s.updatedAt, T + 100);
+    assert.deepEqual([s.content.title, s.audio.title, s.background.value, s.session.itemId], ["A", "A", "#112233", "item-A"]);
+    assert.equal(s.fade.at, s.updatedAt, "the screens fade it in");
+    assert.equal(s.leaving[0].at, s.updatedAt, "and the music before leaves with it");
+    assert.equal(s.history[0].title, "Antes");
+});
+
+test("one refused leaves everything as it was; an optional one is only skipped (DEZ-409)", () => {
+    const before = start([["content.show", { title: "Antes", slides: ["a"] }]]);
+    const huge = song("A", { slides: ["x".repeat(20_001)] });
+    assert.throws(() => applyBatch(applyOp, before, huge, T + 100), /./);
+    assert.equal(before.audio, null);
+    const items = song("A");
+    items[3] = { op: "session.item", args: { itemId: {} }, optional: true };
+    assert.equal(applyBatch(applyOp, before, items, T + 100).content.title, "A");
+    assert.throws(() => applyBatch(applyOp, before, "nada", T), /inválida/);
+    assert.throws(() => applyBatch(applyOp, before, Array(21).fill({ op: "clear" }), T), /inválida/);
+    assert.throws(() => applyBatch(applyOp, before, [{ op: "batch", args: { ops: [] } }], T), /desconhecida/, "never one inside another");
+});
+
+test("a cut in it does not cut what another op of the same change fades", () => {
+    const before = start([["media.show", { kind: "video", url: "keryx-media://v.mp4", title: "Vídeo" }]]);
+    const s = applyBatch(applyOp, before, [{ op: "media.toAudio", args: { fade: 600 } }, { op: "content.show", args: { title: "Hino", slides: ["a"] } }], T + 100);
+    assert.deepEqual(s.fade, { ms: 600, at: T + 100 });
+    assert.equal(applyBatch(applyOp, before, [{ op: "content.show", args: { title: "Hino", slides: ["a"] } }], T + 100).fade, null);
+});
+
+test("two entries of one change keep a time each in Voltar ao anterior", () => {
+    const before = start([["content.show", { title: "Hino", slides: ["a"] }]]);
+    const s = applyBatch(applyOp, before, [{ op: "media.show", args: { kind: "image", url: "keryx-media://f.jpg", title: "Foto" } }, { op: "tool.show", args: { mode: "clock" } }], T + 100);
+    assert.deepEqual(s.history.map((h) => [h.title, h.at]).slice(0, 2), [["Foto", T + 100], ["Hino", T + 99]]);
+});
+
+test("withBatch leaves every other op to the rules", () => {
+    const run = withBatch(applyOp);
+    const s = run(emptyState(T), "content.show", { title: "Hino", slides: ["a"] }, T + 1);
+    assert.equal(s.content.title, "Hino");
+    assert.equal(run(s, "batch", { ops: [{ op: "content.next" }] }, T + 2), s, "nothing moved: the same document");
+    assert.throws(() => run({ ...s, locked: true }, "batch", { ops: song("A") }, T + 2), (e) => e.status === 423);
+});

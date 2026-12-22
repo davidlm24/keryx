@@ -37,7 +37,9 @@
 // changes and never waits for a media file. A row goes out saying the size of
 // the files it names, and those files wait in `uploads` (in the same state,
 // saved before the outbox is pruned, for nothing else would remember them);
-// a row that comes in notes its files as `missing` before it is applied. One
+// a row that comes in notes its files as `missing` before it is applied, and
+// one that is here and in nobody's media/ as owed (given up on when the row
+// here changed its file, then named again by a later change of another). One
 // lane sends, another brings, a file at a time and the small ones first,
 // beside the passes. A write Drive refuses (an account that is full) never
 // stops the reading either.
@@ -468,6 +470,9 @@ function createSyncEngine({
 
     // -- Out: this computer's outbox to the store ------------------------------
 
+    // Whether a file is in media/, or on its way there from here.
+    const travels = (media, state, name) => media.has(name) || sentNow.has(name) || state.uploads.some((u) => u.name === name);
+
     // The media a row names and this computer has: { file: size }, so a reader
     // knows when one has arrived whole. What is not in media/ yet waits in
     // `uploads` for its lane; the little the screens draw at once goes now.
@@ -478,7 +483,7 @@ function createSyncEngine({
             const size = await sizeOf(local);
             if (size < 0) continue;
             sizes[name] = size;
-            if (media.has(name) || sentNow.has(name) || state.uploads.some((u) => u.name === name)) continue;
+            if (travels(media, state, name)) continue;
             if (drawnAtOnce(line) && size <= EAGER_BYTES) {
                 try {
                     const made = await shared.upload(mediaName(name), local);
@@ -673,12 +678,16 @@ function createSyncEngine({
 
     // The files a row names and that are not here: noted, for the lane that
     // brings them, before the row is applied. The little the screens draw at
-    // once is fetched now.
-    async function noteMedia(shared, media, state, entry) {
+    // once is fetched now. Those that are here go in `held`: { name, size }.
+    async function noteMedia(shared, media, state, entry, held) {
         if (entry.op !== "upsert") return false;
         let noted = false;
         for (const name of mediaRefs(entry.row)) {
-            if ((await sizeOf(path.join(mediaDir, name))) >= 0) continue;
+            const size = await sizeOf(path.join(mediaDir, name));
+            if (size >= 0) {
+                held.push({ name, size });
+                continue;
+            }
             const expected = entry.media && Number.isFinite(entry.media[name]) ? entry.media[name] : null;
             if (expected != null && expected <= EAGER_BYTES && drawnAtOnce(entry)) {
                 try {
@@ -694,7 +703,8 @@ function createSyncEngine({
     async function applyBatch(shared, media, state, entries, totals) {
         if (!entries.length) return;
         let noted = false;
-        for (const entry of entries) noted = (await noteMedia(shared, media, state, entry)) || noted;
+        const held = [];
+        for (const entry of entries) noted = (await noteMedia(shared, media, state, entry, held)) || noted;
         // Said before the rows are: "Baixando…", not "Arquivo não encontrado".
         if (noted) filesChanged(true);
         applying = true;
@@ -706,6 +716,10 @@ function createSyncEngine({
         } finally {
             applying = false;
         }
+        // A file a row names, on this disk and not in media/: this computer
+        // owed it and gave it up when no row here named it any more. Nobody
+        // else may have it. After the rows, or the lane would let it go again.
+        for (const { name, size } of held) if (!travels(media, state, name)) state.uploads.push({ name, size });
     }
 
     // Reads one changes object from where it was left. Stops at a last line
@@ -906,6 +920,11 @@ function createSyncEngine({
         refs = names;
         return names;
     }
+
+    // And the ones named only by what a newer KERYX sent, kept here for the
+    // update: this computer may be the only one that has them, or nothing
+    // would ask for them afterwards.
+    const parkedRefs = () => new Set(store.parkedRows().flatMap(mediaRefs));
 
     const readOf = (state) => ({ seen: state.seen, part: state.part });
 
@@ -1225,7 +1244,7 @@ function createSyncEngine({
     }
 
     // What this computer still owes media/ (`uploads`), one file at a time.
-    // One nobody uses any more, or already there, is let go; one Drive refuses
+    // One no row names any more, or already there, is let go; one Drive refuses
     // stays for the next pass; a full account stops the lane (and only it).
     async function sendFiles(shared) {
         const tried = new Set();
@@ -1242,7 +1261,7 @@ function createSyncEngine({
             tried.add(name);
             media ||= await mediaIndex(shared);
             const local = path.join(mediaDir, name);
-            if (liveRefs().has(name) && !media.has(name) && (await sizeOf(local)) >= 0) {
+            if ((liveRefs().has(name) || parkedRefs().has(name)) && !media.has(name) && (await sizeOf(local)) >= 0) {
                 try {
                     await shared.upload(mediaName(name), local);
                 } catch (err) {
@@ -1424,17 +1443,15 @@ function createSyncEngine({
             await writing(() => writeComputer(shared, state));
             const { totals, computers, present } = await readIn(shared, media, state);
             for (const o of own) present.add(o.id);
-            // A file no row here names any more is neither waited for nor owed.
-            // One named only by what a newer KERYX sent and this one keeps for
-            // its update still comes: afterwards nothing would ask for it.
+            // A file no row names any more is neither waited for nor owed.
             const names = liveRefs();
-            const kept = state.missing.length ? new Set(store.parkedRows().flatMap(mediaRefs)) : names;
+            const kept = state.missing.length || state.uploads.length ? parkedRefs() : names;
             for (const m of state.missing) {
                 if (names.has(m.name) || kept.has(m.name) || arriving.some((a) => a.name === m.name)) continue;
                 for (const f of [tempOf(m.name), `${tempOf(m.name)}.id`]) await fsp.rm(path.join(mediaDir, f), { force: true }).catch(() => {});
             }
             state.missing = state.missing.filter((m) => names.has(m.name) || kept.has(m.name));
-            state.uploads = state.uploads.filter((u) => names.has(u.name));
+            state.uploads = state.uploads.filter((u) => names.has(u.name) || kept.has(u.name));
             compacted = 0;
             const collected = gcDue(state) ? await collect(shared, state, names, media, own, present) : 0;
             saveState(state);

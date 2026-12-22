@@ -1,5 +1,7 @@
 import { playbackItems, songsForPlayback } from "@/lib/console/videoSound";
 import { filesOfMedia, takesHere } from "@/lib/console/mediaTakes";
+import { isLocalMedia, askedWhile, comingFiles } from "@/lib/console/cultoFiles";
+import { cultoLooks, localFiles, fileStates, looseFiles, judgeLooks, notHere, stillComing } from "@/lib/console/cultoLooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -39,7 +41,7 @@ const useList = (name, [sort] = []) => {
 function useMediaFiles(rows) {
     // Every file of a row: one that holds several versions (mediaTakes.js)
     // gets each of them marked, so a Setlist item on a version not here yet
-    // is refused like any missing file.
+    // is refused like any missing file (a song's lyrics go without it).
     const urls = [...new Set(rows.flatMap((m) => filesOfMedia(m)))];
     const key = urls.join("|");
     const pending = usePendingMedia();
@@ -53,24 +55,49 @@ function useMediaFiles(rows) {
     }, [pending, client]);
     const info = useQuery({
         queryKey: ["console", "mediaFiles", key],
-        queryFn: () => keryx.integrations.Core.FileInfo({ urls }),
+        queryFn: async () => {
+            const asked = keryx.pendingMedia.current();
+            return askedWhile(await keryx.integrations.Core.FileInfo({ urls }), asked);
+        },
         enabled: urls.length > 0,
         staleTime: 30_000,
+        // A file added or taken out asks for the whole list again: what is
+        // known of the others holds meanwhile (a playback that is gone read
+        // as here for a moment, and a papel de parede gone went back up).
+        placeholderData: (was) => was,
     }).data;
-    return useMemo(() => rows.map((m) => {
-        const i = info?.[m.file_url];
-        const syncing = pending.has(m.file_url);
-        const posterSyncing = Boolean(m.thumbnail_url) && pending.has(m.thumbnail_url);
-        const takes = takesHere(m, info, pending);
-        if (!i && !syncing && !posterSyncing && !takes) return m;
-        return {
-            ...m,
-            ...(i ? { missing: !i.exists, size: i.size } : {}),
-            ...(syncing ? { missing: true, syncing: true } : {}),
-            ...(posterSyncing ? { posterSyncing: true } : {}),
-            ...(takes ? { takes } : {}),
-        };
-    }), [rows, info, pending]);
+    return useMemo(() => {
+        const coming = comingFiles(info, pending);
+        return rows.map((m) => {
+            const i = info?.[m.file_url];
+            const syncing = coming.has(m.file_url);
+            const posterSyncing = Boolean(m.thumbnail_url) && pending.has(m.thumbnail_url);
+            const takes = takesHere(m, info, coming);
+            if (!i && !syncing && !posterSyncing && !takes) return m;
+            return {
+                ...m,
+                ...(i ? { missing: !i.exists, size: i.size } : {}),
+                ...(syncing ? { missing: true, syncing: true } : {}),
+                ...(posterSyncing ? { posterSyncing: true } : {}),
+                ...(takes ? { takes } : {}),
+            };
+        });
+    }, [rows, info, pending]);
+}
+
+// What the culto puts on the screens besides its items' own files, each
+// judged (cultoLooks.js), and whether an address is known not to be here (the
+// papel de parede gives way, defaultFundo.js). `media`: the Mídia and the
+// fundos in one list (an item may name either). `library`: useLibrary's.
+export function useCultoLooks({ items, service, user, ids, themeId, library }) {
+    const { media, backgroundMedia, pieces, materials, themes } = library;
+    const looks = useMemo(() => cultoLooks({ items, pieces, materials, service, user, themes, ids, themeId }), [items, pieces, materials, service, user, themes, ids, themeId]);
+    const rows = useMemo(() => [...media, ...backgroundMedia], [media, backgroundMedia]);
+    // The church's papel de parede too, while the culto has its own: it is the one that takes its place.
+    const loose = useMemo(() => looseFiles([...looks, { urls: localFiles([user?.default_background, user?.standby_background]) }], rows).map((file_url) => ({ file_url })), [looks, rows, user]);
+    const checked = useMediaFiles(loose);
+    const states = useMemo(() => fileStates([...rows, ...checked]), [rows, checked]);
+    return useMemo(() => ({ looks: judgeLooks(looks, states), gone: notHere(states), coming: stillComing(states), media: rows }), [looks, states, rows]);
 }
 
 // The projection themes (the same list and cache as useLibrary's).
@@ -117,7 +144,7 @@ export function useLibrary() {
     // Probe the actual file without adding phantom entries to the library.
     const orphanFiles = useMemo(() => {
         const known = new Set(allMedia.flatMap((m) => filesOfMedia(m)));
-        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => url?.startsWith("keryx-media://") && !known.has(url)));
+        const urls = new Set(songsQ.data.map((s) => s.audio_url).filter((url) => isLocalMedia(url) && !known.has(url)));
         return [...urls].map((file_url) => ({ file_url }));
     }, [songsQ.data, allMedia]);
     const checkedFiles = useMediaFiles(orphanFiles);
@@ -126,11 +153,14 @@ export function useLibrary() {
     const backgroundMedia = useMemo(() => allMedia.filter(isBackgroundMedia), [allMedia]);
     const pieces = piecesQ.data;
     const themes = useList("ProjectionTheme", ["name"]).data;
-    const materials = useList("BibleMaterial", ["-created_date"]).data;
+    const materialsQ = useList("BibleMaterial", ["-created_date"]);
+    const materials = materialsQ.data;
     const alertPresets = useList("AlertPreset", ["created_date"]).data;
     const timerPresets = useList("TimerPreset", ["minutes"]).data;
     const loaded = { songs: answered(songsQ), media: answered(mediaQ) && answered(songsQ), pieces: answered(piecesQ) };
-    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded };
+    // Really read: a list that failed is empty too, and nothing is "gone" by it (goneItems).
+    const read = { songs: songsQ.isSuccess, media: mediaQ.isSuccess && songsQ.isSuccess, pieces: piecesQ.isSuccess, materials: materialsQ.isSuccess };
+    return { songs, rawSongs: songsQ.data, media, backgroundMedia, pieces, themes, materials, alertPresets, timerPresets, loaded, read };
 }
 
 // Every background the galleries can offer, with the church's settings

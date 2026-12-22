@@ -48,7 +48,8 @@ export default function ImportSongsDialog({ request, onClose, onBusy, say }) {
     const readId = useRef(0);
     const open = Boolean(request);
     const { openPackage } = usePackages();
-    useDialogFocus(boxRef, open);
+    // onEsc: in a detached Biblioteca no host holds it (PanelPage.jsx).
+    useDialogFocus(boxRef, open, { onEsc: () => { if (!progress) onClose(); } });
 
     // A new pick (from the console, or the dialog's own buttons) is read anew.
     const read = (files) => {

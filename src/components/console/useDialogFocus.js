@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { tabbables, tabTarget, returnTarget, firstControl, TABBABLE } from "@/lib/console/focusTrap";
+import { tabbables, tabTarget, returnTarget, firstControl, dialogStart, isTextField, onScreen, TABBABLE } from "@/lib/console/focusTrap";
+import { openLayers } from "@/lib/console/layerStore";
 
 // The keyboard focus of THE window and the console's dialogs (design audit
 // C-12; the rules are src/lib/console/focusTrap.js, tested). The open ones
@@ -40,9 +41,23 @@ function onTab(e) {
     if (to) { e.preventDefault(); to.focus(); }
 }
 
+// A layer over the console while `active` and `ref`, its element, is on
+// screen (layerStore.js). onEsc: what Esc does with it when the focus is not
+// inside it.
+export function useOpenLayer(ref, active = true, onEsc = null) {
+    const esc = useRef(onEsc);
+    esc.current = onEsc;
+    useEffect(() => (active ? openLayers.open(esc.current ? () => esc.current?.() : null, () => onScreen(ref.current)) : undefined), [active]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 // ref: the dialog's element; active: whether it is open now. The dialog
-// still chooses its own first focus (its button, its field).
-export function useDialogFocus(ref, active = true) {
+// still chooses its own first focus (its button, its field). While it is
+// open it is a layer over the console (layerStore.js): the live keys sleep
+// under it, whoever drew it. onEsc: what Esc does wherever the focus is,
+// for a dialog the host does not hold itself. frame: THE window, which has
+// a layer of its own in keys.js.
+export function useDialogFocus(ref, active = true, { onEsc = null, frame = false } = {}) {
+    useOpenLayer(ref, active && !frame, onEsc);
     useEffect(() => {
         if (!active) return undefined;
         const before = focusedElement();
@@ -61,6 +76,24 @@ export function useDialogFocus(ref, active = true) {
                 if (back && (!now || !now.isConnected)) back.focus();
             }, 0);
         };
+    }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// The first focus of a dialog with no question and no field of its own to
+// start on (focusTrap.js dialogStart). Its box takes tabIndex={-1}; one that
+// already put the focus inside keeps it, and one that opens by itself
+// (Novidades, the update) never takes it out of a field being typed in: the
+// next letters would be the screens' keys (DEZ-212).
+export function useDialogStart(ref, active = true) {
+    useEffect(() => {
+        if (!active) return undefined;
+        const keys = fromKeys;
+        const t = setTimeout(() => {
+            const box = ref.current;
+            const now = focusedElement();
+            if (box && !box.contains(now) && !isTextField(now)) dialogStart(box, tabbables(box), keys).focus({ preventScroll: true });
+        }, 0);
+        return () => clearTimeout(t);
     }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

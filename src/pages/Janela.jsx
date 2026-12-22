@@ -52,16 +52,23 @@ import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { setRelayedProgress, relayPagesRetry } from "@/hooks/usePagesBackfill";
 import { PAGE_TITLES, pageTitle, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec } from "@/lib/console/nav";
 import { resolveSection } from "@/lib/console/settings";
-import { liveAction, escapeTarget, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { liveAction, focusKind, escapeTarget, overConsole, liveKeyPasses, escEndsAir, allowsLiveActionRepeat } from "@/lib/console/keys";
+import { preparedSay } from "@/lib/console/sendBlock";
+import { usePendingMedia } from "@/hooks/usePendingMedia";
+import { openLayers } from "@/lib/console/layerStore";
+import { selections } from "@/lib/console/selectionStore";
 import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
+import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
+import { keryx } from "@/api/keryxClient";
+import { TRAINING_SAY } from "@/lib/console/training";
 
 // Where a control keeps the focus after a mouse click: overlays that run
 // their own keys (a question, the palette…).
-const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu";
+const KEEPS_FOCUS = ".dialog, .palette, .lyr, .addmenu, .sedit, .lib-dialog";
 
 // The theme in use, as the console keeps it on this computer (localStorage):
 // what a song or a material in this window is dressed with in its previews.
@@ -93,14 +100,26 @@ function useJanelaConsole() {
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastAction, say, holdToast } = useToast();
     const ops = useLiveOps(live, say, bgPrefs);
+    const pending = usePendingMedia();
     const [prev, setPrevMirror] = useState(null);
+    const prevRef = useRef(prev);
+    prevRef.current = prev;
     // The item Esc took off, as the console keeps it (a detached Slides
     // shows it, "parou aqui"); its arrows move it there (last.move).
     const [last, setLast] = useState(null);
     const moveLast = useCallback((d) => { relaySend("janela", "last.move", { d }); }, []);
+    // The console in modo treino (DEZ-171): this window shows the real air,
+    // so what would change it is refused, in the words the phones get; what
+    // goes to the console (Pôr na prévia, Enviar ao ar) is practice there.
+    const [held, setHeld] = useState("");
     useEffect(() => {
         const off = relayListen("janela", (m) => {
             if (m.type === "console.prev") setPrevMirror(m.stage);
+            else if (m.type === "console.training") {
+                const why = m.on ? TRAINING_SAY : "";
+                keryx.live.hold(why);
+                setHeld(why);
+            }
             else if (m.type === "console.last") setLast(m.last);
             // The PDFs' pages are the console's work: their progress comes from
             // it, and Tentar de novo goes back to it (Rodada H, HB).
@@ -112,13 +131,14 @@ function useJanelaConsole() {
     }, []);
     const setPrev = useCallback(async (stage) => {
         if (stage?.versions) { stage = await chooseSongVersion(stage); if (!stage) return; }
-        if (stage?.missing) say(`Arquivo não encontrado: ${stage.title}. Localize o arquivo antes de projetar.`);
+        const said = preparedSay(stage, pending, prevRef.current);
+        if (said) say(said);
         // A PowerPoint, or a PDF whose pages are being made (presentation.js).
         else if (stage?.blocked) say(stage.blocked);
         if (relaySend("janela", "prev.set", { stage: stage || null })) setPrevMirror(stage || null);
         else say("Não foi possível pôr na Prévia do console.");
-    }, [say]);
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
+    }, [say, pending]);
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, prev, setPrev, last, moveLast, held, ...ops, stamp, toast, toastAction, say, holdToast, detached: true };
 }
 
 // The stack this window opens with: its params (nav.js stackFromParams), or,
@@ -195,6 +215,8 @@ function DetachedPage() {
     // The KERYX package (a detached Mídia's Exportar…).
     const pkg = usePackageHost(say);
     const [ctxMenu, setCtxMenu] = useState(null);
+    // Opened and closed from the keyboard, its row takes the focus back (DEZ-216).
+    useFocusReturn(Boolean(ctxMenu));
     const openMenu = useCallback((e, spec) => { e.preventDefault(); e.stopPropagation(); setCtxMenu(menuRequest(e, spec)); }, []);
 
     // The stack (nav.js), as the console's: Esc, Voltar and the (x) go
@@ -246,7 +268,7 @@ function DetachedPage() {
         songSaved: (row) => { if (row?.id) relaySend("janela", "song.saved", { song: row }); },
         addMediaToSetlist: (m) => toConsole("setlist.media", Array.isArray(m) ? { mediaIds: m.map((file) => file.id) } : { mediaId: m.id }),
         addMaterial: (m) => toConsole("setlist.material", { material: { id: m.id, title: m.title || "Material" } }),
-        noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),
+        noticeToSetlist: (row) => toConsole("setlist.notice", { notice: { id: row.id, type: row.type, title: row.title || row.text || "Aviso", duration: Number(row.duration) || 0 } }),
         cfg, setCfg, uiLayout: null, setUiLayout: () => {}, restoreLayout: () => {},
         openScreen: (path) => setStack((s) => winPush(s, { page: "screen", props: { path: path || "/Projection" } }, "Telas e saídas")),
         openWhatsNew: () => toConsole("console.open", { what: "novidades" }, "As novidades abriram no console."),
@@ -268,22 +290,32 @@ function DetachedPage() {
     const leftFieldAt = useRef(null);
     keysRef.current = (e) => {
         const action = liveAction(e, letters);
+        // The native version question keeps its keys; only the emergency ones pass (DEZ-404).
+        const asking = document.querySelector("dialog[open]");
+        if (asking && !liveKeyPasses(action, { dialog: asking })) return;
+        // What is open over the page: one list for Esc and the live keys, as in the console (DEZ-399).
+        const over = { menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, dialog: openLayers.any() };
+        // Rows marked and the focus nowhere: Delete and Ctrl+A are that list's (UX-017).
+        if (!e.repeat && !overConsole(over) && focusKind(e.target) !== "text" && selections.keyDown(e)) return;
         if (!action) return;
         const keyAt = performance.now();
         if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
         if (action === "next" || action === "prev") heldStepAt.current = keyAt;
         if (action === "blur") { if (e.key === "Escape") leftFieldAt.current = performance.now(); e.target.blur?.(); return; }
         if (action === "end") {
-            const top = escapeTarget({ menu: ctxMenu, confirm: confirmReq || ask || reporting || pkg.open, library: libReq, window: stack.length > 0 });
+            const top = escapeTarget({ ...over, window: stack.length > 0 });
             e.preventDefault();
             if (top === "window" && winTop?.page === "panel" && !escEndsAir(leftFieldAt.current, performance.now())) return;
             if (top === "menu") setCtxMenu(null);
             else if (top === "confirm") { if (ask) answerAsk(null); else if (confirmReq) answerConfirm(false); else if (pkg.open) pkg.close(); else setReporting(false); }
             else if (top === "library") { if (!libEsc.current?.()) closeLibrary(null); }
+            // One with no way to close here: its page has it; a panel's Esc
+            // would end the air, so there it stops at the dialog.
+            else if (top === "dialog") { if (!openLayers.closeTop() && winTop?.page !== "panel") winEsc("esc"); }
             else if (top === "window") winEsc("esc");
             return;
         }
-        if ((ctxMenu || libReq || confirmReq || ask || reporting || pkg.open) && !["black", "logo"].includes(action)) return;
+        if (!liveKeyPasses(action, over)) return;
         // Prevented: a select focused with Tab would also jump to its option.
         if (action === "black") { e.preventDefault(); c.toggleScreen("black"); }
         else if (action === "logo") { e.preventDefault(); c.toggleScreen("logo"); }
@@ -295,7 +327,7 @@ function DetachedPage() {
         else if (action === "undo" && c.toastAction?.undo) { e.preventDefault(); c.toastAction.run(); }
     };
     useEffect(() => {
-        const onKey = (e) => { if (!e.target.closest?.("dialog[open]")) keysRef.current(e); };
+        const onKey = (e) => keysRef.current(e);
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);

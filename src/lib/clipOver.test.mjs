@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { clipOver, clipLeaving, clipAlert } from "./clipOver.js";
+import { clipOver, clipLeaving, clipAlert, noClip } from "./clipOver.js";
 import { normalizePref, prefState } from "./outputPrefs.js";
 import { TEXT_KINDS } from "./contentKinds.js";
+import { pageExitMs, screenExitMs, videoExitMs } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
 
 const T0 = 1_000_000;
@@ -81,6 +82,50 @@ test("a clip that leaves fades out over the rule's own black or Logo; the consol
     assert.equal(clipLeaving(prefState("/Projection", gone, null), gone, null), null, "no ghost");
 });
 
+test("what was under the clip never shows when it leaves: nobody saw it there", () => {
+    const wall = ["background.set", { kind: "image", value: "keryx-media://parede.jpg" }];
+    const exit = (page, live, next, pref) => pageExitMs(prefState(page, live, pref), prefState(page, next, pref));
+    for (const clip of [CLIP, YT]) {
+        // Letras, whose Sem item da lista is the Tela preta or the Logo: the papel de parede
+        // that the clip covered came up whole and faded to black.
+        const live = run(wall, clip);
+        const off = applyOp(live, "video.clear", { fade: 500 }, T0 + 1);
+        for (const empty of ["black", "logo"]) {
+            const pref = row("/LyricProjection", { content_rule: { kinds: TEXT_KINDS, empty } });
+            assert.equal(exit("/LyricProjection", live, off, pref), 0, empty);
+        }
+        // Projeção: Esc took the clip and the words it covered.
+        const song = run(wall, ["content.show", { title: "Hino", slides: ["um"] }], clip);
+        assert.equal(exit("/Projection", song, applyOp(song, "clear", { fade: 500 }, T0 + 1)), 0);
+        // Under the Tela preta the clip was not seen: the black is what fades off.
+        const black = applyOp(song, "screen.set", { mode: "black" }, T0 + 1);
+        assert.equal(exit("/Projection", black, applyOp(black, "screen.set", { mode: "show", fade: 300 }, T0 + 2)), 300);
+    }
+    assert.equal(videoExitMs(run(CLIP), applyOp(run(CLIP), "video.clear", { fade: 500 }, T0 + 1)), 500, "the clip itself still fades");
+    const text = run(wall, ["content.show", { title: "Hino", slides: ["um"] }]);
+    assert.equal(exit("/Projection", text, applyOp(text, "clear", { fade: 500 }, T0 + 1)), 500, "no clip: the words fade");
+    // A preview draws the clip itself, so there the whole picture fades.
+    const alone = run(wall, ["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    assert.equal(screenExitMs(alone, applyOp(alone, "clear", { fade: 500 }, T0 + 1)), 500);
+    assert.match(src("components/screen/ScreenRenderer.jsx"), /useExitGhost\(state, state\?\.rev, preview \? screenExitMs : pageExitMs,/);
+});
+
+test("the Palco and the Pastor draw no clip over their page: the words it did not cover still fade", () => {
+    const live = run(["content.show", { title: "Hino", slides: ["um"] }], CLIP);
+    const esc = applyOp(live, "clear", { fade: 500 }, T0 + 1);
+    for (const page of ["/StageView", "/PastorView"]) {
+        assert.equal(pageExitMs(noClip(prefState(page, live, null)), noClip(prefState(page, esc, null))), 500, page);
+    }
+    assert.equal(noClip(esc), esc, "no clip: the same view");
+    assert.equal(noClip(null), null);
+    // Both pages, their own drawing and the old Conteúdo choice alike, take their view from here.
+    assert.match(src("components/screen/OutputScreen.jsx"), /export function instantLyricsState\(view\) \{\r?\n {4}const state = noClip\(view\);/);
+    for (const file of ["StageView", "PastorView"]) {
+        assert.match(src(`pages/${file}.jsx`), /screenState=\{instantLyricsState\(live\)\}/, file);
+        assert.doesNotMatch(src(`pages/${file}.jsx`), /TabletVideoReceiver/, file);
+    }
+});
+
 test("the Aviso rápido goes over the clip, in the screen's look, never over a cover (DEZ-097)", () => {
     const live = run(CLIP, ["alert.show", { message: "Carro com farol aceso" }, T0 + 100]);
     const at = (page, st, pref = null) => { const s = prefState(page, st, pref); return clipAlert(s, s.video); };
@@ -108,7 +153,7 @@ test("the clip rides in each page's view, so the Multiview and the cards draw it
     assert.match(renderer, /\{preview && state\.video && /);
     // A song's clip goes on air with its still; a slide of the air in the
     // Prévia is that slide, never the clip over it.
-    assert.match(src("components/console/useConsole.js"), /"video\.show", \{[^}]*poster: stillOf\(stage\.video\)/);
+    assert.match(src("lib/console/sendChain.js"), /"video\.show", args: \{[^}]*poster: stillOf\(stage\.video\)/);
     assert.match(src("components/console/CenterPanel.jsx"), /applyOp\(\{ \.\.\.cur, locked: false, video: null \}, "content\.goTo"/);
     // The clip covers a drawing of the screen's own whole, as on the page.
     for (const file of ["components/console/MultiView.jsx", "components/console/settings/OutputPreview.jsx"]) assert.match(src(file), /clipOver\(/, file);

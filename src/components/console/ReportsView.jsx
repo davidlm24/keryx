@@ -77,7 +77,7 @@ export default function ReportsView({ c, onClose, escRef }) {
         <div className="col center rp">
             <Panel noHead bodyStyle={{ overflow: "auto" }}>
                 {/* What the page shows, at its top (Rodada O, O7). */}
-                <div className="rp-bar">
+                <div className="rp-top">
                     <Seg small value={period} onChange={setPeriod} options={PERIODS} label="Período" />
                     <Field value={q} onChange={setQ} placeholder="Música, artista ou culto" style={{ flex: "0 1 240px", minWidth: 150 }} />
                 </div>

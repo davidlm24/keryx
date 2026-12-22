@@ -63,6 +63,21 @@ test("live edit keeps the position where it can", () => {
     assert.equal(s.content.title, song.title, "fields not sent stay");
 });
 
+test("a slide move made for the item before never lands on the new one (DEZ-412)", () => {
+    const at = (s, op, args) => applyOp(s, op, args, T0 + 300);
+    const a = applyOp(emptyState(T0), "content.show", { title: "A", slides: ["1", "2", "3"] }, T0 - 5000);
+    const of = a.content.startedAt;
+    assert.equal(at(a, "content.next", { of }).content.index, 1, "the item it was made for");
+    const url = "keryx-media://b.mp3";
+    let b = applyOp(a, "audio.show", { kind: "audio", url }, T0);
+    b = applyOp(b, "content.show", { title: "B", slides: [{ text: "1", start: 18 }, { text: "2", start: 30 }], follow: { source: "audio", url } }, T0);
+    assert.equal(b.content.intro, true);
+    for (const [op, args] of [["content.next", { of }], ["content.prev", { of }], ["content.goTo", { index: 1, of }], ["content.goTo", { index: 1, auto: true, of }]]) assert.equal(at(b, op, args), b, op);
+    // Made for B, or by a page that does not say: as always.
+    assert.equal(at(b, "content.next", { of: b.content.startedAt }).content.intro, undefined);
+    assert.equal(at(b, "content.goTo", { index: 1 }).content.index, 1);
+});
+
 test("layer priority on the main projector, and new content takes down what hid it", () => {
     let s = run([["content.show", song]]);
     assert.equal(mainLayer(s), "content");
@@ -213,6 +228,8 @@ test("sessions and the position in the rundown", () => {
     assert.equal(s.session.itemId, "it3");
     assert.equal(s.session.itemIndex, 2);
     assert.equal(s.session.itemAt, T0 + 1);
+    // The culto the item is of (DEZ-268): the session outlives the first one.
+    assert.equal(applyOp(s, "session.item", { itemId: "x1", index: 0, serviceId: "svc2" }, T0 + 2).session.serviceId, "svc2");
     s = applyOp(s, "session.end", {}, T0);
     assert.equal(s.session, null);
     assert.equal(applyOp(s, "session.end", {}, T0), s);
@@ -446,6 +463,16 @@ test("Travar telas is for the session: a restart comes back unlocked", () => {
     const s = run([["content.show", song], ["screens.lock", { locked: true }]]);
     assert.equal(emptyState(T0).locked, false);
     assert.equal(restoreState(JSON.parse(JSON.stringify(s)), T0 + 9).locked, false);
+});
+
+test("a normal start keeps the item of the Setlist, not since when nor its position (DEZ-002); a crash keeps all", () => {
+    const s = JSON.parse(JSON.stringify(run([["session.start", { serviceId: "svc1" }, T0], ["session.item", { itemId: "it3", index: 2 }, T0 + 1]])));
+    const back = restoreState(s, T0 + 9).session;
+    assert.deepEqual([back.serviceId, back.itemId, back.itemIndex, back.itemAt], ["svc1", "it3", null, null]);
+    const crash = restoreState(s, T0 + 9, { afterCrash: true }).session;
+    assert.deepEqual([crash.itemIndex, crash.itemAt], [2, T0 + 1]);
+    assert.equal(restoreState({ ...s, session: null }, T0 + 9).session, null);
+    assert.equal(restoreState({ ...s, session: "x" }, T0 + 9).session, null);
 });
 
 test("after a crash the screens come back as the audience saw them, sound still paused", () => {
@@ -1137,6 +1164,39 @@ test("saving the song on air keeps the follow running; a restart pauses it", () 
     const back = restoreState(JSON.parse(JSON.stringify(s)), T0 + 99 * S);
     assert.equal(back.content.follow.paused, true);
     assert.equal(back.content.follow.clock.paused, true);
+});
+
+// DEZ-331: with a video (or the page's own Timer de discussão) over the
+// question, → revealed the covered answer, and the class found it already lit.
+test("Escola bíblica: a question under a video, a timer or an aviso is not walked: its answer is never given unseen", () => {
+    const quiz = { kind: "choice", options: ["Moisés", "Noé"], correct: 1 };
+    const content = ["content.show", { kind: "text", slides: [{ text: "Quem construiu a arca?", activity: quiz }, { text: "Quem abriu o mar?", activity: quiz }, { text: "Fim" }] }];
+    const over = {
+        media: ["media.show", { kind: "video", url: "http://x/a.mp4" }],
+        tool: ["tool.show", { mode: "timer", durationMs: 60000 }],
+        communication: ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }],
+    };
+    for (const [layer, show] of Object.entries(over)) {
+        const covered = run([content, show]);
+        assert.equal(mainLayer(covered), layer);
+        for (const op of ["content.next", "content.prev", "content.reveal"]) {
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under ${layer}`);
+        }
+        // A step made for the item before it is no step here at all: nothing
+        // moves and nothing is said (`of`, DEZ-412), covered or not.
+        for (const op of ["content.next", "content.prev"]) assert.equal(applyOp(covered, op, { of: covered.content.startedAt - 1 }, T0 + 1), covered, `${op} of another item`);
+        // Already revealed: the next question does not come in unseen either.
+        const lit = run([content, ["content.reveal", {}], show]);
+        assert.throws(() => applyOp(lit, "content.next", {}, T0 + 1), (e) => e.status === 409);
+        // A plain slide (a song's, a passage's) moves under it as always, and
+        // a click on a slide still goes there.
+        const plain = run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], show]);
+        assert.equal(applyOp(plain, "content.next", {}, T0 + 1).content.index, 1, layer);
+        assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1, layer);
+    }
+    // Tela preta and Logo only cover: the operator prepares behind them.
+    const black = run([content, ["screen.set", { mode: "black" }]]);
+    assert.equal(revealStep(applyOp(black, "content.next", {}, T0 + 1).content), 1);
 });
 
 test("Escola bíblica: a slide's activity is revealed without changing slide; → walks it, ← hides it again", () => {

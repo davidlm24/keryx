@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
 import { remoteCall } from "@/lib/console/remoteClient";
-import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
+import { BIBLE_SECTIONS, bibleArgs, bibleOnAir, biblePlanArgs, bibleVersions, bookOf, canRun, chapterArgs, clearBibleSelection, coverOf, fieldBook, fieldRef, refLabel, tapVerse, verseRows } from "@/lib/network/remoteView";
+import { stillAdded } from "@/lib/network/remoteTabs";
 import { Cmd, SendBar, Sheet } from "./parts";
 
 // Bíblia (owner 2026-10-28, M4 = A): the chapter's text takes the screen,
@@ -11,7 +12,8 @@ import { Cmd, SendBar, Sheet } from "./parts";
 // typed as on the console, "jo 3 16", or the books → chapters grid). The
 // chapter is asked once (`bibleFind` with whole); an older console answers
 // with the prose only, and the verses are then picked by number. "Enviar
-// Salmos 23:1-3 · ARC" sends what is marked (nothing marked: the chapter);
+// Salmos 23:1-3 · ARC" sends what is marked (nothing marked: the chapter),
+// once the chapter came (the computer then sends it at once);
 // "+ Setlist" beside it (a console with the `plan` cap) only with verses.
 // readOnly (the Equipe, Rodada Q PR4): the text to read, nothing to mark or
 // send — the Equipe never touches the air.
@@ -62,12 +64,15 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const open = (r) => { jump.current = r.verseStart ?? null; setRef(r); setSheet(null); };
     const book = ref ? bookOf(ref.book) : null;
     const label = ref ? refLabel(ref) : "";
+    const passage = `${label}|${version}`;
+    useEffect(() => { setAdded((a) => stillAdded(a, passage)); }, [added, passage]);
     const sendVersion = found?.ok ? found.version || shownVersion : shownVersion;
     const plan = !readOnly && caps.has("plan") ? biblePlanArgs(ref, version) : null;
     const rows = found?.ok ? verseRows(found.verses, ref) : [];
     const marked = ref?.verseStart != null;
     // N7: this chapter on air, a tap goes to that verse's slide.
     const air = readOnly ? null : bibleOnAir(live?.content, ref);
+    const cover = air && coverOf(live);
     const canGoto = canRun(caps, "goto");
     const tap = (n) => {
         if (readOnly) return;
@@ -92,6 +97,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
     const sending = !readOnly && ref?.chapter && (marked || !air);
     return (
         <div className="rm-main is-split">
+            <span className="rm-sr" role="status">{plan && added === passage ? "Na setlist" : ""}</span>{/* first: the list is the last child (remote.css) */}
             {bar}
             <div className="rm-scroll rm-btext" ref={scroller}>
                 {!ref?.chapter && (
@@ -106,7 +112,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                 {ref?.chapter && (
                     <div className="rm-pttl">
                         <b>{book ? `${book.name} ${ref.chapter}` : label}</b>
-                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${(ref.verses || `${ref.verseStart}-${ref.verseEnd}`).replace(/-/g, "–")}`} · ${sendVersion}` : air ? `No ar · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
+                        <small>{readOnly || !rows.length ? sendVersion : marked ? `${ref.verseStart === ref.verseEnd ? `versículo ${ref.verseStart}` : `versículos ${(ref.verses || `${ref.verseStart}-${ref.verseEnd}`).replace(/-/g, "–")}`} · ${sendVersion}` : air ? `${cover ? `${cover} nas telas` : "No ar"} · toque num versículo para passar · ${sendVersion}` : `Toque para marcar · ${sendVersion}`}</small>
                     </div>
                 )}
                 {ref?.chapter && finding && !found && <p className="rm-hint">Buscando no computador…</p>}
@@ -116,7 +122,7 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
                         {rows.map((v) => readOnly
                             ? <p key={v.n} className="rm-vrow" data-v={v.n}><span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span></p>
                             : (
-                                <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
+                                <button key={v.n} type="button" data-v={v.n} className={`rm-vrow ${v.mark ? `is-${v.mark}` : ""} ${!marked && air?.stateOf(v.n) ? `is-on-${air.stateOf(v.n)}` : ""} ${cover ? "is-covered" : ""}`} aria-pressed={Boolean(v.mark)} onClick={() => tap(v.n)}>
                                     <span className="rm-vn">{v.n}</span><span className="rm-vt">{v.text}</span>
                                 </button>
                             ))}
@@ -146,10 +152,10 @@ export default function BibleTab({ live = null, state, caps, c, readOnly = false
             {sending && (
                 <SendBar active={active}>
                             <div className="rm-sendrow">
-                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={found ? !found.ok : false} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
-                                {plan && (added === `${label}|${version}`
-                                    ? <span className="rm-b is-plan is-added" role="status"><Icon name="check" size={18} />Na setlist</span>
-                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={found ? !found.ok : false} label={`Adicionar ${label} à setlist`} then={() => setAdded(`${label}|${version}`)}><Icon name="plus" size={18} />Setlist</Cmd>)}
+                                <Cmd c={c} k="bibleSend" action="bibleSend" args={bibleArgs(ref, version)} className="is-go" disabled={!found?.ok} then={() => setRef(clearBibleSelection)}>Enviar {label} · {sendVersion}</Cmd>
+                                {plan && (added === passage
+                                    ? <span className="rm-b is-plan is-added"><Icon name="check" size={18} />Na setlist</span>
+                                    : <Cmd c={c} k="setlistAdd" action="setlist.add" args={plan} className="is-plan" disabled={!found?.ok} label={`Adicionar ${label} à setlist`} then={() => setAdded(passage)}><Icon name="plus" size={18} />Setlist</Cmd>)}
                                 {marked && <button type="button" className="rm-b rm-unpick" onClick={() => setRef(clearBibleSelection)} aria-label="Desmarcar os versículos"><Icon name="x" size={18} /></button>}
                             </div>
                 </SendBar>

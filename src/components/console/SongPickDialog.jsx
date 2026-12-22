@@ -11,7 +11,7 @@ export default function SongPickDialog({ media, songs, onPick, onClose, heading 
     const [q, setQ] = useState("");
     const boxRef = useRef(null);
     const inputRef = useRef(null);
-    useDialogFocus(boxRef, true);
+    useDialogFocus(boxRef, true, { onEsc: onClose });
     const { using, others } = songPick(media, songs, q);
     const first = using[0] || others[0] || null;
     const row = (s) => <Row key={s.id} single icon="music" title={s.title || "Sem título"} meta={songMediaNote(s, media) || s.artist || undefined} onClick={() => onPick(s)} />;

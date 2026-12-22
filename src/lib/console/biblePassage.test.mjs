@@ -28,6 +28,23 @@ test("a reference is read with the 2ª versão, or without it when that one cann
     for (const second of ["", "ACF", "KJA", "NVI"]) assert.equal((await readReference(ROMANS, { wanted: "ACF", second }, read)).pair, null, second);
 });
 
+test("the two editions are read at once, and a phone does not wait for a slow 2ª versão (DEZ-021)", async () => {
+    const asked = [];
+    let answer = {};
+    const slow = (wanted) => { asked.push(wanted); return new Promise((r) => { answer[wanted] = () => r({ verses: VERSES, version: wanted, fellBack: null }); }); };
+    const both = readReference(ROMANS, { wanted: "ACF", second: "ARA" }, slow);
+    assert.deepEqual(asked.sort(), ["ACF", "ARA"], "neither waits for the other");
+    answer.ACF(); answer.ARA();
+    assert.equal((await both).pair.version, "ARA");
+    // The 2ª never comes: the passage goes alone after pairMs.
+    const phone = readReference(ROMANS, { wanted: "ACF", second: "ARA", pairMs: 5 }, slow);
+    answer.ACF();
+    const got = await phone;
+    assert.deepEqual([got.version, got.pair], ["ACF", null]);
+    // One edition that fails is the whole failure; the other's never is.
+    await assert.rejects(readReference(ROMANS, { wanted: "KJA", second: "ACF", pairMs: 5 }, read), /não abriu/);
+});
+
 test("the passage follows Versículos por slide, the 2ª versão and the theme's measure (DEZ-201)", () => {
     const asked = [];
     const fitFor = (kind, pair) => { asked.push([kind, pair]); return null; };

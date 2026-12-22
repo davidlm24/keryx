@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { dblSends } from "./dblSend";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
@@ -152,6 +152,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     };
     // Turmas and materials are Rows: their keys come from the list around
     // them, by the focused row's data-row ("class:<id>", "material:<id>").
+    const matList = useRef(null);
     const listKeys = (e) => {
         const [kind, id] = String(e.target.dataset?.row || "").split(":");
         const k = kind === "class" && classes.find((x) => x.id === id);
@@ -165,7 +166,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // C fase c): "Novo material" and Editar push it, "← Escola bíblica"
     // comes back here, and its unsaved guard asks there.
     const prepare = (m) => c.setPrev(stageFromMaterial(m));
-    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } c.setPrev(st); onSend(st); };
+    const send = (m) => { const st = stageFromMaterial(m); if (st.missing) { c.say(`"${m.title}" não tem arquivo: edite o material.`); return; } onSend(st); };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window"):
     // nothing to guard here, it just leaves. Every other key is the
@@ -180,9 +181,12 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const madeAt = useMemo(() => Date.now(), [prev]); // eslint-disable-line react-hooks/exhaustive-deps
     const pdoc = useMemo(() => previewDoc(prev, cur, madeAt, stamp), [prev, cur, madeAt, stamp]);
     const airId = liveStageId(cur);
-    const stateOf = (m) => (airId === `material:${m.id}` || (cur?.media?.id === m.id && !cur?.content) ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    const stateOf = (m) => (airId === `material:${m.id}` || airId === `media:${m.id}` ? "is-air" : prev?.id === `material:${m.id}` ? "is-prev" : "");
+    // Under a video, a timer or an aviso the question is not what the class
+    // sees: nothing here says it is on air, nor walks it (DEZ-331).
+    const onScreens = cur?.content && !cur.tool && !cur.communication && !cur.media ? cur.content : null;
     // Revelar: the activity of the slide on air, a step at a time.
-    const airSlide = cur?.content ? currentSlide(cur.content) : null;
+    const airSlide = onScreens ? currentSlide(onScreens) : null;
     const reveal = revealAction(airSlide?.activity, revealStep(cur?.content), activitySteps(airSlide));
     const doReveal = () => {
         if (locked) { c.say(LOCKED_SAY); return; }
@@ -192,13 +196,13 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     // the Prévia (a material of one slide has no list). A click goes to that
     // question on air, or picks where the Prévia starts (a double click
     // sends it from there).
-    const airMaterial = cur?.content?.ref?.materialId ? cur.content : null;
+    const airMaterial = onScreens?.ref?.materialId ? onScreens : null;
     const list = airMaterial?.slides.length > 1
         ? { air: true, title: airMaterial.title, slides: airMaterial.slides, index: airMaterial.index, type: materials.find((m) => m.id === airMaterial.ref.materialId)?.type }
         : prev?.lesson && prev.slides?.length > 1 ? { air: false, title: prev.title, slides: prev.slides, index: prev.index, type: materials.find((m) => `material:${m.id}` === prev.id)?.type } : null;
     const listName = { quiz: "Perguntas", truefalse: "Afirmações", blanks: "Frases", memorize: "Versículos", discussion: "Perguntas" }[list?.type] || "Slides";
     const pickSlide = (i) => (list.air ? c.goTo(i) : c.setPrev(stageAt(prev, i)));
-    const sendSlide = (i) => { if (list.air) { c.goTo(i); return; } const st = stageAt(prev, i); c.setPrev(st); onSend(st); };
+    const sendSlide = (i) => { if (list.air) { c.goTo(i); return; } onSend(stageAt(prev, i)); };
 
     return (
         <>
@@ -254,7 +258,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                         <SelBar count={picked.length} total={listedIds.length} onAll={ms.all} onClear={ms.clear}>
                             <Btn small onClick={() => removeMany()} title="Excluir os materiais marcados · Delete">Excluir…</Btn>
                         </SelBar>
-                        <div className={`sv-scroll ${ms.picking ? "is-picking" : ""}`} onKeyDown={(e) => { if (!ms.keyDown(e)) listKeys(e); }}>
+                        <div ref={matList} className={`sv-scroll ${ms.picking ? "is-picking" : ""}`} onKeyDown={ms.keysFor(matList, (e) => { const took = ms.keyDown(e, { onDelete: () => removeMany() }); if (!took) listKeys(e); return took; })}>
                             {!shown.length && <Empty icon="book" title="Nenhum material">Use + para criar slides, um quiz, um texto, um vídeo ou uma imagem para a lição.</Empty>}
                             {lessons.map(([lesson, list]) => (
                                 <React.Fragment key={lesson}>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isConsoleSetlist, cultosOf, consoleSetlistOf, consoleSetlistRow, visibleService, mergePlan, mergedOrders, copyItems, setlistTitle } from "./consoleSetlist.js";
+import { isConsoleSetlist, cultosOf, consoleSetlistOf, consoleSetlistRow, visibleService, mergePlan, mergedOrders, copyItems, setlistTitle, clearsActive } from "./consoleSetlist.js";
 
 const shared = (id, created) => ({ id, title: "Setlist", service_type: "console", created_date: created });
 const culto = (id, title = "Culto de 27/10") => ({ id, title, service_type: "culto", date: "2026-10-27" });
@@ -63,4 +63,14 @@ test("the panel's title: the culto while one is active", () => {
     assert.equal(setlistTitle({ service: shared("s"), active: false }), "Setlist");
     assert.equal(setlistTitle({ service: null, active: false }), "Setlist");
     assert.equal(setlistTitle({ service: { id: "c", title: "" }, active: true }), "Culto sem nome");
+});
+
+// DEZ-402: "Encerrar o culto?" stood open here while another computer
+// activated the next one; answering it sent every console back to the Setlist.
+test("ending or deleting a culto only clears the church's pointer while it still points at it", () => {
+    assert.equal(clearsActive("manha", "manha"), true);
+    assert.equal(clearsActive("manha", "noite"), false, "another computer activated the night's meanwhile");
+    assert.equal(clearsActive("manha", ""), false, "already back on the Setlist");
+    assert.equal(clearsActive("", ""), false);
+    assert.equal(clearsActive(undefined, undefined), false);
 });

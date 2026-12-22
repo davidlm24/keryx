@@ -98,9 +98,11 @@ export const pastEnd = (e, now) => !e.item.playback.paused && livePosition(e.ite
 // the file plays starts again (audit DEZ-273: moved behind the playhead it
 // took the video off the screens). A row that disappears keeps the end it
 // had; an end taken off lets the file play on. Its first look (the page has
-// just opened) also takes an end crossed while no console was there.
-export function createEndWatch() {
-    let first = true;
+// just opened) also takes an end crossed while no console was there; not with
+// `opening` false, a watch that takes over from another one (airWatch.js):
+// what that one let play on plays on.
+export function createEndWatch({ opening = true } = {}) {
+    let first = opening;
     let known = new Map();
     let armed = new Set();
     let done = new Set();

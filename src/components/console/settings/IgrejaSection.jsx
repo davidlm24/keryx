@@ -8,6 +8,7 @@ import { FormRow } from "./parts";
 const CORNERS = [["bottom-right", "Baixo dir."], ["bottom-left", "Baixo esq."], ["top-right", "Alto dir."], ["top-left", "Alto esq."]];
 // The width each size draws (% of the screen), where the slider starts.
 const WIDTH_OF = { small: 5, medium: 8, large: 12 };
+const LOGO_LATER = "Salvo. As telas mudam ao sair do treino.";
 
 // Igreja: the name, the city and the logo (the corner of the screens, the
 // idle screen and Mostrar logo). On the local profile (User).
@@ -49,8 +50,12 @@ export default function IgrejaSection({ c }) {
     // (not while they are locked: then at the next change).
     const setLogo = async (patch, op) => {
         if (!(await save(patch))) return;
+        // In the modo treino the church's screens take it on leaving
+        // (useConsole stopTraining, DEZ-179): the practice shows it now; a
+        // detached window (c.held) shows the real air, so nothing there.
+        if (c.held || (c.training && c.locked)) { c.say(LOGO_LATER); return; }
         if (c.locked) { c.say("Salvo. As telas estão travadas: o logo muda quando destravar e mudar de novo."); return; }
-        c.liveOp("logo.set", op).then(() => c.say("Logo das telas atualizado."), () => {});
+        c.liveOp("logo.set", op).then(() => c.say(c.training ? LOGO_LATER : "Logo das telas atualizado."), () => {});
     };
     // The free width: the slider moves a local value and saves once, when the
     // hand lets go (a save and a toast per step would flood both).

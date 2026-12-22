@@ -113,6 +113,11 @@ export function stepSlot(from, dir, n) {
 // The step a key press on a focused row asks for: Alt+↑ -1, Alt+↓ +1, else 0.
 export const stepKey = (e) => (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? ({ ArrowUp: -1, ArrowDown: 1 }[e.key] || 0) : 0);
 
+// What a row's Subir / Descer names: the key, only when the menu was opened
+// from the keyboard — the row then has the focus back and Alt+↑ / Alt+↓ move
+// it. After a mouse click no row is focused and they do nothing (UX-017).
+export const stepHint = (dir, fromKeyboard) => (fromKeyboard ? (dir < 0 ? "Alt+↑" : "Alt+↓") : undefined);
+
 // Dragging several marked rows at once (owner 2026-10-21, Rodada O2 = A).
 // The marked rows stay where they were, dimmed, and the slot opens where
 // they all land, as tall as the group: the maths are those of a drop from

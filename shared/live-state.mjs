@@ -555,6 +555,12 @@ const need = (layer, label) => {
     return layer;
 };
 
+// A question under a video, a timer or an aviso is not walked: its answer
+// would be given unseen (DEZ-331). Tela preta and Logo only cover.
+const walkable = (s) => {
+    if ((s.tool || s.communication || s.media) && activitySteps(currentSlide(s.content))) throw new LiveError("A pergunta está coberta por outro item.", 409);
+};
+
 // The volume a new item starts at: 1, or the sender's (`muted`: 0).
 const startVolume = (a) => (a.muted === true ? 0 : a.volume === undefined || a.volume === null ? 1 : ranged(a.volume, [0, 1], "Volume"));
 
@@ -571,6 +577,7 @@ function soundTransition(value) {
     return { mode, ms: mode === "fade" ? Math.round(ranged(value.ms ?? 500, SOUND_FADE_MS, "Duração da transição")) : 0 };
 }
 
+const late = (content, of) => of && of !== content.startedAt;
 // An exit op's `fade` (ms) as live.fade; none, 0 or false: a cut (null).
 const exitFade = (value, now) => (value === undefined || value === null || value === false || value === 0 ? null : { ms: Math.round(ranged(value, EXIT_FADE_MS, "Transição")), at: now });
 
@@ -750,10 +757,11 @@ const OPS = {
     }),
     "session.end": (s) => (s.session ? { session: null } : null),
     // Where the service is in its rundown (ServiceItem id and position);
-    // starts a session when none is running.
-    "session.item": (s, { itemId, index }, now) => ({
+    // starts a session when none is running. `serviceId`: the culto it is of.
+    "session.item": (s, { itemId, index, serviceId }, now) => ({
         session: {
             ...(s.session || { id: globalThis.crypto.randomUUID(), serviceId: null, startedAt: now }),
+            ...(serviceId ? { serviceId: text(serviceId, "Culto", { max: 200 }) } : {}),
             itemId: text(itemId, "Item do culto", { max: 200 }) || null,
             itemIndex: index === undefined || index === null ? null : Math.trunc(count(index, "Posição no roteiro")),
             itemAt: now,
@@ -849,8 +857,11 @@ const OPS = {
     // follows from the new place (owner 2026-10-15, "continua seguindo").
     // `intro` (auto only): back to the introduction, slide 1 not shown yet
     // (the player sought before the first mark); any other move ends it.
-    "content.goTo": (s, { index, auto, intro }, now) => {
+    // `of` (goTo, next, prev): the startedAt of the item the sender was
+    // looking at; another one on air by now, nothing moves (DEZ-412).
+    "content.goTo": (s, { index, auto, intro, of }, now) => {
         const was = need(s.content, "projetado");
+        if (late(was, of)) return null;
         const i = clampIndex(index, was.slides.length);
         const wantIntro = Boolean(auto && intro) && i === 0 && was.introMode !== "slide";
         if (i === was.index && Boolean(was.intro) === wantIntro) return null;
@@ -900,12 +911,14 @@ const OPS = {
     },
     // Revelar (Escola bíblica): the activity of slide `index` (the one on air
     // by default) one step on (`by` 1, the default), back (-1) or to `step`;
-    // the slide stays. Like moving the slide, refused while locked.
+    // the slide stays. Like moving the slide, refused while locked — and with
+    // a video, a timer or an aviso over it (`walkable`).
     "content.reveal": (s, { index, step, by }, now) => {
         const current = need(s.content, "projetado");
         const i = index === undefined || index === null ? current.index : clampIndex(index, current.slides.length);
         const max = activitySteps(current.slides[i]);
         if (!max) throw new LiveError("Este slide não tem nada para revelar.", 409);
+        walkable(s);
         const at = revealStep(current, i);
         const to = step !== undefined && step !== null ? Math.trunc(count(step, "Passo")) : at + Math.trunc(Number(by ?? 1) || 0);
         const next = Math.max(0, Math.min(max, to));
@@ -914,16 +927,19 @@ const OPS = {
     // → and ← (keys, the outputs, the controle remoto): a slide with an
     // activity is walked a step at a time before moving on (→ reveals the
     // answer, then goes to the next question; ← hides it again first).
-    "content.next": (s, _a, now) => {
+    "content.next": (s, { of }, now) => {
         const current = need(s.content, "projetado");
+        if (late(current, of)) return null;
         // In the introduction: the first slide comes in (its mark, for a media).
         if (current.intro) return OPS["content.goTo"](s, { index: current.index }, now);
+        walkable(s);
         if (revealStep(current) < activitySteps(currentSlide(current))) return OPS["content.reveal"](s, { by: 1 }, now);
         return OPS["content.goTo"](s, { index: current.index + 1 }, now);
     },
-    "content.prev": (s, _a, now) => {
+    "content.prev": (s, { of }, now) => {
         const current = need(s.content, "projetado");
-        if (current.intro) return null;
+        if (current.intro || late(current, of)) return null;
+        walkable(s);
         if (revealStep(current) > 0) return OPS["content.reveal"](s, { by: -1 }, now);
         return OPS["content.goTo"](s, { index: current.index - 1 }, now);
     },
@@ -1299,7 +1315,9 @@ export function restoreState(saved, now = Date.now(), { afterCrash = false } = {
         rev: saved.rev,
         screen: afterCrash && SCREEN_MODES.includes(saved.screen) ? saved.screen : "black",
         locked: afterCrash && saved.locked === true,
-        session: layer(saved.session),
+        // The item of the Setlist is kept; since when and its position, only after
+        // a crash (the Setlist automática counts durations from it: DEZ-002).
+        session: isPlainObject(saved.session) ? { ...saved.session, ...(afterCrash ? {} : { itemAt: null, itemIndex: null }) } : null,
         background: layer(saved.background),
         content: restoredContent(layer(saved.content), now),
         media: paused(layer(saved.media)),

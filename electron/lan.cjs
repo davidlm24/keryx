@@ -402,9 +402,16 @@ input{width:100%;box-sizing:border-box;padding:14px;font-size:28px;text-align:ce
 button{width:100%;margin-top:12px;padding:14px;font-size:17px;border:0;border-radius:8px;background:#c19959;color:#20180c;font-weight:600;cursor:pointer}button:hover{background:#d0a968}button:active{background:#a47d43}
 .err{color:#ffc24d;background:#f5a5241a;border-radius:8px;padding:10px 12px;margin:14px 0 0}${css}</style></head><body><main>${body}</main></body></html>`;
 
-const pinPage = (next, error) => page("KERYX", `<h1>KERYX</h1><p>Digite o PIN desta tela</p>
+// A refused PIN or code, for a screen reader too (DEZ-223): said first in the
+// title, which is read as the page loads (a role="alert" already there is
+// not), and tied to the field, which has the focus.
+const titled = (error) => (error ? `${error} · KERYX` : "KERYX");
+const refused = (error) => (error ? ' aria-invalid="true" aria-describedby="err"' : "");
+const refusal = (error) => (error ? `<p id="err" class="err">${error}</p>` : "");
+
+const pinPage = (next, error) => page(titled(error), `<h1>KERYX</h1><p>Digite o PIN desta tela</p>
 <form method="post" action="/lan/pin"><input type="hidden" name="next" value="${next.replace(/[&"<>]/g, "")}">
-<input name="pin" inputmode="numeric" autocomplete="off" autofocus aria-label="PIN"><button type="submit">Entrar</button></form>${error ? `<p class="err">${error}</p>` : ""}`);
+<input name="pin" inputmode="numeric" autocomplete="off" autofocus aria-label="PIN"${refused(error)}><button type="submit">Entrar</button></form>${refusal(error)}`);
 
 // The phone's sign-in, "KERYX no celular" (owner 2026-10-27, A · uma tela):
 // Controle | Equipe over the code field, only the doors that are on, and the
@@ -428,13 +435,13 @@ ${doors.map(({ role }) => `#r-${role}:checked~.seg [for=r-${role}]{background:#2
 const codePage = ({ on = {}, role = null, error = "" } = {}) => {
     const doors = DOORS.filter((d) => on[d.role]);
     const start = doors.length === 1 ? doors[0].role : doors.some((d) => d.role === role) ? role : null;
-    return page("KERYX", `<h1>KERYX no celular</h1>${doors.length > 1 ? "<p>Como você vai usar?</p>" : ""}
+    return page(titled(error), `<h1>KERYX no celular</h1>${doors.length > 1 ? "<p>Como você vai usar?</p>" : ""}
 <form method="post" action="/lan/remote-code">
 ${doors.map((d, i) => `<input class="r" type="radio" name="role" value="${d.role}" id="r-${d.role}"${d.role === start ? " checked" : ""}${i ? "" : " required"}>`).join("")}
 <div class="seg">${doors.map((d) => `<label for="r-${d.role}">${d.name}</label>`).join("")}</div>
 ${doors.map((d) => `<p class="what w-${d.role}">${d.what}</p>`).join("")}
 <div class="code"><label for="code">${doors.map((d) => `<span class="l l-${d.role}">${d.code}</span>`).join("")}</label>
-<input id="code" name="code" inputmode="numeric" autocomplete="off"${start ? " autofocus" : ""}><button type="submit">Entrar</button></div></form>${error ? `<p class="err">${error}</p>` : ""}`, doorCss(doors));
+<input id="code" name="code" inputmode="numeric" autocomplete="off"${start ? " autofocus" : ""}${refused(error)}><button type="submit">Entrar</button></div></form>${refusal(error)}`, doorCss(doors));
 };
 
 // The QR's page (board 3a): the phone's name, then Conectar. No script; the

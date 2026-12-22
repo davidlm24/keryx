@@ -291,8 +291,10 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     assert.equal((await fetch(`${f.base}/api/live`)).status, 401);
     assert.equal((await fetch(`${f.base}/media/a.png`)).status, 401);
 
-    const form = await page(f.base, "/lan/pin?next=%2FStageView");
-    assert.match(await form.text(), /name="next" value="\/StageView"/);
+    const form = await (await page(f.base, "/lan/pin?next=%2FStageView")).text();
+    assert.match(form, /name="next" value="\/StageView"/);
+    assert.match(form, /<title>KERYX</, "nothing wrong yet");
+    assert.doesNotMatch(form, /aria-invalid/);
 
     const post = (pin, next = "/StageView") => fetch(`${f.base}/lan/pin`, {
         method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -301,6 +303,7 @@ test("with a PIN: pages redirect to the PIN form, APIs say 401, the right PIN se
     const wrong = await post("0000");
     assert.equal(wrong.status, 401);
     assert.equal(wrong.headers.get("set-cookie"), null);
+    saysItsError(await wrong.text(), "PIN incorreto");
 
     const right = await post("4321");
     assert.equal(right.status, 303);
@@ -523,6 +526,9 @@ test("remote: args checked by type, unknown keys dropped, v passed on", () => {
     bad({ v: 2, action: "goto", args: { index: 2000 } });
     bad({ v: 2, action: "goto", args: { index: "3" } });
     assert.deepEqual(ok({ v: 2, action: "goto", args: { index: 3 } }).args, { index: 3 });
+    // The item the slide was tapped for (its startedAt), DEZ-412.
+    assert.deepEqual(ok({ v: 2, action: "goto", args: { index: 3, of: 1797000000000 } }).args, { index: 3, of: 1797000000000 });
+    assert.deepEqual(ok({ v: 2, action: "next", args: { of: 1797000000000 } }).args, { of: 1797000000000 });
     bad({ v: 2, action: "sendMedia", args: { kind: "song", id: "a b" } });
     assert.deepEqual(ok({ v: 2, action: "timerAdjust", args: { deltaMs: -60000 } }).args, { deltaMs: -60000 });
     bad({ v: 2, action: "timerAdjust", args: { deltaMs: -300000 } });
@@ -776,6 +782,13 @@ test("equipe: off by default; its code signs in as the team, which never touches
 
 // -- KERYX no celular (owner 2026-10-27): one page, the phone picks a side ----
 
+// A refused code is said to a screen reader too (DEZ-223): the title is read
+// when the page loads, the field is invalid and described by the message.
+const saysItsError = (html, error) => {
+    assert.match(html, new RegExp(`<title>${error}`));
+    assert.match(html, /<input [^>]*autocomplete="off"[^>]* aria-invalid="true" aria-describedby="err"/);
+    assert.match(html, new RegExp(`<p id="err" class="err">${error}`));
+};
 const postCode = (f, body, headers = {}) => fetch(`${f.base}/lan/remote-code`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body });
 
 test("celular: the side chosen only narrows; each code is checked against its own side", async (t) => {
@@ -787,7 +800,9 @@ test("celular: the side chosen only narrows; each code is checked against its ow
         const res = await postCode(f, body);
         assert.equal(res.status, 401, body);
         assert.equal(res.headers.get("set-cookie"), null, body);
-        assert.match(await res.text(), /Código incorreto/);
+        const wrong = await res.text();
+        assert.match(wrong, /Código incorreto/);
+        saysItsError(wrong, "Código incorreto");
     }
     // Each code on its own side: that role's cookie, the other's cleared, the side remembered.
     const team = await postCode(f, "role=team&code=975310");

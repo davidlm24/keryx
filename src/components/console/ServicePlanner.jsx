@@ -1,6 +1,6 @@
 import { syncedSongsForMedia } from "@/lib/console/videoSound";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { newServiceDefaults, defaultDuration, teamRole, localDate } from "@/lib/console/serviceDefaults";
+import { newServiceDefaults, itemDuration, teamRole, localDate } from "@/lib/console/serviceDefaults";
 import { getPrefs, usePrefs } from "@/hooks/useUser";
 import { useChurch } from "@/hooks/useChurch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,10 +39,11 @@ import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
 import { usePlaced } from "./Menu";
 import { useServices } from "./useConsoleData";
-import { useActiveService } from "./useActiveService";
-import { cultosOf } from "@/lib/console/consoleSetlist";
+import { useActiveService, activeNow } from "./useActiveService";
+import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
 import { insertionIndex, quickAddKind } from "@/lib/console/plannerAdd";
+import { goneItems, goneNote } from "@/lib/console/cultoFiles";
 import { PLANNER_TABS_KEY, NO_TABS, readTabs, pruneTabs, adoptTabs, openTab, closeTab, tabLabel, lastService, cultosToOpen, duplicateFields } from "@/lib/console/plannerTabs";
 
 const ADD = [
@@ -193,7 +194,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
             {bar}
             {showsPlan
                 ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
-                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (id === activeId) activate(null); close(id); }} />
+                    escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
     );
@@ -392,7 +393,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             const passage = referencePassage({ ref: r, ...got, prefs, fitFor: c.fitFor });
             if (!passage) throw new Error(`${formatReference(r)} não existe na ${got.version}.`);
             const row = await keryx.entities.BiblePassage.create(passage);
-            await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: defaultDuration("BIBLE", prefs) }, note);
+            await add({ type: "BIBLE", title: formatReference(r), contentId: row.id, duration: itemDuration("BIBLE", 0, prefs) }, note);
         } catch (err) { c.say(err?.message || "Não foi possível buscar a passagem."); }
         setBusy("");
     };
@@ -408,11 +409,14 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             ok: "Adicionar depois",
         });
     };
+    // What came in naming a song, an aviso or a file deleted since (DEZ-372):
+    // it keeps its place, and the toast says which to swap or take out.
+    const goneIn = (rows) => goneNote(goneItems(rows, { songs: data.songs, pieces: data.pieces, materials: data.materials, media: [...data.media, ...(data.backgroundMedia || [])], read: data.read }));
     const fromTemplate = async (t) => {
         const fromIt = t.items || [];
         if (!(await confirmAppend(`o modelo "${t.name}"`, fromIt.length))) return;
         setPop(null);
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, fromIt, items.length)), `Modelo "${t.name}" aplicado.${goneIn(fromIt)}`);
         // The template's look fills what the service has not chosen.
         const lookPatch = lookForService(svc, t);
         saveSvc({ ...(svc.templateId ? {} : { templateId: t.id }), ...(lookPatch || {}) });
@@ -428,7 +432,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];
         if (!source.length) { c.say(`${previous.title} não tem itens.`); return; }
         if (!(await confirmAppend(`o culto "${previous.title}"`, source.length))) return;
-        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.`);
+        await run(keryx.entities.ServiceItem.bulkCreate(itemsFor(serviceId, source, items.length)), `Setlist de "${previous.title}" copiada.${goneIn(source)}`);
     };
     // Its tab closes with it (and the console, when it was its culto, goes
     // back to its own choice).
@@ -498,7 +502,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
     const f = (key) => ({ value: form[key], onChange: (v) => setForm({ ...form, [key]: v }), onBlur: () => commit(key), onKeyDown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); } });
     const songMatches = adding === "SONG" ? data.songs.filter((s) => match(pick, s.title, s.artist)) : [];
     const pickList = !adding ? [] : adding === "SONG"
-        ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: s.duration || defaultDuration("SONG", getPrefs()) } }))
+        ? songMatches.slice(0, 30).map((s) => ({ key: s.id, icon: "music", title: s.title, meta: s.artist, row: { type: "SONG", title: s.title, contentId: s.id, duration: itemDuration("SONG", s.duration, getPrefs()) } }))
         : adding === "MATERIAL"
             ? (data.materials || []).filter((m) => match(pick.toLowerCase(), m.title, m.subject, m.class_name)).slice(0, 30).map((m) => ({ key: m.id, icon: "book", title: m.title, meta: [m.subject, m.class_name].filter(Boolean).join(" · ") || "Escola bíblica", row: { type: "MATERIAL", title: m.title, contentId: m.id, duration: 300 } }))
         : adding === "ANNOUNCEMENT"
@@ -506,8 +510,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             : MEDIA_FOR[adding]
                 ? data.media.filter((m) => MEDIA_FOR[adding].includes(m.type) && match(pick.toLowerCase(), m.title)).slice(0, 30).flatMap((m) => {
                     const songs = syncedSongsForMedia(m, data.songs);
-                    if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: song.duration || m.duration || 180 } }));
-                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: m.duration || (m.type === "video" || m.type === "audio" ? 180 : 30) } }];
+                    if (songs.length) return songs.map((song) => ({ key: m.id + ":" + song.id, icon: "music", title: song.title, meta: [m.title, song.artist].filter(Boolean).join(" · "), row: { type: "SONG", title: song.title, contentId: song.id, duration: itemDuration("SONG", song.duration || m.duration, getPrefs()) } }));
+                    return [{ key: m.id, icon: typeIcon(MEDIA_TYPE[m.type]), title: m.title, meta: typeLabel(MEDIA_TYPE[m.type]), row: { type: MEDIA_TYPE[m.type], title: m.title, contentId: m.id, duration: itemDuration(MEDIA_TYPE[m.type], m.duration, getPrefs()) } }];
                 })
                 : [];
     // One field that reads what is typed or pasted (plannerAdd.js quickAddKind).
@@ -515,7 +519,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         const k = quickAddKind(quickAdd, data.songs);
         if (k.kind === "empty") return;
         setQuickAdd("");
-        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: k.song.duration || defaultDuration("SONG", getPrefs()) });
+        if (k.kind === "song") return add({ type: "SONG", title: k.song.title, contentId: k.song.id, duration: itemDuration("SONG", k.song.duration, getPrefs()) });
         if (k.kind === "bible") return addBible(k.reference);
         if (k.kind === "timer") return add({ type: "TIMER", title: `Timer ${k.seconds % 60 ? formatDuration(k.seconds) : `${k.seconds / 60} min`}`, duration: k.seconds });
         if (k.kind === "youtube") {
@@ -652,7 +656,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                             </div>
                         </div>
                     )}
-                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
+                    <div className={`pl-list ${sort.sorting ? "is-sorting" : ""}`} {...sort.listProps} onKeyDown={ms.keysFor(sort.listProps.ref, (e) => ms.keyDown(e, { onDelete: takeOutPicked }))}>
                         {!items.length && <Empty icon="list" title="Setlist vazia">Escreva no campo acima ou use Adicionar; ou comece de um modelo ou do culto anterior.</Empty>}
                         {p.rows.map(({ item: it, at }, i) => {
                             // The rows around make room for a lit slot (useSortable,

@@ -5,7 +5,7 @@
 // the 2/4 linhas (reflowLyrics) and every import read the text through here,
 // so none of them can show a name to the congregation or count it as a line.
 // Pure, tested (songParts.test.mjs). Console only, never on an output's path.
-import { isChordToken, isChordLine, isNoteLine, stripLine, stripNote } from "./chords.js";
+import { isChordToken, isChordLine, isNoteLine, hasInlineChords, stripLine, stripNote } from "./chords.js";
 
 // A part with no lyrics (owner 2026-11-11: "um momento de ministração"): its
 // name alone between blank lines is a slide with no text — the screens show
@@ -90,6 +90,20 @@ export function readBlocks(lyrics, { bare = false } = {}) {
             else cur.rows.push(row);
         }
         out.push(cur);
+    }
+    return out;
+}
+
+// The same blocks as they were read before a name inside a stanza was one
+// (0.2.38 and older): only a name alone on a stanza's first row was, and any
+// other was a row like the sung ones, counted by 2 / 4 linhas.
+export function blocksBefore(blocks) {
+    const out = [];
+    for (const b of blocks) {
+        const alone = b.head && /^\s*\[.+?\]\s*$/.test(b.head) && !hasInlineChords(b.head);
+        if (b.inside) out[out.length - 1].rows.push(...b.notes, b.head, ...b.rows);
+        else if (b.head && !alone) out.push({ ...b, head: null, name: "", rows: [b.head, ...b.rows] });
+        else out.push({ ...b, rows: [...b.rows] });
     }
     return out;
 }

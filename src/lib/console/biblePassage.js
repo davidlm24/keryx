@@ -16,10 +16,16 @@ export function editionNote({ wanted, version, fellBack }) {
 // The chapter a reference is in, in the edition wanted (or the one readChapter
 // falls back to: `note` says it). pair: the Bíblia's 2ª versão of the chapter
 // (`second`), null when it cannot be read: one edition, never the first twice.
+// The two are read at once: from the internet each may take seconds (DEZ-021).
+// pairMs: how long the 2ª versão is waited for, from the start (the phone,
+// which gives up); past it, only one that came before the first still goes.
 // -> { version, verses, pair, note }
-export async function readReference(ref, { wanted, second = "" }, read) {
-    const { verses, version, fellBack } = await read(wanted, ref.book, ref.chapter);
-    const two = second && second !== version ? await read(second, ref.book, ref.chapter).catch(() => null) : null;
+export async function readReference(ref, { wanted, second = "", pairMs = 0 }, read) {
+    const chapter = (edition) => read(edition, ref.book, ref.chapter);
+    const other = second && second !== wanted ? chapter(second).catch(() => null) : null;
+    const late = other && pairMs ? new Promise((r) => { setTimeout(r, pairMs, null); }) : null;
+    const { verses, version, fellBack } = await chapter(wanted);
+    const two = other && second !== version ? await (late ? Promise.race([other, late]) : other) : null;
     return { version, verses, pair: two?.version === second ? { version: second, verses: two.verses } : null, note: editionNote({ wanted, version, fellBack }) };
 }
 

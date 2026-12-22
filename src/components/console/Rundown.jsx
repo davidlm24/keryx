@@ -261,7 +261,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
 
     return (
         <div className="rund-scroll">
-        <div className={`rund kx-acts-list ${sort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Setlist" {...sort.listProps} onPointerDownCapture={() => { listPointerAt.current = performance.now(); }} onKeyDown={(e) => ms.keyDown(e, { onDelete: takeOutPicked })}>
+        <div className={`rund kx-acts-list ${sort.sorting ? "is-sorting" : ""}`} role="list" aria-label="Setlist" {...sort.listProps} onPointerDownCapture={() => { listPointerAt.current = performance.now(); }} onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: takeOutPicked }))}>
             {!items.length && loaded && (
                 <Empty icon="list" title="Setlist vazia">
                     Arraste um item da Biblioteca ou use +.

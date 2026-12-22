@@ -234,7 +234,7 @@ export default function TakesList({ m, say, guard = null, onFile = null }) {
 export function JoinTakesDialog({ rows, songs = [], say, onDone, onClose }) {
     const act = useTakeActions({ say });
     const boxRef = useRef(null);
-    useDialogFocus(boxRef, true);
+    useDialogFocus(boxRef, true, { onEsc: onClose });
     // The main row at first: the one with a lyric (its marks are the ones that count), else the first marked.
     const [mainId, setMainId] = useState(() => (rows.find((r) => songs.some((s) => filesOfMedia(r).includes(s.audio_url))) || rows[0])?.id);
     const [marks, setMarks] = useState({});

@@ -16,6 +16,10 @@ export const clipOver = (state) => ({
     clip: state?.video && !covered(state) ? 1 : 0,
 });
 
+// The view of a page that draws no clip over itself (the Palco, the Pastor;
+// a video there is an element of the drawing): nothing of it is covered.
+export const noClip = (state) => (state?.video ? { ...state, video: null } : state);
+
 // The clip fading out over the page (`ghost`: useExitGhost), gone at once when
 // the console covers the screen. The rule's own black or Logo (Sem item da
 // lista) is no cover: it is what the clip fades out over.

@@ -574,10 +574,19 @@ function createOutputManager({
         });
     }
 
+    // The console's page started again (a crash, a reload): the training it
+    // held is over and it no longer knows its windows, which would stay over
+    // it on an old slide (DEZ-155). Never an output.
+    function closeTrainings() {
+        for (const win of [...trainings]) if (!win.isDestroyed()) win.destroy();
+        trainings.clear();
+    }
+
     return {
         windowOptions,
         trainingWindowOptions,
         dressTraining,
+        closeTrainings,
         track,
         identifyOutputs,
         list,

@@ -156,10 +156,6 @@ export function familyFromFileName(name) {
 // The face's weight and style from a file's name, the same words.
 export const faceFromFileName = (name) => weightOfStyle(String(name || "").replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/([a-z])(?=[A-Z])/g, "$1 "));
 
-// The themes that name a church font's family (Temas e fundos refuses to
-// delete a family while one does, listing them).
-export const themesUsingFont = (themes = [], family) => themes.filter((t) => t?.font_family === family);
-
 // "Esta fonte vem num arquivo de coleção…": the refusal for a .ttc.
 export const COLLECTION_HINT = "Esta fonte vem num arquivo de coleção (.ttc) que as telas não leem; escolha outra ou um arquivo .ttf/.otf.";
 export const TOO_BIG_HINT = "Arquivo de fonte grande demais (mais de 20 MB).";

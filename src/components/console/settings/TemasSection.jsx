@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "../Icon";
@@ -17,7 +17,8 @@ import { useLibraryPicker, ALL_KINDS } from "../library/libraryContext";
 import { usePrefs, updateUser } from "@/hooks/useUser";
 import { openEditor } from "@/lib/editorWindow";
 import { categoryList } from "@/lib/console/backgroundPrefs";
-import { fontStack, themesUsingFont } from "@/lib/fonts";
+import { fontStack } from "@/lib/fonts";
+import { fontInUseSay } from "@/lib/console/fontUse";
 import { useChurchFonts } from "../useConsoleData";
 import { useChurch } from "@/hooks/useChurch";
 import { TEMAS_SLOTS } from "../ThemeStrip";
@@ -120,6 +121,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
     // always did). Esc clears them before it leaves Configurações (escRef).
     const themeIds = useMemo(() => themes.map((t) => t.id), [themes]);
     const ms = useMultiSelect({ order: themeIds, mode: "air", register: false });
+    const listRef = useRef(null);
     const picked = pickedOf(ms.sel, themes);
     if (escRef) escRef.current = () => { if (ms.count || ms.picking) { ms.clear(); return true; } return false; };
     const click = (t, e) => { if (!ms.click(t.id, e)) edit(t.id); };
@@ -164,7 +166,7 @@ export default function TemasSection({ c, onOpenScreen, escRef = null }) {
                 </SelBar>
                 {/* The themes as small screens, as in the library (owner's request
                     2026-10-13); a click edits in the Editor de temas e layouts. */}
-                <div className={`tmg ${ms.picking ? "is-picking" : ""}`} role="list" aria-label="Temas" onKeyDown={(e) => ms.keyDown(e, { onDelete: removeMany })}>
+                <div className={`tmg ${ms.picking ? "is-picking" : ""}`} ref={listRef} role="list" aria-label="Temas" onKeyDown={ms.keysFor(listRef, (e) => ms.keyDown(e, { onDelete: removeMany }))}>
                     {themes.map((t) => (
                         <button type="button" key={t.id} role="listitem" className={`kx-t fg-tile tmg-tile ${ms.has(t.id) ? "is-marked" : ""}`} aria-label={`${themeName(t)}${ms.has(t.id) ? ", selecionado" : ""}`}
                             title={ms.picking ? `${themeName(t)} · clique marca ou desmarca` : `${themeName(t)} · clique para editar · Ctrl ou Shift + clique marca vários · botão direito: mais opções`} onClick={(e) => click(t, e)} onContextMenu={(e) => themeMenu(e, t)}>
@@ -223,15 +225,17 @@ function IdleScreen({ c, onOpenScreen }) {
 // Fontes da igreja (Rodada HF1): the families copied into the library from
 // the PC or a font file (Media rows of category font, one per face; the
 // Editor de temas' Fonte picker brings them in), each with its faces and
-// size. Excluir asks first and is refused while a theme names the family
-// (the themes are listed), so no theme is left pointing at nothing.
+// size. Excluir asks first and is refused while a theme or an aviso names
+// the family (each is listed), so none is left pointing at nothing.
 const bytesOf = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1e3))} KB` : "");
 function ChurchFonts({ c, themes }) {
     const { families } = useChurchFonts();
     const confirm = useConfirm();
     const remove = async (f) => {
-        const used = themesUsingFont(themes, f.family);
-        if (used.length) { c.say(`A fonte ${f.family} está em uso: ${used.map((t) => themeName(t)).join(", ")}. Troque a fonte desses temas antes de excluí-la.`); return; }
+        // The avisos read now: this page does not hold their list.
+        const pieces = await keryx.entities.CommunicationVideo.filter({ font_family: f.family }).catch(() => null);
+        const inUse = pieces ? fontInUseSay(f.family, { themes, pieces }) : "Não foi possível conferir os avisos que usam a fonte.";
+        if (inUse) { c.say(inUse); return; }
         if (!(await confirm(deleteQuestion("a fonte", f.family, "Os arquivos dela saem da pasta de mídia desta igreja, em todos os computadores.")))) return;
         try {
             for (const m of f.rows) await keryx.entities.Media.delete(m.id);

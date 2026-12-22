@@ -70,3 +70,27 @@ export function airSlideStale(prev, content) {
     if (prev.airAt != null && content.startedAt !== prev.airAt) return true;
     return content.index === prev.index;
 }
+
+// The Prévia after a send (audit 2026-12-21, DEZ-017 and DEZ-411): only what
+// was sent leaves it. An item sent straight from a list keeps the song
+// prepared next, and so does one prepared while the send was running.
+// `current`: the Prévia now; `was`: when the send was asked for; `behind`:
+// the item a "slide no ar" stands in front of, which comes back.
+export function prevAfterSend(current, { sent, was = null, behind = null }) {
+    if (!current || !sent) return current;
+    const itself = current === sent
+        || (current.id === sent.id && (current === was || (current.index || 0) === (sent.index || 0)));
+    if (!itself) return current;
+    return current.airSlide && behind && behind.id !== sent.id ? behind : null;
+}
+
+// The item behind a "slide no ar" comes back to the Prévia by itself, so the
+// Enter meant for that slide would send another song over the singing
+// (DEZ-407). `mark` = { id, at, by }: which item came back, when, and why —
+// "sent" (that slide was sent: a second Enter, a double click on Enviar ao
+// ar) or "air" (the letra automática, the phone or an arrow got there first:
+// the hand is still on its way, so longer, and one press only). A send that
+// names its item (a list, the palette) is never held.
+const HELD_MS = { sent: 800, air: 3000 };
+export const holdsRestored = (mark, stage, now) => Boolean(mark && stage && stage.id === mark.id && now - mark.at < (HELD_MS[mark.by] || 0));
+export const restoredSay = (stage) => `${stage.title || "O item"} voltou para a Prévia · Enter de novo envia.`;

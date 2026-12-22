@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
-import { airHeader, arrowLabels, canRun, nowBarInfo, onAirNow, presentRows, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
+import { airHeader, arrowLabels, canRun, coverOf, nowBarInfo, onAirNow, presentRows, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
 import { Cmd } from "./parts";
 import { FollowCard, SetlistStrip, TimerCard } from "./liveParts";
 import AirSlides from "./AirSlides";
+import { useScrollToAir } from "./useScrollToAir";
 
 // Apresentar (owner 2026-10-28, M3 = A): what is on air, big — every slide
 // of the item as a card with its whole text, one column, the one on air
@@ -18,7 +19,7 @@ import AirSlides from "./AirSlides";
 // Holyrics): with slides on air, the slide on air big on a stage, the next
 // under it, Anterior | Próximo big (the dock's arrows give way, remote.css
 // .is-presenter), "Slides" for every slide as cards, then the Setlist strip.
-export default function PresentTab({ live, state, caps, c, onLibrary }) {
+export default function PresentTab({ live, state, caps, c, onLibrary, active = true }) {
     const [all, setAll] = useState(false);
     const content = live?.content || null;
     const rows = presentRows(content);
@@ -28,9 +29,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
     const [pick, setPick] = useState(null);
     // The card on air stays in view as the slides move (from here, the
     // dock's arrows or the console).
-    useEffect(() => {
-        box.current?.querySelector(".rm-slide.is-air, .rm-item.is-air")?.scrollIntoView({ block: "center" });
-    }, [at, content?.startedAt, state?.airItemId]);
+    useScrollToAir(box, ".rm-slide.is-air, .rm-item.is-air", `${content?.startedAt}:${at}:${state?.airItemId}`, active, Boolean(state?.items?.some((i) => i.id === pick)));
 
     if (!live || !onAirNow(live)) {
         return (
@@ -39,7 +38,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                 <b>Nada no ar</b>
                 <span>O que for ao ar aparece aqui, com todos os slides para tocar.</span>
                 <div className="rm-pstack">
-                    <SetlistStrip state={state} caps={caps} c={c} />
+                    <SetlistStrip live={live} state={state} caps={caps} c={c} />
                     {canRun(caps, "library") && <button type="button" className="rm-b" onClick={onLibrary}><Icon name="media" size={20} />Abrir a Biblioteca</button>}
                 </div>
             </div>
@@ -52,6 +51,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
         const cur = rows.find((r) => r.state === "air") || rows[0];
         const next = rows.find((r) => r.state === "next") || null;
         const n = nowBarInfo(live);
+        const cover = coverOf(live);
         const label = arrowLabels(content);
         const arrows = canRun(caps, "next");
         return (
@@ -62,11 +62,11 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                         {rows.length > 1 && <small>{cur.i + 1}/{rows.length}</small>}
                     </div>
                     {all
-                        ? <AirSlides live={live} caps={caps} c={c} />
+                        ? <AirSlides live={live} caps={caps} c={c} active={active} />
                         : (
                             <>
-                                <div className="rm-stage" aria-live="polite">
-                                    <span className="rm-stage-k">{cur.label} · No ar</span>
+                                <div className={`rm-stage ${cover ? "is-covered" : ""}`} aria-live="polite">
+                                    <span className="rm-stage-k">{cur.label} · {cover ? `${cover} nas telas` : "No ar"}</span>
                                     <p className="rm-stage-t">{cur.text}</p>
                                 </div>
                                 {next && (
@@ -84,13 +84,13 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                     {arrows && (
                         <div className="rm-huge">
                             <Cmd c={c} action="prev" label="Slide anterior"><Icon name="chevron-left" size={28} />{label.prev}</Cmd>
-                            <Cmd c={c} action="next" className="is-go" label={n?.reveal ? "Revelar" : "Próximo slide"}>{n?.reveal ? "Revelar" : label.next}<Icon name="chevron-right" size={28} /></Cmd>
+                            <Cmd c={c} action="next" className="is-go" label={n?.reveal || "Próximo slide"}>{n?.reveal || label.next}<Icon name="chevron-right" size={28} /></Cmd>
                         </div>
                     )}
                     <div className="rm-pair">
                         <button type="button" className="rm-b is-sm" aria-pressed={all} onClick={() => setAll((v) => !v)}><Icon name={all ? "monitor" : "list"} size={18} />{all ? "Slide no ar" : "Slides"}</button>
                     </div>
-                    <SetlistStrip state={state} caps={caps} c={c} />
+                    <SetlistStrip live={live} state={state} caps={caps} c={c} />
                 </div>
             </div>
         );
@@ -126,7 +126,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                 {!rows.length && setlist.length > 0 && <p className="rm-hint">{picked ? "Toque de novo para desmarcar." : "Toque num item para escolher."}</p>}
             </div>
             <div className="rm-foot">
-                <SetlistStrip state={state} caps={caps} c={c} picked={picked} onSent={() => setPick(null)} />
+                <SetlistStrip live={live} state={state} caps={caps} c={c} picked={picked} onSent={() => setPick(null)} />
             </div>
         </div>
     );

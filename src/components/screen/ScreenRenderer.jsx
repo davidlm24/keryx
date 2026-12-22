@@ -25,7 +25,7 @@ const ActivityView = lazy(() => import("./ActivityView").catch(() => ({ default:
 import { useContentFit, watchFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";
-import { screenExitMs, bgOf } from "@/lib/exitFade";
+import { screenExitMs, pageExitMs, bgOf } from "@/lib/exitFade";
 import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLook.mjs";
 
 // The projected screen as a pure function of a live-state document (or a
@@ -46,13 +46,14 @@ import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLoo
 // and going, a video a new sound stopped — for as long as the live state
 // says (src/lib/exitFade.js). The screen drawn before stays on top as a
 // ghost going transparent, its video still playing as its volume comes down.
+// What a clip of the video channel covered never fades there: nobody saw it.
 // The outputs always fade (the audience sees them, whatever this computer's
 // reduced-motion setting); the console's Programa monitor fades unless the
 // operator asked for less motion; a still preview cuts.
 export default function ScreenRenderer(props) {
     const { state, logoUrl = "", preview = false, motion = false, fill = false, className = "" } = props;
     const cls = `ks ${fill ? "ks-fill" : "ks-box"} ${className}`;
-    const ghost = useExitGhost(state, state?.rev, screenExitMs, !preview || (motion && !calmComputer()));
+    const ghost = useExitGhost(state, state?.rev, preview ? screenExitMs : pageExitMs, !preview || (motion && !calmComputer()));
     const ownNow = useLiveNow(1000, props.now === undefined && countsTime(state));
     const now = props.now ?? ownNow;
     if (!state) return <div className={cls}><Idle logoUrl={logoUrl} /></div>;

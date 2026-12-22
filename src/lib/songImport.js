@@ -2,7 +2,7 @@
 // lyrics pasted or brought from the web. Pure (no React, no I/O), so node
 // --test checks it; the console's "+ › Letras" and ChordImporter use it.
 import { stripChords, hasInlineChords, isNoteLine, hasNotes, notesOnly } from "./chords.js";
-import { CHORUS_RE, isNoLyrics, sungText, readBlocks, hasParts, withoutPartRows } from "./songParts.js";
+import { CHORUS_RE, isNoLyrics, sungText, readBlocks, blocksBefore, hasParts, withoutPartRows } from "./songParts.js";
 import { generateSlides } from "../utils/songSections.js";
 import { isOpenLyrics, parseOpenLyrics } from "./songFormats/openlyrics.js";
 import { isHolyrics, parseHolyrics } from "./songFormats/holyrics.js";
@@ -269,11 +269,17 @@ export const linesLimit = (n) => { const v = Math.round(Number(n)); return Numbe
 // row after it (at a stanza's end, after its last row; alone between blank
 // lines, on the next stanza's first row), so the twin may have more rows
 // than the text; a note after a row ("… // 2x") stays on that row.
-export function slidesFromLyrics(lyrics, { lines = 0, chorded = false } = {}) {
+export function slidesFromLyrics(lyrics, opts) { return slidesOf(readBlocks(lyrics), opts); }
+
+// The slides a song saved by 0.2.38 or older has of these lyrics, its names
+// already out of the text (withoutPartRows): cut where they were cut then.
+export function slidesBefore(lyrics, opts) { return withoutPartRows({ slides: slidesOf(blocksBefore(readBlocks(lyrics)), opts) }).slides; }
+
+function slidesOf(blocks, { lines = 0, chorded = false } = {}) {
     const out = [];
     let label = "";
     let notes = [];
-    readBlocks(lyrics).forEach(({ notes: above, head, name, rows }) => {
+    blocks.forEach(({ notes: above, head, name, rows }) => {
         notes.push(...above.map((n) => n.trim()));
         if (head) label = name;
         const pairs = [];
@@ -371,12 +377,16 @@ export function insertParts(lyrics, parts = []) {
 
 // Saved slides from before the editor kept their chorded twins (chords
 // in the lyrics, none in the slides): the twins from the lyrics, when the
-// lyrics still split into exactly those slides; else the slides as saved.
+// lyrics still split into exactly those slides, today or as they were split
+// when it was saved; else the slides as saved.
 function withChordedTwins(song, saved) {
     if (saved.some((s) => s?.chorded) || !hasMarks(song.lyrics || "")) return saved;
-    const live = slidesFromLyrics(song.lyrics, { lines: linesLimit(song.lines_per_slide), chorded: true });
-    const same = live.length === saved.length && live.every((s, i) => s.text === stripChords(String(saved[i]?.text || "")));
-    return same ? saved.map((s, i) => ({ ...s, chorded: live[i].chorded })) : saved;
+    for (const split of [slidesFromLyrics, slidesBefore]) {
+        const live = split(song.lyrics, { lines: linesLimit(song.lines_per_slide), chorded: true });
+        const same = live.length === saved.length && live.every((s, i) => s.text === stripChords(String(saved[i]?.text || "")));
+        if (same) return saved.map((s, i) => ({ ...s, chorded: live[i].chorded }));
+    }
+    return saved;
 }
 
 // Lyrics with what only the musicians see: inline chords or notes.

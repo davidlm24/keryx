@@ -39,7 +39,7 @@ test("no stylesheet fetches fonts from the internet", () => {
 // The church's fonts (Rodada HF1, src/lib/fonts.js): a theme's font_family
 // is a KERYX key or a family's name; the family's faces are Media rows of
 // category font, declared by one @font-face each in every window.
-import { fontStack, isFontKey, isFontMedia, cssFamily, fontFaceCss, fontFormat, fontKind, weightOfStyle, wantedFace, findFontRow, findFontRows, fontFamilies, familyFromFileName, faceFromFileName, themesUsingFont, MAX_FONT_BYTES } from "./fonts.js";
+import { fontStack, isFontKey, isFontMedia, cssFamily, fontFaceCss, fontFormat, fontKind, weightOfStyle, wantedFace, findFontRow, findFontRows, fontFamilies, familyFromFileName, faceFromFileName, MAX_FONT_BYTES } from "./fonts.js";
 
 test("fontStack: a KERYX key gives its stack, a family name is quoted with the Geist stack behind it", () => {
     assert.equal(fontStack("sans"), FONT_MAP.sans);
@@ -138,7 +138,6 @@ test("findFontRow(s) and fontFamilies: the rows of a family, one face, the famil
     assert.equal(fams[1].missing, true);
     assert.deepEqual(fams[0].faces, ["peso 600 normal"]);
     assert.equal(fams[0].missing, false);
-    assert.deepEqual(themesUsingFont([{ id: "t1", font_family: "Alfa" }, { id: "t2", font_family: "sans" }], "Alfa").map((t) => t.id), ["t1"]);
 });
 
 test("familyFromFileName and faceFromFileName: the file's name says the family and the face", () => {

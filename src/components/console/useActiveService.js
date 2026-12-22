@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
-import { usePrefs, updateUser } from "@/hooks/useUser";
+import { usePrefs, getPrefs, updateUser } from "@/hooks/useUser";
 import { useConfirm } from "./ConfirmDialog";
-import { isConsoleSetlist } from "@/lib/console/consoleSetlist";
+import { isConsoleSetlist, clearsActive } from "@/lib/console/consoleSetlist";
 
 // The church's active culto (owner 2026-10-29, U1/U4 = A;
 // src/lib/console/consoleSetlist.js): User.active_service_id, synced, so
@@ -10,6 +10,10 @@ import { isConsoleSetlist } from "@/lib/console/consoleSetlist";
 // ending it brings them all back to the shared Setlist. The console's
 // Setlist header, the Culto menu and Planejar o culto all come here.
 // Switching only changes the list on screen: nothing leaves the air.
+
+// The pointer now, not when the question opened: another computer may have
+// moved it while it stood on screen (DEZ-402).
+export const activeNow = () => getPrefs().active_service_id || "";
 
 const named = (s) => `“${s?.title || "Culto sem nome"}”`;
 
@@ -27,7 +31,7 @@ export function useActiveService(say, ask = null) {
     // service: a culto, or null for the shared Setlist.
     const activate = useCallback(async (service) => {
         const id = service && !isConsoleSetlist(service) ? service.id : "";
-        if (id === activeId) return true;
+        if (id === activeNow()) return true;
         mine.add(id);
         try {
             await updateUser({ active_service_id: id });
@@ -38,7 +42,7 @@ export function useActiveService(say, ask = null) {
         }
         say?.(id ? `${named(service)} ativado em todos os computadores.` : "De volta à Setlist em todos os computadores.");
         return true;
-    }, [activeId, say]);
+    }, [say]);
 
     // "Encerrar o culto…" (U4 = A): marked Feito, every console back to the
     // shared Setlist. Asks first; nothing on air changes.
@@ -50,9 +54,11 @@ export function useActiveService(say, ask = null) {
             ok: "Encerrar o culto",
         });
         if (!yes) return false;
+        let back = false;
         try {
             await keryx.entities.Service.update(service.id, { status: "COMPLETED" });
-            if (service.id === activeId) {
+            back = clearsActive(service.id, activeNow());
+            if (back) {
                 mine.add("");
                 await updateUser({ active_service_id: "" });
             }
@@ -60,9 +66,9 @@ export function useActiveService(say, ask = null) {
             say?.(err?.message || "Não foi possível encerrar o culto.");
             return false;
         }
-        say?.(`${named(service)} encerrado · de volta à Setlist.`);
+        say?.(back ? `${named(service)} encerrado · de volta à Setlist.` : `${named(service)} encerrado.`);
         return true;
-    }, [activeId, confirm, say]);
+    }, [confirm, say]);
 
     return { activeId, activate, endService };
 }

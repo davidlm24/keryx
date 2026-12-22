@@ -10,6 +10,7 @@ import { NOTICE_TYPES, newNotice, noticeLabel } from "@/lib/console/notice";
 import { parseDuration, formatDuration } from "@/lib/songImport";
 import BgChip from "./library/BgChip";
 import { stageFromPiece } from "@/lib/console/stage";
+import { prevAfterNoticeSave, noticeOnAir } from "@/lib/console/mediaPreview";
 import { FontSelect } from "../editor/FontPicker";
 import { useConfirm } from "./ConfirmDialog";
 import { deleteSeveral } from "./bulkActions";
@@ -28,7 +29,8 @@ const pickFields = (row) => Object.fromEntries(FIELDS.filter((k) => row[k] !== u
 // effect, position), the logo corner, the alert chime, the background
 // (a bundled photo, a colour, an image, a video, audio, or a loop of files)
 // and a live 16:9 preview drawn by ScreenRenderer, so it is the screen.
-// Saving changes the library only; "Pôr na prévia do console" prepares it.
+// Saving changes the library and, when this aviso is the one prepared, the
+// Prévia (never the screens); "Pôr na prévia do console" prepares it.
 export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onSaved, escRef, active = true }) {
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colAviso = useWinCol("notice.ajustes", { name: "Ajustes", def: 420, min: 340, max: 720 });
@@ -45,6 +47,8 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
     // One save at a time: a held Ctrl+S or a double click created a new
     // aviso twice before the page swapped "new" for its id.
     const saving = useRef(false);
+    const now = useRef(c);
+    now.current = c;
     const fileRef = useRef(null);
     const fileKind = useRef(null);
 
@@ -83,7 +87,13 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
             const row = isNew ? await keryx.entities.CommunicationVideo.create(payload()) : await keryx.entities.CommunicationVideo.update(noticeId, payload());
             setSaved(row);
             setDraft((d) => ({ ...d, title: row.title }));
-            c.say("Aviso salvo em Painel › Avisos.");
+            // The Prévia held the old text, and Enter projected it (DEZ-373);
+            // the screens keep it until it is sent again (a new send would
+            // start its count over), said so.
+            const { prev, cur } = now.current;
+            const next = prevAfterNoticeSave(prev, row, { draft: isNew });
+            if (next !== prev) c.setPrev(next);
+            c.say(noticeOnAir(cur, isNew ? "rascunho" : row.id) ? "Aviso salvo. Nas telas continua o anterior: envie de novo para trocar." : "Aviso salvo em Painel › Avisos.");
             onSaved?.(row);
             saving.current = false;
             setBusy(false);

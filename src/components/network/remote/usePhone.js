@@ -85,7 +85,7 @@ export function useStale() {
 // as it was. Only a refusal shows in a toast (and Encerrar's): what went
 // well shows on the page itself (owner's vistoria 2026-11-07: "Próximo
 // slide." was noise over the controls). Nothing is ever sent again by itself.
-export function useCommands({ setGate }) {
+export function useCommands({ setGate, refresh }) {
     const inflight = useRef(new Set());
     const [busy, setBusy] = useState(() => new Set());
     const [toast, setToast] = useState(null);
@@ -105,7 +105,9 @@ export function useCommands({ setGate }) {
         setBusy(new Set(inflight.current));
         let r;
         try {
-            r = await remoteCall(action, args);
+            // A slide moved is of the item on this page now (DEZ-412).
+            const of = /^(next|prev|goto)$/.test(action) && keryx.live.current()?.content?.startedAt;
+            r = await remoteCall(action, of ? { ...args, of } : args);
         } finally {
             inflight.current.delete(key);
             setBusy(new Set(inflight.current));
@@ -114,6 +116,8 @@ export function useCommands({ setGate }) {
         if (r.off) { setGate("off"); return r; }
         if (r.closed) { setGate("closed"); return r; }
         setUnknown(Boolean(r.unknown));
+        // What was tapped is gone from the computer: the Setlist drawn here is old.
+        if (r.code === "not_found") refresh();
         // Only after a real tap: before one, Chrome blocks the call and logs it.
         if (navigator.vibrate && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate(r.ok ? 15 : [30, 40, 30]); } catch { /* no vibration */ }
         // An unknown outcome is the banner's ("Não sei se foi"), not a toast too.
@@ -121,7 +125,7 @@ export function useCommands({ setGate }) {
         else if (action === "end") { say("Projeção encerrada."); setEnded({ at: Date.now(), undo: Boolean(r.result?.undo) }); }
         if (r.ok && action !== "end") setEnded(null);
         return r;
-    }, [say, setGate]);
+    }, [say, setGate, refresh]);
     return { busy, run, say, toast, closeToast: () => setToast(null), unknown, clearUnknown: () => setUnknown(false), ended };
 }
 

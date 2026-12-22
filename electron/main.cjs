@@ -224,6 +224,7 @@ function recoverFromCrashes(win) {
 
     webContents.on("render-process-gone", (_event, details) => {
         if (details.reason === "clean-exit" || !alive()) return;
+        if (win === mainWindow) outputs?.closeTrainings();
         const who = name();
         if (!limiter.allow()) {
             logger.error(`[keryx-crash] ${who} reiniciou 3 vezes em 1 minuto; não vai reiniciar de novo (${details.reason})`);
@@ -495,6 +496,10 @@ function createMainWindow(settings) {
     });
     consoleMade = true;
     guardWindow(mainWindow);
+    // Its page opens again: the training it held is gone, its windows too.
+    mainWindow.webContents.on("did-start-navigation", (details) => {
+        if (details.isMainFrame && !details.isSameDocument) outputs?.closeTrainings();
+    });
     mainWindow.webContents.on("before-input-event", (event, input) => {
         const cmd = consoleZoom && zoomCommand(input);
         if (!cmd) return;

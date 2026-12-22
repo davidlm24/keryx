@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { keryx } from "@/api/keryxClient";
-import { playableItems } from "@/lib/console/setlist";
 import { nextItems } from "@/lib/network/views";
 import { liveRead } from "@/lib/liveRead";
 
-// The service on air: the session's, else the service of the item on air (a
+// The service on air: the one of the item on air, else the session's (a
 // session that began before a service was picked keeps serviceId empty).
 function useServiceId(session) {
     const [fromItem, setFromItem] = useState(null);
-    const itemId = session?.serviceId ? null : session?.itemId || null;
+    const itemId = session?.itemId || null;
     useEffect(() => {
         if (!itemId) { setFromItem(null); return undefined; }
         return liveRead(() => keryx.entities.ServiceItem.get(itemId), (it) => setFromItem(it?.serviceId || null));
     }, [itemId]);
-    return session?.serviceId || fromItem;
+    return fromItem || session?.serviceId || null;
 }
 
 // The service's items, from the database (a network screen reads it like the
@@ -35,7 +34,7 @@ function useServiceItems(serviceId) {
 export function useUpcoming(live, count = 10) {
     const session = live?.session || null;
     const serviceId = useServiceId(session);
-    const items = playableItems(useServiceItems(serviceId));
+    const items = useServiceItems(serviceId);
     const upcoming = useMemo(() => nextItems(items, session, count), [items, session, count]);
-    return { upcoming, hasService: Boolean(serviceId), items };
+    return { upcoming, hasService: Boolean(serviceId) };
 }

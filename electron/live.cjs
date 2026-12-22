@@ -19,7 +19,12 @@ const SAVE_DELAY_MS = 300;
 const RETRY_MS = [1000, 5000, 30000];
 
 // ESM from CommonJS: loaded once at startup, before the first window opens.
-const loadLiveRules = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "live-state.mjs")).href);
+// With the console's `batch` (shared/live-batch.mjs): a send is one change.
+const shared = (name) => import(pathToFileURL(path.join(__dirname, "..", "shared", name)).href);
+async function loadLiveRules() {
+    const [rules, { withBatch }] = await Promise.all([shared("live-state.mjs"), shared("live-batch.mjs")]);
+    return { ...rules, applyOp: withBatch(rules.applyOp) };
+}
 
 // What the screens get: the document without what was on air before (Voltar
 // ao anterior), which only the console and its pages read — eight passages

@@ -44,11 +44,13 @@ export default function PulpitView({ live, state, stale, cmd }) {
                 <span className="rm-pul-clock">{clock}</span>
             </header>
             {v.banner && <div className={`rm-ban is-${v.banner.tone}`} role="status"><span>{v.banner.text}</span></div>}
+            {/* Said once, from a region that is always there; the clock beside it is only seen. */}
+            <span className="rm-sr" role="status">{cue ? `Palco: ${cue.text}` : ""}</span>
             {cue && (
-                <div className={`rm-pul-cue ${cue.over ? "is-over" : ""} ${cue.flash ? "is-flash" : ""}`} role="status" aria-live="polite">
+                <div className={`rm-pul-cue ${cue.over ? "is-over" : ""} ${cue.flash ? "is-flash" : ""}`}>
                     <Icon name="bell" size={18} />
-                    <span className="rm-pul-cue-t">Palco: {cue.text}</span>
-                    {cue.clock && <span className="rm-pul-cue-c">{cue.clock}</span>}
+                    <span className="rm-pul-cue-t" aria-hidden="true">Palco: {cue.text}</span>
+                    {cue.clock && <span className="rm-pul-cue-c" role="timer" aria-live="off">{cue.clock}</span>}
                 </div>
             )}
             <main className={`rm-pul-now is-${v.tone}`} aria-live="polite">

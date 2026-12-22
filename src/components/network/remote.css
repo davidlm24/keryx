@@ -250,6 +250,8 @@
 .rm-chips.is-wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 2px 0; }
 .rm-chip, .rm-b.rm-chip { font-family: inherit; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg-1); color: var(--fg-2); font-size: 13px; font-weight: 500; }
 .rm-chip[aria-pressed="true"] { background: var(--bg-3); color: var(--fg-1); border-color: var(--fg-3); }
+/* A long aviso pronto stays inside its sheet, on one line (the preview has it whole). */
+.rm-chips.is-wrap > .rm-chip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-field { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-2); color: var(--fg-1); }
 .rm-field:focus-within { border-color: var(--rh); }
 .rm-field .kx-i { flex: none; color: var(--fg-3); }
@@ -446,7 +448,7 @@ button.rm-vrow:active { background: var(--bg-2); }
 .rm-ch { color: var(--brand); font-size: 12px; font-weight: 600; white-space: pre; }
 .rm-lyrics.is-big .rm-ch { font-size: 15px; }
 /* A musicians' note ("// suave", owner 2026-11-26): italic, a step down. */
-.rm-note { font-style: italic; font-size: .85em; opacity: .75; }
+.rm-ln-note { font-style: italic; font-size: .85em; opacity: .75; }
 
 /* A video or an audio of the Mídia (Músicas, owner 2026-10-28, M6). */
 .rm-poster { flex: none; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg-3); }
@@ -615,7 +617,14 @@ button.rm-vrow:active { background: var(--bg-2); }
 @media (prefers-reduced-motion: reduce) { .rm-pul-cue.is-flash { animation: none; } }
 .rm-pul-now { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); overflow: auto; }
 .rm-pul-now.is-air { background: var(--live-bg); box-shadow: var(--live-ring); }
-.rm-pul-now.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.rm-pul-now.is-covered, .rm-stage.is-covered, .rm-onair.is-covered, .rm-vrow.is-on-air.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* The same on No ar's stage and its cards, on the Biblioteca's song and the Bíblia's verse (DEZ-289); a contrast theme keeps the card's Highlight. */
+.rm-onair.is-covered .rm-dot { background: var(--fg-3); box-shadow: none; }
+.rm-stage.is-covered .rm-stage-k { color: var(--fg-2); }
+@media (forced-colors: none) {
+    .rm-b.rm-slide.is-air.is-covered { background: repeating-linear-gradient(135deg, var(--bg-2) 0 8px, var(--bg-3) 8px 16px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+    .rm-b.rm-slide.is-air.is-covered .rm-slide-k { color: var(--fg-2); }
+}
 .rm-pul-meta { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--fg-2); }
 .rm-pul-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rm-pul-pos { flex: none; font-variant-numeric: tabular-nums; }

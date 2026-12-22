@@ -26,7 +26,7 @@ import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
 import { useOutputLooks } from "@/hooks/useOutputPref";
 import SimulateMenu from "./SimulateMenu";
 import { Switch } from "./settings/parts";
-import { useDialogFocus } from "./useDialogFocus";
+import { useDialogFocus, useDialogStart } from "./useDialogFocus";
 import { mediaIcon } from "@/lib/console/libraryRows";
 import { stageItem } from "@/lib/console/setlist";
 import { searchBible } from "@/lib/bibleText";
@@ -91,11 +91,13 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
 // names (`onGo(id)`). Its keys follow the church's Teclas de uma letra.
 export function FirstSteps({ open, setOpen, onGo }) {
     const letters = usePrefs().letter_keys;
-    const box = useFocusFirst(open === "passos");
+    const box = useRef(null);
+    useDialogFocus(box, open === "passos");
+    useDialogStart(box, open === "passos");
     if (open !== "passos") return null;
     const steps = firstSteps((action) => keyHint(action, letters));
     return (
-        <div ref={box} className="dialog fs" role="dialog" aria-label="Primeiros passos">
+        <div ref={box} className="dialog fs" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Primeiros passos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Primeiros passos</div>
             <ol className="fs-list">
                 {steps.map((st, i) => (
@@ -115,9 +117,12 @@ export function FirstSteps({ open, setOpen, onGo }) {
 }
 
 export function Shortcuts({ open, setOpen }) {
+    const box = useRef(null);
+    useDialogFocus(box, open === "atalhos");
+    useDialogStart(box, open === "atalhos");
     if (open !== "atalhos") return null;
     return (
-        <div className="dialog">
+        <div ref={box} className="dialog" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atalhos">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>Atalhos</div>
             <ShortcutList />
             <div className="acts"><Btn onClick={() => setOpen(null)}>Fechar</Btn></div>
@@ -457,7 +462,7 @@ export function EndDialog({ open, setOpen, onEnd }) {
 // keeps the focus, ↑/↓ walk the options (round), the mouse picks too.
 // Every button inside takes no Tab (the keys do it all from the field).
 
-export function Palette({ open, setOpen, data, items, history = [], airItemId = null, commands = [], bibleVersion = "", onPrepare, onSend, onAddStage, onAddSong, openReference, onPrepareReference, onSendReference, onAddReference, onBibleSearch, env, style }) {
+export function Palette({ open, setOpen, data, items, history = [], airItemId = null, nextItemId, commands = [], bibleVersion = "", onPrepare, onSend, onAddStage, onAddSong, openReference, onPrepareReference, onSendReference, onAddReference, onBibleSearch, env, style }) {
     const [q, setQ] = useState("");
     const [scope, setScope] = useState("all");
     const [idx, setIdx] = useState(0);
@@ -564,7 +569,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
             const st = stageFromHistory(h, restoreArgs);
             return { key: `h${h.at}`, icon: KIND_ICON[st.kind] || HISTORY_ICON[h.layer] || "history", title: h.title, meta: KIND_WORD[st.kind] || LAYER_WORD[h.layer] || "Esteve no ar", right: agoWords(h.at), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
         });
-        const next = nextEntries(items, airItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));
+        const next = nextEntries(items, airItemId, undefined, nextItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));
         view = paletteGroups([{ id: "recent", name: "Recentes", note: "esteve no ar", rows: recent }, { id: "next", name: "Próximos na setlist", rows: next }], "all");
     } else view = paletteGroups(sections, scope);
     const { groups, flat } = view;
@@ -681,13 +686,16 @@ function Marked({ text, q }) {
 // computer had (or, from the menu, every version up to this one), newest
 // first. Closing it says it was seen (no popup at the next launch).
 export function WhatsNew({ open, setOpen, range, onSeen }) {
+    const box = useRef(null);
+    useDialogFocus(box, open === "novidades");
+    useDialogStart(box, open === "novidades");
     if (open !== "novidades") return null;
     // Without the app's version (the browser preview): every note shipped.
     if (!range?.to) range = { from: null, all: true, to: versionsBetween(RELEASE_NOTES, { to: "9999", all: true })[0]?.version || "0" };
     const list = versionsBetween(RELEASE_NOTES, range);
     const close = () => { setOpen(null); onSeen?.(); };
     return (
-        <div className="dialog wn" role="dialog" aria-label="Novidades do KERYX">
+        <div ref={box} className="dialog wn" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Novidades do KERYX">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>{range.from ? `O KERYX foi atualizado para a versão ${range.to}` : `Novidades do KERYX`}</div>
             <div className="wn-body">
                 {!list.length && <span className="kx-meta">Esta versão ({range.to}) não tem notas.</span>}
@@ -710,11 +718,12 @@ export function WhatsNew({ open, setOpen, range, onSeen }) {
     );
 }
 
-export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
+// `live`: the church's screens (useRealAir), whatever the console practises.
+export function UpdateDialog({ open, setOpen, update, live, training = false, call, onDismiss }) {
     const [count, setCount] = useState(null);
     const [stopped, setStopped] = useState(false);
     const [installing, setInstalling] = useState(false);
-    const ready = canInstallNow({ update, live, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
+    const ready = canInstallNow({ update, live, training, unsaved: useSyncExternalStore(unsaved.subscribe, unsaved.any) });
     const visible = open === "update" && Boolean(update);
     useEffect(() => { if (!visible) { setCount(null); setStopped(false); setInstalling(false); } }, [visible]);
     useEffect(() => {
@@ -730,13 +739,17 @@ export function UpdateDialog({ open, setOpen, update, live, call, onDismiss }) {
         askInstall(call, { auto }).then((end) => { if (end === "kept") setStopped(true); }).catch(() => {}).finally(() => setInstalling(false));
     };
     useEffect(() => { if (count === 0) install(true); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
+    // It starts on Depois / Agora não, its first button, never on Instalar.
+    const box = useRef(null);
+    useDialogFocus(box, visible);
+    useDialogStart(box, visible);
     if (!visible) return null;
     const { title, line } = phaseOf(update);
     const pct = update.status === "downloaded" ? 100 : update.status === "downloading" ? update.percent || 0 : 0;
     const busy = update.status === "available" || (update.status === "downloading" && !update.total);
     const close = () => { setOpen(null); onDismiss?.(); };
     return (
-        <div className="dialog upd" role="dialog" aria-label="Atualização do KERYX">
+        <div ref={box} className="dialog upd" role="dialog" aria-modal="true" tabIndex={-1} aria-label="Atualização do KERYX">
             <div className="kx-section" style={{ color: "var(--fg-1)" }}>{installing ? "Reiniciando o KERYX…" : title}</div>
             <div className={`upd-bar ${busy ? "is-busy" : ""} ${update.status === "error" ? "is-error" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <b style={busy ? undefined : { transform: `scaleX(${pct / 100})` }} />

@@ -51,6 +51,56 @@ test("the history goes only to the windows that read it", async () => {
     assert.equal(snapshotFor("", snap), snap);
 });
 
+// A song as the console sends it: one message (shared/live-batch.mjs).
+const sendOf = (name) => ({ ops: [
+    { op: "audio.show", args: { kind: "audio", url: `keryx-media://${name}.mp3`, title: name } },
+    { op: "background.set", args: { kind: "color", value: name === "A" ? "#aaaaaa" : "#bbbbbb" } },
+    { op: "content.show", args: { title: name, slides: ["um", "dois"] } },
+    { op: "session.item", args: { itemId: `item-${name}` }, optional: true },
+] });
+
+test("a send is one change: an Esc or a Tela preta after it wins (DEZ-408)", async () => {
+    const live = createLive({ file: tempFile(), rules: await loadLiveRules(), log: () => {} });
+    const seen = [];
+    live.onChange((s) => seen.push(s));
+    live.call("batch", sendOf("A"));
+    assert.equal(seen.length, 1, "one broadcast");
+    assert.equal(seen[0].session.itemId, "item-A");
+    const off = live.call("clear");
+    assert.deepEqual([off.content, off.audio], [null, null]);
+    live.call("batch", sendOf("A"));
+    assert.equal(live.call("screen.set", { mode: "black" }).screen, "black");
+    assert.equal(live.get().content.title, "A");
+});
+
+test("a refused send changes nothing and tells no one (DEZ-409)", async () => {
+    const live = createLive({ file: tempFile(), rules: await loadLiveRules(), log: () => {} });
+    live.call("batch", sendOf("A"));
+    const before = live.get();
+    let told = 0;
+    live.onChange(() => { told += 1; });
+    const bad = sendOf("B");
+    bad.ops[2].args.slides = ["x".repeat(20_001)];
+    assert.throws(() => live.call("batch", bad));
+    live.call("screens.lock", { locked: true });
+    told = 0;
+    assert.throws(() => live.call("batch", sendOf("B")), (e) => e.status === 423);
+    live.call("screens.lock", { locked: false });
+    const after = live.get();
+    for (const k of ["content", "audio", "background", "session"]) assert.deepEqual(after[k], before[k], k);
+    assert.equal(told, 1, "only the unlock");
+});
+
+test("two sends never mix: the last one is on air whole (DEZ-410)", async () => {
+    const live = createLive({ file: tempFile(), rules: await loadLiveRules(), log: () => {} });
+    for (const [first, last] of [["A", "B"], ["B", "A"]]) {
+        live.call("batch", sendOf(first));
+        live.call("batch", sendOf(last));
+        const s = live.get();
+        assert.deepEqual([s.content.title, s.audio.title, s.background.value, s.session.itemId], [last, last, last === "A" ? "#aaaaaa" : "#bbbbbb", `item-${last}`]);
+    }
+});
+
 test("saved to disk and restored black after a restart", async () => {
     const rules = await loadLiveRules();
     const file = tempFile();
