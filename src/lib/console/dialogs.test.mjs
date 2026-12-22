@@ -36,6 +36,15 @@ test("a dialog is modal and traps the focus, or is a popover by name", () => {
     assert.deepEqual(loose, []);
 });
 
+// What holds its own open state and is not a dialog is a layer all the same:
+// the console cannot see it otherwise, and C, a reference's letter, Enter or
+// Esc after a click on its text acted on what is under it (DEZ-399).
+test("the small menus and the quick jump are layers over the console", () => {
+    const src = (name) => files.find((f) => f.name === name).src;
+    assert.ok(src("Menu.jsx").includes("useOpenLayer(open, () => setOpen(false))"));
+    assert.ok(src("BibleQuickJump.jsx").includes("useOpenLayer(true, onCancel)"));
+});
+
 test("a .dialog box says it is one", () => {
     for (const { name, src } of files) {
         for (const line of src.split("\n")) if (/className="dialog[ "]/.test(line)) assert.match(line, /role="(alert)?dialog"/, `${name}: ${line.trim().slice(0, 80)}`);

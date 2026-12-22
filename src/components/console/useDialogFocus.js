@@ -41,6 +41,14 @@ function onTab(e) {
     if (to) { e.preventDefault(); to.focus(); }
 }
 
+// A layer over the console while `active` (layerStore.js). onEsc: what Esc
+// does with it when the focus is not inside it.
+export function useOpenLayer(active = true, onEsc = null) {
+    const esc = useRef(onEsc);
+    esc.current = onEsc;
+    useEffect(() => (active ? openLayers.open(esc.current ? () => esc.current?.() : null) : undefined), [active]);
+}
+
 // ref: the dialog's element; active: whether it is open now. The dialog
 // still chooses its own first focus (its button, its field). While it is
 // open it is a layer over the console (layerStore.js): the live keys sleep
@@ -48,12 +56,7 @@ function onTab(e) {
 // for a dialog the host does not hold itself. frame: THE window, which has
 // a layer of its own in keys.js.
 export function useDialogFocus(ref, active = true, { onEsc = null, frame = false } = {}) {
-    const esc = useRef(onEsc);
-    esc.current = onEsc;
-    useEffect(() => {
-        if (!active || frame) return undefined;
-        return openLayers.open(esc.current ? () => esc.current?.() : null);
-    }, [active, frame]);
+    useOpenLayer(active && !frame, onEsc);
     useEffect(() => {
         if (!active) return undefined;
         const before = focusedElement();

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { IconBtn, MenuItem } from "./kx";
+import { useOpenLayer } from "./useDialogFocus";
 import { menuStep, focusAfterClose, subAim } from "@/lib/console/menuNav";
 import { placeBox, placeSub } from "@/lib/console/contextMenu";
 
@@ -263,6 +264,9 @@ export function MenuButton({ title, items, label, trigger, popClass = "", flip =
     const box = useRef(null);
     const pop = useRef(null);
     useFocusReturn(open);
+    // The letters too (C, L, a reference in the Bíblia), and Enter after a
+    // click on a heading: nothing under an open menu takes them (DEZ-399).
+    useOpenLayer(open, () => setOpen(false));
     // The pop hangs from the button's right edge (`flip` false: from its
     // left edge, the Bíblia's lists), turns to the other edge where the
     // window ends, opens above when there is no room below, and never
