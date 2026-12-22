@@ -21,8 +21,8 @@ export function setupAsks(state, installed = null) {
 // have no download). A row installed here is ticked and cannot be unticked;
 // what still waits from an earlier answer stays ticked; with nothing wanted
 // (never asked, or Agora não) the most used ones are ticked, and `current`,
-// the version in use, which comes on top (the church's, on a computer that
-// joined its sync before answering).
+// the version in use on this computer, which comes on top (one that joined
+// the church's sync does not learn the others': syncScope.cjs).
 // -> [{ id, title, chip, nt, installed, pending, ticked }]
 export function setupRows(editions, state = null, current = "") {
     const here = state?.installed || {};
