@@ -390,7 +390,7 @@ the times; the top bar's service clock stays.)
   (`slidesFromLyrics`, `withTimings` in `src/lib/songImport.js`, tested);
   a song keeps its saved slides until its lyrics change. On the desktop
   `/Home` redirects to the console. A live send of a song records
-  SongHistory and play_count.
+  SongHistory (and nothing on the Song itself: a play is not an edit).
 - **Bíblia environment, the rest** (phase 6): the centre panel reads
   (Ler), searches (Buscar) or compares (Comparar). Buscar is `searchBible`
   over the installed Bíblia: every word and "quoted phrase", accents and
