@@ -1559,7 +1559,10 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
     - **Two lanes** beside the passes (`sendFiles`, `bringFiles`), one file at
       a time each, the smallest first, started after every pass: a file that
       fails waits for the next pass and never holds another; one no row names
-      any more is given up. A pass that comes while a video is on its way
+      any more is given up, and owed again when a row that comes in names it
+      and it is on this disk and not in `media/` (another computer's later
+      edit, made before it saw the file swapped here: nobody else may have
+      it). A pass that comes while a video is on its way
       runs; a file both want is downloaded once. `pass({ files: false })` answers when the text is done (the
       buttons); without it, when the files are too (the tests).
     - **A write Drive refuses never stops the reading**: `writeOut`,
