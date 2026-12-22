@@ -33,8 +33,9 @@ const isMark = (v) => Number.isFinite(v);
 const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim()) || "";
 
 // A time typed in the slide's row (m:ss.cc); Enter or leaving the field
-// keeps it, Esc puts back what was there, empty clears the mark.
-function TimeField({ value, onCommit, sug = false, low = false, label = "Tempo do slide" }) {
+// keeps it, Esc puts back what was there, empty clears the mark; one that is
+// not a time is told (onBad) and what was there comes back (DEZ-223).
+function TimeField({ value, onCommit, onBad, sug = false, low = false, label = "Tempo do slide" }) {
     const [text, setText] = useState(null);
     const cancelled = useRef(false);
     const shown = text ?? (isMark(value) ? fmtTime(value) : "");
@@ -44,9 +45,11 @@ function TimeField({ value, onCommit, sug = false, low = false, label = "Tempo d
         const v = parseTime(text);
         setText(null);
         if (v !== undefined) onCommit(v);
+        else onBad?.();
     };
+    const bad = text !== null && parseTime(text) === undefined;
     return (
-        <input className={`sync-time ${text !== null && parseTime(text) === undefined ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder="—" aria-label={`${label} (m:ss.cc)`} spellCheck={false}
+        <input aria-invalid={bad || undefined} className={`sync-time ${bad ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder="—" aria-label={`${label} (m:ss.cc)`} spellCheck={false}
             onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onBlur={commit}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== "Escape") return;
@@ -94,6 +97,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const [showDetails, setShowDetails] = useState(true);
     const col = useWinCol("mediaedit.side", { name: "Edição", def: 440, min: 340, max: 760, sign: -1 });
     const applyWord = "Salvar";
+    const badTime = () => say?.("Esse tempo não foi entendido. Escreva m:ss, como 1:07.");
     const ask = useConfirm();
     // The lines and their slides as they are now: a part with no lyrics
     // inserted here (owner 2026-11-14) is a line of its own (`part`) and a
@@ -916,7 +920,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             {text ? String(text).split("\n").map((l, x) => <span key={x}>{l}</span>) : <span className="sync-silent">sem letra</span>}
                                         </span>
                                         {low && <span className="sync-check" title={aligned?.door === "cuts" ? "Uma troca duvidosa ou estimada: toque um pouco antes e confira" : "As gravações se parecem pouco aqui: toque um pouco antes e confira"}>confira</span>}
-                                        <TimeField value={value} sug={Boolean(sug) || dashed} low={low} onCommit={(v) => (g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
+                                        <TimeField onBad={badTime} value={value} sug={Boolean(sug) || dashed} low={low} onCommit={(v) => (g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
                                         <span className="sync-acts">
                                             <IconBtn small name="minus" title={`−${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={(e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), -STEP) : nudge(starts, holder, -STEP)); }} />
                                             <IconBtn small name="plus" title={`+${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={(e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), STEP) : nudge(starts, holder, STEP)); }} />
@@ -945,7 +949,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             <div className="sync-list sync-cut">
                 <div className={`sync-row sync-start ${isMark(inicio) ? "is-set" : ""}`} title="De onde o arquivo começa no ar · o arquivo não muda">
                     <span className="n">Início</span>
-                    <TimeField label="Início do arquivo" value={inicio} onCommit={(v) => changeStart(v)} />
+                    <TimeField onBad={badTime} label="Início do arquivo" value={inicio} onCommit={(v) => changeStart(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeStart(now())} title="Marca o Início no tempo que está tocando agora">Início aqui</Btn>
                         <Btn small disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
@@ -954,7 +958,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                 </div>
                 <div className={`sync-row sync-end ${isMark(end) ? "is-set" : ""}`} title="Onde o som começa a descer; sai do ar quando o fade acaba">
                     <span className="n">Fim</span>
-                    <TimeField label="Fim do arquivo" value={end} onCommit={(v) => changeEnd(v)} />
+                    <TimeField onBad={badTime} label="Fim do arquivo" value={end} onCommit={(v) => changeEnd(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeEnd(now())} title="Marca o Fim no tempo que está tocando agora">Fim aqui</Btn>
                         <Btn small disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>

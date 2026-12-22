@@ -191,6 +191,7 @@ function NewPedido({ songs, media, onWrite, onDone }) {
     };
     const enter = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); } };
     const esc = (e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); songRef.current?.focus(); } };
+    const badLink = /não é do YouTube/.test(error);
     const fromLib = pick && (pick.kind === "song" ? "da biblioteca" : pick.icon === "volume" ? "áudio da Mídia" : "vídeo da Mídia");
     return (
         <form className="ped-form" onSubmit={(e) => { e.preventDefault(); save(); }} aria-label="Novo pedido">
@@ -208,7 +209,7 @@ function NewPedido({ songs, media, onWrite, onDone }) {
                         </span>
                     )
                     : <input id="ped-song" ref={songRef} className={`kx-input ${error && !song.trim() ? "is-bad" : ""}`} value={song} onChange={(e) => { setSong(e.target.value); setError(""); setOpen(true); }} onFocus={() => setOpen(true)} maxLength={PEDIDO_MAX.song} onKeyDown={enter}
-                        placeholder="Escreva ou escolha da biblioteca" autoComplete="off" spellCheck={false} aria-invalid={error && !song.trim() ? "true" : undefined} aria-expanded={open} aria-controls="ped-pick" />}
+                        placeholder="Escreva ou escolha da biblioteca" autoComplete="off" spellCheck={false} aria-invalid={error && !song.trim() ? "true" : undefined} aria-describedby={error && !song.trim() ? "ped-err" : undefined} aria-expanded={open} aria-controls="ped-pick" />}
                 {open && !pick && (
                     <div className="ped-pick" id="ped-pick">
                         <Seg small value={tab} onChange={setTab} label="Da biblioteca" options={PICK_TABS.map((t) => [t.id, t.label])} />
@@ -229,14 +230,14 @@ function NewPedido({ songs, media, onWrite, onDone }) {
             </div>
             <label className="ped-f">
                 <span>Link do YouTube (opcional)</span>
-                <input className={`kx-input ${error && /não é do YouTube/.test(error) ? "is-bad" : ""}`} value={link} onChange={(e) => { setLink(e.target.value); setError(""); }} maxLength={PEDIDO_MAX.link} onKeyDown={enter}
+                <input className={`kx-input ${badLink ? "is-bad" : ""}`} aria-invalid={badLink || undefined} aria-describedby={badLink ? "ped-err" : undefined} value={link} onChange={(e) => { setLink(e.target.value); setError(""); }} maxLength={PEDIDO_MAX.link} onKeyDown={enter}
                     placeholder="https://youtu.be/…" type="url" inputMode="url" autoComplete="off" spellCheck={false} />
             </label>
             <label className="ped-f">
                 <span>Observação (opcional)</span>
                 <textarea className="kx-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={PEDIDO_MAX.note} spellCheck />
             </label>
-            {error && <p className="ped-err" role="alert">{error}</p>}
+            {error && <p id="ped-err" className="ped-err" role="alert">{error}</p>}
             <span className="ped-form-acts">
                 <Btn kind="brand" type="submit" disabled={busy}>Anotar pedido</Btn>
                 <Btn kind="outline" onClick={() => onDone(false)}>Cancelar</Btn>

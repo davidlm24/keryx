@@ -321,6 +321,8 @@ function PedidoSheet({ initial, name, busy, onSend, onClose }) {
     const [note, setNote] = useState("");
     const [picking, setPicking] = useState(false);
     const [error, setError] = useState(null);
+    // The field refused, tied to its message for a screen reader (DEZ-223).
+    const wrong = (field) => (error?.error === field ? { "aria-invalid": true, "aria-describedby": "rm-ped-err" } : null);
     const go = async () => {
         const v = pedidoArgs({ from: name, singer, song, songId, mediaId, note, link });
         if (v.error) return setError(v);
@@ -359,18 +361,18 @@ function PedidoSheet({ initial, name, busy, onSend, onClose }) {
                             <button type="button" className="rm-picked-x" aria-label="Escrever outro" onClick={() => { setSongId(""); setMediaId(""); setSong(""); }}><Icon name="x" size={16} /></button>
                         </div>
                     )
-                    : <input id="rm-ped-song" className={`rm-in ${error?.error === "song" ? "is-bad" : ""}`} value={song} onChange={(e) => setSong(e.target.value)} maxLength={PEDIDO_LIMITS.song} autoComplete="off" />}
+                    : <input id="rm-ped-song" className={`rm-in ${error?.error === "song" ? "is-bad" : ""}`} value={song} onChange={(e) => setSong(e.target.value)} maxLength={PEDIDO_LIMITS.song} autoComplete="off" {...wrong("song")} />}
                 <button type="button" className="rm-lib" onClick={() => setPicking(true)}><Icon name="search" size={15} />Escolher da biblioteca · ou escreva o nome</button>
             </div>
             <label className="rm-f">
                 <span>Link do YouTube (opcional)</span>
-                <input type="url" className={`rm-in ${error?.error === "link" ? "is-bad" : ""}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="youtu.be/… · para o operador ver ou tocar" maxLength={PEDIDO_LIMITS.link} autoCapitalize="none" autoCorrect="off" inputMode="url" />
+                <input type="url" className={`rm-in ${error?.error === "link" ? "is-bad" : ""}`} value={link} onChange={(e) => setLink(e.target.value)} placeholder="youtu.be/… · para o operador ver ou tocar" maxLength={PEDIDO_LIMITS.link} autoCapitalize="none" autoCorrect="off" inputMode="url" {...wrong("link")} />
             </label>
             <label className="rm-f">
                 <span>Observação (opcional)</span>
                 <input className="rm-in" value={note} onChange={(e) => setNote(e.target.value)} maxLength={PEDIDO_LIMITS.note} autoComplete="off" />
             </label>
-            {error && <p className="rm-err" role="alert">{error.message}</p>}
+            {error && <p id="rm-ped-err" className="rm-err" role="alert">{error.message}</p>}
             <p className="rm-hint">Vai assinado como {name}. O operador vê no console e pode pôr na prévia ou na setlist.</p>
             <button type="button" className={`rm-b is-go is-wide ${busy ? "is-busy" : ""}`} aria-busy={busy || undefined} onClick={go}>Enviar pedido</button>
         </Sheet>
