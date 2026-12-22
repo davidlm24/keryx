@@ -12,6 +12,8 @@
 // (a mark of the Setlist never holds a song back). Kept out of live-state.mjs:
 // the outputs' bundle does not need it.
 
+import { airedAt } from "./live-state.mjs";
+
 export const BATCH = "batch";
 const MAX_OPS = 20;
 
@@ -27,7 +29,7 @@ function sooner(state, { op, ago, than }, now) {
     const layer = String(op).split(".")[0];
     const item = state[layer];
     if (!(ago > 0) || !UP_AT[layer] || item?.[UP_AT[layer]] !== now) return state;
-    return { ...state, [layer]: { ...item, [UP_AT[layer]]: (state[than]?.[UP_AT[than]] || now) - ago } };
+    return { ...state, [layer]: { ...item, [UP_AT[layer]]: (airedAt(state[than]) || now) - ago } };
 }
 
 const refused = (message) => Object.assign(new Error(message), { name: "LiveError", status: 400 });

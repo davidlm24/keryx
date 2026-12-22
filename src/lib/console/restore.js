@@ -3,7 +3,7 @@
 // screens showed, and the player's music, straight back). Pure (only the
 // live state's own helpers, by a relative path), so node --test can check it
 // (restore.test.mjs).
-import { livePosition } from "../../../shared/live-state.mjs";
+import { airedAt, livePosition } from "../../../shared/live-state.mjs";
 import { UP_AT } from "../../../shared/live-batch.mjs";
 import { startArgs } from "./songEnd.js";
 
@@ -50,10 +50,10 @@ function musicBack(a, endedAt) {
     return asItWas(op, a);
 }
 function inOrder(ops, before, kept) {
-    const upAt = ([op]) => { const layer = op.split(".")[0]; return before[layer]?.[UP_AT[layer]]; };
+    const upAt = ([op]) => { const layer = op.split(".")[0]; return UP_AT[layer] && airedAt(before[layer]); };
     const times = [...new Set(ops.map(upAt).filter(Boolean))].sort((a, b) => b - a);
     return ops.map((it) => {
-        if (it[0] === "content.show" && kept?.video?.shownAt > upAt(it)) return [...it, { ago: 1, than: "video" }];
+        if (it[0] === "content.show" && airedAt(kept?.video) > upAt(it)) return [...it, { ago: 1, than: "video" }];
         const ago = times.indexOf(upAt(it));
         return ago > 0 ? [...it, { ago }] : it;
     });

@@ -8,6 +8,7 @@ import { movedUnder } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
 import { videoOnAir } from "../layouts.js";
+import { shift } from "../../../electron/liveClock.cjs";
 
 const T = 1_000_000;
 const run = (state, ops, at = T + 10) => ops.reduce((s, [op, args]) => applyOp(s, op, args, at), state);
@@ -208,6 +209,22 @@ test("Desfazer keeps which layer went up first: a clip sent apart still covers t
         assert.deepEqual(says(undo(back)), expected, `${name}, after another`);
         assert.equal(back.updatedAt, T + 10_000);
         assert.ok(back.content.startedAt > T + 9900 && back.video.shownAt > T + 9900, "they went up now, a moment apart at most");
+    }
+});
+
+test("Desfazer keeps it too with the computer's clock put back in between (DEZ-316)", () => {
+    const H = 3_600_000;
+    const verse = (s, at) => applyOp(s, "content.show", { kind: "bible", title: "João 3", slides: ["um"], ends: { url: "keryx-media://p.mp3", at: 60, fade: 3 } }, at);
+    const clip = (s, at) => applyOp(s, "video.show", { kind: "youtube", url: "https://youtu.be/x" }, at);
+    for (const [first, last, palco] of [[verse, clip, "https://youtu.be/x"], [clip, verse, null]]) {
+        const before = last(shift(first(emptyState(T), T), -H), T - H + 5000);
+        const at = T - H + 60_000;
+        assert.equal(videoOnAir(before)?.url || null, palco);
+        for (const [end, args] of [["Esc", {}], ["the song's Fim", { ended: true, startedAt: before.content.startedAt }]]) {
+            const ended = applyOp(before, "clear", args, at);
+            const ops = undoEndOps(before, at, args.ended ? ended : null).map(([op, a, more]) => ({ op, args: a, ...more }));
+            assert.equal(videoOnAir(applyBatch(applyOp, ended, ops, at + 2000))?.url || null, palco, `${end}, ${palco}`);
+        }
     }
 });
 
