@@ -228,6 +228,10 @@ test("needsCodec: a video file on this computer whose codec is not known", () =>
     assert.equal(needsCodec(mkvRow), true);
     assert.equal(needsCodec({ ...mkvRow, video_codec: "vp09" }), false);
     assert.equal(needsCodec({ ...mkvRow, file_url: "http://127.0.0.1:7700/media/v.webm" }), false);
+    // So is a codec it had no name for (a ProRes, a DivX in an MP4): it never
+    // plays, or plays black with the sound and no error, and needs its mark.
+    assert.equal(needsCodec({ ...file, video_codec: "other" }), true);
+    assert.equal(needsCodec({ ...file, video_codec: "prores" }), false);
 });
 
 test("VIDEO_NAME: the files read as videos when Windows does not say what they are", () => {

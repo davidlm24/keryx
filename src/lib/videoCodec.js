@@ -367,9 +367,10 @@ export function refusalSummary(list = []) {
 
 // A video row of the library whose codec is not known yet: a file on this
 // computer (not a link, not missing). An MKV read before the reader looked
-// inside one said only "webm": it is read again.
+// inside one said only "webm", and a DivX or a ProRes in an MP4 or MOV only
+// "other", before it named them: those are read again, so they wear the mark.
 export function needsCodec(row) {
     const url = String(row?.file_url || "");
-    if (!row || row.type !== "video" || row.missing || (row.video_codec && !(row.video_codec === "webm" && /\.mkv$/i.test(url)))) return false;
+    if (!row || row.type !== "video" || row.missing || (row.video_codec && row.video_codec !== "other" && !(row.video_codec === "webm" && /\.mkv$/i.test(url)))) return false;
     return url.startsWith("http") && !/youtu\.?be/.test(url);
 }
