@@ -60,6 +60,18 @@ test("it opens by itself 30 min before the culto, once, only with something to f
     assert.equal(opensByItself({ startAt, now: startAt - 1000, problems: 1, shown: true }), false, "once");
 });
 
+test("a projector that is off, or a Projeção that stopped responding, is never ready (DEZ-284)", () => {
+    const telas = (proj, stage = {}) => { const r = readiness({ outputs: [{ ...outputs[0], ...proj }, { ...outputs[1], ...stage }], service, items: [{ type: "TEXT", title: "Oração" }], bibles: ["NVI"] }); return { problems: r.problems, ...r.rows.find((x) => x.id === "telas") }; };
+    const off = telas({ placement: { mode: "hidden", missing: true } });
+    assert.deepEqual([off.ok, off.problems, off.text], [false, 1, "A tela da Projeção está desligada"]);
+    assert.deepEqual(off.action, { kind: "settings", id: "telas", label: "Telas e saídas" });
+    const dead = telas({ failure: { at: 1 } });
+    assert.deepEqual([dead.ok, dead.problems, dead.text], [false, 1, "A Projeção parou de responder"]);
+    assert.deepEqual(dead.action, { kind: "open", key: "/Projection", label: "Reabrir" });
+    assert.equal(telas({}, { placement: { missing: true } }).text, "Projeção aberta", "a Palco waiting for its monitor is not open");
+    assert.equal(telas({}, { failure: { at: 1 } }).text, "Projeção aberta");
+});
+
 const HTTP = "http://127.0.0.1:7700/media/";
 const files = (r) => r.rows.find((x) => x.id === "arquivos");
 

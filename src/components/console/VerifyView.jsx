@@ -9,6 +9,7 @@ import { isFontKey } from "@/lib/fonts";
 import { useChurchFonts } from "./useConsoleData";
 import { mediaLine } from "@/lib/console/verifyMedia";
 import { setlistFiles } from "@/lib/console/cultoFiles";
+import { outputLine } from "@/lib/console/verifyOutputs";
 
 // Verificar: the readiness check before the service. Every line is a real
 // check, never a promise: output windows and network screens, every media
@@ -30,6 +31,7 @@ async function fileState(url) {
     }
 }
 
+// `outputs`: the local rows of outputHealth (outputs.js), as Saídas has them.
 export default function VerifyView({ c, items, data, outputs, network, onIdentify, onOpenOutput, onClose, onSettings, onOpenMedia }) {
     const [groups, setGroups] = useState(null);
     const [running, setRunning] = useState(false);
@@ -43,9 +45,9 @@ export default function VerifyView({ c, items, data, outputs, network, onIdentif
 
         // Saídas: the windows the main process places, then the network screens.
         const outs = outputs.map((o) => {
-            if (o.placement.missing) return line(o.label, "A tela está desligada · a saída aparece quando ela ligar", "warn", { label: "Telas e saídas", run: () => onSettings?.("telas") }, "monitor");
-            if (!o.open) return line(o.label, "Fechada", o.key === "/Projection" ? "warn" : "info", { label: "Abrir", run: () => onOpenOutput(o.key) }, "monitor");
-            return line(o.label, o.placement.mode === "fullscreen" ? `Tela cheia · tela ${o.placement.displayId ?? ""}`.trim() : "Numa janela", "ok", { label: "Identificar", run: onIdentify }, "monitor");
+            const l = outputLine(o);
+            const run = { "Identificar": onIdentify, "Telas e saídas": () => onSettings?.("telas") }[l.action] || (() => onOpenOutput(o.key));
+            return line(o.name, l.meta, l.state, { label: l.action, run }, "monitor");
         });
         const nets = network.map((d) => line(d.name, d.online ? "Na rede · respondendo" : `Na rede · sem resposta${d.lastSeen ? ` desde ${new Date(d.lastSeen).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}`, d.online ? "ok" : "warn", null, "tv"));
         if (!outs.length && !nets.length) outs.push(line("Saídas", keryx.isDesktop ? "Nenhuma saída configurada" : "No navegador, as telas abrem em abas", "info", null, "monitor"));

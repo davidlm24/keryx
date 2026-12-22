@@ -5,18 +5,24 @@
 // fixes it. It never says "pronto" without being so: no box to tick.
 import { filesOfMedia } from "./mediaTakes.js";
 import { setlistFiles, blockWord } from "./cultoFiles.js";
+import { outputHealth } from "./outputs.js";
 
-// `outputs` the local outputs (useOutputs: { key, label, open, removed }),
+// `outputs` the local outputs (useOutputs: { key, label, open, removed,
+// placement, failure }),
 // `service` the culto on the consoles (null with none), `shared` whether it
 // is the shared Setlist, `items` its ServiceItems, `media` the Mídia's rows
 // (decorated: `missing`, `syncing`), `bibles` the editions installed here.
 export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], bibles = [] } = {}) {
     const rows = [];
-    const local = outputs.filter((o) => !o.removed && o.local !== false);
-    const open = local.filter((o) => o.open);
-    const projector = local.find((o) => o.key === "/Projection");
-    rows.push(projector?.open
-        ? { id: "telas", ok: true, title: "Telas", text: `${open.map((o) => o.label).join(" e ")} ${open.length === 1 ? "aberta" : "abertas"}` }
+    // The state the top bar and Saídas say (outputHealth): a window waiting for
+    // its monitor, or one that stopped responding, is open and shows nothing.
+    const screens = outputHealth({ outputs }).rows;
+    const open = screens.filter((o) => o.state === "connected");
+    const projector = screens.find((o) => o.key === "/Projection");
+    rows.push(projector?.state === "connected"
+        ? { id: "telas", ok: true, title: "Telas", text: `${open.map((o) => o.name).join(" e ")} ${open.length === 1 ? "aberta" : "abertas"}` }
+        : projector?.state === "failed" ? { id: "telas", ok: false, title: "Telas", text: "A Projeção parou de responder", action: { kind: "open", key: "/Projection", label: "Reabrir" } }
+        : projector?.state === "reconnecting" ? { id: "telas", ok: false, title: "Telas", text: "A tela da Projeção está desligada", action: { kind: "settings", id: "telas", label: "Telas e saídas" } }
         : { id: "telas", ok: false, title: "Telas", text: "A Projeção está fechada", action: { kind: "open", key: "/Projection", label: "Abrir" } });
 
     const playable = items.filter((it) => it.type !== "SECTION" && it.enabled !== false);

@@ -1574,6 +1574,7 @@ export default function Console() {
         else if (a.kind === "media") openMedia(`select:${a.id}`);
         else if (a.kind === "song") openSong(a.id, { sync: true });
         else if (a.kind === "bibles") setBibleAsk("menu");
+        else if (a.kind === "settings") openSettings(a.id);
     };
     const svcAt = (now) => {
         const late = service ? serviceTiming({ items: playable, times: svcTimes, airIdx: playAirIdx, startedAt: svcStart, now }).late : 0;
@@ -1933,7 +1934,7 @@ export default function Console() {
             )}
             {open === "verificar" && (
                 <div className="verif-overlay">
-                    <VerifyView c={c} items={playable} data={data} outputs={outputs.filter((o) => !o.removed)} network={network}
+                    <VerifyView c={c} items={playable} data={data} outputs={health.rows.filter((r) => r.local)} network={network}
                         onIdentify={identifyScreens}
                         onOpenOutput={openOutput} onClose={() => setOpen(null)} onSettings={openSettings} onOpenMedia={openMedia} />
                 </div>
