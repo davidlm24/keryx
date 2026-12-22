@@ -87,7 +87,7 @@ import OUTPUT_NAMES from "@shared/outputNames.json";
 import SimulateMenu from "@/components/console/SimulateMenu";
 import { WinEdges, useWinState, setWinState } from "@/components/console/winLayout";
 import { withSize } from "@/lib/console/winLayout";
-import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, staysPut, janelaName } from "@/lib/console/nav";
+import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, detachSaved, staysPut, janelaName } from "@/lib/console/nav";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
@@ -1801,7 +1801,11 @@ export default function Console() {
     const winHost = {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
-        replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
+        replaceTop: (props, opts) => {
+            const d = detaching.current;
+            if (d) d.spec = detachSaved(d.spec, props?.id);
+            setWin((s) => winReplaceTop(s, props, opts));
+        },
         sendNow: goStage,
         sendStage: goStage,
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),

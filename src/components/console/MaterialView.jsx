@@ -33,7 +33,7 @@ const MATERIALS = ["console", "bibleMaterials"];
 // question with its own explanation (on screen) and note (the teacher's),
 // reordered with ↑ ↓ — the teacher's notes and the colours; saving puts it
 // in the Prévia and goes back.
-export default function MaterialView({ c, materialId = null, classId = "", media, onClose, escRef, active = true }) {
+export default function MaterialView({ c, materialId = null, classId = "", media, onClose, onSaved = null, escRef, active = true }) {
     const client = useQueryClient();
     useEffect(() => keryx.entities.BibleSchoolClass.subscribe(() => client.invalidateQueries({ queryKey: CLASSES })), [client]);
     useEffect(() => keryx.entities.BibleMaterial.subscribe(() => client.invalidateQueries({ queryKey: MATERIALS })), [client]);
@@ -84,15 +84,17 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     // material twice before the page closed.
     const [busy, setBusy] = useState(false);
     const saving = useRef(false);
+    // Answers whether it saved; leaving is the caller's (saveAndClose, leave).
     const save = async () => {
         const { draft, copying } = latest.current;
         const no = materialSaveBlock(draft, { copying });
-        if (no) { c.say(no); return; }
-        if (saving.current) return;
+        if (no) { c.say(no); return false; }
+        if (saving.current) return false;
         saving.current = true;
         setBusy(true);
         const { id, created_date: _c, updated_date: _u, created_by_id: _b, ...row } = draft;
         const data = { ...row, title: row.title.trim(), ...turmaFields(row, turmas) };
+        let ok = false;
         try {
             const saved = id ? await keryx.entities.BibleMaterial.update(id, data) : await keryx.entities.BibleMaterial.create(data);
             client.invalidateQueries({ queryKey: MATERIALS });
@@ -100,11 +102,14 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             c.setPrev(stage);
             c.say(savedSay(data, stage));
             orig.current = JSON.stringify(draft);
-            onClose();
+            onSaved?.(saved);
+            ok = true;
         } catch (err) { c.say(err?.message || "Não foi possível."); }
         saving.current = false;
         setBusy(false);
+        return ok;
     };
+    const saveAndClose = async () => { if (await save()) onClose(); };
     const remove = async () => {
         const gone = await deleteSeveral({ confirm: ask, say: c.say, entity: "BibleMaterial", kind: "material", rows: [{ ...draft, id: draft.id || materialId }] });
         if (gone.length) {
@@ -115,9 +120,8 @@ export default function MaterialView({ c, materialId = null, classId = "", media
     const leave = async (all = false) => {
         if (dirty) {
             const a = await ask(unsavedQuestion(`O material "${draft.title?.trim() || "Novo material"}" tem mudanças não salvas.`));
-            if (!a) return;
-            // Salvar closes the page once it saved (and puts it in the Prévia).
-            if (a === "save") { await save(); return; }
+            // Salvar saves, then goes on where it was going: back, the (x), its own window.
+            if (!a || (a === "save" && !(await save()))) return;
         }
         onClose(all);
     };
@@ -133,7 +137,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
         e.preventDefault(); e.stopPropagation();
         if (e.repeat || busy) return;
-        save();
+        saveAndClose();
     };
     useEffect(() => {
         const onKey = (e) => keysRef.current(e);
@@ -146,7 +150,7 @@ export default function MaterialView({ c, materialId = null, classId = "", media
             {draft.id && <Btn small onClick={remove}>Excluir…</Btn>}
             <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
             <Btn small onClick={() => leave()}>Cancelar</Btn>
-            <Btn small kind="brand" disabled={busy || copying} onClick={save} title={copying ? materialSaveBlock(draft, { copying }) : "Ctrl+S"}>{busy ? "Salvando…" : "Salvar material"}</Btn>
+            <Btn small kind="brand" disabled={busy || copying} onClick={saveAndClose} title={copying ? materialSaveBlock(draft, { copying }) : "Ctrl+S"}>{busy ? "Salvando…" : "Salvar material"}</Btn>
         </> : null} />
     );
     if (!draft) return <>{bar("Abrindo…")}<div className="win-body" /></>;
