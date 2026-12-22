@@ -517,6 +517,10 @@ const startOf = (a, now) => ({
     fadeIn: typeof a.fadeIn === "number" ? exitFade(a.fadeIn, now)?.ms || 0 : 0,
 });
 const playbackFor = (a, now) => freshPlayback(now, startVolume(a), startOf(a, now));
+// Item `i` of the list on a layer, from the top at the same volume. Only what
+// is its own: the still, the length and the id of the one before stay behind
+// (audit DEZ-384).
+const listItem = (cur, i, now) => ({ ...cur.playlist[i], playlist: cur.playlist, playlistIndex: i, shownAt: now, playback: freshPlayback(now, cur.playback.volume) });
 
 // What can move between the projector and the audio channel (media.toAudio).
 const SOUND_KINDS = ["video", "audio"];
@@ -929,7 +933,7 @@ const OPS = {
         if (!media.playlist || Number(fromIndex) !== media.playlistIndex || !refusedHere(media, a)) return null;
         const i = (media.playlistIndex + 1) % media.playlist.length;
         // Back to the first: the list went past its last item (ended).
-        return { media: { ...media, ...media.playlist[i], playlistIndex: i, shownAt: now, playback: freshPlayback(now, media.playback.volume) }, fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
+        return { media: listItem(media, i, now), fade: exitFade(fade, now), ...(i === 0 ? endedMark("media", media, now) : {}), ...refusedPatch("media", media, a, now) };
     },
     // Parar in the player: `fade` as Esc's (Ao tirar do ar, Rodada G3); a
     // single video that ends by itself is cleared by the projector with the
@@ -967,7 +971,7 @@ const OPS = {
         const i = audio.playlistIndex + 1;
         // The end of the list: it stops there (music does not wrap by itself).
         if (i >= audio.playlist.length) return { audio: { ...audio, playback: ramped({ ...audio.playback, paused: true, position: livePosition(audio.playback, now), at: now }, null) }, ...endedMark("audio", audio, now) };
-        return { audio: { ...audio, ...audio.playlist[i], playlistIndex: i, shownAt: now, playback: freshPlayback(now, audio.playback.volume) } };
+        return { audio: listItem(audio, i, now) };
     },
     // A single audio file played out (the projector reports it; several
     // reports of the same end change nothing). It keeps its place, as
@@ -1030,7 +1034,7 @@ const OPS = {
         const i = clampIndex(index, current.playlist.length);
         if (i === current.playlistIndex) return null;
         const t = soundTransition(transition);
-        const next = { ...current, ...current.playlist[i], playlistIndex: i, shownAt: now, playback: freshPlayback(now, current.playback.volume) };
+        const next = listItem(current, i, now);
         const fades = t?.mode === "fade" && next.url !== current.url;
         return { ...(fades ? leave(s, [layer], t.ms, now) : {}), [layer]: next };
     },

@@ -602,6 +602,21 @@ test("a video's still (poster) rides with it: shown, in a list, to the audio cha
     assert.throws(() => applyOp(emptyState(T0), "media.show", { ...video, poster: { url: "x" } }, T0), LiveError);
 });
 
+test("a list's next item brings only what is its own: no still, length, name or id of the one before (DEZ-384)", () => {
+    const first = { kind: "video", url: "keryx-media://a.mp4", title: "Abertura", id: "a", duration: 90, poster: "keryx-media://a.jpg" };
+    const bare = { kind: "video", url: "keryx-media://b.mp4" };
+    for (const [op, layer] of [["media.playlist", "media"], ["audio.playlist", "audio"]]) {
+        let s = run([[op, { items: [first, bare] }, T0]]);
+        s = applyOp(s, "transport", { layer, action: "volume", volume: 0.4 }, T0);
+        for (const [by, args] of [[`${layer}.advance`, { fromIndex: 0 }], ["playlist.goTo", { layer, index: 1 }]]) {
+            const next = applyOp(s, by, args, T0 + 5)[layer];
+            assert.deepEqual([next.url, next.id, next.duration, next.poster, next.title], [bare.url, undefined, undefined, undefined, ""], by);
+            assert.deepEqual([next.playlist.length, next.playlistIndex, next.shownAt], [2, 1, T0 + 5]);
+            assert.deepEqual(next.playback, { paused: false, position: 0, at: T0 + 5, volume: 0.4 });
+        }
+    }
+});
+
 test("Tirar o vídeo from a list:the list goes along, only what can be heard, and stops at its end", () => {
     const items = [{ kind: "image", url: "i" }, { kind: "video", url: "a" }, { kind: "pdf", url: "p" }, { kind: "video", url: "b" }, { kind: "audio", url: "c" }];
     const s = run([["media.playlist", { items, index: 3 }, T0], ["media.toAudio", {}, T0 + 1000]]);
