@@ -15,14 +15,14 @@ import { ringBell } from "@/lib/bell";
 import { usePrefs } from "@/hooks/useUser";
 import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
-import { fitScale, fitSearch, clampShift, lineRoom, boxSizes, LINE_MIN } from "@/lib/screenFit";
+import { fitScale, fitSearch, clampShift, lineRoom, LINE_MIN } from "@/lib/screenFit";
 import { drawsText, lyricsEffect, cased } from "@/lib/slideText";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
 // stays in App.jsx's list).
 const ActivityView = lazy(() => import("./ActivityView"));
-import { useContentFit } from "@/hooks/useBoxFit";
+import { useContentFit, watchFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { screenExitMs } from "@/lib/exitFade";
@@ -384,8 +384,6 @@ function useFit(on, lines, size, nudge, deps) {
     const textRef = React.useRef(null);
     const probeRef = React.useRef(null);
     const [fit, setFit] = React.useState(NO_FIT);
-    // What the last measure saw: the sizes, and a font still on its way.
-    const seen = React.useRef({});
     const measure = React.useCallback(() => {
         const box = boxRef.current;
         if (!on || !box) return;
@@ -426,25 +424,10 @@ function useFit(on, lines, size, nudge, deps) {
         const shift = nudge ? Math.round(clampShift((nudge * 0.5625 * screenW) / 100, e.top, e.bottom, areaTop, areaBottom)) : 0;
         box.style.translate = shift ? `0 ${shift}px` : "";
         setFit((f) => (Math.abs(f.scale - scale) > 0.004 || f.wrap !== wrap || Math.abs(f.h - h) > 0.004 || f.shift !== shift ? { scale, wrap, h, shift } : f));
-        seen.current = { sizes: boxSizes(box, text), pending: document.fonts?.status === "loading" };
     }, [on, lines, size, nudge]);
-    React.useLayoutEffect(measure, [measure, ...deps]);
-    React.useEffect(() => {
-        if (!on) return undefined;
-        const box = boxRef.current;
-        // The box (a resize, the output's Margens) and the text itself (the
-        // output's Escala changes its size, not the box's).
-        const ro = typeof ResizeObserver === "function" && box ? new ResizeObserver(() => { if (boxSizes(box, textRef.current) !== seen.current.sizes) measure(); }) : null;
-        if (ro) { ro.observe(box); if (textRef.current) ro.observe(textRef.current); }
-        let alive = true;
-        if (seen.current.pending) document.fonts.ready.then(() => { if (alive) measure(); });
-        // A church font that arrives later (its @font-face is declared when
-        // the Media rows load, src/hooks/useFonts.js; its file when the sync
-        // brings it) changes the text's size: measure again.
-        const onLoaded = () => { if (alive) measure(); };
-        document.fonts?.addEventListener?.("loadingdone", onLoaded);
-        return () => { alive = false; ro?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", onLoaded); };
-    }, [on, measure, ...deps]);
+    // The box (a resize, the output's Margens) and the text itself (the
+    // output's Escala changes its size, not the box's).
+    React.useLayoutEffect(() => (on ? watchFit(measure, boxRef.current, textRef.current) : undefined), [on, measure, ...deps]);
     return { boxRef, textRef, probeRef, fit: on ? fit : NO_FIT };
 }
 

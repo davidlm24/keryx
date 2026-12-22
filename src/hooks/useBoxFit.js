@@ -1,6 +1,24 @@
 import { useLayoutEffect } from "react";
 import { fitSearch, boxHolds, boxSizes, LINE_MIN } from "@/lib/screenFit";
 
+// Measures now, and again when one of the boxes changes size or a font
+// arrives. An observer calls back as soon as it starts to watch: the size of
+// the last measure is no news, or every slide was laid out three times
+// (PERF-005). Returns what stops it.
+export function watchFit(measure, ...boxes) {
+    measure();
+    let alive = true, seen = boxSizes(...boxes);
+    const again = () => { if (alive) { measure(); seen = boxSizes(...boxes); } };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (boxSizes(...boxes) !== seen) again(); }) : null;
+    for (const b of boxes) if (b) ro?.observe(b);
+    const fonts = document.fonts;
+    // Still loading (the page loading Geist while the first slide is drawn),
+    // and later ones: a church font whose file the sync brings (useFonts.js).
+    if (fonts?.status === "loading") fonts.ready.then(again);
+    fonts?.addEventListener?.("loadingdone", again);
+    return () => { alive = false; ro?.disconnect(); fonts?.removeEventListener?.("loadingdone", again); };
+}
+
 // A text box whose content always fits it whole (the Palco's lyrics and a
 // design's "Letra atual", owner 2026-11-12: a long slide was cut at the
 // bottom). The box keeps its size; its CSS multiplies the font by `--fit`,
@@ -28,23 +46,9 @@ export function useBoxFit(ref, key, on = true, oneLine = false) {
             }
             set(fitSearch(fits));
         };
-        measure();
-        let frame = 0, alive = true, seen = boxSizes(el.parentElement);
-        const later = () => { if (!alive) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-        const resized = () => { const now = boxSizes(el.parentElement); if (now !== seen) { seen = now; later(); } };
-        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
-        if (ro && el.parentElement) ro.observe(el.parentElement);
-        const fonts = typeof document !== "undefined" ? document.fonts : null;
-        fonts?.addEventListener?.("loadingdone", later);
-        // A font that finished before this listener (the page loading Geist
-        // while the first slide is drawn) never says loadingdone: measure
-        // again once every font is in, as the projection does.
-        if (fonts?.status === "loading") fonts.ready.then(later);
+        const stop = watchFit(measure, el.parentElement);
         return () => {
-            alive = false;
-            cancelAnimationFrame(frame);
-            ro?.disconnect();
-            fonts?.removeEventListener?.("loadingdone", later);
+            stop();
             el.style.removeProperty("--fit");
             el.classList.remove("is-oneline");
         };
@@ -81,20 +85,7 @@ export function useContentFit(ref, key, on = true) {
             }
             return boxHolds({ scrollH: bottom - top, clientH: el.clientHeight - px("paddingTop") - px("paddingBottom"), scrollW: wide, clientW: el.clientWidth - px("paddingLeft") - px("paddingRight"), fontPx: 0 });
         };
-        const measure = () => set(fitSearch(fits));
-        measure();
-        let frame = 0, seen = boxSizes(el);
-        const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-        const resized = () => { const now = boxSizes(el); if (now !== seen) { seen = now; later(); } };
-        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(resized) : null;
-        ro?.observe(el);
-        const fonts = typeof document !== "undefined" ? document.fonts : null;
-        fonts?.addEventListener?.("loadingdone", later);
-        return () => {
-            cancelAnimationFrame(frame);
-            ro?.disconnect();
-            fonts?.removeEventListener?.("loadingdone", later);
-            el.style.removeProperty("--fit");
-        };
+        const stop = watchFit(() => set(fitSearch(fits)), el);
+        return () => { stop(); el.style.removeProperty("--fit"); };
     }, [ref, key, on]);
 }
