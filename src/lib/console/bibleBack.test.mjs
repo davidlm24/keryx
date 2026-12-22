@@ -80,6 +80,19 @@ test("the eye pressed long before the passage: what it covered is the song", () 
     assert.equal(backFromBible(stopped).title, "Hino de exemplo");
 });
 
+// The audio channel keeps an item that played out (live.ended): there is no
+// video to go back to any more, only its last frame.
+test("the video's sound played out under the passage: what it covered is the song, or nothing", () => {
+    const end = ["audio.ended", { url: VIDEO.url }, T0 + 90_000];
+    const s = run([["content.show", song], ["media.show", VIDEO, T0 + 100], ...over(T0 + 9000), end]);
+    assert.equal(backFromBible(s).title, "Hino de exemplo");
+    assert.equal(backToVideo(s, backFromBible(s)), null);
+    assert.equal(backFromBible(run([["media.show", VIDEO], ...over(T0 + 9000), end])), null);
+    // Tocar starts it again: it plays, and it is there to go back to.
+    const again = applyOp(s, "transport", { layer: "audio", action: "play", time: 0 }, T0 + 95_000);
+    assert.equal(backLabel(backFromBible(again)), "Testemunho");
+});
+
 test("the label: one slide has no position; no title has a name", () => {
     assert.equal(backLabel({ layer: "content", title: "Aviso", data: { slides: [{ text: "a" }], index: 0 } }), "Aviso");
     assert.equal(backLabel({ layer: "media", data: {} }), "Item anterior");

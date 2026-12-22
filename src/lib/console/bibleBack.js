@@ -10,6 +10,7 @@
 // the video, which plays on as sound (videoSound.js soundStays). Pure, tested (bibleBack.test.mjs). Console only.
 import { mainLayer } from "../../../shared/live-state.mjs";
 import { undoSoundStays } from "./videoSound.js";
+import { playedOut } from "./player.js";
 
 const isPassage = (h) => h?.layer === "content" && h.data?.kind === "bible";
 
@@ -17,7 +18,7 @@ const isPassage = (h) => h?.layer === "content" && h.data?.kind === "bible";
 // run), as the history kept it: the two ops of one send are a moment apart,
 // and it still plays. The eye pressed long before is another gesture.
 const SAME_SEND_MS = 1500;
-const turnedToSound = (live, h) => h?.layer === "media" && live.audio?.kind === "video" && h.at === live.audio.shownAt && h.data?.url === live.audio.url;
+const turnedToSound = (live, h) => h?.layer === "media" && live.audio?.kind === "video" && h.at === live.audio.shownAt && h.data?.url === live.audio.url && !playedOut(live, "audio");
 const videoUnder = (live, firstAt) => (live.history || []).find((h) => turnedToSound(live, h) && firstAt >= h.at && firstAt - h.at <= SAME_SEND_MS);
 
 // The history entry to go back to, or null.
