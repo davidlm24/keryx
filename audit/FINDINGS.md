@@ -538,3 +538,5 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-460 | 11 | P3 | S | The planner's group title 'Papel de parede' is cut by its own summary at 1240 | docs/design-system/components/bundle.css:1 | Fixed (#549) |
 | DEZ-461 | 11 | P3 | S | Editor da tela › Ajustes › Conteúdo: the hints of Cifra and Anotações fall under the switch at 1240 | src/components/console/console.css:1 | Fixed (#549) |
 | DEZ-462 | 11 | P3 | S | The Prévia's badge covers the start of the item's title on the screen | src/components/console/console.css:1 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-463 | 11 | P1 | S | On a public screen with a drawing of its own, Tela preta, the Logo and Camadas' eye leave the lyrics, the clock and the Aviso rápido in sight (found 22/12, while the rules were checked) | src/components/screen/LayoutRenderer.jsx:56 | Fixed (#560) |
+| DEZ-464 | 11 | P3 | S | On a Palco 540 to 900 px wide the time in the song is cut ("9:…") beside its whole label | src/components/screen/layout.css:22 | Fixed (#560) |
