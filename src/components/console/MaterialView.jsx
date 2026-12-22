@@ -145,10 +145,12 @@ export default function MaterialView({ c, materialId = null, classId = "", media
         return () => window.removeEventListener("keydown", onKey, true);
     }, []);
 
+    // Too long to go on air: said here too, the console's Prévia is behind.
+    const toPrev = () => { const st = stageFromMaterial({ ...draft, id: draft.id || "rascunho" }); c.setPrev(st); if (st.blocked) c.say(st.blocked); };
     const bar = (title) => (
         <WinBar title="Material" sub={title} actions={draft ? <>
             {draft.id && <Btn small onClick={remove}>Excluir…</Btn>}
-            <Btn small onClick={() => c.setPrev(stageFromMaterial({ ...draft, id: draft.id || "rascunho" }))} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
+            <Btn small onClick={toPrev} title="Ver como fica, na Prévia do console">Pôr na prévia</Btn>
             <Btn small onClick={() => leave()}>Cancelar</Btn>
             <Btn small kind="brand" disabled={busy || copying} onClick={saveAndClose} title={copying ? materialSaveBlock(draft, { copying }) : "Ctrl+S"}>{busy ? "Salvando…" : "Salvar material"}</Btn>
         </> : null} />
