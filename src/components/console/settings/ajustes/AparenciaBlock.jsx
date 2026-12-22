@@ -56,7 +56,7 @@ export default function AparenciaBlock({ ctx }) {
                         {themes.map((t) => <option key={t.id} value={t.id}>{themeName(t)}</option>)}
                         {themeGone && <option value={pref.themeId} disabled>(tema excluído)</option>}
                     </select>
-                    {pref.themeId && !themeGone && <Btn small onClick={() => { const r = openEditor({ theme: pref.themeId, from: "Editor da tela" }); if (r?.error) c.say(r.error); }} title="Abrir este tema no Editor"><Icon name="edit" />Editar tema…</Btn>}
+                    {pref.themeId && !themeGone && <Btn small onClick={() => { const r = openEditor({ theme: pref.themeId, from: "Editor da tela" }); if (r?.error) c.say(r.error); }} title="Abrir este tema no Editor"><Icon name="edit" />Editar tema</Btn>}
                 </FormRow>}
                 {/* Por que está assim? (2026-11-30): where this look comes from, now (lookExplain.js). */}
                 {renderer && <CfgDisc k="Por que está assim?" summary="de onde vêm o tema, o fundo e o tamanho">

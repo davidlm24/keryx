@@ -123,7 +123,7 @@ export default function CultoSection({ c }) {
                     2026-10-19), so this row only points there. */}
                 <FormRow k="Sem papel de parede">
                     <span className="kx-meta">as telas mostram a tela ociosa</span>
-                    <Btn small onClick={() => { const r = openEditor({ screen: IDLE_SCREEN, from: "Culto" }); if (r?.error) c.say(r.error); }}>Editar a tela ociosa…</Btn>
+                    <Btn small onClick={() => { const r = openEditor({ screen: IDLE_SCREEN, from: "Culto" }); if (r?.error) c.say(r.error); }}>Editar a tela ociosa</Btn>
                 </FormRow>
             </div>
             </CfgGroup>

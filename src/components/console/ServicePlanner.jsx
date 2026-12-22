@@ -230,7 +230,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
 function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onDeleted }) {
-    // The Mídia row of a video or audio item (Editar o vídeo…).
+    // The Mídia row of a video or audio item (Editar o vídeo).
     const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
     const colCulto = useWinCol("planner.culto", { name: "Culto", def: 360, min: 300, max: 640 });
@@ -732,8 +732,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                             </div>
                                             <div className="pl-detail-acts">
                                                 {it.type === "SONG" && <Btn small onClick={() => replaceSong(it)}>Trocar música…</Btn>}
-                                                {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música…</Btn>}
-                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio…" : "Editar o vídeo…"}</Btn>}
+                                                {it.type === "SONG" && it.contentId && onEditSong && <Btn small onClick={() => onEditSong(it.contentId)} title="Letra, dados e estilo, na mesma janela · Voltar traz o culto de volta">Editar a música</Btn>}
+                                                {onEditMedia && it.contentId && editsInWindow(mediaOf(it)) && <Btn small onClick={() => onEditMedia(it.contentId)} title="O nome, o corte do início e do fim e a letra, na mesma janela · Voltar traz o culto de volta">{mediaOf(it).type === "audio" ? "Editar o áudio" : "Editar o vídeo"}</Btn>}
                                                 <Btn small onClick={() => updateItem(it.id, { enabled: it.enabled === false })}>{it.enabled === false ? "Ativar" : "Desativar"}</Btn>
                                                 <Btn small onClick={() => duplicate(it)}>Duplicar</Btn>
                                                 <Btn small onClick={() => removeItem(it)}>Tirar da setlist…</Btn>

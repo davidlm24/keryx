@@ -348,7 +348,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                                         </button>
                                     );
                                 })}
-                                {!(themeMode ? themes : withBg).length && <span className="kx-meta">Nenhum tema ainda. Crie um em Configurações › Temas e fundos › Novo tema…</span>}
+                                {!(themeMode ? themes : withBg).length && <span className="kx-meta">Nenhum tema ainda. Crie um em Configurações › Temas e fundos › Novo tema.</span>}
                             </div>
                         )}
                         {(tab === "image" || tab === "video") && view === "categories" && <FundoCategories c={c} entries={list} onDone={() => setView("grid")} />}

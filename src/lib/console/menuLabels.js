@@ -23,6 +23,8 @@ export const MENU_LABELS = {
     // Opening an editor (a page of the window: no "…")
     novaMusica: { label: "Nova música", icon: "plus" },
     novoAviso: { label: "Novo aviso", icon: "plus" },
+    novoTema: { label: "Novo tema", icon: "plus" },
+    editarTema: { label: "Editar tema", icon: "edit" },
     editar: { label: "Editar", icon: "edit" },
     editarNoPlanejador: { label: "Editar no planejador", icon: "edit" },
     // Files and links (they ask for a file or a link before acting)

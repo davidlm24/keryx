@@ -325,7 +325,7 @@ export default function Layers({ c, themes, onSettings, onFundo, addRef }) {
                     Editor de temas (owner's review 2026-10-14); here only the
                     item's title choice, and the way back to the theme in use
                     when what is on air looks otherwise (a song's own look). */}
-                {open === "text" && <span className="layeracts" style={{ gridColumn: "1 / -1" }}><Btn small onClick={editTheme} title={inUseName ? `O tema em uso (${inUseName}) no Editor de temas` : "O tema em uso no Editor de temas"}>Editar tema…</Btn></span>}
+                {open === "text" && <span className="layeracts" style={{ gridColumn: "1 / -1" }}><Btn small onClick={editTheme} title={inUseName ? `O tema em uso (${inUseName}) no Editor de temas` : "O tema em uso no Editor de temas"}>Editar tema</Btn></span>}
                 {open === "text" && (!content ? <span className="kx-meta" style={{ gridColumn: "1 / -1" }}>Nada no ar.</span> : <>
                     <span className="k">Título</span><Seg small label="Título" value={style.title || (showTitle ? "show" : "hide")} options={[["show", "Com"], ["hide", "Sem"]]} onChange={setTitle} />
                     {modified && <>
