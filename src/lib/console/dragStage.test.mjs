@@ -68,3 +68,11 @@ test("every list that drags a stage hands over how to make it, never the stage (
     assert.ok(users.includes("Library.jsx") && users.includes("AvisosTab.jsx"), users.join());
     assert.deepEqual(built, []);
 });
+
+// The palette ranks the whole library at each key typed: every song, file,
+// aviso and Escola material found is a row, only the one used is a stage.
+test("the palette makes the stage of the row that is used, not of every one found (PERF-001)", () => {
+    const source = fs.readFileSync(new URL("../../components/console/Popovers.jsx", import.meta.url), "utf8");
+    for (const from of ["Song", "Media", "Piece", "Material"]) assert.match(source, new RegExp(`const st = \\(\\) => stageFrom${from}\\(`), from);
+    assert.doesNotMatch(source, /=\s*stageFrom(?:Song|Media|Piece|Material)\(|\badd: toSetlist\(/);
+});
