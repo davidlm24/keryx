@@ -11,8 +11,8 @@ import { CfgGroup, setGroupOpen } from "./settings/parts";
 import { previewDoc, captionOf, TeacherNotes } from "./CenterPanel";
 import { stageFromMaterial, stageFromTool, liveStageId, stageAt } from "@/lib/console/stage";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
-import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, toggleAttendance, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
-import { newStudent, withNewStudent, withStudent, turmaWriter } from "@/lib/console/turmaWrites";
+import { AGE_GROUPS, ageLabel, turmaOf, materialsOf, materialIcon, materialMeta, seenContent, dayOf, isPresent, attendanceNote, presentCount, revealAction, revealNote } from "@/lib/console/school";
+import { newStudent, withNewStudent, withStudent, toggleToday, turmaWriter } from "@/lib/console/turmaWrites";
 import { currentSlide, activitySteps, revealStep } from "@shared/live-state.mjs";
 import { useConfirm, deleteQuestion } from "./ConfirmDialog";
 import { LOCKED_SAY } from "./useConsole";
@@ -51,7 +51,10 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
     const ask = useConfirm();
     const menu = useContextMenu();
     const [minutes, setMinutes] = useState(5);
-    const today = dayOf();
+    // The marks turn over by themselves at midnight: looked at once a minute,
+    // drawn again only when the day is another.
+    const [today, setToday] = useState(() => dayOf());
+    useEffect(() => { const id = setInterval(() => setToday(dayOf()), 60_000); return () => clearInterval(id); }, []);
     const refresh = () => { client.invalidateQueries({ queryKey: CLASSES }); client.invalidateQueries({ queryKey: MATERIALS }); };
     const fail = (err) => c.say(err?.message || "Não foi possível.");
 
@@ -100,7 +103,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
         const who = cls.students[i];
         return writeTurma(cls.id, withStudent(who, i, change)).then((row) => { if (!row) c.say(`"${who.name}" não está mais na turma ${cls.name}.`); refresh(); }).catch(fail);
     };
-    const togglePresence = (i) => changeStudent(i, (s) => toggleAttendance(s, today));
+    const togglePresence = (i) => changeStudent(i, toggleToday());
     // "Tirar", never "Excluir" (copy rules): the student leaves this class.
     const removeStudent = async (i) => {
         const { name } = cls.students[i];

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newStudent, withStudent, turmaWriter } from "./turmaWrites.js";
+import { newStudent, withStudent, turmaWriter, toggleToday } from "./turmaWrites.js";
 import { toggleAttendance } from "./school.js";
 
 // The store, answering a moment later as the main process does.
@@ -64,4 +64,13 @@ test("a write that fails does not hold the next one", async () => {
     await assert.rejects(lost, /caiu/);
     await kept;
     assert.deepEqual(names(db.now()), [["Ana", 1]]);
+});
+
+// DEZ-353: the page open since Saturday night wrote Sunday's first presence on Saturday.
+test("a presence goes to the day of the click, on both sides of midnight", () => {
+    const ana = { name: "Ana", attendance: [] };
+    assert.deepEqual(toggleToday(new Date(2026, 11, 19, 23, 59))(ana).attendance, ["2026-12-19"]);
+    assert.deepEqual(toggleToday(new Date(2026, 11, 20, 0, 1))(ana).attendance, ["2026-12-20"]);
+    const both = toggleToday(new Date(2026, 11, 20, 0, 1))(toggleToday(new Date(2026, 11, 19, 23, 59))(ana));
+    assert.deepEqual(both.attendance, ["2026-12-19", "2026-12-20"], "yesterday's stays");
 });

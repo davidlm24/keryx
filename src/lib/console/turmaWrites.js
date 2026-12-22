@@ -4,6 +4,7 @@
 // change waits for the one before it and is made on the row as it is now, on
 // that student. Pure but for the store it is given, tested.
 import { listOf } from "../rowShape.js";
+import { dayOf, toggleAttendance } from "./school.js";
 
 const newId = () => `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 export const newStudent = (name) => ({ id: newId(), name, age: 0, parent_phone: "", attendance: [] });
@@ -26,6 +27,10 @@ export const withStudent = (who, index, change) => (row) => {
     return { students: students.map((s, i) => (i === at ? change(s) : s)).filter(Boolean).map((s) => (s.id ? s : { ...s, id: newId() })) };
 };
 export const withNewStudent = (student) => (row) => ({ students: [...listOf(row?.students), student] });
+
+// The presence of a click: the day it was made, never the day the page was
+// last drawn (left open past midnight, it wrote the day before; DEZ-353).
+export const toggleToday = (now = new Date()) => { const day = dayOf(now); return (student) => toggleAttendance(student, day); };
 
 // write(id, change): `change` (above) runs on the row read fresh, one write
 // at a time. Answers the row saved, or null when there was nothing to write.
