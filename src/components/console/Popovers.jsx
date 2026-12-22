@@ -13,6 +13,8 @@ import { MenuList, useFocusFirst, usePlaced } from "./Menu";
 import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
 import { PANEL_TABS, TABS_MENU_TITLE, tabsMenu } from "@/lib/console/panelTabs";
 import { historyStage } from "@/lib/console/restore";
+import { airBack } from "@/lib/console/airBack";
+import { backLabel } from "@/lib/console/bibleBack";
 import { stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
@@ -23,14 +25,14 @@ import { byGroup, rowStatus, openLocalKeys, closeAllQuestion, rowCompact, rowSta
 import { useConfirm } from "./ConfirmDialog";
 import { placementOptions, placementTarget, placementValue, placementWord } from "@/lib/console/placement";
 import { PREF_OUTPUTS, ruleLabel, ruleSummary } from "@/lib/outputPrefs";
-import { useOutputLooks } from "@/hooks/useOutputPref";
+import { useOutputLooks, useOutputPref } from "@/hooks/useOutputPref";
 import SimulateMenu from "./SimulateMenu";
 import { Switch } from "./settings/parts";
 import { useDialogFocus, useDialogStart } from "./useDialogFocus";
 import { mediaIcon } from "@/lib/console/libraryRows";
 import { stageItem } from "@/lib/console/setlist";
 import { searchBible } from "@/lib/bibleText";
-import { SCOPES, SCOPE_LIMIT, BIBLE_HITS, fold, ranked, markParts, paletteGroups, sectionOrder, nextScope, stepIndex, recentEntries, agoWords, nextEntries, enterWord } from "@/lib/console/paletteSearch";
+import { SCOPES, SCOPE_LIMIT, BIBLE_HITS, fold, ranked, markParts, paletteGroups, sectionOrder, referenceRows, referenceFirst, nextScope, stepIndex, recentEntries, agoWords, nextEntries, enterWord } from "@/lib/console/paletteSearch";
 
 const DEVICE_ICON = { projector: "projector", tv: "tv", tablet: "tablet", pc: "monitor" };
 
@@ -401,21 +403,26 @@ export function TabsMenu({ open, list, onToggle, onRestore, onClose, songLine = 
     );
 }
 
-// "Esteve no ar": the live state's history, back through the Prévia.
-// Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
+// "Esteve no ar": the live state's history. Its first row goes back on air
+// at once (airBack.js; UX-008, owner 2026-12-22, mark 17 = A), the others
+// through the Prévia. Above `anchor` (the Programa's pill, a DOMRect), its right edge on the
 // anchor's and never past the window; under the top bar without one.
-export function History({ open, setOpen, history, media, onPick, anchor = null }) {
+export function History({ open, setOpen, live, media, onPick, onBack, anchor = null }) {
+    const { pref: projPref } = useOutputPref("/Projection");
     if (open !== "hist") return null;
+    const back = airBack(live, projPref);
+    const history = back ? back.rest : live?.history || [];
     const style = anchor
-        ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 300 }
-        : { left: 6, top: "var(--pop-top)", width: 300 };
+        ? { right: Math.max(8, Math.round(window.innerWidth - anchor.right)), bottom: Math.round(window.innerHeight - anchor.top + 6), maxHeight: Math.max(160, Math.round(anchor.top - 12)), overflow: "auto", width: 340 }
+        : { left: 6, top: "var(--pop-top)", width: 340 };
     return (
         <MenuList className="pop kx-pop hist-pop" style={style} label="Voltar ao anterior" closeOnPick={false} onClose={() => setOpen(null)} items={[
-            { node: <div key="h" className="kx-menu-h"><span className="kx-section">Voltar ao anterior</span><span style={{ flex: 1 }} /><span className="kx-meta">escolha para pôr na prévia</span></div> },
-            ...(!history.length ? [{ node: <div key="none" className="kx-menu-h"><span className="kx-meta">Nada ainda.</span></div> }] : []),
+            { head: "Voltar ao anterior" },
+            ...(back ? [{ label: `Voltar a ${back.label}`, meta: back.where, kbd: <span className="kx-btn kx-btn-brand hist-go" aria-hidden="true">Voltar</span>, onSelect: () => { onBack(back); setOpen(null); } }] : []),
+            ...(!back && !history.length ? [{ node: <div key="none" className="kx-menu-h"><span className="kx-meta">Nada ainda.</span></div> }] : []),
             ...history.map((h) => ({
-                label: `${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`,
-                kbd: new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+                label: backLabel(h),
+                meta: `${new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · põe na prévia`,
                 onSelect: () => { onPick(historyStage(h, media)); setOpen(null); },
             })),
         ]} />
@@ -455,9 +462,9 @@ export function EndDialog({ open, setOpen, onEnd }) {
 // as N na Bíblia" opening its Buscar (in the Bíblia, "Buscar … na Bíblia"
 // stays first). Enter puts the row in the Prévia (the row says what its
 // Enter does), Ctrl+Enter sends it on air, Shift+Enter adds it to the
-// Setlist (songs, references, media, Escola materials). A reference with
-// verses from the console goes to the Prévia without leaving it; a chapter
-// alone, or the palette opened in the Bíblia, opens it there. It opens
+// Setlist (songs, references, media, Escola materials). A reference typed in
+// the console, a chapter alone too, goes to the Prévia without leaving it;
+// with the palette opened in the Bíblia, it opens there. It opens
 // centred over the console, on the dimmed scrim, as a combobox: the field
 // keeps the focus, ↑/↓ walk the options (round), the mouse picks too.
 // Every button inside takes no Tab (the keys do it all from the field).
@@ -529,29 +536,24 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
         return { key: `l${it.id}`, icon: "list", title: it.title, meta: `Item ${i + 1} da setlist`, pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null };
     });
     const cmds = rank(commands, (c) => [c.label, c.meta]).map((c) => ({ key: `c${c.id}`, icon: c.icon, title: c.label, meta: c.meta, kbd: c.kbd, act: "Fazer", pick: c.run }));
-    // The Bíblia: a reference (here: the Prévia, on air or the Setlist; in the
-    // Bíblia or a chapter alone: open it there), else the words.
-    const here = Boolean(ref?.verseStart && !inBible && onPrepareReference);
-    const verseRow = (r, extra) => ({
-        icon: "book", ...extra,
+    // The Bíblia: a reference (referenceRows), else the words, which open there.
+    const verseRow = ({ ref: r, here, add, ...row }) => ({
+        ...row, icon: row.key === "open" ? "external" : "book",
         pick: here ? () => onPrepareReference(r) : () => openReference(r),
         act: here ? undefined : "Abrir",
         send: here && onSendReference ? () => onSendReference(r) : null,
-        add: here && onAddReference ? () => onAddReference(r) : null,
+        add: add && onAddReference ? () => onAddReference(r) : null,
     });
     let bible = [];
     let bibleTotal = 0;
     if (ref) {
-        bible = here
-            ? [verseRow(ref, { key: "ref", title: formatReference(ref), meta: "O capítulo vai, parado neste versículo: as setas seguem dali" }),
-                { key: "open", icon: "external", title: "Abrir na Bíblia", meta: formatReference(ref), act: "Abrir", pick: () => openReference(ref) }]
-            : [verseRow(ref, { key: "ref", title: formatReference(ref), meta: ref.verseStart ? "Abrir na Bíblia · pôr os versículos na prévia" : "Abrir o capítulo na Bíblia" })];
+        bible = referenceRows(ref, formatReference(ref), { inBible: inBible || !onPrepareReference }).map(verseRow);
         bibleTotal = bible.length;
     } else if (words) {
         const find = { key: "find", icon: "search", title: `Buscar “${typed}” na Bíblia`, meta: hits?.q === typed ? (hits.total ? `Todos os versículos na ${hits.version}` : `Nenhum versículo na ${hits.version} · a busca da Bíblia mostra por quê`) : "Busca por palavra na Bíblia instalada", act: "Buscar", pick: () => onBibleSearch(typed) };
         const found = hits?.q === typed ? hits.verses.map((v) => {
             const r = { book: v.book, chapter: v.chapter, verseStart: v.verse, verseEnd: v.verse };
-            return verseRow(r, { key: `v${v.book}${v.chapter}:${v.verse}`, title: `${v.book} ${v.chapter}:${v.verse}`, meta: v.text, metaMarks: true });
+            return verseRow({ ref: r, key: `v${v.book}${v.chapter}:${v.verse}`, title: `${v.book} ${v.chapter}:${v.verse}`, meta: v.text, metaMarks: true });
         }) : [];
         // In the Bíblia its Buscar is the full list: first. In the console
         // the verses first, the rest behind "Ver as N na Bíblia".
@@ -562,7 +564,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
     }
     const bibleSection = { id: "bible", rows: bible, total: bibleTotal, limit: inBible || !hits ? undefined : (bible.length - (hits?.verses?.length || 0)) + BIBLE_HITS, note: hits?.q === typed && hits.total ? `${hits.total} ${hits.total === 1 ? "versículo" : "versículos"} · ${hits.version}` : "" };
     const byId = { songs, media, pieces, school, setlist, commands: cmds };
-    const sections = sectionOrder({ bibleFirst: inBible || here }).map((id) => (id === "bible" ? bibleSection : { id, rows: byId[id] }));
+    const sections = sectionOrder({ bibleFirst: inBible || referenceFirst(ref, typed, songs[0]?.title) }).map((id) => (id === "bible" ? bibleSection : { id, rows: byId[id] }));
 
     // Before typing, in Tudo (P2): what was on air, what comes next.
     let view;

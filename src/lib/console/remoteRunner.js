@@ -26,7 +26,7 @@ import { lookDefaults } from "./lookDefaults.js";
 import { formatReference, BIBLE_VERSIONS } from "../bibleBooks.js";
 import { timerChoices } from "./timerPresets.js";
 import { orderPresets } from "./alertPresets.js";
-import { alertCovered } from "./airActions.js";
+import { alertCovered, coveredStep, stepArgs } from "./airActions.js";
 
 const M = PROTOCOL.messages;
 const STATUS = PROTOCOL.codes;
@@ -450,7 +450,10 @@ async function youtubeName(d, link) {
 async function step({ d, live, action, args }) {
     if (!live?.content) return fail("nothing", M.noSlides);
     if (args.of && args.of !== live.content.startedAt) return fail("nothing", M.airMoved);
-    await d.callOp(action === "next" ? "content.next" : "content.prev", args.of ? { of: args.of } : undefined);
+    // Under an aviso, a timer or a video nobody would see it move (UX-012).
+    const covered = coveredStep(live, d.projPref);
+    if (covered) return fail("nothing", covered);
+    await d.callOp(action === "next" ? "content.next" : "content.prev", stepArgs(live, args.of));
     return ok(remoteSay(action));
 }
 

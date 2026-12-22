@@ -19,7 +19,7 @@ const MAX_OPS = 20;
 
 // When a layer went up, as its item says it. A clip of the video channel with
 // the time of the text is the song's own, sent with it; any other covers it
-// (coverOf, movedUnder, videoOnAir), and the player shows the newest.
+// (coverOf, slidesUnder, videoOnAir), and the player shows the newest.
 export const UP_AT = { content: "startedAt", media: "shownAt", video: "shownAt", audio: "shownAt" };
 
 // What `op` has just put up, as if `ago` ms before the rest of the change: the

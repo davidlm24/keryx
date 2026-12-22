@@ -5,6 +5,7 @@ import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
 import { createAsks } from "./sendChain.js";
 import { rememberPlace, withPlace } from "./setlistPlace.js";
+import { normalizePref } from "../outputPrefs.js";
 
 const M = PROTOCOL.messages;
 
@@ -120,6 +121,19 @@ test("next/prev need content on air", async () => {
     const on = fakeConsole();
     assert.equal((await run(on, "prev")).ok, true);
     assert.deepEqual(on.calls, [["callOp", "content.prev", undefined]]);
+});
+
+test("next/prev under an aviso are refused with what is over the slides; a slide picked still goes (UX-012)", async () => {
+    const content = { kind: "lyrics", title: "B", slides: [{ text: "a" }, { text: "b" }], index: 0, startedAt: 900 };
+    const d = fakeConsole({ cur: { screen: "show", content, communication: { title: "Almoço" }, history: [] } });
+    for (const action of ["next", "prev"]) assert.deepEqual(await run(d, action, { of: 900 }), { ok: false, message: "O aviso está por cima. Tire o aviso para passar os slides.", status: 409, code: "nothing" });
+    assert.equal(d.calls.length, 0);
+    assert.equal((await run(d, "goto", { index: 1, of: 900 })).ok, true);
+    assert.deepEqual(d.calls, [["callOp", "content.goTo", { index: 1, of: 900 }]]);
+    // The Projeção does not receive avisos: the church reads the slides there, and they walk.
+    d.projPref = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["lyrics"], top: {}, empty: "wall" } });
+    assert.equal((await run(d, "next", { of: 900 })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "content.next", { of: 900, seen: true }]);
 });
 
 test("goto: a slide that exists, quietly", async () => {
@@ -675,7 +689,7 @@ test("answer: the console says only sends, the Setlist, the aviso and Travar", a
     ];
     for (const [action, args] of quietOnes) {
         const d = fakeConsole({ moveItem: async () => {}, setAutoplay: async () => {} });
-        d.cur = { ...d.cur, tool: { mode: "timer" } };
+        if (action === "timerAdjust") d.cur = { ...d.cur, tool: { mode: "timer" } };
         const r = await createRemoteRunner(d).answer({ action, args, v: 2 });
         assert.equal(r.ok, true, action);
         assert.equal(d.said.length, 0, `${action} says nothing on the console`);

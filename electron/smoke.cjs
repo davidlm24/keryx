@@ -3369,7 +3369,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await press("/");
         await waitFor(() => js("Boolean(document.querySelector('.palette input'))"));
         await type("jo 3 16");
-        await waitFor(() => js("[...document.querySelectorAll('.palette .kx-row')].some((n) => n.textContent.includes('Abrir na Bíblia'))"));
+        await waitFor(() => js("[...document.querySelectorAll('.palette .kx-row')].some((n) => n.textContent.includes('Abrir João 3:16 na Bíblia'))"));
         result.paletteClear = await js(`(() => {
             const p = document.querySelector(".palette").getBoundingClientRect();
             return Math.abs((p.left + p.right) / 2 - innerWidth / 2) <= 1 && p.left >= 0 && p.right <= innerWidth;

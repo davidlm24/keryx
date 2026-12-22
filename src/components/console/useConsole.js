@@ -14,7 +14,8 @@ import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeF
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
 import { BATCH, withBatch } from "@shared/live-batch.mjs";
-import { movedUnder } from "@/lib/console/airActions";
+import { coveredStep, stepArgs } from "@/lib/console/airActions";
+import { slideJump } from "@/lib/console/slideJump";
 import { withManualIntro } from "@/lib/console/content";
 import { endDue, endArgs, END_SAY, endBefore, endKey, endMissed } from "@/lib/console/songEnd";
 import { awakeLook } from "@/lib/console/awake";
@@ -203,15 +204,25 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
         if (locked) { say(LOCKED_SAY); return; }
+        // Under an aviso, a timer or a video nobody would see it move.
+        const covered = coveredStep(live, projPref);
+        if (covered) { say(covered); return; }
         // `of`: this item, never one that went on air meanwhile (DEZ-412).
-        callOp(d > 0 ? "content.next" : "content.prev", { of: live.content.startedAt })
-            .then((now) => { const under = movedUnder(live, now); if (under) say(under); }, () => {});
-    }, [live, locked, callOp, say]);
+        callOp(d > 0 ? "content.next" : "content.prev", stepArgs(live, live.content.startedAt)).catch(() => {});
+    }, [live, locked, callOp, say, projPref]);
 
     const goTo = useCallback((index) => {
         if (locked) { say(LOCKED_SAY); return Promise.resolve(); }
         return callOp("content.goTo", { index, of: live?.content?.startedAt }).catch(() => {});
     }, [live, locked, callOp, say]);
+
+    // 1 to 9 and R (keys.js slideKey): on the song on air, refused as the arrows are.
+    const jumpTo = useCallback((to) => {
+        const at = slideJump(live?.content, to);
+        if (!at) return;
+        const no = locked ? LOCKED_SAY : coveredStep(live, projPref) || at.say;
+        if (no) say(no); else goTo(at.index);
+    }, [live, locked, goTo, say, projPref]);
 
     // Tela preta / Mostrar logo: emergency actions, they work locked too.
     const toggleScreen = useCallback((which) => {
@@ -223,7 +234,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText, projPref };
+    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen, clearText, projPref };
 }
 
 export function useConsole() {
@@ -287,7 +298,7 @@ export function useConsole() {
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
-    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs, asks.heard);
+    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen, projPref } = useLiveOps(live, say, bgPrefs, asks.heard);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -631,5 +642,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

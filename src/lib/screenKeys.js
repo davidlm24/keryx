@@ -9,10 +9,13 @@
 // nothing here. A click on an output never moves anything (owner 2026-10-16).
 // The church's Transições ride along (withTransitions), as from the console.
 // Travar telas holds in applyOp; the slide keys are not even sent while
-// locked, as the console's moveSlide refuses them. Pure: node --test checks it.
+// locked, nor under an aviso, a timer or a video (nobody would see the slide
+// move), as the console's moveSlide refuses them. An output says nothing: the
+// church reads what is on it. Pure: node --test checks it.
 
 import { liveAction } from "./console/liveKeys.js";
 import { withTransitions } from "./console/transitions.js";
+import { slidesUnder } from "../../shared/live-state.mjs";
 
 // e: a keydown event (key, modifiers, target); live: the live state; prefs:
 // the church's (User) prefs. -> [op, args] to send, or null.
@@ -21,7 +24,7 @@ export function screenKeyOp(e, live, prefs) {
     const op = (name, args = {}) => [name, withTransitions(name, args, prefs)];
     switch (action) {
         case "next": case "prev":
-            if (!live?.content || live.locked) return null;
+            if (!live?.content || live.locked || slidesUnder(live)) return null;
             return op(`content.${action}`, { of: live.content.startedAt });
         case "black": case "logo":
             return op("screen.set", { mode: live?.screen === action ? "show" : action });
