@@ -9,7 +9,7 @@ const { sendToAll } = require("./broadcast.cjs");
 const { createOutputManager, createReloadLimiter } = require("./outputs-manager.cjs");
 const { createSettings, recoveredNote } = require("./settings.cjs");
 const { outputKeyForUrl, outputForKey, trainingKeyForUrl } = require("./outputs.cjs");
-const { createSoundEngine, ROUTE: SOUND_ROUTE } = require("./soundEngine.cjs");
+const { createSoundEngine, ROUTE: SOUND_ROUTE, SILENT_NOTE } = require("./soundEngine.cjs");
 const { createLyricVideo, registerLyricVideo } = require("./lyricVideo.cjs");
 const { createVideoCuts, registerVideoCuts } = require("./videoCuts.cjs");
 const { registerSoundOut } = require("./soundOut.cjs");
@@ -1083,7 +1083,11 @@ app.whenReady().then(async () => {
     const win = createMainWindow(settings);
     // Every sound of this computer plays in one hidden window, the sound
     // engine; the outputs are muted (owner 2026-11-08).
-    soundEngine = createSoundEngine({ BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger });
+    soundEngine = createSoundEngine({
+        BrowserWindow, url: appUrl + SOUND_ROUTE, webPreferences, log: logger,
+        onSilent: () => notify(SILENT_NOTE),
+        onBack: () => notifications.remove((n) => n.key === SILENT_NOTE.key),
+    });
     // "Exportar vídeo com a letra…" (electron/lyricVideo.cjs): a hidden page
     // draws the slides, the installer's ffmpeg (the YouTube tools' folder)
     // joins them with the playback's sound.
