@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airKey, lastFromEnd, lastStays, columnSource } from "./lastOnAir.js";
+import { airKey, lastFromEnd, lastStays, columnSource, prevAfterSend, holdsRestored, restoredSay } from "./lastOnAir.js";
 
 const song = { kind: "lyrics", title: "Santo", ref: { songId: "s1" }, slides: [{ text: "a" }, { text: "b" }, { text: "c" }], index: 1, startedAt: 100 };
 
@@ -67,4 +67,40 @@ test("a 'slide no ar' in the Prévia goes stale with its item (audit 2026-11-26,
     assert.equal(airSlideStale(pick, null), true, "nothing on air");
     assert.equal(airSlideStale(pick, { ...air, index: 3 }), true, "the air is on that slide now: its job is done");
     assert.equal(airSlideStale({ id: "song:2", slides: [] }, air), false, "an item of its own is never stale");
+});
+
+const hino = (id, index = 0) => ({ id: `song:${id}`, title: `Hino ${id}`, index, op: "content.show", slides: [{}, {}, {}], args: {} });
+const slideNoAr = (id, index) => ({ ...hino(id, index), op: "content.goTo", airSlide: true, airAt: 5 });
+
+test("the Prévia after a send: only what was sent leaves it (DEZ-017, DEZ-411)", () => {
+    const a = hino("a"), b = hino("b");
+    assert.equal(prevAfterSend(b, { sent: hino("c"), was: b }), b, "sent from a list: the song prepared next stays");
+    assert.equal(prevAfterSend(null, { sent: hino("c"), was: null }), null, "nothing prepared stays nothing");
+    assert.equal(prevAfterSend(a, { sent: a, was: a }), null, "the Prévia's own item");
+    assert.equal(prevAfterSend(a, { sent: hino("a", 2), was: a }), null, "that item, at another slide");
+    assert.equal(prevAfterSend(b, { sent: a, was: a }), b, "prepared while the send was running");
+    const other = hino("a", 2);
+    assert.equal(prevAfterSend(other, { sent: a, was: a }), other, "the same song, another slide chosen meanwhile");
+    assert.equal(prevAfterSend(hino("a"), { sent: a, was: b }), null, "a double click: its first click prepared it");
+});
+
+test("a slide no ar sent gives the Prévia back to the song behind it, never to the one sent", () => {
+    const b = hino("b"), s = slideNoAr("a", 2);
+    assert.equal(prevAfterSend(s, { sent: s, was: s, behind: b }), b);
+    assert.equal(prevAfterSend(s, { sent: s, was: s, behind: null }), null);
+    assert.equal(prevAfterSend(s, { sent: hino("a"), was: s, behind: hino("a") }), null);
+    assert.equal(prevAfterSend(s, { sent: b, was: s, behind: b }), s, "another item sent: the slide goes by itself when the air changes (airSlideStale)");
+});
+
+test("the song that came back to the Prévia is not sent by the Enter meant for the slide (DEZ-407)", () => {
+    const b = hino("b");
+    const sent = { id: b.id, at: 1000, by: "sent" };
+    assert.equal(holdsRestored(sent, b, 1200), true, "Enter twice, or a double click on Enviar ao ar");
+    assert.equal(holdsRestored(sent, b, 1900), false);
+    const air = { id: b.id, at: 1000, by: "air" };
+    assert.equal(holdsRestored(air, b, 2200), true, "the letra automática got to the slide first");
+    assert.equal(holdsRestored(air, b, 4100), false);
+    assert.equal(holdsRestored(null, b, 1200), false, "prepared by hand: never");
+    assert.equal(holdsRestored(air, hino("c"), 1200), false);
+    assert.equal(restoredSay(b), "Hino b voltou para a Prévia · Enter de novo envia.");
 });

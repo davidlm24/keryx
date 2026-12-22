@@ -37,8 +37,9 @@ export const JANELA_MESSAGES = {
     // Pôr na prévia: the console's Prévia takes the stage (null empties it).
     "prev.set": { from: "janela", ok: (m) => m.stage === null || isStage(m.stage) },
     // Enviar ao ar: the stage goes to the Prévia and on air (sendStage).
-    // keepPrev: on air WITHOUT touching the console's Prévia (a detached
-    // Setlist's Item anterior / Próximo item, as the console's footer).
+    // On air, the console's Prévia left as it is (only the item it holds
+    // leaves it when that is the one sent). keepPrev: a detached Setlist's
+    // Item anterior / Próximo item, as the console's footer.
     "stage.send": { from: "janela", ok: (m) => isStage(m.stage) && (m.keepPrev === undefined || typeof m.keepPrev === "boolean") },
     // Enter in a detached Escola bíblica: what the console's Prévia holds goes on air.
     "prev.send": { from: "janela", ok: () => true },

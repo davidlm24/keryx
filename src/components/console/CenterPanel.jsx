@@ -226,7 +226,8 @@ export default function CenterPanel({ c, logoUrl, projectorDown, onDropStage, on
 // "Usar o tema". While it cannot go the button stays (aria-disabled, so its
 // tooltip still says why) and does nothing. On a narrow Prévia only the
 // glyph remains (console.css, prev-screen). A double click on it is not the
-// screen's: one send, never two.
+// screen's: one send, never two (the item behind a "slide no ar" comes back
+// between the two clicks: the second is no order to send it, DEZ-407).
 function PreviaPill({ prev, block, onSend }) {
     const letters = usePrefs().letter_keys;
     const key = keyHint("send", letters);
@@ -236,7 +237,7 @@ function PreviaPill({ prev, block, onSend }) {
     return (
         <div className={`prog-pill kx-pill prev-pill is-${tone}`} role="group" aria-label="Prévia" onDoubleClick={(e) => e.stopPropagation()}>
             <i className="pp-dot kx-pill-dot" aria-hidden="true" />
-            <button type="button" className="kx-btn kx-t pv-send" aria-label={label} aria-disabled={block ? true : undefined} title={why} onClick={() => { if (!block) onSend?.(); }}>
+            <button type="button" className="kx-btn kx-t pv-send" aria-label={label} aria-disabled={block ? true : undefined} title={why} onClick={(e) => { if (!block && e.detail < 2) onSend?.(); }}>
                 <Icon name="play" /><span className="pv-send-l">{label}</span>
             </button>
         </div>

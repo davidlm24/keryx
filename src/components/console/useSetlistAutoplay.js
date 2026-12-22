@@ -31,10 +31,11 @@ export function useSetlistAutoplay({ c, service, items, songs, media, prefs, pro
     // Sends an item as the console's own send, without taking the Prévia.
     const go = useCallback(async (item) => {
         const d = latest.current;
+        const asked = d.c.ask?.();
         try {
             const stage = await d.buildStage(item, d.items.indexOf(item), { interactive: false });
             let why = null;
-            const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
+            const went = await d.sendStage(stage, { keepPrev: true, asked, why: (b) => { why = b; } });
             if (!went && why) d.c.say(why.status === 423 ? AUTOPLAY_SAY.locked : why.message);
         } catch (err) { d.c.say(err?.message || "Não foi possível abrir o item."); }
     }, []);

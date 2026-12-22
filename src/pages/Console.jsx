@@ -1,4 +1,5 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
+import { createWanted, onePerStage } from "@/lib/console/sendChain";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The window title strip says the version beside KERYX (owner 2026-11-10): the
 // same number app.getVersion() reads (electron-builder takes package.json).
@@ -700,10 +701,12 @@ export default function Console() {
 
     // Sending records when the item went on air (for the timeline), in live mode only.
     // With no stage given: the Bible selection in the Bible environment, else the Prévia.
-    // opts ({ keepPrev, why }, useConsole's send): a stage from the controle
-    // remoto leaves the Prévia, and the Prévia's item, alone.
-    const sendStage = useCallback(async (given, opts) => {
-        if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
+    // opts ({ keepPrev, why, asked }, useConsole's send): keepPrev, the
+    // controle remoto, the footer and the Autoplay; asked, the ticket of a
+    // send that had something to read first (c.ask). The same item asked for
+    // again while it is going is one send (onePerStage).
+    const [oneSend] = useState(onePerStage);
+    const deliver = useCallback(async (given, opts) => {
         const stage = given || (env === "biblia" && bibleStageRef.current) || undefined;
         if (!stage && env === "biblia") { c.say("Selecione versículos ou digite a referência."); return; }
         // The projector is the main output: sending live (re)opens it if the
@@ -721,6 +724,7 @@ export default function Console() {
                 return null;
             }).catch(() => {});
         }
+        const sent = stage || c.prev;
         const went = await c.send(stage, opts);
         if (!went) return false;
         // A send from the console's own hand (not the phone's, keepPrev).
@@ -728,14 +732,14 @@ export default function Console() {
         // What is practised never counts: no Histórico, no times of the culto.
         if (c.training) return true;
         // A song on air counts for Histórico, Estatísticas and the CCLI report.
-        const sent = stage || c.prev;
         if (sent?.kind === "lyrics" && String(sent.id || "").startsWith("song:") && !sent.airSlide) {
             const songId = sent.id.slice(5);
             const song = data.songs.find((x) => x.id === songId);
             keryx.entities.SongHistory.create({ song_id: songId, song_title: sent.title, song_artist: song?.artist || "", played_at: new Date().toISOString(), operator_name: "Operador", ...(service ? { service_id: service.id, service_title: service.title } : {}) }).catch(() => {});
             if (song) keryx.entities.Song.update(songId, { play_count: (song.play_count || 0) + 1, last_played_at: new Date().toISOString() }).catch(() => {});
         }
-        const itemId = stage?.args?.ref?.serviceItemId ?? (opts?.keepPrev ? null : c.prev?.args?.ref?.serviceItemId);
+        // The item sent, never the one waiting in the Prévia.
+        const itemId = sent?.args?.ref?.serviceItemId;
         if (!itemId || !serviceId) return true;
         const now = Date.now();
         setLog((prev) => {
@@ -747,18 +751,26 @@ export default function Console() {
         });
         return true;
     }, [c, serviceId, env, projector, data.songs, service, handoffToLiveKeys]);
+    const sendStage = useCallback(async (given, opts) => {
+        if (given?.versions) { given = await chooseSongVersion(given); if (!given) return false; }
+        return oneSend(given || (env === "biblia" && bibleStageRef.current) || c.prev, () => deliver(given, opts));
+    }, [oneSend, deliver, env, c.prev]);
+    // Straight to the screens: the Prévia keeps the item prepared next (a
+    // double click's first click prepared this one, and the send clears it).
     const goItem = useCallback(async (item, index) => {
-        try { const stage = await buildStage(item, index); c.setPrev(stage); await sendStage(stage); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
+        const asked = c.ask();
+        try { await sendStage(await buildStage(item, index), { asked }); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, c, sendStage]);
 
     // The Setlist's footer (Rodada Q, Q1): Item anterior / Próximo item send
     // as the autoplay does, the operator's Prévia untouched.
     const stepNb = useMemo(() => neighbours(items, airItemId), [items, airItemId]);
     const stepSetlist = useCallback(async (item) => {
+        const asked = c.ask();
         try {
             const stage = await buildStage(item, items.indexOf(item));
             let why = null;
-            const went = await sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
+            const went = await sendStage(stage, { keepPrev: true, asked, why: (b) => { why = b; } });
             if (!went && why) c.say(why.status === 423 ? AUTOPLAY_SAY.locked : why.message);
         } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, sendStage, items, c]);
@@ -779,9 +791,9 @@ export default function Console() {
     // it. Several marked rows (Rodada O2, the mockup's words): only the first,
     // and only to the Prévia — a group is never sent blind.
     const dropStage = (s, where, n = 1) => {
+        if (where === "air" && n <= 1) { sendStage(s); return; }
         c.setPrev(s);
-        if (n > 1) { c.say("Só o primeiro vai para a prévia."); return; }
-        if (where === "air") sendStage(s);
+        if (n > 1) c.say("Só o primeiro vai para a prévia.");
     };
     const projectorDown = Boolean(projector && projector.placement.missing);
     const [lastOkAt, setLastOkAt] = useState(null);
@@ -919,12 +931,14 @@ export default function Console() {
     // it can be read (else null: one edition, never the first one twice).
     const referenceVerses = async (ref, edition = null) => {
         const wanted = edition || bibleVersionWanted();
+        // The two editions at once: read from the internet, each may take seconds.
+        const w2 = getPrefs().bible_version_2;
+        const second = w2 && w2 !== wanted ? readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
         const { verses, version, fellBack } = await readChapter(wanted, ref.book, ref.chapter);
         if (fellBack) c.say(`${fellBack} sem internet · usando a ${version}.`);
         else if (version !== wanted) c.say(`${wanted} não está instalada · usando a ${version}.`);
-        const w2 = getPrefs().bible_version_2;
-        const two = w2 && w2 !== version ? await readChapter(w2, ref.book, ref.chapter).catch(() => null) : null;
-        return { version, verses, pair: two?.version === w2 ? { version: w2, verses: two.verses } : null };
+        const two = w2 !== version ? await second : null;
+        return { version, verses, pair: two && two.version === w2 ? { version: w2, verses: two.verses } : null };
     };
     // Its verses as a stage (one verse: its chapter from there, as in the
     // Bíblia), null when it cannot be read (said so). The palette puts it
@@ -939,8 +953,23 @@ export default function Console() {
             return st;
         } catch (err) { c.say(err?.message || "Não foi possível abrir a passagem."); return null; }
     };
-    const prepareReference = async (ref) => { const st = await referenceStage(ref); if (st) c.setPrev(st); };
-    const sendReference = async (ref) => { const st = await referenceStage(ref); if (st) sendStage(st); };
+    // Read from the internet it takes seconds: said while it is read, and
+    // left out, said too, when something else took its place meanwhile
+    // (createWanted; DEZ-021).
+    const [wantReference] = useState(createWanted);
+    const withReference = async (ref, to, then) => {
+        const name = formatReference(ref);
+        const asked = c.ask();
+        const wanted = wantReference(c.inHand());
+        const slow = setTimeout(() => c.say(`Buscando ${name}…`), 400);
+        const st = await referenceStage(ref);
+        clearTimeout(slow);
+        if (!st) return;
+        if (wanted.stands(c.inHand(), to) && (to === "prev" || c.mayGo(asked))) then(st, asked);
+        else c.say(`${name} demorou e ficou de fora.`);
+    };
+    const prepareReference = (ref) => withReference(ref, "prev", (st) => c.setPrev(st));
+    const sendReference = (ref) => withReference(ref, "air", (st, asked) => sendStage(st, { asked }));
     // Or as a passage at the end of the Setlist (never the whole chapter).
     // The verses already read -> { title } | null (no such verses); the
     // controle remoto's setlist.add goes through here too.
@@ -1413,10 +1442,10 @@ export default function Console() {
     const prepare = (s) => c.setPrev(s);
     // A fundo musical goes on air without passing by the Prévia (its Enter
     // would start the music over).
-    const prepareAndSend = (s) => { if (!s?.args?.bed) c.setPrev(s); sendStage(s); };
+    const goStage = (s) => sendStage(s);
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
-            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={prepareAndSend}
+            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
             messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} />
     );
     const libraryPanel = (
@@ -1434,7 +1463,7 @@ export default function Console() {
             <TabsPlus row="lib" onMenu={() => setOpen(open === "tabs:lib" ? null : "tabs:lib")} menuOpen={open === "tabs:lib"} />
         </>} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <Library c={c} data={data} askText={askText} tab={libTabNow} setTab={setLibTab} tabs={shownTabs("lib", tabLists.lib)}
-                onPrepare={prepare} onGo={prepareAndSend} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => addStageToSetlist(st)} onOpenMedia={openMedia}
+                onPrepare={prepare} onGo={goStage} onAddSong={addSong} onLyricsWeb={() => setOpen("lyrics")} onEditSong={openSong} onEditMedia={openMediaEdit} onAddStage={(st) => addStageToSetlist(st)} onOpenMedia={openMedia}
                 dupIds={dupIds} onDuplicates={() => openSettings("sincronizacao")} songLine={songLine} picking={libPicking} setPicking={setLibPicking} addSlot={libAddSlot} folders={libFolders} />
         </Panel>
     );
@@ -1683,8 +1712,8 @@ export default function Console() {
         c, data, logoUrl, askText,
         push: (spec, from) => setWin((s) => winPush(s, spec, from)),
         replaceTop: (props, opts) => setWin((s) => winReplaceTop(s, props, opts)),
-        sendNow: prepareAndSend,
-        sendStage: (s) => sendStage(s),
+        sendNow: goStage,
+        sendStage: goStage,
         songSaved, addMaterial, noticeToSetlist: (row) => addRowToSetlist(noticeItem(row)),
         addMediaToSetlist: (row) => addStageToSetlist([row].flat().map((file) => stageFromMedia(file, { songs: data.songs, themes: data.themes }))),
         cfg, setCfg, uiLayout, openPanels: () => { setWin([]); setOpen("ver"); }, openScreen, openWhatsNew,
@@ -1732,7 +1761,7 @@ export default function Console() {
         switch (m.type) {
             case "prev.set": c.setPrev(m.stage); break;
             // keepPrev (a detached Setlist's Item anterior / Próximo item): the Prévia stays.
-            case "stage.send": if (!m.keepPrev && !m.stage?.args?.bed) c.setPrev(m.stage); sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
+            case "stage.send": sendStage(m.stage, m.keepPrev ? { keepPrev: true } : undefined); break;
             case "prev.send": if (c.prev) sendStage(c.prev); else c.say("Nada na prévia."); break;
             case "prev.step": selectSlide(m.d); break;
             case "song.saved": songSaved(m.song); break;
@@ -1950,7 +1979,7 @@ export default function Console() {
             <ReportDialog open={Boolean(reporting)} mail={reporting?.subject ? reporting : null} onClose={() => setReporting(false)} say={c.say} />
             <BibleSetupDialog open={Boolean(bibleAsk)} first={bibleAsk === "first"} setup={bibleSetup} say={c.say} onClose={() => setBibleAsk(false)} />
             <Palette open={open} setOpen={setOpen} data={data} items={playable} env={env} history={c.live?.history || []} airItemId={airItemId} bibleVersion={open === "palette" ? bibleVersionWanted() : ""} commands={paletteCommands}
-                onPrepare={(s, i) => (s?.op ? c.setPrev(s) : prepareItem(s, i))} onSend={(s, i) => (s?.op ? sendStage(s) : buildStage(s, i).then((st) => sendStage(st)).catch((err) => c.say(err?.message || "Não foi possível abrir o item.")))}
+                onPrepare={(s, i) => (s?.op ? c.setPrev(s) : prepareItem(s, i))} onSend={(s, i) => (s?.op ? sendStage(s) : goItem(s, i))}
                 onAddSong={addSong} onAddStage={(st) => addStageToSetlist(st)} openReference={openReference} onPrepareReference={prepareReference} onSendReference={sendReference} onAddReference={addReference} onBibleSearch={searchBibleFor} />
             {drawer && !camadasOn && !winOpen && env === "culto" && (() => {
                 // Never over the Programa: on the side of it with more room

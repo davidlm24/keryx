@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRemoteRunner, REMOTE_HANDLERS } from "./remoteRunner.js";
 import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
+import { createAsks } from "./sendChain.js";
 
 const M = PROTOCOL.messages;
 
@@ -676,4 +677,25 @@ test("training: the phones read, every change is refused", async () => {
         assert.match(r.message, /modo treino/, action);
     }
     assert.deepEqual(d.calls.filter((c) => c[0] !== "say"), [], "nothing ran");
+});
+
+test("a send of the phone still waiting its turn does not go on air after an Encerrar (DEZ-408)", async () => {
+    const asks = createAsks();
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const went = [];
+    const d = fakeConsole({
+        ask: asks.ask,
+        end: async () => { asks.heard("clear"); return true; },
+        buildStage: async (item) => { if (item.id === "a") await gate; return { id: item.id, title: item.title }; },
+        sendStage: async (stage, opts) => { if (!asks.may(opts.asked)) return false; went.push(stage.id); return true; },
+    });
+    const runner = createRemoteRunner(d);
+    const first = runner.run({ action: "sendItem", args: { itemId: "a" }, v: 2 });
+    const second = runner.run({ action: "sendItem", args: { itemId: "t" }, v: 2 });
+    await runner.run({ action: "end", v: 2 });
+    release();
+    assert.deepEqual((await Promise.all([first, second])).map((r) => r.ok), [false, false]);
+    assert.deepEqual(went, []);
+    assert.equal((await runner.run({ action: "sendItem", args: { itemId: "t" }, v: 2 })).ok, true, "asked for after it, it goes");
 });

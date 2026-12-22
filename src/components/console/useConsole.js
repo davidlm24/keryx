@@ -1,11 +1,11 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
-import { projection } from "@/lib/projection";
 import { useLiveState } from "@/hooks/useLiveState";
 import { stageOp } from "@/lib/console/stage";
 import { undoEndOps } from "@/lib/console/restore";
-import { lastFromEnd, lastStays, airKey, airSlideStale } from "@/lib/console/lastOnAir";
+import { lastFromEnd, lastStays, airKey, airSlideStale, prevAfterSend, holdsRestored, restoredSay } from "@/lib/console/lastOnAir";
+import { createAsks, sendOps } from "@/lib/console/sendChain";
 import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, waitsToBeSeen, replaysWave } from "@/lib/console/toastQueue";
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook } from "@/lib/console/backgroundPrefs";
@@ -13,9 +13,9 @@ import { useBackgroundPrefs, useThemes } from "./useConsoleData";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
-import { fundoOps } from "@/lib/console/backgroundSpec";
+import { BATCH, withBatch } from "@shared/live-batch.mjs";
 import { withManualIntro } from "@/lib/console/content";
-import { endDue, endArgs, END_SAY, endBefore, startArgs } from "@/lib/console/songEnd";
+import { endDue, endArgs, END_SAY, endBefore } from "@/lib/console/songEnd";
 import { soundStays, undoSoundStays } from "@/lib/console/videoSound";
 import { withTransitions } from "@/lib/console/transitions";
 import { churchAlertLook, sentAlertLook } from "@/lib/outputPrefs";
@@ -166,7 +166,9 @@ export function useToast() {
 // state (no Prévia, no history): any window may run them — the console, and
 // a detached page (the Escola bíblica walks its slides, Configurações
 // changes the idle screen). Travar telas holds in applyOp, whoever sends.
-export function useLiveOps(live, say, bgPrefs) {
+// `heard`: told of every operation asked for here, before it leaves
+// (sendChain.js createAsks).
+export function useLiveOps(live, say, bgPrefs, heard = null) {
     const locked = Boolean(live?.locked);
     // The church's Transições (Rodada F2), for every window that sends.
     const prefs = usePrefs();
@@ -176,23 +178,32 @@ export function useLiveOps(live, say, bgPrefs) {
     const { pref: projPref } = useOutputPref("/Projection");
     const alertLook = useMemo(() => sentAlertLook(churchAlertLook(prefs.alert_look, projPref?.options)), [prefs.alert_look, projPref]);
 
-    // One operation on the live state. Resolves with the new document; errors
-    // (a refused op while locked, a bad argument) become a toast.
-    const liveOp = useCallback(async (op, args = {}) => {
-        try {
-            // A background (an item's, an aviso's, the idle wallpaper) brings
-            // the dim and blur Aparência › Fundos gave it; already there: kept.
-            // A sound that starts, Esc, Limpar, Tela preta and Logo bring the
-            // church's Transições (transitions.js): every sender through here
-            // (keys, the controle remoto, Tocar todos, a song's playback).
-            const sent = op === "alert.show" && args.look === undefined && alertLook ? { ...args, look: alertLook } : args;
-            return await keryx.live.call(op, withTransitions(op, withBackgroundDefaults(op, sent, bgPrefs), prefs));
-        } catch (err) {
+    // A background (an item's, an aviso's, the idle wallpaper) brings
+    // the dim and blur Aparência › Fundos gave it; already there: kept.
+    // A sound that starts, Esc, Limpar, Tela preta and Logo bring the
+    // church's Transições (transitions.js): every sender through here
+    // (keys, the controle remoto, Tocar todos, a song's playback).
+    const dressed = useCallback((op, args) => {
+        const sent = op === "alert.show" && args.look === undefined && alertLook ? { ...args, look: alertLook } : args;
+        return withTransitions(op, withBackgroundDefaults(op, sent, bgPrefs), prefs);
+    }, [bgPrefs, prefs, alertLook]);
+    const asked = useCallback(async (op, args) => {
+        try { return await keryx.live.call(op, args); } catch (err) {
             say(err?.message || "Não foi possível projetar.");
             throw err;
         }
-    }, [say, bgPrefs, prefs, alertLook]);
+    }, [say]);
+    // One operation on the live state. Resolves with the new document; errors
+    // (a refused op while locked, a bad argument) become a toast.
+    const liveOp = useCallback((op, args = {}) => { heard?.(op, args); return asked(op, dressed(op, args)); }, [heard, asked, dressed]);
     const callOp = liveOp;
+    // Several as ONE change (shared/live-batch.mjs): all of it or nothing, and
+    // an Esc is wholly before or wholly after. ops: [{ op, args, optional? }]
+    // or [op, args].
+    const liveOps = useCallback((ops) => {
+        const list = ops.map((it) => (Array.isArray(it) ? { op: it[0], args: it[1] } : it));
+        return asked(BATCH, { ops: list.map((it) => ({ ...it, args: dressed(it.op, it.args || {}) })) });
+    }, [asked, dressed]);
 
     const moveSlide = useCallback((d) => {
         if (!live?.content) { say("Nada com slides no ar."); return; }
@@ -215,7 +226,7 @@ export function useLiveOps(live, say, bgPrefs) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, moveSlide, goTo, toggleScreen, clearText };
+    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen, clearText };
 }
 
 export function useConsole() {
@@ -233,15 +244,21 @@ export function useConsole() {
     // click in No ar, ↑/↓) lost the song prepared next. It comes back when
     // that slide has done its job (sent, or the air moved on).
     const behind = useRef(null);
+    // The Prévia now, also between a change and the render that shows it.
     const prevRef = useRef(prev);
     prevRef.current = prev;
+    const putPrev = useCallback((stage) => { prevRef.current = stage; setPrevState(stage); }, []);
+    // The stage being sent, and the item that came back by itself: the Enter
+    // meant for the slide in front of it must not send it (holdsRestored).
+    const sending = useRef(null);
+    const restored = useRef(null);
     // Only over a "slide no ar": the send and the air's echo may both ask,
     // and the second must not clear the item the first brought back.
-    const restoreBehind = useCallback((except = null) => {
-        const back = behind.current && behind.current.id !== except ? behind.current : null;
+    const restoreBehind = useCallback((back, by) => {
         behind.current = null;
-        setPrevState((p) => (p?.airSlide ? back : p));
-    }, []);
+        restored.current = back ? { id: back.id, at: Date.now(), by } : null;
+        putPrev(back);
+    }, [putPrev]);
     // Media files the sync between the church's computers has not brought
     // yet: an item that needs one is not sent (src/lib/pendingMedia.js).
     const pending = usePendingMedia();
@@ -265,7 +282,10 @@ export function useConsole() {
     }, []);
     const { stamp, bgPrefs, fitFor } = useStamp(themeId);
     const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo } = useToast();
-    const { locked, liveOp, callOp, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs);
+    // What was asked for, in order (sendChain.js): a send that waited for
+    // something first does not go after an Esc or over a newer one.
+    const [asks] = useState(createAsks);
+    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
@@ -381,14 +401,19 @@ export function useConsole() {
         const was = prevRef.current;
         if (stage?.airSlide) { if (was && !was.airSlide && !was.theme) behind.current = was; }
         else behind.current = null;
-        setPrevState(stage);
-    }, [say, pending]);
+        restored.current = null;
+        putPrev(stage);
+    }, [say, pending, putPrev]);
 
     // A "slide no ar" whose item left the air, or whose slide is on air now,
     // goes, and the item behind it comes back (UX-001, UX-002).
     const airContent = live?.content || null;
     useEffect(() => {
-        if (airSlideStale(prev, airContent)) restoreBehind();
+        if (!airSlideStale(prev, airContent) || !prevRef.current?.airSlide) return;
+        // Its own send may be what the air echoes; the item just sent from a
+        // list never comes back.
+        const back = behind.current && behind.current.id !== sending.current?.id ? behind.current : null;
+        restoreBehind(back, sending.current?.airSlide ? "sent" : "air");
     }, [prev, airContent?.startedAt, airContent?.index, Boolean(airContent), restoreBehind]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Desfazer of a text sent over a video's sound (send, videoSound.js):
@@ -396,9 +421,9 @@ export function useConsole() {
     const undoSound = useCallback(async (sent) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            for (const [op, args] of undoSoundStays(liveRef.current, sent)) await liveOp(op, args);
-        } catch { /* liveOp said why */ }
-    }, [locked, liveOp, say]);
+            await liveOps(undoSoundStays(liveRef.current, sent));
+        } catch { /* liveOps said why */ }
+    }, [locked, liveOps, say]);
 
     // Send: the Prévia (or the stage given) goes to the screens. Resolves
     // true when it went. The Prévia goes only when it is what was sent (audit
@@ -407,16 +432,38 @@ export function useConsole() {
     // took away the song prepared next); a "slide no ar" sent gives it back to
     // the item behind it. why: told why it did not go ({ status, code,
     // message }) instead of the toast. (keepPrev, still passed by some
-    // senders, is now how every send behaves.)
-    const send = useCallback(async (stage = prev, { why = null } = {}) => {
+    // senders, is now how every send behaves.) asked: the ticket of a send
+    // that waited for something first (`ask`); dropped when it may no longer
+    // go. Everything it does is ONE change (sendOps, liveOps).
+    const { ask, may: mayGo } = asks;
+    // What is in the operator's hands this instant (a passage that took
+    // seconds to read asks what changed: sendChain.js createWanted).
+    const inHand = useCallback(() => ({ prev: prevRef.current, live: keryx.live.current() || liveRef.current }), []);
+    const send = useCallback(async (stage = prev, { why = null, asked = null } = {}) => {
         const refused = (b) => { if (why) why(b); else say(b.message); return false; };
+        const ticket = asked || asks.ask();
+        if (!asks.may(ticket)) return false;
+        const live = keryx.live.current() || liveRef.current;
+        const locked = Boolean(live?.locked);
         const block = sendBlock(stage, { locked, pending, progress: pagesProgressOf(stage?.args?.id) });
         if (block) return refused(block);
-        const sendsPrev = stage === prev || (Boolean(prev) && prev.id === stage.id);
+        const was = prevRef.current;
+        // From the Prévia itself (Enter, its button), never a send that names
+        // its item: the one that came back by itself waits for another press.
+        if ((stage === prev || stage === was) && holdsRestored(restored.current, stage, Date.now())) {
+            if (restored.current.by === "air") restored.current = null;
+            return refused({ status: 409, message: restoredSay(stage) });
+        }
         // A song whose playback is gone: its lyrics, by hand (sendBlock.js).
         const noSound = soundLost(stage);
         if (noSound) stage = withoutLostSound(stage);
-        const clearPrev = () => { if (!sendsPrev) return; if (prev?.airSlide) restoreBehind(stage.id); else setPrevState(null); };
+        const sent = stage;
+        const clearPrev = () => {
+            const now = prevRef.current;
+            const next = prevAfterSend(now, { sent, was, behind: behind.current });
+            if (next !== now) { if (now.airSlide) restoreBehind(next, "sent"); else { restored.current = null; putPrev(next); } }
+            else if (behind.current?.id === sent.id) behind.current = null;
+        };
         // A theme's example (Camadas › Temas, nothing on air): sending it uses
         // the theme — its background on the Fundo (not past the padlock) —
         // never the example text.
@@ -432,28 +479,22 @@ export function useConsole() {
         const args = stamp(op, stageArgs);
         // The theme that dresses it may bring a background still coming.
         if (pendingUrls(args, pending, PENDING_SKIP).length) return refused({ status: 409, code: "syncing", message: PENDING_SAY });
-        const ref = stage.args?.ref || {};
         // A text over a video playing with sound: the video becomes sound
         // only first, as the player's eye does (videoSound.js).
         const sound = soundStays(op, stage, live) ? live.media.url : null;
         let shown = null;
         try {
-            if (!live?.session) await projection.startSession(ref.serviceId || null);
-            if (sound) await callOp("media.toAudio", {});
-            if (stage.video) await callOp("video.show", { kind: "video", url: stage.video, title: stage.title, ...startArgs(stage.args?.starts, stage.video) });
-            // A song's playback: the audio channel, with the player (Rodada
-            // D4); a video there when the song plays only its sound.
-            if (stage.playback) await callOp("audio.show", { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(stage.args?.starts, stage.playback) });
-            // The item's own background (its own, its theme's, the default
-            // theme's) goes to the Fundo layer first, unless the padlock
-            // holds it (backgroundSpec.js fundoOps).
-            for (const [o, a] of fundoOps(op, args, live)) shown = await callOp(o, a);
-            if (ref.serviceItemId) await callOp("session.item", { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null }).catch(() => {});
+            const ops = sendOps(stage, { op, args, live, sound });
+            const cover = asks.cover(ticket);
+            if (cover) ops.push({ op: "screen.set", args: { mode: cover } });
+            asks.went(ticket);
+            sending.current = sent;
+            shown = await liveOps(ops);
         } catch (err) {
-            // callOp said why on the console; the sender hears it too.
+            // liveOps said why on the console; the sender hears it too.
             why?.({ status: err?.status || 409, code: err?.status === 423 ? "locked" : undefined, message: err?.message || "Não foi para o ar." });
             return false;
-        }
+        } finally { if (sending.current === sent) sending.current = null; }
         clearPrev();
         forgetAirUndo();
         if (sound) {
@@ -461,7 +502,7 @@ export function useConsole() {
             say("O vídeo saiu das telas · o som continua.", { label: "Desfazer", undo: true, run: () => undoSound({ url: sound, startedAt }) });
         } else if (noSound) say(missingSay(stage));
         return true;
-    }, [prev, locked, live, callOp, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind]);
+    }, [prev, asks, callOp, liveOps, say, stamp, setThemeId, pending, undoSound, forgetAirUndo, restoreBehind, putPrev]);
 
     // Desfazer (the toast after Esc / Encerrar): what the screens showed goes
     // straight back, and the player's music at the second Esc stopped it
@@ -470,11 +511,11 @@ export function useConsole() {
     const undoEnd = useCallback(async (before, endedAt) => {
         if (locked) { say(LOCKED_SAY); return; }
         try {
-            for (const [op, args] of undoEndOps(before, endedAt)) await liveOp(op, args);
+            await liveOps(undoEndOps(before, endedAt));
             // A fundo musical never stopped: only what left came back.
             say(before?.audio && !before.audio.bed ? "Projeção e música de volta." : "Projeção de volta.");
-        } catch { /* liveOp said why */ }
-    }, [locked, liveOp, say]);
+        } catch { /* liveOps said why */ }
+    }, [locked, liveOps, say]);
 
     // Encerrar (Esc, at once; the button, after asking): everything on the
     // main projector and the video screens goes, and the player's music
@@ -533,7 +574,7 @@ export function useConsole() {
     // the other side never crosses over.
     const [training, setTraining] = useState(() => Boolean(keryx.live.training?.()));
     const startTraining = useCallback(() => {
-        if (!keryx.live.train?.(applyOp)) { say("O treino começa quando o console terminar de abrir."); return false; }
+        if (!keryx.live.train?.(withBatch(applyOp))) { say("O treino começa quando o console terminar de abrir."); return false; }
         forgetAirUndo();
         setTraining(true);
         say("Treino: use o console à vontade. As telas da igreja e os celulares continuam no que estava.");
@@ -553,5 +594,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, prev, setPrev, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, toggleScreen, clearText, end, undoEnd, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

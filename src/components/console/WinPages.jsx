@@ -71,8 +71,8 @@ async function addMediaTo(row, serviceId, h) {
 //   c, data, logoUrl     — the console (or the detached window's light `c`)
 //   push(spec, from)     — a new level in the same window ("← from")
 //   replaceTop(props, o) — the same page with other props (nav.replaceTop)
-//   sendNow(stage)       — the Mídia's Enviar ao ar: the Prévia and the air
-//   sendStage(stage)     — the Escola bíblica's: on air (it fills the Prévia itself)
+//   sendNow(stage)       — the Mídia's Enviar ao ar: on air, the Prévia left as it is
+//   sendStage(stage)     — the Escola bíblica's: the same (none given: the Prévia's)
 //   songSaved(row)       — the Prévia and the song on air take its new slides
 //   addMaterial(m)       — Escola bíblica › Setlist
 //   noticeToSetlist(row) — Novo aviso… from the Setlist's + (addNoticeTo)

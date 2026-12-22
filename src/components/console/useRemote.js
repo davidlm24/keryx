@@ -39,7 +39,7 @@ export function useRemote({ c, data, service, items, rows, airItemId, airNow, ne
         callOp: c.callOp, liveOp: c.liveOp, clearText: c.clearText, say: c.say, end: c.end,
         // Desfazer as the console's Ctrl+Z: the toast's own, when it has one.
         undo: () => { const a = c.toastAction; if (!a?.undo) return false; a.run(); return true; },
-        sendStage, buildStage, referenceVerses,
+        sendStage, buildStage, referenceVerses, ask: c.ask,
         // A passage from the phone is cut by the Bíblia theme's measure too.
         stages: { ...STAGES, media: (row, options = {}) => stageFromMedia(row, { ...options, songs: data.songs, themes: data.themes }), verses: (a) => stageFromVerses({ ...a, fit: a.fit ?? c.fitFor?.("bible", a.pair ? (prefs.bible_pair === "stack" ? "stack" : "side") : null) ?? null }) },
         // The culto's Avançar sozinho, written without a toast of its own (the runner says it).

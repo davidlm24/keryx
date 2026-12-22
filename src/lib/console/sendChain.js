@@ -1,0 +1,82 @@
+// What a send does to the live state, and in which order what was asked for
+// goes (audit 2026-12-21). Pure, tested; useConsole.js and Console.jsx run it.
+import { fundoOps } from "./backgroundSpec.js";
+import { airKey } from "./lastOnAir.js";
+import { startArgs } from "./songEnd.js";
+
+// The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
+// session (none running yet), the sound, the item's own background on the
+// Fundo (unless the padlock holds it: fundoOps), the item, and where the
+// Setlist is — `optional`: that mark never holds an item back. `op`/`args`:
+// the stage's own, stamped; `sound`: the url of the video on the projector
+// that becomes sound only first (soundStays in videoSound.js).
+export function sendOps(stage, { op, args, live, sound = null }) {
+    const ref = stage.args?.ref || {};
+    const starts = stage.args?.starts;
+    const list = [];
+    if (!live?.session) list.push({ op: "session.start", args: { serviceId: ref.serviceId || null } });
+    if (sound) list.push({ op: "media.toAudio", args: {} });
+    if (stage.video) list.push({ op: "video.show", args: { kind: "video", url: stage.video, title: stage.title, ...startArgs(starts, stage.video) } });
+    // A song's playback: the audio channel, with the player (Rodada D4); a
+    // video there when the song plays only its sound.
+    if (stage.playback) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...startArgs(starts, stage.playback) } });
+    for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a });
+    if (ref.serviceItemId) list.push({ op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null }, optional: true });
+    return list;
+}
+
+// A send that waits for something first — a Setlist item being read, a
+// chapter from the internet, which lyric to use — takes a ticket when it is
+// asked for (`ask`), and at the end asks whether it still may go: not after
+// an Esc or a Limpar (the song's own Fim is no such order), nor over a send
+// asked for after it. Tela preta and the Logo only cover the screens
+// (airActions.js): asked for meanwhile, they stay on over the new item
+// (`cover`), which would otherwise take them off.
+export function createAsks() {
+    let seq = 0;
+    let gone = 0;
+    let ended = 0;
+    let covered = 0;
+    let screen = null;
+    return {
+        ask: () => ({ seq: ++seq, ended, covered }),
+        // Every operation this console asks for passes here first.
+        heard(op, args = {}) {
+            if ((op === "clear" || op === "text.clear") && !args?.ended) ended += 1;
+            else if (op === "screen.set") { covered += 1; screen = args?.mode === "show" ? null : args?.mode || null; }
+        },
+        may: (ticket) => !ticket || (ticket.ended === ended && ticket.seq > gone),
+        cover: (ticket) => (ticket && ticket.covered !== covered ? screen : null),
+        went(ticket) { if (ticket) gone = Math.max(gone, ticket.seq); },
+    };
+}
+
+// A passage asked for in the search is read first: seconds, when its edition
+// comes from the internet. When it arrives it only does what is still wanted
+// — no newer passage asked, and what it would take the place of is as it was:
+// the Prévia ("prev"), or what is on air ("air", an Esc pressed on any window
+// included). `at`: { prev, live } now.
+export function createWanted() {
+    let last = 0;
+    return (at) => {
+        const mine = ++last;
+        const air = airKey(at.live);
+        return { stands: (now, to) => mine === last && (to === "air" ? airKey(now.live) === air : now.prev === at.prev) };
+    };
+}
+
+// The same stage at the same slide asked for again while its send is still
+// running is that send (Enter pressed twice): one start of the playback, one
+// row in the Histórico; both hear how it went.
+export function onePerStage() {
+    const running = new Map();
+    return (stage, send) => {
+        const key = `${stage?.op ?? ""} ${stage?.id ?? ""}#${stage?.index ?? 0}`;
+        if (running.has(key)) return running.get(key);
+        const going = send();
+        running.set(key, going);
+        const over = () => { if (running.get(key) === going) running.delete(key); };
+        going.then(over, over);
+        return going;
+    };
+}

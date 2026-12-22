@@ -435,7 +435,8 @@ const thrown = (err) => {
 //   songs, media, pieces, materials, themes, alertPresets, timerPresets, loaded   the library
 //   prefs, playerPick, reportedDuration(layer, url), app(), bible() → { version, installed }
 //   callOp, liveOp, clearText, say, end({ by }) → whether Desfazer is offered, undo() → whether it ran
-//   sendStage(stage, { keepPrev, why }) → true when it went; buildStage(item, index)
+//   sendStage(stage, { keepPrev, asked, why }) → true when it went; buildStage(item, index)
+//   ask() → the ticket of a send asked for now (sendChain.js createAsks), dropped by an Esc after it
 //   setAutoplay(on)   the culto's Avançar sozinho (Service.autoplay)
 //   addToSetlist(stage) → { added: [title], left, error? }   at the end of the Setlist, no toast
 //   addPassage({ ref, version, verses, pair }) → { title } | null   a BiblePassage at the end of the Setlist
@@ -448,13 +449,13 @@ export function createRemoteRunner(deps) {
 
     // A send: the stage (built lazily; a row gone is not found) goes on air
     // as the console's own send, leaving the operator's Prévia alone.
-    const sender = (d, action) => async (build, said) => {
+    const sender = (d, action, asked) => async (build, said) => {
         let stage;
         try { stage = await build(); } catch { return fail("not_found", M.notFound); }
         if (!stage) return fail("not_found", M.notFound);
         let why = null;
         if (stage.versions) return refuse(stage.blocked, 409, "blocked");
-        const went = await d.sendStage(stage, { keepPrev: true, why: (b) => { why = b; } });
+        const went = await d.sendStage(stage, { keepPrev: true, ...(asked ? { asked } : {}), why: (b) => { why = b; } });
         if (went) return ok(remoteSay(action, said), { title: stage.title || "" });
         if (why?.code === "missing") return fail("missing", M.fileMissing);
         if (why?.code === "syncing") return fail("syncing", M.syncing);
@@ -466,7 +467,7 @@ export function createRemoteRunner(deps) {
     // the store's list catches up).
     const recent = { rows: [] };
 
-    const exec = async ({ action, args = {}, v = 1, role = "control" }) => {
+    const exec = async ({ action, args = {}, v = 1, role = "control" }, asked = null) => {
         const d = current();
         const handler = Object.hasOwn(REMOTE_HANDLERS, action) ? REMOTE_HANDLERS[action] : null;
         if (!handler) return refuse("Comando desconhecido.", 400);
@@ -479,7 +480,7 @@ export function createRemoteRunner(deps) {
         const locked = d.locked ?? Boolean(live?.locked);
         const ctx = { d, live, args: args || {}, v, action, role, recent };
         if (locked && (remoteKind(action, ctx.args) === "S" || handler.locks?.(ctx))) return refuse(d.lockedSay || M.locked, 423, "locked");
-        return handler.run({ ...ctx, send: sender(d, action) });
+        return handler.run({ ...ctx, send: sender(d, action, asked) });
     };
 
     // Writes one at a time (a double tap never skips two slides at once);
@@ -487,7 +488,9 @@ export function createRemoteRunner(deps) {
     let chain = Promise.resolve();
     const run = (command = {}) => {
         if (remoteKind(command.action, command.args) === "R" || EMERGENCY.has(command.action) || !Object.hasOwn(REMOTE_HANDLERS, command.action || "")) return exec(command);
-        const p = chain.then(() => exec(command));
+        // A send waiting its turn was asked for now: an Encerrar after it wins.
+        const asked = current().ask?.() || null;
+        const p = chain.then(() => exec(command, asked));
         chain = p.catch(() => {});
         return p;
     };
