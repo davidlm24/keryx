@@ -3,7 +3,7 @@
 // (shared/remoteProtocol.json). Pure, so node --test checks it; the page
 // (src/pages/RemoteView.jsx) only draws it.
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
-import { activitySteps, revealStep, livePosition, toolTime } from "../../../shared/live-state.mjs";
+import { activitySteps, revealStep, livePosition, mainLayer, toolTime } from "../../../shared/live-state.mjs";
 import { captionParts, airFor } from "../console/caption.js";
 import { playerLayer, videoSwap, clock } from "../console/player.js";
 import { followLabel, followAction } from "../console/followWords.js";
@@ -113,10 +113,23 @@ export function slideInfo(content) {
     const reveal = activitySteps(cur) > revealStep(content, index);
     return { has: true, index, count: slides.length, now: slideText(cur), next: slides[index + 1] ? slideText(slides[index + 1]) : "", reveal };
 }
+// What covers the slides on air: the church sees this, the slides wait under
+// it (DEZ-289); "" while they show. A video on the video channel covers them
+// unless the song came with it (the Palco's rule, videoOnAir in layouts.js).
+export function coverOf(live) {
+    const main = mainLayer(live);
+    if (main === "black") return "Tela preta";
+    if (main === "logo") return "Logo";
+    if (!live?.content) return "";
+    if (main === "content") return live.video?.shownAt > (live.content.startedAt || 0) ? "Vídeo" : "";
+    return main === "tool" ? TOOL_LABEL[live.tool.mode] : main === "media" ? MEDIA_LABEL[live.media.kind] || "Mídia" : "Aviso";
+}
+
 // The No ar bar under every tab but Ao vivo (Rodada Q, S5 = A): ⏮ · the
 // slide on air and its place, the next under it · ⏭; null with nothing on
 // air. The arrows only while slides are on air; with none the line is what
-// the header says (a video, a picture, Tela preta).
+// the header says (a video, a picture, Tela preta), and over slides the one
+// waiting under it.
 //   -> null | { tone, now, pos, next, arrows, reveal }
 const oneLine = (text) => String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).join(" / ");
 export function nowBarInfo(live) {
@@ -124,8 +137,7 @@ export function nowBarInfo(live) {
     const h = airHeader(live);
     if (!h.chips.length) return null;
     const s = slideInfo(live.content);
-    const covered = live.screen === "black" || live.screen === "logo";
-    if (!s.has || covered) return { tone: h.tone, now: h.title, pos: h.pos, next: "", arrows: s.has, reveal: false };
+    if (!s.has || coverOf(live)) return { tone: h.tone, now: h.title, pos: h.pos, next: s.has && live.screen === "show" ? `Por baixo: ${oneLine(s.now)}` : "", arrows: s.has, reveal: false };
     const title = live.content.title || "Texto";
     return {
         tone: h.tone,
@@ -490,8 +502,8 @@ export function pulpitView(live, { stale = false, unknown = false } = {}) {
     const banner = stale ? { tone: "grey", text: "Sem sinal do computador. Os slides voltam quando a ligação voltar." }
         : unknown ? { tone: "amber", text: messages.unknownOutcome }
         : locked ? { tone: "amber", text: "Telas travadas: os slides não mudam agora." } : null;
-    const screen = live?.screen || "show";
-    const covered = screen === "black" ? "Tela preta nas telas" : screen === "logo" ? "Logo nas telas" : "";
+    const cover = coverOf(live);
+    const covered = cover && `${cover} nas telas`;
     const content = live?.content;
     const s = slideInfo(content);
     if (s.has) {

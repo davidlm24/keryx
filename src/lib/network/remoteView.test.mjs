@@ -7,7 +7,7 @@ import {
     followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
     fieldRef, fieldBook, tapVerse, clearBibleSelection, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
-    nowBarInfo, addToSetlistArgs, biblePlanArgs,
+    coverOf, nowBarInfo, addToSetlistArgs, biblePlanArgs,
     onAirNow, presentRows, dockModes, endState, verseRows, chapterArgs, UNDO_MS,
 } from "./remoteView.js";
 
@@ -279,6 +279,37 @@ test("the No ar bar: nothing on air hides it; slides give the line, the place, t
     // An activity not revealed: → reveals.
     const quiz = applyOp(emptyState(T), "content.show", { kind: "text", title: "Quiz", slides: [{ text: "Quem?", activity: { kind: "choice", options: ["A", "B"], answer: 0 } }], index: 0 }, T);
     assert.equal(nowBarInfo(quiz).reveal, true);
+});
+
+test("a picture, a video, a timer or an aviso over the slides: the phone says so, never the slide as on air (DEZ-289)", () => {
+    const over = (op, args, at = T + 1) => applyOp(song(), op, args, at);
+    const covers = [
+        [over("media.show", { kind: "image", url: "http://x/f.jpg", title: "Foto" }), "Imagem", "Foto"],
+        [over("media.show", { kind: "video", url: "http://x/v.mp4", title: "Clipe" }), "Vídeo", "Clipe"],
+        [over("video.show", { kind: "youtube", url: "https://youtu.be/dQw4w9WgXcQ", title: "Clipe" }), "Vídeo", "Clipe"],
+        [over("tool.show", { mode: "timer", durationMs: 300000 }), "Timer", "Timer"],
+        [over("communication.show", { item: { title: "Batismo", type: "announcement" } }), "Aviso", "Batismo"],
+    ];
+    for (const [live, word, title] of covers) {
+        assert.equal(coverOf(live), word);
+        const bar = nowBarInfo(live);
+        assert.equal(bar.now, title, "the dock names what the church sees, as the header");
+        assert.equal(bar.next, "Por baixo: Tu és digno / de toda honra");
+        assert.equal(bar.arrows, true, "the slides still move under it");
+        const p = pulpitView(live);
+        assert.equal(p.tone, "covered");
+        assert.equal(p.covered, `${word} nas telas`);
+        assert.equal(p.text, "Tu és digno\nde toda honra");
+        assert.equal(p.arrows, true);
+    }
+    assert.equal(coverOf(song()), "");
+    assert.equal(coverOf(null), "");
+    assert.equal(coverOf(applyOp(song(), "screen.set", { mode: "logo" }, T)), "Logo");
+    // A song sent with its own clip (the video channel first): its lyrics are what is on air, as on the Palco.
+    const clip = applyOp(applyOp(emptyState(T), "video.show", { kind: "video", url: "http://x/c.mp4", title: "Tu és digno" }, T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno" }], index: 0 }, T + 5);
+    assert.equal(coverOf(clip), "");
+    // Nothing with slides under it: nothing is covered.
+    assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
 });
 
 test("Apresentar: every slide whole, the one on air, the next and those already shown", () => {

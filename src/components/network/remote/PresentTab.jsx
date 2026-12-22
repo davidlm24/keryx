@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "@/components/console/Icon";
-import { airHeader, arrowLabels, canRun, nowBarInfo, onAirNow, presentRows, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
+import { airHeader, arrowLabels, canRun, coverOf, nowBarInfo, onAirNow, presentRows, setlistRows, TAG_TEXT } from "@/lib/network/remoteView";
 import { Cmd } from "./parts";
 import { FollowCard, SetlistStrip, TimerCard } from "./liveParts";
 import AirSlides from "./AirSlides";
@@ -52,6 +52,7 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
         const cur = rows.find((r) => r.state === "air") || rows[0];
         const next = rows.find((r) => r.state === "next") || null;
         const n = nowBarInfo(live);
+        const cover = coverOf(live);
         const label = arrowLabels(content);
         const arrows = canRun(caps, "next");
         return (
@@ -65,8 +66,8 @@ export default function PresentTab({ live, state, caps, c, onLibrary }) {
                         ? <AirSlides live={live} caps={caps} c={c} />
                         : (
                             <>
-                                <div className="rm-stage" aria-live="polite">
-                                    <span className="rm-stage-k">{cur.label} · No ar</span>
+                                <div className={`rm-stage ${cover ? "is-covered" : ""}`} aria-live="polite">
+                                    <span className="rm-stage-k">{cur.label} · {cover ? `${cover} nas telas` : "No ar"}</span>
                                     <p className="rm-stage-t">{cur.text}</p>
                                 </div>
                                 {next && (

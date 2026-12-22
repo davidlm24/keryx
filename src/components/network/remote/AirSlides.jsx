@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { canRun, presentRows } from "@/lib/network/remoteView";
+import { canRun, coverOf, presentRows } from "@/lib/network/remoteView";
 import { Cmd } from "./parts";
 
 // The slides of the item on air as cards, the one on air green and kept in
@@ -16,11 +16,12 @@ export default function AirSlides({ live, caps, c }) {
     }, [at, content?.startedAt]);
     if (!rows.length) return null;
     const goto = canRun(caps, "goto");
+    const cover = coverOf(live);
     return (
         <div className="rm-slides" ref={box}>
             {rows.map((r) => (
-                <Cmd key={r.i} c={c} k={`goto-${r.i}`} action="goto" args={{ index: r.i }} className={`rm-slide is-${r.state || "rest"}`} disabled={!goto} pressed={r.state === "air"}>
-                    <span className="rm-slide-k"><span>{r.label}</span>{r.state === "air" ? "No ar" : r.state === "next" ? "Próximo" : ""}</span>
+                <Cmd key={r.i} c={c} k={`goto-${r.i}`} action="goto" args={{ index: r.i }} className={`rm-slide is-${r.state || "rest"} ${cover ? "is-covered" : ""}`} disabled={!goto} pressed={r.state === "air"}>
+                    <span className="rm-slide-k"><span>{r.label}</span>{r.state === "air" ? (cover ? `${cover} nas telas` : "No ar") : r.state === "next" ? "Próximo" : ""}</span>
                     <span className="rm-slide-t">{r.text}</span>
                 </Cmd>
             ))}
