@@ -96,8 +96,8 @@ function useMediaFiles(rows) {
 // fundos in one list (an item may name either). `library`: useLibrary's.
 export function useCultoLooks({ items, service, user, ids, themeId, library }) {
     const { media, backgroundMedia, pieces, materials, themes } = library;
-    const looks = useMemo(() => cultoLooks({ items, pieces, materials, service, user, themes, ids, themeId }), [items, pieces, materials, service, user, themes, ids, themeId]);
     const rows = useMemo(() => [...media, ...backgroundMedia], [media, backgroundMedia]);
+    const looks = useMemo(() => cultoLooks({ items, pieces, materials, media: rows, service, user, themes, ids, themeId }), [items, pieces, materials, rows, service, user, themes, ids, themeId]);
     // The church's papel de parede too, while the culto has its own: it is the one that takes its place.
     const loose = useMemo(() => looseFiles([...looks, { urls: localFiles([user?.default_background, user?.standby_background]) }], rows).map((file_url) => ({ file_url })), [looks, rows, user]);
     const checked = useMediaFiles(loose);
