@@ -10,6 +10,7 @@ import { emptyToasts, pushToast, nextToast, dropToast, dropAirUndo, createAirUnd
 import { lookDefaults, withLookDefaults } from "@/lib/console/lookDefaults";
 import { withBackgroundDefaults, backgroundDefaults, backgroundLook, followLook } from "@/lib/console/backgroundPrefs";
 import { useBackgroundSettings, useMediaRows, useSongRows, useThemes } from "./useConsoleData";
+import { useNoticeMusic } from "./useNoticeMusic";
 import { themeForKind, withThemeDefaults, themeBackgroundArgs, themeName, themeFit, themeStyle } from "@/lib/console/themes";
 import { styleMetrics } from "@/lib/console/fontMetrics";
 import { layerLocked, followIndex, applyOp } from "@shared/live-state.mjs";
@@ -289,6 +290,8 @@ export function useConsole() {
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
     const { locked, liveOp, callOp, liveOps, moveSlide, goTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
+    // The player's music waits while an aviso plays its own.
+    useNoticeMusic(live, liveOps);
 
     // Esc takes the song off the screens, not out of the Slides column
     // (owner 2026-10-23, Rodada Q7): the item whose slides were on air is
