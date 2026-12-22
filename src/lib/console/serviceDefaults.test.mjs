@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nextWeekday, newServiceDefaults, defaultDuration, itemDuration, localDate, teamRole, TEAM_ROLES } from "./serviceDefaults.js";
 import { stageFromMedia, stageFromSong } from "./stage.js";
+import { stageItem } from "./setlist.js";
+import { endsByItself } from "./autoplay.js";
 
 // Local times: what the church computer's clock says.
 const at = (y, m, d, h = 22) => new Date(y, m - 1, d, h, 30);
@@ -41,9 +43,20 @@ test("an item enters with its own length, else the church's, whatever the door",
     assert.equal(itemDuration("SONG", "360", prefs), 360);
     for (const none of [0, null, undefined, "", "x", -1]) {
         assert.equal(itemDuration("SONG", none, prefs), 300);
-        for (const type of ["PDF", "IMAGE", "VIDEO", "AUDIO", "BIBLE"]) assert.equal(itemDuration(type, none, prefs), 600);
+        for (const type of ["IMAGE", "VIDEO", "AUDIO", "BIBLE"]) assert.equal(itemDuration(type, none, prefs), 600);
     }
     assert.equal(itemDuration("IMAGE", 0, {}), 120, "the factory's");
+});
+
+// Owner 2026-12-22, mark 35a = A: who preaches turns the pages.
+test("a presentation enters with no length, so Autoplay never takes it off by itself", () => {
+    for (const none of [0, null, undefined, ""]) assert.equal(itemDuration("PDF", none, { duration_other: 600 }), 0);
+    const pdf = stageFromMedia({ id: "p1", type: "pdf", title: "Pregação", file_url: "keryx-media://p.pdf", pages: [{ url: "keryx-media://1.png", w: 4, h: 3 }] }, { songs: [] });
+    const { type } = stageItem(pdf);
+    assert.equal(type, "PDF");
+    assert.equal(itemDuration(type, pdf.args?.duration || pdf.duration, {}), 0, "from the Biblioteca too");
+    assert.equal(endsByItself({ type: "PDF", duration: 0 }), false, "\"Sem duração: não avança sozinho\"");
+    assert.equal(endsByItself({ type: "PDF", duration: 300 }), true, "one the operator timed still goes on");
 });
 
 test("no door writes a length of its own again", () => {
