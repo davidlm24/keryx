@@ -323,9 +323,12 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             const mine = gen;
             let res;
             try {
+                // The key goes in `apikey` alone: a publishable key is no JWT,
+                // and as a Bearer the functions' gateway may refuse it
+                // ("Invalid JWT"). There is no session yet to be a Bearer.
                 res = await request(config.linkUrl, {
                     method: "POST",
-                    headers: { apikey: config.anonKey, Authorization: `Bearer ${config.anonKey}`, "Content-Type": "application/json" },
+                    headers: { apikey: config.anonKey, "Content-Type": "application/json" },
                     body: JSON.stringify({ code: normalized }),
                 });
             } catch {
