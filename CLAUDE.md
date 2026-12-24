@@ -3173,10 +3173,12 @@ the warnings stay). **Menus
   Conexões › GERAR (`dotKind: "danger"`, D4 = A), and NOTHING retried until a
   new code (no loop, across restarts too). Desconectar… only forgets here (the
   device cannot revoke itself). "Receber os pedidos" is on when connecting
-  (D5 = A). The GERAR's URL and anon key are public and written in
+  (D5 = A). The GERAR's URL and public key are written in
   `electron/gerarConfig.cjs` (copied from the GERAR's .env, owner 2026-11-18;
-  `KERYX_GERAR_URL`/`KERYX_GERAR_ANON_KEY` override them for a test GERAR; a
-  test fails if the key is not of role anon). The words are `src/lib/console/gerarView.js`
+  `KERYX_GERAR_URL`/`KERYX_GERAR_ANON_KEY` override them for a test GERAR):
+  `sb_publishable_…` or the anon JWT before it, both accepted; anything else,
+  a secret key above all, leaves the GERAR off and fails a test
+  (`publicKeyKind`). The words are `src/lib/console/gerarView.js`
   (tested); the preview fakes the states (`previewGerar.js`, localStorage
   `keryx.preview.gerar`). **What the GERAR sends** (wave 2,
   `electron/gerarInbox.cjs`, tested against a fake GERAR): while connected
