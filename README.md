@@ -202,8 +202,8 @@ there from the first time and optional after, keeps other devices on the Wi-Fi o
 console is never served to the network, and screens cannot write. Available:
 Projeção, Letras, Palco, Vídeo, Avisos, Pastor, Transmissão. The console
 lists the screens connected right now in the Saídas popover. The browser has to
-be of 2023 or newer (Chrome 111 or Safari 16.4): an older one says so on its own
-screen, and the console marks it "navegador antigo".
+be of 2023 or newer (Chrome 111 or Safari 16.4): the console marks an older one
+"navegador antigo", and one that cannot draw the page says so on its own screen.
 
 ### Bible text
 

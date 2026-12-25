@@ -1033,7 +1033,8 @@ the warnings stay). **Menus
   whatever is on screen, its own `cfg` state, `?config=`; **whose a section's settings are is a tag beside its title** (`.cfg-scope`:
   "da igreja" / "deste computador", `SCOPE_LABEL` and `SCOPE_TIP` in
   settings.js; I4 = A — it was a line of its own under the title; a page
-  that mixes both has none: each group of Telas e saídas wears it, `GROUP_SCOPE`,
+  that mixes both has none: each group of Telas e saídas but the first wears it,
+  `GROUP_SCOPE`,
   and Console's rows say it, owner 2026-12-22, mark 10 = A); its sections are
   `src/lib/console/settings.js`, old ids resolve through `resolveSection`;
   its search indexes every row in `settingsSearch.js` — a new `FormRow k`,
@@ -2089,7 +2090,7 @@ the warnings stay). **Menus
   in `src/lib/console/timeline.js`; never a default hour). Keys follow Holyrics: ←/→ move what is on air — with an aviso, a
   timer, a picture or a video over the slides they stop and say why (an output
   and a phone alike, the output in silence; `coveredStep`; owner 2026-12-22, mark
-  32 = A), a click on a slide still moves it —, ↑/↓ move the
+  32 = A), a double click on a slide still moves it —, ↑/↓ move the
   selection (gold), Enter or a double click projects it; one Bible verse
   goes out as its whole chapter so the arrows keep walking it. **One
   Setlist for the whole church** (owner 2026-10-29, mockup "Setlist
@@ -2130,7 +2131,8 @@ the warnings stay). **Menus
   so the player that unmounts hands it to the one that mounts in the same
   commit — don't give `LiveVideo` a `<video>` of its own again. **What is sent
   over a playing video takes the screens and the video goes on as sound**, a clip
-  of the video channel too (`videoLeaves` in videoSound.js; a YouTube link, a
+  of the video channel too (`videoLeaves` in videoSound.js; an item with a sound of
+  its own stops it, as always; a YouTube link, a
   muted or a paused clip only leaves; Desfazer brings the picture back; owner
   2026-12-22, mark 31 = A). **The
   picture fades** (owner 2026-10-17, Rodada G4, "o mesmo de Ao tirar do
@@ -2196,7 +2198,7 @@ the warnings stay). **Menus
   text fields), and a plain toast waits behind it while its time stands
   still under the pointer or the focus (`toastQueue.js`, `Toast.jsx`; C-13).
   Only what took something off the air gives its toast Ctrl+Z (`undo: true`:
-  Esc, the eye, a send that took a video off, Recebe; toastQueue.test.mjs lists them); every other Desfazer
+  Esc, a send that took a video off, Recebe; toastQueue.test.mjs lists them); every other Desfazer
   is its button alone, and waits behind Esc's.
   **The toast sits just below the top bar, centred over the panels** (owner
   2026-10-23, Rodada Q, T1 = A; `--pop-top`, at its own top in a detached
@@ -2803,9 +2805,10 @@ the warnings stay). **Menus
   that needs another adds it there). Turned on for the first time they come with
   a PIN (owner 2026-12-22, mark 35c = A). A page added there must
   work from the database and the live state alone, on a browser of 2023 on
-  (Chrome 111, Safari 16.4): an older one says so on its own screen and is
-  "Conectada · navegador antigo" in the console, never the Transmissão, drawn by
-  OBS (`electron/oldBrowser.cjs`; owner 2026-12-22, mark 12 = A). They load their pages
+  (Chrome 111, Safari 16.4): an older one is "Conectada · navegador antigo" in the
+  console, and says so on its own screen, in place of the page, when it cannot draw
+  it — neither for the Transmissão in OBS (`electron/oldBrowser.cjs`; owner
+  2026-12-22, mark 12 = A). They load their pages
   from the built `dist/`, never from Vite, even under `desktop:dev`: a
   phone showing an old /Remote means a stale `dist/` (the 23/10 Equipe
   test), not a bug. `desktop:dev` now rebuilds it when a file under `src/`
@@ -3559,7 +3562,8 @@ relógio ou timer, sem letra"; owner 2026-12-22, mark 11 = A). **Um desenho pró
 salvo antes do vídeo, da linha ou desse timer os ganha ao ser lido** (owner 2026-11-17,
 A; `upgradeDesign` em layouts.js, por `normalizePref`, nada gravado): o
 `palco_video` de fábrica antes da faixa de baixo (se não há elemento "Com
-vídeo no ar") e os pontos ainda no lugar antigo de fábrica viram a linha; o
+vídeo no ar"), os pontos ainda no lugar antigo de fábrica viram a linha e o
+timer entra se o desenho não tem timer nem projeção; o
 design salvo de novo leva `v` (`DESIGN_V`, em `designRow`: o Editor e o
 arquivo de ajustes) e fica como está. O Pastor tem a mesma chave
 (`pastorOptions.video`): o Monitor da projeção toca o vídeo
@@ -3620,11 +3624,11 @@ aponta para um modelo (começar de um copia o desenho). As páginas leem com `us
 design** por saída (arquivo antigo ainda casa o layout por nome). O módulo
 puro continua `src/lib/layouts.js` (tipos, elementos, factory; a geometria do
 canvas e as palavras das regras do Aparece estão em layoutEditor.js: uma regra
-nova é um id em `WHEN_IDS` e uma palavra em `WHEN`):
+nova é um id em `WHEN_IDS` e uma linha em `WHEN`, `WHEN_STATE` e `WHEN_SOURCE`):
 um elemento novo é um entry em `ELEMENT_TYPES` + seu caso em `elementText`
 ou no `Body` do renderer; num renderer output o elemento **Projeção**
 desenha a vista da saída (`prefState`) e um desenho com *timer* tira a
-camada `tool` dela (`layoutHasTimer`).
+camada `tool` dela (`layoutHasTimer`; o da regra `tool_only` não conta).
 **Os editores são páginas DA janela** (Rodada C, owner 2026-10-14, "uma
 janela, com Voltar"): todo `openEditor({ screen|theme, from })`
 (`src/lib/editorWindow.js`) cai no host que a janela registra
@@ -3863,7 +3867,8 @@ TopBar.jsx, `.tb-alert` in console.css; the words and rules in
 `src/lib/console/alerts.js`, tested) — the state's tint and ring, its
 glyph and a short title (a click opens Saídas, the old explanation is its
 tooltip, its right click the rest: Esquecer, Tela preta, Mostrar logo)
-and the filled main action (Destravar / Reabrir / Ver saídas); the output
+and the filled main action (Destravar / Reabrir / Ver saídas / Reiniciar o
+som); the output
 first — the worst one, "· e mais 2" (`bannerRank` in outputs.js: this
 computer's Projeção, the others here, the network last) —, then the sound, Travadas last. A new one (a new id) pulses its ring 3 times
 as the important toast; under 1080 px the title goes, the glyph and the
