@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rankRecordings, autoPick, lengthChip, linesChip, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
+import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, marksLeave, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
 
 // Bondade de Deus (Pedras Vivas), cut in two-line slides, and its LRC as
 // LRCLIB has it (the times measured against the lyric video of the church's
@@ -39,13 +39,13 @@ test("rank: no playback length, the lyrics decide", () => {
     assert.equal(lengthChip(ranked[0]), null);
 });
 
-test("autoPick (S2 = B): only the same length with most slides found", () => {
+test("autoPick: only the same length with most slides found", () => {
     const four = [...slides.slice(0, 3), { text: "Com todo fôlego que tenho" }];
     const lrc4 = `${lrc}\n[01:03.29] Com todo fôlego que tenho`;
     assert.equal(autoPick(rankRecordings([{ id: "s", duration: 296, synced: lrc4 }], { slides: four, duration: 296 }))?.id, "s");
-    // 3 of 4 found: under 80 %, the list asks.
+    // 3 of 4 found: under 80 %.
     assert.equal(autoPick(rankRecordings([{ id: "s", duration: 296, synced: lrc }], { slides, duration: 296 })), null);
-    // Another length: the list asks.
+    // Another length.
     assert.equal(autoPick(rankRecordings([{ id: "s", duration: 310, synced: lrc4 }], { slides: four, duration: 296 })), null);
     assert.equal(autoPick([]), null);
 });
@@ -57,7 +57,7 @@ test("asked by line, the counts are of slides (DEZ-308)", () => {
     assert.deepEqual(linesChip(r), ["3 de 4 slides batem", "ok"]);
 });
 
-test("autoPick: a slide the recording sings elsewhere, with others after it, is for the list to ask (DEZ-308)", () => {
+test("autoPick: a slide the recording sings elsewhere, with others after it, is not the one to recommend (DEZ-308)", () => {
     const timed = (order) => order.map((k, i) => slides[k].text.split("\n").map((t, j) => `[00:${String(i * 6 + j * 3 + 1).padStart(2, "0")}.00]${t}`).join("\n")).join("\n");
     const pick = (song, rec, by = null) => {
         const own = by ? song.flatMap((k) => slides[k].text.split("\n").map((text) => ({ text }))) : song.map((k) => slides[k]);
@@ -100,4 +100,47 @@ test("the tap on the first slide moves every mark (S3)", () => {
     assert.equal(fmtDelta(5.1), "+5,1 s");
     assert.equal(fmtDelta(-0.8), "−0,8 s");
     assert.equal(fmtDelta(0), "0 s");
+});
+
+// Owner 2026-12-25, "Sempre a lista": it only chooses the row that starts chosen.
+test("firstPick: the row that starts chosen is the best one the list has", () => {
+    const rank = (recs, own = slides) => rankRecordings(recs, { slides: own, duration: 296 });
+    assert.equal(firstPick(rank([{ id: "s", duration: 296, synced: lrc }]))?.id, "s", "3 of 4 found: still the best");
+    assert.equal(firstPick(rank([{ id: "live", duration: 321, synced: lrc }, { id: "w", duration: 296, synced: other }]))?.id, "live");
+    assert.equal(firstPick(rank([{ id: "plain", duration: 296, synced: "" }])), null);
+    assert.equal(firstPick([]), null);
+    // Both of the playback's length: a second nearer does not beat a slide more.
+    const short = lrc.split("\n").slice(0, 4).join("\n");
+    assert.deepEqual(rank([{ id: "short", duration: 296, synced: short }, { id: "whole", duration: 298, synced: lrc }]).map((r) => r.id), ["whole", "short"]);
+    // The first of the list sings a slide out of its place, the next does not.
+    const sure = { usable: true, few: false, moved: false, length: "same", share: 0.9, id: "sure" };
+    assert.equal(firstPick([{ ...sure, moved: true, id: "moved" }, sure]).id, "sure");
+});
+
+test("a slide with no words leaves the count: it can never match (owner 2026-12-25)", () => {
+    const sung = slides.slice(0, 3);
+    const own = [{ text: "", label: "Introdução" }, sung[0], { text: "", label: "Instrumental" }, sung[1], sung[2], { text: "", label: "Ministração" }];
+    const rec = { id: "s", duration: 296, synced: lrc };
+    const [r] = rankRecordings([rec], { slides: own, duration: 296 });
+    assert.deepEqual([r.matched, r.total, r.share, r.missing], [3, 3, 1, []]);
+    assert.equal(autoPick([r])?.id, "s", "3 of 6 slides was another song");
+    // By line, the number is the slide's own in the list, blank ones counted.
+    const lines = [...own, slides[3]].flatMap((s) => s.text.split("\n").map((text) => ({ text })));
+    const [b] = rankRecordings([rec], { slides: lines, firsts: [0, 1, 3, 4, 6, 8, 9], duration: 296 });
+    assert.deepEqual([b.matched, b.total, b.missing], [3, 4, [7]]);
+    assert.equal(missingChip(b), "Não bate: slide 7");
+});
+
+test("the chosen row names the slides that do not match", () => {
+    assert.equal(missingChip({ missing: [] }), null);
+    assert.equal(missingChip({ missing: [9] }), "Não bate: slide 9");
+    assert.equal(missingChip({ missing: [4, 9] }), "Não batem: slides 4 e 9");
+    assert.equal(missingChip({ missing: [2, 4, 9] }), "Não batem: slides 2, 4 e 9");
+    assert.equal(missingChip({ missing: [1, 2, 4, 5, 9] }), "Não batem: 5 slides");
+});
+
+test("the foot says that the marks of now leave", () => {
+    assert.equal(marksLeave(0), "");
+    assert.equal(marksLeave(1), "A marca de agora sai · Desfazer traz de volta");
+    assert.equal(marksLeave(15), "As 15 marcas de agora saem · Desfazer traz de volta");
 });

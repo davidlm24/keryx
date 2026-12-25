@@ -14,8 +14,8 @@ const isMark = (v) => Number.isFinite(v);
 export const SAME_LENGTH_S = 3;
 // Under this share of the slides found, the lyrics are another song's.
 export const FEW_LINES = 0.5;
-// S2 = B: the best recording is used without the list when its length is the
-// playback's and at least this share of the slides is found in it.
+// The recording the list recommends first has the playback's length and at
+// least this share of the slides found in it (autoPick).
 export const AUTO_LINES = 0.8;
 
 // Whether a slide the recording does not have in its place is sung elsewhere
@@ -31,36 +31,48 @@ function outOfPlace(groups, synced) {
 // measured against the song (`slides`: its slides; or its lines, with
 // `firsts` where each slide begins): `marks` (one per entry, its
 // recording's times), `matched` of `total` slides found, `share` of the
-// entries found, `moved` (outOfPlace), `diff` (its length minus the playback's,
+// entries found, `missing` (the numbers of the slides not found, 1 the
+// first), `moved` (outOfPlace), `diff` (its length minus the playback's,
 // null when either is unknown), `length` same | other | unknown, `few` (the
-// lyrics do not match: another song with the same name) and `usable`. Best
-// first: usable, then the lyrics that match, the closest length, the most
-// slides found; the ones with no times (or none of ours) last.
+// lyrics do not match: another song with the same name) and `usable`. A slide
+// with no words ([Instrumental] alone) can never match: it leaves the total,
+// the share and `missing` (owner 2026-12-25). Best first: usable, then the
+// lyrics that match, the closest length (the same one within SAME_LENGTH_S),
+// the most slides found; the ones with no times (or none of ours) last.
 export function rankRecordings(recordings, { slides = [], firsts = null, duration = null } = {}) {
     const n = (slides || []).length;
     const starts = firsts || (slides || []).map((_, i) => i);
-    const total = starts.length;
+    const words = (s) => Boolean(String(s?.text || "").trim());
+    const sung = (slides || []).filter(words).length;
     const known = Number.isFinite(duration) && duration > 0;
     const out = (recordings || []).map((r) => {
         const timed = Boolean(String(r?.synced || "").trim());
         const marks = timed ? lrcMarks(slides, r.synced) : Array(n).fill(null);
-        const groups = starts.map((s, i) => ({ found: marks.slice(s, starts[i + 1] ?? n).some(isMark), lines: (slides || []).slice(s, starts[i + 1] ?? n).flatMap((x) => String(x?.text || "").split("\n")) }));
+        const groups = starts.map((s, i) => ({ no: i + 1, sung: (slides || []).slice(s, starts[i + 1] ?? n).some(words), found: marks.slice(s, starts[i + 1] ?? n).some(isMark), lines: (slides || []).slice(s, starts[i + 1] ?? n).flatMap((x) => String(x?.text || "").split("\n")) }));
+        const total = groups.filter((g) => g.sung).length;
         const matched = groups.filter((g) => g.found).length;
-        const share = marks.filter(isMark).length / Math.max(1, n);
+        const missing = groups.filter((g) => g.sung && !g.found).map((g) => g.no);
+        const share = marks.filter(isMark).length / Math.max(1, sung);
         const diff = known && r.duration > 0 ? Math.round(r.duration - duration) : null;
         const length = diff === null ? "unknown" : Math.abs(diff) <= SAME_LENGTH_S ? "same" : "other";
-        const few = timed && n > 0 && share < FEW_LINES;
-        return { ...r, timed, marks, matched, total, share, moved: timed && outOfPlace(groups, r.synced), diff, length, few, usable: timed && matched > 0 };
+        const few = timed && sung > 0 && share < FEW_LINES;
+        return { ...r, timed, marks, matched, total, missing, share, moved: timed && outOfPlace(groups, r.synced), diff, length, few, usable: timed && matched > 0 };
     });
-    const far = (r) => (r.diff === null ? Infinity : Math.abs(r.diff));
-    return out.sort((a, b) => (b.usable - a.usable) || (b.timed - a.timed) || (a.few - b.few) || (far(a) - far(b)) || (b.matched - a.matched));
+    const off = (r) => (r.diff === null ? 0 : Math.abs(r.diff));
+    const far = (r) => (r.length === "same" ? 0 : r.length === "other" ? off(r) : Infinity);
+    const near = (a, b) => (far(a) === far(b) ? 0 : far(a) - far(b));
+    return out.sort((a, b) => (b.usable - a.usable) || (b.timed - a.timed) || (a.few - b.few) || near(a, b) || (b.matched - a.matched) || (off(a) - off(b)));
 }
 
-// S2 = B: the recording to use at once, or null to show the list.
+// The recording there is every reason to use: the playback's length, most of
+// the slides found, none out of its order. None goes in by itself any more
+// (owner 2026-12-25, "Sempre a lista"; it reverses S2 = B of 2026-10-22).
 export function autoPick(ranked) {
-    const best = ranked?.[0];
-    return best && best.usable && !best.few && !best.moved && best.length === "same" && best.share >= AUTO_LINES ? best : null;
+    return (ranked || []).find((r) => r.usable && !r.few && !r.moved && r.length === "same" && r.share >= AUTO_LINES) || null;
 }
+// The row of the list that starts chosen: that one, else the best usable; it
+// wears "Recomendada" unless its lyrics look like another song's.
+export const firstPick = (ranked) => autoPick(ranked) || (ranked || []).find((r) => r.usable) || null;
 
 const secs = (n) => `${Math.abs(n)} s`;
 // The chips of a recording in the list: [text, tone] (ok | warn).
@@ -70,6 +82,19 @@ export function lengthChip(r) {
     return [r.diff > 0 ? `${secs(r.diff)} mais longa` : `${secs(r.diff)} mais curta`, "warn"];
 }
 export const linesChip = (r) => [r.few ? `Só ${r.matched} de ${r.total} slides batem` : `${r.matched} de ${r.total} slides batem`, r.few ? "warn" : "ok"];
+// Which slides the recording does not have, for the row chosen: up to three
+// by number, more as a count; null when every one matches.
+export function missingChip(r) {
+    const nos = r?.missing || [];
+    if (!nos.length) return null;
+    if (nos.length === 1) return `Não bate: slide ${nos[0]}`;
+    if (nos.length > 3) return `Não batem: ${nos.length} slides`;
+    return `Não batem: slides ${nos.slice(0, -1).join(", ")} e ${nos.at(-1)}`;
+}
+
+// The dialog's foot when the song has marks already ("" = none): taking a
+// recording replaces them, one undo step (it was a question of its own).
+export const marksLeave = (marked) => (!marked ? "" : `${marked === 1 ? "A marca de agora sai" : `As ${marked} marcas de agora saem`} · Desfazer traz de volta`);
 
 // "m:ss" for a recording's length.
 export const fmtLength = (s) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
