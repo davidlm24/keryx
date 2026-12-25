@@ -3173,10 +3173,12 @@ the warnings stay). **Menus
   Conexões › GERAR (`dotKind: "danger"`, D4 = A), and NOTHING retried until a
   new code (no loop, across restarts too). Desconectar… only forgets here (the
   device cannot revoke itself). "Receber os pedidos" is on when connecting
-  (D5 = A). The GERAR's URL and anon key are public and written in
+  (D5 = A). The GERAR's URL and public key are written in
   `electron/gerarConfig.cjs` (copied from the GERAR's .env, owner 2026-11-18;
-  `KERYX_GERAR_URL`/`KERYX_GERAR_ANON_KEY` override them for a test GERAR; a
-  test fails if the key is not of role anon). The words are `src/lib/console/gerarView.js`
+  `KERYX_GERAR_URL`/`KERYX_GERAR_ANON_KEY` override them for a test GERAR):
+  `sb_publishable_…` or the anon JWT before it, both accepted; anything else,
+  a secret key above all, leaves the GERAR off and fails a test
+  (`publicKeyKind`). The words are `src/lib/console/gerarView.js`
   (tested); the preview fakes the states (`previewGerar.js`, localStorage
   `keryx.preview.gerar`). **What the GERAR sends** (wave 2,
   `electron/gerarInbox.cjs`, tested against a fake GERAR): while connected
@@ -3206,9 +3208,9 @@ the warnings stay). **Menus
   tested; the entries are `src/lib/console/gerarBack.js`, tested): on a
   request from the GERAR, Atendido = `completed` there, Desfazer =
   `in_review`, Excluir… = `cancelled` with "Excluído na mesa" (never for one
-  already closed there); the operator's chat reply goes ALSO to the GERAR's
-  culto of the last GERAR message in that conversation (D7 = A,
-  `replyTarget`; none = the phones only), its row keeps `gerar_event` and,
+  already closed there); the operator's chat message goes ALSO to the GERAR's
+  culto on the Chat's strip (owner 2026-12-22, below; none = the phones
+  only), its row keeps `gerar_event` and,
   once sent, the GERAR's id as `external_id` ("enviada ao GERAR" under the
   bubble, "não foi ao GERAR" when refused, else "esperando para ir ao GERAR"; idempotent by its client id).
   The Painel pushes through `pushToGerar` (useGerar.js, the `keryx:gerar`
@@ -3231,6 +3233,17 @@ the warnings stay). **Menus
   "baixando…" / "arquivo não veio" (`ServiceMessage.gerar_file`); a download
   cut short starts again at the next pass, and an attachment already brought
   never comes twice.
+  **The Chat talks to ONE culto of the GERAR** (owner 2026-12-22, mockup
+  "Mesa e KERYX", quadro 5; `electron/gerarCultos.cjs` reads them,
+  `src/lib/console/gerarCulto.js` chooses, both tested; `useGerarChat`): a 44
+  px strip says which (today's, else the next near), "Trocar" only with
+  another one near, kept by main until that culto is over. Only its messages
+  show; one of another culto names it in the toast, whose Ver changes the
+  strip, and lights a dot on Trocar. None near = the field off; not connected
+  = read only with "Ligar ao GERAR…"; no internet = the text stays and the
+  button waits. While the modo Equipe exists, phones that wrote today keep
+  the field on, with a line saying where the message goes. The preview:
+  `keryx.preview.gerar.cultos` = dois | um | nenhum.
   **The KERYX library in the GERAR** (contract C8, owner 2026-11-18; the
   GERAR's `docs/agent-tasks/codex-keryx-biblioteca.md`; `electron/gerarLibrary.cjs`,
   tested): a TEXT index of the Mídia's videos, audios and YouTube links (id,
@@ -3240,7 +3253,10 @@ the warnings stay). **Menus
   and 30 s after the Mídia stops changing (`store.onChange`), in pages of 500
   (`upsert_keryx_library`) then the whole list of ids that stay
   (`prune_keryx_library`); an index the same as the last one is not sent
-  (`gerar.library.sig`). Only the category Louvor is sent. A GERAR without C8
+  (`gerar.library.sig`). The category Louvor goes, and any file with
+  a synced lyric; since 2026-12-22 (the GERAR's claude-1490) each item takes
+  its cover (private bucket `keryx-covers`), a link's YouTube id and the names
+  of its synced lyrics, never their text (rules in docs/invariants.md). A GERAR without C8
   yet (PGRST202) is said once and retried in five minutes, so installing C8
   does not require a Mídia change. The
   GERAR reads it only by RPC, only for whoever may request in that culto. A

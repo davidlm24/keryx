@@ -459,3 +459,51 @@ test("supabase-js is loaded only when the GERAR's Realtime is first followed", a
     const main = require("node:fs").readFileSync(require("node:path").join(__dirname, "main.cjs"), "utf8");
     assert.doesNotMatch(main, /@supabase\//, "main never loads it by itself");
 });
+
+// The real supabase-js over a socket that is not one: what leaves this PC.
+test("Realtime with either public key: the key in the address alone, the channel joined as this device", async () => {
+    const { supabaseRealtime } = require("./gerarInbox.cjs");
+    const anon = ["e30", Buffer.from(JSON.stringify({ role: "anon" })).toString("base64url"), "x"].join(".");
+    const Real = globalThis.WebSocket;
+    try {
+        for (const anonKey of ["sb_publishable_0123456789abcdefghijkl_01234567", anon]) {
+            const opened = [];
+            const sent = [];
+            globalThis.WebSocket = class {
+                constructor(...args) {
+                    opened.push(args);
+                    this.readyState = 0;
+                    setImmediate(() => { this.readyState = 1; this.onopen(); });
+                }
+                send(data) {
+                    const m = JSON.parse(data);
+                    sent.push(m);
+                    setImmediate(() => this.onmessage && this.onmessage({ data: JSON.stringify({ topic: m.topic, event: "phx_reply", ref: m.ref, payload: { status: "ok", response: {} } }) }));
+                }
+                close() { this.readyState = 3; }
+            };
+            let token = "device-1";
+            const realtime = supabaseRealtime({ config: { url: "https://gerar.test", anonKey }, link: { token: async () => token } });
+            const channel = await realtime.subscribe(() => {});
+            // Left open, its heartbeat would hold the test run after a failure.
+            try {
+                for (let i = 0; i < 200 && !sent.length; i += 1) await new Promise((r) => setTimeout(r, 5));
+                const [address, ...rest] = opened[0];
+                assert.equal(new URL(address).searchParams.get("apikey"), anonKey);
+                assert.deepEqual(rest, [], "no header carries the key");
+                assert.equal(sent[0].event, "phx_join");
+                assert.equal(sent[0].payload.access_token, "device-1");
+                await new Promise((r) => setTimeout(r, 20));
+                token = "device-2";
+                await realtime.reauth();
+                assert.equal(sent.at(-1).event, "access_token");
+                assert.equal(sent.at(-1).payload.access_token, "device-2", "renewed, still this device");
+                assert.ok(!JSON.stringify(sent).includes(anonKey), "the key is never a session");
+            } finally {
+                await channel.unsubscribe();
+            }
+        }
+    } finally {
+        globalThis.WebSocket = Real;
+    }
+});

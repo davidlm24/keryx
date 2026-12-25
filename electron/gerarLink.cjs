@@ -22,7 +22,8 @@
 //
 // settings.json "gerar" (this computer's, never synced):
 //   { device: { id, name }, refresh: <sealed>, receive, linkedAt, lastSeen,
-//     needs: { reason, at } | null, noticed }
+//     needs: { reason, at } | null, noticed,
+//     cultos: { list, tz }, culto: <id chosen in the Chat> (gerarCultos.cjs) }
 
 const KEY = "gerar";
 // What a new code finds as it was (Desconectar keeps nothing).
@@ -154,6 +155,10 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             pending: c.device ? pendingOf() : 0,
             // The library index published to the GERAR (gerarLibrary.cjs, C8).
             library: c.device && c.library ? { count: Number(c.library.count) || 0, at: c.library.at || null } : null,
+            // The GERAR's cultos near now, for the chat (gerarCultos.cjs;
+            // null = not read yet), the one chosen in it, and the GERAR's
+            // clock less this PC's (src/lib/console/gerarCulto.js).
+            cultos: c.device && c.cultos && Array.isArray(c.cultos.list) ? { list: c.cultos.list, tz: c.cultos.tz || "", chosen: c.culto || null, skew } : null,
         };
     }
 
@@ -264,6 +269,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
                 ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
             });
         } catch {
+            lostContact(mine);
             throw fail("O GERAR não respondeu.", 503, "offline");
         }
         if (res.status >= 200 && res.status < 300) return res.body;
@@ -279,6 +285,39 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         throw err;
     }
     const rpc = (name, args = {}) => rest("POST", `rpc/${name}`, { body: args });
+
+    // A call that did not get through while "on": the touch finds out now, not
+    // in five minutes, so the Chat says "Sem internet" while it is true.
+    function lostContact(mine) {
+        if (mine === gen && state === "on" && !stopped) schedule(0);
+    }
+
+    // A Storage call as the device: `path` under /storage/v1/, a `json` body
+    // or `bytes` of a `type`. A refusal carries the Storage's own words; an
+    // expired token (which it answers with a 400) renews once.
+    async function storage(method, path, { json, bytes, type } = {}, retried = false) {
+        const mine = gen;
+        const bearer = await token();
+        let res;
+        try {
+            res = await request(`${config.url}/storage/v1/${path}`, {
+                method,
+                headers: { apikey: config.anonKey, Authorization: `Bearer ${bearer}`, "Content-Type": bytes ? type : "application/json" },
+                ...(bytes ? { body: bytes } : json !== undefined ? { body: JSON.stringify(json) } : {}),
+            });
+        } catch {
+            lostContact(mine);
+            throw fail("O GERAR não respondeu.", 503, "offline");
+        }
+        if (res.status >= 200 && res.status < 300) return res.body;
+        if (mine !== gen) throw stale();
+        const said = `${(res.body && res.body.error) || ""} ${(res.body && res.body.message) || ""}`.trim();
+        if (!retried && /jwt|token.*expired/i.test(said)) {
+            access = null;
+            return storage(method, path, { json, bytes, type }, true);
+        }
+        throw fail(said || "O GERAR recusou o arquivo.", res.status, "http");
+    }
 
     // touch_keryx_device: the sign of life, and THE test of revocation.
     async function touch() {
@@ -323,9 +362,12 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             const mine = gen;
             let res;
             try {
+                // The key goes in `apikey` alone: a publishable key is no JWT,
+                // and as a Bearer the functions' gateway may refuse it
+                // ("Invalid JWT"). There is no session yet to be a Bearer.
                 res = await request(config.linkUrl, {
                     method: "POST",
-                    headers: { apikey: config.anonKey, Authorization: `Bearer ${config.anonKey}`, "Content-Type": "application/json" },
+                    headers: { apikey: config.anonKey, "Content-Type": "application/json" },
                     body: JSON.stringify({ code: normalized }),
                 });
             } catch {
@@ -417,6 +459,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         status,
         rpc,
         rest,
+        storage,
         token,
         skew: () => skew,
         // A refusal of the GERAR as precisa de você (gerarInbox: a 42501 on a

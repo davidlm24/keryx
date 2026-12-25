@@ -140,7 +140,7 @@ export default function ConexoesSection({ c, askText = null }) {
             {page !== "unconfigured" && (
                 <CfgGroup id="conexoes.gerar.como" k="Como funciona" defaultOpen={false} summary={`${gerarSummary(st)} · só conexões de saída`}>
                     <ul className="cfg-gerar-how">
-                        <li>Os pedidos e o chat dos cultos do GERAR chegam ao Painel, nas abas Pedidos e Chat, com o selo GERAR, junto dos que vêm pelo celular.</li>
+                        <li>Os pedidos e o chat dos cultos do GERAR chegam ao Painel, nas abas Pedidos e Chat, junto dos que vêm pelo celular. O Chat diz para qual culto a sua mensagem vai.</li>
                         <li>O KERYX só busca no GERAR: nada no GERAR entra neste computador por conta própria, e o que já chegou continua aqui sem internet.</li>
                         <li>Cada computador da igreja entra com o próprio código. O GERAR não deixa dois computadores trazerem o mesmo pedido.</li>
                         <li>Desconectar aqui esquece a conexão neste computador. Para cortar o acesso de vez, um administrador desconecta este computador no GERAR.</li>

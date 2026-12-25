@@ -21,7 +21,7 @@
 import { cutFor, cutPatch } from "./mediaEdit.js";
 import { heard, livePosition } from "../../../shared/live-state.mjs";
 import { isVideoUrl } from "./content.js";
-import { followModeOf } from "./lyricSync.js";
+import { followModeOf, syncedToMarks } from "../../../shared/lyricMarks.mjs";
 import { readSaved } from "./songRepeats.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
 import { filesOfMedia, defaultTake, takesOf } from "./mediaTakes.js";
@@ -36,14 +36,9 @@ export function soundModeFor(url) {
     return isVideoUrl(url) ? "switch" : null;
 }
 
-// Whether the song's lyrics follow its marks (Avançar sozinha "Pelas
-// marcas" with at least one time marked, on a slide or a line). `slides`:
-// the editor's draft, else the song's saved ones.
+// "Letra sincronizada": the lyrics follow the marks (shared/lyricMarks.mjs).
+export { syncedToMarks };
 const isMark = (v) => Number.isFinite(v);
-export function syncedToMarks(song, slides = song?.slides) {
-    if (followModeOf(song, slides) !== "marks") return false;
-    return listOf(slides).some((s) => isMark(s?.start)) || listOf(song?.line_starts).some(isMark);
-}
 
 // The songs of each file, read once per list (audit PERF-001: the lists ask
 // for every row at every render, and each walked the whole library). A list

@@ -37,6 +37,7 @@ import { useSetlistPlace } from "./useSetlistPlace";
 import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
+import { useGerarChat } from "@/hooks/useGerarChat";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "./setlistMenus";
 import { usePrefs, getPrefs } from "@/hooks/useUser";
 import { relayListen, relaySend } from "@/lib/janelaRelay";
@@ -186,7 +187,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
 
     // The Painel's dots: a row read here clears it in the console too (useSeenTabs).
-    const unread = useSeenTabs({ messages, open: module === "abas" ? { pedidos: active && panelTabNow === "pedidos", chat: active && panelTabNow === "chat" } : {} });
+    const gerarChat = useGerarChat(messages);
+    const unread = useSeenTabs({ messages, view: gerarChat.view, open: module === "abas" ? { pedidos: active && panelTabNow === "pedidos", chat: active && panelTabNow === "chat" } : {} });
 
     // Temas (in its own panel, or riding at the end of Camadas while its
     // module is in the tray, as in the console).
@@ -258,7 +260,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
             <TabsPanel c={c} data={data} tabs={tabs} active={panelTabNow} setActive={setPanelTab} onMenu={() => setMenu(menu === "tabs:panel" ? null : "tabs:panel")} menuOpen={menu === "tabs:panel"}
                 items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={writes.saveOperatorNotes} onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)}
                 messages={messages} onAddSong={writes.addSong} onAddMedia={(m, extra) => writes.addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => writes.addStageToSetlist(s)}
-                onLyricsSearch={(q) => setLyrics({ q })} onWriteMessage={writes.writeMessage} onEditNotice={openNotice} />
+                onLyricsSearch={(q) => setLyrics({ q })} onWriteMessage={writes.writeMessage} onEditNotice={openNotice} chatNew={unread.cultos} onSettings={h.openSettings} />
         );
     }
 
