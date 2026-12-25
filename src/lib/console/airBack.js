@@ -19,6 +19,7 @@ import { prefState } from "../outputPrefs.js";
 import { videoUnder, backToVideo, backLabel } from "./bibleBack.js";
 import { captionParts } from "./caption.js";
 import { historyStage } from "./restore.js";
+import { setlistMark } from "./sendChain.js";
 import { soundBack, withItsSound } from "./songBack.js";
 
 // Top to bottom, whatever Tela preta or the Logo cover (mainLayer reads them).
@@ -35,8 +36,15 @@ export function airBack(live, projPref) {
     const seen = live?.screen === "black" || live?.screen === "logo" ? [["screen.set", { mode: "show" }]] : [];
     // A text that goes back is seen: Camadas' eye opens on it, as on any send.
     const shown = layerHidden(live, "content") ? [["layers.show", { layer: "content" }]] : [];
+    // The Setlist goes back with a text of its own (sendOps marks it when it is
+    // sent again): else its Próximo and the Autoplay go on from the item sent
+    // by mistake. Only a text says which item it is.
+    const mark = (entry) => {
+        const it = entry.layer === "content" ? setlistMark(entry.data.ref) : null;
+        return it && it.args.itemId !== live.session?.itemId ? [[it.op, it.args, { optional: true }]] : [];
+    };
     const row = (entry, ops, rest) => ({
-        entry, ops: ops && [...ops, ...seen, ...(entry.layer === "content" ? shown : [])], rest, label: backLabel(entry),
+        entry, ops: ops && [...ops, ...seen, ...(entry.layer === "content" ? shown : []), ...mark(entry)], rest, label: backLabel(entry),
         where: entry.layer === "content" && entry.data.slides?.length > 1 ? "Vai direto ao ar, no slide em que estava" : "Vai direto ao ar",
     });
     // The video channel is no main layer: the history never had what its clip

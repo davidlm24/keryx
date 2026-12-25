@@ -10,6 +10,7 @@ import { applyOp, emptyState, mainLayer } from "../../../shared/live-state.mjs";
 import { withBatch } from "../../../shared/live-batch.mjs";
 import { normalizePref } from "../outputPrefs.js";
 import { textHidden } from "./caption.js";
+import { itemOnAir } from "./setlist.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -181,6 +182,35 @@ test("whatever took the screens from a video that plays on as sound: the first r
         assert.deepEqual([mainLayer(now), now.media.url, now.media.playback.position, now.audio], ["media", VIDEO.url, 7, null], stage.op);
         assert.equal(now.content?.title, stage.op === "content.show" ? undefined : "Hino", stage.op);
     }
+});
+
+// The item sent by mistake had moved the Setlist: Hino back on the screens,
+// the list stayed on the Aviso, the Próximo skipped it and the Autoplay never
+// saw the song end.
+test("the first row takes the Setlist back too, whatever puts the song back", () => {
+    const items = [{ id: "i1", type: "SONG", contentId: "s" }, { id: "i2", type: "ANNOUNCEMENT", contentId: "av" }, { id: "i3", type: "SONG", contentId: "z" }];
+    const item = (i) => ({ serviceItemId: items[i].id, serviceItemIndex: i, serviceId: "culto" });
+    const inList = songStage(HYMN, item(0));
+    const wrong = {
+        aviso: other("communication.show", { item: { id: "av", type: "announcement", text: "Almoço" }, ref: item(1) }),
+        timer: other("tool.show", { mode: "timer", durationMs: 60_000, ref: item(1) }),
+        // The clip stops its playback, so the song is sent again with it.
+        video: other("media.show", { ...VIDEO, ref: item(1) }),
+    };
+    for (const [name, stage] of Object.entries(wrong)) {
+        const on = send(emptyState(T0), inList, T0);
+        const s = send(on, stage, T0 + 5000);
+        assert.equal(s.session.itemId, "i2", name);
+        const now = pressed(s, T0 + 9000);
+        assert.deepEqual([mainLayer(now), now.session.itemId, now.session.itemIndex, itemOnAir(now, items)], ["content", "i1", 0, true], name);
+    }
+    // Sent from the Biblioteca, or still the Setlist's own item: nothing of it changes.
+    const loose = send(send(emptyState(T0), songStage(HYMN), T0), wrong.aviso, T0 + 5000);
+    assert.deepEqual(airBack(loose).ops, [["communication.clear", {}]]);
+    const same = send(send(emptyState(T0), inList, T0), other("tool.show", { mode: "clock" }), T0 + 5000);
+    assert.deepEqual(airBack(same).ops, [["tool.clear", {}]]);
+    // Another culto's item is that culto's session, as sendOps marks it.
+    assert.deepEqual(airBack(send(send(emptyState(T0), inList, T0), wrong.aviso, T0 + 5000)).ops.at(-1), ["session.item", { itemId: "i1", index: 0, serviceId: "culto" }, { optional: true }]);
 });
 
 test("after Esc the first is what it took off; a tool has its name; nothing yet, nothing", () => {
