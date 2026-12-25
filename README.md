@@ -55,7 +55,7 @@ desktop app.
 Configurações › "Backup e atualizações":
 
 - **Backup automático:** a copy of the database on launch and on close, one per
-  day, the last 14 kept, in `%APPDATA%\KERYX\backups` or a folder you choose
+  day (the Bíblias in one file of their own beside them), the last 14 kept, in `%APPDATA%\KERYX\backups` or a folder you choose
   (OneDrive, Google Drive and USB folders work, and give you a copy off this
   computer). In a folder you chose, the media files (videos, images, the
   logo) are mirrored too, into `<folder>media`: on launch and with "Fazer
@@ -65,7 +65,8 @@ Configurações › "Backup e atualizações":
 - **Restaurar um backup:** lists the daily backups of the backup folder; pick
   a day and KERYX restarts with the data of that day. Today's data is moved
   to a `before-import-…` folder inside the data folder, never deleted.
-  Media files deleted since come back from the backup's media copy.
+  Media files deleted since come back from the backup's media copy. When the
+  database itself does not open, KERYX offers the last backup that does.
 - **Exportar tudo / Importar:** one zip with the database and all media, to move
   to another computer or keep as a full backup. Importing replaces the current
   data and restarts KERYX; what was replaced stays in a `before-import-…`
@@ -196,13 +197,13 @@ the unsigned installer: Mais informações › Executar assim mesmo.
 
 Configurações › "Telas na rede": turn it on and open the address shown (or scan
 the QR code) in the tablet's or TV's browser, on the same Wi-Fi. Windows asks
-once whether KERYX may use the network: allow it on private networks. An
-optional PIN keeps other devices on the Wi-Fi out. Screens can only view: the
+once whether KERYX may use the network: allow it on private networks. A PIN,
+there from the first time and optional after, keeps other devices on the Wi-Fi out. Screens can only view: the
 console is never served to the network, and screens cannot write. Available:
 Projeção, Letras, Palco, Vídeo, Avisos, Pastor, Transmissão. The console
 lists the screens connected right now in the Saídas popover. The browser has to
-be of 2023 or newer (Chrome 111 or Safari 16.4): an older one says so on its own
-screen, and the console marks it "navegador antigo".
+be of 2023 or newer (Chrome 111 or Safari 16.4): the console marks an older one
+"navegador antigo", and one that cannot draw the page says so on its own screen.
 
 ### Bible text
 

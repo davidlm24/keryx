@@ -179,9 +179,10 @@ compositions), it is given.
   comes off the left padding, so the text keeps its place.
 - **Sizes.** 28 px; 32 px in Confortável (`row-comfortable`), 14 px titles
   up to two lines — one line ending in "…" when the row has hover buttons.
-- **States.** A 2 px bar on the left edge in the state's colour plus its 10 %
-  tint (`is-air`, `is-prev`, `is-rh`, `is-warn`); the title takes the state's
-  text colour; `is-selected` `bg-3`; hover `bg-2`; pressed `bg-3`; done
+- **States.** The state's wash and its 1 px ring (`is-air`, `is-prev`, `is-rh`;
+  `is-warn` the ring alone), the word at the row's end (`kx-state`, `on-brand`
+  letters); the title takes the state's
+  text colour, the second line and the time `fg-2` on a wash, `warn-fg` a warning; `is-selected` `bg-3`; hover `bg-2`; pressed `bg-3`; done
   (`is-done`) dims only the glyph and steps the title to `fg-3`.
 - **Hover actions** never cover the middle of the row (a click there
   prepares): glyphs only, the word kept as screen-reader text (`kx-act-l`),
@@ -225,7 +226,8 @@ compositions), it is given.
 - **Anatomy.** `kx-mon` › `kx-mon-cap` (an optional caption line) ·
   `kx-mon-screen` (16:9, `screen-bg`, `radius-control`, a 1 px frame; it is
   the output's picture and opts out of contrast themes). `kx-mon-badge` is a
-  caption inside the screen, top-left (the Prévia's "Prévia · nome · 2/6").
+  caption inside the screen, top-left (the Prévia's "Prévia · nome · 2/6", with
+  no name while the screen draws a title).
 - **States.** The frame in `air`, `prev`, `rh` or `warn`; the Programa has
   **no frame while simply on air** (only locked or failing). The hatch
   (`kx-screen-hatch`) is a file missing, coming or a PDF preparing;
@@ -491,9 +493,11 @@ is locking: there is no Ensaio.
 ### Keys
 
 `src/lib/console/keys.js`, tested: ←/→ move the slide or verse on air (and
-step an activity's reveal first); ↑/↓ move the selection; PageUp/PageDown walk
+step an activity's reveal first), and stop, saying why, while an aviso, a timer,
+a picture or a video is over it; ↑/↓ move the selection; PageUp/PageDown walk
 a presentation (a clicker); Space plays or pauses; **B** Tela preta, **L**
-Mostrar logo, **C** Limpar texto, **/** searches, **?** lists the keys (as the
+Mostrar logo, **C** Limpar texto, **R** the next refrão and **1–9** that slide
+(a song on air), **Ctrl+B** the Bíblia and back, **/** searches, **?** lists the keys (as the
 church's *Teclas de uma letra* say). **Esc** closes the topmost thing open,
 one per press (`escapeTarget`: a right-click menu, the background library, a
 popover, a dialog a panel drew, one level of THE window, the Camadas drawer)
@@ -592,7 +596,8 @@ underline on the one on screen — places, not commands), a divider, the menu
 bar (Culto, Música, Mídia, Ferramentas, Ajuda; `menuBar.js`). Under 1240 px a
 **☰ Menu** button replaces the bar, its popover the bar's menus stacked
 (`flattenMenus`). Right, compact: the search (≤ 320 px), the service clock,
-the clock, the Saídas status, **Ver** (the `panels` glyph) and the bell. The
+the clock, the Saídas status, **Editar painéis** (the `panels` glyph), **Ver**
+(its name and a chevron) and the bell. The
 screen actions live in the Programa's pill; a new top-level action goes in
 the menu bar's model, never as another icon.
 
