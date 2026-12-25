@@ -135,3 +135,24 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - O sino no Timer de discussão da Escola (DEZ-350).
 - A presença da mesma turma marcada em dois computadores antes de sincronizar: hoje fica a de um só. Precisa de uma tabela nova (DEZ-336).
 - Renomear uma categoria para o nome de outra que já existe, juntando as duas; hoje é recusado (DEZ-445).
+
+## 8. As marcas do dono (22 a 25/12)
+
+**Os 35 pontos do mockup estão no master**, construídos em dez áreas, cada uma revista contra o desenho, juntadas em duas partes e lidas de novo por seis revisores.
+
+| PR | Parte |
+|---|---|
+| #563 | no ar, Palco, letras, Bíblia, backups, avisos na linha |
+| #564 | barra do topo, teclas, falhas e resgate, Configurações, planejador |
+
+- **A revisão do conjunto achou dez pontos, nenhum acima de P2.** Nove foram corrigidos, cada um com um teste que falhava antes. O décimo segue a marca 32: um vídeo por cima da letra para as setas, também quando é o clipe da própria música.
+- **O encontro de duas marcas teria perdido dados:** o resgate de um banco danificado (3) lia as Bíblias dele e trazia parte delas, sem dizer. Agora vêm só do arquivo ao lado das cópias (35).
+- **Consertados junto com a documentação:** relógio, cronômetro e timer apareciam com a palavra em inglês em Esteve no ar e nos Recentes da busca; e o Voltar da Bíblia a um vídeo era feito em dois passos.
+
+**Mais o que ficou para o dono decidir** (hoje fica como está):
+
+- Com o texto escondido em Camadas, as linhas da Setlist e dos Slides continuam verdes, e Saídas e o Multiview ainda dizem o item.
+- Quem entra na Escala sem função aparece como "Equipe".
+- Um som começado por cima de um aviso que já tem música toca junto com ele.
+- Com o relógio no ar, o Palco mostra a hora duas vezes.
+- Configurações › Bíblia e músicas ainda tem a etiqueta "da igreja", embora a versão da Bíblia agora seja de cada computador.

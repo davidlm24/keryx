@@ -4,7 +4,7 @@
 |----|------|-----|--------|-------|----------|--------|
 | ARCH-001 | 1 | P0 | S | Crashed/hung windows never recover; "Abrir" re-focuses the dead projector | electron/main.cjs:273; outputs-manager.cjs:198 | Fixed (PR #245) |
 | ARCH-002 | 1 | P1 | S | Projector signal drop throws all outputs onto the operator's screen | outputs-manager.cjs:150; outputs.cjs:62 | Fixed (#546) |
-| ARCH-003 | 1 | P1 | M | Unopenable DB stops Keryx at launch though backups exist | electron/main.cjs:284 | Open (marked 2026-12-22, for 0.2.40) |
+| ARCH-003 | 1 | P1 | M | Unopenable DB stops Keryx at launch though backups exist | electron/main.cjs:284 | Fixed (#564, owner's mark 3) |
 | ARCH-004 | 1 | P2 | M | Slow sync work (DB, Bible search, backup) on the slide-relay thread | db/store.cjs:117; main.cjs:388 | Partly fixed (#546, #548): the Bible search and the opening backup left the main thread's long turns; the copy made on closing is still synchronous |
 | ARCH-005 | 1 | P2 | S | Page with a failed first live read stays empty until next change | src/api/liveClient.js:52 | Fixed (first read retried, 2026-10-20) |
 | ARCH-006 | 1 | P3 | M | No type checking on preload/main/page contract | electron/preload.cjs; data-ipc.cjs | Open (left out of 0.2.39: see 11) |
@@ -53,7 +53,7 @@ Severities are the ones reviewed in `08-backlog.md`; a pass report may rate a fi
 | PERF-004 | 4 | P2 | M | Whole live document (8 history items) to every window and phone per change | electron/live.cjs:55; data-ipc.cjs:328; lan.cjs:770 | Partly fixed (#547): outputs and phones get the live state without its history; sending only what changed was never built |
 | PERF-005 | 4 | P2 | S | Text fit measured 2–3× per slide change per renderer | src/components/screen/ScreenRenderer.jsx:391; useBoxFit.js:30 | Fixed (#547) |
 | PERF-006 | 4 | P2 | M | Detached panels and pages share the console's renderer process | src/pages/Console.jsx:341; detach.js:64 | Open (left out of 0.2.39: see 11) |
-| PERF-007 | 4 | P2 | M | Every backup copies every installed Bible (VACUUM INTO, open and close) | electron/db/store.cjs:826; main.cjs:674 | Partly fixed (#546): the opening backup and the button run on a worker thread; the copies without the Bíblias are marked (35 A) for 0.2.40 |
+| PERF-007 | 4 | P2 | M | Every backup copies every installed Bible (VACUUM INTO, open and close) | electron/db/store.cjs:826; main.cjs:674 | Fixed (#546: the opening backup and the button run on a worker thread; #563, owner's mark 35: a day's copy goes without the Bíblias, kept in one file beside the copies) |
 | PERF-008 | 4 | P2 | S | Poster, codec and PDF backfills run during the service, no idle guard | src/hooks/usePosterBackfill.js:27; usePagesBackfill.js:64 | Fixed (#556) |
 | PERF-009 | 4 | P3 | S | Output pages re-render every second unconditionally | src/pages/Projection.jsx:18 | Fixed (#547) |
 | PERF-010 | 4 | P3 | S | Startup serial before the console window; eager supabase-js require | electron/main.cjs:966, 1029 | Fixed (#557) |
@@ -71,29 +71,29 @@ Severities are the ones reviewed in `08-backlog.md`; a pass report may rate a fi
 | UX-005 | 5 | P2 | S | Pedido/chat toast drops the Desfazer of Esc | toastQueue.js:35 | Fixed (PR #484) |
 | UX-006 | 5 | P2 | M | Added items land at the end; reorder drag-only | useSetlistWrites.js:98,143 | Open (left out of 0.2.39: see 11) |
 | UX-007 | 5 | P1 | M | 1366×768: Painel in tray, Setlist ~4 rows | layout.js:25; dock.js:676,700 | Partly fixed (#520, #557): a pedido is never unseen and Ver brings the Painel forward; where the Painel lives under 1400 px is the owner's call |
-| UX-008 | 5 | P2 | S | No one-step undo of a wrong send | useConsole.js:379; Popovers.jsx:362 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-008 | 5 | P2 | S | No one-step undo of a wrong send | useConsole.js:379; Popovers.jsx:362 | Fixed (#564, owner's mark 17) |
 | UX-009 | 5 | P2 | S | Theme click changes the air; double-click applies first; no undo | themeActions.js:22; ThemeStrip.jsx:132 | Fixed (#557) |
 | UX-010 | 5 | P2 | S | Atalhos/Primeiros passos call the selection green | keys.js:81; firstSteps.js:34 | Fixed (checked 2026-12-21) |
 | UX-011 | 5 | P2 | S | L/C type in the Bíblia; key list silent | keys.js:126 | Fixed (#549) |
-| UX-012 | 5 | P2 | S | Arrows move the hidden song under a video | useConsole.js:194 | Open (marked 2026-12-22, 32 A, for 0.2.40; the console warns since #549) |
-| UX-013 | 5 | P2 | S | "Jo 3" leaves the console, no key back | Popovers.jsx:484; Console.jsx:808 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-012 | 5 | P2 | S | Arrows move the hidden song under a video | useConsole.js:194 | Fixed (#564, owner's mark 32) |
+| UX-013 | 5 | P2 | S | "Jo 3" leaves the console, no key back | Popovers.jsx:484; Console.jsx:808 | Fixed (#564, owner's mark 15) |
 | UX-014 | 5 | P2 | S | Culto activation: one click, all PCs, no undo | useActiveService.js:28 | Fixed (#555) |
-| UX-015 | 5 | P2 | S | Biblioteca search has no keyboard path to send | Library.jsx:301; liveKeys.js:181 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-015 | 5 | P2 | S | Biblioteca search has no keyboard path to send | Library.jsx:301; liveKeys.js:181 | Fixed (#564, owner's mark 14) |
 | UX-016 | 5 | P2 | S | Update popup can auto-restart with an aviso/logo on screen | updates.js:26; live-state.mjs:102 | Fixed (#557) |
 | UX-017 | 5 | P2 | S | Delete/Alt+↑↓/Ctrl+A hints dead after mouse click | Console.jsx:981; useRowStep.js:43 | Fixed (#549) |
-| UX-018 | 5 | P2 | M | No key to jump to a slide/chorus | liveKeys.js:171 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-018 | 5 | P2 | M | No key to jump to a slide/chorus | liveKeys.js:171 | Fixed (#564, owner's mark 16) |
 | UX-019 | 5 | P3 | S | Papel de parede door is a hover-only pencil | console.css:579; Layers.jsx:253 | Closed: the owner decided the present behaviour |
 | UX-020 | 5 | P3 | S | Slides footer buttons change meaning after Esc | SlidesPanel.jsx:119 | Open (the owner's call: the words of the Slides' footer after Esc, proposal 'Marcar anterior' / 'Marcar próximo') |
 | UX-021 | 5 | P3 | S | Aviso rápido preset × deletes without asking | QuickTools.jsx:47 | Fixed (#557) |
 | UX-022 | 8 | P2 | S | Keys typed right after "/" reach the live keys (B, L, C) until the search mounts | src/pages/Console.jsx:931, 962, 972 | Fixed (PR #484) |
 | UX-023 | 8 | P2 | S | A direct send (search Ctrl+Enter) wipes another item prepared in the Prévia | src/components/console/useConsole.js:383 | Fixed (PR #484) |
-| UX-024 | 8 | P3 | S | Planejar o culto shows clock times and "termina às" though the church plans order only | src/components/console/ServicePlanner.jsx:522 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-024 | 8 | P3 | S | Planejar o culto shows clock times and "termina às" though the church plans order only | src/components/console/ServicePlanner.jsx:522 | Fixed (#564, owner's mark 19) |
 | UX-025 | 8 | P3 | S | Editor da tela, Palco, "No ar": the hidden video element's content shows behind the lyrics | src/components/console/editor/ScreenEditor.jsx | Fixed (checked 2026-12-21) |
 | UX-101 | 5 | P2 | M | Click-again confirm instead of useConfirm (Trocar o código, Remover PIN, Importar/Restaurar) | settings/PhonesBlock.jsx:136; RedeSection.jsx:79; DadosSection.jsx:52 | Fixed (#558) |
 | UX-102 | 5 | P2 | M | Editor da tela: autosaving Ajustes and a draft Desenho under one Cancelar/Salvar bar | editor/ScreenEditor.jsx:77, 654 | Fixed (#557) |
-| UX-103 | 5 | P2 | M | Save model undeclared and different per page | ServicePlanner.jsx:161; SongEditor.jsx:513; NoticeEditor.jsx:162 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-103 | 5 | P2 | M | Save model undeclared and different per page | ServicePlanner.jsx:161; SongEditor.jsx:513; NoticeEditor.jsx:162 | Fixed (#564, owner's mark 19) |
 | UX-104 | 5 | P2 | M | 13 raw input[type=color]; ColorPop only in the generators | editor/TextBar.jsx:86; ThemeEditor.jsx:371; NoticeEditor.jsx:201 | Open (left out of 0.2.39: see 11) |
-| UX-105 | 5 | P2 | M | Screen editor picks backgrounds through an inline gallery, not the library | editor/ScreenEditor.jsx:462, 609 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-105 | 5 | P2 | M | Screen editor picks backgrounds through an inline gallery, not the library | editor/ScreenEditor.jsx:462, 609 | Fixed (#564, owner's mark 13) |
 | UX-106 | 5 | P2 | S | "Conexões" is a menu group of 3 but a Configurações section of 1 (GERAR) | src/lib/console/settings.js:15; menuBar.js:161 | Fixed (#558) |
 | UX-107 | 5 | P2 | S | Primeiros passos step 2 ignores the shared Setlist and "Ativar o culto" | src/lib/console/firstSteps.js:26 | Fixed (#558) |
 | UX-108 | 5 | P3 | S | Atalhos list short; stale "menu do logo, Atalhos do teclado" | settings/ConsoleSection.jsx:102; keys.js:56 | Fixed (#558) |
@@ -102,8 +102,8 @@ Severities are the ones reviewed in `08-backlog.md`; a pass report may rate a fi
 | UX-111 | 5 | P3 | S | Renomear inline vs dialog vs "Renomear…" | MediaView.jsx:302; SchoolView.jsx:105; PhonesBlock.jsx:149 | Fixed (#558) |
 | UX-112 | 5 | P3 | S | Buscar / Pesquisar / Procurar for the same search | MediaView.jsx:340; Library.jsx:301; ReportsView.jsx:81 | Fixed (#558) |
 | UX-113 | 5 | P3 | S | Relatórios: Copiar has the save glyph; "salvo" toast before the dialog; no loading or error state | ReportsView.jsx:45 | Fixed (#558) |
-| UX-114 | 5 | P3 | S | Raw number inputs instead of NumBox | editor/ScreenEditor.jsx:565; QuickTools.jsx:122 | Open (marked 2026-12-22, for 0.2.40) |
-| UX-115 | 5 | P3 | S | "Equipe" names three different groups | ServicePlanner.jsx:509; CultoSection.jsx:153; PhonesBlock.jsx:37 | Open (marked 2026-12-22, for 0.2.40) |
+| UX-114 | 5 | P3 | S | Raw number inputs instead of NumBox | editor/ScreenEditor.jsx:565; QuickTools.jsx:122 | Fixed (#564, owner's mark 13) |
+| UX-115 | 5 | P3 | S | "Equipe" names three different groups | ServicePlanner.jsx:509; CultoSection.jsx:153; PhonesBlock.jsx:37 | Fixed (#564, owner's mark 19) |
 | UX-116 | 5 | P3 | S | Phone: stale "código da igreja" / "Tela de Início" | network/remote/MoreTab.jsx:61 | Fixed (#549) |
 | UX-117 | 5 | P3 | S | Canned alert/timer presets deleted with no question | QuickTools.jsx:47 | Merged → UX-021 |
 | UX-118 | 5 | P3 | S | Console section hint contradiction (church pref vs "deste computador") | settings/ConsoleSection.jsx:55; Console.jsx:446 | Fixed (#558) |
@@ -116,7 +116,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 |----|------|-----|--------|-------|----------|--------|
 | DEZ-001 | 11 | P1 | M | The song's Fim takes off whatever the operator put over the song, and lifts Tela preta or the Logo by itself | src/components/console/useConsole.js:519 | Fixed (#547) |
 | DEZ-002 | 11 | P1 | S | Opening KERYX with Autoplay on can put the next Setlist item on the projector by itself | shared/live-state.mjs:1258 | Fixed (#549) |
-| DEZ-003 | 11 | P1 | S | Autoplay lifts Tela preta or the Logo and replaces a verse or aviso the operator put over the item | src/lib/console/autoplay.js:136 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-003 | 11 | P1 | S | Autoplay lifts Tela preta or the Logo and replaces a verse or aviso the operator put over the item | src/lib/console/autoplay.js:136 | Fixed (#563, owner's mark 20) |
 | DEZ-004 | 11 | P1 | S | Editing a song prepared or on air drops the chosen playback version: the wrong key plays, and the letra automática and Fim stop | src/pages/Console.jsx:654 | Fixed (#549) |
 | DEZ-005 | 11 | P2 | S | Autoplay never moves on after a song played in a version that is not the default | src/lib/console/autoplay.js:77 | Fixed (#549) |
 | DEZ-008 | 11 | P2 | S | Desfazer after an accidental Esc puts a countdown back at its full length, a stopwatch at zero and a paused letra automática running | src/lib/console/restore.js:18 | Fixed (#555) |
@@ -134,7 +134,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-022 | 11 | P3 | S | A toast that takes the place of one under the pointer or the focus never leaves and holds back the next ones | src/components/console/useConsole.js:129 | Fixed (#557) |
 | DEZ-024 | 11 | P2 | S | "Instalar e reiniciar" (and the automatic 5 s countdown) throws away unsaved edits in open editors without asking | electron/main.cjs:330 | Fixed (#546) |
 | DEZ-026 | 11 | P2 | S | If settings.json cannot be written, the console's X closes the console without asking and leaves KERYX running with no way back in | electron/main.cjs:483 | Fixed (#546) |
-| DEZ-030 | 11 | P2 | S | After three crashes in a minute the console stays blank and the only warning goes to the bell inside the dead console | electron/main.cjs:212 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-030 | 11 | P2 | S | After three crashes in a minute the console stays blank and the only warning goes to the bell inside the dead console | electron/main.cjs:212 | Fixed (#564, owner's mark 3) |
 | DEZ-031 | 11 | P2 | S | The opening window giving up after 60 s quits KERYX during a slow start | electron/splash.cjs:103 | Fixed (#546) |
 | DEZ-032 | 11 | P2 | S | With only network screens in use nothing keeps the PC awake | electron/outputs-manager.cjs:122 | Fixed (#546) |
 | DEZ-033 | 11 | P2 | S | Closing KERYX with two detached editors unsaved can drop the second one's changes without asking | electron/closeGuard.cjs:76 | Fixed (#546) |
@@ -198,7 +198,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-096 | 11 | P0 | S | Tela preta and Logo do not cover a clip on the video channel: the congregation keeps seeing the video while the console shows black | src/components/projection/TabletVideoReceiver.jsx:26 | Fixed (#547) |
 | DEZ-097 | 11 | P1 | S | The Aviso rápido is hidden behind a clip on Projeção and Letras, while the Programa shows it | src/components/projection/TabletVideoReceiver.jsx:27 | Fixed (#547) |
 | DEZ-098 | 11 | P1 | S | What an output receives is ignored by the video channel: a Projeção set not to receive videos or YouTube still shows the clip full screen | src/components/projection/TabletVideoReceiver.jsx:18 | Fixed (#547) |
-| DEZ-099 | 11 | P1 | M | A verse, a song, an aviso or a timer sent over a clip on the video channel never reaches the projector | src/components/console/useConsole.js:437 | Open (marked 2026-12-22, 31 A, for 0.2.40; the console warns since #547) |
+| DEZ-099 | 11 | P1 | M | A verse, a song, an aviso or a timer sent over a clip on the video channel never reaches the projector | src/components/console/useConsole.js:437 | Fixed (#563, owner's mark 31) |
 | DEZ-100 | 11 | P2 | S | Playing the same file again after it ended gives 2 seconds of silence or a frozen frame, then starts 2 seconds in | shared/live-state.mjs:1405 | Fixed (#547) |
 | DEZ-101 | 11 | P2 | S | Tela preta and Logo cut the sound of a video on the projector, although the buttons say the sound goes on | src/lib/soundPlan.js:37 | Fixed (#547) |
 | DEZ-102 | 11 | P2 | S | A YouTube script that fails to load in any one output window takes the video off every screen | src/components/projection/LiveVideo.jsx:344 | Fixed (#547) |
@@ -237,8 +237,8 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-139 | 11 | P3 | S | A timeline draft made after swapping the file is never offered back | src/components/console/MediaEditor.jsx:241 | Fixed (#556) |
 | DEZ-141 | 11 | P3 | S | Destacar em janela on the timeline inside the Editor de música closes the timeline instead, and pops a window later | src/components/console/SongEditor.jsx:450 | Fixed (#548) |
 | DEZ-142 | 11 | P3 | S | Marks discarded in the timeline can come back as a recovered draft of the song | src/components/console/SongEditor.jsx:450 | Fixed (#548) |
-| DEZ-143 | 11 | P3 | S | The pedido toast sends the operator to 'Ver › Painel', but no control on screen is called Ver any more | src/components/console/usePedidos.js:56 | Open (marked 2026-12-22, for 0.2.40) |
-| DEZ-145 | 11 | P3 | S | The Programa's pill and top bar no longer follow the owner's recorded decisions, and CLAUDE.md was not updated | src/components/console/console.css:271 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-143 | 11 | P3 | S | The pedido toast sends the operator to 'Ver › Painel', but no control on screen is called Ver any more | src/components/console/usePedidos.js:56 | Fixed (#564, owner's mark 9) |
+| DEZ-145 | 11 | P3 | S | The Programa's pill and top bar no longer follow the owner's recorded decisions, and CLAUDE.md was not updated | src/components/console/console.css:271 | Fixed (#564, owner's mark 8) |
 | DEZ-147 | 11 | P2 | S | 'Juntar como versões' changes the version that existing Setlist items play | src/components/console/MediaTakes.jsx:130 | Fixed (#556) |
 | DEZ-148 | 11 | P2 | M | 'Separar versão' silently changes what the Setlist items that picked it play | src/components/console/MediaTakes.jsx:98 | Fixed (#556) |
 | DEZ-149 | 11 | P2 | S | 'Tirar da mídia…' on a version does not say which Setlist items use it; they fall back to another key with no sign | src/components/console/MediaTakes.jsx:89 | Fixed (#556) |
@@ -301,7 +301,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-214 | 11 | P3 | S | Marcar os tempos / Editar vídeo: the page's keys swallow ← → and Space from focused controls, so its segmented choices cannot be changed from the keyboard | src/components/console/SyncView.jsx:654 | Fixed (#556) |
 | DEZ-215 | 11 | P2 | M | The background library and five other dialogs never take or hold the focus; opened over a window, the library cannot be reached with the keyboard at all | src/components/console/library/BackgroundLibrary.jsx:313 | Fixed (#549) |
 | DEZ-216 | 11 | P3 | S | A menu opened from the keyboard, Editar este slide and the colour picker drop the focus to the body when they close | src/components/console/ContextMenu.jsx:58 | Fixed (#549) |
-| DEZ-217 | 11 | P2 | S | The "No ar" and "Prévia" state tags are white 11 px text at 3.16:1 and 2.17:1 | docs/design-system/components/bundle.css:219 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-217 | 11 | P2 | S | The "No ar" and "Prévia" state tags are white 11 px text at 3.16:1 and 2.17:1 | docs/design-system/components/bundle.css:219 | Fixed (#564, owner's mark 5) |
 | DEZ-218 | 11 | P3 | S | The update dialog that opens by itself counts 5 seconds to a restart without announcing it or taking the focus | src/components/console/Popovers.jsx:718 | Fixed (#557) |
 | DEZ-219 | 11 | P3 | S | Pinch zoom is blocked on every page served to phones and tablets | index.html:5 | Fixed (#547) |
 | DEZ-220 | 11 | P3 | M | The slide to record from cannot be chosen with the keyboard, and each slide row is a button that contains a field and four buttons | src/components/console/SyncView.jsx:910 | Fixed (#556) |
@@ -310,13 +310,13 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-223 | 11 | P3 | S | Field errors are only a colour plus a separate message; a wrong phone code is silent to a screen reader | electron/lan.cjs:374 | Fixed (#549) |
 | DEZ-224 | 11 | P3 | S | Live regions that speak again as they count: the Púlpito's message clock, Lendo os cortes and the marks' calculation | src/components/network/remote/PulpitView.jsx:48 | Fixed (#549) |
 | DEZ-225 | 11 | P3 | S | The phone's toast and "Na setlist" are live regions created together with their text, so refusals are often not read | src/components/network/remote/parts.jsx:111 | Fixed (#549) |
-| DEZ-226 | 11 | P3 | S | The 11 px second line of a row falls under 4.5:1 when the row is selected, marked or on air | docs/design-system/components/bundle.css:213 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-226 | 11 | P3 | S | The 11 px second line of a row falls under 4.5:1 when the row is selected, marked or on air | docs/design-system/components/bundle.css:213 | Fixed (#564, owner's mark 5) |
 | DEZ-227 | 11 | P1 | M | Pastor and Palco: 'Culto há' and 'Próximos' come from a live session that never ends, so they show last week's culto | src/components/console/useConsole.js:438 | Fixed (#549) |
 | DEZ-228 | 11 | P2 | S | Missing-file messages point to a 'Localizar…' that is not there | src/components/console/Library.jsx:372 | Fixed (#558) |
 | DEZ-229 | 11 | P2 | S | Aviso rápido: a double click on a mensagem pronta goes to the screens even with 'Duplo clique: só prepara' | src/components/console/QuickTools.jsx:63 | Fixed (#557) |
 | DEZ-230 | 11 | P2 | S | Primeiros passos and several tooltips promise Esc and double click whatever the church chose | src/lib/console/firstSteps.js:43 | Fixed (#558) |
-| DEZ-231 | 11 | P2 | M | Telas e saídas is tagged 'deste computador', but part of it syncs to every computer and rides the backup | src/lib/console/settings.js:30 | Open (marked 2026-12-22, for 0.2.40) |
-| DEZ-232 | 11 | P2 | S | The song-timing page is called 'Sincronizar' again, while the release notes and the page's own name say 'Marcar os tempos' | src/lib/console/menuBar.js:133 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-231 | 11 | P2 | M | Telas e saídas is tagged 'deste computador', but part of it syncs to every computer and rides the backup | src/lib/console/settings.js:30 | Fixed (#564, owner's mark 10) |
+| DEZ-232 | 11 | P2 | S | The song-timing page is called 'Sincronizar' again, while the release notes and the page's own name say 'Marcar os tempos' | src/lib/console/menuBar.js:133 | Fixed (#563, owner's mark 27) |
 | DEZ-233 | 11 | P2 | S | The only guidance when the lyrics do not advance names a control that does not exist | src/lib/console/menuBar.js:117 | Fixed (#558) |
 | DEZ-234 | 11 | P2 | S | Messages send the operator to Configurações pages that moved or were renamed | electron/lan.cjs:393 | Fixed (#546) |
 | DEZ-235 | 11 | P1 | S | 'Nenhum culto escolhido' and other texts still describe the Setlist from before the shared one | src/components/screen/LayoutRenderer.jsx:250 | Fixed (#552) |
@@ -325,8 +325,8 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-238 | 11 | P3 | S | KERYX no celular describes what the Equipe and the Controle no longer do | src/components/console/settings/PhonesBlock.jsx:42 | Fixed (#558) |
 | DEZ-239 | 11 | P3 | S | pt-PT words left on screen | src/components/ErrorBoundary.jsx:43 | Fixed (#558) |
 | DEZ-240 | 11 | P3 | S | Position, size and effect words differ between editors | src/components/console/NoticeEditor.jsx:221 | Fixed (#558) |
-| DEZ-241 | 11 | P3 | S | Same action, several names: menu labels typed by hand outside MENU_LABELS | src/components/console/Library.jsx:329 | Open (marked 2026-12-22, for 0.2.40) |
-| DEZ-242 | 11 | P3 | S | The same part is 'Verso' in one song and 'Estrofe' in another | src/lib/console/songImport.js:28 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-241 | 11 | P3 | S | Same action, several names: menu labels typed by hand outside MENU_LABELS | src/components/console/Library.jsx:329 | Fixed (#563, owner's mark 28) |
+| DEZ-242 | 11 | P3 | S | The same part is 'Verso' in one song and 'Estrofe' in another | src/lib/console/songImport.js:28 | Fixed (#563, owner's mark 29) |
 | DEZ-243 | 11 | P3 | S | English and developer words in toasts and hints: 'look', 'layout' | src/pages/Console.jsx:538 | Fixed (#558) |
 | DEZ-244 | 11 | P3 | S | 'O Setlist' in Primeiros passos; the Setlist is feminine everywhere else | src/lib/console/firstSteps.js:25 | Fixed (#558) |
 | DEZ-245 | 11 | P3 | S | 'arquivo(s)' instead of a real plural in backup, restore and import messages | electron/system.cjs:173 | Fixed (#546) |
@@ -343,7 +343,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-259 | 11 | P3 | S | KERYX_SMOKE=1 npm run desktop:dev can never pass: the adapter check still expects the NVI to be read online | electron/smoke.cjs:3939 | Fixed (#553) |
 | DEZ-260 | 11 | P3 | S | Four console smoke checks do not check anything: three results never reach the verdict and one looks for classes that no longer exist | electron/smoke.cjs:2841 | Fixed (#553) |
 | DEZ-261 | 11 | P1 | S | An aviso whose `files` is not a list kills the projector and the console together, and Recarregar does not bring the console back | src/lib/console/notice.js:69 | Fixed (#546) |
-| DEZ-262 | 11 | P1 | M | When what is on air makes a drawing throw, the console has no way back: one error page for the whole window, whose only action reads the same live state again | src/components/ErrorBoundary.jsx:38 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-262 | 11 | P1 | M | When what is on air makes a drawing throw, the console has no way back: one error page for the whole window, whose only action reads the same live state again | src/components/ErrorBoundary.jsx:38 | Fixed (#564, owner's mark 2) |
 | DEZ-263 | 11 | P1 | S | An output whose page throws stays black and reloads every 10 s for ever, while the console says "2 telas" in green and "No ar" | src/components/ErrorBoundary.jsx:17 | Fixed (#547) |
 | DEZ-264 | 11 | P2 | S | The sound engine has no recovery from a page error: it would show "Algo correu mal" in a hidden window and all sound would stop with no word to the operator | src/components/ErrorBoundary.jsx:5 | Fixed (#547) |
 | DEZ-265 | 11 | P2 | S | One malformed Escola material makes the search (/) crash the console every time it opens, and the Escola page that could delete it crashes too | src/lib/console/school.js:56 | Fixed (#546) |
@@ -361,7 +361,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-277 | 11 | P2 | S | A papel de parede, Tela ociosa picture or church font chosen on another computer goes on the screens before its file has arrived, leaving them black or in the wrong font, and is not redrawn when the file comes | src/pages/Console.jsx:614 | Fixed (#555) |
 | DEZ-278 | 11 | P2 | S | Editar vídeo refuses to save, every time, once the file's name, category or cut changed on another computer, and the work cannot be recovered | src/components/console/MediaEditor.jsx:205 | Fixed (#556) |
 | DEZ-279 | 11 | P2 | S | The Editor de temas and the Escola material editor save every field as it was when opened, silently undoing what another computer changed meanwhile | src/components/editor/ThemeEditor.jsx:155 | Fixed (#556) |
-| DEZ-280 | 11 | P2 | S | Choosing another Bible version on any computer changes the version of the live Bíblia at the church, and the operator there is not told | src/components/console/BibleEnv.jsx:175 | Open (marked 2026-12-22, 26 B: each computer keeps its own version; for 0.2.40) |
+| DEZ-280 | 11 | P2 | S | Choosing another Bible version on any computer changes the version of the live Bíblia at the church, and the operator there is not told | src/components/console/BibleEnv.jsx:175 | Fixed (#563, owner's mark 26) |
 | DEZ-281 | 11 | P3 | S | The background on air loses the theme's own Escurecer, Desfoque or Ajuste when the console reloads, or when any one setting of that picture changes on another computer | src/components/console/useConsole.js:365 | Fixed (#557) |
 | DEZ-282 | 11 | P2 | S | An extra output waiting for its TV hides the projector's failure in the top bar | src/lib/console/outputs.js:279 | Fixed (#557) |
 | DEZ-283 | 11 | P3 | S | "Esquecer" does nothing for an output that "parou de responder" | src/lib/console/outputs.js:214 | Fixed (#557) |
@@ -371,12 +371,12 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-287 | 11 | P2 | M | The Multiview and the Telas e saídas cards show lyrics or the wallpaper on outputs that are playing a clip full screen | src/components/screen/ScreenRenderer.jsx:130 | Fixed (#547) |
 | DEZ-288 | 11 | P2 | S | Projeção and Letras print the clip's title over the video all the time, and no preview shows it | src/components/projection/TabletVideoReceiver.jsx:31 | Fixed (#547) |
 | DEZ-289 | 11 | P2 | S | The phone and the Púlpito say a lyric line is on air while a picture, video, timer or aviso covers it | src/lib/network/remoteView.js:126 | Fixed (#549) |
-| DEZ-290 | 11 | P1 | S | With a countdown or clock on air and no song, the Palco screen is completely black | src/lib/layouts.js:247 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-290 | 11 | P1 | S | With a countdown or clock on air and no song, the Palco screen is completely black | src/lib/layouts.js:247 | Fixed (#563, owner's mark 11) |
 | DEZ-292 | 11 | P2 | M | "2 telas", the green "No ar" and "Mostra: …" include outputs that never show that kind of content | src/lib/console/outputs.js:262 | Fixed (#557) |
 | DEZ-293 | 11 | P2 | M | Two browser windows on one PC share one screen id: one can turn into the other's page, and its drop is never reported | src/api/backends/network.js:23 | Fixed (#547) |
 | DEZ-294 | 11 | P2 | S | A network screen that was off when its settings changed keeps the old rule, theme and drawing after it reconnects | src/hooks/useOutputPref.js:19 | Fixed (#547) |
 | DEZ-296 | 11 | P2 | M | The Prévia ignores the Projeção's own drawing, so it is not what the projector will show | src/components/console/CenterPanel.jsx:274 | Fixed (#557) |
-| DEZ-297 | 11 | P3 | S | With "Texto principal" hidden, the pill and the phone still say the slide is on air | src/lib/console/caption.js:101 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-297 | 11 | P3 | S | With "Texto principal" hidden, the pill and the phone still say the slide is on air | src/lib/console/caption.js:101 | Fixed (#564, owner's mark 7) |
 | DEZ-298 | 11 | P3 | S | A screen whose rule leaves out the Aviso rápido is never mentioned when one goes on air | src/lib/outputPrefs.js:192 | Fixed (#557): the toast names the screens that leave it out; a mark on the pill's chip is the owner's call |
 | DEZ-299 | 11 | P3 | S | The Multiview's Palco and Pastor tiles never show the Mensagem ao palco nor the Palco's Aviso rápido | src/components/console/MultiView.jsx:35 | Fixed (#557) |
 | DEZ-300 | 11 | P3 | S | In modo treino, Saídas and the Multiview say the real screens show the item being practised | src/pages/Console.jsx:785 | Fixed (#549) |
@@ -391,7 +391,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-309 | 11 | P2 | S | A [Refrão] with no empty line above it is projected as text, and "2 linhas" then cuts the song in the wrong places | src/lib/songImport.js:322 | Fixed (#548) |
 | DEZ-310 | 11 | P2 | M | Holyrics import: when the chorus fills two slides, every "[Refrão] (2x)" brings back only the first one | src/lib/songFormats/holyrics.js:54 | Fixed (#548) |
 | DEZ-311 | 11 | P3 | S | Songs imported with "2 linhas por slide": "Editar este slide…" moves lines between the other slides and drops a time, saying only "Slide salvo" | src/lib/console/slideEdit.js:70 | Fixed (#548) |
-| DEZ-312 | 11 | P2 | S | Lines written between // and // (the usual "repete" mark in printed lyrics) disappear from the projector without a word, also in songs saved before notes existed | src/lib/chords.js:50 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-312 | 11 | P2 | S | Lines written between // and // (the usual "repete" mark in printed lyrics) disappear from the projector without a word, also in songs saved before notes existed | src/lib/chords.js:50 | Fixed (#563, owner's mark 23) |
 | DEZ-313 | 11 | P3 | S | Transposing down to F, Bb and Eb writes sharps (A# instead of Bb), and a Tom written "Sol" or "Ré" stays while the chords move | src/lib/chords.js:95 | Fixed (#548) |
 | DEZ-314 | 11 | P3 | S | The Desfazer of "2 linhas / 4 linhas" does not give back each slide's own seconds, and discards what was typed after it | src/components/console/SongEditor.jsx:205 | Fixed (#548) |
 | DEZ-315 | 11 | P3 | S | "Editar este slide…" saves over a newer version of the song without checking | src/components/console/SlideEditPop.jsx:72 | Fixed (#548) |
@@ -417,7 +417,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-337 | 11 | P2 | S | A video or picture material sent from the Setlist is never marked as on air, and Autoplay never moves on from it | src/lib/console/setlist.js:67 | Fixed (#549) |
 | DEZ-338 | 11 | P2 | M | A material keeps its own copy of the file's address, so 'Baixar para a Mídia' and 'Localizar…' never reach it, and a missing file goes on air anyway | src/lib/console/stage.js:179 | Fixed (#556) |
 | DEZ-340 | 11 | P2 | M | The teacher's notes of a video or picture material disappear the moment it goes on air, and never reach the Palco | src/components/console/CenterPanel.jsx:64 | Fixed (#555) |
-| DEZ-341 | 11 | P2 | M | 'Tocar todos' stops for good at a cronômetro (or any aviso with duration 0:00), and there is no control to go on to the next one | src/lib/console/notice.js:61 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-341 | 11 | P2 | M | 'Tocar todos' stops for good at a cronômetro (or any aviso with duration 0:00), and there is no control to go on to the next one | src/lib/console/notice.js:61 | Fixed (#563, owner's mark 18) |
 | DEZ-342 | 11 | P2 | S | An explanation or option over 500 characters makes the whole material impossible to project, and the editor neither limits nor warns | shared/live-state.mjs:338 | Fixed (#555) |
 | DEZ-343 | 11 | P2 | S | A public screen with a drawing of its own that uses 'Letra atual' shows the quiz's answer before it is revealed | src/components/screen/LayoutRenderer.jsx:163 | Fixed (#555) |
 | DEZ-344 | 11 | P2 | M | Correcting a material that is on air does not change the screens, and the new version can only be sent from question 1 | src/components/console/MaterialView.jsx:84 | Fixed (#555) |
@@ -436,7 +436,7 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-357 | 11 | P3 | S | Every console restart repaints the screens' background when nothing is on air: the Fundo the operator left is replaced, one hidden by the eye comes back, and another wallpaper can flash first | src/pages/Console.jsx:609 | Fixed (#557) |
 | DEZ-358 | 11 | P2 | S | A console restart ends the modo treino without a word: the operator goes on practising and the next Enter goes to the church's real screens | src/components/console/useConsole.js:531 | Fixed (#549) |
 | DEZ-359 | 11 | P2 | S | A PDF, video or picture that brings the console down while KERYX prepares it is taken again right after each restart, until the console stays blank | src/hooks/usePagesBackfill.js:41 | Fixed (#556) |
-| DEZ-360 | 11 | P2 | M | While the console is frozen or restarting, the phone's Encerrar and Tela preta do nothing: each tap waits 3 seconds and ends in "Não sei se foi" | electron/main.cjs:778 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-360 | 11 | P2 | M | While the console is frozen or restarting, the phone's Encerrar and Tela preta do nothing: each tap waits 3 seconds and ends in "Não sei se foi" | electron/main.cjs:778 | Fixed (#564, owner's mark 4) |
 | DEZ-361 | 11 | P2 | M | What is being written in the aviso, Escola material, theme and screen editors is lost when the console restarts, in the detached windows too | src/components/console/NoticeEditor.jsx:62 | Fixed (#556) |
 | DEZ-362 | 11 | P3 | S | After a console restart, a lyric video being exported goes on with no way to see it or cancel it | src/components/console/ExportVideoDialog.jsx:19 | Fixed (#557) |
 | DEZ-363 | 11 | P2 | M | A slide with many lines on air collapses the console into tabs: the Prévia goes behind a tab, and with a longer slide the Programa, its Tela preta/Limpar/Encerrar buttons, the Slides and No ar all go behind the Biblioteca | src/lib/console/dock.js:1245 | Fixed (#557) |
@@ -462,13 +462,13 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-383 | 11 | P3 | S | A church font used by an aviso can be deleted without a word, and Verificar tudo does not look at it | src/lib/fonts.js:161 | Fixed (#549) |
 | DEZ-384 | 11 | P2 | S | "Tocar em sequência" with videos and photos: every photo after a video stays on the projector for the video's whole length, and the player offers no Próximo | shared/live-state.mjs:930 | Fixed (#547) |
 | DEZ-385 | 11 | P3 | M | The song's Fim is forgotten when its text leaves the screen: the playback goes on and the congregation hears the part the church cut | src/lib/console/songEnd.js:17 | Fixed (#547) |
-| DEZ-386 | 11 | P2 | M | A song put back from "Voltar ao anterior", Recentes, Esteve no ar or "parou aqui" comes without its playback, and can play over another song's music | src/lib/console/lastOnAir.js:48 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-386 | 11 | P2 | M | A song put back from "Voltar ao anterior", Recentes, Esteve no ar or "parou aqui" comes without its playback, and can play over another song's music | src/lib/console/lastOnAir.js:48 | Fixed (#563, owner's mark 25) |
 | DEZ-387 | 11 | P2 | S | The eye "Tirar o vídeo · o som continua" on a muted video kills the music that was playing over it | shared/live-state.mjs:1001 | Fixed (#547) |
 | DEZ-388 | 11 | P3 | S | Desfazer after Esc shows the lyrics the operator had hidden with Camadas' eye | src/lib/console/restore.js:44 | Fixed (#555) |
 | DEZ-389 | 11 | P2 | S | Last service's Aviso rápido comes back on the projector with the first item sent after KERYX is opened again | shared/live-state.mjs:1267 | Fixed (#555) |
 | DEZ-390 | 11 | P2 | S | An Aviso rápido sent while Tela preta or the Logo is up is never seen, and the console and the phone say it is on air | src/components/console/QuickTools.jsx:38 | Fixed (#557): the console and the phone say it waits under the cover, with a way to take it off; drawing it over the Logo is the owner's call |
 | DEZ-391 | 11 | P2 | S | A music file that has finished cannot be played again with Tocar, Space, −10 or the phone: the player says it is playing and there is silence | src/lib/console/player.js:42 | Fixed (#547) |
-| DEZ-392 | 11 | P2 | M | An aviso with background audio plays on top of the player's music, both at full volume, and its sound has no control | shared/live-state.mjs:1097 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-392 | 11 | P2 | M | An aviso with background audio plays on top of the player's music, both at full volume, and its sound has no control | shared/live-state.mjs:1097 | Fixed (#563, owner's mark 24) |
 | DEZ-393 | 11 | P3 | S | Bíblia: "Antes: … · Voltar" names an older song, or does not appear, when the verse covered a video with sound | src/lib/console/bibleBack.js:20 | Fixed (#547) |
 | DEZ-394 | 11 | P2 | S | The Setlist's Autoplay countdown no longer shortens in a narrow Setlist, so the name of the item about to go on air is squeezed out of its row | src/components/console/console.css:3295 | Fixed (#549) |
 | DEZ-395 | 11 | P3 | S | On the Equipe's phone, musicians' notes in the lyrics are drawn as grey boxes between the lines, because rm-note is also the class of the explanation card | src/components/network/remote.css:449 | Fixed (#549) |
@@ -525,18 +525,18 @@ The severity is the one the reviewers settled on. The owner marked the changes o
 | DEZ-447 | 11 | P3 | S | A save of live.json that fails is never tried again, so after a crash the projector comes back lit with the previous item | electron/live.cjs:40 | Fixed (#546) |
 | DEZ-448 | 11 | P3 | S | Background library: after a background's settings row was deleted, bringing the same picture back refuses every change with "Registro não encontrado." | src/components/console/settings/FundosGallery.jsx:28 | Fixed (#557) |
 | DEZ-449 | 11 | P2 | S | Object.hasOwn (Chrome 93, Safari 15.4) turns Projeção, Letras and Pastor black on every song or passage, and stops /Remote from opening at all, on slightly older TVs and phones | src/lib/textSize.js:27 | Fixed (#547) |
-| DEZ-450 | 11 | P1 | M | Browsers without container units (before Chrome 105 / Safari 16) draw the Palco, Projeção, Letras, Avisos and timers with 16 px text and no margins | src/components/screen/screen.css:32 | Open (marked 2026-12-22, for 0.2.40) |
-| DEZ-451 | 11 | P2 | S | On TVs with Chromium 79 or older (webOS 5 and 6, Tizen 5.5 and 6) every network page is an empty dark page, with no word on the TV or in the console | electron/lan.cjs:687 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-450 | 11 | P1 | M | Browsers without container units (before Chrome 105 / Safari 16) draw the Palco, Projeção, Letras, Avisos and timers with 16 px text and no margins | src/components/screen/screen.css:32 | Fixed (#563, owner's mark 12) |
+| DEZ-451 | 11 | P2 | S | On TVs with Chromium 79 or older (webOS 5 and 6, Tizen 5.5 and 6) every network page is an empty dark page, with no word on the TV or in the console | electron/lan.cjs:687 | Fixed (#563, owner's mark 12) |
 | DEZ-452 | 11 | P2 | S | A song with chords kills the Palco on iPads and iPhones before iOS 16.4: a black screen that reloads every 10 seconds while the song is on air | src/components/network/ChordedLines.jsx:14 | Fixed (#547) |
 | DEZ-453 | 11 | P2 | S | In OBS 28 to 30 (Chromium 103) the Transmissão caption is 16 px text in the top-left corner of the live picture | src/components/network/StreamBand.jsx:11 | Fixed (#547) |
-| DEZ-454 | 11 | P2 | S | The console says an old TV is connected and well, and draws a perfect picture of it, although KERYX already receives the TV's browser version | src/lib/console/outputs.js:147 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-454 | 11 | P2 | S | The console says an old TV is connected and well, and draws a perfect picture of it, although KERYX already receives the TV's browser version | src/lib/console/outputs.js:147 | Fixed (#563, owner's mark 12) |
 | DEZ-455 | 11 | P3 | S | State colours made only with color-mix (Chrome 111, Safari 16.2) vanish on older phones and tablets: the verse on air, the verses marked and the hold-to-end fill | docs/design-system/tokens.css:29 | Fixed (#547) |
-| DEZ-456 | 11 | P3 | S | The documents promise "any browser" and no text names the oldest TV, tablet or phone that works | docs/desktop-architecture.md:72 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-456 | 11 | P3 | S | The documents promise "any browser" and no text names the oldest TV, tablet or phone that works | docs/desktop-architecture.md:72 | Fixed (#563, owner's mark 12) |
 | DEZ-457 | 11 | P3 | S | A verse whose text ends in a number hides the next verse's mark | src/lib/verseMarks.js:11 | Fixed (#548) |
 | DEZ-458 | 11 | P3 | S | In Planejar o culto, Salvar is lit on a new tab that has no culto | src/components/console/ServicePlanner.jsx:166 | Fixed (#555) |
 | DEZ-459 | 11 | P3 | S | The meters' letters L and R are cut at the end of the idle player strip | src/components/console/console.css:1 | Closed: not a defect (measured in four window sizes) |
 | DEZ-460 | 11 | P3 | S | The planner's group title 'Papel de parede' is cut by its own summary at 1240 | docs/design-system/components/bundle.css:1 | Fixed (#549) |
 | DEZ-461 | 11 | P3 | S | Editor da tela › Ajustes › Conteúdo: the hints of Cifra and Anotações fall under the switch at 1240 | src/components/console/console.css:1 | Fixed (#549) |
-| DEZ-462 | 11 | P3 | S | The Prévia's badge covers the start of the item's title on the screen | src/components/console/console.css:1 | Open (marked 2026-12-22, for 0.2.40) |
+| DEZ-462 | 11 | P3 | S | The Prévia's badge covers the start of the item's title on the screen | src/components/console/console.css:1 | Fixed (#564, owner's mark 6) |
 | DEZ-463 | 11 | P1 | S | On a public screen with a drawing of its own, Tela preta, the Logo and Camadas' eye leave the lyrics, the clock and the Aviso rápido in sight (found 22/12, while the rules were checked) | src/components/screen/LayoutRenderer.jsx:56 | Fixed (#560) |
 | DEZ-464 | 11 | P3 | S | On a Palco 540 to 900 px wide the time in the song is cut ("9:…") beside its whole label | src/components/screen/layout.css:22 | Fixed (#560) |

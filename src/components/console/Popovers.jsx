@@ -14,7 +14,7 @@ import { MODULES, DENSITIES, densityOf } from "@/lib/console/layout";
 import { PANEL_TABS, TABS_MENU_TITLE, tabsMenu } from "@/lib/console/panelTabs";
 import { historyStage } from "@/lib/console/restore";
 import { airBack } from "@/lib/console/airBack";
-import { backLabel } from "@/lib/console/bibleBack";
+import { backLabel, entryTitle } from "@/lib/console/bibleBack";
 import { stageFromSong, stageFromMedia, stageFromPiece, stageFromMaterial } from "@/lib/console/stage";
 import { materialIcon, materialMeta } from "@/lib/console/school";
 import { formatReference } from "@/lib/bibleBooks";
@@ -571,7 +571,7 @@ export function Palette({ open, setOpen, data, items, history = [], airItemId = 
     if (!typed && scope === "all") {
         const recent = recentEntries(history).map((h) => {
             const st = historyStage(h, data.media);
-            return { key: `h${h.at}`, icon: KIND_ICON[st.kind] || HISTORY_ICON[h.layer] || "history", title: h.title, meta: KIND_WORD[st.kind] || LAYER_WORD[h.layer] || "Esteve no ar", right: agoWords(h.at), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
+            return { key: `h${h.at}`, icon: KIND_ICON[st.kind] || HISTORY_ICON[h.layer] || "history", title: entryTitle(h), meta: KIND_WORD[st.kind] || LAYER_WORD[h.layer] || "Esteve no ar", right: agoWords(h.at), pick: () => onPrepare(st), send: onSend ? () => onSend(st) : null };
         });
         const next = nextEntries(items, airItemId, undefined, nextItemId).map(({ it, i }) => ({ key: `n${it.id}`, icon: "list", title: `${i + 1} · ${it.title}`, meta: "Setlist", pick: () => onPrepare(it, i), send: onSend ? () => onSend(it, i) : null }));
         view = paletteGroups([{ id: "recent", name: "Recentes", note: "esteve no ar", rows: recent }, { id: "next", name: "Próximos na setlist", rows: next }], "all");
