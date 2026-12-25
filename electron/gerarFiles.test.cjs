@@ -9,12 +9,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createGerarFiles, withoutFile } = require("./gerarFiles.cjs");
+const { createGerarFiles, withoutFile, cameBefore } = require("./gerarFiles.cjs");
 const { importMedia } = require("./mediaImport.cjs");
 
 const CONFIG = { url: "https://gerar.example", anonKey: "anon" };
 
-function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [], answer = () => ({ results: [] }), body = null, timers = undefined, token = async () => "tok", refuses = false } = {}) {
+function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = null, links = [], answer = () => ({ results: [] }), body = null, timers = undefined, token = async () => "tok", refuses = false, hasFile = undefined } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
     const settings = { get: (k, d) => (data[k] === undefined ? d : data[k]), set: (k, v) => { data[k] = v; if (refuses) throw new Error("EPERM: operation not permitted, rename"); }, keep: (k, v) => { data[k] = v; } };
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-gerar-files-"));
@@ -46,7 +46,7 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
         return importMedia({ mediaDir, sourcePath, name });
     };
     const deliver = async (p) => { items.push(...p.items); return answer(p.items[0], items.length); };
-    const files = createGerarFiles({ link, settings, config: CONFIG, deliver, importFile, tmpDir, failedBefore, fetchImpl, timers, log: () => {} });
+    const files = createGerarFiles({ link, settings, config: CONFIG, deliver, importFile, tmpDir, failedBefore, hasFile, fetchImpl, timers, log: () => {} });
     const inMedia = (name) => fs.readFileSync(path.join(mediaDir, name), "utf8");
     return { files, data, items, imported, fetched, asked, tmpDir, mediaDir, inMedia };
 }
@@ -322,6 +322,49 @@ test("Tentar de novo: what was given up on is asked for again, and only that (ma
     assert.equal(await t.files.retry("r9"), "coming", "given up on by an older KERYX, which kept no names: the whole request");
     await t.files.run();
     assert.equal(says(t).at(-1), "r9:failed");
+});
+
+// Which files of a pedido came is not remembered everywhere: a KERYX before
+// 0.2.40 kept no names, another computer of the church only has the card (the
+// sync), and Desconectar forgets it all. The Mídia knows.
+test("Tentar de novo never brings again a file that is in the Mídia, whatever this computer remembers (mark 34)", async () => {
+    const { gerarMediaRow } = await import("../src/lib/console/gerarImport.js");
+    const pedido = { sender: "Ana", gerar_event: { title: "Culto de domingo" } };
+    const rows = [gerarMediaRow({ name: "playback.mp3", fileUrl: "keryx-media://19648ae4.mp3" }, pedido)];
+    const media = (name) => cameBefore(name, rows, pedido);
+    const two = [att("a1", "playback.mp3"), att("a2", "cifra.pdf")];
+    const storage = { "u1/live_request/r1/playback.mp3": "MP3", "u1/live_request/r1/cifra.pdf": "PDF" };
+    const memories = {
+        "0.2.39, which brought the first": { filesSeen: ["a1", "a2"] },
+        "another computer, or after Desconectar": {},
+        "after a new code": { filesFailed: [{ id: "a2", requestId: "r1" }] },
+    };
+    for (const [what, memory] of Object.entries(memories)) {
+        const t = setup({ atts: (p) => (p.includes("owner_id=eq.") ? two : []), storage, hasFile: (id, name) => { assert.equal(id, "r1"); return media(name); } });
+        Object.assign(t.data.gerar, memory);
+        assert.equal(await t.files.retry("r1"), "coming", what);
+        await t.files.run();
+        assert.deepEqual(says(t), ["r1:downloading", "file:r1:cifra.pdf", "r1:"], what);
+    }
+    // All of them here (the other computer got it): the card stops saying it did not come.
+    rows.push(gerarMediaRow({ name: "cifra.pdf", fileUrl: "keryx-media://77.pdf" }, pedido));
+    const all = setup({ atts: two, storage, hasFile: (_id, name) => media(name) });
+    assert.equal(await all.files.retry("r1"), "coming");
+    await all.files.run();
+    assert.deepEqual([says(all), all.fetched.length], [["r1:"], 0]);
+    // The one given up on left the GERAR: that is what is said, whatever else came.
+    const gone = setup({ atts: [two[0]], storage, hasFile: (_id, name) => media(name) });
+    gone.data.gerar.filesFailed = [{ id: "a9", requestId: "r1" }];
+    assert.equal(await gone.files.retry("r1"), "gone");
+});
+
+test("a row of the Mídia is a pedido's file by its name, its kind and where it came from", () => {
+    const row = { title: "playback", file_url: "keryx-media://1.MP3", description: "Do GERAR · pedido de Ana · Culto de domingo" };
+    const ana = { sender: " Ana " };
+    assert.equal(cameBefore("Playback.mp3".toLowerCase(), [row], ana), true);
+    for (const [name, r, p] of [["playback.pdf", row, ana], ["outro.mp3", row, ana], ["playback.mp3", row, { sender: "Bia" }], ["playback.mp3", { ...row, description: "" }, ana], ["playback.mp3", { ...row, description: null, file_url: null }, ana]]) assert.equal(cameBefore(name, [r], p), false, JSON.stringify([name, r, p]));
+    assert.equal(cameBefore("playback.mp3", [row], null), true, "the pedido is not here any more: its name and kind");
+    assert.equal(cameBefore("playback.mp3", null, ana), false);
 });
 
 test("Tentar de novo with nothing left in the GERAR, or no internet: said, and nothing is queued (mark 34)", async () => {
