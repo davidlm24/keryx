@@ -3928,7 +3928,11 @@ async function checkNetwork({ network, live, videoFile, webContents }) {
 
 // Backups, logs and the Settings bridge, as the packaged app runs them.
 async function checkSystem(webContents, { dataDir, system, settings }) {
-    const info = (await webContents.executeJavaScript(`window.keryxDesktop.system.call("info")`)).data;
+    // The opening copy goes on while the console opens (afterBackup.cjs,
+    // PERF-010): on a slow disk it may still be being written here.
+    const read = async () => (await webContents.executeJavaScript(`window.keryxDesktop.system.call("info")`)).data;
+    let info = await read();
+    for (let i = 0; i < 100 && info.backup.count < 1; i += 1) { await sleep(300); info = await read(); }
     const made = (await webContents.executeJavaScript(`window.keryxDesktop.system.call("backupNow")`)).data;
     const fs = require("node:fs");
     const path = require("node:path");
