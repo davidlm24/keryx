@@ -4,7 +4,7 @@
 // (src/pages/RemoteView.jsx) only draws it.
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { activitySteps, revealStep, livePosition, mainLayer, toolTime } from "../../../shared/live-state.mjs";
-import { captionParts, airFor } from "../console/caption.js";
+import { captionParts, airFor, textHidden, TEXT_HIDDEN } from "../console/caption.js";
 import { playerLayer, playedOut, videoSwap, clock } from "../console/player.js";
 import { followLabel, followAction } from "../console/followWords.js";
 import { typeLabel, typeIcon } from "../console/setlist.js";
@@ -56,14 +56,15 @@ export function allowed(action, args, { stale = false, locked = false } = {}) {
 
 // The sticky header: what the screens show, its colour, and one chip per
 // layer on air with its Tirar.
-//   tone: "air" (red) | "amber" (Tela preta, Logo, locked) | "grey" (nothing, or no link)
+//   tone: "air" (red) | "amber" (Tela preta, Logo, Texto oculto, locked) | "grey" (nothing, or no link)
 const CONTENT_LABEL = { lyrics: "Letra", bible: "Bíblia", text: "Texto", presentation: "Apresentação" };
 const MEDIA_LABEL = { video: "Vídeo", image: "Imagem", gif: "Imagem", pdf: "PDF", powerpoint: "Apresentação", youtube: "YouTube", audio: "Áudio" };
 const TOOL_LABEL = { clock: "Relógio", stopwatch: "Cronômetro", timer: "Timer", freetext: "Texto livre" };
 export function airHeader(live, { stale = false, now = Date.now() } = {}) {
     const { title, pos } = captionParts(live);
     const screen = live?.screen || "show";
-    const covered = screen === "black" || screen === "logo";
+    const hidden = textHidden(live);
+    const covered = screen === "black" || screen === "logo" || hidden;
     const onAir = Boolean(title) && title !== "nada" && !covered;
     const locked = Boolean(live?.locked);
     const tone = stale ? "grey" : covered || locked ? "amber" : onAir ? "air" : "grey";
@@ -82,7 +83,7 @@ export function airHeader(live, { stale = false, now = Date.now() } = {}) {
     }
     return {
         tone,
-        title: screen === "black" ? "Tela preta" : screen === "logo" ? "Logo na tela" : onAir ? title : "Nada no ar",
+        title: screen === "black" ? "Tela preta" : screen === "logo" ? "Logo na tela" : hidden ? TEXT_HIDDEN : onAir ? title : "Nada no ar",
         pos: onAir ? pos : "",
         since: onAir && !stale ? airFor(live, now) : "",
         chips,
@@ -125,6 +126,7 @@ export function coverOf(live) {
     if (main === "black") return "Tela preta";
     if (main === "logo") return "Logo";
     if (!live?.content) return "";
+    if (textHidden(live)) return TEXT_HIDDEN;
     if (main === "content") return live.video && live.video.shownAt !== live.content.startedAt ? "Vídeo" : "";
     return main === "tool" ? TOOL_LABEL[live.tool.mode] : main === "media" ? MEDIA_LABEL[live.media.kind] || "Mídia" : "Aviso";
 }

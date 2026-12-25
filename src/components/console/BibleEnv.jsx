@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Panel, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
+import { Panel, PanelGuard, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
 import { OT_COUNT, BOOK_SIZES, booksFit, booksHeight, numGrid, numSize, pagesOf, pageOf, pageCells, STEP_SIZE } from "@/lib/console/bibleFit";
 import DockView from "./Dock";
 import { bibleVersionsHome } from "@/lib/console/dock";
@@ -22,6 +22,7 @@ import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, whe
 import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { stageFromVerses, stageRebuiltOnAir } from "@/lib/console/stage";
+import { passageSeen } from "@/lib/console/airActions";
 import { historyStage } from "@/lib/console/restore";
 import { backFromBible, backLabel, backToVideo } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
@@ -35,7 +36,7 @@ import { themeForKind, themeName } from "@/lib/console/themes";
 import { chooseBibleTheme } from "./themeActions";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import { ScreenActions } from "./CenterPanel";
-import { captionParts, airInPlayer } from "@/lib/console/caption";
+import { captionParts, airInPlayer, textHidden, TEXT_HIDDEN } from "@/lib/console/caption";
 import { menuItem } from "@/lib/console/menuLabels";
 
 // Book groups, by position in the canon, for the colour bar of each book.
@@ -316,7 +317,10 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     useFocusFollows(readingRef, ".kx-verse", ".kx-verse.is-prev", [selKey, mode]);
     useFocusFollows(cellsRef, "button", "button.is-prev", [selKey]);
 
-    const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir, pair, look, fit }), [verses, how, ver, book, chapter, onAir, pair, look, fit]);
+    // The passage a verse only moves inside of: none while a video, an aviso
+    // or a timer is over it.
+    const seen = passageSeen(c.cur, c.projPref);
+    const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir: seen, pair, look, fit }), [verses, how, ver, book, chapter, seen, pair, look, fit]);
     const verseStage = useCallback((n) => stageFor([n]), [stageFor]);
     const picked = verses.filter((v) => sel.includes(v.number));
     // Verses asked for that this edition leaves out (Mateus 17:21, DEZ-202).
@@ -353,8 +357,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             const two = want2 && want2 !== got.version ? await readChapter(want2, r.book, r.chapter).catch(() => null) : null;
             if (mine !== sending.current) return;
             const both = two?.version === want2;
-            const now = live.current.c.cur?.content;
-            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: now?.kind === "bible" ? now : null, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
+            const now = live.current.c;
+            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: passageSeen(now.cur, now.projPref), look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
             if (st) onSend(st);
         } catch (err) { if (mine === sending.current) c.say(err?.message || "Não foi possível abrir o capítulo."); }
     }, [pickResult, version, want2, how, look, onSend, c, fitWith]);
@@ -462,7 +466,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // chapter from there, as in Ler).
     // The 2ª versão rides too (none when it is that version).
     const sendVersion = (v, vs) => {
-        const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir, pair, look, fit });
+        const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir: seen, pair, look, fit });
         const gone = st ? null : missingWords(vs, sel, { book, chapter, version: v });
         if (st) onSend(st);
         else if (gone) c.say(`${gone.text}.`);
@@ -606,7 +610,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const airCap = captionParts(c.cur).title;
     const airIdle = airCap === "nada" && !airInPlayer(c.cur);
     const airTone = c.locked ? "rh" : airIdle ? "idle" : "air";
-    const airSaid = `${airIdle ? "Nada no ar" : `No ar: ${airCap}`}${c.locked ? " · travado" : ""}`;
+    const airSaid = `${airIdle ? "Nada no ar" : `${textHidden(c.cur) ? TEXT_HIDDEN : "No ar"}: ${airCap}`}${c.locked ? " · travado" : ""}`;
     const searchSel = sel.length === 1 ? { book, chapter, verse: sel[0] } : null;
 
     // The version, the 2ª versão and where it goes (Rodada R, owner
@@ -881,7 +885,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     {/* No header (owner 2026-10-16): the screen sits on top, and
                         its pill is the Programa's with icons only — the state's
                         dot and the screen actions (they left the top bar, Rodada E1). */}
-                    <div className={`kx-mon ${c.locked ? "is-rh" : airIdle ? "" : "is-air"}`}><div className="kx-mon-screen"><ScreenRenderer state={c.cur} logoUrl={logoUrl} preview />
+                    <div className={`kx-mon ${c.locked ? "is-rh" : airIdle ? "" : "is-air"}`}><div className="kx-mon-screen"><PanelGuard name="o No ar da Bíblia" resetOn={[c.cur]}><ScreenRenderer state={c.cur} logoUrl={logoUrl} preview /></PanelGuard>
                         <div className={`prog-pill kx-pill scr-pill is-${airTone}`} role="group" aria-label={`No ar · ${airSaid}`} title={airSaid}><i className="pp-dot kx-pill-dot" aria-hidden="true" /><ScreenActions bible c={c} onEnd={onEnd} /></div>
                     </div></div>
                 </div>
@@ -924,7 +928,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
 
     return dockProps ? (
         <>
-            <DockView {...dockProps} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
+            <DockView {...dockProps} resetOn={[...(dockProps.resetOn || []), book, chapter, verses, sel]} render={(id, fold) => (modules[id] ? React.cloneElement(modules[id], { key: id, fold }) : null)} playerDocked={false} />
             {/* Instalar uma edição própria… from the (+): the dialog of Configurações › Bíblia e músicas. */}
             <OwnBibleDialog open={ownOpen} taken={editions.map((v) => v.id)} bible={bibleBridge.current} say={c.say}
                 onInstalled={forgetInstalledVersions} onClose={() => setOwnOpen(false)} />

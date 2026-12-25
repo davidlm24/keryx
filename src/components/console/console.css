@@ -41,6 +41,22 @@
 .console .topbar .tb-c { flex: 1; justify-content: center; }
 .console .topbar .tb-search { width: 100%; max-width: 320px; min-width: 0; height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-round); background: var(--bg-1); cursor: text; }
 .console .topbar .tb-search:hover { box-shadow: inset 0 0 0 1px var(--line); }
+/* A new pedido or chat message shows over the search while it lasts (Toast.jsx
+   `bar`; owner 2026-12-22, mark 37 = A): below the bar it covered the top of
+   the Programa. Opaque and out of the flow, so nothing in the bar moves; above
+   the popovers' scrim, as the menu bar, so its Ver answers with a menu open. */
+.console .topbar .tb-find { position: relative; display: flex; width: 100%; max-width: 320px; min-width: 0; }
+.console .topbar .tb-notice { position: absolute; inset: 0; z-index: var(--z-menubar); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border-radius: var(--radius-round); background: linear-gradient(var(--brand-tint), var(--brand-tint)), var(--bg-0); box-shadow: inset 0 0 0 1px var(--brand); color: var(--fg-1); font-size: var(--fs-ui); animation: kx-toast-fade-in var(--dur-fold) var(--ease-out) both; }
+.console .topbar .tb-notice.is-leaving { animation: kx-toast-fade-out var(--dur-fold) var(--ease-out) both; pointer-events: none; }
+.console .topbar .tb-notice-t { flex: 1; min-width: 0; display: flex; white-space: pre; }
+.console .topbar .tb-notice-t > span { flex-shrink: 99999; min-width: min(55%, 110px); overflow: hidden; text-overflow: ellipsis; } /* it gives way first (all of it: a pixel less would cut the other), and who asked always shows */
+.console .topbar .tb-notice-t > .tb-notice-w { flex-shrink: 1; min-width: 0; }
+.console .topbar .kx-btn.tb-notice-act { flex: none; margin-right: calc(var(--space-1) - var(--space-3)); height: var(--control-sm); border-radius: var(--radius-round); font-weight: 600; }
+/* The important toast's ring (kx-toast-wave), 2 px sooner: the notice is as tall as the search, 32 px in a bar of 40. */
+.console .topbar .tb-notice-wave { position: absolute; inset: 0; border-radius: inherit; outline: 2px solid var(--brand); outline-offset: -1px; opacity: 0; pointer-events: none; animation: tb-notice-wave calc(var(--dur-fold) * 9) ease-out 3 both; }
+.console .topbar .tb-notice-wave.is-2 { animation-delay: calc(var(--dur-fold) * 2); }
+@keyframes tb-notice-wave { 0% { opacity: 1; outline-offset: -1px; } 60% { opacity: .6; } 100% { opacity: 0; outline-offset: 2px; } }
+@media (prefers-reduced-motion: reduce) { .console .topbar .tb-notice-wave { display: none; } }
 /* The search is a button that looks like a field (C-27): its hint as the field placeholder was. */
 .console .topbar .tb-search-ph { flex: 1; min-width: 0; text-align: left; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .console .topbar .kx-seg { background: var(--bg-1); height: 32px; padding: 3px; border-radius: var(--radius-control); }
@@ -74,7 +90,7 @@
 .console .topbar .tb-clock { font-size: var(--fs-ui); font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums; padding: 0 var(--space-1); }
 /* The bell: a red dot while something is unread. */
 .console .topbar .tb-bell { position: relative; display: inline-flex; flex: none; }
-.console .topbar .tb-new-dot { background: var(--brand); }
+.console .topbar .tb-bell-dot.tb-new-dot { background: var(--brand); }
 .console .ver-new-dot { display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--brand); }
 /* A red one: something needs you (Ferramentas › Conexões › GERAR, D4 = A). */
 .console .ver-new-dot.is-danger { background: var(--danger); }
@@ -177,6 +193,8 @@
 @container topbar (max-width: 1080px) {
     .console .envtabs > button { padding: 0 var(--space-2); }
     .console .topbar .tb-search { width: 32px; max-width: 32px; padding: 0; justify-content: center; }
+    .console .topbar .tb-find { width: 32px; max-width: 32px; }
+    .console .topbar .tb-find:has(> .tb-notice) { width: 100%; max-width: 320px; } /* a glyph's room holds no name */
     .console .topbar .tb-search input, .console .topbar .tb-search .tb-search-ph, .console .topbar .tb-search kbd { display: none; }
     .console .topbar .tb-svc { max-width: 168px; }
 }
@@ -210,6 +228,8 @@
 .console .kx-menu-item.has-meta { height: auto; min-height: var(--row); padding-top: 4px; padding-bottom: 4px; }
 .console .kx-menu-l2 { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .console .kx-menu-l2 > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Voltar ao anterior: the row that goes back on air wears its button. */
+.console .hist-go { height: var(--control-sm); }
 .console .scrim { position: absolute; inset: 0; z-index: var(--z-scrim); }
 .console .scrim.is-dim { background: var(--scrim-dim); }
 /* Every floating dialog (Configurações, the background library, the internet
@@ -272,8 +292,10 @@
 .console .prog-pill .pp-step[aria-disabled="true"] { color: var(--fg-3); cursor: not-allowed; }
 .console .prog-pill .pp-step[aria-disabled="true"]:is(:hover, :active) { background: transparent; }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
-.console .prog-pill .pp-more { display: inline-flex; }
+.console .prog-pill .pp-more { display: none; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
+/* "Texto oculto" is the longest word and keeps the slide's place: there the count goes sooner, for every button to fit. */
+@container prog-screen (max-width: 730px) { .console .prog-pill.is-hid .prog-where { display: none; } }
 @container prog-screen (max-width: 480px) { .console .prog-pill .pp-full { display: none; } .console .prog-pill .pp-more { display: inline-flex; } }
 @container prog-screen (max-width: 300px) { .console .prog-pill .pp-title { display: none; } }
 /* Tela preta, Logo and Limpar say their name (owner 2026-12-08, G2 = A: the
@@ -288,6 +310,20 @@
 @container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .prog-cap:not(:has(+ .pp-seq)) .pp-title { display: none; } }
 /* (A sequence's title is the one word "Avisos": a notebook's screen, 640 px and up, has the room for it.) */
 @container prog-screen (min-width: 580px) and (max-width: 640px) { .console .prog-pill .pp-title { display: none; } }
+/* Camadas (in the tray) says its name last: from 650 px, where every word fits
+   beside it. With an Aviso rápido in the pill the words give their room first. */
+@container prog-screen (min-width: 580px) and (max-width: 649px) { .console .prog-pill .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill .kx-btn.pp-camadas .pp-w { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 760px) { .console .prog-pill:has(.pp-alert) .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-alert) .kx-btn.pp-camadas .pp-w { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 640px) { .console .prog-pill:has(.pp-alert) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-alert) .kx-btn.pp-wbtn .pp-w { display: none; } }
+/* A sequence's arrows beside Camadas (in the tray): its word goes sooner, then
+   the count of screens. With an Aviso rápido too, "Avisos" and the words come
+   from 701 px, and the pill folds sooner. */
+@container prog-screen (min-width: 580px) and (max-width: 800px) { .console .prog-pill:has(.pp-seq) .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-seq) .kx-btn.pp-camadas .pp-w { display: none; } }
+@container prog-screen (max-width: 649px) { .console .prog-pill:has(.pp-seq):has(.pp-camadas) .prog-where { display: none; } }
+@container prog-screen (max-width: 760px) { .console .prog-pill:has(.pp-seq + .pp-alert):has(.pp-camadas) .prog-where { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 600px) { .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn .pp-w { display: none; } }
+@container prog-screen (max-width: 700px) { .console .prog-pill:has(.pp-seq + .pp-alert) :is(.pp-title, .pp-w) { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } }
+@container prog-screen (max-width: 560px) { .console .prog-pill:has(.pp-seq + .pp-alert) .pp-full { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .pp-more { display: inline-flex; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -1079,6 +1115,31 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .meters { display: inline-flex; gap: 6px; align-items: center; flex: none; }
 .console .meters .kx-meter { height: 20px; }
 .console .hatchbtn { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); z-index: var(--z-handle); background: var(--bg-1); }
+/* A panel, a monitor or a page that failed while drawing (PanelGuard, kx.jsx;
+   owner 2026-12-22, mark 2 = A): the empty state's place and size, its first
+   line in bold; over a monitor it takes the screen's room, the pill stays. */
+.console .panel-fail { gap: var(--space-2); font-size: var(--fs-meta); }
+.console .panel-fail .kx-empty-t { font-size: var(--fs-content); font-weight: 600; color: var(--fg-1); }
+.console .panel-fail > span:not(.kx-empty-t) { max-width: 24ch; }
+.console :is(.kx-mon-screen, .mx-fit, .mx-tile) > .panel-fail { position: absolute; inset: 0; padding: var(--space-2) var(--space-2) 40px; overflow: hidden; background: var(--bg-1); }
+.console .prev-panel .kx-mon-screen > .panel-fail { padding-top: 32px; } /* the badge above, the pill below */
+.console :is(.mx-fit, .mx-tile) > .panel-fail { padding-bottom: 20px; }
+/* No room for the second line: the name and the button. */
+@container prev-screen (max-width: 339px) { .console .prev-panel .kx-mon-screen > .panel-fail { gap: var(--space-1); } .console .prev-panel .panel-fail > span:not(.kx-empty-t) { display: none; } }
+@container (max-height: 130px) { .console .mx-fit > .panel-fail > span:not(.kx-empty-t) { display: none; } }
+/* The same in a module as low as No ar and Temas are: the button was cut off. */
+.console .fail-panel > .kx-panel-b { container-type: size; }
+@container (max-height: 139px) {
+  .console .fail-panel .panel-fail { gap: var(--space-1); padding: var(--space-1); }
+  .console .fail-panel .panel-fail > span:not(.kx-empty-t) { display: none; }
+}
+.console .win-body > .win-fail { flex: 1; min-width: 0; }
+/* The console's own error page (ConsoleError.jsx): one panel in the middle. */
+.console.con-error { align-items: center; justify-content: center; }
+.console.con-error > .kx-panel { flex: none; gap: var(--space-2); width: min(400px, 100%); padding: var(--space-4); font-size: var(--fs-ui); }
+.console.con-error :is(h1, p) { margin: 0; }
+.console .con-error-t { font-size: var(--fs-content-lg); font-weight: 600; color: var(--fg-1); }
+.console .con-error-acts { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .console .kx-screen-hatch { z-index: var(--z-hatch); }
 /* Over an aviso with its words (mark 35b): the message is read, not both. */
 .console .kx-screen-hatch.is-gone { opacity: 1; }
@@ -1230,7 +1291,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The session's last item once nothing of it is on air (C-08): a quiet bar and
    "último" in its meta, never the red of the air; the Prévia's green wins. */
 .console .rund .kx-row.is-last:not(.is-prev, .is-air) { box-shadow: var(--next-ring); }
-.console .rund .kx-row.is-last .kx-row-meta { color: var(--fg-2); }
+.console .rund .kx-row.is-last .kx-row-meta:not(.kx-warn) { color: var(--fg-2); }
 /* Setlist automática (owner 2026-10-20, Rodada N2): "Avançar sozinho" in the
    header (24 px, like every header control; the word goes first when the
    header is narrow, the switch stays), the mark of what the item on air does
@@ -1907,6 +1968,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .tabrow-close .kx-tc:is(:hover, .is-on, :focus-within) .kx-tc-x { opacity: 1; }
 .console .tabrow-close .kx-tc-x:hover { background: var(--bg-3); color: var(--fg-1); }
 .console .tabrow-close .kx-tc.is-on .kx-tc-x:hover { background: var(--bg-2); }
+/* "Tudo é salvo ao mudar" beside the bar's Salvar (owner 2026-12-22, mark 19 = A): one line, gives way before the tabs. */
+.console .win-bar > .pl-saves { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console .pl-newtab { max-width: 520px; margin-inline: auto; width: 100%; }
 .console .pl-newtab-list { flex: 1; min-height: 0; overflow: auto; }
 .console .pl-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
@@ -2493,6 +2556,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The Prévia's badge: its caption mirrors the Programa's (green word while
    something is prepared, blue while the screens are locked). */
 .console .kx-prog-cap.is-prevcap .kx-live-cap { color: var(--prev-fg); }
+/* With the item's title on the screen the badge covered its start with the same
+   name: it keeps the word and the position (owner 2026-12-22, mark 6 = A). The
+   title as the screen drew it: the slide's, an introduction's, a drawing's. */
+.console .prev-panel .kx-mon-screen:has(.ks-title, .ks-intro, .kl-title .kl-v) .kx-mon-badge > .kx-mon-t { display: none; }
 /* Its glyph (owner 2026-10-28, P1/P2 = A: the viewfinder wherever "Prévia"
    is written) takes the word's colour; on a narrow Prévia the glyph alone
    stands for the word, unless "travado" has to be read. */
@@ -2618,8 +2685,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .tb-box:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 3px; }
 .console .le-guide.x { top: 0; bottom: 0; width: 1px; } .console .le-guide.y { left: 0; right: 0; height: 1px; }
 .console .le-types { max-height: 320px; }
-.console .le-nums label { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--fg-3); }
+.console .le-side { display: inline-grid; grid-template-columns: 8px auto; align-items: center; gap: 4px; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .le-num { width: 58px; }
+/* The four boxes of an element the same width, whatever their limits. */
+.console .le-side .kx-num input { width: 40px; }
 .console .le-range { flex: 1 1 80px; min-width: 60px; }
 /* Every settings slider (Escurecer, the generators, the Editor de temas and
    de telas, Igreja's logo) is the player's volume: a white dot on a thin
@@ -3172,6 +3241,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }
   .console .topbar .tb-alert-wave { display: none; }
+  .console .topbar .tb-notice { background: Canvas; outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .topbar .tb-notice-wave { display: none; }
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
   /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */
@@ -3326,7 +3397,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .topbar .tb-panels { border-radius: var(--radius-control); background: var(--bg-1); }
 .console .topbar .tb-edit-panels { height: 32px; gap: 6px; padding-inline: 8px; border-radius: var(--radius-control) 0 0 var(--radius-control); }
 .console .topbar .tb-edit-panels[aria-pressed="true"] { color: var(--brand); background: var(--bg-3); }
-.console .topbar .tb-panels .tb-ver { width: 26px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.console .topbar .tb-panels .tb-ver { height: 32px; gap: 2px; padding-inline: 8px 6px; border-inline-start: 1px solid var(--line); border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 
 /* Files dragged from Windows (owner 2026-12-19, mockup "Mídia · soltar arquivos e
    versões", D1 = A): a veil over the whole window while they hover it. It takes
@@ -3356,7 +3427,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
         font-size: max(11px, var(--fs-meta));
         line-height: 1.35;
     }
-    .console .kx-acts-list .kx-row .kx-row-meta.kx-warn { color: var(--warn); }
+    .console .kx-acts-list .kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }
     .console .kx-acts-list .kx-row.in-folder { padding-inline-start: var(--space-2); }
     .console .kx-acts-list .kx-row .kx-row-more { display: inline-flex; flex: none; width: 24px; height: 24px; color: var(--fg-2); }
     .console .kx-acts-list .kx-row:has(> .kx-row-more) > .kx-row-acts { display: none; }

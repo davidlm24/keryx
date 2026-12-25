@@ -33,7 +33,7 @@
     "show_forecast": {
       "type": "boolean",
       "default": false,
-      "description": "Mostrar a previsao do fim do culto e o atraso (termina ~, passou N min): so para igrejas que planejam o culto com duracoes"
+      "description": "Mostrar as horas planejadas: a de cada item (planejador, Setlist, celular, PDF), o fim do culto e o atraso (termina ~, passou N min): so para igrejas que planejam o culto com duracoes, e so em cultos com horario"
     },
     "prefs_version": {
       "type": "integer",

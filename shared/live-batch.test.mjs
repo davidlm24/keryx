@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyOp, emptyState } from "./live-state.mjs";
+import { airedAt, applyOp, emptyState, slidesUnder } from "./live-state.mjs";
 import { applyBatch, withBatch } from "./live-batch.mjs";
 
 const T = 1_000_000;
@@ -48,6 +48,18 @@ test("two entries of one change keep a time each in Voltar ao anterior", () => {
     assert.deepEqual(s.history.map((h) => [h.title, h.at]).slice(0, 2), [["Foto", T + 100], ["Hino", T + 99]]);
 });
 
+test("the song under a video that becomes sound is not what was on air: the video is the newest", () => {
+    const VIDEO = { kind: "video", url: "keryx-media://v.mp4", title: "Vídeo" };
+    const ops = [{ op: "media.toAudio" }, { op: "tool.show", args: { mode: "clock" } }];
+    const before = start([["content.show", { title: "Hino", slides: ["a", "b"] }], ["media.show", VIDEO, T + 10]]);
+    const s = applyBatch(applyOp, applyOp(before, "content.goTo", { index: 1, auto: true }, T + 20), ops, T + 100);
+    assert.deepEqual(s.history.map((h) => [h.title, h.at]), [["Vídeo", T + 100], ["Hino", T + 1]], "once, as the video covered it");
+    assert.equal(s.history[0].at, s.audio.shownAt, "the Voltar knows its sound by it");
+    // Nothing remembered it (put back under the video): it stays in the list, after it.
+    const apart = applyBatch(applyOp, { ...before, history: [] }, ops, T + 100);
+    assert.deepEqual(apart.history.map((h) => h.title).sort(), ["Hino", "Vídeo"]);
+});
+
 test("withBatch leaves every other op to the rules", () => {
     const run = withBatch(applyOp);
     const s = run(emptyState(T), "content.show", { title: "Hino", slides: ["a"] }, T + 1);
@@ -70,6 +82,21 @@ test("`ago`: an item put back with the others counts as put up that much before 
     const under = [{ op: "content.show", args: { title: "Hino", slides: ["a"], under: true }, ago: 1, than: "video" }];
     assert.equal(applyBatch(applyOp, clip, under, T + 100).content.startedAt, clip.video.shownAt - 1);
     assert.equal(applyBatch(applyOp, start([]), under, T + 100).content.startedAt, T + 99);
+});
+
+test("`as`: an item put back with one that never left has its very time (a song under its own clip)", () => {
+    const show = (more) => [{ op: "content.show", args: { title: "Hino", slides: ["a", "b"] }, ...more }];
+    const clip = start([["video.show", { kind: "video", url: "keryx-media://c.mp4" }]]);
+    const s = applyBatch(applyOp, clip, show({ as: "video" }), T + 100);
+    assert.deepEqual([s.content.startedAt, s.content.moved, s.video === clip.video, slidesUnder(s)], [clip.video.shownAt, undefined, true, false]);
+    // The clock was put right since it went up: the two read the same still.
+    const moved = applyBatch(applyOp, { ...clip, video: { ...clip.video, moved: 7000 } }, show({ as: "video" }), T + 100);
+    assert.deepEqual([airedAt(moved.content), slidesUnder(moved)], [clip.video.shownAt + 7000, false]);
+    // Gone meanwhile, or no layer at all: as any item put up now.
+    for (const [on, as] of [[start([]), "video"], [clip, "x"], [clip, "constructor"], [clip, null]]) assert.equal(applyBatch(applyOp, on, show({ as }), T + 100).content.startedAt, T + 100);
+    // Only what this change puts up.
+    const on = start([["content.show", { title: "Hino", slides: ["a", "b"] }], ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T + 10]]);
+    assert.equal(applyBatch(applyOp, on, [{ op: "content.goTo", args: { index: 1 }, as: "video" }], T + 100).content.startedAt, on.content.startedAt);
 });
 
 test("`follow`: a song put back has its letra automática as it was, never what a page makes up (DEZ-008)", () => {

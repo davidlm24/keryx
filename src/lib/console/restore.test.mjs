@@ -11,7 +11,7 @@ import { fundoOps } from "./backgroundSpec.js";
 import { discussionTime } from "../activity.js";
 import { startLookup } from "./mediaEnd.js";
 import { noticeTime } from "./notice.js";
-import { movedUnder } from "./airActions.js";
+import { coveredStep } from "./airActions.js";
 import { playerLayer } from "./player.js";
 import { coverOf } from "../network/remoteView.js";
 import { videoOnAir } from "../layouts.js";
@@ -252,9 +252,9 @@ test("Desfazer keeps which layer went up first: a clip sent apart still covers t
         const ended = applyOp(before, "clear", {}, T + 9000);
         return applyBatch(applyOp, ended, undoEndOps(before, ended.updatedAt).map(([op, args, more]) => ({ op, args, ...more })), T + 10_000);
     };
-    const says = (s) => [coverOf(s), movedUnder(s, applyOp(s, "content.next", {}, T + 11_000)), videoOnAir(s)?.url || null, playerLayer(s)];
+    const says = (s) => [coverOf(s), coveredStep(s), videoOnAir(s)?.url || null, playerLayer(s)];
     const sent = (...sends) => sends.reduce((s, ops, i) => applyBatch(applyOp, s, ops.map(([op, args]) => ({ op, args })), T + i * 1000), emptyState(T));
-    const under = "O slide mudou por baixo: o vídeo está por cima.";
+    const under = "O vídeo está por cima. Tire o vídeo para passar os slides.";
     for (const [name, before, expected] of [
         ["the clip over the verse", sent([verse], [clip]), ["Vídeo", under, "https://youtu.be/x", "video"]],
         ["the verse under a clip already there", sent([clip], [verse]), ["Vídeo", under, null, "video"]],

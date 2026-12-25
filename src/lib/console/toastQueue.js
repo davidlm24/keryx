@@ -20,10 +20,20 @@ export const IMPORTANT_MS = 6000;
 // wave plays then, again if it already played out unseen.
 export const waitsToBeSeen = (toast) => Boolean(toast?.important);
 // How long the wave runs: three rings of 9 × --dur-fold (180 ms), the
-// second 2 × --dur-fold behind (bundle.css, kx-toast-wave).
+// second 2 × --dur-fold behind (bundle.css, kx-toast-wave; the bar's is
+// tb-notice-wave in console.css).
 export const WAVE_MS = 3 * 9 * 180 + 2 * 180;
 // At that first sign: a wave that never played, or played out, plays again.
 export const replaysWave = (playedAt, now) => !playedAt || now - playedAt >= WAVE_MS;
+// Where a toast shows (owner 2026-12-22, mark 37 = A): an important one in the
+// top bar, over the search, for just below it covered the top of the
+// Programa; the others where they were. `barFree`: nothing covers the bar
+// (THE window, a question, the background library), so its Ver can be reached.
+export const toastPlace = (toast, barFree) => (toast?.important && barFree ? "bar" : "float");
+// In the bar the louvor gives way first, with its "…"; where to look (the
+// Painel in the tray, usePedidos) after it. One line: a name typed with a line
+// break in it is not two.  -> [head, tail]
+export const noticeParts = (text) => { const t = String(text).replace(/\s+/g, " "); const at = t.lastIndexOf(" · veja em "); return at > 0 ? [t.slice(0, at), t.slice(at)] : [t, ""]; };
 // Plain toasts waiting behind an action: the last few, the oldest dropped.
 export const TOAST_QUEUE = 3;
 

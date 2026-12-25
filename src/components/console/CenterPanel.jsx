@@ -1,12 +1,12 @@
 import React, { useMemo, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
-import { Monitor, Panel } from "./kx";
+import { Monitor, Panel, PanelGuard } from "./kx";
 import PlayerBar from "./PlayerBar";
 import MultiView from "./MultiView";
 import { previewDoc } from "@/lib/console/previewDoc";
 import { getDragStage, getDragStages, clearDragStage } from "@/lib/console/dragStage";
-import { captionParts, pillState } from "@/lib/console/caption";
+import { captionParts, pillState, TEXT_HIDDEN } from "@/lib/console/caption";
 import { sequenceNow } from "@/lib/console/noticeList";
 import { OUTPUT_VIEWS, nextItems, hasItems, previewSession } from "@/lib/network/views";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
@@ -68,9 +68,15 @@ const wordBtn = ({ className = "", ...props }, icon, word) => <button type="butt
 // the item under it), the title — only when the player does
 // not name it already (owner's pick A, Rodada F1: a video or a sound playing
 // there has its name in the player; `airInPlayer`) —, the slide (2/6), on
-// how many screens and the live actions. The menu holds the history,
-// Camadas, and the screen actions that do not fit on a narrow monitor.
-export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multiviewOn, onMultiview, onMore, onEnd }) {
+// how many screens (`where`: outputHealth's onAir), then Voltar ao anterior,
+// the Camadas drawer (`camadas`, only while Camadas is in the tray),
+// Multiview and the screen actions (owner's pick B: Tela preta, Logo,
+// Limpar, Encerrar left the top bar for here; and again on 2026-12-22, mark
+// 8 = A). On a small screen it folds once (container queries on the screen,
+// console.css): first "2 telas" goes, then every button but Multiview goes
+// into a "…" that opens the Programa's menu (`onMore`, the same as its right
+// click), never beside the buttons it holds.
+export function ProgramaPill({ c, projectorDown, where, alertLeft = "", camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
@@ -81,7 +87,7 @@ export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multivie
     const seq = sequenceNow(cur);
     const seqBtn = (d, icon, name) => btn({ className: "pp-step", "aria-label": name, "aria-disabled": locked || undefined, title: locked ? LOCKED_SAY : name, onClick: () => { if (!locked) c.liveOps(seq.step(d)).catch(() => {}); } }, icon);
     return (
-        <div className={`prog-pill kx-pill is-${st.state}`} role="group" aria-label="Programa">
+        <div className={`prog-pill kx-pill is-${st.state}${st.word === TEXT_HIDDEN ? " is-hid" : ""}`} role="group" aria-label="Programa">
             <span className={`kx-prog-cap prog-cap is-${st.state}`} aria-label={`Programa · ${st.said}`}>
                 {/* Nothing on air: the word is the caption (the smoke reads it as one). */}
                 <span className={`pp-word is-${st.state}${st.idle ? " kx-mon-t" : ""}`}>{st.word}</span>
@@ -96,6 +102,11 @@ export function ProgramaPill({ c, projectorDown, where, alertLeft = "", multivie
                 screens that leave it out by their rule (`alertLeft`). */}
             {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}”${alertCovered(cur) ? ` · aparece ${alertCovered(cur).when}` : ""} · clique para tirar${alertLeft ? `\n${alertLeft}` : ""}`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
             {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
+            <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
+            <span className="pp-btns kx-pill-btns pp-full">
+                {btn({ className: `pp-hist ${histOpen ? "is-on" : ""}`, onClick: onHist, "aria-label": "Voltar ao anterior", "aria-expanded": histOpen, title: "Voltar ao anterior · o que esteve no ar há pouco" }, "undo")}
+                {camadas && wordBtn({ className: `pp-camadas ${camadas.open ? "is-on" : ""}`, onClick: camadas.onToggle, "aria-label": "Camadas", "aria-expanded": camadas.open, title: "Camadas: o fundo, o texto, o logo no canto e as sobreposições do que está no ar" }, "layers", "Camadas")}
+            </span>
             {btn({ className: "pp-more", onClick: onMore, "aria-label": "Mais ações do Programa", "aria-haspopup": "menu", title: "Mais ações do Programa" }, "more")}
             {btn({ className: `mx-toggle ${multiviewOn ? "is-on" : ""}`, onClick: onMultiview, "aria-label": "Multiview", "aria-pressed": multiviewOn, title: multiviewOn ? "Voltar a ver só o Programa" : "Multiview: várias saídas ao mesmo tempo, com o que está no ar" }, "grid")}
             <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
@@ -295,7 +306,7 @@ export function PreviaPanel({ c, logoUrl, items = [], onSend, onDropStage, onPre
     return (
         <Panel bare className={`prev-panel ${className}`}>
             <Monitor className={railVars ? prefClass(railPref) : ""} style={railVars || undefined} state={locked ? "rh" : prev ? "prev" : ""} noCap live={drawn ? null : railDoc} logoUrl={logoUrl} dropProps={{ ...dropProps, onContextMenu: onPrevMenu, onDoubleClick: () => { if (prev && !locked) onSend?.(); } }}>
-                {drawn && <LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed />}
+                {drawn && <PanelGuard name="a Prévia" resetOn={[drawn, layout]}><LayoutRenderer layout={layout} live={drawn} screenState={railDoc} {...designProps(railOut, pdoc, railPref, railDoc)} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} embed /></PanelGuard>}
                 {prevCap}
                 {dropOn && <div className="kx-drop-hint"><span>{dropOn > 1 ? "Só o primeiro vai para a prévia" : "Solte para preparar"}</span></div>}
                 {!prev && <div className="kx-screen-empty">Nada na prévia</div>}

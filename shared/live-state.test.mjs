@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     applyOp, emptyState, restoreState, mainLayer, livePosition, currentSlide, nextSlide, toolTime, playbackPlan, playbackGain, LiveError, OP_NAMES, WHILE_LOCKED, layerLocked, followPosition, followIndex, slideAtTime, slideProgress, FOLLOW_SOURCES,
-    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf, stageCue, isOnAir, airedAt,
+    activitySteps, revealStep, revealOf, LAYER_ORDER, layerHidden, alertLookOf, stageCue, isOnAir, airedAt, slidesUnder,
 } from "./live-state.mjs";
 
 test("stage.set / stage.clear: the Mensagem ao palco, with the screens locked too", () => {
@@ -1190,7 +1190,7 @@ test("Escola bíblica: a question under a video, a timer or an aviso is not walk
         const covered = run([content, show]);
         assert.equal(mainLayer(covered), layer);
         for (const op of ["content.next", "content.prev", "content.reveal"]) {
-            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under ${layer}`);
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /por cima/.test(e.message), `${op} under ${layer}`);
         }
         // A step made for the item before it is no step here at all: nothing
         // moves and nothing is said (`of`, DEZ-412), covered or not.
@@ -1198,10 +1198,7 @@ test("Escola bíblica: a question under a video, a timer or an aviso is not walk
         // Already revealed: the next question does not come in unseen either.
         const lit = run([content, ["content.reveal", {}], show]);
         assert.throws(() => applyOp(lit, "content.next", {}, T0 + 1), (e) => e.status === 409);
-        // A plain slide (a song's, a passage's) moves under it as always, and
-        // a click on a slide still goes there.
-        const plain = run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], show]);
-        assert.equal(applyOp(plain, "content.next", {}, T0 + 1).content.index, 1, layer);
+        // A click on a slide still goes there.
         assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1, layer);
     }
     // A clip of the video channel (a YouTube link always goes there) draws
@@ -1210,15 +1207,56 @@ test("Escola bíblica: a question under a video, a timer or an aviso is not walk
     for (const covered of [run([content, clip]), run([clip, content])]) {
         assert.equal(mainLayer(covered), "content");
         for (const op of ["content.next", "content.prev", "content.reveal"]) {
-            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /coberta/.test(e.message), `${op} under a clip`);
+            assert.throws(() => applyOp(covered, op, {}, T0 + 1), (e) => e.status === 409 && /por cima/.test(e.message), `${op} under a clip`);
         }
         assert.equal(applyOp(covered, "content.goTo", { index: 1 }, T0 + 1).content.index, 1);
         assert.equal(revealStep(applyOp(applyOp(covered, "video.clear", {}, T0 + 1), "content.next", {}, T0 + 2).content), 1, "walked again once it is gone");
     }
-    assert.equal(applyOp(run([["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }] }], clip]), "content.next", {}, T0 + 1).content.index, 1, "a song moves under it as always");
     // Tela preta and Logo only cover: the operator prepares behind them.
     const black = run([content, ["screen.set", { mode: "black" }]]);
     assert.equal(revealStep(applyOp(black, "content.next", {}, T0 + 1).content), 1);
+});
+
+// UX-012 (owner 2026-12-22, mark 32 = A): → under an aviso, a timer or a
+// video walked the song with nobody seeing it, and it came back slides ahead.
+test("the arrows never walk slides that something covers; a click on a slide and the letra automática still do", () => {
+    const song = ["content.show", { kind: "lyrics", slides: [{ text: "a" }, { text: "b" }, { text: "c" }] }];
+    const steps = (s, why) => {
+        for (const op of ["content.next", "content.prev"]) assert.throws(() => applyOp(s, op, { of: s.content.startedAt }, T0 + 9), (e) => e.status === 409 && /por cima/.test(e.message), `${op} ${why}`);
+    };
+    const over = [
+        ["media.show", { kind: "video", url: "http://x/a.mp4" }],
+        ["media.show", { kind: "image", url: "http://x/a.jpg" }],
+        ["tool.show", { mode: "timer", durationMs: 60000 }],
+        ["communication.show", { playlist: [{ type: "announcement", text: "Almoço" }] }],
+        // The video channel (a YouTube link always goes there), sent after the song…
+        ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 + 5],
+    ];
+    for (const show of over) {
+        const s = run([song, ["content.goTo", { index: 1 }], show]);
+        steps(s, show[0]);
+        assert.equal(slidesUnder(s), true, show[0]);
+        // Tela preta over both changes nothing: what is over the slides stays there.
+        steps(applyOp(s, "screen.set", { mode: "black" }, T0 + 6), `${show[0]} and Tela preta`);
+        assert.equal(applyOp(s, "content.next", { of: s.content.startedAt - 1 }, T0 + 9), s, "a step for the item before: nothing, and nothing said");
+        assert.equal(applyOp(s, "content.goTo", { index: 2 }, T0 + 9).content.index, 2, "a click on a slide");
+        assert.equal(applyOp(s, "content.goTo", { index: 2, auto: true }, T0 + 9).content.index, 2, "the letra automática");
+    }
+    // …or already there when the song came: it goes on over it.
+    steps(run([["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T0 - 5], song]), "under a clip already there");
+    // In the introduction too: → does not bring the first slide in unseen.
+    const intro = run([["content.show", { kind: "lyrics", introMode: "title", slides: [{ text: "a", start: 5 }] }], over[2]]);
+    assert.equal(intro.content.intro, true);
+    steps(intro, "in the introduction");
+    // Its own clip, sent with it, Tela preta and the Logo are no cover.
+    const own = run([["video.show", { kind: "video", url: "http://x/a.mp4" }], song]);
+    assert.equal(slidesUnder(own), false);
+    assert.equal(applyOp(own, "content.next", {}, T0 + 9).content.index, 1);
+    for (const mode of ["black", "logo"]) assert.equal(applyOp(run([song, ["screen.set", { mode }]]), "content.next", {}, T0 + 9).content.index, 1, mode);
+    // Gone, the arrows walk again.
+    const freed = applyOp(run([song, over[2]]), "tool.clear", {}, T0 + 8);
+    assert.equal(applyOp(freed, "content.next", {}, T0 + 9).content.index, 1);
+    assert.equal(slidesUnder(run([over[2]])), false, "no slides under it");
 });
 
 test("Escola bíblica: a slide's activity is revealed without changing slide; → walks it, ← hides it again", () => {

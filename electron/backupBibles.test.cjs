@@ -9,7 +9,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
 const { runBackup, prepareBackup, listBackups } = require("./backup.cjs");
-const { biblesFile, besideBackup } = require("./backupBibles.cjs");
+const { biblesFile, besideBackup, copyDay } = require("./backupBibles.cjs");
 const { writeEdition, removeEdition, installedVersions } = require("./bibleWrite.cjs");
 const { exportAll, stageImport, stageRestore, confirmPendingImport, applyPendingImport } = require("./archive.cjs");
 
@@ -108,6 +108,52 @@ test("a file of the Bíblias that cannot be written, or an edition half-way in: 
     assert.deepEqual(counts(coming.file), whole("NVI"));
     store.setMeta("bible_swaps", null);
     assert.equal(back().whole, "");
+    store.close();
+});
+
+// DEZ-441 with the Bíblias apart: a full pen drive, its copies still whole
+// from before, and one more edition to write in their file. Taken for the
+// small copy of any other day, the old ones gave no place and no backup was
+// made until somebody freed space.
+test("a full disk: the oldest copies give their place for what the day really needs, the Bíblias in it or not (DEZ-441)", async () => {
+    const { data, dir, store, back } = await church("NVI", "ARA");
+    const live = { from: path.join(data, "keryx.db"), bibles: biblesFile(dir, "pc1") };
+    const sizes = () => fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
+    const old = (n, size) => { for (let d = 1; d <= n; d++) fs.writeFileSync(path.join(dir, `keryx-2026-11-${String(d).padStart(2, "0")}-pc1.db`), Buffer.alloc(size)); };
+    const clear = () => { for (const b of listBackups(dir)) fs.rmSync(b.file); };
+    const full = () => Object.assign(new Error("database or disk is full"), { code: "ERR_SQLITE_ERROR", errcode: 13 });
+    // As copyDay on a disk of `room` bytes: no room, the error SQLite gives.
+    const disk = (room, takes) => ({ freeSpace: () => Math.max(0, room - sizes()), copyTo: (at) => { if (room - sizes() < takes) throw full(); return copyDay(at); } });
+    back();
+    const all = copyDay.takes({ ...live, bibles: "nenhum.db" });
+    const small = copyDay.takes(live);
+    assert.ok(small < all / 1.5, `${small} of ${all}`);
+
+    // Every edition is in the file: a small copy, and only a small place asked.
+    clear();
+    old(4, small);
+    const day = back(disk(sizes() + small / 2, small));
+    assert.deepEqual([day.removed, day.whole], [["keryx-2026-11-01-pc1.db"], ""]);
+
+    // One more here, and the file cannot take it yet: whole copies' place.
+    await install(store, "ARC");
+    const more = copyDay.takes(live);
+    assert.ok(more > all, "with all of them in it");
+    clear();
+    old(5, all);
+    const room = sizes() + Math.round(more * 0.7);
+    const next = back(disk(room, more));
+    assert.deepEqual([next.removed, next.whole], [["keryx-2026-11-01-pc1.db"], ""]);
+    assert.deepEqual(counts(live.bibles), whole("NVI", "ARA", "ARC"));
+
+    // Taken out here, it stays in the file: it is not discounted from what is left.
+    await removeEdition(store, "ARC");
+    await removeEdition(store, "ARA");
+    const left = copyDay.takes(live);
+    assert.ok(Math.abs(left - small) < small / 2, `${left} near ${small}`);
+    // Half-way in: whole.
+    store.setMeta("bible_swaps", { ARA: { fresh: true, old: [], books: ["João"] } });
+    assert.ok(copyDay.takes(live) > left);
     store.close();
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { keryx } from "@/api/keryxClient";
+import { useOutputPref } from "@/hooks/useOutputPref";
 import { usePrefs } from "@/hooks/useUser";
 import { screenKeyOp } from "@/lib/screenKeys";
 import { liveAction, allowsLiveActionRepeat } from "@/lib/console/liveKeys";
@@ -10,9 +11,11 @@ import { liveAction, allowsLiveActionRepeat } from "@/lib/console/liveKeys";
 // Never on a screen on the network (a TV, a tablet): those only show.
 export function useScreenKeys(live) {
     const prefs = usePrefs();
-    const state = useRef({ live, prefs });
+    // What the Projeção receives says what covers the slides (screenKeys.js).
+    const { pref } = useOutputPref(keryx.isNetworkScreen ? null : "/Projection");
+    const state = useRef({});
     const heldStepAt = useRef(-Infinity);
-    state.current = { live, prefs };
+    state.current = { live, prefs, pref };
     useEffect(() => {
         if (!keryx.isDesktop || keryx.isNetworkScreen) return undefined;
         const onKey = (e) => {
@@ -21,7 +24,7 @@ export function useScreenKeys(live) {
             const keyAt = performance.now();
             if (!allowsLiveActionRepeat(e, action, heldStepAt.current, keyAt)) return;
             if (action === "next" || action === "prev") heldStepAt.current = keyAt;
-            const call = screenKeyOp(e, state.current.live, state.current.prefs);
+            const call = screenKeyOp(e, state.current.live, state.current.prefs, state.current.pref);
             if (!call) return;
             e.preventDefault();
             keryx.live.call(...call).catch((err) => console.error("[keryx] screen key:", err));

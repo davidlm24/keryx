@@ -14,7 +14,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { unsavedQuestion } from "@/lib/console/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
-import { Panel, Btn, Seg, Empty, WinBar, useUnsaved } from "../console/kx";
+import { Panel, Btn, Seg, Empty, WinBar, useUnsaved, settleNumBox } from "../console/kx";
 import { Switch, CfgGroup } from "../console/settings/parts";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import BgChip from "../console/library/BgChip";
@@ -266,6 +266,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // Esc on the focused box only takes the focus off it (the arrows stop).
     if (escRef) escRef.current = (mode) => { if (drag.current) endDrag(true); else if (mode === "esc" && document.activeElement === boxRef.current) boxRef.current.blur(); else return leave(mode === "all"); return undefined; };
     if (leaveRef) leaveRef.current = () => leave();
+    // With the number just typed in it (settleNumBox draws again first).
+    const saveNow = useRef(null);
+    saveNow.current = save;
     const keysRef = useRef(null);
     keysRef.current = (e) => {
         if (!active) return; // another page of the window covers this one
@@ -277,7 +280,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         if (libScrim) { if (!escRef && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); libScrim.click(); } return; }
         if (document.querySelector(".console .ctx-scrim, .console .confirm-scrim")) return;
         const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft) save(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); if (draft) { settleNumBox({ keep: true }); saveNow.current(); } return; }
         // The focused box (T4 = A): ↑/↓ move the text 0,5 % (Shift 2,5 %),
         // ←/→ change its column; a run of presses is one step of Desfazer.
         if (draft && !typing && document.activeElement === boxRef.current && !drag.current && !e.ctrlKey && !e.metaKey && !e.altKey) {

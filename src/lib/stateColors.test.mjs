@@ -82,6 +82,54 @@ test("the labels and numbers on the washes pass AA", () => {
     assert.match(BUNDLE, /\.is-air > :is\(\.kx-slide-n, \.kx-verse-n\), \.kx \.is-air \.kx-slide-lab \{ color: var\(--fg-2\); \}/);
 });
 
+// A colour that lets the ground show (#rrggbbaa), laid over it.
+const over = (name, ground) => {
+    const m = TOKENS_CSS.match(new RegExp(`${name}:\\s*#([0-9a-f]{6})([0-9a-f]{2})?\\b`, "i"));
+    assert.ok(m, `tokens.css has ${name}`);
+    const a = m[2] ? parseInt(m[2], 16) / 255 : 1;
+    return hex(`#${m[1]}`).map((c, i) => c * a + ground[i] * (1 - a));
+};
+
+// The words that say the state (owner 2026-12-22, mark 5 = A): the letters
+// are the brand's dark text on the two colours the owner picked; in white
+// they were 3.2:1 on the green and 2.2:1 on the gold.
+test("the No ar and Prévia tags and the number on both are dark letters that pass AA", () => {
+    const ink = token("--on-brand");
+    for (const state of ["--air", "--prev"]) {
+        const r = contrast(ink, token(state));
+        assert.ok(r >= 4.5, `on-brand on ${state}: ${r.toFixed(2)}:1`);
+    }
+    const rule = (sel) => BUNDLE.split("\n").find((l) => l.startsWith(`${sel} {`)) || "";
+    assert.match(rule(".kx .kx-state"), /[; ]color: var\(--on-brand\);/);
+    assert.match(rule(".kx .is-air.is-prev > .kx-slide-n, .kx .is-air.is-prev > .kx-verse-n"), /[; ]color: var\(--on-brand\);/);
+    // Under Tela preta or the Logo the tag is grey, its letters light.
+    assert.match(rule(".kx .is-covered .kx-state.is-air"), /background: var\(--bg-4\); color: var\(--fg-1\);/);
+});
+
+// The second line and the time of a row on air, in the Prévia or marked, in
+// the console (bg-1) and inside a window (bg-2): fg-3 there was 4.0 to 4.4:1.
+test("a row's second line and time pass AA on every wash, and its warning stays orange", () => {
+    const grounds = { console: token("--bg-1"), window: token("--bg-2") };
+    for (const [where, ground] of Object.entries(grounds)) {
+        for (const wash of ["--air-tint", "--prev-tint", "--sel-bg"]) {
+            for (const ink of ["--fg-2", "--warn-fg"]) {
+                const r = contrast(token(ink), over(wash, ground));
+                assert.ok(r >= 4.5, `${ink} on ${wash}, ${where}: ${r.toFixed(2)}:1`);
+            }
+        }
+    }
+    const lifted = ".kx-row:is(.is-air, .is-prev, .is-marked) :is(.kx-row-meta, .kx-row-time) { color: var(--fg-2); }";
+    const warning = ".kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }";
+    assert.ok(BUNDLE.includes(lifted));
+    // "Arquivo não encontrado": as specific as the lift, so it comes after it.
+    assert.ok(BUNDLE.indexOf(warning) > BUNDLE.indexOf(lifted));
+    assert.ok(BUNDLE.indexOf(lifted) > BUNDLE.indexOf(".kx-row .kx-row-time {"));
+    // The narrow lists (a notebook's Setlist) say it in the same orange.
+    assert.match(read("src/components/console/console.css"), /\.kx-acts-list \.kx-row \.kx-row-meta\.kx-warn \{ color: var\(--warn-fg\); \}/);
+    // The Setlist's "parou aqui" row lifts its line too, never over a warning.
+    assert.match(read("src/components/console/console.css"), /\.rund \.kx-row\.is-last \.kx-row-meta:not\(\.kx-warn\) \{ color: var\(--fg-2\); \}/);
+});
+
 test("the washes are mixed from their state's colour and the row's ground", () => {
     assert.equal(recipe("--live-bg"), "color-mix(in srgb, var(--air) 16%, var(--bg-2))");
     assert.equal(recipe("--prev-bg"), "color-mix(in srgb, var(--prev) 34%, var(--bg-2))");
@@ -141,7 +189,8 @@ test("passive badges and bars are neutral, never the ok green (J5 = A)", () => {
 // so no list ever showed a missing file or a refused link in orange.
 test("a row's second line in kx-warn is orange, whatever the row's own rule says", () => {
     const rules = [...BUNDLE.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*\.kx-row-meta[^{}]*)\{([^}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim(), color: /(?:^|;)\s*color:\s*([^;]+)/.exec(body)?.[1].trim() })).filter((r) => r.color);
-    const classes = (sel) => (sel.match(/\.[\w-]+/g) || []).length;
+    // An :is() weighs as one of its choices.
+    const classes = (sel) => (sel.replace(/:is\(([^,)]*)[^)]*\)/g, "$1").match(/\.[\w-]+/g) || []).length;
     const warn = rules.find((r) => r.sel.endsWith(".kx-row-meta.kx-warn"));
     assert.equal(warn?.color, "var(--warn-fg)");
     for (const r of rules) if (r !== warn) assert.ok(classes(warn.sel) > classes(r.sel), r.sel);

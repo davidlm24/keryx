@@ -116,8 +116,8 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     // settings stay, hidden, while something does (backgroundUse.js, DEZ-380).
     const usesNow = async () => {
         const all = (name) => keryx.entities[name].list().catch(() => null);
-        const [themeRows, services, templates, pieces, materials, user] = await Promise.all([all("ProjectionTheme"), all("Service"), all("ServiceTemplate"), all("CommunicationVideo"), all("BibleMaterial"), keryx.auth.me().catch(() => null)]);
-        return backgroundUse({ themes: themeRows, services, templates, pieces, materials, user, lives: [keryx.live.current(), keryx.live.real?.()] });
+        const [themeRows, services, templates, pieces, materials, screens, user] = await Promise.all([all("ProjectionTheme"), all("Service"), all("ServiceTemplate"), all("CommunicationVideo"), all("BibleMaterial"), all("OutputPref"), keryx.auth.me().catch(() => null)]);
+        return backgroundUse({ themes: themeRows, services, templates, pieces, materials, screens, user, lives: [keryx.live.current(), keryx.live.real?.()] });
     };
     const HIDE = { hidden: true, favorite: false };
     const prefsLeave = async ({ drop, hide }) => {

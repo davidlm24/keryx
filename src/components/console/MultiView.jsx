@@ -1,6 +1,6 @@
 import React, { useContext, useMemo } from "react";
 import Icon from "./Icon";
-import { Seg, TrainingContext } from "./kx";
+import { PanelGuard, Seg, TrainingContext } from "./kx";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import LayoutRenderer from "@/components/screen/LayoutRenderer";
 import { PREF_OUTPUTS, prefState, prefVars, prefClass, ruleOf, ruleLabel, ruleSummary, designProps } from "@/lib/outputPrefs";
@@ -45,7 +45,7 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
         <div className={`mx-tile ${vars ? prefClass(pref) : ""}`} style={vars || undefined} data-page={page}>
             {/* Each output keeps its 16:9 inside its quadrant, black bars where the
                 quadrant is another shape (2 and 6 outputs): never cut at the sides. */}
-            <div className="mx-fit">{body}</div>
+            <div className="mx-fit"><PanelGuard name={`o quadro de ${look.name}`} resetOn={[live, pref, layout]}>{body}</PanelGuard></div>
             {left && <div className="mx-left" role="status" title={`${look.name} não recebe ${left.label} · mostra ${left.instead}`}><Icon name="warn" size={12} /><span>Não recebe {left.label} · {left.instead.replace(/^(o|a) /, "")}</span></div>}
             <div className={`mx-lbl ${status.state ? `is-${status.state}` : ""}`}>
                 <button type="button" className="mx-pick kx-t" onClick={(e) => onPick(e, index)} title="Escolher a saída deste quadro" aria-label={`Quadro ${index + 1}: ${look.name} · escolher a saída`}>
@@ -77,8 +77,10 @@ export default function MultiView({ live, now: givenNow, logoUrl, tiles, rows = 
         <div className={`kx-mon prog mx ${state ? `is-${state}` : ""} ${className}`} {...dropProps}>
             <div className={`kx-mon-screen mx-grid is-n${tiles.length}`} role="group" aria-label="Multiview: as saídas com o que está no ar">
                 {tiles.map((page, i) => (
-                    <Tile key={page} page={page} index={i} live={live} now={now} logoUrl={logoUrl} items={items} motion={!still && i === moving}
-                        look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} status={tileStatus(page, rows, training)} onPick={onPick} onRule={onRule} church={church} />
+                    <PanelGuard key={page} name={`o quadro de ${page}`} resetOn={[live]} frame={(body) => <div className="mx-tile" data-page={page}>{body}</div>}>
+                        <Tile page={page} index={i} live={live} now={now} logoUrl={logoUrl} items={items} motion={!still && i === moving}
+                            look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} status={tileStatus(page, rows, training)} onPick={onPick} onRule={onRule} church={church} />
+                    </PanelGuard>
                 ))}
                 {/* Quantas telas (P4 = A): inside the screen, its top-right corner
                     (a tile's "Não recebe" warning is top-left), shown while the

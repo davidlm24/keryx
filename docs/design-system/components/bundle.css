@@ -211,14 +211,18 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 .kx-row .kx-row-title { font-size: var(--fs-content); line-height: 18px; color: var(--fg-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kx-row.is-air .kx-row-title { color: var(--air-fg); } .kx-row.is-prev .kx-row-title { color: var(--prev-fg); }
 .kx-row .kx-row-meta { font-size: var(--fs-meta); line-height: 14px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* What is wrong with the row's item, written on it (owner 2026-12-22, mark 33): the rule above beat .kx-warn alone. */
-.kx .kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }
 .kx-row.kx-row-1 .kx-row-main { padding: 0; } .kx-row.kx-row-1 .kx-row-title { font-size: var(--fs-ui); line-height: 16px; }
 .kx-row .kx-row-time { font-size: var(--fs-meta); color: var(--fg-3); flex: none; min-width: 36px; text-align: right; }
+/* On a wash (on air, Prévia, marked) fg-3 is under AA: the second line and the time take fg-2. What is wrong
+   ("arquivo não encontrado") is orange on any row (owner 2026-12-22, marks 5 and 33): .kx-warn alone lost to the
+   line's own grey, so this one outweighs every rule of it (stateColors.test). */
+.kx-row:is(.is-air, .is-prev, .is-marked) :is(.kx-row-meta, .kx-row-time) { color: var(--fg-2); }
+.kx .kx-row .kx-row-meta.kx-warn { color: var(--warn-fg); }
 .kx-row .kx-row-acts { display: none; gap: 2px; flex: none; }
-/* State tag (vistoria 2026-12-07, V1 = A): "No ar" / "Prévia" as a word at the end of a row or a slide, in the
-   state's own colour; the hover actions take its place. Under a covered air (Tela preta, Logo) it goes grey. */
-.kx .kx-state { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--on-state); }
+/* State tag (vistoria 2026-12-07, V1 = A): "No ar" / "Prévia" as a word at the end of a row or a slide, dark
+   letters on the state's own colour (on-brand: 5.6:1 and 8.1:1; white was 3.2 and 2.2; owner 2026-12-22, mark
+   5 = A); the hover actions take its place. Under a covered air (Tela preta, Logo) it goes grey. */
+.kx .kx-state { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--on-brand); }
 .kx .kx-state.is-air { background: var(--live); }
 .kx .kx-state.is-prev { background: var(--prev); }
 .kx .is-covered .kx-state.is-air { background: var(--bg-4); color: var(--fg-1); }
@@ -550,7 +554,7 @@ textarea.kx-input { height: auto; padding: 6px var(--space-2); line-height: 18px
 .kx .kx-slide.is-air, .kx .kx-verse.is-air, .kx .onair-card.is-air { background: var(--live-bg); box-shadow: var(--live-ring); }
 .kx .is-air > :is(.kx-slide-n, .kx-verse-n), .kx .is-air .kx-slide-lab { color: var(--fg-2); }
 .kx .kx-slide.is-air.is-prev, .kx .kx-verse.is-air.is-prev, .kx .onair-card.is-air.is-prev { background: var(--prev-bg); box-shadow: var(--live-ring); }
-.kx .is-air.is-prev > .kx-slide-n, .kx .is-air.is-prev > .kx-verse-n { align-self: start; height: 16px; line-height: 16px; border-radius: 4px; background: var(--live); color: var(--on-state); text-align: center; font-weight: 500; }
+.kx .is-air.is-prev > .kx-slide-n, .kx .is-air.is-prev > .kx-verse-n { align-self: start; height: 16px; line-height: 16px; border-radius: 4px; background: var(--live); color: var(--on-brand); text-align: center; font-weight: 500; }
 
 /* ---- Layer row (Camadas) ---- */
 .kx-layer { display: grid; grid-template-columns: 16px 20px 20px 1fr; gap: var(--space-1); align-items: center; padding: 0 var(--space-3) 0 var(--space-2); text-align: left; color: var(--fg-1); }

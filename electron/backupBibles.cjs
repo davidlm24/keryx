@@ -121,7 +121,29 @@ function copier({ DatabaseSync, fs, path, pathToFileURL }) {
         }
     }
 
-    return function copy({ from, to, bibles }) {
+    // How much room the day's copy needs: the database in use, without the
+    // verses when the file of the Bíblias has every edition of now; whole when
+    // it does not (that file, or the copy itself, has to be written with them).
+    // The file also keeps the ones taken out of KERYX: only the share that is
+    // still here comes off.
+    function takes({ from, bibles }) {
+        const live = new DatabaseSync(from, { readOnly: true });
+        try {
+            const pragma = (name) => Object.values(live.prepare(`PRAGMA ${name}`).get())[0];
+            const used = (pragma("page_count") - pragma("freelist_count")) * pragma("page_size");
+            const held = heldIn(bibles);
+            let editions = null;
+            try { editions = editionsOf(live, "main"); } catch { /* one half-way in: the copy is whole */ }
+            if (!editions || !holds(held, editions)) return used;
+            const verses = (list) => Object.values(list).reduce((n, of) => n + (parseInt(of, 10) || 0), 0);
+            const share = verses(held) ? verses(editions) / verses(held) : 0;
+            return Math.max(used - fs.statSync(bibles).size * share, 0);
+        } finally {
+            live.close();
+        }
+    }
+
+    function copy({ from, to, bibles }) {
         try {
             const live = new DatabaseSync(from, { readOnly: true });
             let editions;
@@ -136,7 +158,8 @@ function copier({ DatabaseSync, fs, path, pathToFileURL }) {
             try { live.prepare("VACUUM INTO ?").run(to); } finally { live.close(); }
             return err.message;
         }
-    };
+    }
+    return Object.assign(copy, { takes });
 }
 
 const copyDay = copier({ DatabaseSync, fs, path, pathToFileURL });
@@ -204,4 +227,9 @@ function fillBibles({ staged, live = null, files = [] }) {
     }
 }
 
-module.exports = { biblesFile, besideBackup, copyDay, fillBibles, COPY };
+// What a restore says of the ones that did not come, or "".
+const lostWords = (list) => (list.length
+    ? `${list.length} ${list.length === 1 ? "Bíblia não está" : "Bíblias não estão"} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblia e músicas.`
+    : "");
+
+module.exports = { biblesFile, besideBackup, copyDay, fillBibles, lostWords, COPY };

@@ -13,6 +13,7 @@ const NEVER_SENDS = [
     ["components/console/kx.jsx", "onResetSize"], // the window's bar: its size
     ["components/console/kx.jsx", "onDoubleClick"], // Row: what its list gave
     ["components/console/kx.jsx", "onReset?.()"], // a splitter
+    ["components/console/kx.jsx", "e.stopPropagation()"], // Tentar de novo, over the Prévia's screen
     ["components/console/CenterPanel.jsx", "e.stopPropagation()"], // the pill over the Prévia
     ["components/console/CenterPanel.jsx", "onSend"], // the Prévia's own screen, not a row
     ["components/console/Rundown.jsx", "e.stopPropagation()"], // Cancelar, over its row

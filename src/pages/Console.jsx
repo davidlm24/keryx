@@ -33,7 +33,7 @@ import { serviceTheme } from "@/lib/console/serviceLook";
 import { themeInUseSeed, defaultTheme, themeName } from "@/lib/console/themes";
 import { hiddenList, hiddenMap } from "@/lib/prefs/schema";
 import { chooseDestination } from "@/lib/console/placement";
-import { useConsole } from "@/components/console/useConsole";
+import { useConsole, LOCKED_SAY } from "@/components/console/useConsole";
 import { useRemote } from "@/components/console/useRemote";
 import { useMediaEnds } from "@/components/console/useMediaEnds";
 import { useRealAir } from "@/components/console/useRealAir";
@@ -43,8 +43,9 @@ import { useLibrary, useCultoLooks, useRundown, useOutputs, useShowForecast, use
 import { useActiveService, useActiveServiceNews } from "@/components/console/useActiveService";
 import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSetlist";
 import { createSetlistJoiner } from "@/lib/console/joinSetlists";
-import { Panel, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
+import { Panel, PanelGuard, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
 import { airAnnouncement } from "@/lib/console/caption";
+import { toastPlace } from "@/lib/console/toastQueue";
 import TopBar from "@/components/console/TopBar";
 import { MenuBarPop, MenusPop } from "@/components/console/MenuBar";
 import { buildMenus, songInHand } from "@/lib/console/menuBar";
@@ -84,7 +85,7 @@ import VerifyView from "@/components/console/VerifyView";
 import LyricsSearch from "@/components/console/LyricsSearch";
 import { winPage } from "@/components/console/WinPages";
 import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
-import { airDoes } from "@/lib/console/airActions";
+import { airDoes, passageSeen } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { airedAt } from "@shared/live-state.mjs";
@@ -140,7 +141,8 @@ import { addPreset, updatePreset, removePreset, presetOf, presetChanged, presets
 import { deleteQuestion } from "@/components/console/ConfirmDialog";
 import Toast from "@/components/console/Toast";
 import { useDialogFocus, useWinPageFocus } from "@/components/console/useDialogFocus";
-import { liveAction, bibleKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
+import { backStage } from "@/lib/console/airBack";
+import { liveAction, bibleKey, slideKey, envKey, escapeTarget, overConsole, liveKeyPasses, escEndsAir, keyHint, allowsLiveActionRepeat, escKey } from "@/lib/console/keys";
 // Something the audience sees or hears, or a cover over it (what Encerrar would take off).
 const airNowAny = (live) => Boolean(live && (live.content || live.media || live.video || live.audio || live.tool || live.communication || live.screen !== "show"));
 import { focusKind } from "@/lib/console/liveKeys";
@@ -744,7 +746,8 @@ export default function Console() {
     // skipped: never prepared, never next (neighbours; the phone's "Próximo" too).
     const playable = useMemo(() => playableItems(items), [items]);
     const nextItem = stepNb.next;
-    const setPlan = useMemo(() => plan(service, items), [service, items]);
+    const showForecast = useShowForecast();
+    const setPlan = useMemo(() => plan(service, items, showForecast), [service, items, showForecast]);
 
     // A rundown item as a stage: the row it points at, with the item's id in ref.
     // The library's rows, decorated with missing/syncing, so a Setlist item
@@ -874,6 +877,14 @@ export default function Console() {
         const asked = c.ask();
         try { await sendStage(await buildStage(item, index), { asked }); } catch (err) { c.say(err?.message || "Não foi possível abrir o item."); }
     }, [buildStage, c, sendStage]);
+
+    // Voltar ao anterior's first row: back on air at once (airBack.js).
+    const goBack = async (row) => {
+        const stage = backStage(row, c.live, data, keryx.live.now());
+        if (stage) { sendStage(stage); return; }
+        if (c.locked) { c.say(LOCKED_SAY); return; }
+        try { await c.liveOps(row.ops); } catch { /* liveOps said why */ }
+    };
 
     // The Setlist's footer (Rodada Q, Q1): Item anterior / Próximo item send
     // as the autoplay does, the operator's Prévia untouched.
@@ -1084,8 +1095,7 @@ export default function Console() {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
             // What is on air by now: reading it may have taken seconds.
-            const air = c.inHand().live?.content;
-            const onAir = air?.kind === "bible" ? air : null;
+            const onAir = passageSeen(c.inHand().live, c.projPref);
             const look = lookDefaults(prefs).bible;
             const st = stageFromVerses({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, onAir, pair, look, fit: c.fitFor("bible", pair ? look.pair || "side" : null) });
             if (!st) c.say(`${formatReference(ref)} não existe na ${version}.`);
@@ -1229,6 +1239,11 @@ export default function Console() {
                 if (ref?.jump) { e.preventDefault(); setQuick(ref.jump); }
                 if (ref) return;
             }
+            // Ctrl+B: the Bíblia and back, with nothing open over the console.
+            if (envKey(e) && !e.repeat && liveKeyPasses("env", { ...over, window: winOpen })) { e.preventDefault(); setEnv((v) => (v === "biblia" ? "culto" : "biblia")); return; }
+            // 1–9 and R: the song on air, never in the Bíblia (bibleKey above).
+            const jump = env === "biblia" ? null : slideKey(e, letters);
+            if (jump && !e.repeat && liveKeyPasses("slide", { ...over, window: winOpen && winTop?.page !== "school" })) c.jumpTo(jump);
             const action = liveAction(e, letters);
             if (!action) return;
             const keyAt = performance.now();
@@ -1310,7 +1325,7 @@ export default function Console() {
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [c, ctxMenu, open, drawer, editing, sendStage, env, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
+    }, [c, ctxMenu, open, drawer, editing, sendStage, env, setEnv, quick, playerPick, selectSlide, winOpen, winTop, winEsc, libReq, closeLibrary, confirmReq, answerConfirm, reporting, importReq, closeImport, pkg, letters, escMode, autoplay, bibleAsk, ask, readyByItself]);
     useEffect(() => { if (winOpen) setEditing(false); }, [winOpen]);
 
     // A mouse click must not leave focus on the control it hit: the live keys
@@ -1710,6 +1725,8 @@ export default function Console() {
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
         <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
+            camadas={camadasOn ? null : { open: drawer, onToggle: () => setDrawer((d) => !d) }}
+            histOpen={open === "hist"} onHist={() => setOpen(open === "hist" ? null : "hist")}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
     );
     const livePanel = (
@@ -1738,15 +1755,16 @@ export default function Console() {
         lib: libraryPanel, slides: slidesPanel, programa: livePanel, previa: previaPanel, abas: tabsPanel, setlist: setlistPanel, camadas: camadasPanel, temas: temasPanel, onair: onAirPanel,
         player: <Panel title="Player" className="player-panel">{playerSlot}</Panel>,
     };
+    // What the modules draw: a change of it draws again one that failed (Dock.jsx).
+    const drawnFrom = [c.live, c.prev, data.songs, data.media, data.pieces, data.themes, items, service, messages];
     const renderModule = (id, fold) => (modulePanels[id] ? React.cloneElement(modulePanels[id], { key: id, fold }) : null);
 
     // The service clock in the top bar, and how late the item on air runs, at
     // the time the bar's own clock gives (TopBar's Clocks ticks, never the
     // console).
     const playAirIdx = playable.findIndex((i) => i.id === airItemId);
-    const svcTimes = service ? plannedTimes(service, playable) : null;
+    const svcTimes = service ? plannedTimes(service, playable, showForecast) : null;
     const svcStart = playAirIdx >= 0 ? log[airItemId]?.start : null;
-    const showForecast = useShowForecast();
     // Pronto para o culto (owner 2026-11-30, quadro 2 = C; readiness.js): the
     // list under the service clock that checks itself; it opens by itself
     // once, from 30 min before the culto's time, when something needs fixing.
@@ -1833,7 +1851,7 @@ export default function Console() {
             endService: () => active.endService(view.active ? service : null),
             planner: (id) => openPlanner(id),
             settings: (section) => openSettings(section),
-            exportPdf: () => { if (service) exportServiceToPdf(view.active ? service : { ...service, date: consoleSetlistRow().date }, items, church).then(() => c.say("PDF gerado.")).catch((err) => c.say(err?.message || "Não foi possível gerar o PDF.")); },
+            exportPdf: () => { if (service) exportServiceToPdf(view.active ? service : { ...service, date: consoleSetlistRow().date }, items, church, showForecast).then(() => c.say("PDF gerado.")).catch((err) => c.say(err?.message || "Não foi possível gerar o PDF.")); },
             newSong: () => openSong("new"),
             lyricsSearch: () => setOpen("lyrics"),
             importFiles: () => filesRef.current?.click(),
@@ -2056,6 +2074,11 @@ export default function Console() {
     const tellPages = () => relaySend("console", "pages.progress", { pages: pagesProgressAll() });
     useEffect(() => subscribePagesProgress(() => relaySend("console", "pages.progress", { pages: pagesProgressAll() })), []);
 
+    // THE window, a question or a dialog of its own dims the top bar: a new
+    // pedido then floats over it, as before, so its Ver works (toastPlace). A
+    // popover's scrim (`open`, the search's included) goes under the notice.
+    const barCovered = winOpen || Boolean(confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk);
+    const toastAt = toastPlace({ important: c.toastImportant }, !barCovered && (Boolean(open) || !openLayers.any()));
     return (
         <ContextMenuProvider value={openMenu}>
         <LibraryContext.Provider value={pickFromLibrary}>
@@ -2067,7 +2090,7 @@ export default function Console() {
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
             <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
-                menuKeysOff={winOpen || Boolean(ctxMenu || confirmReq || ask || reporting || importReq || pkg.open || libReq || bibleAsk)}
+                menuKeysOff={barCovered || Boolean(ctxMenu)} notice={<Toast c={c} bar mine={toastAt === "bar"} />}
                 // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
                 alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked, sound: soundStopped })} openMenu={openMenu}
                 onAlert={(act) => {
@@ -2084,7 +2107,7 @@ export default function Console() {
                 <div className="kx-banner is-warn train-banner" role="status">
                     <Icon name="play" className="kx-banner-i" />
                     <b className="train-tag">TREINO</b>
-                    <span className="kx-sub">Envios locais · telas e celulares preservados</span>
+                    <span className="kx-sub">as telas da igreja e os celulares não recebem nada</span>
                     {window.keryxDesktop && <SimulateMenu small onPick={openSimulation} />}
                     <span className="kx-spacer" />
                     <button type="button" className="kx-btn kx-banner-main kx-t" onClick={c.stopTraining}>Sair do treino</button>
@@ -2120,12 +2143,12 @@ export default function Console() {
             )}
             {/* Behind THE window nothing takes the focus (C-12); its keys still listen on window. */}
             <main className="main" ref={mainRef} inert={winOpen ? "" : undefined}>
-                {env === "biblia" && <BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} media={data.media} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
+                {env === "biblia" && <PanelGuard name="a Bíblia" resetOn={drawnFrom} frame={(body) => <Panel title="Bíblia" style={{ flex: 1 }}>{body}</Panel>}><BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} media={data.media} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
-                    dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit }} />}
+                    dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit, resetOn: drawnFrom }} /></PanelGuard>}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} dockOpts={dockOpts} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
-                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} />}
+                    onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} resetOn={drawnFrom} />}
             </main>
 
             {/* THE window (Rodada C): one dialog, its pages stacked by
@@ -2190,7 +2213,7 @@ export default function Console() {
             <TabsMenu open={open} list={tabLists[open?.slice(5)]} onToggle={toggleTabIn} onRestore={(row) => setTabList(row, DEFAULT_TABS[row])} onClose={() => setOpen(null)}
                 songLine={songLine} onSongLine={(k, v) => setLayout({ ...layout, [SONG_LINE_KEYS[k]]: v })}
                 group={canGroup(libTabNow) ? layout.libGroup?.[libTabNow] === true : null} onGroup={(on) => setLibGroup(libTabNow, on)} />
-            <History open={open} setOpen={setOpen} history={c.live?.history || []} media={data.media} onPick={(s) => c.setPrev(s)} anchor={histAnchor} />
+            <History open={open} setOpen={setOpen} live={c.live} media={data.media} onPick={(s) => c.setPrev(s)} onBack={goBack} anchor={histAnchor} />
             <EndDialog open={open} setOpen={setOpen} onEnd={c.end} />
             <PromptDialog ask={ask} onAnswer={answerAsk} />
             {exportVideo.dialog}
@@ -2211,7 +2234,7 @@ export default function Console() {
                 return (
                 <div className={`drawer ${right ? "is-right" : ""}`} style={{ width: Math.max(240, Math.min(360, right ? roomR : roomL)) }}>
                     <Panel title="Camadas" actions={<><IconBtn name="plus" title="Adicionar: sobreposição de texto, logo no canto" small onClick={camadasMenu} /><IconBtn name="x" title="Fechar · Esc" small onClick={() => setDrawer(false)} /></>}>
-                        {layers}
+                        <PanelGuard name="o painel Camadas" resetOn={drawnFrom}>{layers}</PanelGuard>
                     </Panel>
                 </div>
                 );
@@ -2222,7 +2245,7 @@ export default function Console() {
             )}
             {/* Files dragged from Windows only enter the Mídia (owner 2026-12-19, D1 = A). */}
             <FileDrop media={data.media} confirm={askConfirm} say={c.say} />
-            <Toast c={c} />
+            <Toast c={c} mine={toastAt === "float"} />
             {liveRegion}
             <ContextMenuLayer menu={ctxMenu} onClose={closeMenu} />
         </div>

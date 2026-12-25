@@ -56,7 +56,18 @@ const storagePath = (p) => String(p || "").split("/").map(enc).join("/");
 const withoutFile = (rows) => (Array.isArray(rows) ? rows : [])
     .filter((r) => r && r.external_id && r.gerar_file && r.status !== "done" && !CLOSED.includes(r.gerar_status)).map((r) => String(r.external_id));
 
-function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, fetchImpl = globalThis.fetch, log = console.warn, now: clock = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
+// Whether a file of a pedido (its ServiceMessage row) is in the Mídia already:
+// `rows`, the Media rows with its title (titleOf). By its name, its kind and
+// where it came from, as the console wrote them (gerarImport.js gerarMediaRow);
+// one the operator renamed is not known.
+const extOf = (name) => path.extname(String(name || "")).toLowerCase();
+const titleOf = (name) => String(name || "").replace(/\.[^.]+$/, "").slice(0, 180) || "Arquivo do GERAR";
+function cameBefore(name, rows, pedido = null) {
+    const from = ["Do GERAR", String(pedido?.sender || "").trim()].filter(Boolean).join(" · pedido de ");
+    return (Array.isArray(rows) ? rows : []).some((r) => r && r.title === titleOf(name) && extOf(r.file_url) === extOf(name) && String(r.description || "").startsWith(from));
+}
+
+function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir, failedBefore = null, hasFile = () => false, fetchImpl = globalThis.fetch, log = console.warn, now: clock = () => Date.now(), timers = { setTimeout, clearTimeout } }) {
     let running = null;
     let asked = false;
     let tried = new Set(); // the requests this run already went over
@@ -275,16 +286,22 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
         },
         // Tentar de novo on a card that says "arquivo não veio": what was given
         // up on of that request is asked for again, five tries as the first
-        // time. Which ones, this computer remembers since 0.2.40; of before, it
-        // is every attachment of the request. -> "coming" (the pass goes on by
+        // time. Which ones, this computer remembers since 0.2.40; of before, of
+        // another computer's request or after Desconectar, it is every
+        // attachment that is not in the Mídia yet (`hasFile`: never the same
+        // file twice); all of them there, the card stops saying it did not
+        // come. -> "coming" (the pass goes on by
         // itself: run()) or "gone" (nothing of it is in the GERAR any more).
         // No answer throws, as link.rest does, and nothing changes.
         async retry(requestId) {
             const id = String(requestId || "");
             const mine = lost().filter((f) => f.requestId === id).map((f) => f.id);
-            const there = (await attachmentsOf(id)).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path) && (!mine.length || mine.includes(a.id))).map((a) => a.id);
-            if (!there.length) return "gone";
-            if (cfg().device) settings.keep(KEY, { ...cfg(), filesSeen: seen().filter((x) => !there.includes(x)), filesFailed: lost().filter((f) => !there.includes(f.id)) });
+            const all = (await attachmentsOf(id)).filter((a) => a && a.id && a.storage_path && MEDIA_EXT.test(a.file_name || a.storage_path));
+            const here = all.filter((a) => !mine.includes(a.id) && hasFile(id, a.file_name || path.basename(a.storage_path))).map((a) => a.id);
+            const there = all.map((a) => a.id).filter((x) => (mine.length ? mine.includes(x) : !here.includes(x)));
+            if (!there.length && (mine.length || !here.length)) return "gone";
+            if (cfg().device) settings.keep(KEY, { ...cfg(), filesSeen: [...seen().filter((x) => !there.includes(x) && !here.includes(x)), ...here].slice(-SEEN), filesFailed: lost().filter((f) => !there.includes(f.id)) });
+            if (!there.length) { await tell(id, ""); return "coming"; }
             queue(id);
             tried.delete(id);
             return "coming";
@@ -296,4 +313,4 @@ function createGerarFiles({ link, settings, config, deliver, importFile, tmpDir,
     };
 }
 
-module.exports = { createGerarFiles, withoutFile, MAX_BYTES, IDLE_MS, MAX_TRIES };
+module.exports = { createGerarFiles, withoutFile, cameBefore, titleOf, MAX_BYTES, IDLE_MS, MAX_TRIES };

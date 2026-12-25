@@ -289,6 +289,17 @@ function stateAfterRestore(restored, live, pc) {
     return { ...(same ? restored : { store: live.store, pairing: live.pairing }), out: live.out };
 }
 
+// The state of a database a backup took the place of as KERYX opened
+// (dataRescue.cjs), with no "Voltar todos" asked: what this computer sent after
+// that backup is only in its own objects now, so they are read once as another
+// computer's are (readOwn), but for the ones that backup already held.
+function stateAfterRescue(restored, pc) {
+    const me = String(pc).toLowerCase();
+    const s = restored && typeof restored === "object" ? restored : {};
+    const had = s.out?.pc === me ? s.out.whole : s.seen?.[me]?.done;
+    return { ...s, reread: true, seen: { ...s.seen, [me]: { done: Array.isArray(had) ? had : [], dup: {} } } };
+}
+
 // A list of files kept in the state: [{ name, size }].
 const filesIn = (v) => (Array.isArray(v) ? v.filter((m) => m && typeof m.name === "string") : []);
 
@@ -434,7 +445,8 @@ function createSyncEngine({
     // it starts over.
     function loadState(key, pairing) {
         const saved = store.getMeta(STATE_KEY);
-        const fresh = { store: key, pairing, seen: {}, part: {}, peers: {}, out: null, missing: [], uploads: [], me: null, removed: [], gc: emptyGc() };
+        const reread = saved?.reread === true;
+        const fresh = { store: key, pairing, seen: {}, part: {}, peers: {}, out: null, missing: [], uploads: [], me: null, removed: [], gc: emptyGc(), reread };
         if (!saved || saved.store !== key) return fresh;
         const gc = saved.gc && typeof saved.gc === "object" ? saved.gc : {};
         const sameCode = saved.pairing === pairing;
@@ -458,6 +470,7 @@ function createSyncEngine({
                 marks,
                 collected: Array.isArray(gc.collected) ? gc.collected : [],
             },
+            reread,
         };
     }
     const saveState = (state) => store.setMeta(STATE_KEY, state);
@@ -730,7 +743,7 @@ function createSyncEngine({
         if (noted) filesChanged(true);
         applying = true;
         try {
-            const r = store.applyRemote(entries);
+            const r = store.applyRemote(entries, { own: state.reread });
             totals.applied += r.applied;
             totals.skipped += r.skipped;
             totals.failed += r.failed;
@@ -847,6 +860,27 @@ function createSyncEngine({
         return true;
     }
 
+    // After a rescue (stateAfterRescue): this computer's own objects, until
+    // each was read to its end (one cut short never will be). What was edited
+    // here since is newer, and stays.
+    async function readOwn(shared, media, state, objs, totals) {
+        const count = new Map();
+        for (const o of objs) count.set(o.name, (count.get(o.name) || 0) + 1);
+        let left = 0;
+        for (const o of [...objs].sort((a, b) => parseChanges(a.name).seq - parseChanges(b.name).seq)) {
+            if (!(await readObject(shared, media, state, o, pc, count.get(o.name) === 1, totals))) continue;
+            const { seq, hi } = parseChanges(o.name);
+            const seen = seenOf(state, pc);
+            if (!state.part[o.id] && !seen.dup[o.id] && !rangeWithin([seq, hi], seen.done)) left += 1;
+        }
+        if (left) return;
+        state.reread = false;
+        delete state.seen[pc];
+        delete state.peers[pc];
+        for (const [id, p] of Object.entries(state.part)) if (p.pc === pc) delete state.part[id];
+        saveState(state);
+    }
+
     async function readIn(shared, media, state) {
         const totals = { applied: 0, skipped: 0, failed: 0, bad: 0, rejected: 0 };
         const out = new Map(state.removed.map((r) => [r.pc, r]));
@@ -858,6 +892,7 @@ function createSyncEngine({
         const states = byPc(await shared.list("state/"));
         const pcs = new Set([...changes.keys(), ...who.keys(), ...states.keys()]);
         const computers = [];
+        if (state.reread) await readOwn(shared, media, state, changes.get(pc) || [], totals);
         for (const from of pcs) {
             if (from === pc) continue;
             const seen = { pc: from, name: null, version: null, bibles: [], seen: null, signed: null, files: 0, lastChange: 0 };
@@ -1599,4 +1634,4 @@ function createSyncEngine({
     return { pass, poke, start, stop, status: view, missing, arriving: coming };
 }
 
-module.exports = { createSyncEngine, mediaRefs, coalesce, addRange, inRanges, endLine, stateAfterRestore, STATE_KEY };
+module.exports = { createSyncEngine, mediaRefs, coalesce, addRange, inRanges, endLine, stateAfterRestore, stateAfterRescue, STATE_KEY };

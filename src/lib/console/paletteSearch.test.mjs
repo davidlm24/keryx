@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { score, ranked, markParts, paletteGroups, sectionOrder, nextScope, stepIndex, recentEntries, agoWords, nextEntries, commandRows, SCOPE_LIMIT, ALL_LIMIT, SONGS_LIMIT } from "./paletteSearch.js";
+import { score, ranked, markParts, paletteGroups, sectionOrder, referenceRows, referenceFirst, nextScope, stepIndex, recentEntries, agoWords, nextEntries, commandRows, SCOPE_LIMIT, ALL_LIMIT, SONGS_LIMIT } from "./paletteSearch.js";
 
 test("matching ignores case and accents", () => {
     assert.ok(score("graca", "Canção de exemplo · Graça") > 0);
@@ -46,6 +46,36 @@ test("a reference puts the Bíblia first; the commands are always last", () => {
     assert.equal(sectionOrder()[0], "setlist");
     assert.equal(sectionOrder().at(-1), "commands");
     assert.equal(sectionOrder({ bibleFirst: true }).at(-1), "commands");
+});
+
+// UX-013 (owner 2026-12-22, mark 15 = A): "sl 23 1" went to the Prévia and
+// "sl 23" took the operator to the Bíblia.
+test("a reference typed in the Console is prepared there, a chapter alone too, from its first verse", () => {
+    const psalm = { book: "Salmos", chapter: 23 };
+    const [row, open, ...rest] = referenceRows(psalm, "Salmos 23");
+    assert.deepEqual(rest, []);
+    assert.deepEqual([row.title, row.meta], ["Salmos 23", "Enter põe na prévia · Ctrl+Enter envia"]);
+    assert.deepEqual([row.here, row.ref], [true, { book: "Salmos", chapter: 23, verseStart: 1, verseEnd: 1 }]);
+    assert.equal(row.add, false, "never the whole chapter in the Setlist");
+    assert.deepEqual([open.title, open.here, open.ref], ["Abrir Salmos 23 na Bíblia", false, psalm], "the Bíblia opens on the chapter, no verse chosen");
+    const verse = { book: "João", chapter: 3, verseStart: 16, verseEnd: 16 };
+    const [v, o] = referenceRows(verse, "João 3:16");
+    assert.deepEqual([v.here, v.ref, v.add, o.title], [true, verse, true, "Abrir João 3:16 na Bíblia"]);
+    assert.match(v.meta, /parado neste versículo/);
+    // In the Bíblia it opens there, as always: one row.
+    for (const ref of [psalm, verse]) {
+        const list = referenceRows(ref, "x", { inBible: true });
+        assert.deepEqual(list.map((r) => [r.here, r.ref, r.add]), [[false, ref, false]]);
+    }
+});
+
+test("a reference goes first; a chapter alone gives way to a song of that name", () => {
+    const psalm = { book: "Salmos", chapter: 91 };
+    assert.equal(referenceFirst(null, "graça", "Graça"), false);
+    assert.equal(referenceFirst(psalm, "sl 91", undefined), true);
+    assert.equal(referenceFirst(psalm, "sl 91", "Hino 91"), true);
+    assert.equal(referenceFirst(psalm, " salmo 91", "Salmo 91"), false, "the song, as before");
+    assert.equal(referenceFirst({ ...psalm, verseStart: 1 }, "salmo 91 1", "Salmo 91 1ª versão"), true, "a verse is no title");
 });
 
 test("Tab goes to the next kind with results, round; Shift+Tab back", () => {

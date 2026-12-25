@@ -5,6 +5,7 @@ import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
 import { createAsks } from "./sendChain.js";
 import { rememberPlace, withPlace } from "./setlistPlace.js";
+import { normalizePref } from "../outputPrefs.js";
 
 const M = PROTOCOL.messages;
 
@@ -120,6 +121,19 @@ test("next/prev need content on air", async () => {
     const on = fakeConsole();
     assert.equal((await run(on, "prev")).ok, true);
     assert.deepEqual(on.calls, [["callOp", "content.prev", undefined]]);
+});
+
+test("next/prev under an aviso are refused with what is over the slides; a slide picked still goes (UX-012)", async () => {
+    const content = { kind: "lyrics", title: "B", slides: [{ text: "a" }, { text: "b" }], index: 0, startedAt: 900 };
+    const d = fakeConsole({ cur: { screen: "show", content, communication: { title: "Almoço" }, history: [] } });
+    for (const action of ["next", "prev"]) assert.deepEqual(await run(d, action, { of: 900 }), { ok: false, message: "O aviso está por cima. Tire o aviso para passar os slides.", status: 409, code: "nothing" });
+    assert.equal(d.calls.length, 0);
+    assert.equal((await run(d, "goto", { index: 1, of: 900 })).ok, true);
+    assert.deepEqual(d.calls, [["callOp", "content.goTo", { index: 1, of: 900 }]]);
+    // The Projeção does not receive avisos: the church reads the slides there, and they walk.
+    d.projPref = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["lyrics"], top: {}, empty: "wall" } });
+    assert.equal((await run(d, "next", { of: 900 })).ok, true);
+    assert.deepEqual(d.calls.at(-1), ["callOp", "content.next", { of: 900, seen: true }]);
 });
 
 test("goto: a slide that exists, quietly", async () => {
@@ -282,6 +296,16 @@ test("bibleSend: verses go on air; a chapter alone goes from verse 1", async () 
     const onAir = fakeConsole({ cur: { screen: "show", content: bible } });
     await run(onAir, "bibleSend", { ref: "jo 3 16" });
     assert.equal(onAir.calls.find((c) => c[0] === "verses")[1].onAir, bible);
+    // Something over it: the verse goes as any send, or it would change unseen.
+    const over = { screen: "show", content: { ...bible, startedAt: 900 }, video: { kind: "video", shownAt: 950 }, history: [] };
+    const under = fakeConsole({ cur: over });
+    await run(under, "bibleSend", { ref: "jo 3 16" });
+    assert.equal(under.calls.find((c) => c[0] === "verses")[1].onAir, null);
+    // A clip only the Vídeo screens show leaves the passage on the Projeção.
+    const apart = fakeConsole({ cur: over });
+    apart.projPref = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["bible"], top: {}, empty: "wall" } });
+    await run(apart, "bibleSend", { ref: "jo 3 16" });
+    assert.equal(apart.calls.find((c) => c[0] === "verses")[1].onAir, over.content);
 });
 
 test("player: the console's own buttons on the layer playing", async () => {
@@ -675,7 +699,7 @@ test("answer: the console says only sends, the Setlist, the aviso and Travar", a
     ];
     for (const [action, args] of quietOnes) {
         const d = fakeConsole({ moveItem: async () => {}, setAutoplay: async () => {} });
-        d.cur = { ...d.cur, tool: { mode: "timer" } };
+        if (action === "timerAdjust") d.cur = { ...d.cur, tool: { mode: "timer" } };
         const r = await createRemoteRunner(d).answer({ action, args, v: 2 });
         assert.equal(r.ok, true, action);
         assert.equal(d.said.length, 0, `${action} says nothing on the console`);
@@ -960,4 +984,25 @@ test("a tap that waited past what its phone waits for is dropped, never run late
     await d.wait(1000);
     assert.equal((await item).code, "blocked");
     assert.equal(d.did("sendStage"), false);
+});
+
+// The console's page hung, the phones were told 504 (or that it was starting
+// again) and the page woke up with every tap still in its queue.
+test("a tap that sat in a page that had stopped answering is dropped, the emergencies too", async (t) => {
+    const d = slowConsole(t);
+    d.now = () => Date.now();
+    const made = [];
+    d.createMessage = async (row) => { made.push(row.text); return { id: "m1", ...row }; };
+    const runner = createRemoteRunner(d);
+    const at = Date.now() - 20000;
+    for (const [action, args] of [["next", {}], ["end", {}], ["black", { on: true }], ["clear", {}], ["library", { tab: "songs" }]]) {
+        assert.equal((await runner.answer({ action, args, v: 2, at })).code, "busy", action);
+    }
+    assert.deepEqual(d.calls, [], "what the screens show now is another moment's");
+    // A message still goes in.
+    assert.equal((await runner.answer({ action: "chat.send", args: { from: "Ana", text: "oi" }, v: 2, role: "team", at })).ok, true);
+    assert.deepEqual(made, ["oi"]);
+    assert.equal((await runner.answer({ action: "end", v: 2, at: Date.now() - 2000 })).ok, true, "its phone still waits");
+    // Windows put the clock back meanwhile: as if it came now.
+    assert.equal((await runner.answer({ action: "next", v: 2, at: Date.now() + 3600000 })).ok, true);
 });

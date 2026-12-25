@@ -20,6 +20,10 @@ test("who still shows a background, by name (DEZ-380)", () => {
     // An Escola material picks its Fundo in the same library, and takes the look from here when it is sent.
     assert.deepEqual(say({ materials: [{ background_image: PIC }] }, [PIC]), [true, "1 material usa este fundo: continua como está."]);
     assert.deepEqual(say({ pieces: [{ background_image: PIC }], materials: [{ background_image: PIC }, { background_image: PIC }] }, [PIC]), [true, "1 aviso e 2 materiais usam este fundo: continuam como estão."]);
+    // A screen's own drawing picks its Fundo in the same library (mark 13 = A).
+    assert.deepEqual(say({ screens: [{ design: { background: { image: PIC } } }, { design: null }, { design: { background: { image: "", color: "#101014" } } }] }, [PIC]), [true, "1 tela usa este fundo: continua como está."]);
+    assert.deepEqual(say({ screens: [{ design: { background: { image: PIC } } }, { design: { background: { image: PIC } } }], user: { default_background: spec(PIC, "image") } }, [PIC]), [true, "2 telas e o papel de parede da igreja usam este fundo: continuam como estão."]);
+    assert.deepEqual(say({ screens: null }), [true, ""]);
     // Only on air (its theme was changed since): the look must stay, with nobody to name.
     assert.deepEqual(say({ lives: [null, { background: spec(CLIP) }] }), [true, ""]);
     assert.deepEqual(say({ lives: [{ defaultBackground: spec(CLIP) }] }), [true, ""]);

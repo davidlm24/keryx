@@ -37,10 +37,11 @@ import ThemeChip from "./library/ThemeChip";
 import { lookOf, backgroundFields, lookForService, templateLookFields } from "@/lib/console/serviceLook";
 import { editsInWindow } from "@/lib/console/mediaEdit";
 import { plan, templateItems, itemsFor, statusOf, parseMember, clockAt, span, total, typeLabel, typeIcon, isSection, STATUS, noticeItem, songReplacement } from "@/lib/console/setlist";
+import { planSays } from "@/lib/console/planTimes";
 import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
 import { usePlaced } from "./Menu";
-import { useServices } from "./useConsoleData";
+import { useServices, useShowForecast } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
@@ -195,7 +196,8 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
         return () => window.removeEventListener("keydown", onKey);
     }, [active]);
     const bar = (
-        <WinBar title="Planejar o culto" actions={<Btn small kind="brand" disabled={!showsPlan} onClick={save} title={showsPlan ? "Salvar · Ctrl+S" : "Nada para salvar: abra ou crie um culto"}><Icon name="check" />Salvar</Btn>} tools={<span className="pl-tabs">
+        // Salvar is quiet beside the words (owner 2026-12-22, mark 19 = A): it only ends the field being edited.
+        <WinBar title="Planejar o culto" actions={<>{showsPlan && <span className="kx-meta pl-saves">Tudo é salvo ao mudar</span>}<Btn small kind="outline" disabled={!showsPlan} onClick={save} title={showsPlan ? "Salvar · Ctrl+S · tudo é salvo ao mudar" : "Nada para salvar: abra ou crie um culto"}><Icon name="check" />Salvar</Btn></>} tools={<span className="pl-tabs">
             <TabRow label="Cultos abertos" tabs={tabList} active={front || "new"} onPick={(id) => (id === "new" ? setChoosing(true) : show(id))} onClose={close} onMenu={tabMenu} />
             <IconBtn name="plus" small title="Nova aba: abrir ou criar um culto" onClick={() => setChoosing(true)} />
         </span>} />
@@ -221,7 +223,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
                 <Panel noHead bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="kx-acts-list">
                         <Row single icon="plus" title="Novo culto" onClick={onNew} />
-                        {last && <Row single icon="copy" title={`Duplicar ${tabLabel(last)}`} meta="a setlist, o papel de parede, o tema e a equipe; num dia novo" onClick={onDuplicate} />}
+                        {last && <Row single icon="copy" title={`Duplicar ${tabLabel(last)}`} meta="a setlist, o papel de parede, o tema e a escala; num dia novo" onClick={onDuplicate} />}
                     </div>
                     {rest.length > 0 && <div className="listhead"><span className="kx-section">Abrir um culto</span></div>}
                     <div className="kx-acts-list pl-newtab-list">
@@ -235,9 +237,9 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 }
 
 // One culto's plan (canvas artboard 17), the tab in front: the culto and its
-// team on the left, the Setlist on the right — sections (Pré-culto, Culto,
+// Escala on the left, the Setlist on the right — sections (Pré-culto, Culto,
 // Pós-culto), every kind of item, drag to reorder, notes and length per
-// item, totals and the end time; templates (which keep each item's
+// item, totals (the hours only with the Previsão do culto); templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
 function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
@@ -301,7 +303,8 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         if (save !== undefined && !(await saveSvc({ [key]: save }))) setEdits((e) => (e[key] === edit ? { ...e, [key]: { value: save } } : e));
     };
 
-    const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items), [svc, form?.startTime, items]);
+    const showForecast = useShowForecast();
+    const p = useMemo(() => plan({ ...svc, startTime: form?.startTime }, items, showForecast), [svc, form?.startTime, items, showForecast]);
 
     // -- Items ------------------------------------------------------------------
     // The page's adds take turns, each into the setlist as the store has it by
@@ -516,7 +519,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                 )}
                 {pop === "saveTpl" && <div className="kx-pop pl-pop is-placed" ref={popRef}><div className="pl-pad"><Field icon={null} value={tplName} onChange={setTplName} placeholder="Nome do modelo" inputProps={{ autoFocus: true }} onKeyDown={(e) => { if (e.key === "Enter") saveTemplate(); }} /><Btn small kind="outline" onClick={saveTemplate}>Salvar modelo</Btn></div></div>}
             </span>
-            <Btn small kind="outline" disabled={!items.length} onClick={() => run(exportServiceToPdf({ ...svc, ...form }, items, church), "PDF gerado.")}>Exportar PDF</Btn>
+            <Btn small kind="outline" disabled={!items.length} onClick={() => run(exportServiceToPdf({ ...svc, ...form }, items, church, showForecast), "PDF gerado.")}>Exportar PDF</Btn>
         </>
     );
 
@@ -624,10 +627,11 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     </CfgGroup>
                     <div className="pl-danger"><Btn small onClick={deleteService}>Excluir culto…</Btn></div>
                 </Panel>
-                <Panel title={<>Equipe <span className="kx-count">· {(svc.worship_team || []).length}</span></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
+                {/* Who serves in this culto: Escala, the Equipe is the phones' (owner 2026-12-22, mark 19 = A). */}
+                <Panel title={<>Escala <span className="kx-count">· {(svc.worship_team || []).length}</span></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {(svc.worship_team || []).map((m, i) => (
                         <Row key={`${m.member_name}${i}`} icon="user" title={m.member_name} meta={m.role}
-                            actions={<IconBtn name="x" small title="Tirar da equipe" aria-label={`Tirar ${m.member_name} da equipe`} onClick={(e) => { e.stopPropagation(); saveSvc({ worship_team: svc.worship_team.filter((_, k) => k !== i) }); }} />} />
+                            actions={<IconBtn name="x" small title="Tirar da escala" aria-label={`Tirar ${m.member_name} da escala`} onClick={(e) => { e.stopPropagation(); saveSvc({ worship_team: svc.worship_team.filter((_, k) => k !== i) }); }} />} />
                     ))}
                     <div className="pl-pad">
                         <Field icon={null} value={member} onChange={setMember} placeholder="Nome · função (Enter adiciona)" inputProps={{ list: "pl-team" }} onKeyDown={(e) => { if (e.key === "Enter") addMember(); }} />
@@ -637,7 +641,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
             </div>
             {colCulto.split}
             <div className="col center">
-                <Panel className="pl-setlist" title={<>Setlist <span className="kx-count">· {p.count} {p.count === 1 ? "item" : "itens"} · {total(p.seconds)} · termina às {clockAt(p.ends)}</span></>} actions={<SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />} bodyStyle={{ display: "flex", flexDirection: "column" }}>
+                <Panel className="pl-setlist" title={<>Setlist <span className="kx-count">· {planSays(p)}</span></>} actions={<SelectManyBtn on={ms.picking} onToggle={ms.setPicking} />} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {/* Adicionar rápido: a song, a reference, a duration, a YouTube link or a pasted lyric. */}
                     <div className="pl-quick">
                         <textarea id={`pl-quick-${serviceId}`} className="pl-input pl-quick-in" rows={1} value={quickAdd} aria-label="Adicionar rápido à setlist"
@@ -742,7 +746,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         ] }))}>
                                         <TakeTag label={vers?.own ? takeLabel(vers.cur) || "outra versão" : ""} />
                                         <SingerTag name={singerOf(it)} />
-                                        <span className="kx-row-time">{at != null ? clockAt(at) : ""}<br />{it.duration ? span(it.duration) : ""}</span>
+                                        <span className="kx-row-time">{p.ends !== null && <>{at != null ? clockAt(at) : ""}<br /></>}{it.duration ? span(it.duration) : ""}</span>
                                     </Row>
                                     {open && (
                                         <div className="pl-detail">

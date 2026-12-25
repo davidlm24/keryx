@@ -8,14 +8,20 @@ import { startArgs } from "./songEnd.js";
 import { soundOf, videoLeaves } from "./videoSound.js";
 import { stillOf } from "../videoFiles.js";
 
+// Where the Setlist is once this item is on air (`ref`: its content's), of
+// which culto too (DEZ-268), or null: not one of the Setlist's. `optional`:
+// the mark never holds an item back.
+export const setlistMark = (ref) => (ref?.serviceItemId ? { op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null, serviceId: ref.serviceId || null }, optional: true } : null);
+
 // The operations of one send, for ONE `batch` (shared/live-batch.mjs): the
 // session (none running, another culto's, or a service hours ago: sessionFor,
 // DEZ-227), the sound, the item's own background on the Fundo (unless the
-// padlock holds it: fundoOps), the item, and where the Setlist is — of which
-// culto too (DEZ-268); `optional`: that mark never holds an item back.
+// padlock holds it: fundoOps), the item, and where the Setlist is.
 // `op`/`args`: the stage's own, stamped. A video on the screens leaves them
 // for it, its sound going on when the item has none (videoLeaves);
-// a song brought back goes on where its sound is, or at its slide (soundBack);
+// a song brought back goes on where its sound is, or at its slide (soundBack),
+// and under its own clip that never left it takes the clip's time (`as`): a
+// clip with another time is something over the slides (slidesUnder);
 // `serviceId`: the culto the console shows, `now`: the live clock.
 export function sendOps(stage, { op, args, live, serviceId = null, now = 0 }) {
     const ref = stage.args?.ref || {};
@@ -32,11 +38,13 @@ export function sendOps(stage, { op, args, live, serviceId = null, now = 0 }) {
     // A song's playback: the audio channel, with the player (Rodada D4); a
     // video there when the song plays only its sound.
     if (stage.playback && own) list.push({ op: "audio.show", args: { kind: stage.playbackKind || "audio", url: stage.playback, title: stage.title, ...own.args } });
-    for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a });
+    const under = stage.video && !own ? { as: "video" } : {};
+    for (const [o, a] of fundoOps(op, args, live)) list.push({ op: o, args: a, ...(o === op ? under : {}) });
     // After the item's own sound, which has already taken off (with its fade)
     // the clip it hushes: this is the one it does not.
     if (left && !left.sound) list.push({ op: "video.clear", args: {} });
-    if (ref.serviceItemId) list.push({ op: "session.item", args: { itemId: ref.serviceItemId, index: ref.serviceItemIndex ?? null, serviceId: ref.serviceId || null }, optional: true });
+    const mark = setlistMark(ref);
+    if (mark) list.push(mark);
     return list;
 }
 
