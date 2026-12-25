@@ -11,7 +11,9 @@ import { lastFromEnd } from "./lastOnAir.js";
 import { stageAt, stageFromSong, stageOp } from "./stage.js";
 import { songForTake } from "./mediaTakes.js";
 import { refreshedPreview, songSavedPreview } from "./mediaPreview.js";
-import { applyOp, emptyState, followPosition } from "../../../shared/live-state.mjs";
+import { coveredStep, stepArgs } from "./airActions.js";
+import { videoOnAir } from "../layouts.js";
+import { airedAt, applyOp, emptyState, followPosition } from "../../../shared/live-state.mjs";
 import { withBatch } from "../../../shared/live-batch.mjs";
 
 const T = 1_000_000;
@@ -104,6 +106,28 @@ test("a song with its clip comes back with the picture, at the second its sound 
     const cleared = applyOp(on, "text.clear", {}, T + 10_000);
     const under = send(cleared, lastFromEnd(on, cleared), T + 15_000);
     assert.deepEqual([heardAt(under.video, T + 15_000), under.leaving], [17, []]);
+});
+
+test("its clip never left (Limpar): the lyrics back are its own again, and the arrows walk them (marks 25 and 32)", () => {
+    const by = { ...clip, slides: undefined, start_at: null }; // passed by hand: nothing in the content names the file
+    for (const song of [clip, by]) {
+        const rows = { ...lib, songs: [song] };
+        const on = applyOp(send(emptyState(T), stageFromSong(song), T, rows), "content.goTo", { index: 0 }, T + 1000);
+        const cleared = applyOp(on, "text.clear", {}, T + 10_000);
+        for (const stage of [lastFromEnd(on, cleared), newest(cleared)]) {
+            const back = send(cleared, stage, T + 15_000, rows);
+            assert.equal(back.video, cleared.video, "the clip is not touched: no still of it over the one playing");
+            assert.equal(coveredStep(back), "");
+            assert.equal(applyOp(back, "content.next", stepArgs(back, back.content.startedAt), T + 16_000).content.index, 1);
+            assert.equal(videoOnAir(back), null, "the Palco keeps the lyrics");
+        }
+    }
+    // Paused there, it stays so. The computer's clock put right in between: the same item still.
+    const on = send(emptyState(T), stageFromSong(clip), T);
+    const cleared = applyOp(applyOp(on, "text.clear", {}, T + 10_000), "transport", { layer: "video", action: "pause" }, T + 11_000);
+    const moved = { ...cleared, video: { ...cleared.video, moved: 5000 } };
+    const back = send(moved, lastFromEnd(on, cleared), T + 20_000);
+    assert.deepEqual([back.video.playback.paused, coveredStep(back), airedAt(back.content)], [true, "", airedAt(back.video)]);
 });
 
 test("the version that played comes back, by the Setlist's pick or by the file", () => {

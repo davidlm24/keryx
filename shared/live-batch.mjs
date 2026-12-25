@@ -5,7 +5,7 @@
 // song's music and background under the old words, and two sends mixed.
 //
 // The holder of the document (electron/live.cjs, the console's practice copy)
-// takes `batch` { ops: [{ op, args, optional?, ago?, than?, follow?, since? }] } through withBatch: every op
+// takes `batch` { ops: [{ op, args, optional?, ago?, than?, as?, follow?, since? }] } through withBatch: every op
 // by the same rules (applyOp: the lock, the padlock, the checks) and at the
 // same moment, so the fades the outputs draw belong to one change; one
 // refused = the state stays as it was, whole, unless the op is `optional`
@@ -24,11 +24,16 @@ export const UP_AT = { content: "startedAt", media: "shownAt", video: "shownAt",
 
 // What `op` has just put up, as if `ago` ms before the rest of the change: the
 // items a Desfazer puts back together had gone up apart (restore.js). `than`:
-// before what that layer still shows instead (a clip that never left).
-function sooner(state, { op, ago, than }, now) {
+// before what that layer still shows instead (a clip that never left). `as`:
+// with it, at its very time, moved with the clock as it was (a song back under
+// its own clip, sendChain.js: with another time the clip would cover it).
+function sooner(state, { op, ago, than, as }, now) {
     const layer = String(op).split(".")[0];
     const item = state[layer];
-    if (!(ago > 0) || !UP_AT[layer] || item?.[UP_AT[layer]] !== now) return state;
+    if (!UP_AT[layer] || item?.[UP_AT[layer]] !== now) return state;
+    const mate = Object.keys(UP_AT).includes(as) ? state[as] : null;
+    if (mate) return { ...state, [layer]: { ...item, [UP_AT[layer]]: mate[UP_AT[as]], ...(mate.moved ? { moved: mate.moved } : {}) } };
+    if (!(ago > 0)) return state;
     return { ...state, [layer]: { ...item, [UP_AT[layer]]: (airedAt(state[than]) || now) - ago } };
 }
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyOp, emptyState } from "./live-state.mjs";
+import { airedAt, applyOp, emptyState, slidesUnder } from "./live-state.mjs";
 import { applyBatch, withBatch } from "./live-batch.mjs";
 
 const T = 1_000_000;
@@ -82,6 +82,21 @@ test("`ago`: an item put back with the others counts as put up that much before 
     const under = [{ op: "content.show", args: { title: "Hino", slides: ["a"], under: true }, ago: 1, than: "video" }];
     assert.equal(applyBatch(applyOp, clip, under, T + 100).content.startedAt, clip.video.shownAt - 1);
     assert.equal(applyBatch(applyOp, start([]), under, T + 100).content.startedAt, T + 99);
+});
+
+test("`as`: an item put back with one that never left has its very time (a song under its own clip)", () => {
+    const show = (more) => [{ op: "content.show", args: { title: "Hino", slides: ["a", "b"] }, ...more }];
+    const clip = start([["video.show", { kind: "video", url: "keryx-media://c.mp4" }]]);
+    const s = applyBatch(applyOp, clip, show({ as: "video" }), T + 100);
+    assert.deepEqual([s.content.startedAt, s.content.moved, s.video === clip.video, slidesUnder(s)], [clip.video.shownAt, undefined, true, false]);
+    // The clock was put right since it went up: the two read the same still.
+    const moved = applyBatch(applyOp, { ...clip, video: { ...clip.video, moved: 7000 } }, show({ as: "video" }), T + 100);
+    assert.deepEqual([airedAt(moved.content), slidesUnder(moved)], [clip.video.shownAt + 7000, false]);
+    // Gone meanwhile, or no layer at all: as any item put up now.
+    for (const [on, as] of [[start([]), "video"], [clip, "x"], [clip, "constructor"], [clip, null]]) assert.equal(applyBatch(applyOp, on, show({ as }), T + 100).content.startedAt, T + 100);
+    // Only what this change puts up.
+    const on = start([["content.show", { title: "Hino", slides: ["a", "b"] }], ["video.show", { kind: "youtube", url: "https://youtu.be/x" }, T + 10]]);
+    assert.equal(applyBatch(applyOp, on, [{ op: "content.goTo", args: { index: 1 }, as: "video" }], T + 100).content.startedAt, on.content.startedAt);
 });
 
 test("`follow`: a song put back has its letra automática as it was, never what a page makes up (DEZ-008)", () => {
