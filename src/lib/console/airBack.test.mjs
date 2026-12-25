@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { airBack, backStage } from "./airBack.js";
-import { historyStage } from "./restore.js";
+import { historyStage, undoEndOps } from "./restore.js";
 import { stageOp } from "./stage.js";
 import { sendOps } from "./sendChain.js";
 import { withItsSound } from "./songBack.js";
@@ -182,6 +182,32 @@ test("whatever took the screens from a video that plays on as sound: the first r
         assert.deepEqual([mainLayer(now), now.media.url, now.media.playback.position, now.audio], ["media", VIDEO.url, 7, null], stage.op);
         assert.equal(now.content?.title, stage.op === "content.show" ? undefined : "Hino", stage.op);
     }
+});
+
+// Esc and its Desfazer put the item back with another time: the first row was
+// that very item, and the click sent it again over itself.
+test("after Esc and its Desfazer the first row is what was there before, never the item on air", () => {
+    const undone = (s, at = T0 + 20_000) => {
+        const gone = change(s, [["clear", {}]], at);
+        const ops = undoEndOps(s, gone.updatedAt, null, null, gone).map(([op, args, more]) => ({ op, args, ...more }));
+        return withBatch(applyOp)(gone, "batch", { ops }, at + 3000);
+    };
+    const wrong = { ...songStage(HYMN), id: "song:z", title: "Outra", args: { ...songStage(HYMN).args, title: "Outra", ref: { songId: "z" } } };
+    const s = undone(send(send(emptyState(T0), songStage(HYMN), T0), wrong, T0 + 5000));
+    assert.equal(s.content.title, "Outra");
+    assert.equal(airBack(s).label, "Hino · 1/3");
+    // Walked since: still it.
+    assert.equal(airBack(applyOp(s, "content.goTo", { index: 2 }, T0 + 30_000)).label, "Hino · 1/3");
+    // A video too; and with nothing before it, no row.
+    const clip = undone(change(run([["content.show", song]]), [["media.show", VIDEO]], T0 + 5000));
+    assert.deepEqual([clip.media.url, airBack(clip).label], [VIDEO.url, "Hino de exemplo · 1/3"]);
+    assert.equal(airBack(undone(send(emptyState(T0), songStage(HYMN), T0))), null);
+    // Under the timer that came back with it: the timer leaves, the song is not sent again.
+    const under = undone(send(send(emptyState(T0), songStage(HYMN), T0), TAKES[0], T0 + 5000));
+    assert.deepEqual([airBack(under).label, airBack(under).ops], ["Hino · 1/3", [["tool.clear", {}]]]);
+    // Sent again over itself by mistake: the slide it was on is a place to go back to.
+    const twice = change(run([["content.show", song], ["content.goTo", { index: 1 }, T0 + 10]]), [["content.show", song]], T0 + 5000);
+    assert.equal(airBack(twice).label, "Hino de exemplo · 2/3");
 });
 
 // The item sent by mistake had moved the Setlist: Hino back on the screens,

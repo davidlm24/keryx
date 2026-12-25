@@ -25,6 +25,15 @@ import { soundBack, withItsSound } from "./songBack.js";
 // Top to bottom, whatever Tela preta or the Logo cover (mainLayer reads them).
 const LAYERS = ["tool", "communication", "media", "content"];
 
+// The item on air is the one of the history, back since it left (Esc and its
+// Desfazer give it another time). One sent again over itself left as this one
+// came: the slide it was on is still a place to go back to.
+const listed = (d) => (d.playlist || [d.item || d]).map((i) => [i.id, i.url, i.text]);
+const WHO = { content: (d) => [d.kind, d.title, d.ref?.songId, d.ref?.serviceItemId, (d.slides || []).map((s) => s.text)], media: listed, communication: listed };
+const LEFT_BEFORE_MS = 100; // the entries of one change are some ms apart (live-batch.mjs)
+const putBack = ({ at, layer, data }, item) => Math.abs((item.startedAt ?? item.shownAt) - at) > LEFT_BEFORE_MS
+    && Boolean(WHO[layer]) && JSON.stringify(WHO[layer](data)) === JSON.stringify(WHO[layer](item));
+
 // -> { entry, label, where, ops, rest } or null. ops: what puts it back
 // ([[op, args], …]), null = send it (historyStage(entry)); rest: the history
 // under it, which goes through the Prévia as always. `projPref`: the Projeção's
@@ -55,7 +64,7 @@ export function airBack(live, projPref) {
         if (top && !stopped) return row({ layer: top, title: captionParts({ [top]: live[top] }).title, data: live[top] }, [["video.clear", {}]], history);
         if (stopped) return row(history[0], null, history.slice(1));
     }
-    const there = (h) => live[h.layer] && airedAt(live[h.layer]) === airedAt(h.data);
+    const there = (h) => live[h.layer] && (airedAt(live[h.layer]) === airedAt(h.data) || putBack(h, live[h.layer]));
     const under = (top === "content" && videoUnder(live, live.content.startedAt)) || history.find((h) => !(h.layer === top && there(h)));
     if (!under) return null;
     const rest = history.filter((h) => h !== under);
