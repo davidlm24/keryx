@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { screenKeyOp } from "./screenKeys.js";
+import { normalizePref } from "./outputPrefs.js";
+import { coveredStep, stepArgs } from "./console/airActions.js";
 
 const body = { tagName: "BODY", closest: () => null, matches: () => false };
-const press = (key, live, prefs = null, mods = {}) => screenKeyOp({ key, target: body, ctrlKey: false, metaKey: false, altKey: false, ...mods }, live, prefs);
+const press = (key, live, prefs = null, mods = {}, projPref = null) => screenKeyOp({ key, target: body, ctrlKey: false, metaKey: false, altKey: false, ...mods }, live, prefs, projPref);
 const song = { content: { kind: "lyrics", index: 1, startedAt: 500 }, screen: "show" };
 const of = { of: 500 };
 
@@ -28,6 +30,26 @@ test("the slide keys stop under an aviso, a timer or a video, as on the console 
     // Its own clip, sent with it, and Tela preta are no cover.
     assert.deepEqual(press("ArrowRight", { ...song, video: { kind: "video", shownAt: 500 } }), ["content.next", of]);
     assert.deepEqual(press("ArrowRight", { ...song, screen: "black" }), ["content.next", of]);
+});
+
+// Mark 32: "Igual no console, nas janelas das saídas e no celular".
+test("what the Projeção does not receive covers nothing there: the clicker walks, as on the console", () => {
+    const pref = (kinds) => normalizePref({ screen_path: "/Projection", content_rule: { kinds, top: {}, empty: "wall" } });
+    const words = { ...song, content: { ...song.content, slides: [{ text: "um" }, { text: "dois" }, { text: "três" }] } };
+    const clip = { video: { kind: "video", url: "keryx-media://v.mp4", shownAt: 900 } };
+    const covers = [clip, { communication: { item: { type: "announcement", text: "Almoço" }, startedAt: 900 } }, { tool: { mode: "timer", startedAt: 900, endsAt: 9000 } }, { media: { kind: "image", url: "https://x/a.jpg", shownAt: 900 } }];
+    for (const over of covers) {
+        for (const p of [pref(["lyrics"]), pref(["bible", "image", "video", "notice", "tool"]), null]) {
+            const live = { ...words, ...over };
+            const got = press("PageDown", live, null, {}, p);
+            // The very answer of the console.
+            assert.deepEqual(got, coveredStep(live, p) ? null : ["content.next", stepArgs(live, 500)], JSON.stringify([over, p?.rule]));
+        }
+        assert.deepEqual(press("ArrowLeft", { ...words, ...over }, null, {}, pref(["lyrics"])), ["content.prev", { of: 500, seen: true }]);
+        assert.equal(press("PageDown", { ...words, ...over, locked: true }, null, {}, pref(["lyrics"])), null);
+    }
+    // Nothing over them: as always.
+    assert.deepEqual(press("PageDown", words, null, {}, pref(["lyrics"])), ["content.next", of]);
 });
 
 test("Space, ↑/↓ and Enter are the console's: an output ignores them", () => {
