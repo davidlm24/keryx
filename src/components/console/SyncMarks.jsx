@@ -2,26 +2,29 @@ import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Field } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
-import { rankRecordings, autoPick, lengthChip, linesChip, fmtLength } from "@/lib/console/lrcPick";
+import { rankRecordings, firstPick, lengthChip, linesChip, missingChip, marksLeave, fmtLength } from "@/lib/console/lrcPick";
 
-// Sincronizar › "Buscar marcas…" (owner 2026-10-22, the mockup "Sincronizar
-// · marcas do LRCLIB", S2 = B): the recordings of the song on LRCLIB, each
-// measured against the playback (same length, how many slides match). With
-// `auto`, a recording of the playback's length whose lyrics match is used at
-// once and the list never shows; otherwise the list, the best one chosen.
+// Marcar os tempos › Buscar marcas ▾ › "Na internet (LRCLIB)…" (owner
+// 2026-10-22, the mockup "Sincronizar · marcas do LRCLIB"): the recordings of
+// the song on LRCLIB, each measured against the playback (same length, how
+// many slides match). Always the list (owner 2026-12-25, "Sempre a lista": a
+// recording that matched went in by itself before), the best one chosen and
+// focused, so Enter uses it; ↑ ↓ choose another. With marks already on the
+// song (`marked`), the foot says they leave: no second question.
 // What goes wrong has its own face: LRCLIB busy or offline (Tentar de novo),
 // nothing with times (search again), the lyrics of another song (Usar mesmo
 // assim, Voltar à lista). Windows order: the action, then Cancelar.
-export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, auto = true, onUse, onClose }) {
+export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, marked = 0, onUse, onClose }) {
     const bridge = useRef(window.keryxDesktop?.lyrics || null);
     const [q, setQ] = useState(() => (artist ? `${title} – ${artist}` : title));
     const [state, setState] = useState({ loading: true });
-    const [pick, setPick] = useState(0);
+    const [pick, setPick] = useState(null); // the id of the recording chosen
     const [check, setCheck] = useState(null); // a recording whose lyrics do not match, asked about
     const boxRef = useRef(null);
+    const pickRef = useRef(null);
     useDialogFocus(boxRef, true);
 
-    const search = async (query, { allowAuto = false } = {}) => {
+    const search = async (query) => {
         setState({ loading: true });
         setCheck(null);
         try {
@@ -29,23 +32,34 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
             const res = await bridge.current.call("recordings", query.trim());
             if (res?.error) throw Object.assign(new Error(res.error.message), { status: res.error.status });
             const ranked = rankRecordings(res.data.results, { slides, firsts, duration });
-            const best = allowAuto ? autoPick(ranked) : null;
-            if (best) { onUse(best); return; }
-            setPick(0);
+            setPick(firstPick(ranked)?.id ?? null);
             setState({ ranked, query: query.trim() });
         } catch (err) {
             setState({ error: err.message || "Não foi possível buscar.", status: err.status || 0 });
         }
     };
-    useEffect(() => { search(q, { allowAuto: auto }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { search(q); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const ranked = state.ranked || [];
     const usable = ranked.filter((r) => r.usable);
-    const chosen = usable[pick] || null;
-    const use = () => {
+    const chosen = usable.find((r) => r.id === pick) || null;
+    const best = firstPick(ranked);
+    // The row chosen takes the focus when the list comes (a search, Voltar à
+    // lista) and as ↑ ↓ move the choice: Enter is its "Usar estas marcas".
+    const listed = Boolean(chosen) && !state.loading && !check;
+    useEffect(() => { if (listed) pickRef.current?.focus(); }, [listed, pick]);
+    const takeChosen = () => {
         if (!chosen) return;
         if (chosen.few) setCheck(chosen); else onUse(chosen);
     };
+    const onRowKey = (e) => {
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (e.key !== "Enter" && !step) return;
+        e.preventDefault();
+        if (step) setPick(usable[(usable.indexOf(chosen) + step + usable.length) % usable.length].id);
+        else if (!e.repeat) takeChosen();
+    };
+    const leave = marksLeave(marked);
     const searchRow = (
         <div className="sm-q">
             <Field value={q} onChange={setQ} placeholder="Título – artista" label="Título e artista" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(q); } }} />
@@ -81,7 +95,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                 <span>As marcas iriam para os slides errados. Escolha outra gravação, ou busque com o artista certo.</span>
             </div>
         );
-        foot = <><Btn onClick={() => onUse(check)}>Usar mesmo assim</Btn><Btn kind="brand" onClick={() => setCheck(null)}>Voltar à lista</Btn></>;
+        foot = <>{leave && <span className="kx-meta sm-src">{leave}</span>}<Btn onClick={() => onUse(check)}>Usar mesmo assim</Btn><Btn key="back" kind="brand" autoFocus onClick={() => setCheck(null)}>Voltar à lista</Btn></>;
     } else if (!usable.length) {
         const plain = ranked.filter((r) => !r.timed).length;
         body = (
@@ -99,18 +113,19 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                 {searchRow}
                 <div className="sm-info kx-meta">
                     <span>Seu playback: <b>{fmtLength(duration) || "sem duração"}</b></span>
-                    <span>Letra: <b>{(firsts || slides).length} slides</b></span>
+                    <span>Letra: <b>{ranked[0].total} {ranked[0].total === 1 ? "slide" : "slides"}</b></span>
                     <span style={{ flex: 1 }} />
-                    <span>{ranked.length} {ranked.length === 1 ? "gravação encontrada" : "gravações encontradas"}</span>
+                    <span>{ranked.length} {ranked.length === 1 ? "gravação" : "gravações"} no LRCLIB</span>
                 </div>
                 <div className="sm-list" role="radiogroup" aria-label="Gravações">
                     {ranked.map((r) => {
-                        const i = usable.indexOf(r);
+                        const on = r === chosen;
+                        const miss = on ? missingChip(r) : null;
                         const len = lengthChip(r);
                         const lines = r.usable ? linesChip(r) : null;
                         return (
-                            <button key={r.id} type="button" role="radio" aria-checked={i === pick && i >= 0} disabled={!r.usable}
-                                className={`sm-row ${i === pick && i >= 0 ? "is-prev" : ""}`} onClick={() => setPick(i)} onDoubleClick={use}>
+                            <button key={r.id} type="button" role="radio" aria-checked={on} disabled={!r.usable} ref={on ? pickRef : null} tabIndex={on ? 0 : -1}
+                                className={`sm-row ${on ? "is-prev" : ""}`} onClick={() => setPick(r.id)} onKeyDown={onRowKey} onDoubleClick={takeChosen}>
                                 <span className="sm-radio" aria-hidden="true" />
                                 <span className="sm-main">
                                     <span className="sm-ttl"><b>{r.title} — {r.artist}</b></span>
@@ -119,7 +134,8 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                                         <span className="sm-chips">
                                             {len && <span className={`sm-chip is-${len[1]}`}>{len[0]}</span>}
                                             {lines && <span className={`sm-chip is-${lines[1]}`}>{lines[0]}</span>}
-                                            {i === 0 && !r.few && <span className="sm-chip">Recomendada</span>}
+                                            {miss && <span className="sm-chip">{miss}</span>}
+                                            {r === best && !r.few && <span className="sm-chip">Recomendada</span>}
                                         </span>
                                     )}
                                 </span>
@@ -130,7 +146,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                 </div>
             </>
         );
-        foot = <><span className="kx-meta sm-src">Fonte: LRCLIB.net · a letra da música não muda, só os tempos</span><Btn kind="brand" onClick={use} disabled={!chosen}>Usar estas marcas</Btn><Btn onClick={onClose}>Cancelar</Btn></>;
+        foot = <><span className="kx-meta sm-src">{leave || "A letra da música não muda, só os tempos"}</span><Btn kind="brand" onClick={takeChosen} disabled={!chosen}>Usar estas marcas</Btn><Btn onClick={onClose}>Cancelar</Btn></>;
     }
 
     return (

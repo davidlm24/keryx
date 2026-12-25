@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, marksLeave, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
 
 // Bondade de Deus (Pedras Vivas), cut in two-line slides, and its LRC as
@@ -143,4 +144,19 @@ test("the foot says that the marks of now leave", () => {
     assert.equal(marksLeave(0), "");
     assert.equal(marksLeave(1), "A marca de agora sai · Desfazer traz de volta");
     assert.equal(marksLeave(15), "As 15 marcas de agora saem · Desfazer traz de volta");
+});
+
+test("Marcar os tempos: Buscar marcas is under the play controls, outside what folds or hides", () => {
+    const read = (f) => fs.readFileSync(new URL(`../../components/console/${f}.jsx`, import.meta.url), "utf8");
+    const page = read("SyncView");
+    assert.equal(page.match(/Buscar marcas ▾<\/Btn>/g).length, 1, "one button, never a copy");
+    const [ctl, strip, line, edit] = ['className="sync-ctl"', "{markStrip}", "<SyncTimeline ", "{showDetails && col.split}"].map((s) => page.indexOf(s));
+    assert.ok(ctl > 0 && ctl < strip && strip < line && line < edit, "under the controls, over the timeline, not in the column Ocultar edição hides");
+    assert.match(page, /kind=\{markedNow \? "outline" : "brand"\} onClick=\{openFindMenu\}/);
+    // Taking a recording asks nothing: the foot said it, and it is one undo step.
+    const take = page.slice(page.indexOf("const takeRecording"), page.indexOf("const anchorAt"));
+    assert.doesNotMatch(take, /ask\(/);
+    assert.equal(take.match(/change\(/g).length, 1);
+    // No recording goes in by itself.
+    assert.doesNotMatch(read("SyncMarks"), /autoPick|allowAuto/);
 });

@@ -2931,7 +2931,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* The media big with the slide that plays over it, the time line with one
    marker per slide, the slides with their times on the right. Gold = the
    slide playing now (as on air), green = the next one Espaço marks. */
-.console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 160px; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+/* 116 px at least: in a 960 × 600 window the controls take two lines, and the
+   strip and the whole timeline still fit under them (2026-12-25). */
+.console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .console .sync .sync-stage.is-side-by-side { container-type: size; }
 .console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
@@ -2942,6 +2944,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-src { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--fg-2); background: var(--stage-label); padding: 2px 8px; border-radius: 10px; }
 .console .sync .sync-now { position: absolute; right: 8px; top: 8px; z-index: var(--z-screen); font-size: var(--fs-meta); color: var(--live-fg); background: var(--stage-now); padding: 2px 8px; border-radius: 10px; }
 .console .sync .sync-ctl { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* The strip under them (2026-12-25): Buscar marcas, Gravar and, at the right end, how many slides are marked. */
+.console .sync .sync-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.console .sync .sync-count { margin-left: auto; white-space: nowrap; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .console .sync .sync-skip { height: var(--row); padding: 0 6px; font-size: var(--fs-meta); font-variant-numeric: tabular-nums; color: var(--fg-2); }
 .console .sync .sync-play { width: 32px; height: 32px; background: var(--bg-3); color: var(--fg-1); }
 .console .sync .sync-clock { white-space: nowrap; margin-left: var(--space-2); font-variant-numeric: tabular-nums; font-size: var(--fs-content); color: var(--fg-1); }
@@ -3027,7 +3032,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-fine { padding: 0 var(--space-1); }
 .console .sync .sync-fine .sync-acts { opacity: 1; margin-left: auto; }
 .console .sync .sync-fine .sync-row .n { width: auto; min-width: 36px; }
-.console .sync .sync-hostacts { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2); }
 .console .me-info { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-1) var(--space-3) var(--space-2); }
 
 .console .me-info .kx-input, .console .me-info .pl-pick { width: 100%; }
@@ -3084,7 +3088,6 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-note-t > span { font-size: var(--fs-meta); color: var(--fg-2); }
 .console .sync .sync-note kbd { font-family: inherit; font-size: var(--fs-meta); font-weight: 600; padding: 1px 6px; border-radius: 4px; color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync .sync-empty { position: relative; z-index: var(--z-screen); max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; color: var(--fg-2); font-size: var(--fs-content); line-height: 1.5; padding: var(--space-3); }
-.console .sync .sync-empty-b { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .console .sync .sync-lyric > .kx-meta { font-size: var(--fs-ui); font-weight: 400; text-shadow: none; }
 /* Achar os cortes da letra (owner 2026-12-16, mockup "Marcas sem IA",
    quadro D; VideoCuts.jsx): each cut a light triangle at the ruler's foot and

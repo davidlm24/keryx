@@ -20,7 +20,7 @@ const NEVER_SENDS = [
     ["components/console/MediaView.jsx", "e.stopPropagation()"], // the name being typed
     ["components/console/MediaView.jsx", "setRenaming("],
     ["components/console/LyricsSearch.jsx", ""], // imports the lyrics
-    ["components/console/SyncMarks.jsx", "use"], // the marks of that recording
+    ["components/console/SyncMarks.jsx", "takeChosen"], // the marks of that recording
     ["components/console/ThemeStrip.jsx", "onTileDouble("], // the click waiting goes, the editor opens
     ["components/console/library/BackgroundLibrary.jsx", ""], // chooses, for whoever asked
     ["components/editor/LocalFontsDialog.jsx", ""],
