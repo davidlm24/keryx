@@ -106,16 +106,17 @@ export function gerarLibraryLine(st, now = Date.now()) {
     const n = Number(lib.count) || 0;
     const items = n === 1 ? "1 item" : `${n} itens`;
     const ago = agoWords(lib.at, now);
-    // Nothing there: most likely no file in the one category that goes.
-    return `Biblioteca no GERAR: ${items}${n ? "" : " · só a categoria Louvor vai para o GERAR"}${ago ? ` · publicada ${ago}` : ""}`;
+    // Nothing there: most likely no file in the category that goes, nor with a lyric.
+    return `Biblioteca no GERAR: ${items}${n ? "" : " · só a categoria Louvor e os arquivos com letra sincronizada vão para o GERAR"}${ago ? ` · publicada ${ago}` : ""}`;
 }
 
-// Only the Mídia's category Louvor goes to the GERAR (gerarLibrary.cjs, by
-// its name; the GERAR checks the same word). Its files going to another
-// category, renamed or deleted, leave the list the teams pick from: what the
+// The Mídia's category Louvor goes to the GERAR (gerarLibrary.cjs, by its
+// name; the GERAR checks the same word), and outside it only a file with a
+// synced lyric. The others going to another category, renamed or deleted,
+// leave the list the teams pick from: what the
 // question and the toast add, "" when the GERAR is not in it.
 const goesThere = (name) => String(name || "").trim().toLocaleLowerCase("pt-BR") === "louvor";
 export function gerarCategoryNote(from, to, st) {
     if (!st?.device || !st.receive || !goesThere(from) || goesThere(to)) return "";
-    return "No GERAR, a equipe deixa de ver estes arquivos: só a categoria \"Louvor\" vai para lá.";
+    return "No GERAR, a equipe deixa de ver estes arquivos, menos os que têm letra sincronizada: fora da categoria \"Louvor\", só eles vão para lá.";
 }

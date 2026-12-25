@@ -588,3 +588,32 @@ test("Desconectar and Receber, with a disk that refuses them: done here, then th
     assert.equal(heard.status().device, null);
     assert.equal(told.at(-1)[0], "off");
 });
+
+test("a Storage call: as the device, the bytes as they are; its refusal in its words; an expired token renews once", async () => {
+    const seen = [];
+    let answers = [];
+    let refreshes = 0;
+    const settings = memorySettings();
+    const protect = protection();
+    settings.keep("gerar", { device: { id: "dev-1", name: "PC" }, refresh: protect.seal("r1"), receive: true });
+    const timers = manualTimers();
+    const link = createGerarLink({ settings, protect, config: CONFIG, timers, log: () => {}, now: () => 1_700_000_000_000, fetchImpl: async (url, init) => {
+        if (url.includes("/auth/v1/token")) { refreshes += 1; return { status: 200, json: async () => ({ access_token: jwt(2e9), refresh_token: `r${refreshes + 1}` }) }; }
+        seen.push({ url, method: init.method, type: init.headers["Content-Type"], body: init.body });
+        const a = answers.shift();
+        if (a === "network") throw new TypeError("fetch failed");
+        return { status: a.status, json: async () => a.body };
+    } });
+    const bytes = Buffer.from("capa");
+    answers = [{ status: 200, body: { Key: "x" } }];
+    await link.storage("POST", "object/keryx-covers/a.jpg", { bytes, type: "image/jpeg" });
+    assert.deepEqual(seen[0], { url: "https://gerar.example/storage/v1/object/keryx-covers/a.jpg", method: "POST", type: "image/jpeg", body: bytes });
+    answers = [{ status: 400, body: { statusCode: "409", error: "Duplicate", message: "The resource already exists" } }];
+    await assert.rejects(link.storage("POST", "object/keryx-covers/a.jpg", { bytes, type: "image/jpeg" }), (e) => e.status === 400 && /already exists/.test(e.message));
+    answers = [{ status: 400, body: { error: "Unauthorized", message: "jwt expired" } }, { status: 200, body: [] }];
+    assert.deepEqual(await link.storage("POST", "object/list/keryx-covers", { json: { prefix: "" } }), []);
+    assert.equal(refreshes, 2);
+    assert.equal(seen.at(-1).body, "{\"prefix\":\"\"}");
+    answers = ["network"];
+    await assert.rejects(link.storage("DELETE", "object/keryx-covers", { json: { prefixes: ["a"] } }), (e) => e.code === "offline");
+});
