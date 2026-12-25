@@ -20,11 +20,13 @@ export const playbackGone = (song) => Boolean(song?.audio_url && (song.mediaMiss
 // with a song saved here never puts the older lyric back). `duration`: the
 // song's own, for the Setlist item made of it (DEZ-430); never in `args`,
 // content.show does not know it. `takeId`: the version of its playback the
-// item picked, here or not: no other takes its place.
+// item picked, here or not: no other takes its place (in the ref too: a song
+// brought back plays the same one, songBack.js).
 export function songStage(row, ref = {}, themes = []) {
     const gone = playbackGone(row) ? { why: row.mediaSyncing ? "syncing" : "missing", word: songMedia(row).video ? "vídeo" : "playback" } : null;
     const song = gone ? { ...row, audio_url: "" } : row;
-    const content = contentInKey(songContent(song, ref, themes), song.playKey);
+    const { takeId: _was, ...own } = ref;
+    const content = contentInKey(songContent(song, song.take ? { ...own, takeId: song.take } : own, themes), song.playKey);
     return { kind: "lyrics", id: `song:${song.id}`, title: song.title || "", meta: [song.artist, content.stage.song_key, song.bpm && `${song.bpm} bpm`].filter(Boolean).join(" · "), slides: content.slides, index: 0, op: "content.show", args: { ...content, kind: "lyrics" }, duration: Number(song.duration) || 0, ...songMedia(song), ...(song.take ? { takeId: song.take } : {}), ...(song.updated_date ? { stamp: song.updated_date } : {}), ...(gone ? { noPlayback: gone } : {}) };
 }
 
@@ -53,6 +55,10 @@ export function playbackCameBack(was, stage, songs, media) {
     const url = stage.playback || stage.video;
     return Boolean(url) && fileKnown(url, songs, media)?.missing === false;
 }
+
+// The orange line over the Prévia while such a song is there (owner
+// 2026-12-22, mark 33 = A), or "".
+export const noPlaybackLine = (stage) => (stage?.noPlayback ? `Vai ao ar sem o ${stage.noPlayback.word}` : "");
 
 // What the console says of such a stage, as it is prepared and once sent ("":
 // nothing is missing, or `was` — the Prévia before — is the same song and it

@@ -66,7 +66,7 @@ export default function OnAirPanel({ c, onSongSaved, onOpenSong }) {
 }
 
 // The module's header: the item on air and the slide it is at; minimized,
-// also that slide's part (Verso, Refrão…), as Holyrics' folded strip.
+// also that slide's part (Estrofe, Refrão…), as Holyrics' folded strip.
 export function onAirCount(c, min = false) {
     const air = c.cur?.content;
     if (!air?.slides?.length) return "";

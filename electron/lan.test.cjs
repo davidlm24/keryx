@@ -71,7 +71,11 @@ test("serves only screen pages and '/', with the network flag injected", async (
     for (const p of ["/", "/Projection", "/LyricProjection", "/StageView/", "/PastorView", "/CommunicationProjection", "/VideoProjection", "/StreamView"]) {
         const res = await page(f.base, p);
         assert.equal(res.status, 200, p);
-        assert.match(await res.text(), /<head><script>window\.keryxLan=true;<\/script>/, p);
+        const text = await res.text();
+        assert.match(text, /<head><script>window\.keryxLan=true;/, p);
+        // A browser too old for the page says so before the app loads (DEZ-450).
+        assert.equal(text.includes("Este navegador é antigo demais"), p !== "/StreamView", p);
+        assert.equal(text.split("<script").length, text.split("</script>").length, p);
     }
     for (const p of ["/Console", "/Home", "/Settings", "/DeviceView", "/BibleMaterialProjection", "/login"]) {
         const res = await page(f.base, p);
@@ -1263,6 +1267,14 @@ test("screens by their own id: the console sends one to a page, and it goes back
     await listen(t, `${base}/api/events?screen=%2FStageView&id=${ID}&failed=1`, { signal: e.signal });
     assert.equal(lan.clients().find((cl) => cl.screenId === ID && cl.failed)?.screen, "/StageView");
     e.abort();
+    // A browser below the minimum says so (DEZ-450): 1 draws, 2 is covered by
+    // the notice; anything else is not an answer.
+    for (const [said, kept] of [["1", 1], ["2", 2], ["9", undefined]]) {
+        const o = new AbortController();
+        await listen(t, `${base}/api/events?screen=%2FPastorView&id=tvantiga0000${said}&old=${said}`, { signal: o.signal });
+        assert.equal(lan.clients().find((cl) => cl.screenId === `tvantiga0000${said}`).old, kept, said);
+        o.abort();
+    }
     // A page picked on the device itself becomes the one kept; no nav.
     const c = new AbortController();
     const picked = await listen(t, `${base}/api/events?screen=%2FProjection&id=${ID}&picked=1`, { signal: c.signal });

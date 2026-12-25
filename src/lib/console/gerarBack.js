@@ -33,6 +33,17 @@ export function replyBack(row, target, clientMessageId) {
 // the disk refused to keep the answer, so it goes only while KERYX is open.
 export const pushWords = (out) => (out?.unsaved ? "Não foi possível salvar neste computador a resposta para o GERAR. Deixe o KERYX aberto até ela ir." : "");
 
+// "Tentar de novo" on a pedido whose attached file did not come (owner
+// 2026-12-22, mark 34 = A): what the main process answered (electron/main.cjs
+// retryFile), in words; "" while it comes, the card says "baixando…" by itself.
+export function fileAgainSay(res) {
+    if (res?.data?.state === "coming") return "";
+    if (res?.data?.state === "gone") return "O arquivo não está mais no GERAR.";
+    const code = res?.error?.code;
+    if (code === "offline") return "O GERAR não respondeu. Tente de novo quando a internet voltar.";
+    return code === "needs" ? "Este computador não está conectado ao GERAR. Conecte em Configurações › Conexões." : "Não foi possível buscar o arquivo no GERAR.";
+}
+
 // A reply the GERAR did not take, or that could not wait for it: what its row
 // keeps in gerar_status (electron/gerarOutbox.cjs writes the same word).
 export const REFUSED = "refused";

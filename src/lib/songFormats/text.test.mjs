@@ -117,14 +117,14 @@ test("ChordPro: a blank line parts the stanzas, inside a section too", () => {
     assert.deepEqual(read(file(plain, "hino.cho")), [["linha a\nlinha b", "", false], ["linha c\nlinha d", "", false], ["linha e\nlinha f", "", false]]);
     for (const lines of [1, 2, 3]) for (const s of file(plain, "hino.cho", { lines }).slides) assert.ok(s.text.split("\n").every((row) => row.trim()), JSON.stringify(s.text));
     assert.deepEqual(file(plain, "hino.cho", { lines: 2 }).slides.map((s) => s.text), ["linha a\nlinha b", "linha c\nlinha d", "linha e\nlinha f"]);
-    assert.deepEqual(read(file("{title: Hino}\n{soc}\ncanto a\n\ncanto b\n{eoc}\nlinha a", "hino.cho")), [["canto a", "Refrão", true], ["canto b", "Refrão", true], ["linha a", "Verso", false]]);
+    assert.deepEqual(read(file("{title: Hino}\n{soc}\ncanto a\n\ncanto b\n{eoc}\nlinha a", "hino.cho")), [["canto a", "Refrão", true], ["canto b", "Refrão", true], ["linha a", "Estrofe", false]]);
 });
 
 test("ChordPro: the chords, the parts, the key and the copyright come in", () => {
     const raw = "{title: Hino}\n{artist: Fulano}\n{key: G}\n{copyright: 2020 Fulano}\n{sov 1}\n[G]linha [D]a\n{eov}\n{soc}\n[C]canto [*suave]a\n{eoc}\n{c: Ponte}\nlinha b\n{start_of_chorus: Refrão final}\ncanto b\n{end_of_chorus}\n{sov: Verso 2}\n[G]  [D]\nlinha c\n{eov}";
     const song = file(raw, "x.pro");
     assert.deepEqual([song.title, song.artist, song.song_key, song.copyright], ["Hino", "Fulano", "G", "2020 Fulano"]);
-    assert.deepEqual(read(song), [["linha a", "Verso 1", false], ["canto a", "Refrão", true], ["linha b", "Ponte", false], ["canto b", "Refrão final", true], ["linha c", "Verso 2", false]]);
+    assert.deepEqual(read(song), [["linha a", "Estrofe 1", false], ["canto a", "Refrão", true], ["linha b", "Ponte", false], ["canto b", "Refrão final", true], ["linha c", "Estrofe 2", false]]);
     assert.equal(song.slides[0].chorded, "[G]linha [D]a");
     assert.equal(readSongFile("x.pro", raw).format, "ChordPro");
     clean(song);

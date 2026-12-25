@@ -18,7 +18,7 @@ import OwnBibleDialog from "./OwnBibleDialog";
 
 // Bíblias instaladas: each version downloaded once (or from a file) works
 // without internet; the one in use (User.bible_version, also set by the Livros selector) is
-// what the whole app reads. In three groups (owner 2026-10-20, the
+// what the whole app reads on this computer, each with its own (mark 26 = B). In three groups (owner 2026-10-20, the
 // "Bíblias" mockup): the church's own editions (installed from its file,
 // Trocar o arquivo… / Excluir…), the open ones of eBible.org (with their
 // licence) and the publishers' (the holder's name), each row its chip.
@@ -93,7 +93,7 @@ export default function BibliasSection({ c }) {
     };
     const setDefault = (v) => {
         updateUser({ bible_version: v })
-            .then(() => c.say(`${v} é a versão em uso na Bíblia.`))
+            .then(() => c.say(`${v} é a versão em uso na Bíblia deste computador.`))
             .catch(() => c.say("Não foi possível salvar a versão em uso."));
     };
     const removeOwn = async (v) => {
@@ -157,7 +157,7 @@ export default function BibliasSection({ c }) {
                 {setup.available && <CfgKey k="Escolher as Bíblias" as="span"><Btn kind="outline" disabled={Boolean(busy)} onClick={() => setSetupOpen(true)}><Icon name="download" />Escolher as Bíblias…</Btn></CfgKey>}
                 <Btn kind="outline" disabled={Boolean(busy)} onClick={() => setOwnOpen(true)}><Icon name="plus" />Instalar uma edição própria…</Btn>
             </div>
-            <div className="listhead"><span className="kx-meta">A versão em uso vale em todo o KERYX, na Bíblia e nas referências; trocá-la aqui ou no seletor de Livros é a mesma coisa. Se a escolhida faltar, o KERYX avisa e mostra outra instalada; nunca troca em silêncio. Sem internet aqui, use "Do arquivo" com o arquivo baixado em outro computador (JSON, zip, USFM, VPL, OSIS, Zefania ou MySword).</span></div>
+            <div className="listhead"><span className="kx-meta">A versão em uso é só deste computador e vale em todo o KERYX dele, na Bíblia e nas referências; trocá-la aqui ou no seletor de Livros é a mesma coisa. Se a escolhida faltar, o KERYX avisa e mostra outra instalada; nunca troca em silêncio. Sem internet aqui, use "Do arquivo" com o arquivo baixado em outro computador (JSON, zip, USFM, VPL, OSIS, Zefania ou MySword).</span></div>
             <OwnBibleDialog
                 open={Boolean(ownOpen)}
                 replace={ownOpen && ownOpen !== true ? ownOpen : null}

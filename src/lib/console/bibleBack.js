@@ -7,7 +7,7 @@
 // live.history that the passage — or the run of passages before it — took
 // the place of. Nothing was replaced (the air was empty, or Esc came in
 // between): no line. A passage sent over a video playing with sound covered
-// the video, which plays on as sound (videoSound.js soundStays). Pure, tested (bibleBack.test.mjs). Console only.
+// the video, which plays on as sound (videoSound.js videoLeaves). Pure, tested (bibleBack.test.mjs). Console only.
 import { mainLayer } from "../../../shared/live-state.mjs";
 import { undoSoundStays } from "./videoSound.js";
 import { playedOut } from "./player.js";

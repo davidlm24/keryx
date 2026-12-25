@@ -79,7 +79,7 @@ export default function TransicoesBlock({ c }) {
                 <FormRow k="Música enviada à mão começa com">
                     <Seg small label="Música enviada à mão começa com" value={["title", "blank"].includes(user?.manual_intro) ? user.manual_intro : "slide"} options={[["slide", "1º slide"], ["title", "Título"], ["blank", "Só o fundo"]]}
                         onChange={(v) => save({ manual_intro: v === "slide" ? "" : v }, v === "title" ? "A música passada à mão começa pelo título." : v === "blank" ? "A música passada à mão começa só com o fundo." : "A música passada à mão começa no 1º slide.")} />
-                    <span className="kx-meta">Para a música que você passa com as setas: com Título ou Só o fundo, a primeira → põe o 1º slide. A que segue um áudio ou vídeo escolhe a sua em Sincronizar.</span>
+                    <span className="kx-meta">Para a música que você passa com as setas: com Título ou Só o fundo, a primeira → põe o 1º slide. A que segue um áudio ou vídeo escolhe a sua em Marcar os tempos.</span>
                 </FormRow>
                 <FormRow k="Tela preta e Logo">
                     <Switch on={prefs.screen_transition} disabled={!clearFades} onChange={(on) => save({ screen_transition: on }, on ? "Tela preta e Logo entram e saem aos poucos." : "Tela preta e Logo entram e saem na hora.")} label="Tela preta e Logo entram e saem com a transição" />

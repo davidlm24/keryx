@@ -80,6 +80,7 @@ export default function RemoteView() {
     );
     const banner = bannerOf({ stale, unknown: cmd.unknown, locked, canUnlock: caps.has("lock") });
     const again = () => { cmd.clearUnknown(); setGate(null); refresh(); };
+    const update = () => (stale ? window.location.reload() : again());
     const [kept] = useState(storedRole);
     const [waited, setWaited] = useState(false);
     useEffect(() => { const t = setTimeout(() => setWaited(true), ROLE_WAIT_MS); return () => clearTimeout(t); }, []);
@@ -103,14 +104,14 @@ export default function RemoteView() {
     if (role === "pulpit") {
         return (
             <Suspense fallback={<div className="net rm" aria-busy="true" />}>
-                <PulpitView live={live} state={roleOf(state) === "pulpit" ? state : null} stale={stale} cmd={cmd} />
+                <PulpitView live={live} state={roleOf(state) === "pulpit" ? state : null} stale={stale} cmd={cmd} onUpdate={update} />
             </Suspense>
         );
     }
     if (role === "team") {
         return (
             <Suspense fallback={<div className="net rm" aria-busy="true" />}>
-                <EquipeView live={live} state={roleOf(state) === "team" ? state : null} stale={stale} cmd={cmd} />
+                <EquipeView live={live} state={roleOf(state) === "team" ? state : null} stale={stale} cmd={cmd} onUpdate={update} />
             </Suspense>
         );
     }
@@ -125,7 +126,7 @@ export default function RemoteView() {
             {banner && (
                 <div className={`rm-ban is-${banner.tone}`} role="status">
                     <span>{banner.text}</span>
-                    {banner.refresh && <button type="button" className="rm-ban-b" onClick={() => (stale ? window.location.reload() : again())}>Atualizar</button>}
+                    {banner.refresh && <button type="button" className="rm-ban-b" onClick={update}>Atualizar</button>}
                     {banner.unlock && <HoldButton ms={UNLOCK_HOLD_MS} label="Segure para destravar" icon="unlock" className="rm-ban-b" onDone={() => cmd.run("lock", "lock", { locked: false })} />}
                 </div>
             )}

@@ -45,6 +45,11 @@ test("where each output is on screen now: problems first, nothing open said plai
     assert.deepEqual(tileStatus("/VideoProjection", rows), { text: "1 com problema", state: "warn" });
     assert.deepEqual(tileStatus("/PastorView", []), { text: "sem tela aberta", state: "idle" });
     assert.deepEqual(tileStatus("/Projection", [rows[0]]), { text: "em 1 tela", state: "" });
+    // A TV behind the notice of a browser too old shows nothing of it (mark 12).
+    const tv = (old) => ({ local: false, screen: "/Projection", state: "connected", problem: false, old });
+    assert.deepEqual(tileStatus("/Projection", [rows[0], tv(2)]), { text: "em 1 tela", state: "" });
+    assert.deepEqual(tileStatus("/Projection", [tv(2)]), { text: "sem tela aberta", state: "idle" });
+    assert.deepEqual(tileStatus("/Projection", [rows[0], tv(1)]), { text: "em 2 telas", state: "" });
 });
 
 test("in the modo treino no quadrant says a real screen shows the practice (DEZ-300)", () => {

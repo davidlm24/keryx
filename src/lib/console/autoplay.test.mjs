@@ -6,10 +6,12 @@ import { newNotice } from "./notice.js";
 import { noticeItem } from "./setlist.js";
 import {
     endChoice, endActionOf, gapOf, gapLabel, pauseWord, hasSound, endsByItself, itemEnded, nextPlayable, shouldAdvance, newOnAir, END_ACTIONS, END_LABEL, END_ICON, countdownSay,
-    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver,
+    watchStep, FRESH_MS, AWAY_MS, itemSong, itemEndsAlone, listsOn, songAsSent, onClock, waitStep, waitOver, coverOn, putOver, heldSay, noted, takenOff, AUTOPLAY_SAY,
 } from "./autoplay.js";
 import { songForTake } from "./mediaTakes.js";
 import { undoEndOps } from "./restore.js";
+import { sendOps } from "./sendChain.js";
+import { stageFromMedia, stageFromPassage, stageFromPiece, stageFromSong, stageOp } from "./stage.js";
 import { applyBatch } from "../../../shared/live-batch.mjs";
 import { shift } from "../../../electron/liveClock.cjs";
 
@@ -395,14 +397,18 @@ test("put back by Desfazer past its end, with something under it: the Setlist go
             }
         }
     }
-    // A music put on by hand while a clock covered the passage is new: it holds the Setlist, as before.
+    // A passage whose time runs out under a clock put over it ends there, once,
+    // and the Setlist waits for a send (putOver, mark 20): taking the clock off
+    // moves nothing, with a music put on meanwhile or not.
     const on = passageOn();
     const covered = applyOp(on, "tool.show", { mode: "clock" }, T0 + 50_000);
     const played = applyOp(covered, "audio.show", { url: "keryx-media://a.mp3" }, T0 + 61_000);
     const bare = applyOp(played, "tool.clear", {}, T0 + 70_000);
     const air = (music) => (now) => ({ live: now < T0 + 50_000 ? on : now < T0 + 61_000 ? covered : now < T0 + 70_000 ? (music ? played : covered) : music ? bare : on, item: bible });
-    assert.deepEqual(watched(air(true), T0, T0 + 5 * MIN).did, []);
-    assert.deepEqual(watched(air(false), T0, T0 + 5 * MIN).did, [["act", 70_000]]);
+    for (const music of [true, false]) {
+        assert.deepEqual(watched(air(music), T0, T0 + 5 * MIN).did, [["act", MIN]]);
+        assert.equal(putOver(air(music)(T0 + MIN).live, bible, { sent: T0, base: {} }), "tool");
+    }
 });
 
 // The hook itself needs React: what it owes watchStep is read in its source.
@@ -640,4 +646,176 @@ test("the pause ran out while the PC slept: nothing goes on air by itself (DEZ-3
     assert.equal(waitOver(pending, shift(live, 10 * MIN), T0 + 11 * MIN + 5020), false, "a clock put right is not a sleep");
     const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
     assert.match(hook, /waitOver\(pending, keryx\.live\.current\(\)/);
+});
+
+// "Ele espera você" (mark 20 of the December audit, owner's pick A): with the
+// Tela preta or the Logo the countdown starts again when it is taken off; with
+// a verse or an aviso put over the item, the Setlist waits for a send.
+const PB = "keryx-media://pb.mp3";
+const HYMN = { id: "s1", audio_url: PB };
+const VERSE = ["content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }] }];
+const lyricsOf = (more = {}) => ["content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "um" }], ref: { songId: "s1" }, ...more }];
+// The watch from the item's send to its end, as the hook holds it.
+function atItsEnd(item, song, sendIt, meanwhile, theEnd) {
+    let live = run(sendIt);
+    let step = watchStep(null, { live, item, song, now: T0 + 250 });
+    for (const [op, args, now] of meanwhile) { live = applyOp(live, op, args, now); step = watchStep(step.watch, { live, item, song, now }); assert.equal(step.act, false); }
+    live = applyOp(live, ...theEnd);
+    step = watchStep(step.watch, { live, item, song, now: theEnd[2] });
+    return { live, step, over: putOver(live, item, step.watch) };
+}
+
+test("an item that ends under the Tela preta or the Logo waits for the cover to come off", () => {
+    const item = { id: "i1", type: "SONG", contentId: "s1" };
+    for (const [mode, word] of [["black", "Tela preta"], ["logo", "Logo"]]) {
+        const { live, step, over } = atItsEnd(item, HYMN, [["audio.show", { url: PB, kind: "audio" }], lyricsOf(), onAir("i1")], [["screen.set", { mode }, T0 + 60_000]], ["audio.ended", { url: PB }, T0 + 180_000]);
+        assert.deepEqual([step.act, over, coverOn(live)], [true, null, word]);
+        assert.deepEqual(shouldAdvance({ covered: Boolean(coverOn(live)) }), { ok: false, why: "covered" });
+        assert.equal(coverOn(applyOp(live, "screen.set", { mode: "show" }, T0 + 200_000)), "", "taken off: it counts again");
+        assert.equal(heldSay({ cover: word }), `${word}: o próximo espera`);
+    }
+    // A song's Fim leaves the cover up, and so waits too.
+    const fim = atItsEnd(item, HYMN, [["audio.show", { url: PB, kind: "audio" }], lyricsOf({ ends: { url: PB, at: 180, fade: 3 } }), onAir("i1")], [["screen.set", { mode: "black" }, T0 + 60_000]], ["clear", { ended: true, soundFade: 3000 }, T0 + 180_000]);
+    assert.deepEqual([fim.step.act, fim.over, coverOn(fim.live)], [true, null, "Tela preta"]);
+    // Locked says so first; a covered loop waits the same.
+    assert.equal(shouldAdvance({ locked: true, covered: true }).why, "locked");
+});
+
+test("with a verse, an aviso, a timer or a picture put over it, the Setlist waits for a send", () => {
+    const song = { id: "i1", type: "SONG", contentId: "s1" };
+    const sung = [["audio.show", { url: PB, kind: "audio" }], lyricsOf(), onAir("i1")];
+    const end = ["audio.ended", { url: PB }, T0 + 180_000];
+    for (const [op, args, layer] of [[...VERSE, "content"], ["communication.show", { item: { id: "n", title: "Almoço" } }, "communication"], ["communication.show", { playlist: [{ id: "n" }, { id: "m" }] }, "communication"], ["tool.show", { mode: "timer", durationMs: 600_000 }, "tool"], ["media.show", { kind: "image", url: "keryx-media://f.jpg" }, "media"]]) {
+        const { step, over } = atItsEnd(song, HYMN, sung, [[op, args, T0 + 90_000]], end);
+        assert.deepEqual([step.act, over], [true, layer]);
+    }
+    assert.deepEqual(shouldAdvance({ over: true, covered: true }), { ok: false, why: "over" }, "the cover coming off does not send it either");
+    assert.match(AUTOPLAY_SAY.over, /espera/);
+    // Music alone, with a verse read over it.
+    const music = { id: "i1", type: "AUDIO", contentId: "m1" };
+    const plays = [["audio.show", { url: PB, kind: "audio", id: "m1" }], onAir("i1")];
+    assert.equal(atItsEnd(music, null, plays, [[...VERSE, T0 + 90_000]], end).over, "content");
+    // A video whose sound went on under the verse (mark 31).
+    const clip = { id: "i1", type: "VIDEO", contentId: "m2" };
+    const url = "keryx-media://v.mp4";
+    const under = atItsEnd(clip, null, [["media.show", { kind: "video", url, id: "m2" }], onAir("i1")], [["media.toAudio", {}, T0 + 90_000], [...VERSE, T0 + 90_000]], ["audio.ended", { url }, T0 + 180_000]);
+    assert.deepEqual([under.step.act, under.over], [true, "content"]);
+});
+
+test("a song's clip that goes on as sound for what is put over it is not the song sent again", () => {
+    const url = "keryx-media://clipe.mp4";
+    const item = { id: "i1", type: "SONG", contentId: "s1" };
+    const row = { id: "s1", title: "Hino", lyrics: "um\n\ndois", audio_url: url, playback_mode: "video" };
+    const send = (live, stage, now) => { const [op, args] = stageOp(stage); return applyBatch(applyOp, live, sendOps(stage, { op, args, live, now }), now); };
+    const sung = send(emptyState(T0), stageFromSong(row, { serviceItemId: "i1", serviceItemIndex: 0 }), T0);
+    assert.equal(sung.video.url, url);
+    const verse = stageFromPassage({ id: "p1", reference: "João 3:16", text: "Porque Deus" });
+    const picture = stageFromMedia({ id: "m9", type: "image", title: "Foto", file_url: "keryx-media://f.jpg" });
+    for (const [stage, layer] of [[verse, "content"], [stageFromPiece({ id: "n", title: "Almoço" }), "communication"], [picture, "media"]]) {
+        const over = send(sung, stage, T0 + 60_000);
+        assert.deepEqual([over.video, over.audio.url, over.audio.shownAt], [null, url, T0 + 60_000]);
+        let step = watchStep(null, { live: sung, item, song: row, now: T0 + 250 });
+        step = watchStep(step.watch, { live: over, item, song: row, now: T0 + 60_250 });
+        const live = applyOp(over, "audio.ended", { url }, T0 + 180_000);
+        step = watchStep(step.watch, { live, item, song: row, now: T0 + 180_250 });
+        assert.deepEqual([step.act, putOver(live, item, step.watch)], [true, layer], "the Setlist never takes it off");
+        // Taken off: the end is not said a second time.
+        const bare = layer === "content" ? null : applyOp(live, `${layer}.clear`, {}, T0 + 200_000);
+        if (bare) assert.deepEqual([bare.content.title, watchStep(step.watch, { live: bare, item, song: row, now: T0 + 200_250 }).late], ["Hino", false]);
+    }
+    // Its own clip back on the screens (Mostrar o vídeo), seen at its length
+    // before the output takes it off: nothing is over it.
+    const shown = applyOp(send(sung, stageFromPiece({ id: "n", title: "Almoço" }), T0 + 60_000), "audio.toMedia", {}, T0 + 90_000);
+    let step = watchStep(null, { live: sung, item, song: row, now: T0 + 250, reported: () => 180 });
+    step = watchStep(step.watch, { live: shown, item, song: row, now: T0 + 180_250, reported: () => 180 });
+    assert.deepEqual([step.act, putOver(shown, item, step.watch)], [true, null]);
+});
+
+test("a length that runs out under an aviso or a timer is an end there: taking it off sends nothing", () => {
+    const notice = ["communication.show", { item: { id: "n", title: "Almoço" } }];
+    const clock = ["tool.show", { mode: "clock" }];
+    const song = { id: "i1", type: "SONG", contentId: "s1", duration: 240 };
+    const passage = { id: "i1", type: "BIBLE", contentId: "p1", duration: 240 };
+    const read = ["content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }], ref: { passageId: "p1" } }];
+    for (const [item, shown] of [[song, lyricsOf()], [passage, read]]) {
+        for (const [cover, off, layer] of [[notice, ["communication.clear", {}], "communication"], [clock, ["tool.clear", {}], "tool"]]) {
+            const on = run([shown, onAir("i1")]);
+            const under = applyOp(on, ...cover, T0 + 60_000);
+            const seen = [];
+            let watch = null;
+            for (let now = T0; now <= T0 + 400_000; now += 1000) {
+                const live = now < T0 + 60_000 ? on : now < T0 + 300_000 ? under : applyOp(under, ...off, T0 + 300_000);
+                const step = watchStep(watch, { live, item, song: item === song ? {} : null, now });
+                watch = step.watch;
+                if (step.act) seen.push([(now - T0) / 1000, putOver(live, item, watch)]);
+            }
+            assert.deepEqual(seen, [[240, layer]]);
+        }
+        // Gone (Esc, another item): no end.
+        const gone = applyOp(run([shown, onAir("i1")]), "clear", {}, T0 + 60_000);
+        assert.equal(watchStep(watchStep(null, { live: run([shown, onAir("i1")]), item, song: {}, now: T0 }).watch, { live: gone, item, song: {}, now: T0 + 300_000 }).act, false);
+    }
+});
+
+test("nothing over it: a video, a Fim, a file and a duration that end go on as always", () => {
+    const url = "keryx-media://v.mp4";
+    const clip = { id: "i1", type: "VIDEO", contentId: "m2" };
+    // Over an older song, which is seen again when the video ends.
+    const video = atItsEnd(clip, null, [[...lyricsOf(), T0 - 60_000], ["media.show", { kind: "video", url, id: "m2" }], onAir("i1")], [], ["media.clear", { ended: true, url }, T0 + 60_000]);
+    assert.deepEqual([video.step.act, video.over, coverOn(video.live)], [true, null, ""]);
+    const song = { id: "i1", type: "SONG", contentId: "s1" };
+    const sung = [["audio.show", { url: PB, kind: "audio" }], lyricsOf({ ends: { url: PB, at: 180, fade: 3 } }), onAir("i1")];
+    assert.equal(atItsEnd(song, HYMN, sung, [], ["clear", { ended: true }, T0 + 180_000]).over, null);
+    assert.equal(atItsEnd(song, HYMN, sung, [], ["audio.ended", { url: PB }, T0 + 180_000]).over, null);
+    // The song shown again (Mostrar o vídeo, its clip) is its own.
+    const own = { ...HYMN, audio_url: url };
+    assert.equal(atItsEnd(song, own, [["audio.show", { url, kind: "video" }], lyricsOf(), onAir("i1")], [["audio.toMedia", {}, T0 + 60_000]], ["media.clear", { ended: true, url }, T0 + 180_000]).over, null);
+    // Music over the avisos that were going round before it: they are not over it.
+    const music = { id: "i1", type: "AUDIO", contentId: "m1" };
+    const loop = [["communication.show", { playlist: [{ id: "n" }, { id: "m" }] }, T0 - 60_000], ["audio.show", { url: PB, kind: "audio", id: "m1" }], onAir("i1")];
+    const end = ["audio.ended", { url: PB }, T0 + 180_000];
+    assert.equal(atItsEnd(music, null, loop, [["communication.advance", { fromIndex: 0 }, T0 + 30_000]], end).over, null);
+    // ... and put on after it, they are.
+    assert.equal(atItsEnd(music, null, [["audio.show", { url: PB, kind: "audio", id: "m1" }], onAir("i1")], [["communication.show", { playlist: [{ id: "n" }, { id: "m" }] }, T0 + 20_000], ["communication.advance", { fromIndex: 0 }, T0 + 30_000]], end).over, "communication");
+});
+
+test("an Esc or a Limpar pressed on an output's window ends the wait under a cover", () => {
+    const covered = (ops) => run([...ops, onAir("i1"), ["screen.set", { mode: "black" }, T0 + 60_000]]);
+    const url = "keryx-media://v.mp4";
+    const video = ["media.show", { kind: "video", url, id: "m2" }];
+    const music = ["audio.show", { url: PB, kind: "audio", id: "m1" }];
+    const at = (live, op, args = {}) => applyOp(live, op, args, T0 + 200_000);
+    const sung = covered([music, lyricsOf()]);
+    const held = noted(sung);
+    assert.equal(takenOff(held, sung), false);
+    assert.equal(takenOff(held, at(sung, "screen.set", { mode: "show" })), false, "the cover alone: it counts again");
+    for (const op of ["clear", "text.clear"]) assert.equal(takenOff(held, at(sung, op)), true, op);
+    // The end that reaches the console after the wait began is no order.
+    const seen = covered([lyricsOf(), video]);
+    assert.equal(takenOff(noted(seen), at(seen, "media.clear", { ended: true, url })), false);
+    const fim = covered([music, lyricsOf({ ends: { url: PB, at: 180, fade: 3 } })]);
+    assert.equal(takenOff(noted(fim), at(fim, "clear", { ended: true })), false);
+    // A music alone: Parar under the cover leaves the wait, Esc ends it.
+    const alone = covered([music]);
+    assert.equal(takenOff(noted(alone), at(alone, "audio.clear")), false);
+    assert.equal(takenOff(noted(alone), at(alone, "clear")), true);
+    const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
+    assert.match(hook, /takenOff\(pending, c\.cur\)/);
+});
+
+test("the wait under a cover gives way to a send, and the hook asks all of it", () => {
+    const { live } = atItsEnd({ id: "i1", type: "SONG", contentId: "s1" }, HYMN, [["audio.show", { url: PB, kind: "audio" }], lyricsOf(), onAir("i1")], [["screen.set", { mode: "black" }, T0 + 60_000]], ["audio.ended", { url: PB }, T0 + 180_000]);
+    const pending = { kind: "held", nextId: "i2", fromId: "i1", cover: "Tela preta", since: T0 + 180_000, lists: {} };
+    const items = [{ id: "i1", type: "SONG" }, { id: "i2", type: "SONG" }];
+    assert.equal(waitStep(pending, { live, on: true, items }).keep, true);
+    assert.equal(waitStep(pending, { live: applyOp(live, "screen.set", { mode: "show" }, T0 + 190_000), on: true, items }).keep, true, "the hook counts again then");
+    assert.equal(waitStep(pending, { live: applyOp(live, ...VERSE, T0 + 190_000), on: true, items }).keep, false);
+    const hook = readFileSync(new URL("../../components/console/useSetlistAutoplay.js", import.meta.url), "utf8");
+    assert.match(hook, /covered: Boolean\(coverOn\(live\)\)/);
+    assert.match(hook, /over: Boolean\(putOver\(live, item, watch\.current\)\)/);
+    assert.match(hook, /mayGo/, "never after an Esc or a Limpar");
+    // The row says it whole at every width: in a narrow Setlist (a notebook's) on its second line, not cut in the chip.
+    const css = readFileSync(new URL("../../components/console/console.css", import.meta.url), "utf8");
+    assert.match(readFileSync(new URL("../../components/console/Rundown.jsx", import.meta.url), "utf8"), /className="rund-held">\{held\}/);
+    assert.match(css, /@container rund \(width < 300px\) \{[^\n]*\.rund-cd\.is-held[^\n]*display: none[^\n]*\.rund-held \{ display: inline; \}/);
 });

@@ -18,9 +18,11 @@ export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["pu
 // When an element shows: always, only with content on air (a song, a
 // passage, a text), only with a clock or timer on air, or only when nothing
 // is on air (an idle clock, "Aguardando projeção").
-// "Com vídeo no ar" (owner 2026-11-15, mockup "Palco com vídeo"): while a
-// video is what the congregation sees (videoOnAir).
-export const WHEN = [["always", "Sempre"], ["content", "Com algo no ar"], ["tool", "Com relógio ou timer no ar"], ["idle", "Sem letra nem timer"], ["blank", "Com a tela vazia"], ["video", "Com vídeo no ar"]];
+// "video": while a video is what the congregation sees (videoOnAir; owner
+// 2026-11-15, mockup "Palco com vídeo"). "tool_only": a clock or timer on air
+// with no lyrics to cover (owner 2026-12-22, mark 11). Their words are the
+// editor's (layoutEditor.js WHEN).
+export const WHEN_IDS = ["always", "content", "tool", "tool_only", "idle", "blank", "video"];
 // The same families every theme offers (FONT_MAP in deviceStyles); the
 // screens' designs knew only three until the Rodada C (fase d2).
 export const FONTS = [["sans", "Sem serifa"], ["serif", "Serifa"], ["georgia", "Georgia"], ["times", "Times"], ["arial", "Arial"], ["verdana", "Verdana"], ["mono", "Monoespaçada"], ["cursive", "Cursiva"]];
@@ -48,7 +50,7 @@ export const ELEMENT_TYPES = [
     { id: "screen", name: "Projeção", icon: "projector", group: "tela", w: 100, h: 100, size: 2, when: "always", props: {} },
     { id: "clock", name: "Hora", icon: "clock", group: "tempo", w: 20, h: 10, size: 6, when: "always", props: { seconds: false } },
     { id: "date", name: "Data", icon: "clock", group: "tempo", w: 30, h: 6, size: 2.2, when: "always", props: {} },
-    { id: "timer", name: "Relógio ou timer no ar", icon: "clock", group: "tempo", w: 30, h: 14, size: 8, when: "tool", props: {} },
+    { id: "timer", name: "Relógio ou timer no ar", icon: "clock", group: "tempo", w: 30, h: 14, size: 8, when: "tool", props: { big: false } },
     { id: "service_time", name: "Tempo de culto", icon: "clock", group: "tempo", w: 20, h: 6, size: 2.4, when: "always", label: "Culto há", props: {} },
     { id: "air_for", name: "No ar há", icon: "history", group: "tempo", w: 16, h: 6, size: 2.4, when: "always", label: "No ar há", props: {} },
     { id: "air_title", name: "O que está no ar", icon: "eye", group: "setlist", w: 40, h: 6, size: 3, when: "always", label: "No ar", props: {} },
@@ -115,7 +117,7 @@ export function normalizeElement(raw) {
         x: clamp(round1(num(raw.x, 0)), 0, 100 - w),
         y: clamp(round1(num(raw.y, 0)), 0, 100 - h),
         w, h,
-        when: oneOf(raw.when, WHEN, t.when || "always"),
+        when: WHEN_IDS.includes(raw.when) ? raw.when : t.when || "always",
         label: typeof raw.label === "string" ? raw.label.slice(0, 24) : (t.label || ""),
         size: clamp(round1(num(raw.size, t.size)), SIZE_RANGE[0], SIZE_RANGE[1]),
         color: typeof raw.color === "string" && HEX6.test(raw.color) ? raw.color.toLowerCase() : "",
@@ -251,6 +253,11 @@ export const FACTORY_LAYOUTS = [
             // 2026-11-30, the audit's card = Trazer).
             el("text", 20, 56, 60, 8, { size: 3, align: "center", when: "blank", props: { text: "Aguardando projeção" } }),
             el("air_title", 20, 56, 60, 8, { size: 3, align: "center", valign: "middle", when: "idle", label: "No ar" }),
+            // The timer, clock or cronômetro on air alone, in the big clock's
+            // place with the time under it (owner 2026-12-22, mark 11 = A:
+            // before, the Palco was black); over a song the lyrics stay.
+            { id: "palco_timer", type: "timer", x: 3, y: 26, w: 94, h: 38, size: 30, weight: "bold", align: "center", valign: "middle", when: "tool_only", props: { big: true } },
+            { id: "palco_now", type: "clock", x: 20, y: 65, w: 60, h: 9, size: 6, color: "#b9b6b1", align: "center", valign: "middle", inline: true, label: "Agora", when: "tool_only" },
         ],
     }),
     normalizeLayout({
@@ -299,7 +306,7 @@ export const FACTORY_LAYOUTS = [
 // timer in the corner, every other output its view full screen.
 // A screen's saved design, as the row keeps it: `v` says which Palco it
 // was drawn against (upgradeDesign). 2 = with the video and the line.
-export const DESIGN_V = 3;
+export const DESIGN_V = 4;
 export const designRow = (d) => { const n = normalizeLayout(d); return { elements: n.elements, background: n.background, v: DESIGN_V }; };
 
 // A Palco design of its own saved before the video and the line (owner
@@ -330,11 +337,14 @@ export function upgradeDesign(path, design, v) {
     // v 3 (2026-11-30): the factory's "Aguardando projeção" only with the
     // screen empty, and what is on air in its place otherwise.
     const waiting = (e) => e.id === "f_text_20_56" && e.when === "idle" && e.props?.text === "Aguardando projeção";
-    if (elements.some(waiting)) {
+    if (!(Number(v) >= 3) && elements.some(waiting)) {
         const air = fab("f_air_title_20_56");
         const has = elements.some((e) => e.id === air.id) || elements.length >= MAX_ELEMENTS;
         elements = elements.flatMap((e) => (waiting(e) ? [{ ...e, when: "blank" }, ...(has ? [] : [air])] : [e]));
     }
+    // v 4 (2026-12-22): the timer on air with no lyrics, unless the design
+    // shows it already (a timer of its own, the congregation's screen in it).
+    if (elements.length <= MAX_ELEMENTS - 2 && !elements.some((e) => e.type === "timer" || e.type === "monitor" || (e.type === "screen" && e.when !== "video"))) elements = [...elements, fab("palco_timer"), fab("palco_now")];
     return elements === design.elements ? design : { ...design, elements };
 }
 
@@ -342,7 +352,7 @@ const SEEDS = { "/StageView": "factory:palco", "/PastorView": "factory:pastor", 
 export const seedLayoutId = (path) => SEEDS[path] || "factory:tela";
 // A layout with a timer element shows the tool (clock, timer, texto livre)
 // there, so its Projeção element leaves the full-screen tool layer out.
-export const layoutHasTimer = (layout) => (layout?.elements || []).some((e) => e.type === "timer");
+export const layoutHasTimer = (layout) => (layout?.elements || []).some((e) => e.type === "timer" && e.when !== "tool_only");
 
 // The elements that count time (a clock, the date, a timer, the service's
 // or the song's time, how long the item is on air): a still preview of a
@@ -477,6 +487,7 @@ export const slidePage = (slide) => (slide && !slide.text && typeof slide.image_
 export function elementVisible(el, ctx) {
     if (el.when === "content") return Boolean(ctx.content || (el.type === "notes" && ctx.mediaNotes));
     if (el.when === "tool") return Boolean(ctx.tool);
+    if (el.when === "tool_only") return Boolean(ctx.tool) && !ctx.content;
     if (el.when === "idle") return !ctx.content && !ctx.tool;
     if (el.when === "blank") return mainLayer(ctx.live) === "none" && !ctx.live?.video;
     if (el.when === "video") return Boolean(ctx.video);
@@ -496,7 +507,8 @@ export function elementText(el, ctx) {
             if (!t) return "";
             if (t.mode === "freetext") return t.text || "";
             if (t.mode === "clock") return hhmm(ctx.now, true);
-            return clockOf(toolTime(t, ctx.now));
+            // `big` (the Palco's): the projector's second (it rounds), "4:32".
+            return el.props.big ? clockOf(toolTime(t, ctx.now) + 500).replace(/^(00:)?0?/, "") : clockOf(toolTime(t, ctx.now));
         }
         case "service_time": return ctx.running == null ? "" : formatSpan(ctx.running);
         case "air_for": return ctx.airFor || "";
@@ -670,52 +682,6 @@ export function elementState(el, ctx, extra) {
     return "shown";
 }
 // (The words for each are the editor's: whenLabel, ghostReason in layoutEditor.js.)
-
-// ---- The editor's geometry (in % of the canvas) ----
-export const clampRect = (r) => {
-    const w = clamp(round1(num(r.w, MIN_SIDE)), MIN_SIDE, 100);
-    const h = clamp(round1(num(r.h, MIN_SIDE)), MIN_SIDE, 100);
-    return { x: clamp(round1(num(r.x, 0)), 0, 100 - w), y: clamp(round1(num(r.y, 0)), 0, 100 - h), w, h };
-};
-
-// A move or a resize snapped to the canvas's edges and centre and to the
-// other elements' edges and centres, within `tol` %. -> { rect, guides }:
-// the guides ([{ axis: "x" | "y", at }]) are the lines the editor draws.
-export function snapRect(rect, others = [], { tol = 1.2, resize = null, margin = 0 } = {}) {
-    const xs = [0, 50, 100], ys = [0, 50, 100];
-    if (margin > 0) { xs.push(margin, 100 - margin); ys.push(margin, 100 - margin); }
-    for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
-    const guides = [];
-    let { x, y, w, h } = rect;
-    const nearest = (cands, v) => { let best = null; for (const c of cands) { const d = Math.abs(c - v); if (d <= tol && (best === null || d < best.d)) best = { c, d }; } return best; };
-    if (!resize) {
-        // Moving: whichever of the left edge, centre and right edge is nearest a guide.
-        const hx = [[x, 0], [x + w / 2, w / 2], [x + w, w]].map(([v, off]) => ({ off, hit: nearest(xs, v) })).filter((c) => c.hit).sort((a, b) => a.hit.d - b.hit.d)[0];
-        if (hx) { x = hx.hit.c - hx.off; guides.push({ axis: "x", at: hx.hit.c }); }
-        const hy = [[y, 0], [y + h / 2, h / 2], [y + h, h]].map(([v, off]) => ({ off, hit: nearest(ys, v) })).filter((c) => c.hit).sort((a, b) => a.hit.d - b.hit.d)[0];
-        if (hy) { y = hy.hit.c - hy.off; guides.push({ axis: "y", at: hy.hit.c }); }
-    } else {
-        // Resizing: the edge being dragged snaps; the opposite edge stays.
-        if (resize.includes("e")) { const hit = nearest(xs, x + w); if (hit) { w = hit.c - x; guides.push({ axis: "x", at: hit.c }); } }
-        if (resize.includes("w")) { const hit = nearest(xs, x); if (hit) { w = x + w - hit.c; x = hit.c; guides.push({ axis: "x", at: hit.c }); } }
-        if (resize.includes("s")) { const hit = nearest(ys, y + h); if (hit) { h = hit.c - y; guides.push({ axis: "y", at: hit.c }); } }
-        if (resize.includes("n")) { const hit = nearest(ys, y); if (hit) { h = y + h - hit.c; y = hit.c; guides.push({ axis: "y", at: hit.c }); } }
-    }
-    return { rect: clampRect({ x, y, w, h }), guides };
-}
-
-// The rect after dragging a handle ("n", "s", "e", "w", "ne", "nw", "se",
-// "sw") by dx, dy (%), never thinner than MIN_SIDE and never off the canvas.
-export function resizeRect(rect, handle, dx, dy) {
-    let { x, y, w, h } = rect;
-    if (handle.includes("e")) w = clamp(w + dx, MIN_SIDE, 100 - x);
-    if (handle.includes("s")) h = clamp(h + dy, MIN_SIDE, 100 - y);
-    if (handle.includes("w")) { const nx = clamp(x + dx, 0, x + w - MIN_SIDE); w += x - nx; x = nx; }
-    if (handle.includes("n")) { const ny = clamp(y + dy, 0, y + h - MIN_SIDE); h += y - ny; y = ny; }
-    return clampRect({ x, y, w, h });
-}
-
-export const moveRect = (rect, dx, dy) => clampRect({ ...rect, x: rect.x + dx, y: rect.y + dy });
 
 // The elements with one moved a step up or down the stack (later is on top).
 export function reorderElement(elements, id, dir) {

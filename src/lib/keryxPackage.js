@@ -64,6 +64,7 @@ const DROP = {
     ProjectionTheme: ["is_default", "pinned"],
     BibleMaterial: ["class_id"],
     BackgroundPref: ["hidden", "favorite"],
+    CommunicationVideo: ["gone"],
 };
 
 function mapStrings(value, fn) {

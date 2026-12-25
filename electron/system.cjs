@@ -9,6 +9,7 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { writeZip } = require("./zipWrite.cjs");
 const backup = require("./backup.cjs");
+const { biblesFile } = require("./backupBibles.cjs");
 const archive = require("./archive.cjs");
 const closeGuard = require("./closeGuard.cjs");
 const { createReportQueue } = require("./reportQueue.cjs");
@@ -188,7 +189,11 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         return { dir: defaultBackupDir, fallback: false };
     }
 
-    const databaseSize = () => { try { return fs.statSync(path.join(dataDir, "keryx.db")).size; } catch { return 0; } };
+    const liveDb = path.join(dataDir, "keryx.db");
+    const sizeOf = (file) => { try { return fs.statSync(file).size; } catch { return 0; } };
+    const databaseSize = () => sizeOf(liveDb);
+    // What a day's copy takes in `dir`: the Bíblias already there are not in it.
+    const daySize = (dir) => Math.max(databaseSize() - sizeOf(biblesFile(dir, store.pcId)), 1024 ** 2);
 
     // The media folder is mirrored only into a folder the church chose (a USB
     // stick, another disk, a Google Drive folder): a copy on the same disk as
@@ -240,7 +245,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         };
         if (fallback) fellBack("não estava disponível", "Conecte o pen drive");
         try {
-            const run = () => backup.runBackup({ store, dir, keep: prefs().keep, owner: store.pcId, need: databaseSize(), prepared: prepared && path.dirname(prepared) === path.join(dir, ".") ? prepared : null });
+            const run = () => backup.runBackup({ store, dir, from: liveDb, keep: prefs().keep, owner: store.pcId, need: daySize(dir), prepared: prepared && path.dirname(prepared) === path.join(dir, ".") ? prepared : null });
             let result;
             try {
                 result = run();
@@ -253,6 +258,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
                 result = run();
                 fellBack("está sem espaço", "Libere espaço nela");
             }
+            if (result.whole) logger.warn(backup.biblesInside(result.whole));
             logger.info(`[keryx-backup] ${reason}: ${result.file}${result.removed.length ? ` (removidos ${result.removed.length} antigos)` : ""}`);
             // A later successful backup resolves the persistent warning from
             // an unplugged drive, full disk, or another transient failure.
@@ -284,7 +290,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     }
     async function copySoon(reason) {
         if (closed) return null;
-        const prepared = await backup.prepareBackup({ from: path.join(dataDir, "keryx.db"), dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
+        const prepared = await backup.prepareBackup({ from: liveDb, dir: backupDir().dir, owner: store.pcId, log: (m) => logger.warn(m) });
         try {
             if (closed) return null; // KERYX closed meanwhile: this copy is older than the day's
             return backupNow(reason, prepared);
@@ -417,12 +423,18 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     // asked once more, then a restart applies it before the database opens.
     // Today's data is moved to before-import-<time>/, never deleted.
     // `named`: the day is the backup's own, said by its name; false = the
-    // file's date, and the question says so.
+    // file's date, and the question says so. The Bíblias are in a file beside
+    // the day's (backupBibles.cjs): a day copied alone to a computer that does
+    // not have them comes without, said there too.
+    const lostBibles = (list) => (list.length
+        ? `${plural(list.length, "Bíblia não está", "Bíblias não estão")} junto deste backup (${list.join(", ")}). Instale de novo depois, em Configurações › Bíblia e músicas.`
+        : "");
     async function restoreBackupFile(event, file, day, mirrorDir = null, named = true) {
         const staged = await archive.stageRestore({ dataDir, dbFile: file, mediaDir, mirrorDir: mirrorDir && fs.existsSync(mirrorDir) ? mirrorDir : null });
         const comesBack = plural(staged.fromBackup, "arquivo de mídia apagado desde então volta da cópia no backup.", "arquivos de mídia apagados desde então voltam da cópia no backup.");
         const unsure = named ? "" : "O nome do arquivo não diz o dia do backup: esta é a data do arquivo.\n\n";
-        const synced = await askSync(event, "restore", day, unsure + (staged.fromBackup ? `${comesBack}\n\n` : ""));
+        const lost = lostBibles(staged.lostBibles);
+        const synced = await askSync(event, "restore", day, unsure + (lost ? `${lost}\n\n` : "") + (staged.fromBackup ? `${comesBack}\n\n` : ""));
         if (synced === false) {
             archive.discardPendingImport(dataDir);
             return { cancelled: true };
@@ -432,7 +444,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
             title: "Restaurar backup",
             message: `Restaurar o backup de ${day} substitui os dados atuais.`,
             detail: `${darkens()}${unsure}Músicas, setlists, avisos, anotações e configurações das telas voltam a como estavam em ${day}.` +
-                (staged.fromBackup ? ` ${comesBack}` : "") +
+                (staged.fromBackup ? ` ${comesBack}` : "") + (lost ? `\n\n${lost}` : "") +
                 "\n\nOs dados de hoje não são apagados: ficam numa pasta “before-import-…” dentro da pasta de dados. O KERYX vai reiniciar agora.",
             buttons: ["Restaurar e reiniciar", "Cancelar"],
             defaultId: 1,

@@ -129,6 +129,35 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null, now = b
     return inOrder(ops, before, kept);
 }
 
+// Desfazer of a send that took a video off the screens (videoLeaves in
+// videoSound.js; December 2026, mark 31 = A): the picture back at the second
+// its sound is at now — a YouTube link, or a clip with no sound going on, where
+// it stopped —, what was under it as it was, and what was sent off. `before`,
+// `after`: the live state around that send; `live`, `now`: as Desfazer is
+// pressed. Something else on air since stays, under the clip; a sound stopped
+// or replaced since does not start again.
+const ON_TOP = ["tool", "communication", "media", "content"];
+const topOf = (s) => { const layer = ON_TOP.find((k) => s?.[k]); return layer ? `${layer}:${s[layer].startedAt ?? s[layer].shownAt}` : ""; };
+export function undoVideoLeft(live, { before, after, now, startOf = null }) {
+    if (!live || !before) return [];
+    const layer = before.video ? "video" : "media";
+    const was = before[layer];
+    const wentOn = after.audio?.kind === "video" && after.audio.url === was.url;
+    const sounds = wentOn && live.audio?.kind === "video" && live.audio.url === was.url;
+    const still = topOf(live) === topOf(after);
+    const off = (gone) => ON_TOP.filter((k) => still && live[k] && !gone?.[k]).map((k) => [`${k}.clear`, {}]);
+    if (wentOn && !sounds) return off();
+    const playback = sounds ? live.audio.playback : { ...was.playback, position: livePosition(was.playback, after.updatedAt), at: now };
+    // Under it what was there, or, with something else on air since, nothing of it.
+    const under = still ? before : { ...before, content: null, media: null, communication: null, tool: null, background: live.background, hiddenLayers: [] };
+    const ops = undoEndOps({ ...under, [layer]: { ...was, playback }, audio: null, screen: "show", lockedLayers: live.lockedLayers, defaultBackground: live.background || (under.background ? {} : null) }, now, null, startOf, live);
+    // The Setlist's item is again the one before (one change of place, no more).
+    const { id, itemId, itemIndex, serviceId } = before.session || {};
+    const item = still && itemId && live.session?.id === id && live.session.itemId !== itemId ? [["session.item", { itemId, index: itemIndex, serviceId }, { optional: true }]] : [];
+    // The sound that never stopped goes on in the picture's player: no fade in.
+    return [...off(before), ...(sounds ? [["audio.clear", { fade: 0 }]] : []), ...ops.map(([op, args, ...more]) => (sounds && op.startsWith(`${layer}.`) ? [op, { ...args, fadeIn: 0 }, ...more] : [op, args, ...more])), ...item];
+}
+
 // What the console says of a Desfazer (useConsole undoEnd; `before` and `kept`
 // as undoEndOps took them). A fundo musical never stopped: only what left came
 // back. The screens covered with nothing under them: what covers them.

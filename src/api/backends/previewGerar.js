@@ -72,6 +72,7 @@ export async function previewGerarCall(op, args = {}) {
         case "forget": write("sem-conexao"); told(); return { data: status() };
         case "setReceive": receive = Boolean(args.on); told(); return { data: status() };
         case "check": return { data: status() };
+        case "retryFile": return read() === "conectado" ? { data: { state: "gone" } } : fail("Este computador não está conectado ao GERAR.", 409, "needs");
         case "culto": chosen = args.id || null; told(); return { data: status() };
         case "push": return { data: { queued: ["conectado", "sem-contato"].includes(read()) } };
         default: return fail(`Operação desconhecida: ${op}.`, 400);

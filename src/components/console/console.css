@@ -267,6 +267,10 @@
 /* The Aviso rápido on air, in the pill (2026-11-09, A5 = A): an amber ring, a click takes it off. */
 .console .prog-pill .pp-alert { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: 999px; border: 1px solid var(--warn); color: var(--warn-fg); background: transparent; font-size: var(--fs-meta); white-space: nowrap; cursor: pointer; }
 .console .prog-pill .pp-alert:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+/* Avisos in sequence: "‹ 2/4 ›" after the title, only while one is on the screens (December 2026, mark 18 = A). */
+.console .prog-pill .pp-seq { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.console .prog-pill .pp-step[aria-disabled="true"] { color: var(--fg-3); cursor: not-allowed; }
+.console .prog-pill .pp-step[aria-disabled="true"]:is(:hover, :active) { background: transparent; }
 .console .prog-pill .prog-where.kx-warn { color: var(--warn-fg); }
 .console .prog-pill .pp-more { display: inline-flex; }
 @container prog-screen (max-width: 560px) { .console .prog-pill .prog-where { display: none; } }
@@ -281,7 +285,9 @@
     .console .prog-pill .kx-btn.pp-wbtn { width: auto; gap: var(--space-1); padding: 0 var(--space-2) 0 6px; font-size: var(--fs-ui); font-weight: 500; }
     .console .prog-pill .kx-btn.pp-wbtn .pp-w { display: inline; }
 }
-@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .pp-title { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 700px) { .console .prog-pill .prog-cap:not(:has(+ .pp-seq)) .pp-title { display: none; } }
+/* (A sequence's title is the one word "Avisos": a notebook's screen, 640 px and up, has the room for it.) */
+@container prog-screen (min-width: 580px) and (max-width: 640px) { .console .prog-pill .pp-title { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -497,6 +503,8 @@
 .console .ped-c-time { font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .ped-c-l2 { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .ped-c-acts { grid-column: 3; display: flex; justify-content: flex-end; gap: 2px; }
+/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px Painel). */
+.console .ped-card.is-nofile :is(.ped-c-l2, .ped-c-acts) { grid-column: 2 / -1; }
 .console .ped-song { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-content-lg); line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; }
 .console .ped-song > svg { flex: none; align-self: center; width: 15px; height: 15px; color: var(--brand); }
 .console .ped-song > span { min-width: 0; }
@@ -793,7 +801,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* One tighter line (A4 = A, 2026-11-14): 32 px with 24 px controls, the hint only in the title's tooltip, Divisão a menu; it still wraps only when it must. */
 /* O modo treino (quadro 1 = C): one line, as the edit banner. */
 .console .train-banner { min-height: 32px; gap: var(--space-2); }
-.console .train-banner .train-tag { letter-spacing: 0.06em; }
+.console .train-tag { flex: none; letter-spacing: 0.06em; }
 .console .arr-banner { height: auto; min-height: 32px; flex-wrap: nowrap; align-items: flex-start; gap: var(--space-2); padding-block: 2px; }
 /* J3 = A (2026-12-08): what does not fit wraps inside the body; Restaurar and
    Concluir stay at the right end of the first line. */
@@ -1072,6 +1080,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .meters .kx-meter { height: 20px; }
 .console .hatchbtn { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); z-index: var(--z-handle); background: var(--bg-1); }
 .console .kx-screen-hatch { z-index: var(--z-hatch); }
+/* Over an aviso with its words (mark 35b): the message is read, not both. */
+.console .kx-screen-hatch.is-gone { opacity: 1; }
 .console .kx-screen-hatch > div { background: var(--bg-1); padding: 6px 12px; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--warn); }
 .console .svcpick { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); height: var(--row); }
 .console .svcpick select { flex: 1; min-width: 0; height: var(--control-sm); background: var(--bg-2); color: var(--fg-1); border: 0; border-radius: var(--radius-control); padding: 0 6px; font: inherit; }
@@ -1275,6 +1285,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .rund-cd { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 22px; padding: 0 2px 0 var(--space-2); border-radius: var(--radius-round); background: var(--brand-tint); color: var(--brand); font-size: var(--fs-meta); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .console .rund-cd > button { height: 18px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-round); background: var(--bg-3); color: var(--fg-1); font: inherit; font-weight: 500; cursor: pointer; }
 .console .rund-cd > button:hover { background: var(--line-strong); }
+.console .rund-cd.is-held { padding-right: var(--space-2); }
+.console .rund-held { display: none; color: var(--brand); }
 .console .rund-cd.is-warn { padding-right: var(--space-2); background: var(--warn-tint); color: var(--warn-fg); }
 /* A narrow Setlist keeps the next row's title in sight: "9 s · Cancelar". */
 .console .rund { container: rund / inline-size; }
@@ -1283,6 +1295,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    of the panel, always in sight while items are marked. */
 .console .setlist-panel .kx-selbar { position: sticky; bottom: var(--space-1); z-index: var(--z-screen); }
 @container rund (width < 300px) { .console .rund-cd-w { display: none; } }
+@container rund (width < 300px) { .console :is(.rund-cd.is-held, .rund-held + .rund-under) { display: none; } .console .rund-held { display: inline; } }
 .console .rund-menu-note { max-width: 260px; padding: 2px var(--space-2) var(--space-1) 32px; font-size: var(--fs-meta); line-height: 1.35; color: var(--fg-3); }
 
 /* Fields (C-21, owner 2026-10-16): one look, the design system's kx-input /
@@ -3273,7 +3286,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .rund-cd > button { outline: 1px solid ButtonText; outline-offset: -1px; }
   /* The Prévia pill's Enviar ao ar is a button with words (Rodada N5). */
   .console .prev-pill .pv-send:not(:focus-visible) { outline: 1px solid ButtonText; outline-offset: -1px; }
-  .console .prev-pill .pv-send[aria-disabled="true"] { color: GrayText; outline-color: GrayText; }
+  .console :is(.prev-pill .pv-send, .prog-pill .pp-step)[aria-disabled="true"] { color: GrayText; outline-color: GrayText; }
   /* A row's copy or pages bar (Rodada H, HB). */
   .console .kx-row-progress::before { background: CanvasText; }
   .console .kx-row-progress > b { background: Highlight; }

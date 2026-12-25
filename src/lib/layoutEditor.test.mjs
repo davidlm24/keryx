@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { ELEMENT_HINTS, elementBar, barToElement, alignElements, distributeElements, moveElements, boxOf, gridRect, cleanGrid, churchModels, modelFields, modelCategory, modelNameTaken, ALIGN_ACTIONS, fromOldDesign, drawsItself, resetWords, switchReason, followSwitches, COUNT_RANGE } from "./layoutEditor.js";
-import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE } from "./layoutEditor.js";
+import { cleanCanvas, homeSource, targetSource, inOtherState, rowChip, elementNames, dragMeasure, toPx, stackAt, nextBelow, zoomStep, zoomWheel, NUDGE, ghostReason } from "./layoutEditor.js";
 import { ELEMENT_TYPES, normalizeElement, normalizeLayout, FACTORY_LAYOUTS } from "./layouts.js";
 import { pageDesign, normalizePref } from "./outputPrefs.js";
 import { typedNumber } from "./console/numberField.js";
@@ -177,6 +177,8 @@ test("the Palco's list never repeats a name (E3)", () => {
     assert.equal(names.get("palco_video"), "Vídeo no ar");
     assert.equal(names.get("f_clock_20_30"), "Hora grande");
     assert.equal(names.get("palco_clock"), "Hora");
+    assert.equal(names.get("palco_timer"), "Relógio ou timer no ar");
+    assert.equal(names.get("palco_now"), "Hora · Agora");
     assert.equal(names.get("f_text_20_56"), "Aguardando projeção");
 });
 
@@ -192,6 +194,8 @@ test("a click on another state's element takes Mostrar com there (E2)", () => {
     const els = Object.fromEntries(palco().map((e) => [e.id, e]));
     assert.equal(targetSource(els.f_clock_20_30, "rule", "sample"), "idle");
     assert.equal(targetSource(els.palco_video, "rule", "sample"), "video");
+    assert.equal(targetSource(els.palco_timer, "rule", "sample"), "tool");
+    assert.match(ghostReason(els.palco_timer, "rule"), /com relógio ou timer, sem letra\. Um clique no contorno mostra a tela em “Timer”/);
     assert.equal(targetSource(els.palco_next_page, "empty", "sample"), "pdf");
     assert.equal(homeSource(els.palco_next_page), "pdf");
     // Shown, or hidden by its eye: it stays.

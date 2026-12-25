@@ -994,7 +994,8 @@ const OPS = {
 
     // The video channel: a clip full screen over whatever else is on air, on
     // the projector, Letras and Vídeo (TabletVideoReceiver); only Tela preta
-    // and the Logo go over it, never a text sent after it. Sent, it takes them
+    // and the Logo go over it, never a text sent after it: the console takes it
+    // off for what it sends (videoLeaves, videoSound.js). Sent, it takes them
     // off; put back `under` them (cover) it does not.
     "video.show": (s, a, now) => {
         const video = { ...mediaItem(a), shownAt: now, playback: playbackFor(a, now) };

@@ -14,7 +14,9 @@
 // stays up (onBack). A page that throws while drawing loads again by itself
 // (src/lib/screenGuard.js) and says so (pageFailed): the bell hears of the
 // third time in a row, and a page still throwing is not "up" for having
-// loaded. stop() ends it for good (the app quitting).
+// loaded. The operator does not have to wait that minute: restart() makes the
+// window again at once, from "Reiniciar o som" in the top bar (owner
+// 2026-12-22, mark 34 = A). stop() ends it for good (the app quitting).
 const ROUTE = "/Som";
 // Loaded and alive this long: the sound is back.
 const STEADY_MS = 5000;
@@ -23,7 +25,7 @@ const STEADY_MS = 5000;
 const SILENT_NOTE = {
     kind: "warn", key: "sound-stopped",
     title: "O som do KERYX parou",
-    body: "O KERYX tenta de novo a cada minuto. Se o som não voltar, feche e abra o KERYX.",
+    body: "O KERYX tenta de novo a cada minuto. Para não esperar, use Reiniciar o som, no alto do console. Se não voltar, feche e abra o KERYX.",
 };
 
 function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, maxRestarts = 5, windowMs = 60_000, retryMs = 1000, now = Date.now, schedule = setTimeout, onSilent = () => {}, onBack = () => {} }) {
@@ -93,6 +95,18 @@ function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, 
         else if (!throwing) back();
     }
 
+    // Again from the start, the tries counted from zero. Still silent() until
+    // the new page loads and stays up.
+    function restart() {
+        if (stopped) return;
+        const w = win;
+        win = null;
+        if (w && !w.isDestroyed()) w.destroy();
+        if (timer) clearTimeout(timer);
+        restarts.length = 0;
+        open();
+    }
+
     function stop() {
         stopped = true;
         if (timer) clearTimeout(timer);
@@ -102,7 +116,7 @@ function createSoundEngine({ BrowserWindow, url, webPreferences, log = console, 
         if (w && !w.isDestroyed()) w.destroy();
     }
 
-    return { start: open, stop, pageFailed, window: () => (win && !win.isDestroyed() ? win : null), isEngine: (w) => Boolean(w) && w === win };
+    return { start: open, stop, restart, silent: () => silent, pageFailed, window: () => (win && !win.isDestroyed() ? win : null), isEngine: (w) => Boolean(w) && w === win };
 }
 
 module.exports = { createSoundEngine, ROUTE, SILENT_NOTE };

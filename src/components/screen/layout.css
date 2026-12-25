@@ -28,6 +28,10 @@
    the time in the song read "9:…" beside the whole of its label. */
 .kl-el.is-inline:is(.kl-song_time, .kl-song_key, .kl-bpm, .kl-clock, .kl-timer, .kl-service_time, .kl-air_for) > .kl-lab { flex-shrink: 1; min-width: 0; }
 .kl-el.is-inline:is(.kl-song_time, .kl-song_key, .kl-bpm, .kl-clock, .kl-timer, .kl-service_time, .kl-air_for) > .kl-v { flex-shrink: 0; max-width: 100%; }
+/* The Palco's "Agora 18:55" under a big timer (owner 2026-12-22, mark 11):
+   the label reads as part of the line. */
+.kl-el.is-inline[data-el="palco_now"] { gap: .28em; }
+.kl-el.is-inline[data-el="palco_now"] .kl-lab { font-size: inherit; line-height: inherit; font-weight: inherit; letter-spacing: 0; text-transform: none; color: inherit; }
 /* A small screen (Telas e saídas' cards, the Multiview, a narrow tablet:
    owner 2026-11-12, M = A): the chips keep only their values. */
 @container (max-width: 520px) { .kl-el.is-inline .kl-lab { display: none; } }
@@ -58,7 +62,8 @@
 .kl-al-center .kl-lab, .kl-al-right .kl-lab { width: 100%; }
 /* A song line stays one line (useBoxFit oneLine): never wider than its box,
    so a line too long is overflow the fit sees and shrinks for. */
-.kl-current .kl-v.is-oneline { white-space: pre; max-width: 100%; }
+.kl-v.is-oneline { white-space: pre; max-width: 100%; }
+.kl-timer .kl-v { font-size: calc(1em * var(--fit, 1)); }
 .kl-current .kl-v { font-size: calc(1em * var(--fit, 1)); text-shadow: 0 .4cqmin 2cqmin #000000b3; }
 /* A presentation's page in Letra atual / Próximo slide (Rodada F3) */
 .kl-page { flex: 1; min-height: 0; width: 100%; object-fit: contain; border-radius: 1cqmin; }

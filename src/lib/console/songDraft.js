@@ -11,7 +11,8 @@
 // time without a word.
 import { linesLimit, reflowLyrics, slidesFromLyrics, sungLines } from "../songImport.js";
 import { remapMarks, placeMarks, startsFromLines, sungKeys, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
-import { marksWithoutNames, withoutPartRows } from "../songParts.js";
+import { marksWithoutNames } from "../songParts.js";
+import { readSaved } from "./songRepeats.js";
 import { songBase, lineMarksOf, readsLyrics, rowsToLines, secondsOf, splitsAgain } from "./songMarks.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
@@ -40,11 +41,11 @@ export function openMarks(song) {
 }
 
 // A stored song as the editor opens it: its slides with no part's name as a
-// row of theirs (withoutPartRows), its baseline, and whether it shows the
+// row of theirs (readSaved), its baseline, and whether it shows the
 // lyrics split now (`resplit`) or the saved slides. What Salvar compares is
 // the row as it was read, never this `song` (songRevision).
 export function songToEdit(saved) {
-    return { song: withoutPartRows(saved), marks: openMarks(saved), resplit: splitsAgain(saved) };
+    return { song: readSaved(saved), marks: openMarks(saved), resplit: splitsAgain(saved) };
 }
 
 // The baseline after one more change of the lyrics (every keystroke): `now` =
@@ -123,7 +124,7 @@ export function draftToEdit(d) {
     return { song: d.song, marks: { lyrics, starts, secs: linesFromStarts(slides, d.secs), firsts: slideFirstLines(slides), rows: null, lost: 0 }, resplit: true };
 }
 
-export const lostWords = (n) => `${n === 1 ? "1 tempo marcado não achou o seu slide" : `${n} tempos marcados não acharam o seu slide`} na letra: confira em Sincronizar.`;
+export const lostWords = (n) => `${n === 1 ? "1 tempo marcado não achou o seu slide" : `${n} tempos marcados não acharam o seu slide`} na letra: confira em Marcar os tempos.`;
 
 // Estrofe / 2 / 4 linhas / Outro (owner 2026-11-10): the lyrics rewritten as
 // the slides read. `reflow` = { from, to }: while the text is still what the

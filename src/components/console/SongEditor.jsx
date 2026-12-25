@@ -15,7 +15,7 @@ import { emptyState } from "@shared/live-state.mjs";
 import { songContent } from "@/lib/console/content";
 import { soundModeFor } from "@/lib/console/videoSound";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
-import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines } from "@/lib/songImport";
+import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuration, sungLines, noteRows, noteRowsSay } from "@/lib/songImport";
 import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
 import { songToEdit, draftToEdit, openMarks, carryMarks, followLyrics, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
@@ -33,14 +33,15 @@ import { styleMetrics } from "@/lib/console/fontMetrics";
 import { sizeCqw } from "@/lib/textSize";
 import { STEP_OPTIONS, songStep, stepValue } from "@/lib/console/songSize";
 import { useContextMenu } from "./ContextMenu";
+import { labelOf, menuItem } from "@/lib/console/menuLabels";
 import LinesPicker from "./LinesPicker";
 import { useWinCol } from "./winLayout";
 import { CfgGroup } from "./settings/parts";
 
 // How the lyrics are written: the tooltip of the "?" beside the chords (it was
 // a fixed paragraph over the lyrics; owner 2026-12-08, I3 = A).
-const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
-import { songInfoSummary } from "@/lib/console/pageGroups";
+const LYRICS_HELP = "Como escrever: [G] dentro da linha é acorde · [Refrão] sozinho na linha é o nome da parte · // suave é uma anotação para os músicos (em itálico, nunca na projeção) · //Santo é o Senhor//, aberta e fechada, é cantada e vai ao ar sem os sinais · uma linha vazia separa estrofes. Cada tela mostra a cifra, o nome da parte e as anotações se estiverem ligados nela (Configurações › Telas e saídas); o Palco já vem com os três.";
+import { songInfoSummary, unmarkedSay } from "@/lib/console/pageGroups";
 import { mediaOfFile, filesOfMedia } from "@/lib/console/mediaTakes";
 
 const CATEGORIES = [["worship", "Adoração"], ["praise", "Louvor"], ["hymn", "Hino"], ["contemporary", "Contemporâneo"], ["other", "Outro"]];
@@ -368,6 +369,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         if (!String(song?.lyrics || "").trim()) return true;
         return ask({ title: "Trocar a letra pela cifra?", text: "A letra que está no editor será substituída pelo texto importado. Os outros dados da música ficam como estão.", ok: "Trocar a letra", danger: true });
     };
+    // What an import made notes for the musicians, at the end of its toast.
+    const saidNotes = (lyrics) => { const said = noteRowsSay(noteRows(lyrics)); return said && ` · ${said}`; };
     // The cifra as KERYX writes lyrics: the parts under [Name], the chords
     // inline (songFormats/text.js). The text goes whole, never trimmed first:
     // the spaces before the first chord are its column. A "Tom: G" above it
@@ -387,7 +390,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
-        c.say(`${sections.length} ${sections.length === 1 ? "estrofe importada" : "estrofes importadas"} da cifra.`);
+        c.say(`${sections.length} ${sections.length === 1 ? "estrofe importada" : "estrofes importadas"} da cifra${saidNotes(lyrics)}.`);
     };
     // Cifra-over-letra -> inline [G]Deus é [D]fiel: the chords land in the
     // lyrics (the screens with Cifra on show them); the legacy chords block empties.
@@ -400,7 +403,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         setResplit(true);
         setCifraOpen(false);
         setCifraText("");
-        c.say("Letra montada com a cifra nas linhas · os acordes aparecem nas telas com cifra ligada.");
+        c.say(`Letra montada com a cifra nas linhas · os acordes aparecem nas telas com cifra ligada${saidNotes(inline)}.`);
     };
     // The legacy chords block merged into the lyrics as inline chords; the
     // block empties and goes, so the chords live in one place (C-19).
@@ -416,7 +419,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         c.say("Letra refeita com os acordes nas linhas · confira e salve.");
     };
     const showCifra = cifraKept || Boolean((song?.chords || "").trim());
-    // `fileChanges`: the rows saved with it (Sincronizar's file and cut) and the
+    // `fileChanges`: the rows saved with it (the timeline's file and cut) and the
     // cut as the song takes it, made when the song is read again; null = no.
     const save = useCallback(async (patch = {}, fileChanges = null) => {
         if (!song.title.trim()) { c.say("Dê um título à música."); return false; }
@@ -518,6 +521,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     const file = mediaOfFile(libMedia, media);
     const draftSong = { ...song, slides: slidesToSave(slides), line_starts: lineStarts, lines_per_slide: split };
     const advance = followModeOf(draftSong, slides);
+    const unmarked = unmarkedSay(starts, advance);
     const openSync = () => {
         if (file && !dirty && onFileSync && soundModeFor(media) !== "youtube") onFileSync(file, songId);
         else { pickedFile.current = file; setTimeline(true); onTimeline?.(true); }
@@ -567,7 +571,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
             return true;
         };
         return <SyncView {...input} start={cut.start} end={cut.end} endFade={cut.endFade}
-            host={{ recoveryId: `timeline:song:${songId}`, stamp: timelineStamp(media, opened?.rev, song.lyrics, split, cut), title: "Sincronizar", sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
+            host={{ recoveryId: `timeline:song:${songId}`, stamp: timelineStamp(media, opened?.rev, song.lyrics, split, cut), title: labelOf("marcarTempos"), sub: song.title, song: draftSong, chooseMedia: true, canUnlink: true, dirty, onPickFile: (row) => { pickedFile.current = row; } }}
             onApply={apply} onClose={leave} escRef={timelineEsc} active={active} say={c.say} />;
     }
     // The song's own commands ride on its data's heading (Rodada O, O7: the
@@ -576,16 +580,16 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         <IconBtn name="star" small on={song.is_favorite} title={song.is_favorite ? "Tirar dos favoritos" : "Favoritar"} aria-label="Favorita" onClick={() => set({ is_favorite: !song.is_favorite })} />
         <Btn small aria-haspopup="menu" onClick={(event) => menu(event, { title: song.title || "Música", items: [
             { label: "Imprimir…", disabled: !slides.length, onSelect: () => printSong({ ...song, duration: parseDuration(durationText) }, slides) },
-            { label: "Exportar vídeo…", disabled: Boolean(exportVideo.block(draftSong)), title: exportVideo.block(draftSong), onSelect: () => exportVideo.open(draftSong) },
+            menuItem("exportarVideo", { disabled: Boolean(exportVideo.block(draftSong)), title: exportVideo.block(draftSong), onSelect: () => exportVideo.open(draftSong) }),
             songId !== "new" && "sep",
-            songId !== "new" && { label: "Excluir música…", onSelect: remove },
+            songId !== "new" && menuItem("excluir", { label: "Excluir música…", onSelect: remove }),
         ].filter(Boolean) })}>Música<Icon name="chevron-down" size={12} /></Btn>
     </>;
     return (
         <>
             <WinBar title="Editor de música" sub={`${songId === "new" ? "Nova música" : song.title || "Música"}${dirty ? " · não salvo" : ""}`}
                 actions={<>
-                    <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync}>Sincronizar</Btn>
+                    <Btn small kind="outline" disabled={!slides.length && !media} onClick={openSync}>{labelOf("marcarTempos")}</Btn>
                     <Btn small onClick={() => close()}>Cancelar</Btn>
                     <Btn small kind="brand" disabled={busy === "save"} onClick={() => save()} title="Salvar · Ctrl+S">{busy === "save" ? "Salvando…" : "Salvar"}</Btn>
                 </>} />
@@ -647,7 +651,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         what is used less under Mais and the syntax behind the "?" (as in
                         Editar vídeo: never a fixed paragraph). */}
                     <div className="ed-tools">
-                        <Btn small kind="outline" onClick={() => addMarker("Verso")}>[Verso]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Estrofe")}>[Estrofe]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ponte")}>[Ponte]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
@@ -676,13 +680,14 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                             <div style={{ display: "flex", gap: "var(--space-1)", justifyContent: "flex-end" }}><Btn small onClick={() => setCifraOpen(false)}>Cancelar</Btn><Btn small disabled={!cifraText.trim()} onClick={importCifra} title="Monta só a letra; a cifra fica separada, para pôr na letra depois">Só a letra</Btn><Btn small kind="brand" disabled={!cifraText.trim()} onClick={importCifraInline} title="Os acordes entram na própria letra, entre colchetes, sobre as sílabas">Montar com cifra na letra</Btn></div>
                         </div>
                     )}
-                    <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Verso 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
+                    <div className="ed-lyrics"><textarea ref={lyricsRef} className="ed-text" value={song.lyrics || ""} onChange={(e) => setLyrics(e.target.value)} aria-label="Letra" placeholder={"[Estrofe 1]\nPrimeira linha\nsegunda linha\n\n[Refrão]\n…"} spellCheck={false} /></div>
                 </Panel>
             </div>
             {narrow ? <div className="kx-gap" /> : colLetra.split}
             <div className="col center song-ed-r">
                 <Panel title={<>Slides <span className="kx-count">· {resplit ? "divisão ao vivo" : "slides salvos · editar a letra refaz"}</span></>} style={{ flex: 1, minHeight: 0 }} actions={<><Btn small on={showChords} onClick={() => setShowChords((v) => !v)} title="Mostra nos slides abaixo a cifra e o nome da parte, como o Palco os mostra (só aqui; as telas seguem os ajustes de cada uma)">Cifra e partes</Btn><Seg small label="Tamanho das prévias" value={thumbs} onChange={setThumbs} options={THUMBS} /></>} bodyStyle={{ overflow: "auto" }}>
                     {!slides.length && <Empty icon="list" title="Nenhum slide">Escreva a letra; cada estrofe vira um slide.</Empty>}
+                    {unmarked && <div className="listhead"><span className="kx-section">Marcas</span><span className="kx-count kx-warn" title={`Eles entram num tempo estimado: use ${labelOf("marcarTempos")}`}>&nbsp;· {unmarked}</span></div>}
                     <div className={"ed-thumbs is-" + thumbs}>
                         {doc && late.slides.map((s, i) => {
                             // The look the song goes on air with (its theme's

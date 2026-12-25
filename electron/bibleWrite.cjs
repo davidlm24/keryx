@@ -16,12 +16,14 @@
 // staged rows, which the next launch drops. A disk that refuses is said in the
 // store's own words (db/dbErrors.cjs), to the dialog that asked and to the bell.
 
+const { randomUUID } = require("node:crypto");
 const { dbProblem, dbMessage } = require("./db/dbErrors.cjs");
 
 const STAGE = "~";
 const SLICE = 400;
 const DROP_SLICE = 1000;
 const SWAPS = "bible_swaps";
+const REVS = "bible_revs";
 const VERSES = "BibleVerse";
 
 const turn = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -30,6 +32,9 @@ const siglas = new WeakMap(); // store -> installedSiglas, until an edition come
 function setSwap(store, version, swap) {
     const next = { ...swapsOf(store) };
     if (swap) next[version] = swap; else delete next[version];
+    // Which install an edition is of: the backup's file of the Bíblias is
+    // written again when it changes (backupBibles.cjs).
+    if (!swap) store.setMeta(REVS, { ...store.getMeta(REVS), [version]: randomUUID() });
     stamp(store, version);
     store.setMeta(SWAPS, Object.keys(next).length ? next : null);
     siglas.delete(store);

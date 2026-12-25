@@ -70,7 +70,7 @@ test("the line in Bíblias instaladas: downloading, waiting, given up, or nothin
     assert.equal(setupLine({ ...base, done: DEFAULT_BIBLES, pending: [], finished: true }), null);
 });
 
-test("the church's version is ticked and on top, whatever the most used are", () => {
+test("the version in use here is ticked and on top, whatever the most used are", () => {
     const rows = setupRows(BIBLE_VERSIONS, none, "NAA");
     assert.deepEqual(rows.slice(0, 5).map((r) => [r.id, r.ticked]), [["NAA", true], ["NVI", true], ["ARA", true], ["ARC", true], ["NTLH", true]]);
     assert.deepEqual(setupRows(BIBLE_VERSIONS, none, "NVI").map((r) => r.id), setupRows(BIBLE_VERSIONS, none).map((r) => r.id));
@@ -79,7 +79,7 @@ test("the church's version is ticked and on top, whatever the most used are", ()
     assert.equal(setupRows(BIBLE_VERSIONS, none, "BKJ").length, BIBLE_VERSIONS.length);
 });
 
-test("the answer never changes the church's version: only this computer's, while the church has none", () => {
+test("the answer never changes the version picked by hand on this computer, only fills in for none", () => {
     assert.equal(versionAfterSetup({ bible_version: "NAA" }, "NAA", ["NVI", "ARA"]), null);
     assert.equal(versionAfterSetup({ bible_version: "NVI" }, "NVI", ["ARA"]), null);
     assert.deepEqual(versionAfterSetup({ bible_version: null }, "NVI", ["ARA", "ARC"]), { bible_version_here: "ARA" });

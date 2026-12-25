@@ -51,7 +51,7 @@ const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
 // null. check: the part a lone marker sings again and KERYX cannot be sure
 // of, for the import's toast (importPlan takes it off the row).
 function holyricsSong(song) {
-    const paragraphs = song.lyrics.paragraphs.map((p) => ({ text: String(p?.text ?? "").replace(/\r/g, ""), description: clean(p?.description) }));
+    const paragraphs = song.lyrics.paragraphs.map((p) => ({ text: String(p?.text ?? "").replace(/\r/g, ""), description: tidyName(p?.description) }));
     const head = header(paragraphs[0]?.text);
     if (head) paragraphs.shift();
 

@@ -7,7 +7,7 @@
 import { airPassage } from "./bibleVerses.js";
 
 // What the passage on air (t: airPassage) becomes with this change (patch,
-// User fields over the church's prefs). Its first edition stays the one on
+// User fields over the prefs in use). Its first edition stays the one on
 // air — sent from Comparar or from a phone it may not be the band's — unless
 // the change is the version itself.
 export function rebuildEditions(t, prefs, patch) {
@@ -18,7 +18,7 @@ export function rebuildEditions(t, prefs, patch) {
 
 // createAirRebuilder(…) -> rebuild(patch).
 //   onAir()    the Bíblia content on air now, or null
-//   prefs()    the church's preferences now; locked()  the screens' lock
+//   prefs()    the preferences in use now (the versions are this computer's); locked()  the screens' lock
 //   read(version, book, chapter) -> { version, verses } (readChapter)
 //   put(content, { version, verses, pair, how, place })  builds and sends it,
 //              from the content on air at that moment

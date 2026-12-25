@@ -4,7 +4,8 @@
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
 import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines, lineKey } from "../songImport.js";
-import { namedRow, withoutPartRows } from "../songParts.js";
+import { namedRow } from "../songParts.js";
+import { readSaved } from "./songRepeats.js";
 import { fitMarks, startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, remapMarks, sungKeys } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 import { stripLine, stripNote } from "../chords.js";
@@ -37,7 +38,7 @@ function readAgain(song) {
     const saved = song?.slides || [];
     if (!saved.length || song.follow_mode === "time") return null;
     const lines = sungLines(unCR(song.lyrics));
-    if (readsLyrics(withoutPartRows(song).slides, song.lyrics)) return null;
+    if (readsLyrics(readSaved(song).slides, song.lyrics)) return null;
     const rows = rowsOf(saved);
     const own = savedMarks(saved, song.line_starts);
     const times = own.length === rows.length ? own : linesFromStarts(saved, saved.map((s) => s?.start));
@@ -56,9 +57,9 @@ function readAgain(song) {
 }
 
 // The slides a saved song has: its own (a part's name saved as a row of one
-// out, withoutPartRows), else the lyrics split as it asks.
+// out, readSaved), else the lyrics split as it asks.
 export const songBase = (song) => ((song?.slides || []).length
-    ? readAgain(song)?.slides || withoutPartRows(song).slides
+    ? readAgain(song)?.slides || readSaved(song).slides
     : splitOf(song));
 
 // One time per sung line: Song.line_starts, else the per-slide marks on each
@@ -67,7 +68,7 @@ export const songBase = (song) => ((song?.slides || []).length
 export function lineMarksOf(song) {
     const again = readAgain(song);
     if (again) return again.marks;
-    const { slides, line_starts: lines } = withoutPartRows(song) || {};
+    const { slides, line_starts: lines } = readSaved(song) || {};
     return savedMarks(slides, lines);
 }
 

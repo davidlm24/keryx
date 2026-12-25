@@ -582,7 +582,7 @@ test("a Palco saved before the video gets the video and the line", () => {
     };
     const d = normalizePref({ screen_path: "/StageView", design: old }).design;
     const ids = d.elements.map((e) => e.id);
-    assert.deepEqual(ids, ["palco_strip", "palco_current", "palco_video", "palco_bar", "palco_next", "palco_progress"]);
+    assert.deepEqual(ids, ["palco_strip", "palco_current", "palco_video", "palco_bar", "palco_next", "palco_progress", "palco_timer", "palco_now"]);
     assert.equal(d.elements.find((e) => e.id === "palco_video").when, "video");
     const prog = d.elements.find((e) => e.id === "palco_progress");
     assert.deepEqual([prog.x, prog.y, prog.w, prog.props.line], [0, 89, 100, true]);

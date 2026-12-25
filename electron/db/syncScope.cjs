@@ -69,10 +69,12 @@ const LOCAL_ENTITIES = new Set([
     "VolunteerSchedule",
 ]);
 
-// The operator profile mixes the church's preferences (logo, Bíblia, temas
-// padrão, papel de parede) with this computer's: who operates it and its
-// one-off migrations (prefs_version is per database — synced, a computer
-// would skip its own migration).
+// The operator profile mixes the church's preferences (logo, temas padrão,
+// papel de parede, how a passage shows) with this computer's: who operates it,
+// its one-off migrations (prefs_version is per database — synced, a computer
+// would skip its own migration) and the Bíblia's version and 2ª versão (owner
+// 2026-12-22, mark 26 = B: someone picking the NVI at home changed the text
+// the church's computer sent next).
 const LOCAL_USER_FIELDS = new Set([
     "full_name",
     "prefs_version",
@@ -80,6 +82,8 @@ const LOCAL_USER_FIELDS = new Set([
     "console_hidden_modules",
     "language",
     "device_mode",
+    "bible_version",
+    "bible_version_2",
     "bible_version_here",
 ]);
 

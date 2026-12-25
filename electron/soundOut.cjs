@@ -21,10 +21,12 @@ function normalizeSoundOut(value) {
     return { id, label };
 }
 
-// IPC: keryx:sound get | set | test. `engine()` is the sound engine's window
-// (the test bell rings there, on the device chosen); `broadcast` tells every
-// window (the engine follows at once).
-function registerSoundOut({ ipcMain, settings, isTrusted, broadcast, engine }) {
+// IPC: keryx:sound get | set | test | stopped | restart. `engine()` is the
+// sound engine's window (the test bell rings there, on the device chosen);
+// `broadcast` tells every window (the engine follows at once). `sound()` is
+// the engine itself: whether it stopped (the top bar's alert) and the restart
+// that alert offers.
+function registerSoundOut({ ipcMain, settings, isTrusted, broadcast, engine, sound = () => null }) {
     const get = () => normalizeSoundOut(settings.get(KEY, null));
     ipcMain.handle("keryx:sound", (event, payload) => {
         if (!isTrusted(event)) return { error: { message: "Origem não autorizada.", status: 403 } };
@@ -40,6 +42,11 @@ function registerSoundOut({ ipcMain, settings, isTrusted, broadcast, engine }) {
             const w = engine();
             if (!w) return { error: { message: "O som do KERYX ainda está abrindo. Tente de novo.", status: 503 } };
             w.webContents.send("keryx:sound-test");
+            return { data: true };
+        }
+        if (op === "stopped") return { data: Boolean(sound()?.silent()) };
+        if (op === "restart") {
+            sound()?.restart();
             return { data: true };
         }
         return { error: { message: "Operação desconhecida.", status: 400 } };

@@ -69,8 +69,13 @@ Mac/Linux builds (the layout allows them, the work doesn't include them).
 └──────────────────────────────────────────────────────────────────────┘
           │ Wi-Fi, same bundle, screen routes only, optional PIN
           ▼
-   tablets / smart TVs / stage monitor PC  (any browser)
+   tablets / smart TVs / stage monitor PC  (a browser of 2023 on)
 ```
+
+The oldest browser of a network screen is Chrome 111 or Safari 16.4 (container
+units, `color-mix`): the page served checks it before the app loads
+(`electron/oldBrowser.cjs`), and one below it says so on the device and in the
+console.
 
 One React bundle runs in three places: the operator window, the output
 windows, and browsers on the local network. What differs is the transport
@@ -735,7 +740,8 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
   permission the first time). It is a separate server from the loopback one.
 - It serves `index.html` only for `/` and the network screens
   (`NETWORK_SCREENS`: Projeção, Letras, Palco, Vídeo, Avisos, Pastor,
-  Transmissão), injecting `window.keryxLan = true`. Operator pages get a 404.
+  Transmissão), injecting `window.keryxLan = true` and the check of the browser
+  (`oldBrowser.cjs`). Operator pages get a 404.
   Assets and media are served; nothing outside `dist/` and `media/`.
 - `/api/db` is read-only and answers only the rows the screens' pages draw
   from (`SCREEN_ENTITIES` in `lan.cjs`: OutputPref, ScreenLayout,
@@ -781,8 +787,9 @@ Original plan, for reference:
 
 **As built (phase 4):**
 
-- **Backups** (`electron/backup.cjs`): `VACUUM INTO` a consistent copy of
-  `keryx.db` on launch and on close, one file per day
+- **Backups** (`electron/backup.cjs`): a consistent copy of `keryx.db` without the
+  Bíblias (one file beside the copies, `keryx-biblias-<pc_id>.db`,
+  `backupBibles.cjs`) on launch and on close, one file per day
   (`keryx-YYYY-MM-DD-<pc_id>.db`), this computer's newest 14 kept, written under a temporary name
   so a full disk never replaces a good backup. The folder is configurable in
   Settings; an unplugged USB falls back to `%APPDATA%\KERYX\backups` rather
@@ -797,8 +804,8 @@ Original plan, for reference:
   on serving the outputs; closing, and a thread that fails, copy on main as
   before. The console opens during the opening copy; what writes by itself
   (the Bíblias' downloads, the sync, the GERAR) starts after it
-  (`electron/afterBackup.cjs`). The backup is still the whole database in one file, installed
-  Bibles included. **Media** (2026-10-09): in a folder the church chose (not the
+  (`electron/afterBackup.cjs`). A day's copy goes without the Bíblias only when
+  their file holds every edition of that moment, else it is whole. **Media** (2026-10-09): in a folder the church chose (not the
   default one, which is on the same disk) the media folder is mirrored into
   `<folder>/media` (`mirrorMedia`): in the background on launch, with
   "Fazer backup agora" and when the folder changes, never on close (it cannot
@@ -810,7 +817,9 @@ Original plan, for reference:
   lists the folder's daily backups; one is staged like an import (copied to
   `pending-import/`, `quick_check`ed), with a media folder made of today's
   files (hard links, a copy where linking fails) plus what only the backup's
-  mirror still has; a native dialog asks once more, the app restarts, and
+  mirror still has, and with its Bíblias back in (`fillBibles`: from today's
+  database, else from the file beside the copies; the dialog names the ones
+  neither has); a native dialog asks once more, the app restarts, and
   `applyPendingImport` swaps it in, moving today's data to
   `before-import-<time>/`. **Only what the operator said yes to goes in**
   (2026-12-22, DEZ-037; the same for Importar): their answer writes
@@ -948,7 +957,7 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
    installed per computer, OutputPref, the live and retired tables); every
    entity is in exactly one (`npm test`). The profile travels without this
    computer's fields (`LOCAL_USER_FIELDS`: who operates it, `prefs_version`,
-   the console density; `syncRow`). Deleting a synced row leaves a
+   the console density, the Bíblia's version and 2ª versão; `syncRow`). Deleting a synced row leaves a
    tombstone (`_tombstone`: entity, id, deleted_at; `store.tombstones(since)`,
    `pruneTombstones(before)`), cleared when the row exists again. What a
    row carries is checked whole by the "church in a box" test in

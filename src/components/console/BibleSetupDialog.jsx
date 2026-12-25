@@ -59,7 +59,7 @@ export default function BibleSetupDialog({ open, first = false, setup, say, onCl
         try {
             const chosen = rows.filter((r) => ticked.has(r.id)).map((r) => r.id);
             const st = await setup.choose(chosen);
-            // This computer's version follows the answer while the church has none.
+            // This computer's version follows the answer while none was picked here.
             const patch = versionAfterSetup(getUser(), prefs.bible_version, chosen, st?.installed || {});
             if (patch) updateUser(patch).catch(() => {});
             say?.(chosenWords(n, typeof navigator === "undefined" || navigator.onLine !== false));

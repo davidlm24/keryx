@@ -45,7 +45,7 @@ test("a video or a picture under the passage counts too; a timer over it hides t
 });
 
 // A passage sent over a video playing with sound: the send turns the video
-// into sound first (videoSound.js soundStays), then puts the text on air.
+// into sound first (videoSound.js videoLeaves), then puts the text on air.
 const VIDEO = { kind: "video", url: "keryx-media://clipe.mp4", title: "Testemunho" };
 const over = (at, title = "João 3:16") => [["media.toAudio", {}, at], ["content.show", passage(title), at + 4]];
 
