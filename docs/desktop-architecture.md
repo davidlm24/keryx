@@ -345,8 +345,8 @@ the times; the top bar's service clock stays.)
   preview server alike; `restoreState` comes back unlocked (still locked
   after a recent crash).
 - **Engine additions for it:** `history` (what the main layer showed before
-  each change, for "Voltar ao anterior" — back through the Prévia, never
-  straight to air), `session.item` (the ServiceItem on air), the `logo`
+  each change, for "Voltar ao anterior": its first line straight back on air on
+  its slide, the others through the Prévia), `session.item` (the ServiceItem on air), the `logo`
   layer, and the style keys `text_align`, `text_position`, `transition`.
 - **Camadas** edit the live state directly: Logo = `logo.set`, Sobreposição
   = `overlays.set`, Texto principal = `content.update { style }`, Fundo =
@@ -755,7 +755,7 @@ Before phase 3 nothing read the `bible_verse` table; every verse came from
 - A request whose `Host` is a domain of the internet is refused (421,
   `lanHost`): addresses, names with no domain and `.local`/`.lan`/`.home`
   endings only, so a site cannot read this server by DNS rebinding.
-- Optional 4–8 digit PIN: a form at `/lan/pin`, an HMAC cookie for a year,
+- Optional 4–8 digit PIN (one is made the first time the screens are turned on): a form at `/lan/pin`, an HMAC cookie for a year,
   five wrong tries lock that address out for a minute, 30 from all of them in
   10 minutes close the form for 10 (`createCodeBudget`; the phones' codes have
   their own count; the bell says so), changing the PIN signs every screen out.
@@ -836,6 +836,10 @@ Original plan, for reference:
   After one that worked the bell says where the old data is. A `-wal` beside
   the file restored comes along and is folded in, as is the live one before
   it is set aside; a read-only mark on the backup is taken off its copy.
+- **A database that does not open** (`electron/dataRescue.cjs`): Windows asks
+  whether to restore the newest backup that opens; the damaged file is kept, and
+  a computer that syncs then reads its own objects in the account once more
+  (`sync.afterRescue`).
 - **Exportar tudo / Importar** (`electron/archive.cjs`): a zip with a
   manifest, the database and `media/` (`zipWrite.cjs`, one writer for the
   three zips: a media file that cannot be read stays out, named in the
