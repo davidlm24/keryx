@@ -5,6 +5,7 @@ import { Row, Empty, FoldBtn, FoldStrip, foldStrip, onTabsKey, tabStop, DockEdit
 import { TeacherNotes } from "./CenterPanel";
 import { ReadyTimers, OnAirTimer, ToolsPicker } from "./QuickTools";
 import { historyStage } from "@/lib/console/restore";
+import { entryTitle } from "@/lib/console/bibleBack";
 import { TABS_MENU_TITLE } from "@/lib/console/panelTabs";
 import PedidosTab from "./PedidosTab";
 import AvisosTab from "./AvisosTab";
@@ -141,7 +142,7 @@ function AirHistory({ c, media, onPrepare, onGo }) {
             {history.map((h) => {
                 const stage = () => historyStage(h, media);
                 return (
-                    <Row key={h.at} icon="undo" title={`${h.title || h.layer}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`}
+                    <Row key={h.at} icon="undo" title={`${entryTitle(h)}${h.layer === "content" && h.data.slides?.length > 1 ? ` · slide ${h.data.index + 1}` : ""}`}
                         meta={new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                         onClick={() => onPrepare(stage())} onDoubleClick={!dblSends() ? undefined : onGo && (() => onGo(stage()))} />
                 );

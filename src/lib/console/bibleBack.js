@@ -44,12 +44,16 @@ export function backFromBible(live) {
 // from before that send was under the video (a timer took the screens): it stays.
 export const backToVideo = (live, entry) => (turnedToSound(live, entry) ? undoSoundStays(live, { url: live.audio.url, startedAt: live.content?.startedAt >= live.audio.shownAt ? live.content.startedAt : null }) : null);
 
+// The name of an entry wherever the history is listed (Voltar ao anterior,
+// Esteve no ar, the search's Recentes): the history calls a tool by the live
+// state's own word ("clock").
+export const entryTitle = (entry) => (entry?.layer === "tool" && captionParts({ tool: entry.data || {} }).title) || entry?.title || entry?.data?.title || "Item anterior";
+
 // What the line says: the item's name and, for slides, where it stopped.
 export function backLabel(entry) {
     if (!entry) return "";
     const d = entry.data || {};
-    // The history calls a tool by the live state's own word ("clock").
-    const title = (entry.layer === "tool" && captionParts({ tool: d }).title) || entry.title || d.title || "Item anterior";
+    const title = entryTitle(entry);
     const n = entry.layer === "content" && Array.isArray(d.slides) ? d.slides.length : 0;
     return n > 1 ? `${title} · ${(d.index || 0) + 1}/${n}` : title;
 }

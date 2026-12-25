@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { backFromBible, backLabel, backToVideo } from "./bibleBack.js";
+import fs from "node:fs";
+import { backFromBible, backLabel, backToVideo, entryTitle } from "./bibleBack.js";
 import { restoreArgs } from "./restore.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 
@@ -97,4 +98,26 @@ test("the label: one slide has no position; no title has a name", () => {
     assert.equal(backLabel({ layer: "content", title: "Aviso", data: { slides: [{ text: "a" }], index: 0 } }), "Aviso");
     assert.equal(backLabel({ layer: "media", data: {} }), "Item anterior");
     assert.equal(backLabel(null), "");
+});
+
+test("the history is listed with the app's words, never the live state's own", () => {
+    for (const mode of ["clock", "stopwatch", "timer"]) {
+        const s = run([["tool.show", { mode, durationMs: 60_000 }], ["content.show", song, T0 + 10]]);
+        const entry = s.history[0];
+        assert.equal(entry.layer, "tool");
+        assert.equal(entry.title, mode, "what the live state keeps");
+        assert.ok(!/clock|stopwatch|^timer$/.test(entryTitle(entry)), entryTitle(entry));
+        assert.equal(backLabel(entry), entryTitle(entry), "Voltar ao anterior says the same");
+    }
+    assert.equal(entryTitle({ layer: "content", title: "Hino de exemplo", data: {} }), "Hino de exemplo");
+    // Esteve no ar and the search's Recentes read it here.
+    for (const f of ["TabsPanel.jsx", "Popovers.jsx"]) {
+        const src = fs.readFileSync(new URL(`../../components/console/${f}`, import.meta.url), "utf8");
+        assert.match(src, /title[:=][^\n]*entryTitle\(h\)/, f);
+    }
+});
+
+test("the Bíblia's Voltar to a video is one change, never op by op", () => {
+    const src = fs.readFileSync(new URL("../../components/console/BibleEnv.jsx", import.meta.url), "utf8");
+    assert.match(src, /const ops = backToVideo\(c\.cur, back\);[\s\S]{0,260}await c\.liveOps\(ops\)/);
 });

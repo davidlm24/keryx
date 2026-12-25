@@ -756,7 +756,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     const goBack = async () => {
         const ops = backToVideo(c.cur, back);
         if (!ops) { onSend(historyStage(back, media)); return; }
-        try { for (const [op, args] of ops) await c.liveOp(op, args); } catch { /* liveOp said why */ }
+        // One change: an Esc between two would leave half of it done.
+        try { await c.liveOps(ops); } catch { /* liveOps said why */ }
     };
     const modules = {
         books: (
