@@ -9,7 +9,7 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { writeZip } = require("./zipWrite.cjs");
 const backup = require("./backup.cjs");
-const { biblesFile, lostWords } = require("./backupBibles.cjs");
+const { lostWords } = require("./backupBibles.cjs");
 const archive = require("./archive.cjs");
 const closeGuard = require("./closeGuard.cjs");
 const { createReportQueue } = require("./reportQueue.cjs");
@@ -192,8 +192,6 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
     const liveDb = path.join(dataDir, "keryx.db");
     const sizeOf = (file) => { try { return fs.statSync(file).size; } catch { return 0; } };
     const databaseSize = () => sizeOf(liveDb);
-    // What a day's copy takes in `dir`: the Bíblias already there are not in it.
-    const daySize = (dir) => Math.max(databaseSize() - sizeOf(biblesFile(dir, store.pcId)), 1024 ** 2);
 
     // The media folder is mirrored only into a folder the church chose (a USB
     // stick, another disk, a Google Drive folder): a copy on the same disk as
@@ -245,7 +243,7 @@ function createSystem({ app, dialog, shell, BrowserWindow, store, dataDir, media
         };
         if (fallback) fellBack("não estava disponível", "Conecte o pen drive");
         try {
-            const run = () => backup.runBackup({ store, dir, from: liveDb, keep: prefs().keep, owner: store.pcId, need: daySize(dir), prepared: prepared && path.dirname(prepared) === path.join(dir, ".") ? prepared : null });
+            const run = () => backup.runBackup({ store, dir, from: liveDb, keep: prefs().keep, owner: store.pcId, prepared: prepared && path.dirname(prepared) === path.join(dir, ".") ? prepared : null });
             let result;
             try {
                 result = run();

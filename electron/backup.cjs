@@ -71,19 +71,21 @@ function ownerPart(owner) {
 // never leaves a half-written file where a good backup used to be.
 // With the disk full, this computer's oldest copies give their place, one at a
 // time and never the newest, as long as they can make the room (`need`: what
-// the copy takes, else the size of the last one; DEZ-441). With room to spare,
+// the copy takes; else, asked after each try, copyDay.takes: the Bíblias may
+// have to go in it; else the size of the last one; DEZ-441). With room to spare,
 // or on a disk that does not say, the trouble is another (a quota, a limit of
 // the share): no copy goes for nothing.
 // `from`: the live database's file, for a copy without the Bíblias
 // (backupBibles.cjs); without it the store copies itself whole.
 // `prepared`: the copy already made by prepareBackup, which only takes its place.
 // -> { file, removed, whole: why the Bíblias are inside this copy, or "" }
-function runBackup({ store, dir, from = "", now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null }) {
+function runBackup({ store, dir, from = "", now = new Date(), keep = KEEP, owner = "", need = 0, freeSpace = freeSpaceOf, prepared = null, copyTo = copyDay }) {
     fs.mkdirSync(dir, { recursive: true });
     const mine = ownerPart(owner);
     let whole = "";
+    const live = from && fs.existsSync(from) ? { from, bibles: biblesFile(dir, mine) } : null;
     const copy = (to) => {
-        if (from && fs.existsSync(from)) whole = copyDay({ from, to, bibles: biblesFile(dir, mine) });
+        if (live) whole = copyTo({ ...live, to });
         else store.backupTo(to);
     };
     const final = path.join(dir, `keryx-${dayStamp(now)}${mine ? `-${mine}` : ""}.db`);
@@ -115,7 +117,7 @@ function runBackup({ store, dir, from = "", now = new Date(), keep = KEEP, owner
         } catch (err) {
             fs.rmSync(temp, { force: true });
             const [last, ...older] = isFull(err) ? own() : [];
-            const takes = need || last?.size || 0;
+            const takes = need || (last && live && roomFor(live)) || last?.size || 0;
             const free = freeSpace(dir);
             if (!older.length || free > 2 * takes || older.reduce((n, b) => n + b.size, free) < takes) throw err;
             remove(older.at(-1));
@@ -158,6 +160,11 @@ async function prepareBackup({ from, dir, now = new Date(), owner = "", timeout 
     } finally {
         clearTimeout(timer);
     }
+}
+
+// 0: the database does not say (it does not open), the last copy's size does.
+function roomFor(live) {
+    try { return copyDay.takes(live); } catch { return 0; }
 }
 
 const biblesInside = (why) => `[keryx-backup] as Bíblias foram dentro da cópia do dia: ${why}`;
