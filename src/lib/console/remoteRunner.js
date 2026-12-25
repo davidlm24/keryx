@@ -26,7 +26,7 @@ import { lookDefaults } from "./lookDefaults.js";
 import { formatReference, BIBLE_VERSIONS } from "../bibleBooks.js";
 import { timerChoices } from "./timerPresets.js";
 import { orderPresets } from "./alertPresets.js";
-import { alertCovered, coveredStep, stepArgs } from "./airActions.js";
+import { alertCovered, coveredStep, passageSeen, stepArgs } from "./airActions.js";
 
 const M = PROTOCOL.messages;
 const STATUS = PROTOCOL.codes;
@@ -246,7 +246,7 @@ export const REMOTE_HANDLERS = {
         run: async ({ d, live, args, send, until }) => {
             const r = await reference(d, args, until);
             if (r.error) return r.error;
-            const onAir = live?.content?.kind === "bible" ? live.content : null;
+            const onAir = passageSeen(live, d.projPref);
             // A chapter alone goes as its chapter, from verse 1 (the arrows walk it).
             const nums = r.nums.length ? r.nums : [r.verses[0].number];
             const st = d.stages.verses({ verses: r.verses, nums, how: d.prefs.bible_verses_per_slide, version: r.version, book: r.ref.book, chapter: r.ref.chapter, onAir, pair: r.pair, look: lookDefaults(d.prefs).bible });

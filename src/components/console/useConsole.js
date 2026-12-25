@@ -238,7 +238,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // background, logo and media stay.
     const clearText = useCallback(() => callOp("text.clear").catch(() => {}), [callOp]);
 
-    return { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen, clearText };
+    return { projPref, locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen, clearText };
 }
 
 export function useConsole() {
@@ -304,7 +304,7 @@ export function useConsole() {
     // What was asked for, in order (sendChain.js): a send that waited for
     // something first does not go after an Esc or over a newer one.
     const [asks] = useState(createAsks);
-    const { locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
+    const { projPref, locked, liveOp, callOp, liveOps, moveSlide, goTo, jumpTo, toggleScreen } = useLiveOps(live, say, bgPrefs, asks.heard);
     // The player's music waits while an aviso plays its own.
     useNoticeMusic(live, liveOps);
 
@@ -654,5 +654,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, projPref, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
 }

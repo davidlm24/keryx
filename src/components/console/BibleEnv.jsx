@@ -22,6 +22,7 @@ import { READ_SIZES, READ_DEFAULT, stepRead, readScale, readLabel, readStep, whe
 import { useBibleEditions, useInstalledRev } from "./useBibleEditions";
 import { readChapter, preferredVersion, installedVersions, forgetInstalledVersions } from "@/lib/bibleText";
 import { stageFromVerses, stageRebuiltOnAir } from "@/lib/console/stage";
+import { passageSeen } from "@/lib/console/airActions";
 import { historyStage } from "@/lib/console/restore";
 import { backFromBible, backLabel, backToVideo } from "@/lib/console/bibleBack";
 import { SEND_LABEL, sendTip } from "@/lib/console/copy";
@@ -316,7 +317,10 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     useFocusFollows(readingRef, ".kx-verse", ".kx-verse.is-prev", [selKey, mode]);
     useFocusFollows(cellsRef, "button", "button.is-prev", [selKey]);
 
-    const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir, pair, look, fit }), [verses, how, ver, book, chapter, onAir, pair, look, fit]);
+    // The passage a verse only moves inside of: none while a video, an aviso
+    // or a timer is over it.
+    const seen = passageSeen(c.cur, c.projPref);
+    const stageFor = useCallback((nums) => stageFromVerses({ verses, nums, how, version: ver, book, chapter, onAir: seen, pair, look, fit }), [verses, how, ver, book, chapter, seen, pair, look, fit]);
     const verseStage = useCallback((n) => stageFor([n]), [stageFor]);
     const picked = verses.filter((v) => sel.includes(v.number));
     // Verses asked for that this edition leaves out (Mateus 17:21, DEZ-202).
@@ -353,8 +357,8 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
             const two = want2 && want2 !== got.version ? await readChapter(want2, r.book, r.chapter).catch(() => null) : null;
             if (mine !== sending.current) return;
             const both = two?.version === want2;
-            const now = live.current.c.cur?.content;
-            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: now?.kind === "bible" ? now : null, look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
+            const now = live.current.c;
+            const st = stageFromVerses({ verses: got.verses, nums: [r.verse], how, version: got.version, book: r.book, chapter: r.chapter, onAir: passageSeen(now.cur, now.projPref), look, pair: both ? { version: want2, verses: two.verses } : null, fit: fitWith(both) });
             if (st) onSend(st);
         } catch (err) { if (mine === sending.current) c.say(err?.message || "Não foi possível abrir o capítulo."); }
     }, [pickResult, version, want2, how, look, onSend, c, fitWith]);
@@ -462,7 +466,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // chapter from there, as in Ler).
     // The 2ª versão rides too (none when it is that version).
     const sendVersion = (v, vs) => {
-        const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir, pair, look, fit });
+        const st = stageFromVerses({ verses: vs, nums: sel, how, version: v, book, chapter, onAir: seen, pair, look, fit });
         const gone = st ? null : missingWords(vs, sel, { book, chapter, version: v });
         if (st) onSend(st);
         else if (gone) c.say(`${gone.text}.`);

@@ -296,6 +296,16 @@ test("bibleSend: verses go on air; a chapter alone goes from verse 1", async () 
     const onAir = fakeConsole({ cur: { screen: "show", content: bible } });
     await run(onAir, "bibleSend", { ref: "jo 3 16" });
     assert.equal(onAir.calls.find((c) => c[0] === "verses")[1].onAir, bible);
+    // Something over it: the verse goes as any send, or it would change unseen.
+    const over = { screen: "show", content: { ...bible, startedAt: 900 }, video: { kind: "video", shownAt: 950 }, history: [] };
+    const under = fakeConsole({ cur: over });
+    await run(under, "bibleSend", { ref: "jo 3 16" });
+    assert.equal(under.calls.find((c) => c[0] === "verses")[1].onAir, null);
+    // A clip only the Vídeo screens show leaves the passage on the Projeção.
+    const apart = fakeConsole({ cur: over });
+    apart.projPref = normalizePref({ screen_path: "/Projection", content_rule: { kinds: ["bible"], top: {}, empty: "wall" } });
+    await run(apart, "bibleSend", { ref: "jo 3 16" });
+    assert.equal(apart.calls.find((c) => c[0] === "verses")[1].onAir, over.content);
 });
 
 test("player: the console's own buttons on the layer playing", async () => {

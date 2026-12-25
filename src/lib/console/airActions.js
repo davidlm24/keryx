@@ -73,6 +73,11 @@ export function coveredStep(live, projPref) {
     const over = live.tool ? COVERS[live.tool.mode] || "a ferramenta" : live.communication ? "o aviso" : live.media ? COVERS[live.media.kind] || "a mídia" : COVERS.video;
     return `${over[0].toUpperCase()}${over.slice(1)} está por cima. Tire ${over} para passar os slides.`;
 }
+// A verse of the chapter on air is only a move inside it (`onAir` of
+// stageFromVerses) — unless something is over it there: it would change with
+// nobody seeing, so it goes as any send and takes the screens (owner
+// 2026-12-22, mark 31 = A). -> the passage the church reads now, or null.
+export const passageSeen = (live, projPref) => (live?.content?.kind === "bible" && !coveredStep(live, projPref) ? live.content : null);
 // The step's args once coveredStep let it go (`of`: the item it is of).
 export const stepArgs = (live, of) => (slidesUnder(live) ? { ...(of ? { of } : {}), seen: true } : of ? { of } : undefined);
 

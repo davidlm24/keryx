@@ -85,7 +85,7 @@ import VerifyView from "@/components/console/VerifyView";
 import LyricsSearch from "@/components/console/LyricsSearch";
 import { winPage } from "@/components/console/WinPages";
 import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
-import { airDoes } from "@/lib/console/airActions";
+import { airDoes, passageSeen } from "@/lib/console/airActions";
 import { openEditor, setEditorHost } from "@/lib/editorWindow";
 import { relaySend, relayListen } from "@/lib/janelaRelay";
 import { airedAt } from "@shared/live-state.mjs";
@@ -1094,8 +1094,7 @@ export default function Console() {
         try {
             const { version, verses, pair } = await referenceVerses(ref);
             // What is on air by now: reading it may have taken seconds.
-            const air = c.inHand().live?.content;
-            const onAir = air?.kind === "bible" ? air : null;
+            const onAir = passageSeen(c.inHand().live, c.projPref);
             const look = lookDefaults(prefs).bible;
             const st = stageFromVerses({ verses, nums: referenceNums(ref), how: prefs.bible_verses_per_slide, version, book: ref.book, chapter: ref.chapter, onAir, pair, look, fit: c.fitFor("bible", pair ? look.pair || "side" : null) });
             if (!st) c.say(`${formatReference(ref)} não existe na ${version}.`);

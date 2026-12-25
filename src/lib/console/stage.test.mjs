@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyOp, currentSlide, emptyState, mainLayer } from "../../../shared/live-state.mjs";
+import { applyBatch } from "../../../shared/live-batch.mjs";
+import { passageSeen } from "./airActions.js";
+import { sendOps } from "./sendChain.js";
 import { withLookDefaults, lookDefaults } from "./lookDefaults.js";
 import { restoreArgs } from "./restore.js";
 import {
@@ -56,6 +60,29 @@ test("a verse goes out as its chapter; the next one of the chapter on air is onl
     }
     assert.equal(stageFromVerses({ ...john, nums: [18], onAir: live.content, look: LOOK }).op, "content.goTo", "the same look");
     assert.equal(stageFromVerses({ ...john, nums: [18], onAir: send(stageFromSong(song)).content }).op, "content.show", "a song on air");
+});
+
+// DEZ-099, mark 31 = A: João 3 on air, a testemunho over it, verse 16 asked
+// for: only the chapter moved, under the video, and the church went on seeing it.
+test("a verse of the chapter on air takes the screens from what is over it, and only moves when nothing is", () => {
+    const on = chapterOn([1]);
+    const asked = (live) => stageFromVerses({ ...john, nums: [16], onAir: passageSeen(live, null) });
+    assert.equal(asked(on).op, "content.goTo");
+    assert.equal(asked(applyOp(on, "screen.set", { mode: "black" }, T0 + 5)).op, "content.goTo", "Tela preta: goes out as before");
+    const over = { "media.show": { kind: "video", url: "keryx-media://t.mp4" }, "video.show": { kind: "video", url: "keryx-media://t.mp4" }, "tool.show": { mode: "timer", durationMs: 60_000 }, "communication.show": { item: { type: "announcement", text: "Almoço" } } };
+    for (const [op, args] of Object.entries(over)) {
+        const live = applyOp(on, op, args, T0 + 1000);
+        const stage = asked(live);
+        const [sent, a] = stageOp(stage);
+        const now = applyBatch(applyOp, live, sendOps(stage, { op: sent, args: a, live, now: T0 + 9000 }), T0 + 9000);
+        assert.deepEqual([mainLayer(now), now.video, passageSeen(now, null) === now.content], ["content", null, true], op);
+        assert.match(currentSlide(now.content).text, /^16 /, op);
+        assert.equal(Boolean(now.audio), op === "media.show" || op === "video.show", `${op}: the video plays on as sound`);
+    }
+    assert.equal(passageSeen(send(stageFromSong(song)), null), null, "not a passage");
+    assert.equal(passageSeen(null, null), null);
+    // Every door asks it that way.
+    for (const f of ["../../components/console/BibleEnv.jsx", "../../pages/Console.jsx", "./remoteRunner.js"]) assert.match(readFileSync(new URL(f, import.meta.url), "utf8"), /passageSeen\(/, f);
 });
 
 test("several verses are that passage; none, or one the edition leaves out, is nothing", () => {

@@ -40,8 +40,9 @@ export function stageFromPassage(passage, ref = {}) {
 }
 
 // Verses of one chapter (bibleVerses.js): one verse is its whole chapter
-// from there (only a move when that chapter is on air: `onAir` is the
-// content on air); several are that passage. Null when nothing fits.
+// from there (only a move when that chapter is on air: `onAir` is the passage
+// the church reads now, passageSeen in airActions.js); several are that
+// passage. Null when nothing fits.
 // pair: a second edition of the chapter ({ verses, version }, the Bíblia's
 // "2ª versão"): each slide carries its text (bibleVerses.js). how: the
 // verses per slide, for a chapter too; look: the church's display now
