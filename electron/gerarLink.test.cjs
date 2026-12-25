@@ -10,7 +10,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createSettings } = require("./settings.cjs");
 const { createGerarLink, normalizeCode, tokenExpiry, refusedRefresh, TOUCH_MS, RETRY_MS } = require("./gerarLink.cjs");
-const { gerarConfig } = require("./gerarConfig.cjs");
+const { gerarConfig, publicKeyKind } = require("./gerarConfig.cjs");
 const { sealWith } = require("./syncControl.cjs");
 
 const CONFIG = { configured: true, url: "https://gerar.example", anonKey: "anon-de-teste-publica-0123456789", linkUrl: "https://gerar.example/functions/v1/keryx-link" };
@@ -28,6 +28,9 @@ const protection = (available = true) => sealWith({
     decryptString: (b) => Buffer.from(b).reverse().toString().slice("sealed|".length),
 });
 const jwt = (exp) => ["e30", Buffer.from(JSON.stringify({ exp })).toString("base64url"), "x"].join(".");
+const roleJwt = (role) => ["e30", Buffer.from(JSON.stringify({ iss: "supabase", role })).toString("base64url"), "x"].join(".");
+// The GERAR's public key in its two generations (made up: none opens anything).
+const KEYS = { publishable: "sb_publishable_0123456789abcdefghijkl_01234567", anon: roleJwt("anon") };
 
 // Timers we run by hand.
 function manualTimers() {
@@ -96,18 +99,59 @@ test("the code is the GERAR's: 6 of its letters and digits, the dash optional", 
     assert.equal(tokenExpiry("not a jwt"), 0);
 });
 
-test("the config is public values only: the GERAR's URL and a key of role anon, never the service role", () => {
+test("the config is public values only: the GERAR's URL and a public key of either generation, never a secret one", () => {
     const own = gerarConfig({});
     assert.equal(own.configured, true, "the GERAR's public values are written in");
     assert.match(own.url, /^https:\/\/[a-z0-9]+\.supabase\.co$/);
-    const role = JSON.parse(Buffer.from(own.anonKey.split(".")[1], "base64url").toString()).role;
-    assert.equal(role, "anon", "never a service_role key in the app");
-    assert.equal(gerarConfig({ KERYX_GERAR_URL: "https://x", KERYX_GERAR_ANON_KEY: "short" }).configured, false, "an override too short is off");
-    const c = gerarConfig({ KERYX_GERAR_URL: "https://abc.supabase.co/", KERYX_GERAR_ANON_KEY: "eyJ-anon-key-publica-0123456789" });
-    assert.equal(c.configured, true);
-    assert.equal(c.url, "https://abc.supabase.co");
-    assert.equal(c.linkUrl, "https://abc.supabase.co/functions/v1/keryx-link");
-    assert.equal(gerarConfig({ KERYX_GERAR_URL: "http://abc.supabase.co", KERYX_GERAR_ANON_KEY: "eyJ-anon-key-publica-0123456789" }).configured, false, "https only");
+    // ok(), not equal(): a failure here never prints what was pasted.
+    assert.ok(publicKeyKind(own.anonKey), "the key written in is sb_publishable_… or a JWT of role anon");
+    const written = fs.readFileSync(require.resolve("./gerarConfig.cjs"), "utf8");
+    assert.ok(!/sb_secret_[A-Za-z0-9]/.test(written), "never a secret key in the app, not even in a comment");
+    for (const [kind, key] of Object.entries(KEYS)) {
+        assert.equal(publicKeyKind(key), kind);
+        const c = gerarConfig({ KERYX_GERAR_URL: "https://abc.supabase.co/", KERYX_GERAR_ANON_KEY: ` ${key}\n` });
+        assert.equal(c.configured, true, kind);
+        assert.equal(c.anonKey, key, "the spaces of a paste go");
+        assert.equal(c.url, "https://abc.supabase.co");
+        assert.equal(c.linkUrl, "https://abc.supabase.co/functions/v1/keryx-link");
+        assert.equal(gerarConfig({ KERYX_GERAR_URL: "http://abc.supabase.co", KERYX_GERAR_ANON_KEY: key }).configured, false, "https only");
+    }
+    for (const [what, key] of [
+        ["a secret key", KEYS.publishable.replace("publishable", "secret")], // never written whole: GitHub would refuse the push
+        ["a service_role JWT", roleJwt("service_role")],
+        ["a person's or a device's token", roleJwt("authenticated")],
+        ["a JWT with no role", jwt(2e9)],
+        ["a publishable key cut by one", KEYS.publishable.slice(0, -1)],
+        ["a publishable key without its end", KEYS.publishable.slice(0, -9)],
+        ["a publishable key pasted twice", KEYS.publishable.repeat(2)],
+        ["the name alone", "sb_publishable_"],
+        ["a key between quotes", `"${KEYS.publishable}"`],
+        ["something else", "not-a-key-of-the-gerar-0123456789"],
+    ]) {
+        assert.equal(publicKeyKind(key), "", what);
+        const c = gerarConfig({ KERYX_GERAR_URL: "https://abc.supabase.co", KERYX_GERAR_ANON_KEY: key });
+        assert.equal(c.configured, false, `${what} leaves the GERAR off`);
+        assert.equal(c.linkUrl, "");
+    }
+});
+
+test("either key goes in apikey alone; the Bearer is only ever this device's token", async () => {
+    for (const [kind, anonKey] of Object.entries(KEYS)) {
+        const t = make({
+            link: [LINKED(1_700_000_100)],
+            refresh: [{ status: 200, body: { access_token: jwt(2e9), refresh_token: "r2", expires_in: 3600 } }],
+            touch_keryx_device: [{ status: 200, body: "2026-11-18T19:00:00Z" }],
+        }, { config: { ...CONFIG, anonKey } });
+        await t.link.ops.link({ code: "K7M-4QX" });
+        t.tick(200_000);
+        await t.timers.fire();
+        assert.equal(t.link.status().state, "on", kind);
+        assert.deepEqual(t.g.calls.map((c) => [c.kind, c.headers.apikey === anonKey, c.headers.Authorization]), [
+            ["link", true, undefined],
+            ["refresh", true, undefined],
+            ["touch_keryx_device", true, `Bearer ${jwt(2e9)}`],
+        ], kind);
+    }
 });
 
 test("connecting: the code goes to keryx-link, only the refresh token is kept, sealed; on at once (D5 = A)", async () => {
@@ -543,4 +587,33 @@ test("Desconectar and Receber, with a disk that refuses them: done here, then th
     assert.equal(heard.status().state, "off");
     assert.equal(heard.status().device, null);
     assert.equal(told.at(-1)[0], "off");
+});
+
+test("a Storage call: as the device, the bytes as they are; its refusal in its words; an expired token renews once", async () => {
+    const seen = [];
+    let answers = [];
+    let refreshes = 0;
+    const settings = memorySettings();
+    const protect = protection();
+    settings.keep("gerar", { device: { id: "dev-1", name: "PC" }, refresh: protect.seal("r1"), receive: true });
+    const timers = manualTimers();
+    const link = createGerarLink({ settings, protect, config: CONFIG, timers, log: () => {}, now: () => 1_700_000_000_000, fetchImpl: async (url, init) => {
+        if (url.includes("/auth/v1/token")) { refreshes += 1; return { status: 200, json: async () => ({ access_token: jwt(2e9), refresh_token: `r${refreshes + 1}` }) }; }
+        seen.push({ url, method: init.method, type: init.headers["Content-Type"], body: init.body });
+        const a = answers.shift();
+        if (a === "network") throw new TypeError("fetch failed");
+        return { status: a.status, json: async () => a.body };
+    } });
+    const bytes = Buffer.from("capa");
+    answers = [{ status: 200, body: { Key: "x" } }];
+    await link.storage("POST", "object/keryx-covers/a.jpg", { bytes, type: "image/jpeg" });
+    assert.deepEqual(seen[0], { url: "https://gerar.example/storage/v1/object/keryx-covers/a.jpg", method: "POST", type: "image/jpeg", body: bytes });
+    answers = [{ status: 400, body: { statusCode: "409", error: "Duplicate", message: "The resource already exists" } }];
+    await assert.rejects(link.storage("POST", "object/keryx-covers/a.jpg", { bytes, type: "image/jpeg" }), (e) => e.status === 400 && /already exists/.test(e.message));
+    answers = [{ status: 400, body: { error: "Unauthorized", message: "jwt expired" } }, { status: 200, body: [] }];
+    assert.deepEqual(await link.storage("POST", "object/list/keryx-covers", { json: { prefix: "" } }), []);
+    assert.equal(refreshes, 2);
+    assert.equal(seen.at(-1).body, "{\"prefix\":\"\"}");
+    answers = ["network"];
+    await assert.rejects(link.storage("DELETE", "object/keryx-covers", { json: { prefixes: ["a"] } }), (e) => e.code === "offline");
 });

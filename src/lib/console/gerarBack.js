@@ -1,6 +1,8 @@
 // What goes back to the GERAR (owner 2026-11-18, wave 3; the brief's "fila
 // de volta"): the operator's Atendido, Desfazer and Excluir on a request that
-// came from the GERAR, and the operator's chat reply (D7 = A). Pure, tested;
+// came from the GERAR, and the operator's chat message, to the culto of the
+// Chat's strip as it is written (gerarCulto.js; Trocar never moves one already
+// in the queue). Pure, tested;
 // the queue is the main process's (electron/gerarOutbox.cjs).
 
 const fromGerar = (r) => r?.source === "gerar" && Boolean(r.external_id);
@@ -18,17 +20,6 @@ export const REMOVED_NOTE = "Excluído na mesa";
 export function removeBack(r) {
     if (!fromGerar(r) || r.kind !== "pedido" || closedThere(r) || r.gerar_status === "completed") return null;
     return { type: "status", requestId: String(r.external_id), status: "cancelled", note: REMOVED_NOTE };
-}
-
-// D7 = A: the operator's reply goes to the GERAR culto of the last message
-// the GERAR's team sent in this conversation; none = to the phones only. The
-// rows reach every computer of the church, but only the one connected to the
-// GERAR (`gerar`, its status: a device) sends: another one never says it will.
-export function replyTarget(rows = [], gerar = null) {
-    if (!gerar?.device) return null;
-    let target = null;
-    for (const r of rows) if (r?.kind !== "pedido" && fromGerar(r) && r.side !== "operator" && r.gerar_event?.id) target = r.gerar_event;
-    return target;
 }
 
 // The reply's entry in the queue: idempotent by its client id (the GERAR's

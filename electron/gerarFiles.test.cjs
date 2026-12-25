@@ -34,7 +34,7 @@ function setup({ atts = [], storage = {}, offlineFirst = false, failedBefore = n
         },
     };
     const fetchImpl = async (url, init) => {
-        fetched.push({ url, auth: init.headers.Authorization });
+        fetched.push({ url, auth: init.headers.Authorization, apikey: init.headers.apikey });
         if (offline) { offline = false; throw new TypeError("fetch failed"); }
         const key = decodeURIComponent(url.split("/service-attachments/")[1] || "");
         if (body) { const b = body(key, fetched.length); if (b) return new Response(b, { status: 200 }); }
@@ -61,6 +61,7 @@ test("a request's files come down one by one, through importMedia, and go to the
     assert.deepEqual(t.items.map((i) => i.type === "file" ? `file:${i.name}:${t.inMedia(i.fileName)}` : `${i.type}:${i.state}`), ["fileState:downloading", "file:playback.mp3:MP3", "file:cifra.pdf:PDF", "fileState:"], "the copies are in the media folder, never \"arquivo não veio\"");
     assert.equal(fs.readdirSync(t.mediaDir).length, 2, "one copy of each");
     assert.equal(t.fetched[0].auth, "Bearer tok", "as the device, through its RLS");
+    assert.equal(t.fetched[0].apikey, CONFIG.anonKey, "the GERAR's public key goes in apikey alone");
     assert.match(t.fetched[0].url, /\/storage\/v1\/object\/authenticated\/service-attachments\/u1\/live_request\/r1\/playback\.mp3$/);
     assert.equal(t.files.pending(), 0);
     assert.deepEqual(fs.readdirSync(t.tmpDir), [], "no temporary file left");

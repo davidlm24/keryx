@@ -101,6 +101,7 @@ import { commandRows } from "@/lib/console/paletteSearch";
 import { useSyncStatusSelect, syncNow, currentSyncStatus } from "@/hooks/useSyncStatus";
 import { useSyncJoinNote, signInWithGoogle } from "@/hooks/useGoogleSync";
 import { useGerar } from "@/hooks/useGerar";
+import { useGerarChat } from "@/hooks/useGerarChat";
 import { useGerarImport } from "@/components/console/useGerarImport";
 import { syncsHere, cloudView, googlePage } from "@/lib/console/syncView";
 import SyncPop from "@/components/console/SyncPop";
@@ -1419,7 +1420,8 @@ export default function Console() {
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
         });
     };
-    const { unread: teamUnread } = usePedidos({ c, messages, open: { pedidos: panelVisible && panelTabNow === "pedidos", chat: panelVisible && panelTabNow === "chat" },
+    const gerarChat = useGerarChat(messages);
+    const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: panelVisible && panelTabNow === "pedidos", chat: panelVisible && panelTabNow === "chat" },
         reachable: pedidosReachable, show: showPanelTabs, focus: focusTeamTab,
         bell: (note) => upd.call("notificationAdd", note).catch(() => {}) });
     const pedidosUnread = teamUnread.pedidos || teamUnread.chat;
@@ -1654,7 +1656,7 @@ export default function Console() {
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
             items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
-            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} />
+            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} chatNew={teamUnread.cultos} onSettings={openSettings} />
     );
     const libraryPanel = (
         // Its row on air takes the covered look too (no tag: the header is full).

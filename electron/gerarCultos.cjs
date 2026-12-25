@@ -1,0 +1,99 @@
+// The GERAR's cultos the chat may go to (owner 2026-12-22, "uma porta só";
+// the GERAR's adr-mesa-keryx.md, decision 9): read as the device while
+// connected — two days back to two days ahead, as the GERAR's own Mesa reads
+// them, and the church's time zone —, every READ_MS and on Buscar agora. Which
+// one the strip shows is src/lib/console/gerarCulto.js.
+//
+// The device's rule in the GERAR hides nothing from it (a draft too), and the
+// team does not see a draft nor one still being planned: they are left out
+// here, or the desk would write where nobody reads.
+//
+// Kept in settings.json "gerar" (this computer's, never synced): cultos = {
+// list, tz }, so a KERYX opened without internet still says which culto it
+// is, and culto = the id chosen with Trocar (over by itself once its time is).
+
+const KEY = "gerar";
+const READ_MS = 5 * 60 * 1000;
+const DAY_MS = 86400000;
+const LIMIT = 40;
+const HIDDEN = ["draft", "planning", "cancelled"];
+// The GERAR's own default (app_settings.church_timezone).
+const TZ = "Europe/Luxembourg";
+const COLS = ["id", "title", "date", "start_time", "end_time", "status"];
+
+function createGerarCultos({ link, settings, log = console.warn, now = () => Date.now(), timers = { setInterval, clearInterval } }) {
+    let every = null;
+    let reading = null;
+
+    const cfg = () => {
+        const c = settings.get(KEY, null);
+        return c && typeof c === "object" ? c : {};
+    };
+    const wanted = () => {
+        const s = link.status();
+        return s.configured && s.state === "on" && Boolean(s.device);
+    };
+
+    async function load() {
+        const device = cfg().device && cfg().device.id;
+        const at = now() + ((link.skew && link.skew()) || 0);
+        const day = (ms) => encodeURIComponent(new Date(ms).toISOString());
+        const rows = await link.rest("GET", `events?select=${COLS.join(",")}&status=not.in.(${HIDDEN.join(",")})&date=gte.${day(at - 2 * DAY_MS)}&date=lte.${day(at + 2 * DAY_MS)}&order=date.asc&limit=${LIMIT}`);
+        if (!Array.isArray(rows)) return;
+        const zone = await link.rest("GET", "app_settings?select=church_timezone&limit=1").catch((err) => {
+            if (err.code === "offline" || err.code === "needs") throw err;
+            log(`[gerar] fuso da igreja: ${err.status || ""} ${err.pg || ""} ${err.message}`);
+            return null;
+        });
+        const c = cfg();
+        // Desconectar, or another code, meanwhile.
+        if (!c.device || c.device.id !== device) return;
+        const tz = (Array.isArray(zone) && zone[0] && zone[0].church_timezone) || (c.cultos && c.cultos.tz) || TZ;
+        const list = rows.filter((e) => e && e.id && e.date && !HIDDEN.includes(e.status)).map((e) => Object.fromEntries(COLS.map((k) => [k, e[k] ?? null])));
+        const cultos = { list, tz };
+        if (JSON.stringify(c.cultos) !== JSON.stringify(cultos)) settings.keep(KEY, { ...c, cultos });
+        if (link.changed) link.changed();
+    }
+
+    // One read at a time. A refusal is only said: the touch is the test of
+    // whether this computer is still in (gerarLink.cjs).
+    function read() {
+        if (!wanted()) return Promise.resolve();
+        if (!reading) {
+            reading = load()
+                .catch((err) => { if (err.code !== "offline" && err.code !== "needs") log(`[gerar] cultos: ${err.status || ""} ${err.pg || ""} ${err.message}`); })
+                .finally(() => { reading = null; });
+        }
+        return reading;
+    }
+
+    function stop() {
+        if (every) timers.clearInterval(every);
+        every = null;
+    }
+
+    return {
+        read,
+        // Trocar: one of the list, or null (KERYX chooses again).
+        choose(id) {
+            const c = cfg();
+            if (!c.device) return;
+            const known = Boolean(id) && Boolean(c.cultos) && (c.cultos.list || []).some((e) => e.id === id);
+            const { culto, ...rest } = c;
+            if (id && !known) return;
+            if ((culto || null) === (id || null)) return;
+            settings.keep(KEY, id ? { ...rest, culto: String(id) } : rest);
+            if (link.changed) link.changed();
+        },
+        // The link's status changed: read while it is on.
+        follow() {
+            if (!wanted()) { stop(); return; }
+            if (every) return;
+            every = timers.setInterval(() => { read(); }, READ_MS);
+            read();
+        },
+        stop,
+    };
+}
+
+module.exports = { createGerarCultos, READ_MS };
