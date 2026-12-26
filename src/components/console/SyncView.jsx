@@ -15,7 +15,7 @@ import SyncMarks from "./SyncMarks";
 import PlaybackPicker, { useMediaFromComputer } from "./PlaybackPicker";
 import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
-import { CfgGroup, CfgDisc } from "./settings/parts";
+import { CfgGroup, CfgDisc, useCfgGroup } from "./settings/parts";
 import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
 import { readSaved } from "@/lib/console/songRepeats";
 import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
@@ -152,6 +152,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // `k`), or the one being cut in two: { k, at }.
     const [field, setField] = useState(null);
     const [cutting, setCutting] = useState(null);
+    const [, openLetra] = useCfgGroup("mediaedit.letra");
     // One time per slide on the page (owner 2026-11-11), on its first line.
     const initialMarks = useRef(null);
     if (initialMarks.current === null) initialMarks.current = slideStarts(opening.current);
@@ -472,6 +473,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         // Only the Fim or the Início undone: an adjustment going goes on.
         if (!sameRun({ starts: before, lineRows: draftShape(back), media }, { starts, lineRows: shape, media })) marksTouched(MARKS_CHANGED);
         setDraft(back);
+        // An open row is a slide's number, which may be another slide's now.
+        setField(null);
+        setCutting(null);
         setEdited(entry.edited);
         setKaraoke(entry.karaoke);
         setEnd(entry.end);
@@ -838,14 +842,20 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             return;
         }
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
-        if (cutting && !e.ctrlKey && !e.altKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key) && !(e.key === "Enter" && e.target.closest?.("button"))) {
+        if (cutting && draft[cutting.k] && !e.ctrlKey && !e.altKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key) && !(e.key === "Enter" && e.target.closest?.("button"))) {
             const most = draft[cutting.k].lines.length - 1;
             if (e.key === "Enter") cutHere(cutting.k, cutting.at); else setCutting({ ...cutting, at: Math.max(1, Math.min(most, cutting.at + (e.key === "ArrowUp" ? -1 : 1))) });
             e.preventDefault(); e.stopPropagation();
             return;
         }
         if (e.key === "F2" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && !e.target.closest?.("input, textarea, select, .kx-pop")) {
-            if (byLine && rows.length) editSlideAt(barK);
+            // A row open already keeps what was typed: the focus goes back to it.
+            if (rowOpen) focusOpen();
+            else if (byLine && rows.length) {
+                const why = textWhy || barBlank;
+                if (why) say?.(`${why}.`);
+                else { setShowDetails(true); openLetra(true); editSlideAt(barK); }
+            }
             e.preventDefault(); e.stopPropagation();
             return;
         }
@@ -853,6 +863,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         // (syncKeys.js: a Seg's and a flag's arrows, a button's Espaço).
         const k = syncKey(e, { recording: rec !== null, marking: rec !== null || Boolean(sug) });
         if (!k) return;
+        // With a row open (the focus on its buttons, or on the line that cuts)
+        // Desfazer undoes no step: Dividir closes, the field takes the focus back.
+        if (rowOpen && ["undo", "up", "down"].includes(k)) {
+            if (cutting) closeOpen(); else focusOpen();
+            e.preventDefault(); e.stopPropagation();
+            return;
+        }
         if (k === "space" || k === "exact") {
             if (rec !== null) markNext(k === "exact");
             else if (sug && playing) anchorAt(now());
@@ -1092,6 +1109,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // From the keyboard the focus goes back to the gold slide.
     const toList = () => { if (lastInputWasKeyboard()) requestAnimationFrame(() => listRef.current?.querySelector(".sync-slide[aria-pressed='true']")?.focus({ preventScroll: true })); };
+    const focusOpen = () => listRef.current?.querySelector(".sync-open :is(textarea, .sync-cutter)")?.focus();
     const closeOpen = () => { setField(null); setCutting(null); toList(); };
     const openOn = (k) => { setSel(firsts[k]); setPicked(new Set()); setCutting(null); setWalked((v) => v + 1); };
     const editSlideAt = (k) => {
@@ -1164,13 +1182,20 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             e.preventDefault(); e.stopPropagation();
             if (ok) pageRef.current.go(k > openK ? k + more : k);
         };
+        // A button that is off gets no click: the press there is outside too
+        // (kept after the event, or the button it turns on would take the click).
+        const up = (e) => {
+            if (inside || own(e.target) || !(e.target instanceof Element) || !e.target.closest(":disabled")) return;
+            setTimeout(() => { if (pageRef.current.openK !== undefined) pageRef.current.finishOpen(); }, 0);
+        };
         document.addEventListener("pointerdown", down, true);
+        document.addEventListener("pointerup", up, true);
         document.addEventListener("click", press, true);
         document.addEventListener("contextmenu", press, true);
-        return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("click", press, true); document.removeEventListener("contextmenu", press, true); };
+        return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("pointerup", up, true); document.removeEventListener("click", press, true); document.removeEventListener("contextmenu", press, true); };
     }, [rowOpen]);
     const guesses = byLine && follow === "marks" && rec === null && !sug && !aligned ? guessedStarts(draft, { length: isMark(end) ? end + endFade : duration, from: zero }) : [];
-    const barBlank = !rows.length || onAfter || isBlank(draft[barK]) ? "Um slide em branco não tem letra" : "";
+    const barBlank = onAfter ? "Escolha um slide da letra" : !rows.length || isBlank(draft[barK]) ? "Um slide em branco não tem letra" : "";
     const slideBar = byLine && rows.length > 0 && (
         <SlideBar name={onAfter ? "Depois da letra" : `Slide ${barK + 1}`} acts={[
             { label: "Editar", icon: "edit", title: "Editar a letra deste slide · F2 ou dois cliques", why: textWhy || barBlank, run: () => editSlideAt(barK) },
@@ -1285,7 +1310,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const fieldEl = field && !last && k === field.k && <SlideField key={field.add ? "new" : k} n={field.add ? "" : k + 1} add={field.add} value={field.text} onChange={(v) => setField((f) => f && { ...f, text: v })} onDone={keepField} onCancel={closeOpen} onDrop={!field.add && !dropWhy(draft, k) ? () => dropSlideAt(k) : null} />;
                                 if (fieldEl && !field.add) return fieldEl;
                                 const rowEl = (
-                                    <div key={last ? "after" : k} data-k={k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
+                                    <div key={last ? "after" : k} data-k={k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${(sug ? inside(anchor) : k === goldRow) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
                                         onClick={(e) => { if ((e.ctrlKey || e.metaKey || e.shiftKey) && i < n) { pickRow(k, e); return; } goToRow(row); }}
                                         onDoubleClick={(e) => { if (g && !last && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest(".sync-time, .sync-acts")) editSlideAt(k); }}
                                         onContextMenu={(e) => rowMenu(e, row)} title={last ? undefined : text}>
@@ -1552,7 +1577,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </>}
                             <IconBtn name="help" title={mediaOnly
                                 ? "Como usar: a régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço toca · ← → andam 2 s"
-                                : `Verde indica o slide atual e dourado indica o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · depois do último slide, o Espaço tira a letra e o som continua · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade. No ar, para a letra voltar sem mexer no som: pause a letra automática no player e clique no último slide com letra`} />
+                                : `Verde indica o slide que toca agora e dourado o escolhido: é ele que a barra da lista muda e, gravando, o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · depois do último slide, o Espaço tira a letra e o som continua · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade. No ar, para a letra voltar sem mexer no som: pause a letra automática no player e clique no último slide com letra`} />
                             <IconBtn name="undo" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
                         </div>
                         {markStrip}

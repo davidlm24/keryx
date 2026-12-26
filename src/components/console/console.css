@@ -3060,7 +3060,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-row { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 2px 4px 2px 8px; border-radius: var(--radius-control); }
 .console .sync .sync-row:hover { background: var(--bg-2); }
 .console .sync .sync-row.is-sel { background: var(--bg-3); }
-.console .sync .sync-row.is-prev { background: var(--prev-bg); }
+/* The gold slide (chosen, or the next to mark while recording): the bar over the list acts on it. */
+.console .sync .sync-row.is-prev { background: var(--prev-bg); box-shadow: var(--prev-ring); }
 /* Several slides selected (owner 2026-11-11): the blue of "selecionar vários". */
 .console .sync .sync-row.is-marked { background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel-ring); }
 .console .sync .sync-mk.is-marked, .console .sync .sync-mk.is-marked > .sync-mk-n { background: var(--rh); }
@@ -3075,6 +3076,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-row .n { flex: none; width: 20px; text-align: right; font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .sync .sync-row .sync-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); color: var(--fg-1); }
 .console .sync .sync-row .sync-txt b { font-weight: 500; color: var(--fg-3); }
+/* Its words on the gold wash, and gold at the playhead: the green ring and the number on a green chip, as the
+   Slides column. Not under a contrast theme, whose block at the end draws both states. */
+@media (forced-colors: none) {
+  .console .sync .sync-row.is-prev .n, .console .sync .sync-row.is-prev .sync-lab, .console .sync .sync-row.is-prev .sync-silent,
+  .console .sync .sync-row.is-prev .sync-lines > span:not(:first-of-type) { color: var(--fg-2); }
+  .console .sync .sync-row.is-air.is-prev:not(.is-marked) { background: var(--prev-bg); box-shadow: var(--live-ring); }
+  .console .sync .sync-row.is-air.is-prev .sync-slide > .n { height: 16px; line-height: 16px; border-radius: 4px; background: var(--live); color: var(--on-brand); text-align: center; font-weight: 500; }
+}
 /* The slide's number and lines are the row's button (DEZ-220); it looks as they did. */
 .console .sync .sync-slide { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-2); text-align: left; border-radius: var(--radius-control); }
 .kx.console .sync .sync-row:is(.is-air, .is-prev) > .sync-slide:focus-visible { outline-color: var(--fg-1); }
@@ -3088,7 +3097,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    the slide's name first, then the words of the last two; the buttons keep their glyph and tooltip. */
 .kx.console .sync .kx-group.is-open > .kx-group-b > .kx-group-in:has(> .sync-lbar) { overflow: clip; }
 .console .sync :has(> .kx-group .sync-lbar) { scroll-padding-top: 40px; }
-.console .sync .sync-lbar { position: sticky; top: 0; z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
+.console .sync .sync-lbar { position: sticky; top: calc(-1 * var(--space-1)); z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
 .console .sync .sync-lbar-in { display: flex; align-items: center; gap: 2px; height: var(--band); padding: 0 var(--space-1) 0 var(--space-3); }
 .console .sync .sync-lbar-n { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); font-variant-numeric: tabular-nums; }
 .console .sync .sync-lbar .kx-btn { flex: none; gap: var(--space-1); white-space: nowrap; }
@@ -3336,6 +3345,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console :is(.sync .sync-note, .sync-marks .sm-chip, .sync .sync-check) { outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .align-dialog .sm-row.is-pick { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .sync .sync-open { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-cutter > span { border-top-color: Canvas; }
+  .console .sync .sync-list .sync-row.is-air .sync-time { color: FieldText; }
   .console .sync .sync-cutter > .is-cut { border-top-color: Highlight; }
   /* Marcar os tempos' Início and Fim flags (lines drawn as backgrounds). */
   .console .sync .sync-mk:is(.is-start, .is-end), .console .sync .sync-mk:is(.is-start, .is-end) > .sync-mk-n { background: CanvasText; color: Canvas; }
