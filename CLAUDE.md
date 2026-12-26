@@ -488,7 +488,11 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   150 ms are one for its ghost (`ghostTrack`, `GHOST_BURST_MS`): the Fundo
   then the text of one send fade together from the screen before. The
   Avisos screen's `noticeView` carries `rev`/`updatedAt`/`fade`. The
-  slide-to-slide transition stays the theme's. Every output renders the
+  slide-to-slide transition stays the theme's; into a **blank slide** (a part
+  with no lyrics) the last words fade out in the theme's own time, a theme on
+  Corte cuts (owner 2026-12-26: `wordsOut` in slideText.js, tested;
+  `useWordsOut` in ScreenRenderer's `Content` and the Transmissão), never the
+  exit ghost; the Palco and the Pastor cut, as at every slide. Every output renders the
   live state; outputs can be
   opened by the main process (`keryx:displays:open`, "Abrir ao iniciar").
   Avisos (CommunicationVideo) are the `communication` layer, drawn in full
@@ -4064,8 +4068,9 @@ ministração", A): `[Ministração]`, `[Instrumental]`, `[Solo]`,
 no text (`isNoLyrics` in songImport.js, tested; the stanzas after it carry
 no label of its; any other name alone still names what follows), marked
 like any slide; on air the screens show only the background (no title,
-`silent` in ScreenRenderer), the Palco the part's name, the cards and the
-phone "Ministração · sem letra"; the editor's [Ministração] chip inserts
+`silent` in ScreenRenderer), the Palco the part's name, on the slide and as
+its Próximo, the cards and the
+phone "Ministração" and "em branco" (owner 2026-12-26); the editor's [Ministração] chip inserts
 it alone. A song never saved with `[Parte]` lines is split by
 `slidesFromLyrics` on air (`songSlidesFor`), not `generateSlides`. **A row
 opened and closed with // is sung** and shown without the marks ("// suave" and
