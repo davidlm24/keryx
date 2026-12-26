@@ -8,9 +8,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { prefsOf } from "./schema.js";
-import { LEGACY, migrateLocalPrefs, withLocalPrefs } from "./migrate.js";
+import { LEGACY, PREFS_VERSION, migrateLocalPrefs, withLocalPrefs } from "./migrate.js";
 
-const { OUTPUT_PAGES } = createRequire(import.meta.url)("../../../scripts/bundle-budget.cjs");
+const require = createRequire(import.meta.url);
+const { OUTPUT_PAGES } = require("../../../scripts/bundle-budget.cjs");
+const { createStore, PROFILE_ID } = require("../../../electron/db/store.cjs");
+const schema = require("../../../electron/db/schema.json");
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
 // Every file the pages load: what is imported statically and, but for App.jsx's
@@ -40,8 +43,7 @@ function filesOf(pages) {
     return new Map([...seen].map(([f, code]) => [path.relative(root, f).split(path.sep).join("/"), code]));
 }
 
-// An old computer with every old key, over a profile no version of the moves
-// has marked.
+// An old computer with every old key.
 const storage = {
     [LEGACY.bible]: JSON.stringify({ version: "ARA", bookNames: "full" }),
     [LEGACY.importLines]: "4",
@@ -62,18 +64,42 @@ test("prefs: the console and a detached page load them before they draw", () => 
     for (const page of ["src/pages/Console.jsx", "src/pages/Janela.jsx"]) assert.match(fs.readFileSync(path.join(root, page), "utf8"), /^import .*"@\/hooks\/useMigratePrefs";/m, page);
 });
 
-test("prefs: an old profile reads the same in the console as before, and on a screen in all it draws", () => {
-    assert.deepEqual(Object.keys(migrateLocalPrefs({ full_name: "Operador" }, old)).sort(), MOVED, "all the old moves fill");
-    const church = { full_name: "Operador", show_item_title: false, youtube_hide_title: false, chime_on: false, chime_volume: 60, letter_keys: "shift", esc_key: "ask", clear_transition: "cut", enter_transition: "cut", transition_type: "slide", transition_ms: 200 };
-    for (const user of [null, church, { ...church, prefs_version: 1 }, { ...church, prefs_version: 2 }, { ...church, bible_version: "NAA", prefs_version: null }]) {
-        const desk = prefsOf(withLocalPrefs(user, old));
-        assert.equal(desk.bible_version, user?.bible_version || "ARA", "the row's value wins, else this computer's");
-        assert.deepEqual([desk.bible_book_names, desk.import_lines, desk.console_density, desk.console_hidden_modules], ["full", 4, "compact", ["camadas"]]);
-        const screen = prefsOf(user);
+// The profile as the database gives it: every column there, null where nothing
+// was ever written.
+function profile(patch) {
+    const store = createStore({ file: ":memory:", schema, log: () => {} });
+    if (patch) store.call("User", "update", [PROFILE_ID, patch]);
+    return { row: () => store.call("User", "get", [PROFILE_ID]), save: (p) => store.call("User", "update", [PROFILE_ID, p]) };
+}
+const church = { show_item_title: false, youtube_hide_title: false, chime_on: false, chime_volume: 60, letter_keys: "shift", esc_key: "ask", clear_transition: "cut", enter_transition: "cut", transition_type: "slide", transition_ms: 200 };
+const moved = (prefs) => MOVED.map((key) => prefs[key]);
+const HERE = ["full", "ARA", "compact", ["camadas"], 4]; // this computer's old values, in MOVED's order
+const NEW = ["short", "NVI", "auto", [], 0]; // the defaults
+
+test("prefs: an old profile's row reads the same on a screen and in the console, until the moves are written", () => {
+    for (const patch of [null, church, { ...church, prefs_version: 1 }, { ...church, prefs_version: 2 }, { ...church, bible_version: "NAA" }]) {
+        const { row, save } = profile(patch);
+        const before = row();
+        for (const key of MOVED) if (!patch?.[key]) assert.equal(before[key], null, `${key} comes empty, not absent`);
+        assert.deepEqual(prefsOf(withLocalPrefs(before, old)), prefsOf(before), "the row, its empty fields too, is laid over the old values");
+        // Nothing of the old computer is lost: the move still finds the empty
+        // fields, and what the church has in the database wins.
+        const bible = patch?.bible_version || "ARA";
+        save({ ...migrateLocalPrefs(before, old), prefs_version: PREFS_VERSION });
+        const after = row();
+        assert.deepEqual(moved(prefsOf(after)), HERE.map((v, i) => (MOVED[i] === "bible_version" ? bible : v)));
+        for (const key of Object.keys(prefsOf(after))) if (!MOVED.includes(key)) assert.deepEqual(prefsOf(after)[key], prefsOf(before)[key], key);
+        // A profile already marked is read as it is, whatever this computer keeps.
+        assert.equal(withLocalPrefs(after, old), after);
+    }
+});
+
+test("prefs: this computer's old values fill the console only before the row is read, and nothing a screen draws", () => {
+    // No copy yet, or the copy of a KERYX from before these fields existed.
+    for (const copy of [null, { full_name: "Operador", ...church }]) {
+        const desk = prefsOf(withLocalPrefs(copy, old));
+        const screen = prefsOf(copy);
+        assert.deepEqual([moved(desk), moved(screen)], [HERE, NEW]);
         for (const key of Object.keys(desk)) if (!MOVED.includes(key)) assert.deepEqual(screen[key], desk[key], key);
     }
-    // A profile already marked is read as it is, whatever this computer keeps.
-    const done = { ...church, prefs_version: 3 };
-    assert.equal(withLocalPrefs(done, old), done);
-    assert.deepEqual(prefsOf(withLocalPrefs(done, old)), prefsOf(done));
 });

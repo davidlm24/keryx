@@ -6,8 +6,9 @@ import { migrateLocalPrefs, migrateTransition, migrateItemTitle, migrationFrom, 
 // The console's side of the old one-time moves, apart from useUser.js so the
 // outputs' first load does not carry them (scripts/bundle-budget.cjs): only
 // Console.jsx and Janela.jsx import this file. Loading it is what makes
-// usePrefs and getPrefs fill a row not migrated yet, before any of the
-// console's code draws.
+// usePrefs and getPrefs stand on this computer's old values until the
+// profile's row is read, before any of the console's code draws; a row not
+// migrated yet reads as it is, its empty fields too (outputsPath.test.mjs).
 function safeStorage() { try { return localStorage; } catch { return null; } }
 fillPrefsWith((u) => withLocalPrefs(u, safeStorage()));
 

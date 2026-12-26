@@ -61,8 +61,9 @@ export const needsMigration = (user) => !(Number(user?.prefs_version) >= PREFS_V
 // so re-running never re-applies a transition the church has since changed.
 export const migrationFrom = (user) => Number(user?.prefs_version) || 0;
 
-// A row not migrated yet as the console reads it meanwhile: the database's
-// values, else this computer's old ones (useMigratePrefs.js).
+// What the console reads until the moves are written (useMigratePrefs.js): this
+// computer's old values under the row. The database gives every column, null
+// when empty, so they show only while there is no row yet.
 export const withLocalPrefs = (user, storage) => (needsMigration(user) ? { ...migrateLocalPrefs(user, storage), ...(user || {}) } : user);
 
 // Version 2: the church's old default transition (Configurações › Aparência,

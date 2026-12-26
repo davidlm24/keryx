@@ -44,12 +44,12 @@ export function useUser(selector) {
     return selector ? selector(u) : u;
 }
 
-// What the preferences are read from: the row, and in the console's windows a
-// row not migrated yet filled with this computer's old values, so nothing
-// flickers before useMigratePrefs. That filling lives in useMigratePrefs.js,
-// which the console (and a detached page) loads before it draws: an output or
-// a screen on the network never loads it and reads none of the fields it fills
-// (prefs/outputsPath.test.mjs).
+// What the preferences are read from: the row. In the console's windows this
+// computer's old values stand in only until the row is read; from there the
+// row wins, its empty fields too, until useMigratePrefs has written them in.
+// The filling lives in useMigratePrefs.js, which the console (and a detached
+// page) loads before it draws: an output or a screen on the network never loads
+// it and reads none of the fields it fills (prefs/outputsPath.test.mjs).
 let filled = (u) => u;
 export const fillPrefsWith = (fn) => { filled = fn; };
 const effective = (u) => prefsOf(filled(u));
