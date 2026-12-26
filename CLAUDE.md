@@ -1281,8 +1281,8 @@ the warnings stay). **Menus
   the "?" beside the controls, never a fixed paragraph —
   and **Letra** — none ("Sem letra: o vídeo toca como está", Marcar os tempos
   com uma letra… → `SongPickDialog.jsx`), or a song of the Biblioteca whose
-  slides are marked right there (Gravar, Buscar marcas…, Distribuir, the
-  Intro row), its name a menu (the other songs that use the file, Trocar a
+  slides are marked right there (the strip under the play controls: Buscar
+  marcas ▾ and Gravar, below; the Intro row on top of the list), its name a menu (the other songs that use the file, Trocar a
   letra…, Tirar a letra deste vídeo, Abrir no Editor de música — refused
   with unsaved changes) and, for a video, "No ar: Só o som
   | Vídeo e letra" (`Song.playback_mode`, "sound" or "video"). **One Salvar**
@@ -4054,8 +4054,9 @@ or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
 mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`); the
 counters count slides; a finer split that leaves slides with no time
-says "n/m slides marcados · os demais entram por estimativa" over the
-timeline's slides (a per-line mode was weighed and dropped); its header has
+says "n/m slides marcados" at the end of the strip under the play controls,
+"Os demais entram por estimativa" its tooltip (a per-line mode was weighed
+and dropped); its header has
 "Vídeo ou playback…" (PlaybackPicker; Salvar
 carries the file chosen). **A part with no lyrics** (owner 2026-11-11, "um momento de
 ministração", A): `[Ministração]`, `[Instrumental]`, `[Solo]`,
@@ -4183,23 +4184,43 @@ recording's times (its playback or video), not a band's. No other lyric
 source (owner 2026-10-22: Letras has no public API, Vagalume's terms are
 unclear; the letras.mus.br suggestions stay search-only). **Buscar marcas…**
 (owner 2026-10-22, the mockup "Sincronizar · marcas do LRCLIB", S1 = C,
-S2 = B, S3 = C, S4 = A): Marcar os tempos' header (and its empty stage) asks
+S3 = C, S4 = A; S2 = B reversed on 2026-12-25) asks
 LRCLIB for the song's recordings (`lyrics` op `recordings`: every take with
 its length and LRC, a busy 503/429 tried again after 1 s and 2 s) and
 `rankRecordings` (`src/lib/console/lrcPick.js`, tested) measures each
 against the playback: same length (±3 s) and how many slides `lrcMarks`
-finds. A take of the playback's length with 80 % of the slides found, none
-out of its order, is used at once (`autoPick`), else `SyncMarks.jsx` lists them (fewer than half
-found = another song with that name, "Usar mesmo assim"). The marks come in
+finds; a slide with no words ([Instrumental] alone) leaves that count, for it
+can never match. **Always the list** (owner 2026-12-25, "Sempre a lista": a
+take that matched went in by itself, S2 = B): `SyncMarks.jsx` shows every take,
+the best one chosen and focused (`firstPick`: a take of the playback's length
+with 80 % of the slides found and none out of its order, `autoPick`, else the
+first usable), so Enter uses it, ↑ ↓ choose another; its chips say "9 de 10
+slides batem", "Recomendada" and, on the row chosen, "Não bate: slide 9"
+(`missingChip`; past three, "Não batem: 5 slides"); fewer than half
+found = another song with that name, "Usar mesmo assim". With marks on the
+song the foot says "As 15 marcas de agora saem · Desfazer traz de volta"
+(`marksLeave`) and nothing else asks: one undo step. The marks come in
 dashed (`sug`, Salvar off) in that recording's times; Espaço while it
 plays sets the first one where the singing starts and every mark moves by
-the same amount (`anchorMarks`, "andaram +5,1 s" with Desfazer); Pular keeps
+the same amount (`anchorMarks`, "andaram +5,1 s" with Desfazer); "Trocar a
+gravação…" opens the same list; Pular keeps
 them; any other edit makes them ordinary marks and moves only that slide.
 Measured on two lyric videos of the church's playbacks (22/10): the LRC
 times hit within a second at the median. The Biblioteca's "Na internet…"
-still imports a take's marks (S1 = C). The button is now **Buscar marcas ▾**,
-a menu (B1 = B below): "Na internet (LRCLIB)…" (all of the above) and "De
-outra gravação da Mídia…". **Marcas de outra gravação** (owner 2026-12-16,
+still imports a take's marks (S1 = C). The button is **Buscar marcas ▾**,
+a menu (B1 = B below): "Na internet (LRCLIB)…" (all of the above), "De
+outra gravação da Mídia…" and, after a separator, "Distribuir pelo tempo…".
+**It sits on a strip right under the play controls** (owner 2026-12-25; it was
+gold in the empty stage and, after the first mark, grey inside the Letra
+group, where he lost it; `markStrip`, `.sync-strip`): Buscar marcas ▾ — gold
+while no slide is marked, outlined after —, "Gravar a partir do slide n"
+(while recording, the "Gravando · Espaço marca o slide n" button) and, at the
+right end, "n/m slides marcados". It is there in both hosts whenever the song
+has slides, with Ocultar edição, Lado a lado or the Letra group folded; that
+group keeps No ar, Avanço and the list, and the empty stage only its
+sentence: never a second copy of these buttons. In a 960 × 600 window the
+stage gives the strip its room (`min-height` 116 px), so the whole timeline
+still shows. **Marcas de outra gravação** (owner 2026-12-16,
 mockup "Marcas sem IA", A1 = B, B1 = B, C1 = A, M = A; plan phase 1;
 phase 2, the video cuts, is Achar os cortes da letra; no AI, no voice models): the marks made
 against one recording (the reference) carried to another of the same song

@@ -13,8 +13,9 @@ const ARROWED = `${ARROW_CONTROLS}, .sync-crop`;
 // -> "space" | "exact" (Alt + Espaço: no snap to a cut) | "undo" | "back" |
 //    "forward" | "up" | "down" | "slower" | "faster" | null (not the page's).
 // `marking`: Espaço writes something now (Gravar, the Fim after the last
-// slide, the 1º slide of LRCLIB's marks), so it is the page's wherever the
-// focus is — whoever pressed Gravar with Enter still has it on that button.
+// slide, the 1º slide of LRCLIB's marks, the playback started for it), so it
+// is the page's wherever the focus is — whoever pressed Gravar or Buscar
+// marcas with Enter still has it on that button.
 export function syncKey(e, { marking = false, recording = false } = {}) {
     const at = (sel) => Boolean(e.target?.closest?.(sel));
     if (at(OWN)) return null;
