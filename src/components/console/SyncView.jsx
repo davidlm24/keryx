@@ -655,8 +655,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const { say: why, set, insert } = blankAt(draft, at, { intro });
         if (why) { say?.(why); return; }
         if (set === afterK || insert === draft.length) { takeOff(at); return; }
-        // Put in while a slide repeats: it is over there, the gold goes past the blank.
-        const past = repNow !== null && rec !== null ? goldRow + 1 : null;
+        // Put in while a slide repeats, or with lines left in Karaokê: it is over there,
+        // the gold goes past the blank.
+        const past = (repNow !== null || rowNow > 0) && rec !== null ? goldRow + 1 : null;
         if (insert !== undefined) { insertBlank(insert, PARTS[0], at); if (insert === past) { setRep(null); setRec(firsts[insert] + 1); } return; }
         const next = setMark(starts, firsts[set], at);
         change(next);
