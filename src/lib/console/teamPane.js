@@ -104,6 +104,19 @@ export function areaOf(frame, id) {
     return { w: frame.w, h: frame.h - (frame.tabs.length > 1 ? TABS_H : 0), others: frame.tabs.length - 1, key: pathKey(frame.path) };
 }
 
+// Where the pane opens: in the Setlist's own window while it has one, whatever
+// the console shows; in the Bíblia, where no Setlist is in sight, under the
+// Texto (never under No ar); else under the Setlist.
+export const teamHost = ({ env, detached = false }) => (detached ? "window" : env === "biblia" ? "reading" : "setlist");
+
+// Pôr na prévia pressed in the Bíblia, which has no Prévia on screen: what was
+// done, unless it already said something (a file on its way) or a question was
+// answered Cancelar. `put`: what setPrev gives back.
+export function awaySay(put) {
+    if (!put?.stage || put.said) return null;
+    return put.stage.blocked || `${put.stage.title || "O pedido"} na prévia do Console.`;
+}
+
 // The tab the balloon and the menus open: the one asked for, else the one
 // with something new, else the last one used.
 export function openingTab({ ask = null, last = "pedidos", unread = {} }) {

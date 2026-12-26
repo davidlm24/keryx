@@ -36,7 +36,8 @@ export const reachable = (layout, dock, id) => Boolean(pathOf(dock?.tree, id)) |
 // a row lose the first), and the tab to show in a group the window's size
 // joined, else null. `fit(layout)`: the frame once it is open — a panel
 // folded to a strip fits beside the Prévia on a notebook, open it joins it.
-export function revealPanel(layout, { dock, frame, fit = null, id, row = null, tab = null }) {
+// `at`: the layout's key of that dock ("bibleDock": the Bíblia's).
+export function revealPanel(layout, { dock, frame, fit = null, id, row = null, tab = null, at = "dock" }) {
     let next = layout;
     if (row && tab) {
         const list = next.tabs?.[row];
@@ -50,6 +51,6 @@ export function revealPanel(layout, { dock, frame, fit = null, id, row = null, t
     const open = next.folded !== layout.folded && fit ? fit(next) : frame;
     const g = groupsOf(open).find((f) => f.tabs.includes(id));
     if (g?.collapsed) return { layout: next, shown: { [pathKey(g.path)]: id } };
-    if (g && g.tabs.length > 1 && g.active !== id) next = { ...next, dock: setActive(dock, pathOf(dock.tree, id), id) };
+    if (g && g.tabs.length > 1 && g.active !== id) next = { ...next, [at]: setActive(dock, pathOf(dock.tree, id), id) };
     return { layout: next, shown: null };
 }
